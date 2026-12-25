@@ -206,6 +206,36 @@ describe('the table rules of a campaign', () => {
     });
   });
 
+  describe('the optional features of a class, judged on the server', () => {
+    const tools = { name: 'Test Tools', description: '', replaces: 'Test Trick', origin: { kind: 'class', owner: 'Fighter', level: 4 } };
+    const trick = { name: 'Test Trick', description: 'My words.', origin: { kind: 'class', owner: 'Fighter', level: 1 } };
+    const taken = { ...entry('Fighter', 'average'), choices: { hp: 'average', optionalFeatures: ['Test Tools'] }, changes: [{ path: 'featuresAndTraits', removed: [{ index: 0, item: trick }] }, { path: 'featuresAndTraits', added: [tools] }] };
+    const take = () => save((d) => ({ ...levelUp(d, taken as never), featuresAndTraits: [tools] }));
+
+    beforeAll(async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {}, optionalRules: {} } });
+      await prisma.character.update({ where: { id: characterId }, data: { data: sheet({ featuresAndTraits: [trick] }) as never } });
+    });
+
+    it('are refused to a player while the rule is off, as it is by default', async () => {
+      const res = await take();
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('OPTIONAL_FEATURES_OFF');
+    });
+
+    it('are taken once it is on, and switching it off removes nothing', async () => {
+      expect((await gmAgent.put(`/api/campaigns/${campaignId}`).send({ optionalRules: { optionalFeatures: true } })).status).toBe(200);
+      expect((await take()).status).toBe(200);
+      expect((await gmAgent.put(`/api/campaigns/${campaignId}`).send({ optionalRules: { optionalFeatures: false } })).status).toBe(200);
+      const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as { featuresAndTraits: unknown[]; levelUps: Array<{ changes: unknown[] }> };
+      expect((await stored()).featuresAndTraits).toEqual([tools]);
+      // The removed feature is in the record, whole; an ordinary save goes through.
+      expect((await stored()).levelUps[0].changes[0]).toEqual({ path: 'featuresAndTraits', removed: [{ index: 0, item: trick }] });
+      expect((await save((d) => ({ ...d, inspiration: true }))).status).toBe(200);
+      expect((await stored()).featuresAndTraits).toEqual([tools]);
+    });
+  });
+
   describe('speed under the encumbrance variant', () => {
     beforeAll(async () => {
       await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {}, trackEncumbrance: true } });

@@ -13,7 +13,7 @@ import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/eff
 import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
-import { featureEffectFields, formulaSchema } from './effects';
+import { featureEffectFields, formulaSchema, listSpellsSchema } from './effects';
 import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
 
 const choiceName = z.string().trim().min(1).max(CHOICE_TEXT_MAX);
@@ -78,6 +78,7 @@ export const featureMappingSchema = z.object({
     level: z.number().int().min(1).max(20),
     spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
   }).strict()).min(1).max(20).optional(),
+  listSpells: listSpellsSchema.optional(),
   choice: featureChoiceSchema.optional(),
   // Mistwarden (2026-12-18): a transforming feature's limits by class level (srdFeatures.ts TransformLimits), so an instance's feature can widen them.
   transform: z.object({

@@ -461,16 +461,25 @@ export const ANTITOXIN_EFFECT = {
 // Attunement
 // ---------------------------------------------------------------------------
 
+/** What tells one item from another: its name, however it is spaced, quoted or capitalised, and its library item where it is linked. */
+const plainName = (name: string): string => straight(name).trim().replace(/\s+/g, ' ');
+export const itemKey = (name: string, libraryItemId: unknown): string => `${typeof libraryItemId === 'string' ? libraryItemId : ''}:${lower(plainName(name))}`;
+
+/** A curse on an inventory row that shows it. `lifted`: Remove Curse freed its owner, and it binds again with the next attunement (or once worn, where that binds). */
+export interface RowCurse { text: string; bindsAttunement: boolean; bindsWearing: boolean; lifted?: true }
+/** The fields of a row that attunement and curses read. */
+interface HeldRow { name?: unknown; quantity?: unknown; attuned?: unknown; equipped?: unknown; libraryItemId?: unknown; curse?: RowCurse }
+
+/** The rows with a name, each with its place, its name and what tells its item from another. */
+const heldRows = (inventory: unknown): Array<{ index: number; row: HeldRow; name: string; item: string }> => (Array.isArray(inventory) ? inventory : [])
+  .flatMap((row: HeldRow | null, index) => (typeof row?.name === 'string' ? [{ index, row, name: plainName(row.name), item: itemKey(row.name, row.libraryItemId) }] : []));
+
 /**
  * The attuned rows, each with what tells one item from another: its name, and its library item where it is linked (one
  * library entry can hold several items by name, "Ioun Stone (Agility)" and "Ioun Stone (Strength)").
  */
-const attunedRows = (inventory: unknown): Array<{ name: string; item: string }> => (Array.isArray(inventory) ? inventory : [])
-  .flatMap((row: { name?: unknown; attuned?: unknown; libraryItemId?: unknown } | null) => {
-    if (row?.attuned !== true || typeof row.name !== 'string') return [];
-    const name = straight(row.name).trim().replace(/\s+/g, ' ');
-    return [{ name, item: `${typeof row.libraryItemId === 'string' ? row.libraryItemId : ''}:${lower(name)}` }];
-  });
+const attunedRows = (inventory: unknown): Array<{ name: string; item: string }> => heldRows(inventory)
+  .flatMap(({ row, name, item }) => (row.attuned === true ? [{ name, item }] : []));
 
 /**
  * SRD 5.1, Attunement: "a creature can't attune to more than one copy of an item". The name of an item `after` attunes one
@@ -486,3 +495,85 @@ export function secondCopyAttuned(before: unknown, after: unknown): string | nul
 
 /** Why a second copy is refused. */
 export const secondCopyReason = (name: string): string => `Already attuned to ${name}: a creature can't attune to more than one copy of an item. The DM may allow it; outside a campaign, tick Attuned in the sheet's editor.`;
+
+/** Whether `after` attunes more items than `max` and more than `before` did (SRD 5.1: "no more than three magic items at a time"). More than that stored before stay. */
+export function overAttuned(before: unknown, after: unknown, max: number): boolean {
+  const count = attunedRows(after).length;
+  return count > max && count > attunedRows(before).length;
+}
+
+/** Why one more attunement is refused. */
+export const attunementFullReason = (max: number): string => `Attuned to ${max} ${max === 1 ? 'item' : 'items'} already: end an attunement first. The DM may allow it; outside a campaign, tick Attuned in the sheet's editor.`;
+
+// ---------------------------------------------------------------------------
+// Curses
+// ---------------------------------------------------------------------------
+
+/** Whether the row's curse holds its owner now: attuned where it binds the attunement, worn where it binds the wearing, and not lifted. */
+export const curseBinds = (row: HeldRow): boolean => !!row.curse && !row.curse.lifted
+  && ((row.curse.bindsAttunement && row.attuned === true) || (row.curse.bindsWearing && row.equipped === true));
+
+/**
+ * Each row of `before` that shows a curse, with the row of `after` it became: one of the same item (itemKey), or null. Of
+ * several the one that names the curse, else the one most like it: rows have no id. Those that bind choose first.
+ */
+function cursedRows(before: unknown, after: unknown): Array<{ was: HeldRow; name: string; item: string; now: { index: number; row: HeldRow } | null }> {
+  const [had, has] = [heldRows(before), heldRows(after)];
+  const place = (rows: typeof had, one: (typeof had)[number]) => rows.filter((r) => r.item === one.item).indexOf(one);
+  const taken = new Set<number>();
+  return had.filter(({ row }) => row.curse).sort((a, b) => Number(curseBinds(b.row)) - Number(curseBinds(a.row))).map((was) => {
+    const like = (r: (typeof has)[number]) => (r.row.curse ? 8 : 0) + ((r.row.attuned === true) === (was.row.attuned === true) ? 4 : 0)
+      + ((r.row.equipped === true) === (was.row.equipped === true) ? 2 : 0) + (place(has, r) === place(had, was) ? 1 : 0);
+    const now = has.filter((r) => r.item === was.item && !taken.has(r.index)).sort((a, b) => like(b) - like(a))[0] ?? null;
+    if (now) taken.add(now.index);
+    return { was: was.row, name: was.name, item: was.item, now };
+  });
+}
+
+/**
+ * The name of an item whose curse `after` breaks free of, null for none: one that binds is no longer attuned, taken off, at
+ * quantity 0, renamed or gone. Only a curse the row shows is judged; refusing for another would tell of it.
+ */
+export function curseBroken(before: unknown, after: unknown): string | null {
+  return cursedRows(before, after).find(({ was, now }) => curseBinds(was) && (!now
+    || (was.curse!.bindsAttunement && was.attuned === true && now.row.attuned !== true)
+    || (was.curse!.bindsWearing && was.equipped === true && now.row.equipped !== true)
+    || (was.quantity !== 0 && now.row.quantity === 0)))?.name ?? null;
+}
+
+/** Why a cursed item stays. */
+export const curseBrokenReason = (name: string): string => `${name} is cursed: it cannot be given up until the curse is lifted. The DM may do it.`;
+
+/**
+ * The rows of `after` with the curses `before` shows. A player's rows keep the stored ones, whatever they name: a row of the
+ * same item keeps its curse, one split off a cursed stack has it too, and any other names none. One attuned again (or worn,
+ * where that binds) after the curse was lifted is bound anew. The DM's rows (`dm`) keep what they name, and one that names
+ * none the stored one.
+ */
+export function withStoredCurses<T>(before: unknown, after: readonly T[], dm: boolean): T[] {
+  const curses = new Map<number, RowCurse>();
+  const pairs = cursedRows(before, after);
+  for (const { was, now } of pairs) {
+    if (!now) continue;
+    const { lifted, ...curse } = was.curse!;
+    const bound = (curse.bindsAttunement && was.attuned !== true && now.row.attuned === true) || (curse.bindsWearing && was.equipped !== true && now.row.equipped === true);
+    curses.set(now.index, lifted && !(bound && !dm) ? { ...curse, lifted } : curse);
+  }
+  if (!dm) {
+    const had = heldRows(before);
+    for (const { index, row, item } of heldRows(after)) {
+      const same = had.filter((r) => r.item === item);
+      if (curses.has(index) || same.length === 0 || !same.every((r) => r.row.curse)) continue;
+      const { lifted, ...curse } = same[0].row.curse!;
+      const bound = (curse.bindsAttunement && row.attuned === true) || (curse.bindsWearing && row.equipped === true);
+      curses.set(index, lifted && !bound ? { ...curse, lifted } : curse);
+    }
+  }
+  return after.map((row, index) => {
+    const named = (row as HeldRow | null)?.curse;
+    const curse = dm && named ? named : curses.get(index);
+    if (!named && !curse) return row;
+    const { curse: _sent, ...rest } = row as HeldRow;
+    return { ...rest, ...(curse && { curse }) } as T;
+  });
+}

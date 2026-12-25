@@ -2,7 +2,7 @@
  * A campaign's GM gives a character an item from the Item Library: a new
  * inventory row copied from the item (its fields; the description stays in
  * the library and is read from there), or more of one the character holds
- * already, by the same root link (itemLinks.ts). Read and written under the
+ * already, by the same root link (itemLinks.ts) and name. Read and written under the
  * character's row lock, as hit points are, so a save landing meanwhile is
  * neither lost nor undoes this; the write moves updatedAt, so an editor open
  * on the sheet gets its 409 and loads the new version.
@@ -17,9 +17,11 @@
  * `baseItemId` alone. The variant links to its base (or to the entry it
  * stands on its base) and carries `libraryBonus` / `libraryBaseItemId`, so
  * giving it again adds to the same row and never to the plain item's.
+ *
+ * An item given unidentified: itemSecrets.ts.
  */
 
-import type { ItemTemplate } from '@prisma/client';
+import type { ItemTemplate, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../config/database';
 import { validateCharacterData } from '../validators/game-systems';
@@ -27,6 +29,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
+import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
 import { armorOf, itemRowData } from '../utils/rules/fifthEdition';
 import { itemStructureOf } from '../utils/rules/effects/itemFields';
@@ -40,7 +43,7 @@ import { campaignItems } from './itemLinks';
 /** The most one gift adds, and the most a row it adds to may hold. */
 export const MAX_GIVE_QUANTITY = 10_000;
 
-const GiveItemSchema = z.object({
+export const GiveItemSchema = z.object({
   itemId: z.uuid({ error: 'itemId is an item id' }),
   quantity: z.number().int().min(1).max(MAX_GIVE_QUANTITY).default(1),
   bonus: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: 'bonus is 1, 2 or 3' }).optional(),
@@ -59,7 +62,7 @@ const rarityOf = (text: string | null | undefined) => (text && RARITIES.has(text
 const EQUIPPABLE = new Set(['weapon', 'armor', 'shield']);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the sheet row shows without the library. */
-function summary(item: ItemTemplate): string {
+export function summary(item: Pick<ItemTemplate, 'kind' | 'damage' | 'properties' | 'armorClass'>): string {
   // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
   const weapon = item.kind === 'weapon';
   return [
@@ -173,31 +176,85 @@ async function plan(campaignId: string, item: ItemTemplate, quantity: number, bo
   return { row: inventoryRowFrom(item, quantity), root: item.baseItemId ?? item.id, bonus: 0, baseRoot: null };
 }
 
-const outcome = (status: number, error: string, message: string) => ({ status, body: { error, message } } as const);
+export const outcome = (status: number, error: string, message: string) => ({ status, body: { error, message } } as const);
 
-export async function giveItem(campaignId: string, characterId: string, input: unknown) {
-  const parsed = GiveItemSchema.safeParse(input);
-  if (!parsed.success) return outcome(400, 'Validation Error', issueMessages(parsed.error));
-  const { itemId, quantity, bonus, baseItemId } = parsed.data;
+export type Refusal = ReturnType<typeof outcome>;
+type InventoryRow = Record<string, unknown>;
 
+/** Thrown inside changeInventory's transaction, so that nothing it wrote stays. */
+class Refused extends Error {
+  constructor(readonly refusal: Refusal) { super(refusal.body.message); }
+}
+
+/** The refusal where a character is not this campaign's 5E character whose owner is a member of it; null where it is. */
+export async function characterRefusal(campaignId: string, characterId: string): Promise<Refusal | null> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { campaignId: true, userId: true, gameSystem: true } });
   // A character of another campaign, or one whose owner left this one, answers as one that is not there.
   if (!character || character.campaignId !== campaignId || !(await ownerStillIn(character.userId, campaignId))) {
     return outcome(404, 'Not Found', 'Character not found');
   }
-  if (character.gameSystem !== 'FIFTH_EDITION') return outcome(400, 'Validation Error', 'Items can be given to a 5E character only');
+  return character.gameSystem === 'FIFTH_EDITION' ? null : outcome(400, 'Validation Error', 'Items can be given to a 5E character only');
+}
+
+/** A stored 5E sheet as it is read today, and its inventory as a list of its own. */
+export function sheetInventory(data: Prisma.JsonValue): { sheet: Record<string, unknown>; inventory: InventoryRow[] } {
+  const sheet = (migrateLegacySheetFields('FIFTH_EDITION', sheetAsRead('FIFTH_EDITION', data)) ?? {}) as Record<string, unknown>;
+  return { sheet, inventory: Array.isArray(sheet.inventory) ? [...sheet.inventory] as InventoryRow[] : [] };
+}
+
+/**
+ * Change a character's inventory under its row lock: `change` edits the list in place and answers with the body, or with a
+ * refusal, after which nothing is written, what it did in `tx` included. The character must still be this campaign's.
+ */
+export async function changeInventory<B extends object>(
+  campaignId: string, characterId: string,
+  change: (inventory: InventoryRow[], tx: Prisma.TransactionClient, sheet: Record<string, unknown>) => Refusal | { body: B } | Promise<Refusal | { body: B }>,
+) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const held = await holdCharacter(tx, characterId);
+      if (held?.campaignId !== campaignId) throw new Refused(outcome(404, 'Not Found', 'Character not found'));
+      const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
+      const { sheet, inventory } = sheetInventory(fresh.data);
+      const done = await change(inventory, tx, sheet);
+      if ('status' in done) throw new Refused(done);
+      const checked = validateCharacterData('FIFTH_EDITION', { ...sheet, inventory });
+      if (!checked.success) throw new Refused(outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`));
+      const character = await tx.character.update({
+        where: { id: characterId },
+        data: { data: toJson(checked.data) },
+        include: { campaign: { select: { id: true, name: true } } },
+      });
+      return { status: 200, body: done.body, character } as const;
+    });
+  } catch (error) {
+    if (error instanceof Refused) return error.refusal;
+    throw error;
+  }
+}
+
+/** The row a gift writes, from the library as the GM sees it, or the refusal. */
+export async function plannedGift(campaignId: string, { itemId, quantity, bonus, baseItemId }: z.infer<typeof GiveItemSchema>): Promise<Plan | Refusal> {
   const item = await gmItem(campaignId, itemId);
-  if (!item) return outcome(404, 'Not Found', ITEM_NOT_FOUND);
-  const planned = await plan(campaignId, item, quantity, bonus, baseItemId);
+  return item ? plan(campaignId, item, quantity, bonus, baseItemId) : outcome(404, 'Not Found', ITEM_NOT_FOUND);
+}
+
+export async function giveItem(campaignId: string, characterId: string, input: unknown) {
+  const parsed = GiveItemSchema.safeParse(input);
+  if (!parsed.success) return outcome(400, 'Validation Error', issueMessages(parsed.error));
+  const { quantity } = parsed.data;
+  const refusal = await characterRefusal(campaignId, characterId);
+  if (refusal) return refusal;
+  const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
 
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-    const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
-    const sheet = migrateLegacySheetFields('FIFTH_EDITION', sheetAsRead('FIFTH_EDITION', fresh.data)) as Record<string, unknown> | null;
-    const inventory = Array.isArray(sheet?.inventory) ? [...sheet.inventory] as Array<Record<string, unknown>> : [];
-    // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row.
-    const at = inventory.findIndex((row) => row?.libraryItemId === planned.root
+  return changeInventory(campaignId, characterId, (inventory) => {
+    // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row. And the same
+    // name: a row called otherwise may be an item its player does not know yet (services/itemSecrets.ts), or one they
+    // renamed, and either way a second row says nothing about the first.
+    // Nor to one that shows a curse: more of the item is not cursed.
+    const at = inventory.findIndex((row) => row?.libraryItemId === planned.root && !row.curse
+      && row.name === planned.row.name
       && (Number(row.libraryBonus) || 0) === planned.bonus
       && ((row.libraryBaseItemId as string | undefined) ?? null) === planned.baseRoot);
     if (at >= 0) {
@@ -207,15 +264,6 @@ export async function giveItem(campaignId: string, characterId: string, input: u
     } else {
       inventory.push(planned.row);
     }
-    const checked = validateCharacterData('FIFTH_EDITION', { ...(sheet ?? {}), inventory });
-    if (!checked.success) {
-      return outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`);
-    }
-    const updated = await tx.character.update({
-      where: { id: characterId },
-      data: { data: toJson(checked.data) },
-      include: { campaign: { select: { id: true, name: true } } },
-    });
-    return { status: 200, body: { message: 'Item given', added: at < 0, quantity: inventory[at < 0 ? inventory.length - 1 : at].quantity }, character: updated } as const;
+    return { body: { message: 'Item given', added: at < 0, quantity: inventory[at < 0 ? inventory.length - 1 : at].quantity } };
   });
 }

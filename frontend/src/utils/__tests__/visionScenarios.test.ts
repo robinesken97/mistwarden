@@ -13,7 +13,7 @@ import { tierAt, isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Li
 import { tokenCentre, type GridFrame } from '../tokenCentre';
 import { hiddenByInvisibility } from '../tokenMask';
 import type { CarriedLight, WallSegment } from '@/types/walls';
-import { areaLights, darknessOutlines, darknessTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
+import { areaLights, areaSightTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
 
 const { width, height, gridSize } = fixture.map;
 const mapW = width * gridSize;
@@ -56,9 +56,9 @@ describe('vision scenarios (client: tiers and what is seen)', () => {
       brightPx: l.brightRadius * gridSize,
       dimPx: l.dimRadius * gridSize,
     }));
-    // The spell areas, as MapCanvas reads them: their magical darkness, and the lights they shed as map lights.
+    // The spell areas: their magical darkness and fog, and the lights they shed as map lights.
     const frame: AreaFrame = { ...fixture.map, ...s.grid, feetPerSquare: 5, coneRule: 'width-equals-distance' };
-    const dark = darknessTest(darknessOutlines(s.areas ?? [], frame));
+    const dark = areaSightTest(s.areas ?? [], frame);
     for (const l of areaLights(s.areas ?? [], frame)) {
       lits.push({
         cx: l.x, cy: l.y,
@@ -71,7 +71,7 @@ describe('vision scenarios (client: tiers and what is seen)', () => {
     for (const t of held) {
       if (t.light?.enabled !== true) continue;
       const c = centre(t, s);
-      if (!carriedLightCounts(t.controlledBy === fixture.viewer, c, viewers, inside, hiddenByInvisibility(t))) continue;
+      if (!carriedLightCounts(t.controlledBy === fixture.viewer, c, viewers, inside, hiddenByInvisibility(t), dark)) continue;
       lits.push({
         cx: c.x, cy: c.y,
         reach: computeVisibility({ x: c.x, y: c.y }, walls, mapW, mapH, t.light.dimRadius * gridSize),

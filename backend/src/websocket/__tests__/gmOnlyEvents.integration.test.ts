@@ -26,7 +26,10 @@ import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } fr
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { tellCurses } from '../../services/itemCurses';
+import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
+import { RateLimiter } from '../shared';
 
 jest.setTimeout(30000);
 
@@ -105,6 +108,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
+  'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'exploration:reset': () => ({ mapId }),
@@ -157,6 +161,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'check.request': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
+  'condition.source': 'effects.state',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
@@ -258,6 +263,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
   await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
@@ -380,6 +387,41 @@ describe('the DM, sending the same payloads', () => {
     const state = waitForEvent<{ combatants: Array<{ tokenId: string }> }>(gm, 'initiative.state');
     gm.emit('initiative.reorder', PAYLOADS['initiative.reorder']());
     expect((await state).combatants.map((c) => c.tokenId)).toEqual([tokenB, tokenA]);
+  });
+});
+
+/** Events the server sends to the DMs alone, whoever set them off (services/itemSecrets.ts). */
+describe('what only the DM is sent of an item its player does not know', () => {
+  it('a player\'s question and a changed list reach the DM, and neither the player nor a spectator', async () => {
+    // Members of their own: the tests above come close to how often one user may join a campaign in ten seconds.
+    const [dmId, ownerId, watcherId] = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await prisma.user.create({ data: { email: `itemonly-${role}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: role } });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
+    const hero = await prisma.character.create({
+      data: { userId: ownerId, campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: { inventory: [{ name: 'Odd ring' }] } },
+    });
+    const gm = await server.connectAndAuth(await server.loginAs(dmId), campaignId);
+    const player = await server.connectAndAuth(await server.loginAs(ownerId), campaignId);
+    const spectator = await server.connectAndAuth(await server.loginAs(watcherId), campaignId);
+    const heard = [record(player), record(spectator)];
+
+    const asked = waitForEvent(gm, 'item.identify.asked');
+    expect(await player.timeout(3000).emitWithAck('item.identify.ask', { characterId: hero.id, inventoryIndex: 0, name: 'Odd ring' })).toEqual({ ok: true, asked: true });
+    expect(await asked).toMatchObject({ characterId: hero.id, name: 'Odd ring', secretIds: [] });
+    const changed = waitForEvent(gm, 'item.secrets.changed');
+    await tellSecretsChanged(campaignId, hero.id);
+    expect(await changed).toEqual({ characterId: hero.id });
+    const notice = waitForEvent(gm, 'item.curse.notice');
+    await tellCurses(campaignId, hero, [{ event: 'notice', payload: { name: 'Odd ring', secretId: hero.id, revealOn: 'attune', why: 'unclear' } }]);
+    expect(await notice).toMatchObject({ characterId: hero.id, name: 'Odd ring' });
+    await expectNoEvent(player, 'never-sent', 300);
+    expect(heard).toEqual([[], []]);
+
+    for (const client of [gm, player, spectator]) client.disconnect();
+    await prisma.character.delete({ where: { id: hero.id } });
   });
 });
 

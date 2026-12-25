@@ -6397,6 +6397,134 @@ paths:
         '409':
           description: That requestId was used for another award
 
+  /api/campaigns/{campaignId}/travel/preview:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Work out a day of travel
+      description: >-
+        GM only, in a 5E campaign. Miles, forced march saves, food, water and the exhaustion that follows, for each character. Nothing is written or rolled.
+      operationId: previewTravel
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [characterIds, pace, hours, perCharacter]
+              properties:
+                characterIds: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                difficultTerrain: { type: boolean }
+                hotWeather: { type: boolean }
+                slowedByExhaustion: { type: boolean }
+                perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
+                check: { type: object, description: "`{ purpose: navigate | forage, dc }`, the DM's own DC" }
+      responses:
+        '200':
+          description: "`miles`, `pace`, `check` and `characters`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/travel/apply:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Roll a day of travel and apply it
+      description: >-
+        GM only. Rolls the saves. The levels are written where the campaign automation `effects` is `auto`; `suggest` answers them, `manual` rolls nothing. Exhaustion 6 always waits for confirm. A repeated `dayId` writes nothing.
+      operationId: applyTravel
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayId, characterIds, pace, hours, perCharacter]
+              properties:
+                dayId: { type: string, maxLength: 64 }
+                characterIds: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                difficultTerrain: { type: boolean }
+                hotWeather: { type: boolean }
+                slowedByExhaustion: { type: boolean }
+                perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
+                check: { type: object, description: "`{ purpose: navigate | forage, dc }`, the DM's own DC" }
+                passTime: { type: boolean }
+                announce: { type: boolean }
+      responses:
+        '200':
+          description: "`dayId`, `mode`, `miles`, `pace`, `check`, `characters` (each with its `status`) and `timePassed`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: That dayId was rolled with other hours, weather or food
+
+  /api/campaigns/{campaignId}/travel/confirm:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Write the numbers of a day of travel
+      description: >-
+        GM only. Writes the numbers an apply answered, as they are or changed. A repeated `dayId` writes nothing.
+      operationId: confirmTravel
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayId, characters]
+              properties:
+                dayId: { type: string, maxLength: 64 }
+                characters:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [characterId, exhaustionLevel, needsExhaustion, daysWithoutFood]
+                    properties:
+                      characterId: { type: string }
+                      exhaustionLevel: { type: integer, minimum: 0, maximum: 6 }
+                      needsExhaustion: { type: integer, minimum: 0, maximum: 6 }
+                      daysWithoutFood: { type: number, minimum: 0, maximum: 1000, multipleOf: 0.5 }
+                      before: { type: object, description: "The same three numbers as the day was worked out from; where the sheet holds others, nothing is written and the status is `changed`" }
+                passTime: { type: boolean }
+                announce: { type: boolean }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                difficultTerrain: { type: boolean }
+                slowedByExhaustion: { type: boolean }
+      responses:
+        '200':
+          description: "`dayId`, `characters` (each with its `status`) and `timePassed`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/macros:
     get:
       tags:
@@ -7820,6 +7948,19 @@ paths:
           copy of an item answers 403 with the `code` `ATTUNED_TO_A_COPY`: the
           same name, and the same library item where the rows are linked to
           the library. Two copies attuned before stay as they are.
+        - In a campaign, a 5E save by anyone but the GM that attunes more
+          items than the sheet may hold (three, and what its features and the
+          effects its player is shown add) answers 403 with the `code`
+          `ATTUNEMENT_FULL`. More attuned before stay as they are.
+        - An inventory row may show a `curse` (`text`, `bindsAttunement`,
+          `bindsWearing`, `lifted`). In a campaign, a save by anyone but the GM
+          keeps the stored one, whatever it sends; while it binds (attuned or
+          equipped, as it says, and not `lifted`), a save that ends the
+          attunement or takes the item off, sets its quantity 0, renames or
+          deletes it answers 403 with the `code` `ITEM_CURSED`. Attuning or
+          wearing a lifted one again binds it again. A curse only the GM knows
+          of refuses nothing; the owner's save that attunes the item, or puts
+          it on, may reveal it, and the answer's sheet then shows it.
         - When the saved `tokenImageUrl` actually changes, every map token
           bound to this character (found by its `characterId`, in any
           campaign, not only this character's own) has its picture set to the
@@ -13605,8 +13746,26 @@ paths:
         Armor Class outside a heading are skipped and listed; a block the
         library would refuse is listed with each reason, never cut.
 
+        Words and lairs outside the blocks are read from the whole file and
+        given to the creatures they name. A heading `A <name>'s Lair` (`##`
+        or `####`) with its Lair Actions and Regional Effects goes to the
+        legendary creatures that hold the name, else to the one of just that
+        name. Words under a `#`, `##` or `####` heading go to the creatures
+        that hold its name, those of a group's `#` or `##` heading also to the
+        blocks that follow it, and those of a chapter without blocks to the
+        later ones that have its name as a tag of their type. Optional rules
+        under `Variant: ...` go to the creatures the title names, else to
+        those of the heading above them. All
+        but the two lair lists become the creature's `description`, in the
+        order group, kind, creature, lair, optional rules. What names no
+        creature is left out.
+
         A creature of the tag and name (case and punctuation aside) already
-        stored is updated in place, keeping its id, picture and favourites.
+        stored is kept as it is, except that a missing `description`,
+        `lairActions` or `regionalEffects` is filled from the file (its row is
+        then `updated`). With `replaceExisting` its whole stat block is
+        replaced, keeping its id, picture and favourites, and its description
+        where the file has none.
         One of an SRD creature's name is a creature of its own; the library
         lists it before the SRD's. `dryRun` reports the same and writes
         nothing. With `onlyUnderHeading`, only the blocks under that heading,
@@ -13644,6 +13803,10 @@ paths:
                   description: A heading's text, with or without its `#`s.
                 dryRun:
                   type: boolean
+                replaceExisting:
+                  type: boolean
+                  default: false
+                  description: Replace the stat blocks of creatures the tag already holds; without it they are kept, and only a missing description or lair is filled.
                 stopAtHeadings:
                   type: array
                   maxItems: 50
@@ -13671,6 +13834,7 @@ paths:
                     properties:
                       imported: { type: integer }
                       updated: { type: integer }
+                      kept: { type: integer }
                       skipped: { type: integer }
                       errors: { type: integer }
                   rows:
@@ -13685,7 +13849,17 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, skipped, error]
+                          enum: [imported, updated, kept, skipped, error]
+                          description: "`kept`: already stored under the tag, and nothing changed."
+                        lairActionItems:
+                          type: integer
+                          description: "The lines starting \"- \" in the lair actions the file holds for the creature. Like the next two, on imported, updated and kept rows only."
+                        regionalEffectItems:
+                          type: integer
+                          description: "The lines starting \"- \" in the regional effects the file holds for it."
+                        descriptionLength:
+                          type: integer
+                          description: The characters of the description the file holds for it, 0 with none.
                         reason:
                           type: string
                           description: Why a block was skipped.
@@ -14390,7 +14564,19 @@ paths:
         at `score` (1 to 30, 13 where absent) or higher; `{}` asks for
         nothing. `multiclass.proficiencies` is what the class gives as a
         second class, at most 6 of `{ what, give }` or `{ what, pick }` as in
-        a feature mapping's `grants`; an empty list gives nothing. A class
+        a feature mapping's `grants`; an empty list gives nothing.
+        `optionalFeatures` (at most 60 of `{ name, level, replaces? }`) are
+        features the class may take at that level, beside its own or in the
+        place of the class feature `replaces` names, which the class must
+        have by then; the level-up offers them only while the campaign's
+        `optionalRules.optionalFeatures` is on (off by default), and a
+        player's save that takes one while it is off answers 403
+        `OPTIONAL_FEATURES_OFF`. Always-prepared spells and proficiencies a
+        replaced feature gave at an earlier level stay on the sheet. A subclass's feature may carry `listSpells`
+        (1 to 60 spell names): spells that join the class's spell list for
+        the character, chosen and counted as the list's own. Other features
+        get theirs from a feature mapping, which is the instance's and does
+        not travel in a campaign archive. A class
         without one of these goes by the SRD's tables for its name. A
         `progression` field the server does not know is dropped without an
         error, so a server older than these fields stores the class without
@@ -15606,7 +15792,16 @@ paths:
         attunement and price, linked to the entry with `libraryBaseItemId`
         = the base; armor must be of a weight class its subtype names and not
         one it rules out ("but not hide"). The same root, bonus and base add
-        to one row; a variant never adds to its plain item's row.
+        to one row; a variant never adds to its plain item's row, and no gift
+        to a row of another name.
+
+
+        Unidentified items (Mistwarden, 2026-12-26): with `unidentified`, a
+        row of its own holds the name and notes given there, the quantity,
+        weight and `equippable`, or with `looksLike` the fields of that
+        non-magic item; the true row is kept for the GM (`item-secrets`
+        below). With `inventoryIndex` and `expectedName` instead of `itemId`,
+        a row the sheet has is made unidentified; 409 when it has another name.
       operationId: giveCampaignItem
       security:
         - cookieAuth: []
@@ -15616,7 +15811,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [itemId]
+              description: Either `itemId`, or `inventoryIndex` with `expectedName` and `unidentified`.
               properties:
                 itemId:
                   type: string
@@ -15634,6 +15829,28 @@ paths:
                   type: string
                   format: uuid
                   description: The base item a family entry or a base-dependent entry is given on.
+                unidentified:
+                  type: object
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 200
+                    notes:
+                      type: string
+                      maxLength: 5000
+                    looksLike:
+                      type: string
+                      format: uuid
+                      description: A non-magic library item the row takes its fields and link from.
+                inventoryIndex:
+                  type: integer
+                  minimum: 0
+                expectedName:
+                  type: string
+                  description: The name of the row at `inventoryIndex`.
+                curse:
+                  $ref: '#/components/schemas/ItemCurseInput'
       responses:
         '200':
           description: Given
@@ -15651,6 +15868,17 @@ paths:
                     type: integer
                   character:
                     type: object
+                  secret:
+                    $ref: '#/components/schemas/ItemSecret'
+                  matchingEntries:
+                    type: array
+                    description: Entries of the GM's list that would be taken for the new row, left out when there are none.
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        kind: { type: string }
+                        visibleName: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -15659,6 +15887,397 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-secrets:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Items]
+      summary: List a character's unidentified items
+      description: >-
+        GM only. What each item truly is, with the inventory rows that carry
+        its visible name now.
+      operationId: listItemSecrets
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The entries, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secrets:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemSecret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-secrets/{secretId}/identify:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Identify an item
+      description: >-
+        GM only. Writes the true item over the row at `inventoryIndex`, whose
+        name must still be `expectedName`, keeping its quantity, equipped state
+        and notes, unattuned; with `asNewRow` adds it as a new row. Sent as
+        `character.updated` and told in the chat. Shares the GM's table-action
+        limit (120 requests a minute per user).
+      operationId: identifyItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [how]
+              properties:
+                how:
+                  type: string
+                  enum: [dm, spell, rest, attuned]
+                inventoryIndex:
+                  type: integer
+                  minimum: 0
+                expectedName:
+                  type: string
+                asNewRow:
+                  type: boolean
+                  enum: [true]
+                curseToo:
+                  type: boolean
+                  description: >-
+                    Whether a curse on the item is shown with it. Default false;
+                    true for the Armor of Vulnerability by `spell` or `attuned`,
+                    as its SRD text says.
+      responses:
+        '200':
+          description: Identified
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  how:
+                    type: string
+                  visibleName:
+                    type: string
+                  inventoryIndex:
+                    type: integer
+                  item:
+                    type: object
+                  typedAttacks:
+                    type: array
+                    description: Attack rows made from this inventory row that keep their own numbers.
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        note:
+                          type: string
+                  curse:
+                    type: object
+                    description: The item's curse, for the GM; `revealed` is false where its player was not told.
+                  chatError:
+                    type: string
+                    description: Why the chat line was not sent; the item is identified all the same.
+                  character:
+                    type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-secrets/{secretId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Items]
+      summary: Forget what an unidentified item truly is
+      description: >-
+        GM only. The sheet's row stays as the player knows it. Shares the GM's
+        table-action limit (120 requests a minute per user).
+      operationId: deleteItemSecret
+      security:
+        - cookieAuth: []
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Items]
+      summary: Set or change the curse of an item
+      description: >-
+        GM only. Names the item by its row, or by its entry in the list with `secretId`. A curse its player does not know of writes nothing to the character and sends them nothing; one the row shows is changed on the sheet. 409 where several rows or entries have the name. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: setItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [curse]
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+                secretId: { type: string, format: uuid }
+                curse:
+                  $ref: '#/components/schemas/ItemCurseInput'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses/remove:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Take the curse of an item away
+      description: >-
+        GM only. Names the item as the PUT does. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: removeItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+                secretId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses/reveal:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Show the curse of an item on its row
+      description: >-
+        GM only. Sent as `character.updated` and `item.curse.revealed`. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: revealItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secretId, inventoryIndex, expectedName]
+              properties:
+                secretId: { type: string, format: uuid }
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses/lift:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Lift the curse of an item (Remove Curse)
+      description: >-
+        GM only. The curse stays on the row with `lifted: true`, the attunement ends, and an item it kept on comes off. 409 for a row that shows no curse, or a lifted one. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: liftItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inventoryIndex, expectedName]
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
 
   # ============================================
   # TOKEN TEMPLATE ENDPOINTS
@@ -17702,7 +18321,10 @@ paths:
         **Platform admins only** (Mistwarden). Every `FeatureMapping` row:
         what a library feature or item does on this instance, keyed by
         `kind`, `owner` (lower case, `*` for any) and `name`, in the SRD
-        feature table's shape (uses, pool, grant, reroll, rider, effects).
+        feature table's shape (uses, pool, grant, reroll, rider, effects,
+        listSpells: 1 to 60 spells the feature adds to its class's spell
+        list, or for a species, background or feat to the list of every
+        class the character casts with).
       operationId: listFeatureMappings
       security:
         - cookieAuth: []
@@ -19439,6 +20061,44 @@ components:
         to: { type: integer }
         text: { type: string }
         tableId: { type: string, format: uuid, description: 'Another table of the campaign that this row rolls on.' }
+    ItemCurseInput:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, maxLength: 5000 }
+        bindsAttunement: { type: boolean, default: false }
+        bindsWearing: { type: boolean, default: false }
+        revealOn: { type: string, enum: [attune, equip, dm], default: attune, description: When it shows itself by the owner's save }
+
+    ItemSecret:
+      type: object
+      description: >-
+        What an unidentified item truly is, sent to the GM alone; or, of kind
+        `curse`, a curse its player does not know of, with `id`, `kind`,
+        `visibleName`, `curse` and `rows`.
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [unidentified, curse] }
+        curse:
+          $ref: '#/components/schemas/ItemCurseInput'
+        visibleName: { type: string }
+        trueName: { type: string, description: "Name and rarity" }
+        trueRow: { type: object, description: The inventory row Identify writes }
+        givenQuantity: { type: integer, nullable: true }
+        notCounted:
+          type: array
+          items: { type: string }
+        rows:
+          type: array
+          description: The inventory rows that carry the visible name now.
+          items:
+            type: object
+            properties:
+              inventoryIndex: { type: integer }
+              quantity: { type: integer, nullable: true }
+        note: { type: string, description: "`row not found` when `rows` is empty" }
+        createdAt: { type: string, format: date-time }
+
     RandomTable:
       type: object
       properties:

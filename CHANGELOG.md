@@ -7,6 +7,46 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (sheet head: how AC, Speed and Initiative add up)
 - On the new sheet's head, hovering, focusing or holding Armor Class, Speed or Initiative shows the parts of the figure with their symbols. A figure typed by hand and missing armor data carry a small mark, Initiative says when it has advantage (or that it was cancelled), and fly, swim, climb and burrow speeds are in Speed's parts; a faster one also stands beside the figure.
 
+### Added (cursed items, server only) and changed (attunement limit)
+- The DM can put a curse on an item that its player does not know of. It shows itself when the item is attuned or put on, or when the DM says so, and may then keep the item attuned or worn until the DM lifts it (Remove Curse). No screen sets one yet.
+- **A player attunes to three items at most** (more where a feature or an effect says so): the sheet and the server refuse the next one and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. A sheet that holds more already keeps them.
+
+### Added (lairs and lore of imported creatures)
+- The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
+
+### Added (fog and clouds block sight, on the server)
+- On a map with dynamic lighting, an area that heavily obscures (Fog Cloud, Stinking Cloud, Sleet Storm, Cloudkill, Incendiary Cloud) hides creatures: players are not sent one inside it or on its far side, even in bright light, and a token inside sees nothing outside. Blindsight reaches through; darkvision and truesight do not. Attacks into and out of fog suggest disadvantage and advantage as magical darkness does. The map does not draw the lost view yet.
+- An area only the DM sees no longer sends the players' map again when it is placed or removed, and the answer to a player who moves a token over the API leaves out what darkness, fog or a wall area hides.
+- An opportunity attack is offered only to a creature that can see the one leaving its reach: not in darkness it cannot see in, behind a wall, in fog or in magical darkness, on a map with dynamic lighting.
+- Magical darkness on a token the players may not have (hidden, or on the other plane) no longer hides others from them. An ambush prepared that way needs its creatures hidden too.
+
+### Added (unidentified items, server only)
+- The DM can give an item its player does not know yet, or make one on the sheet unknown: the sheet shows the DM's name and notes, on request with the values of an ordinary item, and what it truly is stays with the DM until they identify it. No screen uses it yet.
+- More of an item from the library is added to a row only if that row still has the item's name; a row the player renamed gets a second one beside it, from the DM's gift and from the sheet's own library list alike. **Apply library version** keeps the name of such a row.
+
+### Added (grapple, charm and fear, on the server)
+- A grappler can take the creature it holds along with its own move, at half speed unless that creature is two or more sizes smaller. A grapple now also ends when the grappler walks out of reach. No screen asks for the drag yet.
+- A charmed creature cannot attack or harm its charmer, a frightened one cannot move closer to what frightens it, and its disadvantage counts while that is in sight. This follows the **Conditions on rolls** setting; the DM is only told, and players learn nothing of a hidden source. For a condition ticked by hand the server lets the DM name the source; the field for it comes later.
+
+### Added (a day of travel)
+- The server works out a day of travel for a group by SRD 5.1: the miles, a Constitution save for each hour beyond eight, food, water and the exhaustion that follows. The DM looks first, then applies it. No screen uses it yet.
+- A long rest no longer takes off exhaustion that came from hunger or thirst until the character has had a day with full food and water. The food count on a sheet is its owner's and the DM's to read.
+
+### Added (features that heal, on the server)
+- Lay on Hands, Preserve Life, Second Wind and Wholeness of Body heal by themselves, through the new event `feature.heal`: the server checks the points or the use, the range and who may, takes the action, rolls, and spends and heals at once, without waiting for the DM, who is told who got what. Lay on Hands ends a disease or a poison for 5 points. No screen uses it yet.
+- **Preserve Life** costs a use of Channel Divinity and shares out 5 x the cleric level each time, to no more than half of a creature's maximum. A sheet that still counts points of its own for it keeps them as a counter; the healing does not read them.
+
+### Added (attacks and casts take their part of the turn, on the server)
+- In a fight, an attack or a cast sent to the server marks what it takes on the creature's own turn: the first weapon attack marks the action, and Extra Attack or Multiattack counts down; an off-hand attack and the bonus attacks of Martial Arts, Flurry of Blows and Frenzy take the bonus action; Haste gives one attack more, and Action Surge the action again. A cast takes what its casting time says, once for all its rays. **Standard actions** in the campaign's settings decides: automatic refuses what is over, suggest marks and warns, by hand does nothing. The DM is only told.
+- A wizard, cleric, druid or paladin is told, or refused, when a spell is not prepared; rituals, items, scrolls and spells a feature gives are left out.
+- The advantage from Help ends after the first attack of the ally it names, and a rage with Frenzy ends with one level of exhaustion.
+- A homebrew spell that makes several attacks needs their number in its library row (`projectiles`): without it a cast has one.
+
+### Added (spells that join a class's list, optional class features)
+- A feature can add spells to its class's spell list, as the SRD 5.1 Fiend's expanded spells do for its warlock; a species, a background or a feat adds them to every class the character casts with. A spell picked that way belongs to the class and counts as its others do, and a Spell Scroll of it can be read.
+- An imported class can list optional features, added at a level or taken in the place of another feature. The new optional rule for them is off by default and is checked on the server; undoing the level-up brings a replaced feature back with its uses and your own text. No screen offers either yet.
+- An older server drops these fields (`listSpells`, `optionalFeatures`) without a word.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.

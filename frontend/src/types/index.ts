@@ -253,7 +253,11 @@ export interface CreatureImportReport {
   armorClassLines: number;
   counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number; descriptions?: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
+    | {
+      line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[];
+      /** What the file holds for it: the lines starting "- " in its lair actions and regional effects, and its description's characters. */
+      lairActionItems?: number; regionalEffectItems?: number; descriptionLength?: number;
+    }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;
