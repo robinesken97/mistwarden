@@ -4335,7 +4335,8 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     lightingEnabled: false, wallSegments: toJson([]),
     tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, nameHidden: true, controlledBy } : t.id === 'warden' ? { ...t, nameHidden: true, showHpBar: bar } : t.id === 'orc' ? { ...t, characterId: null, showHpBar: true } : t))),
   } });
-  const sentMaps = (who: Who) => of(who, 'map.changed').map((p) => (p as { mapData: { tokens: SentToken[] } }).mapData.tokens);
+  const mapsIn = (list: Heard) => list.filter(([e]) => e === 'map.changed').map(([, p]) => (p as { mapData: { tokens: SentToken[] } }).mapData.tokens);
+  const sentMaps = (who: Who) => mapsIn(heard[who]);
   const lastToken = (who: Who, id: string) => sentMaps(who).at(-1)?.find((t) => t.id === id);
   const hurt = async (characterId: string, delta: number) => { expect(await ask('gm', 'character.hp.update', { characterId, delta })).toMatchObject({ ok: true }); await barrier(); };
   /** The events of a list that hold this token and one of the words that say whose it is. */
@@ -4495,7 +4496,10 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
   it.each(OTHERS)('%s is sent neither the id nor the name of a sheet beside its token, live or after a reload', (who) => {
     expect(linked(all[who], 'pc', PC())).toEqual([]);
     expect(linked(all[who], 'warden', NPC())).toEqual([]);
-    for (const list of [...sentMaps(who), rest[who].map]) for (const id of ['pc', 'warden']) expect(list.find((t) => t.id === id)).toMatchObject({ name: '', characterId: null });
+    // Those sent while both stood there: `heard` has only what came after hers was removed.
+    const live = mapsIn(all[who]);
+    expect(live.length).toBeGreaterThan(0);
+    for (const list of [...live, rest[who].map]) for (const id of ['pc', 'warden']) expect(list.find((t) => t.id === id)).toMatchObject({ name: '', characterId: null });
     expect(JSON.stringify(all[who])).not.toContain(npcId);
   });
 
