@@ -83,17 +83,16 @@ export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampa
   // about owning it, since handing the seat over would not let them leave.
   if (isCampaignOwner(campaign, user?.id)) {
     return (
-      <Hint>
-        You own this campaign, so you cannot leave it. If you no longer want it, delete it from{' '}
-        <strong>{userRole === CampaignRole.GM ? 'Campaign Settings' : 'Owner Settings'}</strong>, on the{' '}
-        <strong>Danger Zone</strong> tab.
+      <Hint className="[&_strong]:text-ink-secondary">
+        You own this campaign, so you cannot leave it. If you no longer want it, delete it with{' '}
+        <strong>Delete campaign</strong>, at the end of the campaign&apos;s settings.
       </Hint>
     );
   }
   if (userRole === CampaignRole.GM) {
     return (
-      <Hint>
-        To leave, hand the DM seat to another member first: in <strong>Campaign Settings</strong>, on the{' '}
+      <Hint className="[&_strong]:text-ink-secondary">
+        To leave, hand the DM seat to another member first: in <strong>Campaign settings</strong>, on the{' '}
         <strong>Members</strong> tab, click the crown beside them.
       </Hint>
     );
@@ -102,7 +101,7 @@ export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampa
 
   return (
     <>
-      <Button variant="soft" icon={LogOut} onClick={() => setAsking(true)} className="w-full text-danger-ink!">
+      <Button variant="soft" onClick={() => setAsking(true)} className="w-full text-danger-ink!">
         Leave campaign
       </Button>
       {asking && (

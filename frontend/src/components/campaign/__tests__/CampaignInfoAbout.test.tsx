@@ -21,10 +21,9 @@ vi.mock('../InvitePlayerModal', () => ({ default: () => null }));
 
 import CampaignInfo from '../CampaignInfo';
 
-it('opens About CozyVTT from Campaign Info, with the same quiet button as the other pages', async () => {
+it('opens About CozyVTT from a row of Campaign Info', async () => {
   render(<CampaignInfo onLeft={vi.fn()} />);
   const opener = screen.getByRole('button', { name: 'About Mistwarden' });
-  expect(opener).toHaveClass('touch-target');
 
   await userEvent.click(opener);
   await waitForDialogFocus(screen.getByRole('dialog', { name: 'About Mistwarden' }));
