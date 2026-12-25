@@ -56,7 +56,7 @@ function open(c: Character, onApplied = vi.fn()) {
   return onApplied;
 }
 
-const stepTitle = () => screen.getByRole('heading', { level: 3 }).textContent;
+const stepTitle = () => screen.getByRole('heading', { level: 2 }).textContent;
 async function nextUntil(title: string) {
   for (let i = 0; i < 12 && stepTitle() !== title; i++) {
     const next = screen.getByRole('button', { name: /^Next/ });
@@ -178,8 +178,8 @@ describe('the level-up wizard', () => {
     expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Fire Bolt' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Light' })).not.toBeInTheDocument();
-    // One grab handle, the level-up's: the picker over it shows none.
-    expect(document.querySelectorAll('span[class*="h-[0.3125rem]"]')).toHaveLength(1);
+    // No grab handle: the level-up is the step frame, and the picker over it shows none.
+    expect(document.querySelectorAll('span[class*="h-[0.3125rem]"]')).toHaveLength(0);
     // Done keeps what was added, Cancel takes back what was added since the picker opened.
     fireEvent.click(screen.getByRole('button', { name: 'Add Shillelagh' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -227,9 +227,9 @@ describe('the level-up wizard', () => {
   it('counts six steps for a sheet with its classes, the same on every step', async () => {
     open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
     await screen.findByRole('heading', { name: 'Class' });
-    expect(screen.getByText('Step 1 of 6')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Step 1 of 6/ })).toBeInTheDocument();
     await nextUntil('Spells');
-    expect(screen.getByText('Step 5 of 6')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Step 5 of 6/ })).toBeInTheDocument();
   });
 
   it('places the improvement with steppers: Next only once both points are placed', async () => {
@@ -550,7 +550,7 @@ describe('a feat of the library at level-up', () => {
 
   it('drops the feat\'s spell, and no other, once another feat is taken', async () => {
     await toLessons();
-    fireEvent.click(screen.getByRole('button', { name: /^Back/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Back:/ }));
     fireEvent.click(screen.getByRole('button', { name: /Test Study/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add Test Drill' }));
     expect(rows(await save())).toEqual([['Vicious Mockery', 'Fighter']]);

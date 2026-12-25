@@ -9,20 +9,19 @@
  * Steps: the class split (only for a sheet that records none; never
  * guessed, the player confirms it), class, hit points, new features, ability
  * improvement or feat (at those levels), spells (slots and new spells, for a
- * caster), summary. Optional steps can be skipped. The look follows the
- * "Level up" boards of the design canvas (Round 2, 2026-12-06): big choice
- * cards, 110-px stat cards, 2-px borders whatever the state, rem sizes so the
- * root font's growth from 2200 px scales them.
+ * caster), summary. Optional steps can be skipped. The window is the character
+ * builder's step frame.
  */
 
 import { useMemo, useState, type ComponentType } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeft, ArrowRight, Award, BookOpen, Box, Check, ChevronsUp, Dices, Heart, HeartPlus, Library, Loader2,
-  Minus, PenLine, Plus, ShieldCheck, Sparkles, WandSparkles, X,
+  Award, BookOpen, Box, ChartColumn, Check, ChevronsUp, ClipboardList, Dices, Heart, HeartPlus, Library,
+  Minus, PenLine, Plus, Shield, ShieldCheck, Sparkles, Star, Users, WandSparkles, X,
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
+import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { Input, Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
@@ -137,14 +136,20 @@ const TILE = 'rounded-[0.625rem] bg-surface-light p-u8 text-center';
 const TILE_LABEL = 'flex items-center justify-center gap-1 whitespace-nowrap text-[0.6875rem] leading-[0.875rem] text-ink-muted';
 const TILE_VALUE = 'mt-0.5 whitespace-nowrap text-sm leading-5 font-bold text-ink';
 const SECTION = 'border-t-2 border-brand/50 pt-u8';
-const PILL = 'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[0.8125rem]';
-const CLASS_PILL = 'border-info-ink/60 bg-info-ink/15 text-info-ink';
 const BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-ink/12 px-u16 text-sm text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
 const ACCENT_BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-brand px-u16 text-sm text-brand-ink';
 const PRIMARY = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] bg-brand px-u16 text-sm sm:px-5 font-bold text-brand-text hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 const STEP_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[0.625rem] border border-ink/12 bg-surface-light text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
 
 type StepId = 'split' | 'class' | 'hp' | 'features' | 'asi' | 'spells' | 'summary';
+/** The short word of a step (rail, track, footer) and its symbol; STEP_TITLES says what it is about. */
+const STEP_LABELS: Record<StepId, string> = { split: 'Classes', class: 'Class', hp: 'Hit points', features: 'Features', asi: 'Abilities', spells: 'Spells', summary: 'Summary' };
+const STEP_ICONS: Record<StepId, ComponentType<{ className?: string }>> = { split: Users, class: Shield, hp: Heart, features: Star, asi: ChartColumn, spells: Sparkles, summary: ClipboardList };
+function StepIcon({ of }: { of: StepId }) {
+  const Icon = STEP_ICONS[of];
+  return <Icon className="size-[1.0625rem]" />;
+}
+
 const STEP_TITLES: Record<StepId, string> = {
   split: 'Confirm the classes', class: 'Class', hp: 'Hit points', features: 'New features', asi: 'Ability scores or feat',
   spells: 'Spells', summary: 'Summary',
@@ -400,20 +405,6 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const name = sheet.characterName || character.name;
   const nextLevel = sheet.level + 1;
   const classLevel = (current?.level ?? 0) + 1;
-  const pills = (
-    <>
-      {/* A phone has room for one pill beside the title: the class, from its level to the next. */}
-      <span className={cn(PILL, 'border-ink/20 text-ink max-sm:hidden')}>{name}</span>
-      <span className={cn(PILL, 'border-ink/20 text-ink max-sm:hidden')}>Level {sheet.level} → {nextLevel}</span>
-      {classRow ? (
-        <span className={cn(PILL, CLASS_PILL)}>
-          <span className="max-sm:hidden">{classRow.name} {classLevel}</span>
-          <span className="sm:hidden">{classRow.name} {classLevel > 1 ? `${classLevel - 1} → ${classLevel}` : classLevel}</span>
-        </span>
-      ) : <span className={cn(PILL, 'border-dashed border-ink/30 text-ink-muted')}>Class</span>}
-    </>
-  );
-
   const subtitle: Record<StepId, React.ReactNode> = {
     split: null,
     class: ownRow
@@ -436,29 +427,46 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         : !listQuery.isLoading && library.length === 0 ? 'The campaign\'s class library is empty. An administrator can import the SRD classes from the Spell Library\'s import menu.'
           : null;
 
+  if (blocked || listQuery.isLoading) {
+    return (
+      <Modal
+        icon={ChevronsUp}
+        open
+        onClose={onClose}
+        title="Level up"
+        fitContent
+        phoneSheet
+        panelClassName="max-w-[58.75rem] border-float-edge bg-surface px-u16 pb-u16 pt-u8 sm:pt-u16 sm:rounded-2xl"
+      >
+        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked ?? 'Loading the class library...'}</p>
+      </Modal>
+    );
+  }
+
+  const current1 = Math.min(stepIndex, steps.length - 1);
   return (
-    <Modal
-      icon={ChevronsUp}
-      open
-      onClose={onClose}
-      title="Level up"
-      titleAside={pills}
-      fitContent
-      phoneSheet
-      closeDisabled={saving}
-      panelClassName="max-w-[58.75rem] border-float-edge bg-surface px-u16 pb-u16 pt-u8 sm:pt-u16 sm:rounded-2xl"
-    >
-      {blocked ? (
-        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked}</p>
-      ) : listQuery.isLoading ? (
-        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">Loading the class library...</p>
-      ) : (
-        <>
-          <div className="shrink-0 pb-u16">
-            <h3 className={cn('leading-6', CARD_TITLE_CLASS)}>{STEP_TITLES[step]}</h3>
-            {subtitle[step] && <p className="mt-[0.375rem] text-sm leading-5 text-ink-muted">{subtitle[step]}</p>}
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-u16 overflow-y-auto">
+    <>
+      <StepFrame
+        title="Level up"
+        icon={ChevronsUp}
+        steps={steps.map((id) => ({ id, label: STEP_LABELS[id], title: STEP_TITLES[id], icon: <StepIcon of={id} /> }))}
+        index={current1}
+        marks={steps.map((id, i) => (i >= current1 ? undefined : skipped.has(id) ? 'skipped' as const : 'done' as const))}
+        facts={[name, `Level ${sheet.level} → ${nextLevel}`, classRow ? `${classRow.name} ${classLevel}` : 'Class']}
+        phoneFact={2}
+        // Back only: a step ahead is reached through Next, which holds what a step requires.
+        onStep={(i) => { if (i < current1) go(i - current1); }}
+        onNext={step === 'summary' ? () => void apply() : next}
+        onSkip={SKIPPABLE.has(step) ? skip : undefined}
+        nextDisabled={step === 'summary' ? !prepared?.entry : !canNext}
+        finish={`Advance to level ${nextLevel}`}
+        finishing={`Advance to level ${nextLevel}`}
+        busy={saving}
+        onClose={() => { if (!saving) onClose(); }}
+      >
+        <StepColumns>
+          <div className="flex flex-col gap-u16">
+            {subtitle[step] && <p className="text-sm leading-5 text-ink-muted">{subtitle[step]}</p>}
             {step === 'split' && (
               <SplitStep
                 sheet={sheet}
@@ -527,57 +535,33 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               />
             )}
             {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} skipped={skipped} />}
+            {(problem || (prepared?.error && step !== 'split')) && (
+              <p role="alert" className="text-sm text-danger-ink">{problem ?? prepared?.error}</p>
+            )}
           </div>
+        </StepColumns>
+      </StepFrame>
 
-          {(problem || (prepared?.error && step !== 'split')) && (
-            <p role="alert" className="shrink-0 pt-u8 text-sm text-danger-ink">{problem ?? prepared?.error}</p>
-          )}
-
-          {/* Back | Step N of M | Skip, Next. A phone: the step on its own line above, the buttons sharing the row. */}
-          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-hairline pt-u16">
-            <div className="flex-1 text-center text-[0.8125rem] text-ink-muted max-sm:order-first max-sm:basis-full">
-              Step {Math.min(stepIndex, steps.length - 1) + 1} of {steps.length}
-            </div>
-            <button type="button" className={cn(BUTTON, 'max-sm:flex-1 sm:order-first')} onClick={() => go(-1)} disabled={stepIndex === 0 || saving}>
-              <ArrowLeft className="size-4" aria-hidden="true" /> Back
-            </button>
-            {SKIPPABLE.has(step) && (
-              <button type="button" className={cn(BUTTON, 'max-sm:flex-1')} onClick={skip} disabled={saving}>Skip</button>
-            )}
-            {step === 'summary' ? (
-              <button type="button" className={cn(PRIMARY, 'max-sm:flex-1')} onClick={() => void apply()} disabled={!prepared?.entry || saving} aria-busy={saving || undefined}>
-                {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
-                Advance to level {nextLevel}
-              </button>
-            ) : (
-              <button type="button" className={cn(PRIMARY, 'max-sm:flex-1')} onClick={next} disabled={!canNext}>
-                Next <ArrowRight className="size-4" aria-hidden="true" />
-              </button>
-            )}
-          </footer>
-
-          {spellsBefore && campaignId && (
-            <SpellPicker
-              campaignId={campaignId}
-              subtitle={pickerSubtitle(name, sheet)}
-              phoneSheetHandle={false}
-              maxLevel={pickerLevel}
-              initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
-              classLists={spellLists}
-              onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
-              onDone={() => setSpellsBefore(null)}
-              onPick={(s) => {
-                if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
-                const lesson = pickedLesson(picks, s, castCls?.name, picked);
-                if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
-                setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
-                return `Added ${s.name}.`;
-              }}
-            />
-          )}
-        </>
+      {spellsBefore && campaignId && (
+        <SpellPicker
+          campaignId={campaignId}
+          subtitle={pickerSubtitle(name, sheet)}
+          phoneSheetHandle={false}
+          maxLevel={pickerLevel}
+          initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
+          classLists={spellLists}
+          onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
+          onDone={() => setSpellsBefore(null)}
+          onPick={(s) => {
+            if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
+            const lesson = pickedLesson(picks, s, castCls?.name, picked);
+            if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
+            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
+            return `Added ${s.name}.`;
+          }}
+        />
       )}
-    </Modal>
+    </>
   );
 }
 

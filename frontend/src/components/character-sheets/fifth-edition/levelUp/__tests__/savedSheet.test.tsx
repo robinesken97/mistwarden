@@ -96,7 +96,7 @@ afterEach(() => {
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const radio = (name: string, group?: string) => fireEvent.click((group ? within(screen.getByRole('radiogroup', { name: group })) : screen).getByRole('radio', { name }));
 const ready = () => screen.findByRole('heading', { name: 'Class' });
-const stepTitle = () => screen.getByRole('heading', { level: 3 }).textContent;
+const stepTitle = () => screen.getByRole('heading', { level: 2 }).textContent;
 const nextButton = () => screen.getByRole('button', { name: /^Next/ });
 async function nextUntil(title: string) {
   for (let i = 0; i < 12 && stepTitle() !== title; i++) {
@@ -129,7 +129,7 @@ const save = async (level: number) => {
   await nextUntil('Summary');
   finish(level);
   await vi.waitFor(() => expect(api.updateCharacter).toHaveBeenCalled());
-  return (api.updateCharacter.mock.calls.at(-1) as [string, { data: FifthEditionCharacterData; updatedAt: string }])[1];
+  return (api.updateCharacter.mock.calls[api.updateCharacter.mock.calls.length - 1] as unknown as [string, { data: FifthEditionCharacterData; updatedAt: string }])[1];
 };
 
 describe('what the level-up saves', () => {
@@ -175,7 +175,7 @@ describe('what the level-up saves', () => {
   it('a wizard copying spells, one taken back for another', async () => {
     open(character({
       class: 'Wizard', level: 2, classes: [{ name: 'Wizard', level: 2, subclass: 'School of Evocation' }],
-      spellcasting: { class: 'Wizard', ability: 'Intelligence', spellSaveDC: 13, spellAttackBonus: 5, cantrips: [], slots: {} as never, spells: [{ name: 'Magic Missile', level: 1, prepared: true }] },
+      spellcasting: { class: 'Wizard', ability: 'Intelligence', spellSaveDC: 13, spellAttackBonus: 5, cantrips: [], slots: {} as never, spells: [{ name: 'Magic Missile', level: 1, prepared: true }] as never },
     }));
     await ready();
     await nextUntil('Spells');

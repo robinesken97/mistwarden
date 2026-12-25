@@ -50,6 +50,8 @@ export interface StepFrameProps {
   finish: string;
   finishing: string;
   busy?: boolean;
+  /** The step is not complete: Next (or the last button) is off. */
+  nextDisabled?: boolean;
   onDraft?: () => void;
   onClose: () => void;
   /** A step's body: StepColumns. */
@@ -102,7 +104,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, onNext, onSkip, finish, finishing, busy = false, onDraft, onClose, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -192,7 +194,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-full max-sm:flex-none" labels={steps.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />
             <div className="flex shrink-0 items-center gap-3 max-sm:flex-1 max-sm:gap-2">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
-              <Button type="button" variant="soft-accent" className="max-sm:flex-1" disabled={busy} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
+              <Button type="button" variant="soft-accent" className="max-sm:flex-1" disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
                 {last ? <><Check className="size-[18px]" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>
                   : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="size-[18px]" aria-hidden="true" /></>}
               </Button>
