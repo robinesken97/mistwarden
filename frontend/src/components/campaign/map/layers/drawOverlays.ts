@@ -412,6 +412,8 @@ export interface AoEOverlayState {
   lightMap?: boolean;
   /** The colour of the spell or element being aimed, "r g b" (drawAreas.ts areaLook). Left out, a plain grey. */
   rgb?: string;
+  /** Draw so that it lies under the tokens (drawAreas.ts onGround); left out, straight onto the canvas. */
+  ground?: (draw: (g: CanvasRenderingContext2D) => void) => void;
   /** The tokens this screen draws: those the template would hit are ringed. */
   targets?: ReadonlyArray<{ x: number; y: number; r: number; position?: { x: number; y: number }; size?: { width: number; height: number } | null }>;
   /** Which side each plate is on (drawAreas.ts plateSides); the aim's is 'aim'. */
@@ -419,6 +421,13 @@ export interface AoEOverlayState {
 }
 
 export interface Box { x: number; y: number; w: number; h: number }
+/**
+ * Whether a plate stands on the shape's top or bottom edge (a circle, a square, and a wall lying across the map),
+ * not where the shape starts: there it would lie over what stands beside the wall's end.
+ */
+export const plateOnEdge = (shape: string, box: { minX: number; minY: number; maxX: number; maxY: number }): boolean =>
+  shape === 'sphere' || shape === 'cylinder' || shape === 'cube' || (shape === 'line' && box.maxY - box.minY < (box.maxX - box.minX) / 2);
+
 /**
  * Where a circle's size plate stands, its middle in map pixels (Robin 18.12., 02a: the middle stays free): on the top edge, or on the
  * bottom edge where the plate would cover a box (a token and its name plate) or leave the map; on the top edge when both are taken.
@@ -480,10 +489,14 @@ export function drawAoEOverlay(
   const { rgb = '168 162 158' } = state;
   const colour = withAlpha(rgb, 0.95);
 
+  const template = (g: CanvasRenderingContext2D) => {
+    drawRim(g, outline, rgb, viewport.gridSize, 0.7);
+    drawEdge(g, outline, rgb, zoom);
+    if (state.hits) drawHitLoops(g, hitLoops(hit, areaFrame, spec.shape, areaCellSetting({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame)), colour, zoom, state.lightMap);
+  };
+  if (state.ground) state.ground(template);
+  else template(ctx);
   ctx.save();
-  drawRim(ctx, outline, rgb, viewport.gridSize, 0.7);
-  drawEdge(ctx, outline, rgb, zoom);
-  if (state.hits) drawHitLoops(ctx, hitLoops(hit, areaFrame, spec.shape, areaCellSetting({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame)), colour, zoom, state.lightMap);
 
   // A ring round each creature the template would hit, on a dark hem.
   const counted = areaHitFor({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame);
@@ -502,7 +515,7 @@ export function drawAoEOverlay(
   // Size label, where the placed area's plate will stand (drawAreas.ts), so it does not jump on placing.
   const label = areaSizeLabel(spec);
   const fontSize = Math.max(10, 12 / zoom);
-  const round = spec.shape === 'sphere' || spec.shape === 'cylinder' || spec.shape === 'cube';
+  const round = plateOnEdge(spec.shape, areaBounds(outline));
   let labelX = ox;
   let labelY = oy - fontSize * 1.5;
   if (round) {

@@ -32,7 +32,7 @@ import {
   BURST, LOOK_RGB, clearMiddle, drawBlind, drawBurst, drawEdge, drawGround, drawRim, drawWisps,
   hidesSight, lookOf, rgbOf, withAlpha, type LookDraw,
 } from './drawAreaLooks';
-import { areaPlateY, areaSizeLabel, type PlateSide } from './drawOverlays';
+import { areaPlateY, areaSizeLabel, type PlateSide, plateOnEdge } from './drawOverlays';
 import { areaHitLoops, drawHitLoops } from './drawHitCells';
 import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 import { drawMapTip } from '../mapTip';
@@ -159,6 +159,10 @@ export interface AreasLayerState {
   tokenLayer?: HTMLCanvasElement | null;
   /** A player on a lit map: only their own tokens and those they see are cut out, so no gap tells where another stands. */
   sees?: (x: number, y: number) => boolean;
+  /** This screen may animate, though nothing on it moves right now: an instant spell's burst plays. Left out: as `now` says. */
+  motion?: boolean;
+  /** The token being carried, where it is drawn: cut out as the viewer's own. */
+  carried?: DotToken | null;
   /** Ask for one more frame (a burst is running). */
   again?: () => void;
   /** A token is being carried: no plate changes sides meanwhile. */
@@ -250,6 +254,30 @@ function cutTokens(g: CanvasRenderingContext2D, layer: HTMLCanvasElement, only: 
   g.restore();
 }
 
+type Under = Pick<AreasLayerState, 'tokenLayer' | 'sees' | 'dotTokens' | 'carried'>;
+
+/** The ground buffer onto `ctx`, the tokens cut out of it first: all of the token layer, or only those `sees` lets through. */
+function layDown(ctx: CanvasRenderingContext2D, buffer: CanvasRenderingContext2D, under: Under, zoom: number) {
+  const { tokenLayer, sees, dotTokens = [], carried } = under;
+  if (tokenLayer) {
+    cutTokens(buffer, tokenLayer, sees ? [...dotTokens.filter((t) => t.mine || sees(t.x, t.y)), ...(carried ? [carried] : [])] : null, zoom);
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(buffer.canvas, 0, 0);
+  ctx.restore();
+}
+
+/** `draw` so that it lies under the tokens: on a buffer they are cut out of. Without a token layer, straight onto `ctx`. */
+export function onGround(ctx: CanvasRenderingContext2D, cache: AreaFxCache, under: Under, zoom: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const buffer = under.tokenLayer ? groundBuffer(ctx, keptFor(cache)) : null;
+  const g = buffer ?? ctx;
+  g.save();
+  draw(g);
+  g.restore();
+  if (buffer) layDown(ctx, buffer, under, zoom);
+}
+
 /** Every area this viewer is shown, oldest first, so the newest lies on top. */
 export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState, viewport: Viewport): void {
   const { zoom } = viewport;
@@ -329,7 +357,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       if (!kept.seen.has(area.id)) {
         kept.seen.add(area.id);
         const age = Date.now() - Date.parse(area.createdAt);
-        if (state.now !== null && area.animated && age < 3000 && age > -10000) kept.bursts.set(area.id, performance.now());
+        if ((state.motion ?? state.now !== null) && area.animated && age < 3000 && age > -10000) kept.bursts.set(area.id, performance.now());
       }
       const began = kept.bursts.get(area.id);
       const age = began === undefined ? BURST : (performance.now() - began) / 1000;
@@ -353,15 +381,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     }
   }
 
-  if (buffer && entries.some((e) => e.onScreen)) {
-    if (state.tokenLayer) {
-      cutTokens(buffer, state.tokenLayer, state.sees ? (state.dotTokens ?? []).filter((t) => t.mine || state.sees!(t.x, t.y)) : null, zoom);
-    }
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(buffer.canvas, 0, 0);
-    ctx.restore();
-  }
+  if (buffer && entries.some((e) => e.onScreen)) layDown(ctx, buffer, state, zoom);
   for (const draw of over) {
     ctx.save();
     draw();
@@ -380,7 +400,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       const text = area.label ?? areaSizeLabel(area);
       const fontSize = Math.max(10, 12 / zoom);
       const { x: ox, y: oy } = path.origin;
-      const round = area.shape === 'sphere' || area.shape === 'cylinder' || area.shape === 'cube';
+      const round = plateOnEdge(area.shape, box);
       // A turnEnd area's plate stands just outside its reach's top edge (bottom edge where that is taken), clear of the creatures round its square and their dots.
       const tipBox = path.reach ? areaBounds(path.reach) : box;
       const off = path.reach ? plateHeight(fontSize) / 2 + 8 / zoom : 0;

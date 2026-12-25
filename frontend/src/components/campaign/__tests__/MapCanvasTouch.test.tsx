@@ -2587,11 +2587,12 @@ describe('the wall tool with no hover', () => {
 describe('the AoE template by touch', () => {
   const drawing = recordDrawing();
   const overlay = () => document.querySelectorAll('canvas')[2];
-  /** The overlay's calls of a kind in its last frame. */
+  /** The overlay's calls of a kind in its last frame, with those of the buffers it is painted from (the template lies under the tokens). */
   async function drawn(method: string): Promise<number[][]> {
-    drawing.take(overlay());
+    const layers = () => [overlay(), ...[...drawing.recorded.keys()].filter((c) => !c.isConnected)];
+    layers().forEach((c) => drawing.take(c));
     await nextFrame();
-    return drawing.take(overlay()).filter((c) => c.method === method).map((c) => c.args as number[]);
+    return layers().flatMap((c) => drawing.take(c)).filter((c) => c.method === method).map((c) => c.args as number[]);
   }
   async function shown() {
     render(<MapCanvas />);

@@ -117,7 +117,8 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
-import { areaLook, areasAnimate, drawAreaMoveTarget, drawAreas, overlayTickMs, plateSides, type DotToken } from './map/layers/drawAreas';
+import { useInstantAreas } from './map/useInstantAreas';
+import { areaLook, areasAnimate, drawAreaMoveTarget, drawAreas, overlayTickMs, plateSides, type DotToken, onGround } from './map/layers/drawAreas';
 import AreaSpellList from './map/AreaSpellList';
 import type { SpellSummary } from '@/types/spells';
 import { durationInBrief } from '@/utils/spells';
@@ -1084,6 +1085,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [spellList, setSpellList] = useState<SpellSummary[]>([]);
   const needsSpells = choosing === 'area' || mapAreas.areas.some((a) => a.spellId);
   const areaSpells = useMemo(() => new Map(spellList.map((s) => [s.id, { name: s.name, instant: durationInBrief(s.duration) === 'Instant' }])), [spellList]);
+  useInstantAreas(mapAreas, user?.id, areaSpells);
   const castName = useTargets((s) => s.choice?.source.name);
   // The colour of what is being aimed, "r g b": the action's spell by name, else the panel's spell, label and element.
   const aimRgb = useMemo(() => {
@@ -2675,6 +2677,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       // 5. Tokens (+ drag ghost)
       const held = previewing ? (drawn.find((t) => t.id === draggedToken?.id) ?? null) : draggedToken;
+      const heldPos = held
+        ? (heldHere?.at ?? heldDrawnAt(
+          tokens.find((t) => t.id === held.id) ?? held,
+          carrierSquare && dragOffset ? { square: carrierSquare, offset: dragOffset, free: freeCarry } : null,
+          currentMap,
+        ))
+        : null;
+      // Where the carried token stands, for the cut a player's areas get around it (drawAreas.ts `sees`).
+      carriedDotRef.current = held && heldPos
+        ? { ...tokenCentre({ position: heldPos, size: held.size }, gridFrame(currentMap)), r: (Math.max(held.size?.width ?? 1, held.size?.height ?? 1) * currentMap.gridSize) / 2, mine: true }
+        : null;
       drawTokens(ctx, {
         tokens: drawn,
         tokenImages,
@@ -2685,13 +2698,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // In a preview the ghost is the token as the viewer is sent it, or
         // nothing when the viewer would not have it at all.
         draggedToken: held,
-        heldDrawnAt: held
-          ? (heldHere?.at ?? heldDrawnAt(
-            tokens.find((t) => t.id === held.id) ?? held,
-            carrierSquare && dragOffset ? { square: carrierSquare, offset: dragOffset, free: freeCarry } : null,
-            currentMap,
-          ))
-          : null,
+        heldDrawnAt: heldPos,
         hoverTokenId: hoverToken?.id ?? targetDrawnRef.current?.current.cursor ?? null,
         targets: targetDrawnRef.current?.current.look,
         revealedCells: viewerRevealed,
@@ -2745,6 +2752,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       applyViewport(ctx, viewport, dpr);
 
       const renderIsGM = isGM && !previewing;
+      // What the areas and the template lie under (drawAreas.ts onGround): a player on a lit map has only their own
+      // tokens and those they see cut out, so no gap in an area tells where another stands.
+      const under = {
+        tokenLayer: tokenCanvasRef.current, dotTokens: areaDotTokensRef.current, carried: carriedDotRef.current,
+        sees: !renderIsGM && !previewing && currentMap.lightingEnabled ? doorViewer().canSee : undefined,
+      };
 
       // Manual fog for a player is drawn whatever fails before it (below):
       // a step that throws must not leave the picture and the tokens under
@@ -2900,6 +2913,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (areaTargetOverlay) drawAreaMoveTarget(ctx, { ...areaTargetOverlay, spells: areaSpells, hits: areaShowRef.current.hits, lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current) }, viewport);
         if (showAoE) {
           drawAoEOverlay(ctx, {
+            ground: (draw) => onGround(ctx, areaFxCache, under, viewport.zoom, draw),
             config: aoeConfig,
             anchor: aoeAnchor,
             // Only offer the cursor as a stand-in anchor while it is actually over
@@ -3004,13 +3018,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       if (areaFrame && mapAreas.areas.length > 0) {
         drawAreas(ctx, {
           areas: mapAreas.areas, frame: areaFrame, showGmOnly: renderIsGM, visible,
-          now: areasMoving ? performance.now() : null,
+          now: areasMoving ? performance.now() : null, motion: areasMoveHere && !prefersReducedMotion,
           selectedId: selectedAreaId, highlighted: areaHighlightRef.current, cache: areaFxCache,
-          show: areaShowRef.current, dotTokens: areaDotTokensRef.current,
+          show: areaShowRef.current,
           lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current),
-          spells: areaSpells, tokenLayer: tokenCanvasRef.current, holdPlates: draggedToken !== null,
-          // A player on a lit map: no hole in an area over a creature they are not shown (drawAreas.ts).
-          sees: !renderIsGM && !previewing && currentMap.lightingEnabled ? doorViewer().canSee : undefined,
+          spells: areaSpells, ...under, holdPlates: draggedToken !== null,
           again: () => requestAnimationFrame(() => markDirty('overlay')),
         }, viewport);
       }
@@ -3034,7 +3046,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -3194,6 +3206,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   areaDotTokensRef.current = currentMap && (mapAreas.areas.length > 0 || showAoE)
     ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2, position: t.position, size: t.size, mine: viewerOwn(t) }))
     : [];
+  const carriedDotRef = useRef<DotToken | null>(null);
   const areaShowRef = useRef(areaShow);
   areaShowRef.current = areaShow;
 

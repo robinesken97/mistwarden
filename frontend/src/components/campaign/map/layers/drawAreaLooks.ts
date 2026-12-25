@@ -371,14 +371,15 @@ export function drawWisps(d: LookDraw) {
         const x = m.x + (((r() + t * 0.025) % 1) * 2 - 1) * size, wide = cell * (0.05 + r() * 0.12);
         const g = ctx.createLinearGradient(0, m.y - size, 0, m.y + size);
         g.addColorStop(0, withAlpha(rgb, 0));
-        g.addColorStop(0.75, withAlpha(rgb, 0.2));
-        g.addColorStop(1, withAlpha(rgb, 0.04));
+        // Stronger than the proposal's: the overlay is a canvas of its own, so it adds no light to the map under it.
+        g.addColorStop(0.75, withAlpha(rgb, 0.34));
+        g.addColorStop(1, withAlpha(rgb, 0.07));
         ctx.fillStyle = g;
         ctx.fillRect(x - wide / 2, m.y - size, wide, size * 2);
       }
       for (let i = 0; i < 14; i++) {
         const up = (r() + t * (0.05 + r() * 0.07)) % 1;
-        soft(ctx, m.x + (r() * 2 - 1) * size * 0.85, m.y + size - up * size * 2, cell * 0.07, '255 255 255', 0.75 * Math.sin(up * Math.PI));
+        soft(ctx, m.x + (r() * 2 - 1) * size * 0.85, m.y + size - up * size * 2, cell * 0.09, '255 255 255', 0.95 * Math.sin(up * Math.PI));
       }
     }
     if (look === 'spiritGuardians') {

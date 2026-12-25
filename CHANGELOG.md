@@ -7,7 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (how spell areas look on the map)
 - A spell area is its exact shape with one thin edge in the element's colour, its filling strongest at the edge and nearly clear in the middle, drawn under the tokens.
 - Web, Moonbeam, Darkness, Fog Cloud, Spirit Guardians, Wall of Fire, Entangle, Silence, Grease and Spike Growth have a look of their own. Darkness and Fog Cloud are opaque for players and see-through for the DM.
-- An instant spell's area bursts once when it appears and then stands still as its outline.
+- An instant spell's area bursts once when it appears, stands as its outline, and leaves the map once its damage is applied. It can be deleted by hand at any time.
 - While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
 
 ### Added (the sheet at an analog table)

@@ -1,10 +1,12 @@
 // Dev only (/dev/area-look, nacht/briefs/5l): spell areas today (the app's own drawAreas) beside the proposed look
 // (areaLook/proposal.ts), on the practice courtyard. Nothing here is used by the app. Names are SRD 5.1 or invented.
 // ?view=bild (three panels) | film (one canvas, window.areaFrame(seconds)) | licht (light map) | bench (window.areaBench()) | rest (the older map drawings).
+// ?view=built | builtLight | builtFilm: the same scenes through the app's own layers, as MapCanvas stacks them. formen: every shape.
 import { useEffect, useRef } from 'react';
 import courtyard from '../../../../backend/assets/practice/courtyard.png';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
-import { drawAreas, areaStyle } from '@/components/campaign/map/layers/drawAreas';
+import { drawAreas, areaStyle, areaLook, onGround, plateSides } from '@/components/campaign/map/layers/drawAreas';
+import { drawGrid } from '@/components/campaign/map/layers/drawGrid';
 import { areaHitLoops, drawHitLoops } from '@/components/campaign/map/layers/drawHitCells';
 import { drawTokens, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
 import { areaPlateY, drawAoEOverlay } from '@/components/campaign/map/layers/drawOverlays';
@@ -99,7 +101,18 @@ interface Scene {
   left?: number;
 }
 
-function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number) {
+function tokenDraw(tokens: Token[], s: Scene, targets: TokenDrawState['targets']): TokenDrawState {
+  return {
+    tokens, tokenImages: new Map(), animatingTokens: new Map(), heldAt: {}, now: 0, draggedToken: null, heldDrawnAt: null,
+    hoverTokenId: null, revealedCells: null, isGM: !s.player, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
+    characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: null, pulsePhase: 0.5, peekTokenId: null,
+    selectedTokenId: null, selectedTokenIds: null, targets,
+    symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: false,
+  };
+}
+
+/** The map, darkened or not, and its grid. */
+function base(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number) {
   const zoom = CSS_W / (COLS * CELL);
   const vp = viewport(zoom);
   const w = COLS * CELL, h = ROWS * CELL;
@@ -116,6 +129,11 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
   for (let i = 0; i <= COLS; i++) { ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, h); }
   for (let i = 0; i <= ROWS; i++) { ctx.moveTo(0, i * CELL); ctx.lineTo(w, i * CELL); }
   ctx.stroke();
+  return { zoom, vp, fit };
+}
+
+function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number) {
+  const { zoom, vp, fit } = base(ctx, map, s, scale);
 
   const instant = s.spells.includes(FIREBALL) && s.cast !== null && (s.cast ?? 9) >= 0;
   const lasting = s.spells.filter((x) => x !== FIREBALL);
@@ -144,13 +162,7 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
     for (const t of tokens) if (areaHitsToken(outline, FRAME, t, areaHitFor(aimed, FRAME))) marks.set(t.id, 'can');
   }
 
-  const tokenState: TokenDrawState = {
-    tokens, tokenImages: new Map(), animatingTokens: new Map(), heldAt: {}, now: 0, draggedToken: null, heldDrawnAt: null,
-    hoverTokenId: null, revealedCells: null, isGM: !s.player, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
-    characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: null, pulsePhase: 0.5, peekTokenId: null,
-    selectedTokenId: null, selectedTokenIds: null, targets: marks.size ? { shade: false, marks, rays: null } : null,
-    symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: false,
-  };
+  const tokenState = tokenDraw(tokens, s, marks.size ? { shade: false, marks, rays: null } : null);
   ctx.save();
   drawTokens(ctx, tokenState, vp);
   ctx.restore();
@@ -204,6 +216,59 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
   }
 }
 
+const tokenCanvas = document.createElement('canvas');
+const overCanvas = document.createElement('canvas');
+const dots = (tokens: Token[]) => tokens.map((t) => ({ ...middle(t), r: CELL / 2, position: t.position, size: t.size }));
+
+/** The built look: the app's token layer and its overlay on canvases of their own, as MapCanvas stacks them. */
+function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number, cache: ReturnType<typeof createAreaFxCache>, castAt: string) {
+  const { zoom, vp } = base(ctx, map, s, scale);
+  const tokens = tokensFor(!!s.hurt);
+  const prepare = (canvas: HTMLCanvasElement) => {
+    canvas.width = ctx.canvas.width;
+    canvas.height = ctx.canvas.height;
+    const c = canvas.getContext('2d')!;
+    c.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
+    return c;
+  };
+  drawTokens(prepare(tokenCanvas), tokenDraw(tokens, s, null), vp);
+  const over = prepare(overCanvas);
+  // An instant spell's area stands from its cast until its damage is dealt.
+  const instant = s.cast !== null && (s.cast ?? 9) >= 0 && (s.left ?? 1) >= 0.5;
+  const areas = s.spells.filter((x) => x !== FIREBALL || instant)
+    .map((x) => (x === FIREBALL ? { ...x.area, spellId: 'fireball', createdAt: castAt } : x.area));
+  // In the app's order: the template, then the placed areas.
+  if (s.aim) {
+    drawAoEOverlay(over, {
+      ground: (draw) => onGround(over, cache, { tokenLayer: tokenCanvas }, zoom, draw),
+      config: { shape: 'sphere', sizeFt: 20 }, anchor: null, hoverMapPx: s.aim, aimMapPx: null, hoverExact: true,
+      feetPerSquare: 5, coneRule: 'width-equals-distance', hits: FRAME, lightMap: !s.dark,
+      rgb: areaLook(FIREBALL.area).rgb, targets: dots(tokens), sides: plateSides(cache),
+    }, vp);
+  }
+  drawAreas(over, {
+    areas, frame: FRAME, showGmOnly: !s.player, now: s.t * 1000, selectedId: null, highlighted: [], visible: null,
+    cache, lightMap: !s.dark, dotTokens: dots(tokens), tokenLayer: tokenCanvas,
+    spells: new Map([['fireball', { name: 'Fireball', instant: true }]]),
+  }, vp);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(tokenCanvas, 0, 0);
+  ctx.drawImage(overCanvas, 0, 0);
+}
+
+/** One still of the built look: the area is seen appearing, then drawn `cast` seconds later. */
+const paintBuiltStill: typeof paint = (ctx, map, s, scale) => {
+  const clock = performance.now.bind(performance);
+  const start = clock();
+  const cache = createAreaFxCache();
+  const castAt = new Date().toISOString();
+  for (const at of [0, s.cast ?? 0]) {
+    performance.now = () => start + at * 1000;
+    paintBuilt(ctx, map, s, scale, cache, castAt);
+  }
+  performance.now = clock;
+};
+
 /** The film: 10.5 s. Aiming, the burst, the outline until the damage, then what lasts. */
 function film(t: number): Scene {
   const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
@@ -236,14 +301,34 @@ function useMap(then: (map: HTMLImageElement) => void) {
   }, []);
 }
 
-function Panel({ scene }: { scene: Scene }) {
+function Panel({ scene, draw = paint }: { scene: Scene; draw?: typeof paint }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useMap((map) => {
     const canvas = ref.current!;
     const scale = window.devicePixelRatio || 1;
     canvas.width = CSS_W * scale;
     canvas.height = ((CSS_W * ROWS) / COLS) * scale;
-    paint(canvas.getContext('2d')!, map, scene, scale);
+    draw(canvas.getContext('2d')!, map, scene, scale);
+  });
+  return <canvas ref={ref} className="block" style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
+}
+
+function BuiltFilm() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useMap((map) => {
+    const canvas = ref.current!;
+    canvas.width = CSS_W * 2;
+    canvas.height = ((CSS_W * ROWS) / COLS) * 2;
+    const ctx = canvas.getContext('2d')!;
+    // The frames are asked for by their time: the clocks the area layer reads run on it.
+    const start = Date.now();
+    const cache = createAreaFxCache();
+    let at = 0;
+    performance.now = () => at * 1000;
+    Date.now = () => start + at * 1000;
+    const frame = (t: number) => { at = t; paintBuilt(ctx, map, film(t), 2, cache, new Date(start + 3500).toISOString()); return canvas.toDataURL('image/png'); };
+    Object.assign(window, { areaFrame: frame });
+    frame(2);
   });
   return <canvas ref={ref} className="block" style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
 }
@@ -303,11 +388,84 @@ function bench() {
   // Today's drawing: a fresh cache per frame is the cost of a first frame (the effects are made), a kept cache a running one (todayLevel 0 = full effects).
   const todayFirst = measure(40, (t) => drawAreas(ctx, state(createAreaFxCache(), t), viewport(zoom)));
   const today = measure(90, (t) => drawAreas(ctx, state(cache, t), viewport(zoom)));
+  // The built layer as the app calls it: the tokens cut out of the ground buffer, the burst with a just-cast Fireball.
+  const tokens = tokensFor(false);
+  const tokenLayer = document.createElement('canvas');
+  tokenLayer.width = canvas.width;
+  tokenLayer.height = canvas.height;
+  const g = tokenLayer.getContext('2d')!;
+  g.setTransform(2 * zoom, 0, 0, 2 * zoom, 0, 0);
+  drawTokens(g, tokenDraw(tokens, PANELS[0].scene, null), viewport(zoom));
+  const built = (kept: ReturnType<typeof createAreaFxCache>, t: number, areas = state(kept, t).areas) => drawAreas(ctx, {
+    ...state(kept, t), areas, tokenLayer, dotTokens: dots(tokens), spells: new Map([['fireball', { name: 'Fireball', instant: true }]]),
+  }, viewport(zoom));
+  const running = createAreaFxCache();
+  const lasting = measure(90, (t) => built(running, t));
+  const bursting = createAreaFxCache();
+  const castAt = new Date().toISOString();
+  const justCast = six.map((x) => (x === FIREBALL ? { ...x.area, spellId: 'fireball', createdAt: castAt } : x.area));
+  const burst = measure(40, (t) => built(bursting, t, justCast));
   return {
+    built: lasting, builtBurst: burst,
     todayFirst, today, todayLevel: cache.budget.level,
     proposal: measure(90, (t) => proposal(t, null)),
     proposalBurst: measure(40, (t) => proposal(t, 0.3)),
   };
+}
+
+/** Every shape through the app's layers: on the dark and the light map, and on a hex grid. */
+const SHAPES = [
+  spell('fire', 'Circle', 'cold', 'sphere', 3, 3.6, 15),
+  spell('moonbeam', 'Cylinder', 'radiant', 'cylinder', 10, 2, 5),
+  spell('fire', 'Cone', 'fire', 'cone', 7, 5, 20),
+  spell('fire', 'Line', 'lightning', 'line', 0, 7.5, 30, { widthFt: 5 }),
+  spell('fire', 'Cube', 'poison', 'cube', 2.5, 10.5, 15),
+  spell('wallOfFire', 'Wall of Fire', 'fire', 'line', 8, 11.5, 20, { widthFt: 5 }),
+].map((x, i) => ({ ...x.area, id: `shape-${i}` }));
+/** The 90-degree cone rule draws the same cone as a sector. */
+const SECTOR = { ...spell('fire', 'Cone (90 degrees)', 'acid', 'cone', 7.5, 7, 20).area, id: 'sector', angle: Math.PI / 4 };
+
+function Shapes({ dark, hex, hits }: { dark: boolean; hex?: boolean; hits?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useMap((map) => {
+    const canvas = ref.current!;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = CSS_W * scale;
+    canvas.height = ((CSS_W * ROWS) / COLS) * scale;
+    const ctx = canvas.getContext('2d')!;
+    const zoom = CSS_W / (COLS * CELL);
+    const grid = hex ? { gridType: 'hexPointy' as const } : {};
+    const vp = { ...viewport(zoom), ...grid };
+    const frame = { ...FRAME, ...grid };
+    ctx.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
+    ctx.drawImage(map, 2 * CELL, CELL, COLS * CELL, ROWS * CELL, 0, 0, COLS * CELL, ROWS * CELL);
+    if (dark) {
+      ctx.fillStyle = 'rgba(6, 9, 20, 0.66)';
+      ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
+    }
+    drawGrid(ctx, { color: dark ? '#ffffff' : '#000000', opacity: dark ? 0.09 : 0.16, lineWidth: 1 }, vp);
+    const own = (c: HTMLCanvasElement) => {
+      c.width = canvas.width;
+      c.height = canvas.height;
+      const g = c.getContext('2d')!;
+      g.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
+      return g;
+    };
+    const tokenLayer = document.createElement('canvas');
+    // No tokens on the hex panel: the practice tokens stand on squares.
+    const tokens = hex ? [] : tokensFor(false);
+    drawTokens(own(tokenLayer), tokenDraw(tokens, { t: 0, dark, spells: [] }, null), vp);
+    const over = own(document.createElement('canvas'));
+    const cache = createAreaFxCache();
+    const state = { frame, showGmOnly: true, now: 1000, selectedId: null, highlighted: [], visible: null, cache, lightMap: !dark, dotTokens: dots(tokens), tokenLayer };
+    const show = { auras: true, zones: true, names: true, dots: true, hits: !!hits };
+    drawAreas(over, { ...state, show, areas: hex ? SHAPES.slice(0, 5) : SHAPES }, vp);
+    if (!hex) drawAreas(over, { ...state, show, cache: createAreaFxCache(), frame: { ...frame, coneRule: 'quarter-circle' }, areas: [SECTOR] }, vp);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(tokenLayer, 0, 0);
+    ctx.drawImage(over.canvas, 0, 0);
+  });
+  return <canvas ref={ref} style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
 }
 
 export default function AreaLook() {
@@ -316,7 +474,32 @@ export default function AreaLook() {
     return <main className="min-h-page bg-canvas p-4 text-ink">window.areaBench()</main>;
   }
   if (view === 'rest') return <Rest />;
+  if (view === 'formen') {
+    return (
+      <main className="flex bg-canvas text-ink" style={{ width: 3 * CSS_W + 16, gap: 8 }}>
+        {([['Dunkle Karte', { dark: true }], ['Helle Karte, mit getroffenen Feldern', { dark: false, hits: true }], ['Hexraster', { dark: false, hex: true, hits: true }]] as const).map(([title, props]) => (
+          <section key={title}>
+            <h2 className="px-4 pb-2 pt-4 font-sans text-base font-bold">{title}</h2>
+            <Shapes {...props} />
+          </section>
+        ))}
+      </main>
+    );
+  }
   if (view === 'film') return <main className="bg-canvas"><Film /></main>;
+  if (view === 'builtFilm') return <main className="bg-canvas"><BuiltFilm /></main>;
+  if (view === 'built' || view === 'builtLight') {
+    return (
+      <main className="bg-canvas text-ink" style={{ width: CSS_W }}>
+        {(view === 'built' ? PANELS.slice(1) : LIGHT).map((p) => (
+          <section key={p.title}>
+            <h2 className="px-4 pb-2 pt-4 font-sans text-base font-bold">{p.title}</h2>
+            <Panel scene={p.scene} draw={paintBuiltStill} />
+          </section>
+        ))}
+      </main>
+    );
+  }
   const panels = view === 'licht' ? LIGHT : PANELS;
   return (
     <main className="bg-canvas text-ink" style={{ width: CSS_W }}>
