@@ -177,7 +177,7 @@ function BookDelete() {
 }
 
 function Orphans() {
-  useSteps([{ press: 'Check for Leftover Files' }, { press: 'Delete 3 Files' }]);
+  useSteps([{ press: 'Check for leftover files' }, { press: 'Delete 3 files' }]);
   return <OrphanedFilesPanel />;
 }
 
