@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-22.
 /**
- * Dash, Disengage and Hide in a fight, from the turn card and the token card: as a bonus action where the sheet has the
+ * Dash, Disengage, Hide, Dodge and Use an Object in a fight, from the turn card and the token card: as a bonus action where the sheet has the
  * feature (utils/bonusMoves.ts), and a Dash or Disengage taken back. Ki is spent on the sheet before the turn is
  * marked and returned where the server refuses or gives the Dash back; outside its own turn a player spends none. One
  * press at a time for each move, a double tap counts once.
@@ -84,7 +84,13 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   /** 1 ki back; false where the sheet could not be saved. */
   const refunded = () => shiftKi(1).then(() => true, () => false);
 
-  const take = (action: BonusAction, bonus: boolean) => once(action, async () => {
+  /** True once the server took it. */
+  const take = async (action: BonusAction, bonus: boolean): Promise<boolean> => {
+    let done = false;
+    await once(action, async () => { done = await send(action, bonus); });
+    return done;
+  };
+  const send = async (action: BonusAction, bonus: boolean): Promise<boolean> => {
     const ki = bonus && !!moves[action]?.ki;
     if (ki) {
       // Without the table's socket the turn cannot be marked: nothing is spent, or it goes back at once.
@@ -93,11 +99,12 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
       if (!socket.isConnected()) throw new Error(await refunded() ? offline : `${offline} ${CHECK}`);
     }
     const answer: EconomyAck & { local?: boolean } = await socket.takeStandardAction({ tokenId, action, ...(bonus && { slot: 'bonus' as const }), ...(ki && { ki: true as const }) });
-    if (answer.ok) return;
+    if (answer.ok) return true;
     // No answer: the turn may be marked, so the ki stays spent and the player looks.
     const unsure = ki && (answer.local || !await refunded());
     say(unsure ? `${answer.error} ${CHECK}` : answer.error);
-  });
+    return false;
+  };
 
   /** The last one taken back, with `slot` the one that marked the bonus action; `without` where nothing is on record (set by hand, or a fight from before the record). */
   const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch'], slot?: 'bonus') => once(action, async () => {

@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (what features do, on the sheet)
+- At a table, **Use** on a feature now does what it says. Lay on Hands and Preserve Life ask whom and how many points, Second Wind and Wholeness of Body heal, Stillness of Mind ends a charm or a fear. Turn Undead and Turn the Unholy go to the server, and in a fight Action Surge frees the action. Each use is spent once. Away from a table, and with **Use one** in the opened row, a use is still spent by hand.
+- **Hide** rolls Stealth in secret and keeps the total until **Stop hiding**, in a fight and out of one. Fast Hands offers Use an Object as a bonus action, Patient Defense offers Dodge for 1 ki.
+- Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
+- **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
+
 ### Fixed (Bless and Bane in an attack at a target, server only)
 - An attack resolved on the server adds the dice of the effects on the attacker by itself: Bless's d4, Bane's d4 taken off. Each counts once, also where the sheet sent it, and is named in the attack's details to those who may know the effect. A DM-only effect stays out of a roll a player reads, as in a save.
 

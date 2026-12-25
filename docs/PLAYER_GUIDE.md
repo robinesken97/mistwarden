@@ -670,6 +670,21 @@ The bonus is worked out for you from that ability and your proficiency bonus, so
 
 Your own skills show up with the rest on your sheet and in the right-click roll menu, so rolling them is one click.
 
+### Using a feature at the table (5E)
+
+In a campaign, **Use** on a feature's row does what the feature says, and the use is spent for you:
+
+- **Lay on Hands** and **Preserve Life** ask whom to heal and how many points. The list has your party. For another creature, select it on the map first.
+- **Second Wind**, **Wholeness of Body** and **Stillness of Mind** work on you at once.
+- **Turn Undead** and **Turn the Unholy** need your token on the map. Your DM hears what comes of it.
+- **Action Surge** gives you your action back while a fight counts actions.
+
+To only mark a use as spent, open the row and press **Use one**.
+
+**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out.
+
+**Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
+
 ### Spending a hit die on a short rest (5E)
 
 At the end of a short rest you can spend hit dice to get hit points back. Your pool is on the **Combat** tab — `3/5 d10` means you have five d10 hit dice and three of them are unspent.

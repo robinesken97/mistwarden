@@ -664,6 +664,11 @@ class SocketClient {
     return this.askFor<FeatureHealAck>('feature.heal', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** Turn Undead, or a paladin's Turn the Unholy (`feature`). Answered the same whatever stands there; `repeated`: a double press, nothing was done. */
+  turnUndead(data: { mapId: string; tokenId: string; feature?: 'Turn Undead' | 'Turn the Unholy' }): Promise<{ ok: true; repeated?: true; warning?: string } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; repeated?: true; warning?: string }>('undead.turn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {
     return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
@@ -1139,6 +1144,16 @@ class SocketClient {
   /** Change a token's economy by hand (a chip tapped back). */
   setEconomy(data: EconomySetRequest): Promise<EconomyAck> {
     return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Hide: a token's Dexterity (Stealth) check, rolled on the server, secret, its total kept there. */
+  rollStealth(data: { tokenId: string; mode?: 'advantage' | 'disadvantage' }): Promise<{ ok: true; tokenId: string; total: number; rollId: string } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; tokenId: string; total: number; rollId: string }>('stealth.roll', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** A token hides no longer: its total is forgotten. */
+  clearStealth(tokenId: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('stealth.clear', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
