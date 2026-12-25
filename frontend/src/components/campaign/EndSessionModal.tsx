@@ -62,7 +62,7 @@ export default function EndSessionModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
       title="End session"

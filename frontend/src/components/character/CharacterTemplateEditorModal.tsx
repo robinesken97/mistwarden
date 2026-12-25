@@ -193,7 +193,7 @@ export default function CharacterTemplateEditorModal({
 
   return (
     <>
-    <Modal
+    <Modal mid
       open
       onClose={confirmClose || staleSave.asking ? () => {} : requestClose}
       title="Edit Template"

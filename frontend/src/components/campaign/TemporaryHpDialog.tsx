@@ -9,8 +9,10 @@
 // Take M, and both choices carry the question, so a screen reader says it.
 // ============================================
 
+import { cn } from '@/utils/cn';
+import { NUMBER_BOX } from './npcEditor/shared';
 import { Fragment, useId, useState } from 'react';
-import { ShieldPlus } from 'lucide-react';
+import { Heart, ShieldPlus } from 'lucide-react';
 import { Button, Field, Hint, Input, Modal } from '@/components/ui';
 import { grantTemporaryHitPoints, MAX_TEMPORARY_HIT_POINTS } from '@/utils/rules/hitPoints';
 
@@ -79,7 +81,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
   );
 
   return (
-    <Modal open onClose={onClose} title="Temporary Hit Points" icon={ShieldPlus} size="sm" footer={footer}>
+    <Modal mid open onClose={onClose} title="Temporary Hit Points" icon={ShieldPlus} size="sm" footer={footer}>
       {choice ? (
         <Hint id={questionId} className="text-ink-secondary!">
           {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
@@ -87,7 +89,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
         </Hint>
       ) : (
         <form id={formId} onSubmit={submit}>
-          <Field label={`Temporary hit points for ${name}`} hint={current > 0 ? `They have ${current} now.` : undefined}>
+          <Field label={`Temporary hit points for ${name}`} icon={<Heart />} hint={current > 0 ? `They have ${current} now.` : undefined}>
             {(control) => (
               <Input
                 {...control}
@@ -99,7 +101,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 data-autofocus
-                className="pointer-coarse:min-h-11"
+                className={cn(NUMBER_BOX, 'w-24! self-center pointer-coarse:min-h-11')}
               />
             )}
           </Field>

@@ -320,7 +320,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
           <>
             {note && <Hint id={countId} className="lining-nums">{note}</Hint>}
             {asking.length > 0 && (
-              <div id={textId} className="mt-3 flex flex-col gap-6">
+              <div id={textId} className="fields-mid mt-3 flex flex-col gap-6">
                 {asking.map((id) => (
                   <Field key={id} label={`Which ${nameOf(id).toLowerCase()}?`}>
                     {(props) => <Input {...props} value={textOf(id)} onChange={(e) => { clear(); setTexts((all) => ({ ...all, [id]: e.target.value })); }} disabled={busy} maxLength={100} autoFocus />}

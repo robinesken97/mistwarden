@@ -1221,7 +1221,7 @@ select:not([multiple], [size]) {
    Left stay a switch's row, several lines of text and the map tools' cards. */
 .fields-mid .field-label:not(.field-label-slider, :has(> b)) { justify-content: center; text-align: center; }
 .fields-mid .flex:not(.flex-col) > .field-label { flex: 1; }
-.fields-mid .block-col > .hint { text-align: center; }
+.fields-mid .block-col > .hint, .fields-mid.block-col > .hint { text-align: center; }
 .fields-mid :is(input[type=text], input[type=number], input:not([type])) { text-align: center; }
 /* A select: the symbol at the left edge, the chevron at the right, the words on the box's own middle; too long, they move over before they break. */
 .fields-mid [role=combobox] { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr); column-gap: .25rem; }

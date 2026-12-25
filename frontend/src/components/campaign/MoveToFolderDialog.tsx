@@ -69,7 +69,7 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
       title="Move to folder"
