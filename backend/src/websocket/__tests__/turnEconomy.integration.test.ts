@@ -470,6 +470,19 @@ describe('Grapple and Shove', () => {
     }
   });
 
+  it('leaves a condition the DM keeps from the players out of the dice', async () => {
+    const attack = async (extra: object) => {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, conditions: ['Poisoned'], ...extra }), tok('cultist', 2)]) } });
+      const id = (await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).contest!.id;
+      const rolled = waitForEvent<{ expression: string }>(player, 'dice.rolled');
+      await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression: '1d20+5' });
+      return (await rolled).expression;
+    };
+    await automation({ conditionsOnRolls: 'auto' });
+    expect(await attack({ hiddenConditions: ['Poisoned'] })).toBe('1d20+5');
+    expect(await attack({})).toBe('2d20kl1+5');
+  });
+
   it('counts a rogue\'s low d20 as 10 on Athletics it is proficient in (Reliable Talent), and says so', async () => {
     const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
     const rogue = { ...(data as object), level: 11, class: 'Rogue', classes: [{ name: 'Rogue', level: 11 }], skills: { athletics: { proficient: true } } };

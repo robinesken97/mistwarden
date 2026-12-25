@@ -147,6 +147,15 @@ describe('what only the DM knows of', () => {
     expect(await rolled(gm, 'goblin')).toBe('2d20kh1+1d4+16');
   });
 
+  it('a condition kept from the players counts in the DM\'s roll alone, one they see in both', async () => {
+    const wolf = (extra: object) => place([...tokens(), tok('wolf', { controlledBy: playerId, statBlock: { skills: { stealth: 4 } }, conditions: ['Poisoned'], ...extra })]);
+    await wolf({ hiddenConditions: ['poisoned'] });
+    expect(await rolled(player, 'wolf')).toBe('1d20+4');
+    expect(await rolled(gm, 'wolf')).toBe('2d20kl1+4');
+    await wolf({});
+    expect(await rolled(player, 'wolf')).toBe('2d20kl1+4');
+  });
+
   it('is left out of a player\'s own roll, which would tell them', async () => {
     await hide({ targetCharacterId: charId });
     expect(await rolled(player, 'brann')).toBe('1d20+5');

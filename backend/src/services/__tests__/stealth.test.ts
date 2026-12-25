@@ -153,6 +153,12 @@ describe('a token\'s side', () => {
     expect(side({ type: 'npc' })).toBe('hostile');
   });
 
+  it('an older token without a type is a player\'s where it has a sheet not marked an NPC\'s', () => {
+    expect(side({ type: undefined, characterId: 'c' })).toBe('party');
+    expect(side({ type: undefined, characterId: 'c' }, false, true)).toBe('hostile');
+    expect(side({ type: undefined })).toBe('hostile');
+  });
+
   it('is a threat to the other one alone, a neutral to none', () => {
     expect(opposed('party', 'hostile')).toBe(true);
     for (const [a, b] of [['party', 'party'], ['party', 'neutral'], ['neutral', 'hostile'], ['neutral', 'neutral']] as const) expect(opposed(a, b)).toBe(false);

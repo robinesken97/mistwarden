@@ -55,10 +55,12 @@ export type Side = 'party' | 'hostile' | 'neutral';
  * player controls it, else as its disposition says. With none set (a player character's token carries none) a player's kind
  * of token is the party's, unless its sheet is marked an NPC's, and any other creature hostile.
  */
-export function stealthSide(token: Pick<Token, 'type' | 'disposition'>, by: { played: boolean; npc: boolean }): Side {
+export function stealthSide(token: Pick<Token, 'type' | 'disposition' | 'characterId'>, by: { played: boolean; npc: boolean }): Side {
   if (by.played) return 'party';
   if (token.disposition) return token.disposition === 'friendly' ? 'party' : token.disposition;
-  return token.type === 'player' && !by.npc ? 'party' : 'hostile';
+  // An older token carries no type: one with a sheet is a player's.
+  const type = token.type ?? (token.characterId ? 'player' : 'npc');
+  return type === 'player' && !by.npc ? 'party' : 'hostile';
 }
 
 /** Whether two sides are a threat to each other: a neutral creature is none to either. */
