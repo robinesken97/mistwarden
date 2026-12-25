@@ -97,6 +97,17 @@ export function formEndedAtZero(tokens: Token[], tokenId: string, map: SizedMap)
   return token && formOfToken(token)?.revertsAtDeath ? { tokens: inTrueForm(tokens, token, map), ended: true } : { tokens, ended: false };
 }
 
+/**
+ * The list once an edit has written this token: a creature whose stat block no longer names the form it is in, or whose token is
+ * a character's now, is in its true form again. A size the same edit gave it (`sized`) stays.
+ */
+export function formEndedByEdit(tokens: Token[], tokenId: string, map: SizedMap, sized: boolean): Token[] {
+  const token = tokens.find((t) => t.id === tokenId);
+  const { form, ...state } = readCreatureState(token?.creatureState);
+  if (!token || !form || formOfToken(token)) return tokens;
+  return (sized ? tokens : withSize(tokens, tokenId, form.size, map)).map((t) => (t.id === tokenId ? { ...t, creatureState: storedCreatureState(state) } : t));
+}
+
 /** After that write: the GM's card where a form ended, and what Misty Escape asks of the GM, in every mode. `token` as it is now. */
 export async function creatureAtZero(io: Server, campaignId: string, mapId: string, token: Token, formEnded: boolean): Promise<void> {
   if (!isStatBlockCreature(token)) return;
