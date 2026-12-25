@@ -23,7 +23,7 @@ const TERMS = new RegExp(`^[+-]?${TERM}(?:[+-]${TERM})*$`);
 const EACH_TERM = new RegExp(`([+-]?)(${TERM})`, 'g');
 
 /** An expression as the dice parser sees it: in lower case, without the spaces around its operators. */
-const asParsed = (expression: string) => expression.toLowerCase().trim().replace(/\s*([-+*/])\s*/g, '$1');
+const asParsed = (expression: string) => expression.toLowerCase().replace(/\u2212/g, '-').trim().replace(/\s*([-+*/])\s*/g, '$1');
 
 /** The terms of an expression or of a roll's formula ("7 + 4 - 1"), each with its sign; null where it holds more than terms added and taken off. */
 function signedTerms(text: string): Array<{ sign: 1 | -1; term: string }> | null {

@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (editing an attack)
-- Attacks in the sheet editor's Combat tab have a new look: the ones worked out from gear and features are rows with **Own values** behind **⋯**, your own are open cards with every value as a field. The damage type is a list; a stored value of your own stays as it is, and **Other** takes a new one.
+- Attacks in the sheet editor's Combat tab have a new look: the ones worked out from gear and features are rows with **Own values** behind **⋯**, your own are open cards with every value as a field. The damage type is a list; a stored value of your own stays as it is, and **Other** takes a new one. A dice term copied from a row, written with a long minus, rolls like one typed with a hyphen.
 
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
