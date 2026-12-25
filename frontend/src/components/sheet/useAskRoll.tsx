@@ -1,0 +1,133 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * Real dice (useSheetView): where the sheet has to know what was rolled, it asks for the number in this window instead of
+ * rolling. The player types what the dice show and the app adds the rest. `total` stands in for useSheetActions'
+ * `askTotal`, `dice` for the foretold d20s. Cancel answers null, as a refused roll does, so nothing is saved.
+ */
+
+import { Fragment, useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { Button, DieIcon, Input, Modal } from '@/components/ui';
+import DiceTerm from '@/components/ui/DiceTerm';
+import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
+import { cn } from '@/utils/cn';
+import { choiceSymbol } from '@/utils/optionIcons';
+import { dieForExpression } from '@/utils/rollFormula';
+
+/** Whose roll it is: the window's title and its own symbol, never a die for it. */
+export interface AskLook {
+  title?: string;
+  icon: LucideIcon | ReactElement;
+}
+
+interface Question {
+  title: string;
+  icon: AskLook['icon'];
+  /** What to roll; none for the foretold d20s. */
+  expression?: string;
+  /** How many numbers are asked. */
+  count: number;
+  answer: (values: number[] | null) => void;
+}
+
+/** An expression taken apart: what the dice can show together, what the app adds to it, and the note saying what to type. */
+export function diceToType(expression: string) {
+  const text = expression.replace(/\s+/g, '');
+  const terms = text.match(/[+-]?(?:\d*d\d+(?:k[hl]\d+)?|\d+)/gi);
+  // Terms this does not read: the whole total is typed, as written.
+  if (!terms || terms.join('') !== text) return { flat: 0, low: -999, high: 999, note: 'Roll the dice and type the total.' };
+  let flat = 0, low = 0, high = 0, dice = 0, minus = false;
+  let kept: { sides: string; which: string } | undefined;
+  for (const term of terms) {
+    const [, count, sides, which, keep] = /^[+-]?(\d*)d(\d+)(?:k([hl])(\d+))?$/i.exec(term) ?? [];
+    if (!sides) { flat += Number(term); continue; }
+    const n = Number(keep ?? (count || 1));
+    const down = term.startsWith('-');
+    low += down ? -n * Number(sides) : n;
+    high += down ? -n : n * Number(sides);
+    dice += n;
+    minus ||= down;
+    if (which) kept = { sides, which: which.toLowerCase() === 'h' ? 'higher' : 'lower' };
+  }
+  const roll = kept
+    ? `Roll the d${kept.sides} twice ${dice === 1 ? `and type the ${kept.which}` : `and type the ${kept.which} with the other dice`}.`
+    : minus ? 'Roll the dice and type their sum, the minus die taken off.'
+      : dice === 1 ? 'Roll the die and type what it shows.' : 'Roll the dice and type their sum.';
+  return { flat, low, high, note: flat ? `${roll} ${Math.abs(flat)} is ${flat > 0 ? 'added' : 'subtracted'}.` : roll };
+}
+
+const read = (text: string, low: number, high: number): number | null => {
+  if (!/^-?\d{1,3}$/.test(text)) return null;
+  const n = Number(text);
+  return n >= low && n <= high ? n : null;
+};
+
+export function useAskRoll() {
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [typed, setTyped] = useState<string[]>([]);
+  const open = useRef<Question | null>(null);
+
+  const ask = useCallback((next: Omit<Question, 'answer'>) => new Promise<number[] | null>((answer) => {
+    // One window: a question still open is answered with nothing.
+    open.current?.answer(null);
+    open.current = { ...next, answer };
+    setTyped(Array<string>(next.count).fill(''));
+    setQuestion(open.current);
+  }), []);
+  const total = useCallback((expression: string, purpose: string, look: AskLook) =>
+    // A flat number has nothing to roll.
+    !/d\d/i.test(expression) && Number.isFinite(Number(expression)) ? Promise.resolve(Number(expression))
+      : ask({ title: purpose || 'Your roll', ...look, expression, count: 1 }).then((values) => (values ? values[0]! + diceToType(expression).flat : null)), [ask]);
+  const dice = useCallback((count: number) => ask({ title: 'Foretold rolls', icon: <SymbolGlyph src={choiceSymbol('wizard').src} />, count }), [ask]);
+
+  const close = (values: number[] | null) => {
+    open.current?.answer(values);
+    open.current = null;
+    setQuestion(null);
+  };
+  const toType = question?.expression ? diceToType(question.expression) : null;
+  const values = typed.map((text) => read(text, toType?.low ?? 1, toType?.high ?? 20));
+  const complete = values.every((v) => v !== null);
+
+  const dialog: ReactNode = question && (
+    <Modal open onClose={() => close(null)} title={question.title} icon={question.icon} size="sm" layer="overlay"
+      footer={
+        <>
+          <Button type="button" variant="soft" onClick={() => close(null)}>Cancel</Button>
+          <Button type="button" variant="soft-accent" disabled={!complete} onClick={() => close(values as number[])}>Done</Button>
+        </>
+      }>
+      <form data-ask-roll="" onSubmit={(e) => { e.preventDefault(); if (complete) close(values as number[]); }} className="flex flex-col items-center gap-3 text-center">
+        {/* Each dice part behind the die it means (the one place a die symbol stands before a term). */}
+        <p data-ask-dice="" className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-3 text-base text-ink">
+          {(question.expression ?? `${question.count}d20`).replace(/k[hl]\d+|\s+|[+-]0(?![\dd])/gi, '').split(/(?=[+-]\d*d\d)/i).map((part, i) => {
+            const [, sign = '', term = part] = /^([+-])?(.*)$/.exec(part) ?? [];
+            const die = dieForExpression(term);
+            const written = term.replace(/^d/i, '1d');
+            return (
+              <Fragment key={i}>
+                {sign && <span className="font-medium text-ink-muted [text-box:trim-both_cap_alphabetic]">{sign === '-' ? '\u2212' : '+'}</span>}
+                <span className="flex items-center gap-1.5">
+                  {die && <DieIcon face={die} size={24} />}
+                  <DiceTerm groups={[{ expression: written }]} size={20} tap={false} className="[text-box:trim-both_cap_alphabetic]" />
+                </span>
+              </Fragment>
+            );
+          })}
+        </p>
+        {/* 12 of ink to the field it explains, the form's own gap is wider by the note's descent. */}
+        <p className="-mb-1 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}</p>
+        <div className="flex justify-center gap-2">
+          {/* Not `autoFocus`: the window's focus trap would take the field for the opener and move the focus to the X a frame later. */}
+          {typed.map((text, i) => (
+            <Input key={i} data-autofocus={i === 0 || undefined} aria-label={question.expression ? 'Total rolled' : `d20 number ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3}
+              className={cn(NUMBER_BOX, 'w-20!')} value={text} onChange={(e) => setTyped((all) => all.map((t, at) => (at === i ? e.target.value.trim() : t)))} />
+          ))}
+        </div>
+      </form>
+    </Modal>
+  );
+
+  return { total, dice, dialog };
+}

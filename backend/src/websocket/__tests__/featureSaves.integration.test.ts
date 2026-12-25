@@ -178,7 +178,7 @@ describe('Breath Weapon', () => {
     const requestId = randomUUID();
     const same = await Promise.all([1, 2, 3].map(() => breathe({ requestId })));
     expect(new Set(same.map((a) => a.eventId)).size).toBe(1);
-    expect(await breathe({ requestId })).toEqual(same[0]);
+    expect(await breathe({ requestId })).toEqual({ ...same.find((a) => !('repeated' in a)), repeated: true });
     expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(1);
     await setSheet(dragonborn());
     const two = await Promise.all([1, 2].map(() => breathe()));
@@ -228,7 +228,7 @@ describe('Breath Weapon', () => {
     const answer = await breathe({ requestId });
     expect(answer.ok).toBe(true);
     expect((await eventOf(answer)).targets[0].pending).toBe(true);
-    expect(await breathe({ requestId })).toEqual(answer);
+    expect(await breathe({ requestId })).toEqual({ ...answer, repeated: true });
     expect((await ask('combat.resolve', { eventId: answer.eventId }, 'gm')).ok).toBe(true);
     expect(await eventOf(answer)).toMatchObject({ stage: 'resolved', targets: [{ outcome: 'fail' }] });
     expect(await used()).toBe(1);

@@ -48,7 +48,7 @@ import { slotClaim, takeClaim } from './combatCosts';
 import { hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
-import { answeredOnce } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
 import { endRows, inForce, resolveTargets, seenBy, sendEffectsState } from './effects';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
@@ -81,7 +81,7 @@ const once = answeredOnce<HealAnswer>();
 /** One healing at a time per campaign: two healers who heal each other never wait for each other's sheet. */
 const queues = new Map<string, Promise<unknown>>();
 
-export const healByFeature = (io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer> => once(member, data.requestId, () => {
+export const healByFeature = (io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer & Repeated> => once(member, data.requestId, () => {
   const run = () => heal(io, member, character.id, data);
   const answer = (queues.get(member.campaignId) ?? Promise.resolve()).then(run, run);
   const queued = answer.catch(() => undefined);

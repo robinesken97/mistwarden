@@ -33,8 +33,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   }),
 }));
 vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new Error('Forbidden')) } }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string, damageParts?: unknown) => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onRoll }: { onRoll?: (expression: string, purpose: string, damageParts?: unknown) => void }) => (
     <div>
       <div data-roll="1d20+3" data-roll-purpose="Perception Check" onClick={() => onRoll?.('1d20+3', 'Perception Check')}>
         <span>Perception</span>

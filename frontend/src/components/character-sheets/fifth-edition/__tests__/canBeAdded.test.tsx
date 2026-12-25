@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AttacksList, type SheetCasting } from '../components/AttacksList';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -96,6 +96,8 @@ const paladin = {
   spellcasting: { ability: 'Charisma', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] },
 } as unknown as FifthEditionCharacterData;
 const liveStub = () => ({ cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'suggest', concentrate: vi.fn() }) as unknown as SheetLive;
+/** The weapon's own block on the whole sheet. */
+const entry = (weapon: string) => within(document.querySelector(`[data-attack-entry="${weapon}"]`) as HTMLElement);
 const addedTo = (weapon: string) => within(screen.getByRole('list', { name: `Can be added on ${weapon}` }));
 
 describe('dice added to a damage roll', () => {
@@ -337,14 +339,11 @@ describe('casting from the weapon on the sheet', () => {
     return vi.mocked(live.cast).mock.lastCall![0];
   };
 
-  it('stays on its tab and asks for the same cast as the Spells tab does', async () => {
+  it('asks for the same cast as the Spells tab does', async () => {
     const live = liveStub();
-    render(<FifthEditionCharacterView character={character} live={live} />);
-    const tab = screen.getByRole('tab', { selected: true }).textContent;
-    const here = await cast(live, () => addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
-    expect(screen.getByRole('tab', { selected: true }).textContent).toBe(tab);
-    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    const there = await cast(live, () => screen.getByRole('button', { name: 'Cast Divine Favor' }));
+    render(<WideSheet character={character} live={live} onRoll={vi.fn()} />);
+    const here = await cast(live, () => entry('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
+    const there = await cast(live, () => screen.getAllByRole('button', { name: 'Cast Divine Favor' }).find((b) => !b.closest('[data-attack-entry]'))!);
     expect(here).toEqual(there);
     expect(live.cast).toHaveBeenCalledTimes(2);
   });
@@ -356,10 +355,10 @@ describe('casting from the weapon on the sheet', () => {
     const drawn = (secret: boolean) => {
       cleanup();
       useGameStore.setState({ effects: [{ ...mark, targetCharacterId: sheet.id, hidden: true, effect: { ...mark.effect, markTargetId: 'orc' } } as unknown as EffectView], tokens: { orc: { id: 'orc', characterId: 'orc', name: 'Orc' } } as never, selectedTokenId: 'orc' });
-      render(<FifthEditionCharacterView character={sheet} live={liveStub()} onRoll={vi.fn()} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
-      expect(screen.queryByRole('button', { name: "Cast Hunter's Mark" })).toBeNull();
-      const row = addedTo('Dagger').getByRole('switch', { name: "Hunter's Mark on Dagger" });
-      return { row, said: row.closest('li')!.textContent, damage: screen.getAllByRole('button', { name: /^Damage 1d4/ })[0].getAttribute('aria-label') };
+      render(<WideSheet character={sheet} live={liveStub()} onRoll={vi.fn()} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
+      expect(document.querySelector('[data-attack-entry="Dagger"] .sheet-cast')).toBeNull();
+      const row = entry('Dagger').getByRole('switch', { name: "Hunter's Mark on Dagger" });
+      return { row, said: row.closest('[data-attack-switch]')!.textContent, damage: screen.getAllByRole('button', { name: /damage 1d4/ })[0].getAttribute('aria-label') };
     };
     try {
       const open = drawn(false);

@@ -30,6 +30,15 @@ describe('the builder on a small screen', () => {
     expect(await screen.findByText('Starting level')).toBeInTheDocument();
   });
 
+  it('an opened background says its skills once', async () => {
+    screenOf('(max-width: 639px)');
+    api.listCampaignCharacterOptions.mockResolvedValueOnce({ species: [], feats: [], backgrounds: [{ id: 'b1', name: 'Acolyte', data: { skills: ['Insight', 'Religion'], languages: [], languageChoices: 2, gold: 15, tools: [], equipment: [], feature: 'Shelter of the Faithful' } }] });
+    render(<QueryClientProvider client={new QueryClient()}><CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} /></QueryClientProvider>);
+    await userEvent.click((await screen.findAllByRole('button', { name: /Background/ }))[0]);
+    await userEvent.click(await screen.findByRole('button', { name: /Acolyte/ }));
+    expect(screen.getAllByText('Insight')).toHaveLength(1);
+  });
+
   it('a window that turns low (the on-screen keyboard) keeps the field that is typed in', () => {
     const step = <StepColumns top={<p>Tiles</p>} aside={<p>Aside</p>}><input aria-label="Name" /></StepColumns>;
     screenOf();

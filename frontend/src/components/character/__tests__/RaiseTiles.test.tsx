@@ -25,4 +25,9 @@ describe('the tiles of an ability score improvement', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Level 4: +2 to wisdom' }));
     expect(onPick).toHaveBeenCalledWith(['wisdom']);
   });
+
+  it('with whole, a score that cannot take both points is off', () => {
+    render(<RaiseTiles scores={SCORES} picked={[]} places={1} label="Level 4" onPick={vi.fn()} whole />);
+    expect(screen.getByRole('button', { name: 'Level 4: +2 to intelligence' })).toBeDisabled();
+  });
 });

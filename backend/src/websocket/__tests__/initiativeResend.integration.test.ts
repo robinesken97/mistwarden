@@ -176,6 +176,36 @@ describe('the order is sent again when a member\'s view of it changes', () => {
   // A player is sent the map the table is showing and no other, so a
   // combatant left behind on the old map leaves their tracker, and comes
   // back with the map.
+  it('but not as the turn passes from one hidden combatant to another, and again once it is somebody they see', async () => {
+    const more = { ...base, id: 'hidden-2', name: 'Second ambusher', position: { x: 5, y: 4 }, visible: false };
+    await prisma.map.update({ where: { id: mapA }, data: { tokens: [...tokensA(), more] } });
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    await addAll(gm, [HERO, HIDDEN, 'hidden-2']);
+    for (const [tokenId, value] of [[HERO, 20], [HIDDEN, 15], ['hidden-2', 10]] as const) gm.emit('initiative.set', { tokenId, mapId: mapA, value });
+    await sleep(300);
+    const heard: Array<{ round: number; currentTokenId: string | null; turnId?: string }> = [];
+    gm.emit('initiative.start');
+    await sleep(300);
+    player.on('initiative.state', (s: (typeof heard)[number]) => { heard.push(s); });
+    const next = async () => { const done = waitForEvent(gm, 'initiative.state'); gm.emit('initiative.next'); await done; await sleep(150); };
+    await next();
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toMatchObject({ round: 1, currentTokenId: null });
+    await next();
+    expect(getState(campaignId).currentTokenId).toBe('hidden-2');
+    expect(heard).toHaveLength(1);
+    // Who asks is told the same turn as before, not the one it is.
+    const asked = waitForEvent<(typeof heard)[number]>(player, 'initiative.state');
+    player.emit('initiative.request_state');
+    expect((await asked).turnId).toBe(heard[0].turnId);
+    expect(heard[0].turnId).not.toBe(getState(campaignId).turnId);
+    await next();
+    expect(heard[heard.length - 1]).toMatchObject({ round: 2, currentTokenId: HERO, turnId: getState(campaignId).turnId });
+    gm.disconnect();
+    player.disconnect();
+  });
+
   it('through a map switch, listing only what stands on the map shown', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
