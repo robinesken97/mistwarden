@@ -83,6 +83,8 @@ export interface ModalProps {
   fitContent?: boolean;
   /** Width, padding and background of the panel, in place of size's (Mistwarden, 2026-12-06). */
   panelClassName?: string;
+  /** The backdrop's tint, as SlideOver's. Default 'bg-black/50'; a shown handout picture darkens to 70 (Robin, 2026-12-25). */
+  backdropClassName?: string;
   children: React.ReactNode;
 }
 
@@ -240,6 +242,7 @@ export default function Modal({
   phoneSheetHandle = true,
   fitContent = false,
   panelClassName,
+  backdropClassName = 'bg-black/50',
   titleBelow,
   subtitle,
   titleCentred,
@@ -322,7 +325,7 @@ export default function Modal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className={cn('fixed inset-0 bg-black/50 backdrop-blur-xs', zBackdrop)}
+            className={cn('fixed inset-0 backdrop-blur-xs', backdropClassName, zBackdrop)}
             aria-hidden="true"
           />
 

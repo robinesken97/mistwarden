@@ -8,7 +8,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Ellipsis, Pencil } from 'lucide-react';
+import { Castle, ChevronDown, Ellipsis, Pencil, Trash2, UserRound } from 'lucide-react';
 import api from '@/services/api';
 import { adminService } from '@/services/admin.service';
 import { useToast } from '@/contexts/ToastContext';
@@ -21,6 +21,7 @@ import Button from '@/components/ui/Button';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Modal from '@/components/ui/Modal';
+import { ListGroup, Value } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import type { LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
@@ -28,7 +29,7 @@ import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
 import {
-  KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, duplicateRows, importedDay, sortSources, sourceName, tagLabel, totalCounts,
+  KIND_ICONS, KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, duplicateRows, importedDay, sortSources, sourceName, tagLabel, totalCounts,
 } from './adminLibrary';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -96,10 +97,21 @@ function bookMeta(s: LibrarySource, phone: boolean): string {
   return `${tagLabel(s.tag)} · ${s.edition} · ${when}`;
 }
 
-/** The book's rows a Delete removes, in words. */
-function countsInWords(counts: LibrarySourceCounts): string {
-  const parts = LIBRARY_KINDS.filter((k) => counts[k] > 0).map((k) => countOf(k, counts[k]));
-  return parts.length ? parts.join(', ') : 'no rows';
+/** What deleting a book does (services/librarySources.ts deleteLibrarySource), as the groups of its question. */
+function BookLoses({ counts }: { counts: LibrarySourceCounts }) {
+  return (
+    <>
+      <ListGroup
+        name="Deleted"
+        rows={LIBRARY_KINDS.filter((k) => counts[k] > 0).map((k) => {
+          const Icon = KIND_ICONS[k];
+          return { id: k, symbol: <Icon aria-hidden="true" />, title: KIND_LABELS[k], trailing: <Value>{counts[k]}</Value> };
+        })}
+      />
+      <ListGroup name="Changes" rows={[{ id: 'campaigns', symbol: <Castle aria-hidden="true" />, title: 'Campaigns', parts: ['No longer list the book'] }]} />
+      <ListGroup name="Stays" rows={[{ id: 'copies', symbol: <UserRound aria-hidden="true" />, title: 'Sheets and tokens', parts: ['Keep what they copied'] }]} />
+    </>
+  );
 }
 
 export default function AdminLibraryTab() {
@@ -341,14 +353,16 @@ export default function AdminLibraryTab() {
       <ConfirmDialog
         isOpen={deleting !== null}
         title={deleting ? `Delete ${sourceName(deleting)}` : 'Delete book'}
-        message={deleting
-          ? `Delete ${sourceName(deleting)} (${tagLabel(deleting.tag)}) and everything it brought: ${countsInWords(deleting.counts)}. Campaigns no longer list it; sheets and tokens keep what they copied. This cannot be undone.`
-          : ''}
+        icon={Trash2}
+        message={deleting ? `Deletes the book ${tagLabel(deleting.tag)} and everything it brought. This cannot be undone.` : ''}
         confirmLabel="Delete"
         isLoading={deleteBusy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleting(null)}
-      />
+        list
+      >
+        {deleting && <BookLoses counts={deleting.counts} />}
+      </ConfirmDialog>
     </div>
   );
 }

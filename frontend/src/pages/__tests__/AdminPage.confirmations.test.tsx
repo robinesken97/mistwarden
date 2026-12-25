@@ -113,11 +113,13 @@ describe('the asset bin in the Admin Panel', () => {
     expect(dialog).toHaveTextContent('Goblin Cave');
     expect(dialog).toHaveTextContent('Dana the DM');
     expect(dialog).toHaveTextContent('The Hollow Crown');
+    expect(within(dialog).getByRole('list', { name: 'Deleted' })).toHaveTextContent('Goblin Cave');
+    expect(dialog).toHaveTextContent('This cannot be undone.');
     expect(api.deleteAsset).not.toHaveBeenCalled();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.deleteAsset).not.toHaveBeenCalled();
-    expect(screen.getByText('Goblin Cave')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Goblin Cave')).toBeInTheDocument());
   });
 
   it('deletes after Delete is confirmed, and removes the row', async () => {
@@ -225,10 +227,27 @@ describe('the role chip beside a user', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Sam Player');
     expect(dialog).toHaveTextContent(/administrator/i);
+    expect(within(dialog).getByRole('list', { name: 'Role' })).toHaveTextContent('User to Admin');
+    // The server ends the person's sessions on a role change, and a new administrator without MFA gets 7 days.
+    const atOnce = within(dialog).getByRole('list', { name: 'At once' });
+    expect(atOnce).toHaveTextContent('Signed out');
+    expect(atOnce).toHaveTextContent('Two-factor authentication7 days to set it up');
     expect(adminService.updateUser).not.toHaveBeenCalled();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(adminService.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('says what removing the rights takes away, and that the person is signed out', async () => {
+    renderPage();
+    await openTab('Users');
+    await userEvent.click(await screen.findByRole('button', { name: /change role of ada admin/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('list', { name: 'Role' })).toHaveTextContent('Admin to User');
+    expect(within(dialog).getByRole('list', { name: 'Loses' })).toHaveTextContent('Admin Panel');
+    expect(within(dialog).getByRole('list', { name: 'At once' })).toHaveTextContent('Signed out');
+    expect(dialog).not.toHaveTextContent('Two-factor');
   });
 
   it('promotes once confirmed', async () => {

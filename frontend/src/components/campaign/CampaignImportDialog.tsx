@@ -374,8 +374,9 @@ function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[];
   if (skipped.length === 0 && warnings.length === 0) return null;
   // Said once, under the head of the first group it explains.
   const note = 'Some of the archive could not be imported as it was.';
+  // A fragment: both groups stand in the dialog's stack themselves, so their heads keep the one head gap.
   return (
-    <div>
+    <>
       <ListGroup
         name="Left out"
         count={skipped.length}
@@ -388,6 +389,6 @@ function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[];
         note={skipped.length === 0 ? note : undefined}
         rows={warnings.map((warning, i) => ({ id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: warning }))}
       />
-    </div>
+    </>
   );
 }
