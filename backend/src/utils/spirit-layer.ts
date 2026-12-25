@@ -660,8 +660,11 @@ export type PlaceSeen = 'clear' | 'dim' | 'dark' | 'blocked';
  * Darkvision is in the answer (darkness is `dim`, dim light `clear`). A place within its blindsight, or within its truesight and in
  * sight, is `clear`: the rule gives it as dim however dark it is, but neither sense is hindered by light. The viewer's own square is
  * judged as any other: that it always counts as dim on the map is for drawing where you stand.
+ *
+ * `tokens` holds the viewer itself, the same object: what it carries is its own. `normalInDark` is how far, in squares, it sees
+ * normally in darkness, magical too (Devil's Sight); dim light stays dim to it.
  */
-export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean): (place: RulePoint) => PlaceSeen {
+export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0): (place: RulePoint) => PlaceSeen {
   const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights);
   const looking: Viewer = { ...own, selfPx: -1 };
   return (place) => {
@@ -669,7 +672,9 @@ export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknow
     if (looking.blindsightPx && away <= looking.blindsightPx) return 'clear';
     if (!inside(place, looking.sight)) return 'blocked';
     if (looking.truesightPx && away <= looking.truesightPx) return 'clear';
-    const tier = tierAt(place, [looking], lits, globalIllumination, inside, dark);
+    const tierWith = (v: Viewer) => tierAt(place, [v], lits, globalIllumination, inside, dark);
+    if (normalInDark > 0 && away <= normalInDark * map.gridSize && tierWith({ ...looking, darkvisionPx: 0 }) === 'dark') return 'clear';
+    const tier = tierWith(looking);
     return tier === 'bright' ? 'clear' : tier;
   };
 }

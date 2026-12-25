@@ -11,6 +11,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
+import * as raycasting from '../../utils/raycasting';
 import { clearStealth, NOT_YOURS, type HiddenAgainst } from '../../services/stealth';
 import { clearState, setState } from '../initiativeState';
 
@@ -28,6 +29,7 @@ const tok = (id: string, x: number, extra: Record<string, unknown> = {}) => ({
   conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile', ...extra,
 });
 const brann = (extra: object = {}) => tok('brann', 1, { controlledBy: playerId, characterId: charId, type: 'player', disposition: null, ...extra });
+const brannWith = (extra: object) => () => brann(extra);
 /** Passive 9, no darkvision. */
 const goblin = (x: number, extra: object = {}) => tok('goblin', x, { statBlock: { senses: 'passive Perception 9', skills: { stealth: 6 }, abilities: { wis: 8 } }, ...extra });
 const place = (...tokens: object[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -171,6 +173,47 @@ describe('check.roll and the light', () => {
   });
 });
 
+describe('Devil\'s Sight', () => {
+  const warlock = { class: 'Warlock', level: 3, classes: [{ name: 'Warlock', level: 3 }], features: [{ name: "Devil's Sight" }] };
+  const asWarlock = (extra: object = {}) => prisma.character.update({ where: { id: charId }, data: { data: toJson(sheet({ ...warlock, ...extra })) } });
+  const darkness = () => prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'circle', effect: 'magicalDarkness', element: 'none', anchorX: 325, anchorY: 225, sizeFt: 10, widthFt: 5, angle: 0 } });
+  // The map holds it as darkvision 120 feet, as the sheet gives it.
+  const eyes = brannWith({ sightRadius: 24 });
+
+  it('the warlock\'s sees normally in darkness, magical too; dim light is no darkness', async () => {
+    await place(eyes(), goblin(6));
+    expect(await look(player)).toEqual(dimmed);
+    await asWarlock();
+    expect(await look(player)).toEqual(plain);
+    await darkness();
+    expect(await look(gm)).toEqual(plain);
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await light(lamp(6));
+    expect(await look(player)).toEqual(dimmed);
+    // Darkvision of its own sees dim light as bright.
+    await asWarlock({ darkvisionFeet: 60 });
+    expect(await look(player)).toEqual(plain);
+  });
+
+  it('a warlock of passive 14 notices Stealth 10 to 13 thirty feet away in darkness', async () => {
+    await place(eyes(), goblin(7));
+    expect((await call(gm, 'stealth.roll', { tokenId: 'goblin' })).ok).toBe(true);
+    const passive = async () => (await call(gm, 'stealth.compare')).hidden![0].opponents[0];
+    expect(await passive()).toMatchObject({ passive: 9, mode: 'disadvantage' });
+    await asWarlock();
+    expect(await passive()).toMatchObject({ passive: 14, mode: 'normal' });
+  });
+
+  it('a devil\'s lets its darkvision through magical darkness, as darkvision: still dim', async () => {
+    const devil = (traits: object[]) => goblin(6, { statBlock: { senses: 'darkvision 120 ft., passive Perception 9', abilities: { wis: 8 }, traits } });
+    const at = brann({ position: { x: 6, y: 7 } });
+    await darkness();
+    const seen = async (traits: object[]) => { await place(at, devil(traits)); return (await look(gm, { tokenId: 'goblin', targetTokenId: 'brann' })).reasons; };
+    expect(await seen([])).toEqual(['Darkness']);
+    expect(await seen([{ name: "Devil's Sight", description: '' }])).toEqual(['Dim light']);
+  });
+});
+
 describe('a player\'s target they are not sent', () => {
   it('is no target: hidden, in darkness, behind a wall, or not there', async () => {
     const none = await look(player, { targetTokenId: undefined });
@@ -182,6 +225,18 @@ describe('a player\'s target they are not sent', () => {
     await place(brann(), goblin(6));
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 200, y1: 0, x2: 200, y2: 500, type: 'wall' }]) } });
     expect(await look(player)).toEqual(none);
+  });
+
+  it('takes the same work to answer for one hidden, one behind a wall and one not there', async () => {
+    await place(brann(), goblin(6), goblin(7, { id: 'lurker', visible: false }));
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 200, y1: 0, x2: 200, y2: 500, type: 'wall' }]) } });
+    const rays = jest.spyOn(raycasting, 'computeVisibility');
+    const work = async (targetTokenId: string) => { rays.mockClear(); await call(player, 'check.roll', { tokenId: 'brann', skill: 'perception', targetTokenId }); return rays.mock.calls.length; };
+    try {
+      const behindWall = await work('goblin');
+      expect(behindWall).toBeGreaterThan(0);
+      expect([await work('lurker'), await work('nothing-here')]).toEqual([behindWall, behindWall]);
+    } finally { rays.mockRestore(); }
   });
 
   it('nor is one of their own on a square none of their tokens makes out', async () => {
@@ -250,6 +305,12 @@ describe('passive Perception, for each pair', () => {
     await place(elf(12, { visible: false, light: { enabled: true, brightRadius: 1, dimRadius: 2 } }), goblin(6));
     await hide('elf');
     expect(await pair()).toEqual([['elf', 9, false]]);
+  });
+
+  it('an invisible watcher sees by the torch it carries', async () => {
+    await place(brann({ position: { x: 7, y: 5 } }), goblin(6, { conditions: ['invisible'], light: { enabled: true, brightRadius: 4, dimRadius: 8 } }));
+    await hide('brann');
+    expect(await pair()).toEqual([['brann', 9, false]]);
   });
 
   it('counts no light while conditions on rolls are not automatic or the map has no lighting', async () => {

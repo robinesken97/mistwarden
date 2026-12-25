@@ -32,6 +32,7 @@ import { readTokens } from '../utils/prisma-json';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, TIME_OF_DAY_SELECT, tokenSightOnLitMap, type PlaceSeen } from '../utils/spirit-layer';
 import { tokenCentre } from '../utils/tokenCentre';
+import { sightSquares } from '../utils/visibilityRule';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import {
   ABILITY_LABELS, abilityModifier, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
@@ -326,20 +327,41 @@ async function litMap(campaignId: string, mapId: string) {
 }
 type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>>;
 
+/** Magical darkness doesn't impede a devil's darkvision (SRD 5.1, Monsters: Devils); the warlock's invocation of that name does more (`normalInDark`). */
+const seesThroughDarkness = (statBlock: unknown): boolean => {
+  const traits = fifthBlock(statBlock)?.traits;
+  return Array.isArray(traits) && traits.some((t) => /^\s*devil['’]s sight\b/i.test(String(rec(t).name ?? '')));
+};
+
 /** A token with the senses of its stat block where it carries less: one placed from the library has none of its own. For what the DM alone reads. */
 function withBlockSenses(token: Token, feetPerSquare: number | null): Token {
   if (token.characterId) return token;
   const { darkvision, blindsight, truesight } = blockSenses(token.statBlock);
   const farther = (own: number | undefined, feet: number) => Math.max(own ?? 0, feet / (feetPerSquare || 5));
-  return { ...token, sightRadius: farther(token.sightRadius, darkvision), blindsightRadius: farther(token.blindsightRadius, blindsight), truesightRadius: farther(token.truesightRadius, truesight) };
+  return { ...token, sightRadius: farther(token.sightRadius, darkvision), blindsightRadius: farther(token.blindsightRadius, blindsight), truesightRadius: farther(token.truesightRadius, truesight), ...(seesThroughDarkness(token.statBlock) && { ignoresMagicalDarkness: true }) };
+}
+
+/**
+ * How a creature sees places on the map, from these tokens (its own among them). One that sees normally in darkness (`normalInDark`,
+ * Devil's Sight) has that reach as darkvision on its token, for the map: here its darkvision is what else gives it, unless the DM set farther.
+ */
+function sightOf(map: LitMap, token: Token, { character, applied }: Pick<Creature, 'character' | 'applied'>, tokens: Token[]): (place: { x: number; y: number }) => PlaceSeen {
+  const sheet = character?.gameSystem === 'FIFTH_EDITION' ? character.data : undefined;
+  const senses = collectModifiers({ sheet, applied, mind: sheet ? formOf(sheet)?.mind : undefined }).flatMap(({ modifier: m }) => (m.kind === 'sense' && m.sense === 'darkvision' ? [m] : []));
+  const squares = (feet: Array<number | null>) => Math.max(0, ...feet.map((f) => f ?? 0)) / (map.feetPerSquare || 5);
+  const normal = squares(senses.filter((m) => m.normalInDark).map((m) => m.feet));
+  const eyes = normal > 0 && sightSquares(token) <= normal
+    ? { ...token, effectSightRadius: 0, sightRadius: squares([num(rec(sheet).darkvisionFeet), ...senses.filter((m) => !m.normalInDark).map((m) => m.feet)]) }
+    : token;
+  return tokenSightOnLitMap(eyes, [...tokens.filter((t) => t.id !== token.id), eyes], map.wallSegments, map, map.lights, map.globalIllumination, normal);
 }
 
 /** How a creature sees the squares of `judged`, for the DM. Lights are carried by the tokens shown on its plane, as the map draws them, and by those asked about, hidden or not. */
-function sightForDm(map: LitMap, viewerId: string, judged: ReadonlySet<string>): (tokenId: string) => PlaceSeen {
+function sightForDm(map: LitMap, creature: Creature, judged: ReadonlySet<string>): (tokenId: string) => PlaceSeen {
   const tokens = readTokens(map.tokens);
-  const viewer = tokens.find((t) => t.id === viewerId);
+  const viewer = tokens.find((t) => t.id === creature.token.id);
   if (!viewer) return () => 'clear';
-  const sees = tokenSightOnLitMap(withBlockSenses(viewer, map.feetPerSquare), tokens.filter((t) => t.id !== viewerId && t.layer === viewer.layer && (t.visible || judged.has(t.id))).concat(viewer), map.wallSegments, map, map.lights, map.globalIllumination);
+  const sees = sightOf(map, withBlockSenses(viewer, map.feetPerSquare), creature, tokens.filter((t) => t.layer === viewer.layer && (t.visible || judged.has(t.id))));
   return (tokenId) => {
     const at = tokens.find((t) => t.id === tokenId);
     return at ? sees(tokenCentre(at, map)) : 'clear';
@@ -348,25 +370,28 @@ function sightForDm(map: LitMap, viewerId: string, judged: ReadonlySet<string>):
 
 /**
  * The same for a player's token, from what that player is sent alone. Null for a target they are not sent or whose square none of
- * their tokens makes out (their own in the dark): nothing about it, not even that it is there.
+ * their tokens makes out (their own in the dark): nothing about it, not even that it is there. The same is worked out before either
+ * answer, for the viewer's own place where there is no target to judge, so the time it takes does not tell either.
  */
-async function sightForPlayer(actor: EconomyActor, map: LitMap, viewerId: string, targetId: string): Promise<PlaceSeen | null> {
+async function sightForPlayer(actor: EconomyActor, map: LitMap, creature: Creature, targetId: string): Promise<PlaceSeen | null> {
   const role = actor.role ?? 'PLAYER';
   const tokens = filterTokensByRole(map.tokens, role, await getSpiritVisibility(actor.campaignId, actor.userId), actor.userId);
-  const [viewer, target] = [viewerId, targetId].map((id) => tokens.find((t) => t.id === id));
-  if (!viewer || !target) return null;
-  const at = tokenCentre(target, map);
+  const [viewer, target] = [creature.token.id, targetId].map((id) => tokens.find((t) => t.id === id));
+  if (!viewer) return null;
+  const judged = target ?? { ...viewer, controlledBy: null };
+  const at = tokenCentre(judged, map);
   const own = playerSightOnLitMap(tokens, actor.userId, map.wallSegments, map, map.lights, map.globalIllumination);
-  if (!own.seesToken(target) || !own.seesPoint(at.x, at.y)) return null;
-  return tokenSightOnLitMap(viewer, tokens, map.wallSegments, map, map.lights, map.globalIllumination)(at);
+  const [sent, madeOut, seen] = [own.seesToken(judged), own.seesPoint(at.x, at.y), sightOf(map, viewer, creature, tokens)(at)];
+  return target && sent && madeOut ? seen : null;
 }
 
 /** What the light on the target's square gives a Perception check that looks at it. */
-async function lightReasons(actor: EconomyActor, mapId: string, viewerId: string, targetId: string): Promise<RollModeReason[]> {
-  if (viewerId === targetId || conditionsOnRollsMode((await campaignSettings(actor.campaignId)).automation) !== 'auto') return [];
+async function lightReasons(actor: EconomyActor, mapId: string, viewer: Token, targetId: string): Promise<RollModeReason[]> {
+  if (viewer.id === targetId || conditionsOnRollsMode((await campaignSettings(actor.campaignId)).automation) !== 'auto') return [];
   const map = await litMap(actor.campaignId, mapId);
   if (!map) return [];
-  const seen = actor.role === 'GM' ? sightForDm(map, viewerId, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, viewerId, targetId);
+  const [creature] = await creaturesOf(actor.campaignId, [viewer], actor.role === 'GM');
+  const seen = actor.role === 'GM' ? sightForDm(map, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
   return seen === 'dim' ? [DIM_LIGHT] : seen === 'dark' ? [DARKNESS] : [];
 }
 
@@ -411,7 +436,7 @@ export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll
   if (!found.ok) return found;
   if (found.token.type === 'object') return refuse('An object makes no check');
   if (gm && data.targetTokenId !== undefined && !(await ownToken(actor, data.targetTokenId)).ok) return refuse('That target is not on the map the table is on');
-  const more = data.skill === 'perception' && data.targetTokenId !== undefined ? await lightReasons(actor, found.mapId, data.tokenId, data.targetTokenId) : [];
+  const more = data.skill === 'perception' && data.targetTokenId !== undefined ? await lightReasons(actor, found.mapId, found.token, data.targetTokenId) : [];
   // As services/dice.ts: a hidden token's roll is secret unless the DM says otherwise.
   const secret = data.secret ?? (found.token.visible === false ? true : undefined);
   const rolled = await rollSkill(io, actor, found, skillOf(data.skill), data, { secret, hiddenToo: gm && secret === true, more });
@@ -490,11 +515,11 @@ async function passivesOf(
   const chosen = new Map(Object.entries(modes ?? {}));
   const lit = tokens.length && shown?.hiding.length && conditionsOnRollsMode(table.automation) === 'auto' ? await litMap(campaignId, shown.mapId) : null;
   const judged = new Set(shown?.hiding);
-  const scores = new Map<string, { plain: Passive; dim: Passive }>();
+  const scores = new Map<string, { creature: Creature; plain: Passive; dim: Passive }>();
   for (const c of tokens.length ? await creaturesOf(campaignId, tokens, true) : []) {
     const mode = chosen.get(c.token.id);
     const plain = await passivePerception(c, table, mode);
-    scores.set(c.token.id, { plain, dim: lit ? await passivePerception(c, table, mode, [DIM_LIGHT]) : plain });
+    scores.set(c.token.id, { creature: c, plain, dim: lit ? await passivePerception(c, table, mode, [DIM_LIGHT]) : plain });
   }
   // One line of sight a watcher, however many hide from it.
   const sights = new Map<string, ReturnType<typeof sightForDm>>();
@@ -504,7 +529,7 @@ async function passivesOf(
     against: (watcherId, hidingId) => {
       const own = plain(watcherId);
       if (!lit || own.unaware) return own;
-      const sees = sights.get(watcherId) ?? sightForDm(lit, watcherId, judged);
+      const sees = sights.get(watcherId) ?? sightForDm(lit, scores.get(watcherId)!.creature, judged);
       sights.set(watcherId, sees);
       const seen = sees(hidingId);
       return seen === 'dim' ? scores.get(watcherId)!.dim : seen === 'dark' ? { ...own, byHearingOnly: true } : own;

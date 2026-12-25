@@ -159,7 +159,11 @@ export type Modifier =
    * and `halfUp` up, and counts only where the creature is not proficient already.
    */
   | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: (typeof PROFICIENCY_LEVELS)[number] }
-  | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number }
+  /**
+   * `normalInDark`: its holder sees normally in darkness, magical too, that far (the warlock's Devil's Sight), where darkvision sees
+   * it as dim light and no magical darkness. Read where a check judges the light (services/stealth.ts); the map draws it as darkvision.
+   */
+  | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true }
   /**
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
    * (Signature Spell); `level` is the level it is cast at (its own where absent), `minLevel` the character level from

@@ -723,6 +723,18 @@ describe('tokenSightOnLitMap: how one creature sees one place', () => {
     expect(seen({ eyes: { controlledBy: 'user1' }, others: [makeToken('elf', 5, 5, 'user1', 12)] })).toBe('dark');
   });
 
+  it('sees normally in darkness as far as `normalInDark` says, magical darkness too, and dim light as dim', () => {
+    const at = (setup: Setup, squares = 6) => tokenSightOnLitMap(viewer(setup.eyes) as never, [viewer(setup.eyes)] as never, setup.walls ?? NO_WALLS, setup.map ?? FRAME, setup.lights ?? [], false, squares)(place);
+    expect(at({})).toBe('clear');
+    expect(at({ eyes: { sightRadius: 12 } })).toBe('clear');
+    expect(at({ map: darkness })).toBe('clear');
+    expect(at({ lights: lamp(0, 3) })).toBe('dim');
+    expect(at({ eyes: { sightRadius: 12 }, lights: lamp(0, 3) })).toBe('clear');
+    expect(at({}, 4)).toBe('dark');
+    expect(at({ eyes: { sightRadius: 12 } }, 4)).toBe('dim');
+    expect(at({ walls: wall })).toBe('blocked');
+  });
+
   it('judges the viewer\'s own square by its light', () => {
     const own = { x: 150, y: 450 };
     expect(tokenSightOnLitMap(viewer() as never, [], NO_WALLS, FRAME, [], false)(own)).toBe('dark');
