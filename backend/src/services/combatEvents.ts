@@ -137,9 +137,10 @@ import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
-import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
+import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
+import { secretSources } from './effectConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
 import { eventSheetIds, maskedFor, projectCombatEvent, type CombatViewer } from './combatEventView';
@@ -421,9 +422,9 @@ async function defend(campaignId: string, token: Token, parts: HitPart[], traits
     }
     : sheet
       ? { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, collectModifiers({ sheet: sheet.data, applied: held.map((h) => h.effect) }))), unread: [] as string[] }
-      : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits, attacker);
+      : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits, { attacker, conditions: token.conditions });
   // A GM-only effect among the sources is never told to the table (handlers/damage.ts does the same).
-  const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
+  const hidden = secretSources(held, token.hiddenConditions);
   const secret = hit.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((n) => hidden.has(n)));
   const raw = parts.reduce((sum, p) => sum + p.amount, 0);
   return { amount: acts ? hit.amount : raw, parts: hit.parts, unread: hit.unread, secret };
@@ -767,7 +768,7 @@ const putsOn = (c: CombatConsequence) => c.kind === 'condition' || c.kind === 'e
 const ofSpell = (c: CombatConsequence) => putsOn(c) && c.followUp === undefined;
 
 /** Resolve an attack or a save request: refused, or the event as stored (the asker's ack carries only its id and group). */
-export async function requestCombat(io: Server, member: CombatMember, request: CombatRequest): Promise<CombatOutcomeOf<{ eventId: string; groupId: string | null }>> {
+export async function requestCombat(io: Server, member: CombatMember, request: CombatRequest): Promise<CombatOutcomeOf<{ eventId: string; groupId: string | null; warning?: string }>> {
   const checked = await checkAsker(member, request);
   if (!checked.ok) return checked;
   const { table, actor } = checked;
@@ -778,6 +779,10 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   const fight = getCombatState(campaignId);
   const surprised = actor && fight.active ? surpriseRefusal(fight.combatants.find((c) => c.tokenId === actor.id), (await campaignSettings(campaignId)).rules, 'act') : null;
   if (surprised) return refuse(surprised);
+  // SRD 5.1, Incapacitated: no action; the DM is told in the answer (`warning`), not refused.
+  const { refusal, warning } = actor ? await incapacitatedRefusal(campaignId, member.role, actor) : {};
+  if (refusal) return refuse(refusal);
+  const told = warning ? { warning } : {};
 
   let groupId: string | null = null;
   // Whether the group began in this turn of the fight (its round and acting creature): what Wild Shape lets go on.
@@ -805,7 +810,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     }
   }
   // The answer must not change with creatures the asker is not sent: an empty area is answered as any other, with nothing to resolve.
-  if (targets.length === 0 && request.kind === 'save') return { ok: true, eventId: randomUUID(), groupId: null };
+  if (targets.length === 0 && request.kind === 'save') return { ok: true, eventId: randomUUID(), groupId: null, ...told };
   // shortcut: an area over more than EFFECT_TARGETS_MAX creatures resolves the first ones only (named first); split the cast if a table ever needs more.
   targets.splice(EFFECT_TARGETS_MAX);
 
@@ -876,11 +881,11 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     return await oneAtATime(event.id, async () => {
       if (request.kind === 'cast') {
         await sendCombatEvent(io, campaignId, event);
-        return { ok: true as const, eventId: event.id, groupId: null };
+        return { ok: true as const, eventId: event.id, groupId: null, ...told };
       }
       if (request.kind === 'effect') {
         await settle(io, campaignId, event);
-        return { ok: true as const, eventId: event.id, groupId: null };
+        return { ok: true as const, eventId: event.id, groupId: null, ...told };
       }
       const audience = await audiences(campaignId, event);
       if (request.kind === 'heal' && !(await rollHealing(io, asked, event, request.heal.expression, audience.event, cast))) {
@@ -892,7 +897,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
         return refuse('The attack could not be rolled');
       }
       if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast);
-      return { ok: true as const, eventId: event.id, groupId: event.groupId };
+      return { ok: true as const, eventId: event.id, groupId: event.groupId, ...told };
     });
   } finally {
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.

@@ -68,6 +68,8 @@ import { getState as getCombatState, setState as setCombatState } from '../webso
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints, emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { sheetOffEffects } from './effectFollow';
+// A cycle (bindingConditions.ts reaches this file), used at call time only.
+import { sheetOffAtZero } from './bindingConditions';
 import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
 import { readFormHp } from '../utils/characterHp';
 import { mappingRows } from './featureMappings';
@@ -506,13 +508,14 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
 }
 
 /** A form taken off a sheet as its character left the campaign (or joined one, where an older version left it on): what formsLeft carries through. */
-export interface LeftForm { campaignId: string; characterId: string; form: StoredForm; rows: EndedRow[] }
+export interface LeftForm { campaignId: string; characterId: string; /** Null for a character in none, whose row at 0 hit points ended (services/bindingConditions.ts). */ form: StoredForm | null; rows: EndedRow[] }
 
 /**
  * End the form of every character `where` names, inside the transaction that takes them out of their campaign: off the
  * sheet and its row ended, whatever follows the commit. A form that stayed would lock the sheet at no table, with no
  * Revert. One an older version left on a character without a campaign ends too, at the table its row still stands at. The caller hands the answer to formsLeft once it has committed.
- * The effects it was under stay behind too, and with them the hit points they held above its own maximum.
+ * The effects it was under stay behind too, and with them the hit points they held above its own maximum, and the
+ * Unconscious that 0 hit points set (services/bindingConditions.ts sheetOffAtZero).
  */
 export async function endFormsLeaving(tx: Prisma.TransactionClient, where: Prisma.CharacterWhereInput): Promise<LeftForm[]> {
   const ids = (await tx.character.findMany({ where, select: { id: true } })).map((c) => c.id);
@@ -522,10 +525,13 @@ export async function endFormsLeaving(tx: Prisma.TransactionClient, where: Prism
   for (const { id, campaignId, gameSystem, data } of await tx.character.findMany({ where: { id: { in: ids } }, select: { id: true, campaignId: true, gameSystem: true, data: true } })) {
     const form = formOf(data);
     const own = form ? withoutForm(data) : data;
-    const sheet = campaignId ? sheetOffEffects(gameSystem, own) : sheetWithoutHiddenSaves(own);
-    if (sheet !== data) await tx.character.update({ where: { id }, data: { data: toJson(sheet) } });
-    if (!form) continue;
     const rows: EndedRow[] = [];
+    const sheet = campaignId ? await sheetOffAtZero(tx, campaignId, id, sheetOffEffects(gameSystem, own), rows) : sheetWithoutHiddenSaves(own);
+    if (sheet !== data) await tx.character.update({ where: { id }, data: { data: toJson(sheet) } });
+    if (!form) {
+      if (campaignId && rows.length > 0) left.push({ campaignId, characterId: id, form, rows });
+      continue;
+    }
     const row = !campaignId && form.effectId ? await tx.activeEffect.findUnique({ where: { id: form.effectId }, select: { campaignId: true } }) : null;
     const at = campaignId ?? row?.campaignId;
     if (!at) continue;
@@ -540,9 +546,9 @@ export async function formsLeft(left: readonly LeftForm[]): Promise<void> {
   for (const { campaignId, characterId, form, rows } of left) {
     try {
       const io = getSocketInstance();
-      await formEnded(io, campaignId, characterId, form, 'ended');
+      if (form) await formEnded(io, campaignId, characterId, form, 'ended');
       await endConcentrationOfEffects(rows);
-      if (form.effectId) await resendEffects(campaignId, io);
+      if (form?.effectId || rows.length > 0) await resendEffects(campaignId, io);
     } catch (err) {
       logger.warn('a form ended with its character leaving was not carried through', { err, campaignId, characterId });
     }

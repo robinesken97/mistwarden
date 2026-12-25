@@ -76,6 +76,8 @@ import { dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
+// A cycle (afflictions.ts rolls its saves here), used at call time only.
+import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
@@ -548,7 +550,7 @@ async function npcDamageText(campaignId: string, tokenId: string, amount: number
     prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
   ]);
   const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
-  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical);
+  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical, { conditions: token?.conditions });
   const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
   return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }
@@ -573,7 +575,10 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     const combatants = getCombatState(campaignId).combatants;
     const inOrder = new Set(combatants.map((c) => c.tokenId));
     const { rows, ticked, expired, ended } = await prisma.$transaction(async (tx) => {
-      const rows = await tx.activeEffect.findMany({ where: inForce(campaignId) });
+      const all = await tx.activeEffect.findMany({ where: inForce(campaignId) });
+      // A poison or disease in a petrified creature stands still: no clock, no hook (services/afflictions.ts).
+      const suspended = new Set(await suspendedRows(tx, campaignId, all));
+      const rows = all.filter((r) => !suspended.has(r.id));
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
       if (ticking.length === 0) return { rows, ticked: 0, expired: [] as string[], ended: [] as EndedRow[] };
@@ -617,7 +622,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     : (input as { minutes: number }).minutes;
   const withConditions: EndedRow[] = [];
   const ended = await prisma.$transaction(async (tx) => {
-    await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } }, data: { remainingRounds: { decrement: minutes * 10 } } });
+    const suspended = await suspendedRows(tx, campaignId, await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } }));
+    await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null }, id: { notIn: suspended } }, data: { remainingRounds: { decrement: minutes * 10 } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (rest) {
       const untils = rest === 'short' ? ['short'] : ['short', 'long', 'dawn'];
