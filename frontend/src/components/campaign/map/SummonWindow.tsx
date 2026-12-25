@@ -2,8 +2,9 @@
 // ============================================
 // After a summoning or raising spell (drawing /dev/flows?f=summon&s=window):
 // how many creatures and which, from the campaign's library, as the spell and
-// its slot allow. Opened from the caster's token it asks for the spell and
-// the slot too, since the token knows neither. DM only.
+// its slot allow. The slot is filled from the log's line and can be changed,
+// since a line somebody typed reads like a cast's. Opened from the caster's
+// token it asks for the spell too. DM only.
 // ============================================
 
 import { useState } from 'react';
@@ -65,12 +66,12 @@ export interface SummonWindowProps {
 export default function SummonWindow({ campaignId, cast, onPlace, onClose }: SummonWindowProps) {
   const sheet = useSheetOf(cast.spell === null ? cast.casterCharacterId : null);
   const [asked, setAsked] = useState<string | null>(null);
-  const [slot, setSlot] = useState<number | null>(null);
+  const [slot, setSlot] = useState(cast.slotLevel);
   const [at, setAt] = useState<number | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
   const spell = summonSpell(cast.spell ?? asked ?? likelySpell(sheet))!;
-  const slotLevel = cast.slotLevel ?? Math.max(slot ?? 0, spell.level);
+  const slotLevel = Math.max(slot ?? 0, spell.level);
   const options = summonOptions(spell.name, slotLevel);
   // The most creatures at first, as the drawing has it; a spell that raises the dead starts with its first form.
   const option = at !== null && at < options.length ? at : spell.types.length > 0 ? options.length - 1 : 0;
@@ -93,24 +94,20 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
         </>
       )}>
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pb-1.5">
-        {(cast.spell === null || cast.slotLevel === null) && (
-          <div>
-            {cast.spell === null && (
-              <SettingsRow label="Spell" hint="The one that was cast.">
-                <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} className={`${SELECT_BOX} w-40!`}>
-                  {SUMMON_SPELLS.map(({ name }) => <option key={name} value={name}>{name}</option>)}
-                </Select>
-              </SettingsRow>
-            )}
-            {cast.slotLevel === null && (
-              <SettingsRow label="Slot" hint="The level it was cast at.">
-                <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={`${SELECT_BOX} w-40!`}>
-                  {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
-                </Select>
-              </SettingsRow>
-            )}
-          </div>
-        )}
+        <div>
+          {cast.spell === null && (
+            <SettingsRow label="Spell" hint="The one that was cast.">
+              <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} className={`${SELECT_BOX} w-40!`}>
+                {SUMMON_SPELLS.map(({ name }) => <option key={name} value={name}>{name}</option>)}
+              </Select>
+            </SettingsRow>
+          )}
+          <SettingsRow label="Slot" hint="The level it was cast at.">
+            <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={`${SELECT_BOX} w-40!`}>
+              {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
+            </Select>
+          </SettingsRow>
+        </div>
         {options.length > 1 && (
           <ChoiceSegments label="How many" value={String(option)} options={options.map((o, i) => [String(i), String(o.count)] as const)} onChange={(i) => setAt(Number(i))} />
         )}

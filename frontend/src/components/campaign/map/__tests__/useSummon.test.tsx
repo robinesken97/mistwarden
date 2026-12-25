@@ -152,6 +152,47 @@ describe('placing summoned creatures', () => {
     expect(h.result.current.cast).toBeNull();
   });
 
+  const raise = { casterCharacterId: 'char', spell: 'Animate Dead', slotLevel: 3 };
+  const skeleton = { ...pick, spell: 'Animate Dead', option: 0, count: 1, creature: { ...wolf, id: 'skeleton', name: 'Skeleton' } as CreatureTemplate };
+  const zombie = { ...skeleton, creature: { ...wolf, id: 'zombie', name: 'Zombie' } as CreatureTemplate };
+  const raised = summoned('new', { creatureTemplateId: 'skeleton', summon: { casterCharacterId: 'char', spell: 'Animate Dead', slotLevel: 3, concentration: false } });
+  const reopen = (h: Hook, from: object, what: typeof pick) => {
+    act(() => h.result.current.open({ ...raise, ...from }));
+    act(() => h.result.current.choose(what));
+    press(h, 7, 5);
+  };
+  const lose = async () => {
+    api.placeSummons.mockRejectedValueOnce(new Error('timeout'));
+    const h = hook();
+    reopen(h, { logKey: 'line' }, skeleton);
+    await act(() => h.result.current.send());
+    act(() => { h.result.current.tool.escape!(); });
+    api.getMap.mockResolvedValue({ map: { tokens: [caster, raised] } });
+    say.mockClear();
+    return h;
+  };
+
+  it.each([['the same line', { logKey: 'line' }], ['the token menu', {}]])('a lost answer outlives Escape: opened again from %s, creatures that came are not doubled', async (_what, from) => {
+    const h = await lose();
+    // Another form picked the second time is the same cast all the same.
+    reopen(h, from, zombie);
+    await act(() => h.result.current.send());
+    expect(api.placeSummons).toHaveBeenCalledTimes(1);
+    expect(say).toHaveBeenCalledWith(expect.stringMatching(/already\. Nothing new was placed\.$/), 'success');
+    expect(h.result.current.cast).toBeNull();
+    // Settled: a cast after it is one of its own.
+    reopen(h, {}, zombie);
+    await act(() => h.result.current.send());
+    expect(api.placeSummons).toHaveBeenCalledTimes(2);
+  });
+
+  it('a lost answer holds up no other cast: another line of the log is sent', async () => {
+    const h = await lose();
+    reopen(h, { logKey: 'later' }, skeleton);
+    await act(() => h.result.current.send());
+    expect(api.placeSummons).toHaveBeenCalledTimes(2);
+  });
+
   it('one press of Done at a time, and no square or Escape while it runs', async () => {
     let answer: (v: unknown) => void = () => undefined;
     api.placeSummons.mockReturnValue(new Promise((resolve) => { answer = resolve; }));

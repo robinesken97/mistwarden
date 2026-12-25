@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption } from '@/test/select';
 import type { CreatureTemplate } from '@/types';
 import type { SummonCast } from '@/utils/summoning';
 import SummonBar from '../SummonBar';
@@ -37,7 +38,7 @@ describe('SummonWindow', () => {
     expect(await screen.findByRole('button', { name: /Wolf/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Brown Bear/ })).toBeNull();
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['1', '2', '4', '8']);
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Spell' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Wolf/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Place 8' }));
     expect(onPlace).toHaveBeenCalledWith(expect.objectContaining({ spell: 'Conjure Animals', slotLevel: 3, option: 3, count: 8, creature: expect.objectContaining({ id: 'Wolf' }) }));
@@ -50,6 +51,16 @@ describe('SummonWindow', () => {
     expect(screen.getByRole('button', { name: /Brown Bear/ })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Place 2' }));
     expect(onPlace).toHaveBeenCalledWith(expect.objectContaining({ option: 1, count: 2 }));
+  });
+
+  it('shows the slot the log\'s line names, and lets it be changed', async () => {
+    const { onPlace } = show({ slotLevel: 9 });
+    await screen.findByRole('button', { name: /Wolf/ });
+    expect(screen.getByRole('combobox', { name: 'Slot' })).toHaveTextContent('9th level');
+    expect(screen.getByRole('button', { name: 'Place 32' })).toBeInTheDocument();
+    await chooseOption(screen.getByRole('combobox', { name: 'Slot' }), '3rd level');
+    fireEvent.click(screen.getByRole('button', { name: 'Place 8' }));
+    expect(onPlace).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 3, option: 3, count: 8 }));
   });
 
   it('shows a raising spell\'s forms', async () => {

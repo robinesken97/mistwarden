@@ -13,7 +13,8 @@
 //
 // An answer that never came may still stand for creatures that did: before
 // the same choice is sent again the map is read, and creatures of this cast
-// that were not there before the first try count as placed.
+// that were not there before the first try count as placed. That is kept when
+// the choice is dropped, so the same cast opened again places nothing twice.
 // DM only.
 // ============================================
 
@@ -41,12 +42,16 @@ import type { MapTool } from './tools/types';
 /** What the window settles: the spell and its slot, the choice's place in the spell's list, how many it brings at most, and the creature. */
 export interface SummonPick { spell: string; slotLevel: number; option: number; count: number; creature: CreatureTemplate }
 
+/** A try nobody answered: the tokens there were before it, what it asked for, from which line of the log, and in which choice. */
+interface Unanswered { before: ReadonlySet<string>; creatureId: string; logKey?: string; round: number }
+
 export type SpotProblem = 'Out of range' | 'No line of sight' | 'Occupied';
 
 type Size = { width: number; height: number };
 type SummonMap = Pick<CampaignMap, 'id' | 'width' | 'height'> & Partial<Pick<CampaignMap, 'gridSize' | 'feetPerSquare' | 'diagonalRule' | 'gridType' | 'gridOffsetX' | 'gridOffsetY'>>;
 
 const ONE: Size = { width: 1, height: 1 };
+const ALREADY = 'The creatures of this cast stand on the map already. Nothing new was placed.';
 const NO_ANSWER = 'No answer from the server. Press Done again. Nothing is placed twice.';
 
 /** Whether two footprints share ground; on a hex map a token of any size stands on one hex. */
@@ -83,14 +88,13 @@ export function useSummon({ campaign, map, isGM, shown, walls, say }: {
   /** The square the arrow keys stand on; null until one is pressed. */
   const [cursor, setCursor] = useState<Cell | null>(null);
   const [busy, setBusy] = useState(false);
-  /** The tokens there were before the first try of a choice whose answer did not come. */
-  const unanswered = useRef<ReadonlySet<string> | null>(null);
+  /** The tries whose answer did not come, by map, caster and spell. Closing keeps them. */
+  const unanswered = useRef(new Map<string, Unanswered>());
   /** Moves on when the choice is dropped: an answer to it changes no later one. */
   const round = useRef(0);
 
   const close = useCallback(() => {
     round.current++;
-    unanswered.current = null;
     setCast(null);
     setPick(null);
     setSpots([]);
@@ -160,33 +164,40 @@ export function useSummon({ campaign, map, isGM, shown, walls, say }: {
       return tokens ?? [];
     };
 
+    const tries = unanswered.current;
+    const which = [map.id, cast.casterCharacterId, spellKey(pick.spell)].join('|');
+    const lost = tries.get(which);
+    // Another line of the log is another cast: the lost one is not its business.
+    const earlier = lost && !(lost.logKey && cast.logKey && lost.logKey !== cast.logKey) ? lost : undefined;
     setBusy(true);
     let asked = false;
     try {
-      const before = unanswered.current;
-      if (before) {
-        const came = (await read()).some((t) => !before.has(t.id) && t.creatureTemplateId === creature.id
+      if (earlier) {
+        const came = (await read()).some((t) => !earlier.before.has(t.id) && t.creatureTemplateId === earlier.creatureId
           && t.summon?.casterCharacterId === cast.casterCharacterId && spellKey(t.summon.spell) === spellKey(pick.spell));
         if (mine !== round.current) return;
         if (came) {
+          tries.delete(which);
+          // Squares chosen anew are not sent: say why.
+          if (earlier.round !== mine) say(ALREADY, 'success');
           await done();
           return;
         }
-      } else {
-        unanswered.current = new Set(Object.keys(useGameStore.getState().tokens));
       }
+      tries.set(which, { before: earlier?.before ?? new Set(Object.keys(useGameStore.getState().tokens)), creatureId: creature.id, logKey: cast.logKey, round: mine });
       asked = true;
       await api.placeSummons(campaign.id, map.id, {
         casterCharacterId: cast.casterCharacterId, casterTokenId: cast.casterTokenId ?? null,
         spell: pick.spell, slotLevel: pick.slotLevel, option: pick.option, tokens: spots.map(token),
       });
+      tries.delete(which);
       await done();
     } catch (err) {
-      if (mine !== round.current) return;
       const status = apiErrorStatus(err);
       // A refusal placed nothing. Without an answer, or with one from between here and the server, nobody knows.
       const refused = asked && status !== undefined && status < 500;
-      if (refused) unanswered.current = null;
+      if (refused) tries.delete(which);
+      if (mine !== round.current) return;
       say(refused ? asSentence(apiErrorMessage(err) || 'The creatures could not be placed') : NO_ANSWER, 'error');
     } finally {
       if (mine === round.current) setBusy(false);
