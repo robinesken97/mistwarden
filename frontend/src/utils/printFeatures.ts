@@ -1,0 +1,144 @@
+/**
+ * What page one of the printed sheet says for each feature, feat and trait:
+ * its field (uses, points, rolled values, a printed number or choice), read
+ * from what the app already knows about the entry. Page one is for paper, so
+ * what is spent is drawn empty.
+ */
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+import { collectSheetFeatures, type FeatureEntry } from './featureEntries';
+import { featureLine } from './featureLines';
+import { groupFeatures, type FeatureGroup } from './featureGroups';
+import { sheetPools } from './featureBlocks';
+import { spentByAmount } from '@/components/character-sheets/fifth-edition/components/FeatureGroups';
+import { crText, limitsAtLevel } from './rules/transform';
+import { grantDieSides, riderDamage, srdRider } from './rules/fifthEdition';
+import { collectModifiers, featureAuras, holds, sheetTags } from './rules/effects/evaluate';
+import { reactionDice } from './rules/effects/reactions';
+import { mappingName, usesUnlimited } from './rules/effects/resync';
+import { saveAttackFacts, saveAttackOf } from './rules/effects/saveAttack';
+import { baseFeatureName, srdMappingByName } from './rules/effects/srdFeatures';
+import { formulaValue } from './rules/effects/formula';
+import type { AbilityKey } from './rules/effects/model';
+
+export interface PrintFeature {
+  index: number;
+  name: string;
+  group: FeatureGroup | undefined;
+  line?: string;
+  mark?: 'bonus' | 'reaction';
+  /** A chosen option, or the spell level of a once-a-day spell. */
+  choice?: string;
+  save?: { dc: number; ability: AbilityKey };
+  /** A number or dice the sheet worked out ("3d6", "+2", "10 ft"). */
+  value?: string;
+  /** Empty circles, one per use. */
+  circles?: number;
+  /** A box to write in, of this many points or uses. */
+  of?: number;
+  /** An empty box per die rolled in advance. */
+  rolled?: number;
+  /** The die held in stock, or rolled for a use. */
+  die?: number;
+  per?: string;
+}
+
+export const hasField = (f: PrintFeature): boolean => [f.choice, f.save, f.value, f.circles, f.of, f.rolled, f.die, f.per].some((v) => v !== undefined);
+
+/** Only counted numbers on the sheet: ability scores and proficiencies, and what a species' head says. */
+const COUNTED = /^(ability score (improvement|increase)|age|size|speed|alignment|languages?|extra language|(superior )?darkvision|.*proficienc(y|ies).*|.*(weapon|armor|combat) training|keen senses|menacing|expertise|skill versatility)$/i;
+
+/** A name that carries its choice ("Fighting Style: Defense"; with `suffixed`, "Favored Enemy (Undead)"). */
+function nameAndChoice(name: string, suffixed: boolean): [string, string | undefined] {
+  const chosen = /^(Fighting Style|Hunter's Prey|Defensive Tactics|Multiattack|Superior Hunter's Defense|Pact Boon|Draconic Ancestor|Circle of the Land):\s*(.+)$/i.exec(name)
+    ?? (suffixed ? /^(.+?)\s*\(([^()]+)\)\s*$/.exec(name) : null);
+  return chosen ? [chosen[1]!, chosen[2]!.replace(/ level$/i, '')] : [name, undefined];
+}
+
+/** The bonus action or reaction a feature takes: what its own modifiers say, else its rules text. */
+function markOf(actions: ReadonlyArray<string | undefined>, text: string): PrintFeature['mark'] {
+  if (actions.includes('reaction') || /\b(as a|use your|uses your|use a) reaction\b/i.test(text)) return 'reaction';
+  if (actions.includes('bonus') || /\b(as a|use your|uses your|use a) bonus action\b/i.test(text)) return 'bonus';
+  return undefined;
+}
+
+const PER: Record<string, string | undefined> = { short: 'short', long: 'long', dawn: 'dawn' };
+
+/** The modifiers that stand whatever the moment: the sheet's own, without its conditions of today and without a state that is off. */
+export function standingModifiers(data: FifthEditionCharacterData) {
+  const tags = sheetTags(data);
+  return collectModifiers({ sheet: data }).filter(({ source, modifier: m }) => source.kind !== 'condition' && (!('when' in m) || !m.when || holds(m.when as Parameters<typeof holds>[0], tags)));
+}
+
+/** Page one's rows: class and subclass features at the left, then feats, species traits, what was typed in and the background's at the right. */
+export function printFeatures(data: FifthEditionCharacterData): { own: PrintFeature[]; other: PrintFeature[] } {
+  const features = collectSheetFeatures(data);
+  const groupOf = new Map(groupFeatures(data, features).flatMap((group) => group.items.map((item) => [item.index, group] as const)));
+  const pools = sheetPools(data);
+  const mods = standingModifiers(data).filter((m) => m.source.kind === 'feature');
+  const auras = featureAuras(mods, data);
+
+  const row = (entry: FeatureEntry, index: number): PrintFeature => {
+    const group = groupOf.get(index);
+    const own = (source: string) => mappingName(baseFeatureName(source)) === mappingName(baseFeatureName(entry.name));
+    const mine = mods.filter((m) => own(m.source.name)).map((m) => m.modifier);
+    // A typed feature's parentheses are part of its name; a builder's or a mapped one's hold its choice.
+    const [name, choice] = nameAndChoice(entry.name, !!entry.origin);
+    const out: PrintFeature = { index, name, group, ...(choice && { choice }) };
+    const text = entry.description ?? '';
+    const line = featureLine(entry.name, { origin: entry.origin, level: data.level, text });
+    if (line) out.line = line;
+    const mark = markOf(mine.map((m) => ('action' in m ? m.action : m.kind === 'reaction' ? 'reaction' : undefined)), text);
+    if (mark) out.mark = mark;
+
+    const mapping = srdMappingByName(entry.name)?.mapping;
+    const pool = pools.find((p) => p.index === index);
+    const die = entry.grant ? grantDieSides(entry.grant, data) : entry.die?.die !== undefined ? formulaValue(entry.die.die, data) : undefined;
+    if (die) out.die = die;
+    if (pool && pool.max > 0) {
+      out.of = pool.max;
+      // Points healed by the amount are hit points (Lay on Hands).
+      if (spentByAmount(entry)) out.value = 'HP';
+      out.per = PER[pool.recharge];
+    } else if (entry.uses) {
+      if (entry.uses.max > 6) out.of = entry.uses.max;
+      else out.circles = entry.uses.max;
+      out.per = PER[entry.uses.recharge];
+    } else if (mapping?.uses && usesUnlimited(mapping.uses, data)) out.per = 'unlimited';
+    if (entry.foretold) out.rolled = entry.foretold.count;
+
+    const save = saveAttackOf(data, entry);
+    const facts = save && saveAttackFacts(data, save);
+    if (facts && !('problem' in facts)) {
+      out.save = { dc: facts.dc, ability: facts.ability };
+      if (facts.dice) out.value = facts.dice;
+    }
+    const rider = entry.rider && srdRider(entry.name, entry.rider);
+    const extra = rider && riderDamage(entry.name, rider, data);
+    if (extra && !('problem' in extra)) out.value = extra.dice ? extra.expression.replace(/^\+/, '') : extra.expression;
+    for (const m of mine) {
+      if (m.kind === 'attack' && m.attack.die) out.value = `d${formulaValue(m.attack.die.sides, data)}`;
+      if (m.kind === 'heal' && m.dice) {
+        const flat = 'amount' in m && m.amount !== undefined ? formulaValue(m.amount, data) : 0;
+        out.value = `${formulaValue(m.dice.count, data)}d${m.dice.sides}${flat ? ` + ${flat}` : ''}`;
+      }
+      if (m.kind === 'reaction' && m.reaction.do === 'reduce') out.value = reactionDice(m.reaction, data)?.replace('+', ' + ') ?? undefined;
+    }
+    const aura = auras.find((a) => own(a.name));
+    if (aura) out.value = `${aura.feet} ft`;
+    if (mapping?.transform) {
+      const ofClass = group?.level ?? data.level;
+      const cr = limitsAtLevel(mapping.transform, ofClass).maxCr;
+      if (cr !== null) out.value = `CR ${crText(cr)}`;
+    }
+    return out;
+  };
+
+  const rows = features.flatMap((entry, index) => (COUNTED.test(entry.name.trim()) ? [] : [row(entry, index)]));
+  const kind = (r: PrintFeature) => r.group?.kind ?? 'Other';
+  const RIGHT = ['Feat', 'Species', 'Other', 'Background'];
+  const own = rows.filter((r) => !RIGHT.includes(kind(r)));
+  // groupFeatures orders classes before their subclasses; the rows follow it.
+  const order = [...groupOf.values()];
+  own.sort((a, b) => order.indexOf(a.group!) - order.indexOf(b.group!) || a.index - b.index);
+  return { own, other: rows.filter((r) => RIGHT.includes(kind(r))).sort((a, b) => RIGHT.indexOf(kind(a)) - RIGHT.indexOf(kind(b)) || a.index - b.index) };
+}

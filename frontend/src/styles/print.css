@@ -146,16 +146,17 @@
 .pp-block > p:last-child {
   margin-bottom: 0;
 }
-/* Framed pages are narrower: seven tiles stay in one row, so that page one holds on one sheet. */
-.pp-framed .pp-tiles:has(> :nth-child(7)) {
-  grid-template-columns: repeat(7, 1fr);
+/* Framed pages are narrower: the tiles stay in one row, so that page one holds on one sheet. */
+.pp-framed .pp-tiles {
+  grid-template-columns: var(--pp-cols);
   gap: 1.5mm;
 }
-.pp-framed .pp-tiles:has(> :nth-child(7)) .pp-tile {
+.pp-framed .pp-tile {
   padding-inline: 0.5mm;
 }
-.pp-framed .pp-tiles:has(> :nth-child(7)) .pp-label {
-  font-size: 6.1pt;
+/* The head ends before the moon (PrintArt, the first page's). */
+.pp-framed .pp-head > :not(.pp-tiles) {
+  padding-right: 32mm;
 }
 /* The height the blocks of one page may take together, measured: the box less its padding and a little for a printer's rounding. */
 .pp-room {
@@ -196,6 +197,9 @@
 .pp-art .pp-moon-core { fill: #f7e7c6; }
 .pp-art .pp-far { fill: #f3f0fb; }
 .pp-art .pp-tower { fill: #ddd6f0; }
+/* The tower stands up into the last block's text on a full page: faded, so that the words stay clear of it. */
+.pp-art .pp-tower { opacity: 0.45; }
+.pp-art .pp-window { opacity: 0.25; }
 .pp-art .pp-near { fill: #e9e4f6; }
 .pp-art .pp-window { fill: #f0b557; }
 .pp-art .pp-mist { fill: #fff; opacity: 0.75; }
@@ -301,14 +305,132 @@
 .pp-mid strong + .pp-parts {
   display: inline-flex;
 }
-.pp-mid .pp-parts > :first-child,
-.pp-slots .pp-parts > :nth-child(9n + 1) {
+.pp-mid .pp-parts > :first-child {
   border-left: 0;
 }
-.pp-mid .pp-slots .pp-parts {
-  display: inline-grid;
-  grid-template-columns: repeat(9, auto);
-  row-gap: 0.5mm;
+/* The class and its slots on one line. */
+.pp-castline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 5mm;
+}
+.pp-slots {
+  display: inline-flex;
+  align-items: center;
+}
+.pp-slots .pp-parts {
+  display: inline-flex;
+}
+
+.pp-castline strong + .pp-ico {
+  margin-left: 1mm;
+}
+
+/* What is ticked or written in by hand: circles, boxes, the two fields of the hit points. */
+.pp-circles {
+  display: inline-flex;
+  gap: 0.7mm;
+  vertical-align: -0.1em;
+}
+.pp-circles i {
+  width: 2.8mm;
+  height: 2.8mm;
+  border: 0.75pt solid var(--pp-ink);
+  border-radius: 50%;
+}
+.pp-write {
+  display: inline-block;
+  width: 8mm;
+  height: 4.4mm;
+  margin-right: 1mm;
+  border: 0.75pt solid var(--pp-ink);
+  border-radius: 1mm;
+  vertical-align: -1.2mm;
+}
+.pp-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 9mm;
+  margin-top: 0.5mm;
+}
+.pp-fields span {
+  align-self: end;
+  line-height: 1;
+}
+.pp-fields span + span {
+  align-self: stretch;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  border-left: 0.75pt solid var(--pp-rule);
+}
+
+/* Page one's features: symbol and name at the left, the field at the right on one line for all; passive ones are names, set closely. */
+.pp-feats,
+.pp-passive {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 9pt;
+}
+.pp-feats li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 2mm;
+  padding-block: 0.6mm;
+  border-bottom: 0.5pt solid #ddd;
+  line-height: 1.2;
+}
+.pp-feat-name .pp-ico + span > [role='img'] > .pp-ico {
+  margin: 0 0 0 1mm;
+}
+.pp-feat-line {
+  grid-column: 1 / -1;
+  padding-left: 5mm;
+  font-size: 7.5pt;
+  color: var(--pp-muted);
+}
+.pp-field {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1.5mm;
+  white-space: nowrap;
+}
+.pp-field .pp-write {
+  vertical-align: middle;
+}
+.pp-passive {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4mm 3mm;
+  margin-top: 1mm;
+  line-height: 1.25;
+}
+.pp-passive [role='img'] > .pp-ico {
+  margin: 0 0 0 1mm;
+}
+.pp-columns[data-single] {
+  grid-template-columns: 1fr;
+}
+.pp-columns[data-single] :is(.pp-feats, .pp-passive) {
+  columns: 2;
+  column-gap: 6mm;
+}
+.pp-columns[data-single] .pp-passive {
+  display: flex;
+}
+p.pp-line-mid {
+  margin: 1.5mm 0 0;
+  text-align: center;
+  font-size: 9pt;
+}
+/* The fight's column holds the hit dice line and the attacks: a little wider than the skills'. */
+.pp-columns.pp-fight {
+  grid-template-columns: 4fr 5fr;
 }
 
 /* Trained at a glance: an empty ring, a full dot for proficiency, a full square for expertise, and the whole row bold. Borders, as a browser leaves backgrounds out. */
@@ -399,14 +521,15 @@ p > strong + .pp-parts {
 .pp-tile .pp-label {
   white-space: nowrap;
 }
-/* Seven tiles (darkvision) are too narrow for the labels' size and letter spacing. */
-.pp-tiles:has(> :nth-child(7)) .pp-label {
-  font-size: 6.5pt;
+/* Six tiles and more are too narrow for the labels' size and letter spacing. */
+.pp-tiles[data-tight] .pp-label {
+  font-size: 6.4pt;
   letter-spacing: 0;
 }
-.pp-tiles:has(> :nth-child(7)) .pp-label svg {
+.pp-tiles[data-tight] .pp-label svg {
   width: 8pt !important;
   height: 8pt !important;
+  margin-right: 2px;
 }
 .pp-tile-value {
   font-size: 14pt;

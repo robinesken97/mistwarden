@@ -2,6 +2,7 @@
 /** Symbols and separated parts on the printed sheet (styles/print.css). */
 
 import { Fragment, type ReactNode } from 'react';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 
 // The library drawings, inline: they print black and stay vectors, which a CSS mask (the screen's SymbolGlyph) or an <img> filter would not.
 const RAW = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../../assets/dice/d20-20.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -30,6 +31,24 @@ export function Parts({ parts }: { parts: readonly ReactNode[] }) {
   return (
     <span className="pp-parts">
       {parts.filter(Boolean).map((part, i) => <Fragment key={i}><span>{part}</span>{' '}</Fragment>)}
+    </span>
+  );
+}
+
+const ABILITY_KEYS = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' } as const;
+
+/** An ability as the app writes it: its symbol and three letters; a word that names none stays as it is. */
+export function Ability({ name }: { name: string }) {
+  const short = name.trim().slice(0, 3).toLowerCase();
+  const key = ABILITY_KEYS[short as keyof typeof ABILITY_KEYS];
+  return key ? <><Ico><AbilityIcon ability={key} /></Ico>{short.toUpperCase()}</> : <>{name || '—'}</>;
+}
+
+/** Empty circles to tick by hand, one per use, slot or save; `label` says what they count. */
+export function Circles({ count, label }: { count: number; label: string }) {
+  return (
+    <span className="pp-circles" role="img" aria-label={`${count} ${label}`}>
+      {Array.from({ length: count }, (_, i) => <i key={i} />)}
     </span>
   );
 }

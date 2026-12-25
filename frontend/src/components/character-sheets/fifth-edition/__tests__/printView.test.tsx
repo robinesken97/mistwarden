@@ -228,17 +228,14 @@ describe('the print view', () => {
     expect([...rows].map((row) => row.querySelector('.pp-facts')?.getAttribute('aria-label'))).toEqual([undefined, 'Finesse, Light', 'Finesse, Light, Thrown', 'Bonus action', undefined]);
   });
 
-  it('keeps a damage typed as words as it stands, and lets a long list of conditions break', async () => {
+  it('keeps a damage typed as words as it stands, and leaves the conditions of the moment off paper', async () => {
     const hero = fifthEditionCharacter({
-      characterName: 'Brann', conditions: ['Blinded', 'Charmed', 'Deafened'], inventory: [],
+      characterName: 'Brann', conditions: ['Blinded', 'Charmed'], inventory: [],
       attacks: [{ name: 'Oar', attackBonus: 2, damageRoll: '1d8 (1d10 two-handed)', damageType: 'bludgeoning' }],
     });
     renderPage('?show=sheet', { ...hero, campaignId: null });
     expect(await screen.findByText('1d8 (1d10 two-handed) bludgeoning')).toBeInTheDocument();
-    // The space stands between the names, not inside one that keeps its line.
-    const names = [...document.querySelectorAll('.pp-one')].filter((n) => /Blinded|Charmed|Deafened/.test(n.textContent!));
-    expect(names.map((n) => n.textContent)).toEqual(['Blinded,', 'Charmed,', 'Deafened']);
-    expect(names[1].previousSibling?.textContent).toBe(' ');
+    expect(document.body.textContent).not.toMatch(/Blinded|Charmed|Conditions/);
   });
 
   it('prints a character outside any campaign from the sheet alone', async () => {
@@ -303,7 +300,7 @@ describe('the print view’s Form PDF', () => {
     const data = c.data as Record<string, unknown>;
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
-    expect(container).toHaveTextContent('Wizard Ability INT Save DC 15 Attack +7');
+    expect(container).toHaveTextContent(/WizardSlots 1st Ability INT Save DC 15 Attack \+7/);
     expect(container).toHaveTextContent('Cleric Ability WIS Save DC 14 Attack +6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
@@ -327,5 +324,46 @@ describe('the print view’s Form PDF', () => {
     const { container } = render(<PrintSheet character={{ ...c, data: { ...c.data, skills: { arcana: { proficient: true, expertise: true }, history: { proficient: true } } } as never }} />);
     const row = (name: string) => [...container.querySelectorAll('.pp-checklist li')].find((li) => li.textContent!.startsWith(name))!;
     expect(['Arcana', 'History', 'Stealth'].map((name) => [row(name).querySelector('.pp-mark i')!.getAttribute('data-on'), row(name).hasAttribute('data-trained')])).toEqual([['expert', true], ['on', true], [null, false]]);
+  });
+});
+
+describe('page one of the printed sheet', () => {
+  const printed = (over: Partial<FifthEditionCharacterData>) =>
+    render(<PrintSheet character={fifthEditionCharacter({ class: 'Fighter', level: 5, conditions: ['Blinded'], ...over })} derived={[]} linked={[]} art={false} paper="a4" />).container;
+  const rows = (container: HTMLElement) => Object.fromEntries([...container.querySelectorAll('.pp-feats li')].map((li) => [li.querySelector('.pp-feat-name')!.textContent, li.querySelector('.pp-field')!]));
+
+  it('gives every feature with something to fill in its field: circles, a pool, foretold boxes, and names the passive ones', () => {
+    const container = printed({
+      featuresAndTraits: [
+        { name: 'Ember Breath', description: '', uses: { max: 3, used: 2, recharge: 'short' } },
+        { name: 'Mending Well', description: '', pool: { max: 25, used: 5, recharge: 'long' } },
+        { name: 'Foreseen Rolls', description: '', foretold: { count: 2 } },
+        { name: 'Grand Foresight', description: '', foretold: { count: 3 } },
+        { name: 'Night Manners', description: 'Never printed here.' },
+      ],
+    });
+    const field = rows(container);
+    // Empty on paper, whatever is spent today.
+    expect(field['Ember Breath']!.querySelectorAll('.pp-circles i')).toHaveLength(3);
+    expect(field['Ember Breath']).toHaveTextContent('short');
+    expect(field['Mending Well']).toHaveTextContent('of 25');
+    expect(field['Mending Well']!.querySelector('.pp-write')).not.toBeNull();
+    expect(field['Foreseen Rolls']!.querySelectorAll('.pp-write')).toHaveLength(2);
+    expect(field['Grand Foresight']!.querySelectorAll('.pp-write')).toHaveLength(3);
+    expect([...container.querySelectorAll('.pp-passive li')].map((li) => li.textContent)).toEqual(['Night Manners']);
+    // What page one says whole is not said again; what has a text is.
+    const later = [...container.querySelectorAll('.pp-text')].map((p) => p.textContent).filter(Boolean);
+    expect(later).toEqual([expect.stringContaining('Night Manners')]);
+  });
+
+  it('puts race, class and the rest on one line and leaves fields to write into', () => {
+    const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
+    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5 Human Fighter', 'Acolyte', 'Neutral', 'XP 6500', 'Player Sam']);
+    const tiles = [...container.querySelectorAll('.pp-tile')];
+    expect(tiles.find((t) => t.textContent!.startsWith('Hit Points'))).toHaveTextContent(/^Hit Pointsof 44Temp$/);
+    expect(container.querySelector('[aria-label="5 hit dice"]')!.children).toHaveLength(5);
+    expect(container.querySelector('[aria-label="6 levels of exhaustion"]')!.children).toHaveLength(6);
+    expect(container.querySelector('[aria-label="1 inspiration"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('Blinded');
   });
 });

@@ -1,11 +1,13 @@
 // Added for Mistwarden on 2026-12-25.
-/** /dev/print/:id (small | large | caster): the print page on sample characters, without a server. */
+/** /dev/print/:id (small | large | caster | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
 
 import CharacterPrintPage from '@/pages/CharacterPrintPage';
 import { api } from '@/services/api';
 import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import type { Character } from '@/types';
+import { mappedEntry } from '@/utils/rules/effects/resync';
+import type { FeatureOrigin } from '@/utils/rules/effects/srdFeatures';
 import { sheet } from './sheet/aldric';
 import spells from './sheet/spells';
 
@@ -24,7 +26,7 @@ const PALADIN_FEATURES = [
   feature('Sacred Oath', 'Oath of Devotion', 'You swear the oath that binds you as a paladin forever.', 3),
   feature('Extra Attack', 'Paladin', 'You can attack twice, instead of once, whenever you take the Attack action on your turn.', 5),
   feature('Shelter of the Faithful', 'Acolyte', 'You command the respect of those who share your faith.'),
-  feature('Alert', 'Feat', 'You gain a +5 bonus to initiative.'),
+  feature('Grappler', 'Feat', 'You have advantage on attack rolls against a creature you are grappling.'),
   feature('Lucky charm', 'Gift of the river folk', 'Once per day the charm grows warm.'),
 ];
 
@@ -73,6 +75,68 @@ const CHARACTERS: Record<string, Character> = {
     },
   } as Character,
 };
+
+/** A feature as the builder stores it: the SRD mapping's uses and dice on the entry. */
+function classSample(id: string, name: string, race: string, classes: Array<[string, number]>, features: Array<[string, FeatureOrigin['kind'], string, number?]>, scores: number[], saves: number[], die: number, more: object = {}): Character {
+  const level = classes.reduce((sum, [, n]) => sum + n, 0);
+  const base = sheet(name, classes.map(([cls]) => cls).join(' / '), level, scores, saves, {
+    race, classes: classes.map(([cls, n]) => ({ name: cls, level: n })), background: 'Acolyte', alignment: 'Neutral good', playerName: 'Sam', experiencePoints: 6500,
+    armorClass: 16, hp: { current: 0, maximum: level * (die / 2 + 3), temporary: 0 }, hitDice: hitDice(`d${die}`, level, classes[0]![0]),
+    skills: { athletics: { proficient: true }, insight: { proficient: true }, perception: { proficient: true } },
+    attacks: [attack('Longsword', 6, '1d8+3', 'slashing'), attack('Javelin', 6, '1d6+3', 'piercing', { properties: ['thrown 30/120'] })],
+    proficiencies: { armor: 'Light armor, medium armor', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Dwarvish' }, ...more,
+  });
+  const entries: unknown[] = [];
+  for (const [title, kind, owner, at = 1] of features) {
+    const entry = { name: title, source: owner, level: at, description: '' };
+    entries.push(mappedEntry(entry, { kind, owner, level: at }, [], base.data, entries));
+  }
+  return { ...base, id, data: { ...(base.data as object), featuresAndTraits: entries } } as Character;
+}
+
+// Names only: what each class has gained at the level, and the SRD's one subclass.
+const CLASSES: Record<string, { die: number; scores: number[]; saves: number[]; race: string; species: string[]; cast?: ['full' | 'half' | 'pact', string]; own: Array<[number, string]>; sub: [string, Array<[number, string]>] }> = {
+  Barbarian: { die: 12, scores: [18, 14, 16, 8, 12, 10], saves: [0, 2], race: 'Half-Orc', species: ['Relentless Endurance', 'Savage Attacks'], own: [[1, 'Rage'], [1, 'Unarmored Defense'], [2, 'Reckless Attack'], [2, 'Danger Sense'], [5, 'Extra Attack'], [5, 'Fast Movement'], [7, 'Feral Instinct'], [9, 'Brutal Critical']], sub: ['Path of the Berserker', [[3, 'Frenzy'], [6, 'Mindless Rage'], [10, 'Intimidating Presence']]] },
+  Bard: { die: 8, scores: [10, 14, 14, 10, 12, 18], saves: [1, 5], race: 'Half-Elf', species: ['Fey Ancestry'], cast: ['full', 'charisma'], own: [[1, 'Spellcasting'], [1, 'Bardic Inspiration'], [2, 'Jack of All Trades'], [2, 'Song of Rest'], [5, 'Font of Inspiration'], [6, 'Countercharm'], [10, 'Magical Secrets']], sub: ['College of Lore', [[3, 'Cutting Words'], [3, 'Bonus Proficiencies']]] },
+  Cleric: { die: 8, scores: [14, 10, 14, 10, 18, 12], saves: [4, 5], race: 'Hill Dwarf', species: ['Dwarven Resilience', 'Stonecunning'], cast: ['full', 'wisdom'], own: [[1, 'Spellcasting'], [2, 'Channel Divinity'], [5, 'Destroy Undead'], [10, 'Divine Intervention']], sub: ['Life Domain', [[1, 'Disciple of Life'], [2, 'Channel Divinity: Preserve Life'], [6, 'Blessed Healer'], [8, 'Divine Strike']]] },
+  Druid: { die: 8, scores: [10, 14, 14, 12, 18, 10], saves: [3, 4], race: 'Wood Elf', species: ['Fey Ancestry', 'Trance', 'Mask of the Wild'], cast: ['full', 'wisdom'], own: [[1, 'Druidic'], [1, 'Spellcasting'], [2, 'Wild Shape']], sub: ['Circle of the Land', [[2, 'Bonus Cantrip'], [2, 'Natural Recovery'], [6, "Land's Stride"], [10, "Nature's Ward"]]] },
+  Fighter: { die: 10, scores: [18, 14, 16, 10, 12, 8], saves: [0, 2], race: 'Human', species: [], own: [[1, 'Fighting Style: Defense'], [1, 'Second Wind'], [2, 'Action Surge'], [5, 'Extra Attack'], [9, 'Indomitable']], sub: ['Champion', [[3, 'Improved Critical'], [7, 'Remarkable Athlete'], [10, 'Additional Fighting Style']]] },
+  Monk: { die: 8, scores: [12, 18, 14, 10, 16, 8], saves: [0, 1], race: 'Human', species: [], own: [[1, 'Unarmored Defense'], [1, 'Martial Arts'], [2, 'Ki'], [2, 'Unarmored Movement'], [3, 'Deflect Missiles'], [4, 'Slow Fall'], [5, 'Extra Attack'], [5, 'Stunning Strike'], [6, 'Ki-Empowered Strikes'], [7, 'Evasion'], [7, 'Stillness of Mind'], [10, 'Purity of Body']], sub: ['Way of the Open Hand', [[3, 'Open Hand Technique'], [6, 'Wholeness of Body'], [11, 'Tranquility']]] },
+  Paladin: { die: 10, scores: [18, 10, 14, 9, 12, 16], saves: [4, 5], race: 'Half-Elf', species: ['Fey Ancestry'], cast: ['half', 'charisma'], own: [[1, 'Divine Sense'], [1, 'Lay on Hands'], [2, 'Fighting Style: Defense'], [2, 'Spellcasting'], [2, 'Divine Smite'], [3, 'Divine Health'], [5, 'Extra Attack'], [6, 'Aura of Protection'], [10, 'Aura of Courage'], [11, 'Improved Divine Smite']], sub: ['Oath of Devotion', [[3, 'Channel Divinity: Sacred Weapon'], [7, 'Aura of Devotion']]] },
+  Ranger: { die: 10, scores: [12, 18, 14, 10, 16, 8], saves: [0, 1], race: 'Wood Elf', species: ['Fey Ancestry', 'Mask of the Wild'], cast: ['half', 'wisdom'], own: [[1, 'Favored Enemy (Undead)'], [1, 'Natural Explorer'], [2, 'Fighting Style: Archery'], [2, 'Spellcasting'], [3, 'Primeval Awareness'], [5, 'Extra Attack'], [8, "Land's Stride"], [10, 'Hide in Plain Sight']], sub: ['Hunter', [[3, 'Colossus Slayer'], [7, 'Steel Will'], [11, 'Volley']]] },
+  Rogue: { die: 8, scores: [10, 18, 14, 14, 10, 10], saves: [1, 3], race: 'Lightfoot Halfling', species: ['Lucky', 'Brave', 'Halfling Nimbleness'], own: [[1, 'Expertise'], [1, 'Sneak Attack'], [1, "Thieves' Cant"], [2, 'Cunning Action'], [5, 'Uncanny Dodge'], [7, 'Evasion'], [11, 'Reliable Talent']], sub: ['Thief', [[3, 'Fast Hands'], [3, 'Second-Story Work'], [9, 'Supreme Sneak']]] },
+  Sorcerer: { die: 6, scores: [8, 14, 14, 10, 12, 18], saves: [2, 5], race: 'Dragonborn', species: ['Breath Weapon (Red)', 'Damage Resistance'], cast: ['full', 'charisma'], own: [[1, 'Spellcasting'], [2, 'Font of Magic'], [3, 'Metamagic']], sub: ['Draconic Bloodline', [[1, 'Dragon Ancestor'], [1, 'Draconic Resilience'], [6, 'Elemental Affinity']]] },
+  Warlock: { die: 8, scores: [8, 14, 14, 10, 12, 18], saves: [4, 5], race: 'Tiefling', species: ['Hellish Resistance', 'Infernal Legacy'], cast: ['pact', 'charisma'], own: [[1, 'Pact Magic'], [2, 'Eldritch Invocations'], [2, 'Agonizing Blast'], [3, 'Pact of the Blade'], [11, 'Mystic Arcanum']], sub: ['The Fiend', [[1, "Dark One's Blessing"], [6, "Dark One's Own Luck"], [10, 'Fiendish Resilience']]] },
+  Wizard: { die: 6, scores: [8, 14, 14, 18, 12, 10], saves: [3, 4], race: 'High Elf', species: ['Fey Ancestry', 'Trance'], cast: ['full', 'intelligence'], own: [[1, 'Spellcasting'], [1, 'Arcane Recovery']], sub: ['School of Evocation', [[2, 'Sculpt Spells'], [6, 'Potent Cantrip'], [10, 'Empowered Evocation']]] },
+};
+const SLOTS = { full: { 5: [4, 3, 2], 11: [4, 3, 3, 3, 2, 1] }, half: { 5: [4, 2], 11: [4, 3, 3] }, pact: { 5: [0, 0, 2], 11: [0, 0, 0, 0, 3] } };
+const slots = (totals: number[]) => Object.fromEntries(totals.flatMap((total, i) => (total ? [[String(i + 1), { total, expended: 0 }]] : [])));
+
+for (const [cls, c] of Object.entries(CLASSES)) {
+  for (const level of [5, 11] as const) {
+    const id = `${cls.toLowerCase()}-${level}`;
+    CHARACTERS[id] = classSample(id, `${cls} ${level}`, c.race, [[cls, level]], [
+      ...c.own.filter(([at]) => at <= level).map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'class', cls, at]),
+      ...c.sub[1].filter(([at]) => at <= level).map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'subclass', c.sub[0], at]),
+      ...c.species.map((title): [string, FeatureOrigin['kind'], string] => [title, 'species', c.race]),
+      ['Shelter of the Faithful', 'background', 'Acolyte'],
+    ], c.scores, c.saves, c.die, c.cast ? { spellcasting: { class: cls, ability: c.cast[1], slots: slots(SLOTS[c.cast[0]][level]), spells: [] } } : {});
+  }
+}
+
+CHARACTERS['barbarian-fighter'] = classSample('barbarian-fighter', 'Korga', 'Tiefling', [['Barbarian', 5], ['Fighter', 1]], [
+  ...(['Rage', 'Unarmored Defense', 'Reckless Attack', 'Danger Sense', 'Extra Attack', 'Fast Movement'] as const).map((title): [string, FeatureOrigin['kind'], string] => [title, 'class', 'Barbarian']),
+  ['Frenzy', 'subclass', 'Path of the Berserker'], ['Fighting Style: Great Weapon Fighting', 'class', 'Fighter'], ['Second Wind', 'class', 'Fighter'],
+  ['Hellish Resistance', 'species', 'Tiefling'], ['Infernal Legacy', 'species', 'Tiefling'], ['Grappler', 'feat', 'Grappler'], ['Shelter of the Faithful', 'background', 'Acolyte'],
+], [18, 14, 16, 8, 12, 10], [0, 2], 12);
+
+const diviner = classSample('diviner', 'Ilsa', 'High Elf', [['Wizard', 6]], [
+  ['Spellcasting', 'class', 'Wizard'], ['Arcane Recovery', 'class', 'Wizard'], ['Fey Ancestry', 'species', 'High Elf'], ['Trance', 'species', 'High Elf'], ['Shelter of the Faithful', 'background', 'Acolyte'],
+], [8, 14, 14, 18, 12, 10], [3, 4], 6, { spellcasting: { class: 'Wizard', ability: 'intelligence', slots: slots([4, 3, 3]), spells: [] } });
+const divinerData = diviner.data as { featuresAndTraits: unknown[] };
+// Two d20 rolled after a long rest (an invented name: the feature itself is not in the SRD).
+divinerData.featuresAndTraits.push({ name: 'Foreseen Rolls', source: 'Wizard', level: 2, description: '', foretold: { count: 2 }, origin: { kind: 'class', owner: 'Wizard' } });
+CHARACTERS.diviner = diviner;
 
 const answers = api as unknown as Record<string, unknown>;
 answers.getCharacter = async (id: string) => ({ character: CHARACTERS[id] ?? CHARACTERS.small });
