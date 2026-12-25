@@ -304,7 +304,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
-      z.object({ on: z.enum(['castSpell', 'allyAttacked']), do: z.literal('attack'), ...reactionNeeds, ...unlessShared }).strict()
+      z.object({ on: z.enum(['castSpell', 'allyAttacked', 'damaged']), do: z.literal('attack'), ...reactionNeeds, ...unlessShared }).strict()
         .refine((r) => !r.unlessShared || r.on === 'allyAttacked', { error: 'unlessShared is for an attack on another creature' }),
       z.object({ on: z.literal('attacked'), do: z.literal('d20'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
@@ -335,6 +335,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
   z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook }).strict(),
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length) }).strict(),
+  // A save that keeps its holder at 1 hit point instead of 0 (Relentless Rage): effects/relentless.ts.
+  z.object({ kind: z.literal('zeroHpSave'), ability: abilityKey, dc: whole(1, 30), dcStep: whole(1, 10).optional(), when: stateWhen }).strict(),
   // Difficult terrain that costs nothing more (Land's Stride): services/movement.ts. A percentile roll (Divine Intervention): effects/chance.ts.
   z.object({ kind: z.literal('terrain'), ignores: z.literal('nonmagical') }).strict(),
   z.object({ kind: z.literal('chance'), atMost: formulaSchema, restDays: whole(1, 30).optional(), action: z.enum(['action', 'bonus']) }).strict(),
@@ -355,7 +357,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {

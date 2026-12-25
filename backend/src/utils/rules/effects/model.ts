@@ -245,6 +245,11 @@ export type Modifier =
   | { kind: 'bonusAttack'; hook: BonusAttackHook }
   /** What the holder may do as a bonus action (Dash, Disengage, Hide; Use an Object, a Sleight of Hand check, thieves' tools), at no other cost. */
   | { kind: 'bonusAction'; does: BonusActionMove[] }
+  /**
+   * Reduced to 0 hit points and not killed outright, the holder makes this save and stands at 1 hit point on a success; `dcStep` more
+   * on the DC for each such save since its last rest (Relentless Rage: 10 and 5, while raging; relentless.ts, the server rolls it).
+   */
+  | { kind: 'zeroHpSave'; ability: AbilityKey; dc: number; dcStep?: number; when?: StateTag[] }
   /** Difficult terrain that costs the holder no extra movement (Land's Stride: the nonmagical; services/movement.ts). */
   | { kind: 'terrain'; ignores: 'nonmagical' }
   /** A percentile roll the feature's use makes (chance.ts; the server rolls it, services/featureChance.ts). */
@@ -319,7 +324,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'zeroHpSave'];
 
 /**
  * A spell modifier, by what it does:
@@ -508,7 +513,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   of the two counts, as the holder says beforehand. It costs one of the feature's uses besides the reaction;
  * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
  * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
- *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke).
+ *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke); or `attack`, as above (Retaliation).
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
@@ -517,7 +522,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'hit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked'; do: 'disadvantage' }
-  | { on: 'castSpell' | 'allyAttacked'; do: 'attack' }
+  | { on: 'castSpell' | 'allyAttacked' | 'damaged'; do: 'attack' }
   | { on: 'attacked'; do: 'd20' }
   | { on: 'saved'; do: 'evade' }
   | { on: 'damaged'; do: 'save'; ability: AbilityKey; dice: DiceFormula; type: DamageType; perSlot?: number; half?: true }

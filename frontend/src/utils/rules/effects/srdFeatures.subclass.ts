@@ -7,7 +7,7 @@
 
 import type { Trigger } from './model';
 import type { FeatureMapping } from './srdFeatures';
-import { LANDS_STRIDE } from './srdFeatures.class';
+import { LANDS_STRIDE, UNCANNY_DODGE } from './srdFeatures.class';
 
 /** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
@@ -157,6 +157,11 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       }],
     }],
   },
+  // Retaliation (Path of the Berserker, 14th level): "When you take damage from a creature that is within 5 feet of you, you can use your
+  // reaction to make a melee weapon attack against that creature."
+  'subclass:path of the berserker:retaliation': {
+    effects: [{ name: 'Retaliation', source: { kind: 'feature', name: 'Retaliation' }, modifiers: [{ kind: 'reaction', reaction: { on: 'damaged', do: 'attack', feet: 5 } }] }],
+  },
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {
     effects: [{
@@ -220,6 +225,9 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:hunter:escape the horde': {
     effects: [{ name: 'Escape the Horde', source: { kind: 'feature', name: 'Escape the Horde' }, modifiers: [{ kind: 'opportunity', rule: { do: 'hindered' } }] }],
   },
+  // Uncanny Dodge (Superior Hunter's Defense, Hunter, 15th level): the rogue's. Listed as Steel Will is. Evasion, another of the three, is had by its name (services/combatEvents.ts).
+  // Stand Against the Tide has no entry: no reaction window opens at a miss.
+  'subclass:hunter:uncanny dodge': { effects: UNCANNY_DODGE },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
   'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
   // Open Hand Technique (Way of the Open Hand, 3rd level): "Whenever you hit a creature with one of the attacks granted by your Flurry of

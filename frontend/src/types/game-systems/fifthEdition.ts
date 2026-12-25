@@ -519,6 +519,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   songOfRestHeard?: true;
   /** Overchannel's uses since the last long rest (rules/effects/castingOptions.ts): the second and later hurt the caster. */
   overchannelUsed?: number;
+  /** The saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts). Server-written. */
+  zeroHpSaves?: Record<string, number>;
   /** What damage rolls used of feature riders (once per turn, spell slots), the last twenty. */
   riderUses?: FifthEditionRiderUse[];
   deathSaves?: FifthEditionDeathSaves;

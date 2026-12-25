@@ -2298,6 +2298,13 @@ const closeDamaged = (campaignId: string): EventCardClose => (io, card, choice, 
     const ready = await readyToReact(campaignId, card, 'damaged', answer);
     if (!ready.ok) return ready;
     const { option, sheet, token, slotLevel } = ready;
+    if (option.hook.do === 'attack') {
+      // The attack is the holder's own to ask for, as in answer to an attack on another (useReaction).
+      const paid = await payReaction(io, campaignId, card, ready, actor);
+      if (!paid.ok) return paid;
+      await endOffer(io, card.id, choice, by);
+      return { ok: true };
+    }
     const dice = option.hook.do === 'save' ? reboundDice(option, sheet?.data, slotLevel) : null;
     if (option.hook.do !== 'save' || !dice || !card.triggerTokenId) return refuse('That reaction cannot be taken now');
     const asked = await resolveRequest(io, { campaignId, userId: actor.userId, role: actor.role }, {
