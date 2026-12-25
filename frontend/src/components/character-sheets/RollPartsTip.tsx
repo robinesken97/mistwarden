@@ -90,10 +90,12 @@ export function RollPartsTip({ anchor, workings }: { anchor: HTMLElement; workin
     // Whole pixels: half a pixel would blur the card's hairlines.
     setAt({ left: Math.round(left), top: Math.round(top) });
   }, [anchor, workings]);
+  // A longer sentence gets a wider card, or it breaks into three short lines.
+  const wide = [...workings.hints, ...workings.notes.map((note) => (note.term.kind === 'speed' ? '' : note.text))].some((text) => text.length > 40);
   return (
     <FloatingLayer>
       <div ref={bubble} role="tooltip" data-roll-parts-tip style={{ position: 'fixed', left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? 'visible' : 'hidden' }}
-        className="pointer-events-none z-70 w-max min-w-50 max-w-[min(26rem,calc(100vw-1rem))] animate-fade-in rounded-xl border border-float-edge bg-surface py-1 text-sm leading-5 text-ink antialiased shadow-[0_12px_32px_rgba(0,0,0,.6)]">
+        className={cn('pointer-events-none z-70 w-max max-w-[min(26rem,calc(100vw-1rem))] animate-fade-in rounded-xl border border-float-edge bg-surface py-1 text-sm leading-5 text-ink antialiased shadow-[0_12px_32px_rgba(0,0,0,.6)]', wide ? 'min-w-72' : 'min-w-50')}>
         <Card workings={workings} />
       </div>
     </FloatingLayer>
