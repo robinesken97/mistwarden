@@ -3,7 +3,7 @@
 /**
  * Administration › Library: the server's books with their counts, who reads
  * the imported texts outside a campaign, the names two books share, the
- * classes' icons, and importing a book. From 1024 px the books are a grid
+ * classes' icons, and importing a book, tables and rules (LibraryData.tsx). From 1024 px the books are a grid
  * of counts; below, a row per book with its counts under it.
  */
 
@@ -33,6 +33,7 @@ import type { LibraryEdition, LibrarySource } from '@/types/librarySources';
 import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
+import LibraryData from './LibraryData';
 import { MORE_SLOT, facts, LoadError, LoadingRows } from './adminShared';
 import {
   KIND_ICONS, KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, importedDay, sortSources, sourceName, tagLabel, totalCounts,
@@ -241,6 +242,8 @@ export default function AdminLibraryTab() {
           )}
         </RowGroup>
       </div>
+
+      <LibraryData tables={library.data && hasTables ? (summed as LibrarySource['counts']).tables : undefined} onTables={() => void refresh()} />
 
       {classRows.length > 0 && (
         <RowGroup
