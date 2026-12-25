@@ -14901,6 +14901,82 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/items/seed/status:
+    get:
+      tags: [Items]
+      summary: Check the SRD item import
+      description: How many SRD items the server holds (campaigns' overrides not counted), whether an import is running in this process, and whether the caller may run one. Any signed-in user.
+      operationId: getItemSeedStatus
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Import status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  srdCount:
+                    type: integer
+                  seedInProgress:
+                    type: boolean
+                  canSeed:
+                    type: boolean
+                    description: Whether the caller is a platform admin, who alone imports the SRD items.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/items/seed:
+    post:
+      tags: [Items]
+      summary: Import the SRD items
+      description: |
+        Fetch the SRD 5.1 weapons, armor and magic items from Open5e
+        (`/v1/weapons/`, `/v1/armor/`, `/v1/magicitems/`, each
+        `?document__slug=wotc-srd`) and store them with no campaign, which every
+        campaign lists. **Platform admins only.** Pages as the spell import
+        reads them; anything it will not follow answers 502 having written
+        nothing. Safe to run again: a stored SRD item, found by name under a
+        lock, is brought up to date in place rather than added twice.
+        Campaigns' items and other sources are never touched. 409 while an
+        import runs in this process.
+      operationId: seedSrdItems
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Import complete
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  fetched:
+                    type: integer
+                  created:
+                    type: integer
+                  updated:
+                    type: integer
+                  unchanged:
+                    type: integer
+                  rejected:
+                    type: integer
+                    description: Entries that could not be read, not stored.
+                  skipped:
+                    type: integer
+                    description: Armor rows that are no armor (class features, a spell, wearing none).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: Open5e could not be read; nothing was written.
+
   /api/items:
     get:
       tags: [Items]

@@ -1,0 +1,114 @@
+{
+  "_source": "Entries of the SRD 5.1 (document wotc-srd) as Open5e's v1 weapons, armor and magicitems lists served them on 2026-12-25, their address and licence fields left out. SRD 5.1, CC BY 4.0, Wizards of the Coast LLC.",
+  "weapons": [
+    {
+      "name": "Longsword",
+      "category": "Martial Melee Weapons",
+      "document__slug": "wotc-srd",
+      "cost": "15 gp",
+      "damage_dice": "1d8",
+      "damage_type": "slashing",
+      "weight": "3 lb.",
+      "properties": [
+        "versatile (1d10)"
+      ]
+    },
+    {
+      "name": "Net",
+      "category": "Martial Ranged Weapons",
+      "document__slug": "wotc-srd",
+      "cost": "1 gp",
+      "damage_dice": "0",
+      "damage_type": "",
+      "weight": "3 lb.",
+      "properties": [
+        "special",
+        "thrown (range 5/15)"
+      ]
+    }
+  ],
+  "armor": [
+    {
+      "name": "Chain mail",
+      "category": "Heavy Armor",
+      "document__slug": "wotc-srd",
+      "base_ac": 16,
+      "plus_dex_mod": false,
+      "plus_con_mod": false,
+      "plus_wis_mod": false,
+      "plus_flat_mod": 0,
+      "plus_max": 0,
+      "ac_string": "16",
+      "strength_requirement": 13,
+      "cost": "75 gp",
+      "weight": "",
+      "stealth_disadvantage": true
+    },
+    {
+      "name": "Shield",
+      "category": "Shield",
+      "document__slug": "wotc-srd",
+      "base_ac": 0,
+      "plus_dex_mod": false,
+      "plus_con_mod": false,
+      "plus_wis_mod": false,
+      "plus_flat_mod": 2,
+      "plus_max": 0,
+      "ac_string": "0 +2",
+      "strength_requirement": null,
+      "cost": "10 gp",
+      "weight": "",
+      "stealth_disadvantage": false
+    },
+    {
+      "name": "Mage Armor",
+      "category": "Spell",
+      "document__slug": "wotc-srd",
+      "base_ac": 13,
+      "plus_dex_mod": true,
+      "plus_con_mod": false,
+      "plus_wis_mod": false,
+      "plus_flat_mod": 0,
+      "plus_max": 0,
+      "ac_string": "13 + Dex modifier",
+      "strength_requirement": null,
+      "cost": "0 gp",
+      "weight": "",
+      "stealth_disadvantage": false
+    }
+  ],
+  "magicitems": [
+    {
+      "name": "Weapon, +1, +2, or +3",
+      "type": "Weapon (any)",
+      "desc": "You have a bonus to attack and damage rolls made with this magic weapon. The bonus is determined by the weapon's rarity.",
+      "rarity": "uncommon (+1), rare (+2), or very rare (+3)",
+      "requires_attunement": "",
+      "document__slug": "wotc-srd"
+    },
+    {
+      "name": "Potion of Climbing",
+      "type": "Potion",
+      "desc": "When you drink this potion, you gain a climbing speed equal to your walking speed for 1 hour. During this time, you have advantage on Strength (Athletics) checks you make to climb. The potion is separated into brown, silver, and gray layers resembling bands of stone. Shaking the bottle fails to mix the colors.",
+      "rarity": "common",
+      "requires_attunement": "",
+      "document__slug": "wotc-srd"
+    },
+    {
+      "name": "Wand of Magic Missiles",
+      "type": "Wand",
+      "desc": "This wand has 7 charges. While holding it, you can use an action to expend 1 or more of its charges to cast the _magic missile_ spell from it. For 1 charge, you cast the 1st-level version of the spell. You can increase the spell slot level by one for each additional charge you expend.\n\nThe wand regains 1d6 + 1 expended charges daily at dawn. If you expend the wand's last charge, roll a d20. On a 1, the wand crumbles into ashes and is destroyed.",
+      "rarity": "uncommon",
+      "requires_attunement": "",
+      "document__slug": "wotc-srd"
+    },
+    {
+      "name": "Holy Avenger",
+      "type": "Weapon (any sword)",
+      "desc": "You gain a +3 bonus to attack and damage rolls made with this magic weapon. When you hit a fiend or an undead with it, that creature takes an extra 2d10 radiant damage.\n\nWhile you hold the drawn sword, it creates an aura in a 10-foot radius around you. You and all creatures friendly to you in the aura have advantage on saving throws against spells and other magical effects. If you have 17 or more levels in the paladin class, the radius of the aura increases to 30 feet.",
+      "rarity": "legendary",
+      "requires_attunement": "requires attunement by a paladin",
+      "document__slug": "wotc-srd"
+    }
+  ]
+}

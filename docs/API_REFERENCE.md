@@ -1330,6 +1330,10 @@ SRD creatures stored before hit points were tracked are updated in place with `h
 
 ---
 
+### `GET /api/items/seed/status`, `POST /api/items/seed`
+
+The SRD 5.1 weapons, armor and magic items. The status (any signed-in user) is `{ srdCount, seedInProgress, canSeed }`. The import (administrators only) fetches them from Open5e and answers `{ message, fetched, created, updated, unchanged, rejected, skipped }`; running it again adds nothing twice and leaves campaigns' items and other sources alone. `409` while one runs, `502`, having written nothing, when Open5e cannot be read.
+
 ## Asset Endpoints
 
 ### `GET /api/assets`

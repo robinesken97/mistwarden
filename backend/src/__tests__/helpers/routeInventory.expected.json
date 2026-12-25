@@ -2564,6 +2564,23 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/items/seed/status",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/items/seed",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/items/import-markdown",
       "handlers": [
