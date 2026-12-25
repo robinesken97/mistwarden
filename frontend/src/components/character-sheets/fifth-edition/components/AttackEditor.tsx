@@ -229,7 +229,8 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
       </label>
 
       <div className="col-span-full mt-1 border-t border-hairline pt-2 [contain:inline-size]">
-        <div className="flex items-center justify-between gap-2">
+        {/* The buttons' hover fill keeps 8 px from the limit note. */}
+        <div className={cn('flex items-center justify-between gap-2', extraFull && 'mb-1')}>
           <button type="button" aria-label="Add damage roll" disabled={extraFull} className={LINE_BUTTON}
             onClick={() => onChange(at('additionalDamage'), [...extra, { label: '', damageRoll: '', damageType: '' }])}>
             <AddLine>Damage roll</AddLine>
