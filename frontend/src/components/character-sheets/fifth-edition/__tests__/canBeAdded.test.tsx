@@ -114,9 +114,11 @@ describe('dice added to a damage roll', () => {
   ])('%s keeps the roll a damage roll, its types split', async (name, sheet, weapon, types, terms, partTypes) => {
     const onRollDamage = draw(sheet);
     // A smite's row keeps the winged sword, not its class's picture.
-    const row = addedTo(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }).closest('li')!;
-    expect(!!row.querySelector('[data-smite]')).toBe(name.endsWith('Smite'));
-    await userEvent.click(addedTo(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }));
+    // Improved Divine Smite is on from the start: Undo is there without a press.
+    const always = name === 'Improved Divine Smite';
+    const button = addedTo(weapon).getByRole('button', { name: always ? `Undo ${name} on ${weapon}` : `Add ${name} to ${weapon}` });
+    expect(!!button.closest('li')!.querySelector('[data-smite]')).toBe(name.endsWith('Smite'));
+    if (!always) await userEvent.click(button);
     await userEvent.click(screen.getAllByRole('button', { name: /^Damage / })[0]);
     const [, purpose, parts] = onRollDamage.mock.lastCall!;
     const { kind, label } = rollKindLabel({ purpose });
@@ -132,7 +134,22 @@ describe('dice added to a damage roll', () => {
     expect(bow && within(bow).queryByText(/Divine Smite/)).toBeFalsy();
     draw(smiter(11, 'Javelin', features));
     expect(addedTo('Javelin').getByRole('button', { name: 'Add Divine Smite to Javelin' })).toBeTruthy();
-    expect(addedTo('Javelin').getByRole('button', { name: 'Add Improved Divine Smite to Javelin' })).toBeTruthy();
+    expect(addedTo('Javelin').getByRole('button', { name: 'Undo Improved Divine Smite on Javelin' })).toBeTruthy();
+  });
+
+  it('Improved Divine Smite taken off stays off for the rolls after it, until it is added again', async () => {
+    const onRollDamage = draw(smiter(11, 'Longsword', ['Improved Divine Smite']));
+    const roll = async () => {
+      await userEvent.click(screen.getAllByRole('button', { name: /^Damage / })[0]);
+      return onRollDamage.mock.lastCall![2].length;
+    };
+    expect(await roll()).toBe(2);
+    expect(await roll()).toBe(2);
+    await userEvent.click(addedTo('Longsword').getByRole('button', { name: 'Undo Improved Divine Smite on Longsword' }));
+    expect(await roll()).toBe(1);
+    expect(await roll()).toBe(1);
+    await userEvent.click(addedTo('Longsword').getByRole('button', { name: 'Add Improved Divine Smite to Longsword' }));
+    expect(await roll()).toBe(2);
   });
 });
 

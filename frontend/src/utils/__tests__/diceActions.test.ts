@@ -196,9 +196,9 @@ describe('the roll menu\'s rows', () => {
   });
 
   it('offers a reroll for a save with a d20 test, and says what it does', () => {
-    expect(dieRows(s, 'save', '1d20+3').map((r) => [r.key, r.label])).toEqual([['die-0', 'Add d10 (Edge, 2 left)'], ['die-5', 'Roll the d20 again (Again, 1 left)'], ['granted-1', 'Add d6 (Bardic Inspiration from Lia)'], ['extra-4', 'Extra d20 (Spare Roll, 1 left)']]);
+    expect(dieRows(s, 'save', '1d20+3').map((r) => [r.key, r.label])).toEqual([['die-0', 'Add d10 (Edge, 2 left)'], ['die-5', 'Roll a failed save again (Again, 1 left)'], ['granted-1', 'Add d6 (Bardic Inspiration from Lia)'], ['extra-4', 'Extra d20 (Spare Roll, 1 left)']]);
     expect(dieRows(s, 'save', '1d8').map((r) => r.key)).toEqual(['die-0', 'granted-1']);
-    expect(dieHints(s, 'save')[1]).toBe('Again: Roll the d20 again, the new roll counts (1 left)');
+    expect(dieHints(s, 'save')[1]).toBe('Again: Roll a failed save again, the new roll counts (1 left)');
   });
 
   it('lists nothing for a roll of no kind or one nothing fits, and none of another creature\'s actions', () => {

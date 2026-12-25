@@ -23,7 +23,7 @@ import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '.
 import { toJson } from '../../utils/prisma-json';
 import { initiativeForGM } from '../../services/initiative';
 import { notifyCharacterChanged } from '../utils';
-import { clearState, deathSaveRolledNow, deathSavesOwedNow, markDeathSaveRolled, oweDeathSave, setState, unmarkDeathSaveRolled, type CombatantEntry } from '../initiativeState';
+import { actingTurn, clearState, deathSaveRolledNow, deathSavesOwedNow, markDeathSaveRolled, oweDeathSave, setState, unmarkDeathSaveRolled, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
 
@@ -509,6 +509,83 @@ describe('deathSave.prompt', () => {
     expect((await again).message).toBe('The death save for this turn is already made');
   });
 
+  describe('the marks of a round', () => {
+    // Two downed characters are not needed: the two tokens stand for two players' turns.
+    const order = (round: number, currentTokenId: string, ids = ['goblin', 'seen']) =>
+      setState(campaignId, { active: true, round, currentTokenId, combatants: ids.map(entry) });
+    const mark = () => markDeathSaveRolled(campaignId, characterId);
+
+    it('keeps each turn\'s own: A rolls, B rolls, and back at A the save is made; a new round frees both', () => {
+      order(2, 'goblin');
+      expect(mark()).toBe('marked');
+      order(2, 'seen');
+      expect(mark()).toBe('marked');
+      order(2, 'goblin');
+      expect(mark()).toBe('already');
+      order(3, 'goblin');
+      expect(mark()).toBe('marked');
+      order(3, 'seen');
+      expect(mark()).toBe('marked');
+    });
+
+    it('leaves no mark of a token that left the order, and none after the fight', () => {
+      order(2, 'seen');
+      expect(mark()).toBe('marked');
+      order(2, 'goblin', ['goblin']);
+      order(2, 'seen');
+      expect(mark()).toBe('marked');
+      clearState(campaignId);
+      order(2, 'seen');
+      expect(mark()).toBe('marked');
+    });
+
+    it('takes back the mark of the turn that was rolled in, where the turn passed meanwhile', () => {
+      order(2, 'goblin');
+      const turn = actingTurn(campaignId);
+      expect(mark()).toBe('marked');
+      order(2, 'seen');
+      expect(mark()).toBe('marked');
+      unmarkDeathSaveRolled(campaignId, undefined, turn);
+      expect(deathSaveRolledNow(campaignId)).toBe(true);
+      order(2, 'goblin');
+      expect(deathSaveRolledNow(campaignId)).toBe(false);
+    });
+
+    it('asks no second save where the order brings the turn back in the same round, and owes none by Next Round', async () => {
+      order(2, 'seen', ['seen', 'goblin']);
+      const [gm, owner] = [await connect('gm'), await connect('owner')];
+      const updated = waitForEvent(owner, 'character.hp.updated');
+      owner.emit('deathSave.roll', { characterId, result: 12 });
+      await updated;
+      order(2, 'goblin');
+      const quiet = expectNoEvent(owner, 'deathSave.prompt', 600);
+      const moved = waitForEvent<{ currentTokenId: string; deathSaveRolled?: boolean }>(gm, 'initiative.state');
+      gm.emit('initiative.next');
+      expect(await moved).toMatchObject({ currentTokenId: 'seen', deathSaveRolled: true });
+      await quiet;
+      const refused = waitForEvent<{ message: string }>(owner, 'error');
+      owner.emit('deathSave.roll', { characterId, result: 12 });
+      expect((await refused).message).toBe('The death save for this turn is already made');
+      order(2, 'goblin');
+      const round = new Promise<void>((resolve) => gm.on('initiative.state', (s: { round: number }) => { if (s.round === 3) resolve(); }));
+      gm.emit('initiative.nextRound');
+      await round;
+      expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    });
+
+    it('starts a fight begun again without an end with no save made or owed', async () => {
+      order(1, 'seen', ['seen', 'goblin']);
+      expect(mark()).toBe('marked');
+      oweDeathSave(campaignId, characterId);
+      const gm = await connect('gm');
+      const prompted = waitForEvent(gm, 'deathSave.prompt');
+      gm.emit('initiative.start');
+      await prompted;
+      expect(deathSaveRolledNow(campaignId)).toBe(false);
+      expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    });
+  });
+
   it('tells no player of a save made on a hidden combatant\'s turn: neither the turn nor the mark', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen', false), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
     try {
@@ -520,6 +597,8 @@ describe('deathSave.prompt', () => {
       expect((await toGm).deathSaveRolled).toBe(true);
       const seen = await toOther;
       expect(seen.deathSaveRolled).toBeUndefined();
+      // Nor the server's list of marks, to the DM either.
+      expect(JSON.stringify([seen, await toGm])).not.toContain('deathSaveTurn');
       expect(seen.currentTokenId).toBeNull();
       expect(seen.combatants.map((c) => c.tokenId)).toEqual(['goblin']);
     } finally {

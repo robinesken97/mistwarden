@@ -89,6 +89,10 @@ const spellFields = {
   delayedDamage: short('delayed damage'),
   missEffect: z.enum(MISS_EFFECTS, { error: `What a spell's miss deals is one of ${MISS_EFFECTS.join(', ')}` }).nullable().optional(),
   hpPool: short('hit point pool'),
+  // Mistwarden (2026-12-25): what casting rolls of several damage entries, and which of them grow (frontend utils/spellDice.ts).
+  noCastDamage: z.boolean({ error: "A spell's noCastDamage is true or false" }).nullable().optional(),
+  damageAddsUp: z.boolean({ error: "A spell's damageAddsUp is true or false" }).nullable().optional(),
+  scaledDamage: short('grown damage entries'),
   saveEffect: z.enum(SAVE_EFFECTS, { error: `What a spell's successful save leaves is one of ${SAVE_EFFECTS.join(', ')}` }).nullable().optional(),
   // Mistwarden (2026-12-13): the class spell lists the spell is on (the SRD seed and a Markdown import's Classes field), for a picker's class filter.
   classes: spellClasses.optional(),

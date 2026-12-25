@@ -15,8 +15,8 @@
  */
 
 import {
-  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, sheetClassLevels, spellcastingAbilityKey, spellcastingAbilityModifier,
-  type AbilityKey, type FifthEditionAbilityName,
+  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, hasSpellcastingFeature, sheetClassLevels, spellcastingAbilityKey, spellcastingAbilityModifier,
+  type AbilityKey, type ClassLevel, type FifthEditionAbilityName,
 } from './fifthEdition';
 import { innateSpells } from './effects/innate';
 import { mappingKeyParts } from './effects/srdFeatures';
@@ -28,7 +28,10 @@ const CLASS_ABILITY: Record<string, AbilityKey> = {
 
 /** SRD 5.1, their tables: no spell slot at 1st level. */
 const FROM_SECOND_LEVEL: ReadonlySet<string> = new Set(['paladin', 'ranger']);
-const tooEarly = (name: string, level: number): boolean => level < 2 && FROM_SECOND_LEVEL.has(lower(name));
+/** Whether a class has no spells yet at its level: by the caster kind the sheet keeps for it (a `half-up` class casts from its 1st), else by its name. */
+const tooEarly = ({ name, level, casting }: ClassLevel): boolean => (casting
+  ? casting.casterKind !== 'pact' && !hasSpellcastingFeature({ kind: casting.casterKind, level }, '2014')
+  : level < 2 && FROM_SECOND_LEVEL.has(lower(name)));
 
 /** What a spell says of its ability: a row of `spellcasting.spells`, an innate spell, or nothing (a cantrip kept by name). */
 export interface AbilitySpell {
@@ -54,21 +57,23 @@ export function sheetSpellAbility(data: unknown): AbilityKey | undefined {
 
 /** The ability a class casts with; undefined for one the SRD does not name. */
 export const classSpellAbility = (name: string): AbilityKey | undefined => CLASS_ABILITY[lower(name)];
+const keyOf = (name: FifthEditionAbilityName | undefined): AbilityKey | undefined => (name ? ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(name)] : undefined);
 
 export interface CastingClass { name: string; ability: AbilityKey }
 
 /**
  * The character's classes that cast, each with its ability: the sheet's for the
- * class it names, else the table's, else what a spell row of the class says.
+ * class it names, else the class's own (ClassCasting), else the table's, else what a spell row of the class says.
  * shortcut: a paladin or ranger casts from its 2nd level, as in SRD 5.1; from the 1st under the 2024 rules, once the app plays them.
  */
 export function castingClasses(data: unknown): CastingClass[] {
   const casting = rec(rec(data).spellcasting);
   const rows = list(casting.spells).map(rec);
-  return sheetClassLevels(data).flatMap(({ name, level }) => {
-    if (tooEarly(name, level)) return [];
+  return sheetClassLevels(data).flatMap((c) => {
+    if (tooEarly(c)) return [];
+    const { name } = c;
     const said = rows.find((r) => same(r.class, name) && isKey(r.ability))?.ability as AbilityKey | undefined;
-    const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? classSpellAbility(name) ?? said;
+    const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? keyOf(c.casting?.spellcastingAbility) ?? classSpellAbility(name) ?? said;
     return ability ? [{ name, ability }] : [];
   });
 }
@@ -76,7 +81,7 @@ export function castingClasses(data: unknown): CastingClass[] {
 /** Whether the sheet names a class that does not cast yet, beside exactly one that does (`casting`). */
 function namesEarly(data: unknown, casting: readonly CastingClass[]): boolean {
   const named = rec(rec(data).spellcasting).class;
-  return casting.length === 1 && sheetClassLevels(data).some((c) => same(c.name, named) && tooEarly(c.name, c.level));
+  return casting.length === 1 && sheetClassLevels(data).some((c) => same(c.name, named) && tooEarly(c));
 }
 
 /** The class a choice's key names, as the sheet has it: the class itself, or the one with that subclass. */

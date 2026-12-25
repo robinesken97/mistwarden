@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   LOAD_SPEED_PENALTY, TABLE_RULE_DEFAULTS, TABLE_RULE_KEYS, carriedWeight, durationWords, heavyLoad, levelUpHpAllowed, levelUpHpDie, levelUpHpWays,
-  loadLevel, loadSpeedPenalty, longRestHeals, mayMulticlassInto, restMinutes, restTakes, tableRulesOf,
+  classMinimums, loadLevel, loadSpeedPenalty, longRestHeals, mayMulticlassInto, restMinutes, restTakes, tableRulesOf,
 } from '../tableRules';
 
 const root = path.resolve(__dirname, '../../../../..');
@@ -98,6 +98,24 @@ describe('multiclass minimums', () => {
   it('ask nothing of a class the SRD does not list, or when the table ignores them', () => {
     expect(mayMulticlassInto({ multiclassMinimums: true }, 'Artificer', ['Fighter'], scores({ strength: 14 }))).toBe(true);
     expect(mayMulticlassInto({ multiclassMinimums: false }, 'Wizard', ['Fighter'], scores({}))).toBe(true);
+  });
+
+  it('come from the class row where it states them, the SRD table being the fallback', () => {
+    const own = classMinimums([
+      { name: 'Test Tinker', progression: { multiclass: { minimums: { all: ['intelligence'], any: ['strength', 'dexterity'], score: 15 } } } },
+      { name: 'Wizard', progression: { multiclass: { minimums: {} } } },
+      // The first row of a name counts, also where it states nothing.
+      { name: 'Rogue', progression: {} },
+      { name: 'rogue', progression: { multiclass: { minimums: { all: ['wisdom'] } } } },
+    ]);
+    const may = (into: string, held: string, s: Record<string, number>) => mayMulticlassInto({ multiclassMinimums: true }, into, [held], scores(s), own);
+    expect(may('Test Tinker', 'Fighter', { intelligence: 15, dexterity: 15 })).toBe(true);
+    expect(may('Test Tinker', 'Fighter', { intelligence: 14, dexterity: 15 })).toBe(false);
+    expect(may('Test Tinker', 'Fighter', { intelligence: 15, dexterity: 14 })).toBe(false);
+    // The row's own `{}` asks nothing of a wizard; the fighter beside it still needs 13.
+    expect(may('Wizard', 'Fighter', { intelligence: 8, strength: 13 })).toBe(true);
+    expect(may('Wizard', 'Fighter', { intelligence: 8, strength: 12, dexterity: 12 })).toBe(false);
+    expect(may('Rogue', 'Fighter', { dexterity: 13, wisdom: 8 })).toBe(true);
   });
 });
 

@@ -27,6 +27,7 @@ import {
   type AbilityKey,
   FIFTH_EDITION_SKILLS,
   abilityModifier,
+  classCastingOf,
   highestSpellLevelFor,
   fifthEditionSpellAttackBonus,
   fifthEditionSpellSaveDC,
@@ -39,13 +40,14 @@ import {
 import { classSpellAbility, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
+import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { baseFeatureName, mappedEntry, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow } from '@/utils/rules/effects';
+import { baseFeatureName, mappedEntry, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -56,6 +58,10 @@ export interface ClassProgression {
   savingThrows: Ability[];
   casterKind: CasterKind;
   spellcastingAbility?: Ability;
+  /** A class that prepares: the ability's modifier (the spellcasting ability's where absent) plus the class level or half of it. */
+  preparedSpells?: { level: 'full' | 'half'; ability?: Ability };
+  /** What multiclassing asks and gives, in place of the SRD tables' entry for the class's name. */
+  multiclass?: { minimums?: MulticlassMinimum; proficiencies?: ProfGrant[] };
   subclassTitle?: string;
   subclassLevel: number;
   levels: Array<{
@@ -259,6 +265,22 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
       levels: cls.progression.levels.map((row, i) => ({ ...row, ...casting.levels?.[i] })),
     },
   };
+}
+
+/**
+ * Whether `className` may be levelled by the campaign's multiclass minimums: always the first class or one held, a new one by its own
+ * minimums and those of the classes held, each from its library row, else from the SRD table. The server judges the save the same way.
+ */
+export function mayTakeClass(sheet: FifthEditionCharacterData, className: string, rules: Pick<TableRules, 'multiclassMinimums'>, library: readonly LibraryClass[], held: readonly FifthEditionClassLevel[] = sheet.classes ?? []): boolean {
+  if (held.length === 0 || held.some((c) => sameName(c.name, className))) return true;
+  return mayMulticlassInto(rules, className, held.map((c) => c.name), (a) => sheet.stats?.[a]?.score ?? 10, classMinimums(library));
+}
+
+/** A class of the sheet with its row's own casting beside it (rules/fifthEdition.ts classCastingOf); without it for a row that states none. */
+function withClassCasting(entry: FifthEditionClassLevel, progression: ClassProgression): FifthEditionClassLevel {
+  const { casting: _was, ...rest } = entry;
+  const casting = classCastingOf(progression);
+  return casting ? { ...rest, casting } : rest;
 }
 
 /** What the level about to be gained brings, for the assistant's steps; `classes` as LevelUpChoices.classes. */
@@ -608,6 +630,8 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
     const subclassName = out.classes?.find((c) => sameName(c.name, name))?.subclass;
     return other && withSubclassCasting(other, (choices.subclasses ?? []).find((s) => subclassName && sameName(s.name, subclassName))).progression;
   };
+  // How each class casts by its row, for the readers of the sheet; a class the library does not know keeps what it has.
+  out.classes = out.classes.map((c) => { const row = progressionOf(c.name); return row ? withClassCasting(c, row) : c; });
   // Slots only when every class is known: one counted as a non-caster would write too few.
   const slotPools = sheet.slotsMode !== 'manual' && out.classes.every((c) => progressionOf(c.name)) ? spellSlotsFor(out.classes, progressionOf, choices.edition) : null;
   const slots = slotPools?.slots ?? [];
@@ -653,7 +677,7 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
 
   // Proficiencies and expertise the new features give, and a new class's first-level subset (SRD "Multiclassing"): added to what the sheet has.
   const sources = [
-    ...(!existing && before.length > 0 ? [multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from)] : []),
+    ...(!existing && before.length > 0 ? [multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from, prog.multiclass?.proficiencies)] : []),
     ...grantSources(features, choices.mappings ?? [], kept),
   ].filter((s): s is NonNullable<typeof s> => !!s);
   const derived = withDerivedTotals(sheet, out);

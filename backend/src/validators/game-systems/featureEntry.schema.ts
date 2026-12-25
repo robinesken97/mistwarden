@@ -22,12 +22,13 @@ import {
   GRANTED_DIE_TEXT_MAX,
   LEVEL_FORMULA_MAX_LEVEL,
   REROLL_ROLL_KINDS,
+  RIDER_BONUS_MIN_MAX,
   RIDER_DICE_MAX,
   RIDER_DIE_SIDES,
   type RerollRollKind,
 } from '../../utils/rules/fifthEdition';
 import { featureEffectFields } from '../effects';
-import { DAMAGE_TYPES } from '../../utils/rules/effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS } from '../../utils/rules/effects/model';
 
 /**
  * Accepts either shape.
@@ -135,7 +136,7 @@ export const damageRiderSchema = z
   .object({
     // The die may step up at listed levels: a level formula whose steps each give a rider die.
     dice: z.object({ count: z.union([whole(1, RIDER_DICE_MAX), levelFormulaSchema]), sides: z.union([oneOf(RIDER_DIE_SIDES, 'sides'), riderSidesFormula]) }).optional(),
-    bonus: z.union([whole(1, 100), levelFormulaSchema, z.object({ ability: z.enum(ABILITY_KEYS) }).strict()]).optional(),
+    bonus: z.union([whole(1, 100), levelFormulaSchema, z.object({ ability: z.enum(ABILITY_KEYS), min: whole(1, RIDER_BONUS_MIN_MAX).optional() }).strict()]).optional(),
     slot: z.object({ fromLevel: whole(1, 9), perLevel: whole(0, 10), maxDice: whole(1, RIDER_DICE_MAX) }).optional(),
     versus: z.object({ types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length), dice: whole(1, 10) }).optional(),
     oncePer: z.literal('turn').optional(),
@@ -143,7 +144,11 @@ export const damageRiderSchema = z
     type: z.enum(DAMAGE_TYPES).optional(),
     onlyMarked: z.literal(true).optional(),
     oneHit: z.literal(true).optional(),
+    // The sheet tags it holds under (Rage: no heavy armor), and whether it is on from the start (Improved Divine Smite).
+    when: z.array(z.enum(SHEET_TAGS)).min(1).max(SHEET_TAGS.length).optional(),
+    always: z.literal(true).optional(),
   })
+  .refine((r) => !r.always || (r.slot === undefined && r.oncePer === undefined), { message: 'A rider that is always on spends no slot and is not once a turn' })
   .refine((r) => r.dice !== undefined || r.bonus !== undefined, { message: 'A rider adds dice, a bonus, or both' })
   .refine((r) => r.dice !== undefined || (r.slot === undefined && r.versus === undefined), { message: 'A rider with a slot or a creature type adds dice' });
 

@@ -100,17 +100,21 @@ async function place(
   seen.add(key);
 
   const fields = { ...withSpellMechanics(row.spell), area: spellAreaJson(row.spell.area) };
+  // Said, not guessed in silence: a null saveEffect halves (combatEvents.ts spellSaveEffect). Not for a kept row, which may say it.
+  const warnings = fields.saveAbility && fields.damage && !fields.saveEffect
+    ? [...row.warnings, "What a passed save does to the damage was not read: it halves it unless the spell's entry says otherwise"]
+    : row.warnings;
   const stored = byName.get(key);
   if (stored) {
     // Left alone when nothing changed, so its updatedAt says when the library last did.
-    if (sameFields(stored, fields)) return { line: row.line, name: row.name, status: 'unchanged', warnings: row.warnings };
+    if (sameFields(stored, fields)) return { line: row.line, name: row.name, status: 'unchanged', warnings };
     // Stored entries may have been corrected by hand: overwritten only when asked (Mistwarden, 2026-12-18).
     if (!replaceExisting) return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
     if (!dryRun) await db.spellTemplate.update({ where: { id: stored.id }, data: fields });
-    return { line: row.line, name: row.name, status: 'updated', warnings: row.warnings };
+    return { line: row.line, name: row.name, status: 'updated', warnings };
   }
   toCreate.push({ ...fields, id: randomUUID(), source, campaignId: null, createdById: null });
-  return { line: row.line, name: row.name, status: 'imported', warnings: row.warnings };
+  return { line: row.line, name: row.name, status: 'imported', warnings };
 }
 
 /** Delete every spell imported under the tag. */

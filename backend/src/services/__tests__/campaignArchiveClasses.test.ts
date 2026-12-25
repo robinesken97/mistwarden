@@ -28,7 +28,8 @@ const run = randomUUID().slice(0, 8);
 let userId: string;
 
 const progression = {
-  hitDie: 8, savingThrows: ['wisdom'], casterKind: 'none', subclassLevel: 3,
+  hitDie: 8, savingThrows: ['wisdom'], casterKind: 'half-up', spellcastingAbility: 'wisdom', subclassLevel: 3,
+  preparedSpells: { level: 'half' }, multiclass: { minimums: { all: ['wisdom'] }, proficiencies: [{ what: 'armor', give: ['Shields'] }] },
   levels: Array.from({ length: 20 }, (_, i) => ({ features: i === 0 ? ['Lantern Sense'] : [] })),
 };
 
@@ -73,7 +74,7 @@ it("carries the campaign's own classes and subclasses there and back with their 
   const classes = await prisma.classTemplate.findMany({ where: { campaignId: result.campaignId } });
   expect(classes).toEqual([expect.objectContaining({
     name: `Lamplighter ${run}`, source: 'custom:homebrew', createdById: userId, description: 'Keeps the lamps.',
-    featureTexts: { 'Lantern Sense': 'You see by lamplight.' }, progression: expect.objectContaining({ hitDie: 8, subclassLevel: 3 }),
+    featureTexts: { 'Lantern Sense': 'You see by lamplight.' }, progression,
   })]);
   const subclasses = await prisma.subclassTemplate.findMany({ where: { campaignId: result.campaignId } });
   expect(subclasses).toEqual([expect.objectContaining({ name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', progression: { features: [{ level: 3, name: 'Bright Wick' }] } })]);
