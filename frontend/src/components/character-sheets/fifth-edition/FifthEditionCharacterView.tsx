@@ -568,7 +568,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 {held && revert && <button type="button" onClick={revert} aria-label={`Revert from ${held.name}`} className={cn(SHEET_CHIP, 'min-h-11 shrink-0')}><span className={CAP}>Revert</span></button>}
               </div>
               {!form && <>
-              <IdentityLine data={data} />
+              <IdentityLine data={data} campaignId={character.campaignId ?? null} />
               {meta.length > 0 && (
                 <p className="mt-1.5 text-[13px] text-ink-secondary">
                   {meta.map((part, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span>{part}</span></React.Fragment>)}

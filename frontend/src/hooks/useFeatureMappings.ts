@@ -10,7 +10,7 @@ import api from '@/services/api';
 import type { OriginNames } from '@/utils/featureGroups';
 
 /** Stands in where no provider is above (a sheet drawn on its own); its query is disabled, so it never reads. */
-const NO_CLIENT = new QueryClient();
+export const NO_CLIENT = new QueryClient();
 
 const keys = {
   mappings: ['feature-mappings'] as const,

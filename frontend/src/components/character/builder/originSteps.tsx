@@ -19,6 +19,8 @@ import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbe
 import { PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { BigStepper, CARD, DotList, SECTION, SECTION_LABEL, Tile } from './ui';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -42,55 +44,11 @@ const CLASS_MARKS: Record<string, { icon: string; ring: string }> = {
   warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', ring: '#a06ee0' },
   wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', ring: '#5b9be0' },
 };
-/** The SRD species' marks, all in the species green (origin colour coding). */
-const SPECIES_RING = '#5bbf7a';
-const SPECIES_MARKS: Record<string, { icon: string; ring: string }> = {
-  dragonborn: { icon: 'M3 20c4-1 7-4 8-9 2 3 5 4 10 4-3-5-7-11-10-12-1 5-4 9-8 17z', ring: SPECIES_RING },
-  dwarf: { icon: 'M14 4l6 6-3 3-6-6zM11 7l-8 8 3 3 8-8', ring: SPECIES_RING },
-  elf: { icon: 'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z', ring: SPECIES_RING },
-  gnome: { icon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2', ring: SPECIES_RING },
-  'half-elf': { icon: 'M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18', ring: SPECIES_RING },
-  'half-orc': { icon: 'M7 4c0 8 2 12 5 14M17 4c0 8-2 12-5 14M7 13h10', ring: SPECIES_RING },
-  halfling: { icon: 'M8 13c-2 0-3 2-3 4s1 3 3 3 3-1 3-3-1-4-3-4zM16 3c-2 0-3 2-3 4s1 3 3 3 3-1 3-3-1-4-3-4z', ring: SPECIES_RING },
-  human: { icon: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-7 8-7s8 3 8 7', ring: SPECIES_RING },
-  aarakocra: { icon: 'M20 4C10 4 5 10 5 17M20 4c0 8-6 13-14 13M5 17l-2 4M10 14h5', ring: SPECIES_RING },
-  aasimar: { icon: 'M7 5a5 2 0 1 0 10 0 5 2 0 1 0-10 0zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM5 22c0-3 3-5 7-5s7 2 7 5', ring: SPECIES_RING },
-  bugbear: { icon: 'M5 4c2 5 2 11 0 16M12 4c2 5 2 11 0 16M19 4c2 5 2 11 0 16', ring: SPECIES_RING },
-  centaur: { icon: 'M5 21c-1-8 0-17 7-17s8 9 7 17M5 17h3M16 17h3', ring: SPECIES_RING },
-  changeling: { icon: 'M4 5c5 2 11 2 16 0v7c0 5-4 8-8 8s-8-3-8-8zM8 11h2M14 11h2M9 15c2 1.5 4 1.5 6 0', ring: SPECIES_RING },
-  dhampir: { icon: 'M6 4h12c0 7-3 11-6 17-3-6-6-10-6-17z', ring: SPECIES_RING },
-  firbolg: { icon: 'M12 21V10M12 10c-5 0-7-4-7-7 5 0 7 3 7 7zM12 14c4 0 7-3 7-6-4 0-7 2-7 6z', ring: SPECIES_RING },
-  genasi: { icon: 'M3 8h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 18h8', ring: SPECIES_RING },
-  gith: { icon: 'M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z', ring: SPECIES_RING },
-  goblin: { icon: 'M2 5l8 4c4 0 8 2 8 7 0 3-2 5-5 5s-5-2-5-5M13 13h2', ring: SPECIES_RING },
-  goliath: { icon: 'M2 20 9 6l4 7 3-4 6 11z', ring: SPECIES_RING },
-  hexblood: { icon: 'M12 2l9 5v10l-9 5-9-5V7zM12 8l4 7H8z', ring: SPECIES_RING },
-  hobgoblin: { icon: 'M4 14a8 8 0 0 1 16 0v3H4zM12 6v5M4 17v3h16v-3', ring: SPECIES_RING },
-  kalashtar: { icon: 'M12 4c3 3 3 9 0 14-3-5-3-11 0-14zM4 9c4 0 7 3 8 9M20 9c-4 0-7 3-8 9', ring: SPECIES_RING },
-  kenku: { icon: 'M3 7c10 0 17 3 18 10H9c-3 0-6-3-6-10zM9 12h12', ring: SPECIES_RING },
-  kobold: { icon: 'M7 3l2 6M17 3l-2 6M6 9h12l-2 8-4 4-4-4zM10 14h.01M14 14h.01', ring: SPECIES_RING },
-  lizardfolk: { icon: 'M3 7a3 3 0 0 0 6 0M9 7a3 3 0 0 0 6 0M15 7a3 3 0 0 0 6 0M6 13a3 3 0 0 0 6 0M12 13a3 3 0 0 0 6 0M3 19a3 3 0 0 0 6 0M9 19a3 3 0 0 0 6 0M15 19a3 3 0 0 0 6 0', ring: SPECIES_RING },
-  loxodon: { icon: 'M8 6a4 4 0 0 0-5 5c0 4 2 6 5 6M16 6a4 4 0 0 1 5 5c0 4-2 6-5 6M8 4h8v9c0 3 0 4-2 6s-2-2-2-3M10 9h.01M14 9h.01', ring: SPECIES_RING },
-  minotaur: { icon: 'M4 3c-1 5 1 8 5 9h6c4-1 6-4 5-9M9 12v5a3 3 0 0 0 6 0v-5M10 16h.01M14 16h.01', ring: SPECIES_RING },
-  orc: { icon: 'M3 14c0 5 4 7 9 7s9-2 9-7M8 15V5l2 7M16 15V5l-2 7', ring: SPECIES_RING },
-  reborn: { icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M9 7h3M12 11h3M9 15h3', ring: SPECIES_RING },
-  shifter: { icon: 'M5 10a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM8.5 6a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM12.5 6a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM16 10a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM12 12c-3 0-5 3-5 5s2 3 5 3 5-1 5-3-2-5-5-5z', ring: SPECIES_RING },
-  'simic hybrid': { icon: 'M8 3c0 6 8 6 8 9s-8 3-8 9M16 3c0 6-8 6-8 9s8 3 8 9M9.5 6h5M9.5 18h5', ring: SPECIES_RING },
-  tabaxi: { icon: 'M4 20V5l5 4h6l5-4v15zM9 14h.01M15 14h.01M11 17l1 1 1-1', ring: SPECIES_RING },
-  tortle: { icon: 'M3 15a9 8 0 0 1 18 0zM12 7v8M7 10l2 5M17 10l-2 5M5 18h14', ring: SPECIES_RING },
-  triton: { icon: 'M2 9c3-3 5 3 8 0s5 3 8 0 3 0 4 0M2 15c3-3 5 3 8 0s5 3 8 0 3 0 4 0', ring: SPECIES_RING },
-  vedalken: { icon: 'M3 12c3-5 8-6 12-4l6-3v14l-6-3c-4 2-9 1-12-4zM8 11h.01', ring: SPECIES_RING },
-  warforged: { icon: 'M13 2 4 14h7l-1 8 9-12h-7z', ring: SPECIES_RING },
-  'yuan-ti pureblood': { icon: 'M5 20c7 1 13-1 13-5s-10-2-10-6c0-3 3-5 6-4M14 5l4 1-3 3', ring: SPECIES_RING },
-  tiefling: { icon: 'M6 3c0 5 2 8 6 8s6-3 6-8M12 11v10M8 17h8', ring: SPECIES_RING },
-};
 const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(var(--rgb-brand))' };
-/** Any library species without a mark of its own: the step tab's symbol in the species green. */
-const SPECIES_FALLBACK = { icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z', ring: SPECIES_RING };
 // A scroll (lucide's scroll-text, ISC), in the background pink.
 const BACKGROUND_MARK = { icon: 'M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3', ring: '#e07ab8' };
 type Mark = { icon: string; ring: string };
-const mark = (name: string, fallback: Mark) => CLASS_MARKS[name.toLowerCase()] ?? SPECIES_MARKS[name.toLowerCase()] ?? fallback;
+const mark = (name: string, fallback: Mark) => CLASS_MARKS[name.toLowerCase()] ?? fallback;
 const PILL = 'inline-flex h-[18px] shrink-0 items-center rounded-md border border-ink/18 px-1.5 text-[11px] font-bold tracking-[.03em] text-brand-ink';
 
 function Ring({ name, size, fallback }: { name: string; size: 36 | 40 | 52; fallback?: Mark }) {
@@ -107,6 +65,9 @@ function Ring({ name, size, fallback }: { name: string; size: 36 | 40 | 52; fall
 const rowRing = (name: string, fallback?: Mark) => (
   <><span className="sm:hidden"><Ring name={name} size={36} fallback={fallback} /></span><span className="max-sm:hidden"><Ring name={name} size={40} fallback={fallback} /></span></>
 );
+
+/** A species' ring: the drawing the Library's row shows, on the shared grey disc. */
+const speciesDisc = (row: OriginRow, className: string) => <SymbolDisc src={originSymbol('species', row).src} ring={CHOICE_RING} className={className} />;
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
 function primary(row: ClassListRow): string[] {
@@ -233,17 +194,17 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
         <div className="grid grid-cols-1 auto-rows-[minmax(4.5rem,auto)] content-start gap-2 sm:grid-cols-2">
           {species.filter((s) => contains(s.name, search)).map((s) => (
             <OptionRow key={s.id} selected={s.id === row?.id} name={s.name} onClick={() => choose(s)}
-              lead={rowRing(s.name, SPECIES_FALLBACK)}
+              lead={speciesDisc(s, 'size-9 sm:size-10')}
               line={<SpeciesLine s={s} />} more={s.data.subspecies.map((x) => x.name).join(', ')} />
           ))}
-          {state.species && !row && <OptionRow selected name={state.species.name} line="Your own species" lead={rowRing(state.species.name)} onClick={() => undefined} />}
+          {state.species && !row && <OptionRow selected name={state.species.name} line="Your own species" lead={speciesDisc(state.species, 'size-9 sm:size-10')} onClick={() => undefined} />}
         </div>
         </div>
       </section>
       <Aside label="Selected species">
         {!state.species ? <p className="text-sm text-ink-muted">Choose a species, or add your own with +.</p> : (
           <>
-            <AsideHead ring={<Ring name={state.species.name} size={52} fallback={row ? SPECIES_FALLBACK : undefined} />} title={state.species.subspecies || state.species.name} sub={row ? [row.data.size, state.species.subspecies ? row.name : ''].filter(Boolean).join(' · ') || 'Species' : 'Your own species'} />
+            <AsideHead ring={speciesDisc(row ?? state.species, 'size-13')} title={state.species.subspecies || state.species.name} sub={row ? [row.data.size, state.species.subspecies ? row.name : ''].filter(Boolean).join(' · ') || 'Species' : 'Your own species'} />
             {row && (
               <>
                 <div className="grid grid-cols-3 gap-1.5">

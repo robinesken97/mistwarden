@@ -43,6 +43,7 @@ import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
 import { FilterSelect, SourceFilter, useLibrarySources } from './LibraryRow';
 import { optionIcon, SymbolGlyph } from './OptionIcon';
+import { originSymbol } from '@/utils/optionIcons';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryFilterRow, LibrarySearch } from './LibraryControls';
 import { LIST_SCROLL, NONE } from './panelList';
@@ -77,7 +78,7 @@ export interface OptionEntry {
   /** Where it comes from; none (the SRD's own conditions) is drawn as the SRD. */
   from: { source: string; campaignId: string | null };
   line: RowLine;
-  /** A picture that replaces the line icon (an administrator's pick for a class). */
+  /** The row's drawing in place of the line icon: a species', a feat's, or a class's. */
   picture?: string;
   /** A condition: a core rule, shown with no source. */
   kind?: 'condition';
@@ -106,7 +107,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return (options?.species ?? []).map((r) => {
         const speed = r.data.speed || speedByName.get(r.name.trim().toLowerCase());
         return {
-        id: r.id, name: r.name, from: r, species: r, readable: r.description !== null,
+        id: r.id, name: r.name, from: r, species: r, picture: originSymbol('species', r).src, readable: r.description !== null,
         // Size | speed | special; an empty speed or special leaves its column empty.
         line: { value: speciesSize(r.data.size), facts: [speed ? `${speed} ft` : '', speciesSpecial(r.data, r.featureTexts)] },
         text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
@@ -126,7 +127,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return (options?.feats ?? []).map((r) => {
         const half = isHalfFeat(r);
         return {
-          id: r.id, name: r.name, from: r, halfFeat: half, readable: r.description !== null, line: { value: featMeta(r.data), facts: [] },
+          id: r.id, name: r.name, from: r, picture: originSymbol('feat', r).src, halfFeat: half, readable: r.description !== null, line: { value: featMeta(r.data), facts: [] },
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
@@ -155,7 +156,7 @@ export function speciesEntries(options: CharacterOptions | undefined, sources: r
   return groupSpecies(all, all.filter((r) => fromSources(r, sources))).map((g) => {
     const { main, subraces } = g;
     return {
-      id: main.id, name: main.name.trim(), from: main, species: main, readable: main.description !== null,
+      id: main.id, name: main.name.trim(), from: main, species: main, picture: originSymbol('species', main).src, readable: main.description !== null,
       speciesBase: [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())].find((r) => r.data.abilityBonuses?.length),
       line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} ${subraces.length === 1 ? 'subrace' : 'subraces'}` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
@@ -277,7 +278,7 @@ function OptionsLibraryContent() {
                     actions: (
                       <>
                         <div className={PROSE}>{e.text()}</div>
-                        {!!e.subraces?.length && <SubraceList subraces={e.subraces} species={e.speciesBase} name={e.name} sourceOf={sourceOf} />}
+                        {!!e.subraces?.length && <SubraceList subraces={e.subraces} species={e.speciesBase} name={e.name} picture={e.picture} sourceOf={sourceOf} />}
                       </>
                     ),
                     source: e.kind === 'condition' ? undefined : sourceOf(e.from),
@@ -305,7 +306,7 @@ const PROSE = 'prose-notes text-sm leading-5 text-ink! empty:hidden [&_p]:my-3 [
 /** A line's facts as a row's parts: what one string joins with a middle dot stands on its own too. */
 const lineParts = (...facts: string[]) => facts.flatMap((f) => f.split(/\s*\u00b7\s*/)).filter(Boolean);
 
-/** An option's symbol inside the row's grey ring: a class's picture, else the line icon of its kind and name. */
+/** An option's symbol inside the row's grey ring: its drawing, else the line icon of its kind. */
 function OptionSymbol({ kind, name, picture }: { kind: OptionKind; name: string; picture?: string }) {
   if (picture) return <SymbolGlyph src={picture} />;
   return createElement(optionIcon(kind, name), { className: 'size-5', strokeWidth: 1.8 });
@@ -343,7 +344,7 @@ function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow 
  * A species' subraces under its text, a group of their own: a row each (the bonuses in all, then the key trait) that opens its
  * own texts, one at a time.
  */
-function SubraceList({ subraces, species, name, sourceOf }: { subraces: Subrace[]; species?: SpeciesRow; name: string; sourceOf: (from: OptionEntry['from']) => string }) {
+function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces: Subrace[]; species?: SpeciesRow; name: string; picture?: string; sourceOf: (from: OptionEntry['from']) => string }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <RowGroup as="div" headAs="h4" title="Subraces" count={subraces.length}>
@@ -356,7 +357,7 @@ function SubraceList({ subraces, species, name, sourceOf }: { subraces: Subrace[
           <SheetRow
             key={key}
             title={r.sub.name}
-            symbol={<OptionSymbol kind="species" name={name} />}
+            symbol={<OptionSymbol kind="species" name={name} picture={picture} />}
             parts={[ability, plain ? 'As the species' : subraceKeyTrait(r.sub)].filter(Boolean)}
             open={open === key}
             onToggle={() => setOpen(open === key ? null : key)}

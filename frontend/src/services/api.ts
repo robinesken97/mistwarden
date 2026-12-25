@@ -1902,6 +1902,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** A species' or feat's symbol key (utils/optionIcons); null leaves the automatic one. Administrators only. */
+  async setOptionIcon(kind: 'species' | 'feat', id: string, icon: string | null): Promise<{ id: string; icon: string | null }> {
+    const response = await this.client.patch(`/api/character-options/${kind === 'feat' ? 'feats' : 'species'}/${id}/icon`, { icon });
+    return response.data;
+  }
+
   async getClassSeedStatus(): Promise<{ srdClasses: number; srdSubclasses: number; seedInProgress: boolean; canSeed: boolean }> {
     const response = await this.client.get('/api/classes/seed/status');
     return response.data;

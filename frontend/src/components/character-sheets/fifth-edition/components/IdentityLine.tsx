@@ -6,6 +6,7 @@
  */
 
 import { OriginGlyph } from '@/components/campaign/OptionIcon';
+import { useOriginSymbol } from '@/hooks/useOriginSymbol';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 /** "Wizard 6 (Evocation) / Fighter 1", from the class levels where the sheet keeps them, else its class line. */
@@ -15,7 +16,8 @@ function classLine(data: FifthEditionCharacterData): string {
   return classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ');
 }
 
-export function IdentityLine({ data }: { data: FifthEditionCharacterData }) {
+export function IdentityLine({ data, campaignId = null }: { data: FifthEditionCharacterData; campaignId?: string | null }) {
+  const origin = useOriginSymbol(campaignId);
   const said = [data.race, classLine(data), data.alignment].filter((part) => part && `${part}`.trim()).join(', ');
   if (!said) return null;
   const split = (data.classes ?? []).filter((c) => c?.name);
@@ -25,7 +27,7 @@ export function IdentityLine({ data }: { data: FifthEditionCharacterData }) {
     <div data-identity className="parts-line pt-2 pb-1.5 text-base">
       <p className="sr-only">{said}</p>
       <p className="library-row-parts" aria-hidden="true">
-        {data.race?.trim() && <span className="text-ink-secondary"><OriginGlyph kind="species" name={data.race}>{data.race}</OriginGlyph></span>}
+        {data.race?.trim() && <span className="text-ink-secondary"><OriginGlyph kind="species" name={data.race} symbol={origin('species', data.race)}>{data.race}</OriginGlyph></span>}
         {classes.map((c, i) => (
           <span key={i} className="text-ink-secondary">
             {c.name
