@@ -346,6 +346,12 @@
       "hands": 2,
       "hand": "off",
       "ammoSpent": 4,
+      "curse": {
+        "text": "text 5e curse",
+        "bindsAttunement": true,
+        "bindsWearing": false,
+        "lifted": true
+      },
       "itemSpells": {
         "spells": [
           {
@@ -562,6 +568,10 @@
           "off": true
         }
       ],
+      "listSpells": [
+        "listSpells 3310"
+      ],
+      "replaces": "replaces 3311",
       "origin": {
         "kind": "class",
         "owner": "owner 3307",
@@ -753,6 +763,12 @@
           "after": "after 3208",
           "added": [
             "added 3209"
+          ],
+          "removed": [
+            {
+              "index": 1,
+              "item": "item 3312"
+            }
           ]
         }
       ]

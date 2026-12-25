@@ -454,7 +454,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const level = slotLevelOf(choice) ?? spell.level;
     const facts = factsAt(choice);
     const fitting = !slotless && sheet ? knownMetamagic(sheet).filter((o) => !NEEDS_TARGETS.has(o) && !metamagicProblem(o, facts)) : [];
-    const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { level, damage: !!linked?.damage, classes: linked?.classes });
+    const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { name: spell.name, level, damage: !!linked?.damage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
   };
   // The menu wherever there is a choice (a level, a Metamagic option), and where one press must not cast: only a higher slot is free, or the

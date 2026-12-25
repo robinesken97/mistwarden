@@ -149,6 +149,10 @@ src/
 │   ├── campaignItems.ts A campaign's items: members read what they are shown, the GM writes and overrides
 │   ├── campaignInventory.ts The GM gives a character an item from the library
 │   ├── campaignItemSecrets.ts Items their player does not know: the GM's list, Identify
+│   ├── campaignItemCurses.ts Curses on items: the GM sets, reveals, lifts and removes them
+│   ├── campaignLibraryTables.ts The library's random tables for a campaign's GM: read, roll, copy
+│   ├── adminLibraryTables.ts An administrator stores a source's random tables
+│   ├── campaignLoot.ts Coins and items to several characters in one transaction
 │   ├── tokenTemplates.ts A campaign's token templates (GM only), copied between campaigns
 │   ├── assets.ts      File upload and retrieval
 │   ├── invitations.ts Campaign invitation lifecycle
@@ -698,6 +702,17 @@ erDiagram
         datetime updatedAt
     }
 
+    LibraryTable {
+        string id PK
+        string source
+        string key
+        string name
+        string die
+        json rows
+        datetime createdAt
+        datetime updatedAt
+    }
+
     ItemSecret {
         string id PK
         string campaignId FK
@@ -878,6 +893,12 @@ erDiagram
         string name
         string source
         json mapping
+        datetime updatedAt
+    }
+
+    EncounterTable {
+        string id PK
+        json table
         datetime updatedAt
     }
 

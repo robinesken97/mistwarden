@@ -52,9 +52,10 @@ import { readFeatureUses } from '../utils/featureEntries';
 import {
   SRD_TRANSFORM_SPELLS, featureRule, formCreatureCopy, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
   type FormCreature, type FormCreatureCopy, type FormView, type LimitsAtLevel, type TransformRule,
+  wildShapeUnlimited,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
-import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, replacedFeatures, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
@@ -187,6 +188,7 @@ function transformingMappings(sheet: unknown, rows: readonly MappingRow[]): Arra
   const all = new Map<string, FeatureMapping>(Object.entries(SRD_FEATURES));
   for (const row of rows) all.set(`${row.kind}:${row.owner}:${row.name}`.toLowerCase(), row.mapping);
   const s = rec(sheet);
+  const replaced = replacedFeatures(sheet);
   const listed = new Set((Array.isArray(s.featuresAndTraits) ? s.featuresAndTraits : []).map((e) => mappingName(typeof e === 'string' ? e : String(rec(e).name ?? ''))));
   const subclasses = (Array.isArray(s.classes) ? s.classes : []).map(rec).flatMap((c) =>
     typeof c.subclass === 'string' && typeof c.level === 'number' ? [{ subclass: c.subclass.trim().toLowerCase(), level: c.level }] : []);
@@ -195,7 +197,7 @@ function transformingMappings(sheet: unknown, rows: readonly MappingRow[]): Arra
     const { kind, owner, name } = mappingKeyParts(key);
     const from = mapping.level ?? 1;
     const applies = kind === 'class' && owner !== '*'
-      ? sheetClassLevel(sheet, owner) >= from
+      ? sheetClassLevel(sheet, owner) >= from && !replaced.has(`${owner}:${name}`)
       : kind === 'subclass' && owner !== '*'
         ? subclasses.some((c) => c.subclass === owner && c.level >= from)
         : listed.has(name);
@@ -209,8 +211,7 @@ export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { li
   const limits = widestLimits(found.map(({ mapping }) => limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class))));
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
-  // Archdruid (SRD 5.1, Druid 20): Wild Shape an unlimited number of times.
-  return { limits, spends: spends === 'wild shape' && sheetClassLevel(sheet, 'druid') >= 20 ? null : spends };
+  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends };
 }
 
 /** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */

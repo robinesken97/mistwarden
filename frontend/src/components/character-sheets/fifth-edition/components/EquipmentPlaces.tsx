@@ -185,7 +185,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     return { unproficient: !!proficiency && !proficiency.proficient, slots: place === 'main' ? undefined : slotWarnings.get(index) };
   };
   const all = groups.flatMap((group) => group.rows);
-  // Past the attunement limit is the table's call: one more warning, said in the pill with the count (no row to put a badge on).
+  // Past the attunement limit (a sheet stored so, or the DM's doing; a player's own pick is refused): one more warning, said in the pill with the count (no row to put a badge on).
   const overLimit = places.attuned.length > attunementMax ? `${places.attuned.length} of ${attunementMax} attuned` : undefined;
   const warnings = [...new Set([...all.map(warningsOf).flatMap((w) => [w.unproficient && 'No proficiency', w.slots]), overLimit].filter((w): w is string => !!w))];
 

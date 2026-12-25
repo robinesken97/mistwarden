@@ -8,6 +8,7 @@ import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
+import type { FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
@@ -654,6 +655,11 @@ class SocketClient {
 
   recoverAmmo(characterId: string): Promise<AmmoRecoveredAck> {
     return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */
+  healByFeature(data: FeatureHealRequest): Promise<FeatureHealAck> {
+    return this.askFor<FeatureHealAck>('feature.heal', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {

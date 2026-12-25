@@ -81,10 +81,13 @@ describe('items', () => {
     expect(consumeItem(sheet({ inventory: [{ name: 'Torch' }] }), 0).inventory).toEqual([]);
   });
 
-  it('equips and attunes, a fourth attunement too (the sheet warns, nothing refuses)', () => {
+  it('equips and attunes, a fourth item only where the DM or an effect allows it', () => {
     const s = sheet({ inventory: [{ name: 'A', attuned: true }, { name: 'B', attuned: true }, { name: 'C', attuned: true }, { name: 'D' }] });
     expect(toggleEquip(s, 3).inventory?.[3].equipped).toBe(true);
-    expect(toggleAttune(s, 3).inventory?.filter((i) => i.attuned)).toHaveLength(4);
+    expect(() => toggleAttune(s, 3)).toThrow('Attuned to 3 items already');
+    expect(toggleAttune(s, 3, { overrule: true }).inventory?.filter((i) => i.attuned)).toHaveLength(4);
+    const boon = { name: 'Boon', source: { kind: 'manual' as const, name: 'Boon' }, modifiers: [{ kind: 'bonus' as const, target: 'attunementMax' as const, amount: 1 }] };
+    expect(toggleAttune(s, 3, { applied: [boon] }).inventory?.filter((i) => i.attuned)).toHaveLength(4);
     const freed = toggleAttune(s, 0);
     expect(freed.inventory?.[0].attuned).toBe(false);
     expect(toggleAttune(freed, 3).inventory?.[3].attuned).toBe(true);
@@ -231,6 +234,8 @@ describe('a feature rider\'s use on a damage roll (riderUses)', () => {
   it('counts a turn only for a character who fights in it', () => {
     const combat = { active: true, turnId: 't1', combatants: [{ tokenId: 'x', characterId: 'me' }] } as Parameters<typeof riderTurn>[0];
     expect(riderTurn(combat, 'me')).toBe('t1');
+    // Held at count 20 the DM's copy names the stop: the turn is still the one it was.
+    expect(riderTurn({ ...combat, turnId: 'stop', lairStop: { turnId: 'stop', round: 1, ofTurn: 't1' } }, 'me')).toBe('t1');
     expect(riderTurn(combat, 'other')).toBeNull();
     expect(riderTurn(combat, undefined)).toBeNull();
     expect(riderTurn({ ...combat, active: false }, 'me')).toBeNull();

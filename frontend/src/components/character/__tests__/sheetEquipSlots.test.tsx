@@ -12,6 +12,7 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { chooseOption, nativeSelect, optionLabels, optionValues } from '@/test/select';
 import { EquipmentPlaces } from '@/components/character-sheets/fifth-edition/components/EquipmentPlaces';
+import { useGameStore } from '@/stores/gameStore';
 import { useSheetActions } from '../useSheetActions';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
@@ -98,6 +99,35 @@ describe('the places and their menus', () => {
     });
     expect(nativeSelect(place('Main hand')).value).toBe('2');
     expect(nativeSelect(place('Also held')).value).toBe('3');
+  });
+
+  it('attunes a fourth item only where an effect of the table allows it', async () => {
+    const rings = [1, 2, 3, 4].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: n < 4 }));
+    const { unmount } = show(rings);
+    chooseOption(place('Attuned, place 4'), '3');
+    expect(await screen.findByText(/^Attuned to 3 items already/)).toBeInTheDocument();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    unmount();
+    const boon = { name: 'Boon', source: { kind: 'manual', name: 'Boon' }, modifiers: [{ kind: 'bonus', target: 'attunementMax', amount: 1 }] };
+    useGameStore.setState({ effects: [{ id: 'e1', targetCharacterId: 'c1', effect: boon }] as never });
+    show(rings);
+    chooseOption(place('Attuned, place 4'), '3');
+    await saved();
+    expect(row('Ring 4').attuned).toBe(true);
+    useGameStore.setState({ effects: [] });
+  });
+
+  it('lets the DM take off an item a curse holds, and nobody else', async () => {
+    const bound: FifthEditionInventoryItem[] = [{ name: 'Plate Armor', equipped: true, attuned: true, curse: { text: 'Kept on', bindsAttunement: true, bindsWearing: true } }];
+    const { unmount } = show(bound);
+    chooseOption(place('Armor'), '');
+    expect(await screen.findByText(/^Plate Armor is cursed/)).toBeInTheDocument();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    unmount();
+    show(bound, { isGm: true });
+    chooseOption(place('Armor'), '');
+    await saved();
+    expect(row('Plate Armor').equipped).toBe(false);
   });
 
   it('tells two rows of one name apart', async () => {

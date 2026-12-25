@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
-  ANTITOXIN_EFFECT, gearLeft, healersKitOn, secondCopyAttuned, spendGear, usedGearOf,
+  ANTITOXIN_EFFECT, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
@@ -307,5 +307,50 @@ describe('attunement to a second copy', () => {
     expect(secondCopyAttuned([linked('a')], [linked('a'), linked('a', ' ring of  PROTECTION')])).toBe('Ring of Protection');
     // One library entry, two items by their names.
     expect(secondCopyAttuned([], [linked('a', 'Ioun Stone (Agility)'), linked('a', 'Ioun Stone (Strength)')])).toBeNull();
+  });
+});
+
+describe('attunement past the limit', () => {
+  const rows = (attuned: number) => Array.from({ length: 5 }, (_, i) => ({ name: `Ring ${i}`, attuned: i < attuned }));
+  it('is more than the limit and more than before', () => {
+    expect([overAttuned(rows(3), rows(4), 3), overAttuned(rows(3), rows(4), 4), overAttuned(rows(4), rows(4), 3), overAttuned(rows(4), rows(5), 3), overAttuned(rows(5), rows(4), 3)])
+      .toEqual([true, false, false, true, false]);
+  });
+});
+
+describe('curses a row shows', () => {
+  const curse = { text: 'Kept close', bindsAttunement: true, bindsWearing: false };
+  const axe = (more: object = {}) => ({ name: 'Axe', attuned: true, curse, ...more });
+  const { curse: _gone, ...plain } = axe();
+
+  it('bind while attuned: the row cannot be unattuned, emptied, renamed or dropped', () => {
+    for (const after of [[axe({ attuned: false })], [axe({ quantity: 0 })], [axe({ name: 'Bessie' })], []]) expect(curseBroken([axe()], after)).toBe('Axe');
+    for (const after of [[axe()], [plain], [axe({ name: ' axe' })]]) expect(curseBroken([axe()], after)).toBeNull();
+    expect(curseBroken([axe({ attuned: false })], [])).toBeNull();
+    expect(curseBroken([axe({ curse: { ...curse, lifted: true } })], [])).toBeNull();
+  });
+
+  it('of two rows of one item hold the cursed one, wherever it moves', () => {
+    const loose = { ...plain, attuned: false };
+    expect(curseBroken([loose, axe()], [axe()])).toBeNull();
+    expect(curseBroken([loose, axe()], [loose])).toBe('Axe');
+    expect(withStoredCurses([loose, axe()], [plain, loose], false)).toEqual([axe(), loose]);
+  });
+
+  it('go with what is split off a cursed stack, and with nothing else', () => {
+    expect(withStoredCurses([axe({ quantity: 2 })], [plain, plain, { name: 'Rope', curse }], false)).toEqual([axe(), axe(), { name: 'Rope' }]);
+    expect(withStoredCurses([], [{ name: 'Rope', curse }], true)).toEqual([{ name: 'Rope', curse }]);
+  });
+
+  it('lifted bind again with the player\'s next attunement', () => {
+    const lifted = axe({ attuned: false, curse: { ...curse, lifted: true } });
+    expect(withStoredCurses([lifted], [{ ...lifted, attuned: true }], false)).toEqual([axe()]);
+    expect(withStoredCurses([lifted], [lifted], false)).toEqual([lifted]);
+    // A copy of the row is no way round it.
+    expect(withStoredCurses([lifted], [lifted, { ...lifted, attuned: true }], false)).toEqual([lifted, axe()]);
+    expect(withStoredCurses([lifted], [lifted, lifted], false)).toEqual([lifted, lifted]);
+    const kept = axe({ attuned: false, curse: { ...curse, bindsAttunement: false, bindsWearing: true, lifted: true } });
+    const worn = { ...kept, equipped: true };
+    expect(withStoredCurses([kept], [kept, worn], false)).toEqual([kept, { ...worn, curse: { ...curse, bindsAttunement: false, bindsWearing: true } }]);
   });
 });

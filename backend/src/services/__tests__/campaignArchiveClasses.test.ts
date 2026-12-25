@@ -30,6 +30,7 @@ let userId: string;
 const progression = {
   hitDie: 8, savingThrows: ['wisdom'], casterKind: 'half-up', spellcastingAbility: 'wisdom', subclassLevel: 3,
   preparedSpells: { level: 'half' }, multiclass: { minimums: { all: ['wisdom'] }, proficiencies: [{ what: 'armor', give: ['Shields'] }] },
+  optionalFeatures: [{ name: 'Test Glow', level: 2, replaces: 'Lantern Sense' }],
   levels: Array.from({ length: 20 }, (_, i) => ({ features: i === 0 ? ['Lantern Sense'] : [] })),
 };
 
@@ -60,7 +61,7 @@ it("carries the campaign's own classes and subclasses there and back with their 
     ],
   });
   await prisma.subclassTemplate.create({
-    data: { name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', campaignId: source.id, createdById: userId, progression: { features: [{ level: 3, name: 'Bright Wick' }] } },
+    data: { name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', campaignId: source.id, createdById: userId, progression: { features: [{ level: 3, name: 'Bright Wick', listSpells: ['Fireball'] }] } },
   });
 
   const file = path.join(SCRATCH, 'classbook.mistwarden');
@@ -77,7 +78,7 @@ it("carries the campaign's own classes and subclasses there and back with their 
     featureTexts: { 'Lantern Sense': 'You see by lamplight.' }, progression,
   })]);
   const subclasses = await prisma.subclassTemplate.findMany({ where: { campaignId: result.campaignId } });
-  expect(subclasses).toEqual([expect.objectContaining({ name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', progression: { features: [{ level: 3, name: 'Bright Wick' }] } })]);
+  expect(subclasses).toEqual([expect.objectContaining({ name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', progression: { features: [{ level: 3, name: 'Bright Wick', listSpells: ['Fireball'] }] } })]);
 });
 
 it('keeps a malformed imported tag imported, takes no "srd", and leaves out a class the library would refuse', async () => {

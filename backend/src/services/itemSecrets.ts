@@ -2,7 +2,7 @@
 /**
  * Items their player does not know yet. The sheet holds only what the player may know: a row with the name and notes the
  * DM wrote, and no library link, rarity, price, charges, attunement or bonus. What the item truly is lies in ItemSecret,
- * which this file alone reads, for the DM alone. So no payload has anything to leave out, and the player's own browser
+ * which this file and itemCurses.ts alone read, for the DM alone. So no payload has anything to leave out, and the player's own browser
  * works out attacks and armor from what the player knows.
  *
  * - Given from the library (`giveUnidentified`), always as a row of its own, or put over a row the sheet has
@@ -26,6 +26,7 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { toJson } from '../utils/prisma-json';
 import { formatModifier } from '../utils/rules/fifthEdition';
+import type { RowCurse } from '../utils/rules/itemUse';
 import { weaponBonus } from '../utils/rules/effects/attacks';
 import { isBaseDependent, itemFamilyOf } from '../utils/rules/effects/itemVariants';
 import { itemMappingKey, SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
@@ -33,12 +34,13 @@ import {
   GiveUnidentifiedSchema, IdentifySchema, MakeUnidentifiedSchema, type IdentifyAsk, type IdentifyWay, type Unidentified,
 } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
-import type { AuthenticatedFields } from '../websocket/auth';
-import { bestEffort, campaignSockets, getSocketInstance } from '../websocket/utils';
+import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { sendChatMessage } from './chat';
 import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, summary, type Refusal } from './itemGive';
+import { addCurse, curseOf, curseOfGift, curseView, shownCurse, takeCurseOf, toGms } from './itemCurses';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
+import { identifyTellsCurse } from './srdCurses';
 
 type Row = Record<string, unknown>;
 
@@ -51,6 +53,7 @@ export const ALREADY_IDENTIFIED = 'This item is identified already, or its entry
 export const NAME_THE_STACK = 'The row holds more than one: send its whole quantity to make all of them unidentified';
 export const NOT_PLAIN = 'looksLike takes a non-magic item of the library';
 export const TYPED_BY_HAND = 'its numbers were typed by hand, check them';
+export const CURSE_IS_KNOWN = 'The item shows a curse: remove the curse first';
 export const PLAYER_HAD_SEEN = 'The player had seen this item before';
 
 // ── What the DM is shown ──
@@ -102,7 +105,7 @@ export async function listItemSecrets(campaignId: string, characterId: string) {
     prisma.itemSecret.findMany({ where: { campaignId, characterId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
   ]);
   const { inventory } = sheetInventory(character.data);
-  return { status: 200, body: { secrets: secrets.map((s) => viewOf(s, inventory)) } } as const;
+  return { status: 200, body: { secrets: secrets.map((s) => (s.kind === 'curse' ? curseView(s, inventory) : viewOf(s, inventory))) } } as const;
 }
 
 // ── Giving ──
@@ -138,12 +141,14 @@ export async function giveUnidentified(campaignId: string, characterId: string, 
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
+  const curse = curseOfGift(planned.itemName, parsed.data.unidentified.curse ?? parsed.data.curse);
+  if (curse && 'status' in curse) return curse;
   const looks = await plainItem(campaignId, parsed.data.unidentified.looksLike);
   if ('status' in looks) return looks;
 
   return changeInventory(campaignId, characterId, async (inventory, tx) => {
     inventory.push(visibleRow(parsed.data.unidentified, looks.plain, planned.row));
-    const secret = await addSecret(tx, campaignId, characterId, parsed.data.unidentified.name, planned.row);
+    const secret = await addSecret(tx, campaignId, characterId, parsed.data.unidentified.name, { ...planned.row, ...(curse && { curse }) });
     return { body: { message: 'Item given', added: true, quantity: planned.row.quantity, secret: viewOf(secret, inventory) } };
   });
 }
@@ -161,13 +166,15 @@ export async function makeUnidentified(campaignId: string, characterId: string, 
   return changeInventory(campaignId, characterId, async (inventory, tx, sheet) => {
     const row = inventory[inventoryIndex];
     if (rec(row).name !== expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
+    if (row.curse) return outcome(400, 'Validation Error', CURSE_IS_KNOWN);
     const held = typeof row.quantity === 'number' ? row.quantity : 1;
     if (quantity === undefined ? held > 1 : quantity !== held) return outcome(400, 'Validation Error', NAME_THE_STACK);
     // As many entries as rows of this name: this row is one of them, and hiding it again would lose what it truly is.
-    const entries = await tx.itemSecret.count({ where: { campaignId, characterId, visibleName: expectedName } });
+    const entries = await tx.itemSecret.count({ where: { campaignId, characterId, kind: 'unidentified', visibleName: expectedName } });
     if (entries >= inventory.filter((r) => rec(r).name === expectedName).length) return outcome(409, 'Conflict', 'This item is unidentified already');
+    const curse = await takeCurseOf(tx, campaignId, characterId, inventory, row);
     inventory[inventoryIndex] = { ...visibleRow(unidentified, looks.plain, row), ...kept(row, ['equipped', 'hand']) };
-    const secret = await addSecret(tx, campaignId, characterId, unidentified.name, row);
+    const secret = await addSecret(tx, campaignId, characterId, unidentified.name, { ...row, ...(curse && { curse }) });
     return { body: { message: PLAYER_HAD_SEEN, playerHadSeen: true, secret: viewOf(secret, inventory), typedAttacks: typedAttacks(sheet, inventoryIndex) } };
   });
 }
@@ -194,14 +201,22 @@ async function notesWithoutSummary(tx: Prisma.TransactionClient, row: Row): Prom
   return made ? notes.slice(made.length).trimStart() : notes;
 }
 
-/** The true row in place of the visible one: the player's quantity, notes and how they hold it stay; attunement starts anew. */
-function identifiedRow(trueRow: Row, onSheet: Row, sheetNotes: string): Row {
+/**
+ * The true row in place of the visible one: the player's quantity, notes and how they hold it stay, and a curse it shows.
+ * Attunement starts anew, unless that curse holds it.
+ */
+function identifiedRow(trueRow: Row, onSheet: Row, sheetNotes: string, curse: RowCurse | undefined): Row {
   const notes = joinedNotes(text(trueRow.notes), sheetNotes);
   const { quantity: _given, equipped: _worn, ...item } = trueRow;
-  return { ...item, ...kept(onSheet, ['quantity', 'equipped', 'hand', 'hands', 'ammoSpent']), ...(notes && { notes }), attuned: false };
+  const bound = !!curse && curse.bindsAttunement && !curse.lifted && onSheet.attuned === true;
+  return { ...item, ...kept(onSheet, ['quantity', 'equipped', 'hand', 'hands', 'ammoSpent']), ...(notes && { notes }), attuned: bound, ...(curse && { curse }) };
 }
 
-/** Identify: the true row onto the sheet and the entry gone, both or neither. A second one at the same time finds no entry: 409. */
+/**
+ * Identify: the true row onto the sheet and the entry gone, both or neither. A second one at the same time finds no entry: 409.
+ * A curse its player does not know of is told with it (`curseToo`) or stays the DM's, as an entry of its own; the answer says
+ * so to the DM either way.
+ */
 export async function identifyItem(campaignId: string, characterId: string, secretId: string, input: unknown) {
   const parsed = IdentifySchema.safeParse(input);
   if (!parsed.success) return outcome(400, 'Validation Error', issueMessages(parsed.error));
@@ -210,22 +225,26 @@ export async function identifyItem(campaignId: string, characterId: string, secr
   if (refusal) return refusal;
 
   return changeInventory(campaignId, characterId, async (inventory, tx, sheet) => {
-    const own = { id: secretId, campaignId, characterId };
+    const own = { id: secretId, campaignId, characterId, kind: 'unidentified' };
     const secret = await tx.itemSecret.findFirst({ where: own });
     if (!secret) return outcome(409, 'Conflict', ALREADY_IDENTIFIED);
-    const trueRow = rec(secret.trueRow);
+    const { curse: _hidden, ...trueRow } = rec(secret.trueRow);
+    const hidden = curseOf(secret);
     const index = 'inventoryIndex' in asked ? asked.inventoryIndex : inventory.length;
-    if ('inventoryIndex' in asked) {
-      if (rec(inventory[index]).name !== asked.expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
-      inventory[index] = identifiedRow(trueRow, inventory[index], await notesWithoutSummary(tx, inventory[index]));
-    } else {
-      inventory.push({ ...trueRow, equipped: false, attuned: false });
-    }
+    const onSheet = 'inventoryIndex' in asked ? rec(inventory[index]) : null;
+    if ('inventoryIndex' in asked && onSheet?.name !== asked.expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
+    const shown = onSheet?.curse as RowCurse | undefined;
+    const curse = shown ?? (hidden && (asked.curseToo ?? identifyTellsCurse(text(trueRow.name), asked.how)) ? shownCurse(hidden) : undefined);
+    inventory[index] = onSheet
+      ? identifiedRow(trueRow, onSheet, await notesWithoutSummary(tx, onSheet), curse)
+      : { ...trueRow, equipped: false, attuned: false, ...(curse && { curse }) };
     await tx.itemSecret.deleteMany({ where: own });
+    if (hidden && !curse) await addCurse(tx, campaignId, characterId, trueRow, hidden);
     return {
       body: {
         message: 'Item identified', how: asked.how, visibleName: secret.visibleName, inventoryIndex: index, item: inventory[index],
-        typedAttacks: 'inventoryIndex' in asked ? typedAttacks(sheet, index) : [],
+        typedAttacks: onSheet ? typedAttacks(sheet, index) : [],
+        ...((curse || hidden) && { curse: { ...(curse ?? hidden!), revealed: !!curse } }),
       },
     };
   });
@@ -259,12 +278,6 @@ export async function tellIdentified(campaignId: string, userId: string, charact
   return sent.ok ? null : sent.error;
 }
 
-async function toGms(io: Server, campaignId: string, send: (socket: { emit: (event: string, data: unknown) => unknown }) => void): Promise<void> {
-  for (const s of await campaignSockets(io, campaignId)) {
-    if ((s as unknown as AuthenticatedFields).role === 'GM') send(s);
-  }
-}
-
 /** `item.secrets.changed`: a DM's open list of this character's entries is out of date. */
 export const tellSecretsChanged = (campaignId: string, characterId: string): Promise<void> =>
   bestEffort('item.secrets.changed', () => toGms(getSocketInstance(), campaignId, (s) => s.emit('item.secrets.changed', { characterId })));
@@ -277,7 +290,7 @@ export function askToIdentify(io: Server, campaignId: string, userId: string, ch
   const { inventory } = sheetInventory(character.data);
   if (rec(inventory[asked.inventoryIndex]).name !== asked.name) return { ok: false, error: 'The inventory changed: open the sheet again' };
   void (async () => {
-    const secrets = await prisma.itemSecret.findMany({ where: { campaignId, characterId: character.id, visibleName: asked.name }, select: { id: true }, orderBy: { createdAt: 'asc' } });
+    const secrets = await prisma.itemSecret.findMany({ where: { campaignId, characterId: character.id, kind: 'unidentified', visibleName: asked.name }, select: { id: true }, orderBy: { createdAt: 'asc' } });
     const card = { characterId: character.id, characterName: character.name, userId, inventoryIndex: asked.inventoryIndex, name: asked.name, secretIds: secrets.map((s) => s.id) };
     await toGms(io, campaignId, (s) => s.emit('item.identify.asked', card));
   })().catch((error) => logger.warn('item.identify.asked not sent', { err: error }));

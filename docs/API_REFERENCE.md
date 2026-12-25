@@ -535,6 +535,22 @@ is a ready body for the `check.request` event.
 The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
+### `POST /api/campaigns/:campaignId/encounter/rate`
+
+How hard a planned encounter is for the party. **DM only**, in a 5E campaign,
+by a table the admin stored (`PUT /api/admin/encounter-table`); without one
+`400` "No encounter table is stored". It awards and writes nothing.
+
+It takes `tokens` (`tokenId`, `leftOut?`), `creatures` of the library
+(`creatureId`, `count?`, `leftOut?`), at least one of either, and
+`characterIds?` (the campaign's characters where absent). `leftOut` keeps a
+creature out of the number the factor is read by; its XP counts.
+
+It answers `rawXp`, `counted`, `factor`, `rung` (`before`, `after` the party's
+size moved it), `adjustedXp`, the party's four `thresholds`, the `step` reached
+(`null` below the first), `perCharacter`, `day` (`null` where the table has no
+budget), and who and what was read: `creatures`, `party`, `skipped`,
+`withoutXp`, `partyTokenIds`, `unknownTokenIds` and `unknownCreatureIds`.
 
 ### `GET /api/campaigns/left`, `GET /api/campaigns/left/:campaignId`, `GET /api/campaigns/left/:campaignId/notes` and `GET /api/campaigns/left/:campaignId/notes/:noteId`
 
@@ -767,6 +783,24 @@ The DM gives an item whose true nature the player does not have: the sheet holds
 
 An unidentified item's bonus, effects and charges do not count until it is identified. Identify keeps the row's place, quantity, equipped state and notes, and leaves it unattuned.
 
+### Cursed items and attunement (5E)
+
+A curse is `{ text, bindsAttunement?, bindsWearing?, revealOn? }`; `revealOn` is `attune` (default), `equip` or `dm`. The routes are the DM's alone, under `/api/campaigns/:campaignId/characters/:characterId`. A curse its player does not know of is in `GET …/item-secrets` as `{ id, kind: "curse", visibleName, curse, rows }`, or as `trueRow.curse` of an unidentified item.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `POST …/inventory` | a gift with `curse`, also with `unidentified` | as a gift; always a new row. Any gift that adds a row also answers `matchingEntries: [{ id, kind, visibleName }]` where entries of the DM's list would be taken for it |
+| `PUT …/item-curses` | `{ curse }` with `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed, id?, curse }`; `409` where the row has another name, or several rows or entries have this one |
+| `POST …/item-curses/remove` | `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed }` |
+| `POST …/item-curses/reveal` | `{ secretId, inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, curse, character }` |
+| `POST …/item-curses/lift` | `{ inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, character }`; the curse stays with `lifted: true`, the attunement ends |
+
+The cursed items of SRD 5.1 (Armor of Vulnerability, Berserker Axe, Demon Armor, Shield of Missile Attraction) are given with `unidentified` only: without it the answer is `400`, as the player would read the curse in the library text their sheet links to. Their curse is filled in: `unidentified.curse` may be left out, name some of its fields, or be `false` for none. For any other item it needs a `text`. A `curse` beside `unidentified` means the same.
+
+Identify takes `curseToo`: whether a curse is shown with the item, or stays the DM's. The answer has `curse` with `revealed` either way.
+
+`PUT /api/characters/:id` in a campaign, by anyone but the DM: `403` with `code: "ATTUNEMENT_FULL"` for one attuned item more than the sheet may hold, and `403` with `code: "ITEM_CURSED"` for a save that gives up an item whose shown curse binds. The DM's save is refused neither.
+
 ### Random tables
 
 The DM's alone (`403` for players and spectators). Writes and rolls share the table-action limit.
@@ -779,7 +813,27 @@ The DM's alone (`403` for players and spectators). Writes and rolls share the ta
 | `DELETE /api/campaigns/:campaignId/tables/:tableId` | | `204` |
 | `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share? }` | `200 { steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat |
 
-A campaign export carries the tables.
+A row may also name `libraryTable: { source, key }`, a table of the instance's library, in place of `tableId`, and may have `gives`, with 1 to 10 things in all:
+
+- `coins`: `{ dice, times?, coin }`, such as `{ dice: '2d10', times: 10, coin: 'gp' }`
+- `rolls`: `{ count, tableId }` or `{ count, libraryTable }`, further rolls on a table
+- `items`: `{ name, count? }`, looked up in the campaign's Item Library when rolled, or `{ name, count?, value }`, an item of its own worth `value` gp
+- `creatures`: `{ name, count? }`, looked up in the creature library
+
+An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) and `missing`, the library tables that are not stored; each only where there is any. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
+
+A campaign export carries the tables with all of this, and leaves the library's own tables out: a row that names one keeps the name.
+
+**The library's tables.** An administrator stores them; the app ships none. All but the first route are the DM's alone, and the rolls, copies and gifts share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, warnings, … }`, a warning where the import changes the source's edition; the list replaces the source's tables, and `400` stores nothing. Administrators only |
+| `GET /api/campaigns/:campaignId/library-tables` | | `200 { tables }`, without rows, of the sources the campaign lists |
+| `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
+| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds }`; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
 ### Your own playlists
 

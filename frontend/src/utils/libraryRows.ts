@@ -8,6 +8,7 @@
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import { armorOf, itemRowData, sheetClassLevels } from '@/utils/rules/fifthEdition';
+import { listedClass } from '@/utils/rules/spellAbility';
 import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { itemMeta, libraryItemFacts, type ItemFacts, type MetaPart } from '@/utils/libraryRowContent';
@@ -132,11 +133,11 @@ function itemFields(item: ItemSummary) {
  */
 const ownNamed = (row: FifthEditionInventoryItem, item: ItemSummary): boolean => row.kind !== undefined && row.name !== item.name;
 
-/** The inventory with one of the item added: one more on the row already linked to it under its name, or a new row. */
+/** The inventory with one of the item added: one more on the row already linked to it under its name, or a new row. More of an item is not cursed: a row that shows a curse takes none. */
 export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[], item: ItemSummary): FifthEditionInventoryItem[] {
   const root = item.baseItemId ?? item.id;
   // A magic variant the GM gave ("+2 Chain Mail", Adamantine Armor on a base) is another item than the plain one it links to.
-  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId && !ownNamed(row, item));
+  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId && !row.curse && !ownNamed(row, item));
   if (at >= 0) return inventory.map((row, i) => (i === at ? { ...row, quantity: (row.quantity ?? 1) + 1 } : row));
   return [...inventory, { ...itemFields(item), quantity: 1, notes: itemSummary(item), equipped: false, attuned: false }];
 }
@@ -179,12 +180,12 @@ function spellFields(spell: SpellSummary) {
 
 /**
  * The spells with the library spell added, unprepared; a spell already linked is not added twice. It is the spell of
- * the character's one class (`sheet`) that has it on its list; several, or none, name no class.
+ * the character's one class (`sheet`) that has it on its list, or else on what a feature adds to it; several, or none, name no class.
  */
 export function withLibrarySpell(spells: readonly FifthEditionSpell[], spell: SpellSummary, sheet?: unknown): FifthEditionSpell[] {
   if (spells.some((row) => row.librarySpellId === spell.id)) return [...spells];
-  const [own, ...more] = sheetClassLevels(sheet).filter((c) => spell.classes?.some((name) => name.toLowerCase() === c.name.toLowerCase()));
-  return [...spells, { ...spellFields(spell), prepared: false, ...(own && !more.length && { class: own.name }) }];
+  const own = listedClass(sheet, sheetClassLevels(sheet).map((c) => c.name), spell);
+  return [...spells, { ...spellFields(spell), prepared: false, ...(own && { class: own }) }];
 }
 
 /** The row with the library's fields copied again; prepared stays the player's. */
