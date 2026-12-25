@@ -356,7 +356,7 @@ export interface AttackSurroundings {
   /** The campaign's table rules; absent, their defaults. */
   rules?: Pick<TableRules, 'waterCombat' | 'areaHit' | 'lineHit'>;
   /** How the attacker moves this turn (the turn economy's `moving`). */
-  moving?: 'climb' | 'swim' | null;
+  moving?: 'walk' | 'climb' | 'swim' | 'fly' | 'burrow' | null;
   /** Null for an attack water does nothing to: a spell's, or one by a creature it does not hinder. */
   weapon: AttackerWeapon | null;
   /** The table's effects. */

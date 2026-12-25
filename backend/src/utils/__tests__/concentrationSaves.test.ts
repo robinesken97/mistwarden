@@ -15,8 +15,11 @@ describe('concentration saves owed', () => {
   it('owes one for hit points lost while concentrating, temporary ones counted, oldest first', () => {
     const once = withConcentrationSave(sheet(20, 5), sheet(12, 0));
     expect(once.concentration).toEqual({ spell: 'Bless', pendingSaves: [{ dc: 10, damage: 13 }] });
-    const twice = withConcentrationSave(once, { ...once, hp: { current: 0, maximum: 20, temporary: 0 } });
-    expect((twice.concentration as { pendingSaves: unknown[] }).pendingSaves).toEqual([{ dc: 10, damage: 13 }, { dc: 10, damage: 12 }]);
+    const twice = withConcentrationSave(once, { ...once, hp: { current: 1, maximum: 20, temporary: 0 } });
+    expect((twice.concentration as { pendingSaves: unknown[] }).pendingSaves).toEqual([{ dc: 10, damage: 13 }, { dc: 10, damage: 11 }]);
+    // At 0 hit points nothing is left to save: the open ones go too. A form still standing is not 0.
+    const down = withConcentrationSave(twice, { ...twice, hp: { current: 0, maximum: 20, temporary: 0 } });
+    expect((down.concentration as { pendingSaves: unknown[] }).pendingSaves).toEqual([]);
   });
 
   it('owes none for healing, a lowered maximum, no concentration, or one started in the same change', () => {

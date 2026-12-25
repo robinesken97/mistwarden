@@ -7816,6 +7816,10 @@ paths:
           hit dice change made over the socket. Without it the save is made
           whatever changed in between. A 200 response carries the new
           `updatedAt` for the next save.
+        - In a campaign, a 5E save by anyone but the GM that attunes a second
+          copy of an item answers 403 with the `code` `ATTUNED_TO_A_COPY`: the
+          same name, and the same library item where the rows are linked to
+          the library. Two copies attuned before stay as they are.
         - When the saved `tokenImageUrl` actually changes, every map token
           bound to this character (found by its `characterId`, in any
           campaign, not only this character's own) has its picture set to the
@@ -7834,6 +7838,15 @@ paths:
           it is the campaign's current map; it counts as a token change for
           the initiative resend and `tokensChanged` below. A failure here is
           logged and does not fail the save.
+        - A 5E save by anyone but the GM that raises the current hit points of a
+          dead character (exhaustion 6, or three death save failures at 0 hit
+          points) while its counters still say dead answers 403 with the
+          `code` `CHARACTER_DEAD`; one that clears them is a revival, and a
+          level-up is saved with the current hit points as they stood.
+        - A 5E save keeps `hp.current` at or below the maximum in force: the
+          stored `hp.maximum`, changed by effects, by a Constitution item in
+          use and, under the 2014 rule, halved at exhaustion 4. What that
+          takes owes no concentration save.
         - If the character is in a campaign and its owner is still a member,
           the update broadcasts `character.updated` to that campaign with
           `characterId`, `character`, `userId` and `tokensChanged`, and also
@@ -21627,6 +21640,24 @@ components:
           nullable: true
           maxLength: 64
           description: A reference to the spell it was cast from.
+        condition:
+          type: string
+          description: The condition a failed save gives; absent where the area gives none, as the three below then are.
+        conditionLasts:
+          type: string
+          nullable: true
+          enum: [inside, area, rounds, save, removed]
+          description: How long it lasts; null is `inside`.
+        conditionRounds:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 14400
+        conditionSave:
+          type: string
+          nullable: true
+          enum: [str, dex, con, int, wis, cha]
+          description: The ability of the save at the end of each of its turns that ends it.
         createdAt:
           type: string
           format: date-time

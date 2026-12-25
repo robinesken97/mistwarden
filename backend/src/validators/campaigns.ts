@@ -182,6 +182,8 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 /** What spending inspiration does: advantage (2014 rules), reroll (2024 rules) or both. */
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
+/** What inspiration does in a new campaign of this edition (the presets of frontend utils/inspiration.ts); the column's own default is older. */
+export const defaultInspirationEffect = (edition: string | undefined): InspirationEffect => (edition === '2024' ? 'reroll' : 'advantage');
 
 /** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls, effects, equipSlots and movement are read (schema.prisma says where). `movement` has two states, a stored suggest reads as auto (utils/movementCost.ts movementRule). */
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'standardActions', 'opportunityAttacks', 'reactions', 'effects', 'equipSlots', 'movement'] as const;

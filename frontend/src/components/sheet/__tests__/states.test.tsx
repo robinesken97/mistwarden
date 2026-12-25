@@ -186,6 +186,22 @@ describe('the hit point panel, second round', () => {
     act(() => useGameStore.setState({ effects: [] }));
   });
 
+  it('shows half the maximum at exhaustion 4, once, and takes a typed one as the maximum that comes back', () => {
+    const setMax = vi.fn();
+    const c = character();
+    const hp = (c.data as unknown as { hp: { maximum: number } }).hp;
+    act(() => useGameStore.setState({ effects: [effect('Aid', { effect: srdSpellEffect('Aid')! })] }));
+    const { container } = render(<Sheet character={{ ...c, data: { ...c.data, exhaustionLevel: 4 } } as typeof c} live={live({ setMaxHitPoints: setMax })} />);
+    const half = Math.floor((hp.maximum + 5) / 2);
+    expect(container.textContent).toContain(`max ${half} while exhausted`);
+    open();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
+    fireEvent.click(button('More for the hit points'));
+    fireEvent.click(button('Set maximum'));
+    expect(setMax).toHaveBeenCalledWith(45);
+    act(() => useGameStore.setState({ effects: [] }));
+  });
+
   it('sets the maximum, not in a form', () => {
     const setMax = vi.fn();
     const view = render(<Sheet character={character()} live={live({ setMaxHitPoints: setMax })} />);

@@ -38,13 +38,14 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { classSpellAbility, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
-import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers } from '@/utils/rules/effects/evaluate';
+import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
+import { sheetIsDead } from '@/utils/rules/hitPoints';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { mappedEntry, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow } from '@/utils/rules/effects';
+import { baseFeatureName, mappedEntry, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -546,9 +547,11 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
   const conAfter = out.stats.constitution.modifier;
   const die = choices.hp === 'average' ? averageHitDie(prog.hitDie) : choices.hp.roll;
   if (choices.hp !== 'average' && (!Number.isInteger(die) || die < 1 || die > prog.hitDie)) throw new Error(`A d${prog.hitDie} rolls 1 to ${prog.hitDie}.`);
+  // A dead character's maximum grows; the level does not bring it back (rules/hitPoints.ts sheetIsDead).
+  const dead = sheetIsDead(sheet);
   let hpGain = die + conBefore + (conAfter - conBefore) * preview.level;
   if (sheet.hp) {
-    out.hp = { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum + hpGain), current: sheet.hp.current + hpGain };
+    out.hp = { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum + hpGain), current: sheet.hp.current + (dead ? 0 : hpGain) };
   }
 
   // A hit die: the class's pool grows by one, or a new class starts one.
@@ -566,11 +569,15 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
 
   // Features: the class's at its new level, the subclass's at it (all up to it, when chosen now), a feat.
   const gained = gainedFeatures(choices, preview, levelled.name, !!existing?.subclass);
-  const { subclassFeatures } = gained;
+  // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
+  const isUnarmored = (name: string) => baseFeatureName(name) === 'unarmored defense';
+  const hasUnarmored = !!unarmoredDefenseClass(sheet) || (sheet.featuresAndTraits ?? []).some((f) => isUnarmored(typeof f === 'string' ? f : f.name));
+  const isNew = (name: string) => !(hasUnarmored && isUnarmored(name));
+  const subclassFeatures = gained.subclassFeatures.filter((f) => isNew(f.name));
   // Trimmed as the editor saves them (utils/featureEntries.ts), so undo still finds them as written.
   const feature = (name: string, description: string | undefined) => ({ name: name.trim(), description: (description ?? '').trim() });
   const newFeatures = [
-    ...preview.features.map((name) => feature(name, featureDescription(cls, name))),
+    ...preview.features.filter(isNew).map((name) => feature(name, featureDescription(cls, name))),
     ...subclassFeatures.map((f) => feature(f.name, featureDescription(choices.subclass!, f.name))),
     ...(choices.feat ? [{ ...feature(choices.feat.name, choices.feat.description), uses: choices.feat.uses }] : []),
   ];
@@ -579,7 +586,7 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
   const counted = addFeaturesWithUses(sheet.featuresAndTraits ?? [], newFeatures,
     usesAt(preview.classLevel - 1, sheet.stats.charisma.modifier), usesAt(preview.classLevel, out.stats.charisma.modifier));
   // The new ones (appended in order) carry where they came from and their mapping's blocks, computed (rules/effects/resync.ts).
-  const origins = gained.origins.map((o) => o.origin);
+  const origins = gained.origins.filter((o) => o.origin.kind === 'feat' || isNew(o.name)).map((o) => o.origin);
   const kept = (sheet.featuresAndTraits ?? []).length;
   const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
@@ -589,7 +596,7 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
   const perLevel = hpMaxPerLevelBonus(listed, sheetModifiers(listed), cls.name);
   if (perLevel > 0) {
     hpGain += perLevel;
-    if (out.hp) out.hp = { ...out.hp, maximum: out.hp.maximum + perLevel, current: out.hp.current + perLevel };
+    if (out.hp) out.hp = { ...out.hp, maximum: out.hp.maximum + perLevel, current: out.hp.current + (dead ? 0 : perLevel) };
   }
 
   // Spell slots and spells. Slots the player typed (`slotsMode` manual) are left as they are.

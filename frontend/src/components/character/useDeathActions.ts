@@ -7,12 +7,12 @@ import { useRef } from 'react';
 import { randomId } from '@/utils/uuid';
 import { reviveSheet, stabilizeSheet } from '@/utils/sheetMechanics';
 import { lineText } from '@/utils/logLine';
-import { exhaustionHitPointMaximum, type ExhaustionRule } from '@/utils/rules/fifthEdition';
-import { deathSaveStatus, diedOfExhaustion, makesDeathSave } from '@/utils/rules/hitPoints';
+import type { ExhaustionRule } from '@/utils/rules/fifthEdition';
+import { diedOfExhaustion, makesDeathSave, sheetIsDead } from '@/utils/rules/hitPoints';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
 
 export const isDying = (sheet: Sheet) => makesDeathSave(sheet.hp, sheet.deathSaves, sheet.exhaustionLevel);
-export const isDead = (sheet: Sheet) => diedOfExhaustion(sheet.exhaustionLevel) || (sheet.hp?.current === 0 && deathSaveStatus(sheet.deathSaves).dead);
+export const isDead = (sheet: Sheet) => sheetIsDead(sheet);
 
 export function stabilized(sheet: Sheet): Sheet {
   if (!isDying(sheet)) throw new Error('This creature is not dying.');
@@ -22,10 +22,11 @@ export function stabilized(sheet: Sheet): Sheet {
 /** Exhaustion 6 killed it: it comes back at 5, else it would be dead again at once. No more hit points than the exhaustion left allows. */
 export function revived(sheet: Sheet, spell: string, id: string, rule?: ExhaustionRule): Sheet {
   if (!isDead(sheet)) throw new Error('This creature is not dead.');
-  const back = reviveSheet(sheet, spell, id);
+  const back = reviveSheet(sheet, spell, id, rule);
   const next = diedOfExhaustion(sheet.exhaustionLevel) ? { ...back, exhaustionLevel: 5 } : back;
   const hp = next.hp!;
-  return { ...next, hp: { ...hp, current: Math.max(1, Math.min(hp.current, exhaustionHitPointMaximum(hp.maximum, next.exhaustionLevel, rule))) } };
+  // reviveSheet counts the exhaustion in what is full; 5 halves as 6 does.
+  return { ...next, hp: { ...hp, current: Math.max(1, hp.current) } };
 }
 
 export interface DeathActions {

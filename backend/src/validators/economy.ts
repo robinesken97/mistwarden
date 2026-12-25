@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod';
+import { MOVE_MODES } from '../utils/movementCost';
 
 const id = z.string().min(1).max(100);
 
@@ -43,8 +44,8 @@ export type EconomyUse = z.infer<typeof EconomyUseSchema>;
 export const EQUIP_COUNT_MAX = 20;
 
 /**
- * `economy.set`: the economy by hand; `readied: null` drops a readied action; `moving` climbing or swimming (null:
- * walking). `surprised` is the combatant's, not the turn's, and the DM's alone to set (services/turnEconomy.ts).
+ * `economy.set`: the economy by hand; `readied: null` drops a readied action; `moving` the kind of move (null: not
+ * chosen). `surprised` is the combatant's, not the turn's, and the DM's alone to set (services/turnEconomy.ts).
  * `undo` takes the last Dash or Disengage back; `of` is how many the sender saw, so it happens once.
  * With `slot` (the bonus action field tapped) it is the one that marked it, and where that one was walked with already
  * the slot alone is freed.
@@ -59,7 +60,7 @@ export const EconomySetSchema = z.object({
     dashed: z.boolean().optional(),
     disengaged: z.boolean().optional(),
     readied: z.null().optional(),
-    moving: z.enum(['climb', 'swim']).nullable().optional(),
+    moving: z.enum(MOVE_MODES).nullable().optional(),
     surprised: z.boolean().optional(),
     /** This turn's free weapon changes made (economy.equip counts them); by hand when the table does it itself. */
     weaponChanges: z.number().int().min(0).max(EQUIP_COUNT_MAX).optional(),

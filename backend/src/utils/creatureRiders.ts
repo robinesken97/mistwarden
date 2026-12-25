@@ -7,7 +7,7 @@
  * presence) asks of each creature in it. Traits are read as well as actions
  * (the Basilisk's Petrifying Gaze is a trait).
  *
- * Pure: nothing calls it yet. The wording read is the SRD 5.1's creature
+ * Pure: utils/hitFollowUps.ts plans with it, services/hitFollowUps.ts runs the plan. The wording read is the SRD 5.1's creature
  * entries, sentence by sentence, and only a sentence that matches whole is
  * read: everything else, and every part of a read sentence that no field holds
  * ("aware of it", "of the dragon's choice"), comes back as `unread` text for
@@ -19,7 +19,7 @@
  */
 
 import { baseEntryName, type NameDescription } from './creatureActions';
-import { DAMAGE_TYPES, EFFECT_CONDITIONS, type AbilityKey, type DamageType, type Effect, type EffectCondition } from './rules/effects/model';
+import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type AbilityKey, type DamageType, type DiceFormula, type Effect, type EffectCondition, type EffectDuration, type TurnHook } from './rules/effects/model';
 import type { CreatureSize } from './rules/targetContext';
 
 /** `hit`: the entry is an attack and hit; `failedSave`: it rolls none, the follow-up comes from the save (where `save` is given). */
@@ -47,6 +47,8 @@ export interface CreatureRider {
   /** "If the target is a creature other than an elf or undead": `is` creature, `not` elf and undead. */
   targetFilter?: { is?: 'creature' | 'humanoid'; not?: string[] };
   conditions: EffectCondition[];
+  /** The one of `conditions` the others last with ("Until this poison ends, the target is unconscious"): without it there are none. */
+  hangsOn?: 'grappled' | 'poisoned';
   duration?: RiderDuration;
   /** The same save again, as a turn starts or ends. `once`: at the next one only; `onFail`: what failing it gives. */
   repeatSave?: { at: 'turnStart' | 'turnEnd'; once?: true; onFail?: EffectCondition };
@@ -253,13 +255,20 @@ function readPart(name: string, text: string): RidersRead {
 
     // ── The target of the attack, or of the action ──
     // Outside an attack only "The target ...", and not after a condition ("If the boar moves ..."): it would be that one's target.
-    const named = !!attack || (/^The target /i.test(s) && !conditional);
-    const { who, rest } = named ? targetPrefix(s) : { who: {}, rest: '' };
+    // A gaze at one target: "If the target can see the mummy, it must succeed on ...". Whether it can is the DM's to say.
+    const sight = /^If the target can see (?:it|the [a-z' -]+?)(?=, )/i.exec(s)?.[0];
+    const named = !!attack || ((!!sight || /^The target /i.test(s)) && !conditional);
+    const { who, rest } = named ? targetPrefix(sight ? s.slice(sight.length + 2) : s) : { who: {}, rest: '' };
     m = re(`^${SUBJECT} (?:must succeed on|must make) (?:on )?a DC (\\d+) ${ABILITY} saving throw(.*)$`).exec(rest);
-    if (m) return saveDraft(sentence, m[2], m[1], m[3], who);
+    if (m) {
+      if (!saveDraft(sentence, m[2], m[1], m[3], who)) return false;
+      leftOver(sight);
+      return true;
+    }
+    if (sight) return false;
     m = re(`^${SUBJECT} is (?:also )?grappled \\(escape DC (\\d+)\\)( and restrained until the grapple ends)?$`).exec(rest);
     if (m) {
-      draft(sentence, { ...who, conditions: m[2] ? ['grappled', 'restrained'] : ['grappled'], escapeDc: Number(m[1]), duration: { until: 'grappleEnds' } });
+      draft(sentence, { ...who, conditions: m[2] ? ['grappled', 'restrained'] : ['grappled'], ...(m[2] && { hangsOn: 'grappled' as const }), escapeDc: Number(m[1]), duration: { until: 'grappleEnds' } });
       return true;
     }
     if (re(`^${SUBJECT} is restrained by webbing$`).test(rest)) {
@@ -281,6 +290,7 @@ function readPart(name: string, text: string): RidersRead {
       const ongoing = re(`^ and takes (${PART}) at the start of each of its turns$`).exec(m[3] ?? '');
       extend(held, sentence, {
         conditions: [...new Set([...held.rider.conditions, ...conditionsIn(m[2])])],
+        hangsOn: m[1].toLowerCase() === 'grapple' ? 'grappled' : 'poisoned',
         ...(ongoing && { ongoingDamage: damageIn(ongoing[1]).map((d) => ({ ...d, of: 'target' as const })) }),
       });
       if (!ongoing) leftOver(m[3]);
@@ -383,21 +393,57 @@ export function ridersOf(entry: NameDescription): RidersRead {
   return { riders: read.flatMap((r) => r.riders), unread: read.flatMap((r) => r.unread) };
 }
 
+/** What an effect of these conditions is called: after the condition, never after the entry that gave it, as every player sent the creature reads it. */
+export function followUpEffectName(conditions: readonly EffectCondition[]): string {
+  const first = conditions.includes('grappled') ? 'grappled' : conditions[0];
+  return first ? capital(first) : 'Hit effect';
+}
+
+/** The source of such an effect. A grapple's is a contest's (services/turnEconomy.ts), so it ends with the grappler's reach (services/reactions.ts grapplesAfterMove). */
+export const followUpEffectSource = (conditions: readonly EffectCondition[]): Effect['source'] =>
+  ({ kind: 'condition', name: conditions.includes('grappled') ? 'Grapple' : followUpEffectName(conditions) });
+
+const diceOf = (dice: string | null): DiceFormula | null => {
+  const m = /^(\d+)d(\d+)$/.exec(dice ?? '');
+  return m && (DICE_SIDES as readonly number[]).includes(Number(m[2])) ? { count: Number(m[1]), sides: Number(m[2]) as DiceFormula['sides'] } : null;
+};
+
+/** Whose turns count an effect of this rider down: the creature hit, or the one whose entry it is. */
+export const riderClock = (rider: Pick<CreatureRider, 'duration'>): 'target' | 'source' =>
+  (rider.duration && 'of' in rider.duration ? rider.duration.of : 'source');
+
 /**
- * A rider's conditions, duration and repeat save as an effect of the model
- * (effects/model.ts), or null where the model cannot say it: no condition to
- * give, a duration that ends with a creature's turn, or a save made once that
- * leads on to something else. Damage, escape DC, size and target limits and the
- * hit point maximum stay on the rider, for whoever applies it.
+ * What a rider leaves on the creature (its conditions and ongoing damage, with their duration, repeat save and escape DC) as
+ * an effect of the model (effects/model.ts), or null where it leaves nothing. An end with a creature's turn runs on that
+ * creature's clock (riderClock). A save made once that leads to another condition is said when it is due, for the DM to act
+ * on. The rider's other damage, size and target limits and the hit point maximum stay on the rider, for whoever applies it.
  */
 export function riderEffect(rider: CreatureRider): Effect | null {
-  const { duration, repeatSave, save } = rider;
-  if (!rider.conditions.length || repeatSave?.once || (duration && 'of' in duration)) return null;
+  const { conditions, duration, ongoingDamage, repeatSave, save, escapeDc, escapeAbility } = rider;
+  if (!conditions.length && !ongoingDamage.length) return null;
+  const hooks: TurnHook[] = ongoingDamage.map((d) => {
+    const dice = diceOf(d.dice);
+    return { at: 'turnStart', of: d.of, action: dice ? { damage: dice, type: d.type } : { prompt: `takes ${d.dice ?? d.average} ${d.type} damage` } };
+  });
+  if (repeatSave && save) {
+    hooks.push({
+      at: repeatSave.at, of: 'target',
+      action: repeatSave.once
+        ? { prompt: `repeats the saving throw once: ${repeatSave.onFail ? `${repeatSave.onFail} on a failure, ` : ''}a success ends it` }
+        : { save: { ability: save.ability, dc: save.dc }, onSuccess: 'end' },
+    });
+  }
+  if (duration && 'of' in duration && duration.until === 'turnEnd') hooks.push({ at: 'turnEnd', of: duration.of, action: { end: true } });
+  const lasts: EffectDuration | undefined = !duration ? undefined
+    : 'rounds' in duration ? { rounds: duration.rounds }
+      : 'of' in duration ? { rounds: duration.until === 'turnEnd' ? 2 : 1 } : { until: 'manual' };
   return {
-    name: rider.name,
-    source: { kind: 'feature', name: rider.name },
-    modifiers: rider.conditions.map((condition) => ({ kind: 'condition', condition })),
-    ...(duration && { duration: 'rounds' in duration ? { rounds: duration.rounds } : { until: 'manual' as const } }),
-    ...(repeatSave && save && { hooks: [{ at: repeatSave.at, of: 'target' as const, action: { save: { ability: save.ability, dc: save.dc }, onSuccess: 'end' as const } }] }),
+    name: conditions.length ? followUpEffectName(conditions) : 'Ongoing damage',
+    source: conditions.length ? followUpEffectSource(conditions) : { kind: 'condition', name: 'Ongoing damage' },
+    modifiers: conditions.map((condition) => ({ kind: 'condition', condition })),
+    ...(lasts && { duration: lasts }),
+    ...(hooks.length > 0 && { hooks }),
+    tone: 'harmful',
+    ...(escapeDc !== undefined && { escape: { dc: escapeDc, ...(escapeAbility && { ability: escapeAbility }) } }),
   };
 }

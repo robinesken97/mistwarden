@@ -157,6 +157,14 @@ export function conditionImmunities(mods: readonly SourcedModifier[]): Array<{ c
   return out;
 }
 
+/** What being petrified does to damage (SRD 5.1, Petrified): "resistance to all damage", and none from poison, to which it is immune. */
+export function petrifiedDefenses(conditions: unknown): SourcedModifier[] {
+  if (!Array.isArray(conditions) || !conditions.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'petrified')) return [];
+  const source = { kind: 'condition' as const, name: 'Petrified' };
+  return ([['immunity', ['poison']], ['resistance', [...DAMAGE_TYPES]]] as Array<[DefenseLevel, DamageType[]]>)
+    .map(([level, damage]) => ({ source, effectName: source.name, modifier: { kind: 'resist', damage, level } }));
+}
+
 const PHYSICAL: readonly DamageType[] = ['bludgeoning', 'piercing', 'slashing'];
 
 /**

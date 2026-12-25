@@ -137,6 +137,8 @@ export interface SpellZone {
   damage: string | null;
   damageType: DamageType | null;
   saveAbility: AbilityKey | null;
+  /** The DC, where the source has its own (a wand's); a spell's own is its caster's. */
+  saveDc?: number;
   /**
    * What it does to the tokens inside or to sight, where the spell says (utils/spellAreaPresets.ts): Fog Cloud heavily
    * obscured, Darkness magical darkness, Light a light. Left out, its dice decide: damage where it has some.

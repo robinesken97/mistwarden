@@ -91,6 +91,11 @@ describe('POST /api/campaigns/practice', () => {
     expect((await request(app).post('/api/campaigns/practice')).status).toBe(401);
   });
 
+  it('gives inspiration as advantage, as any new 2014 campaign', async () => {
+    const campaign = await prisma.campaign.findFirstOrThrow({ where: { isPractice: true }, orderBy: { createdAt: 'desc' } });
+    expect(campaign).toMatchObject({ edition: '2014', inspirationEffect: 'advantage' });
+  });
+
   it('stores content that passes every check the routes apply', async () => {
     const gm = await signIn('Practice Content');
     const res = await gm.agent.post('/api/campaigns/practice');

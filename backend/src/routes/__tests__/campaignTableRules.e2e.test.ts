@@ -88,6 +88,16 @@ describe('the table rules of a campaign', () => {
     expect(tableRulesOf(stored)).toEqual(TABLE_RULE_DEFAULTS);
   });
 
+  it('start inspiration as the edition has it: advantage in 2014, the default edition, a reroll in 2024', async () => {
+    for (const [edition, effect] of [[undefined, 'advantage'], ['2014', 'advantage'], ['2024', 'reroll']] as const) {
+      const made = await gmAgent.post('/api/campaigns').send({ name: `Inspired ${edition}`, gameSystem: 'FIFTH_EDITION', ...(edition && { edition }) });
+      expect(made.status).toBe(201);
+      const { id } = made.body.campaign as { id: string };
+      campaigns.push(id);
+      expect((await prisma.campaign.findUniqueOrThrow({ where: { id } })).inspirationEffect).toBe(effect);
+    }
+  });
+
   it('are merged into the stored rules one at a time, and the sheet reads them with the character\'s campaign', async () => {
     expect((await setRules({ equipCostShield: 'bonus' })).status).toBe(200);
     expect((await setRules({ restVariant: 'gritty' })).status).toBe(200);

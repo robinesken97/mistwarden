@@ -253,6 +253,12 @@ export function playerSource<T extends { id?: string }>(source: T): T {
   return shown as T;
 }
 
+/** Whether this effect is a poison or a disease in a creature's system: suspended while the creature is petrified (SRD 5.1, Petrified). */
+export const isPoisonOrDisease = (effect: Pick<Effect, 'source'> | undefined): boolean => {
+  const kind = readStateId(effect?.source.id)?.affliction.kind;
+  return kind === 'poison' || kind === 'disease';
+};
+
 /** The affliction and state a `source.id` holds, or null for any other. */
 export function readStateId(id: unknown): { affliction: Affliction; state: AfflictionState } | null {
   if (typeof id !== 'string' || !id.startsWith(PREFIX)) return null;

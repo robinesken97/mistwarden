@@ -13,7 +13,7 @@
 // Unknown speed: Moved alone, no bar.
 //
 // Below Dash, in the same rows (Mistwarden, 2026-12-14, logic only): Stand
-// up while the token is prone (half its speed from the movement, prone off;
+// up while the token is prone (half its walking speed from the movement, prone off;
 // the server's `economy.use` standUp), Climb and Swim (each foot costs one
 // more without that speed; `economy.set` moving), and for the DM Surprised
 // (no move, action or reaction on its first turn; `economy.set` surprised).
@@ -25,7 +25,7 @@
 
 import { useState } from 'react';
 import socket from '@/services/socket';
-import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
+import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -62,20 +62,23 @@ export default function MovementSlot(props: TokenCardSlotProps) {
   return moved ? <MovementBlock {...props} {...moved} /> : null;
 }
 
-const MOVE_LABEL: Record<MoveMode, string> = { climb: 'Climb', swim: 'Swim' };
-const MOVE_SPEED: Record<MoveMode, string> = { climb: 'climbing', swim: 'swimming' };
+/** The kinds the card has a switch for. */
+type CardMode = 'climb' | 'swim';
+const MOVE_LABEL: Record<CardMode, string> = { climb: 'Climb', swim: 'Swim' };
+const MOVE_SPEED: Record<CardMode, string> = { climb: 'climbing', swim: 'swimming' };
 
-function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
+function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
-  // The speed the budget is made of: Dash gives it again, standing up costs half of it.
+  // The speed the budget is made of: Dash gives it again. Standing up costs half the walking speed.
   const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
+  const standSpeed = standUpSpeedFt(walkFt, speed);
   const left = budgetFt === null ? null : leftChip(budgetFt, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
   const prone = (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
   // Said on the row before asking: the server checks the same (utils/movementCost.ts standUpRefusal).
-  const cannotStand = counted && speed !== null ? standUpRefusal(speed, { dashed, dashes, movementFt: movedFt }) : null;
+  const cannotStand = counted && speed !== null && standSpeed !== null ? standUpRefusal(standSpeed, { dashed, dashes, movementFt: movedFt }, speed) : null;
   const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);
@@ -96,12 +99,12 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
     dashed: !!dashed, actionUsed, disabled: !canDash || busy, distance: speed === null ? 'Double speed' : `${dashed ? budgetFt : speed * 2} ft`,
     onUse: () => void takeDash(), onUndo: () => void undoDash(),
   };
-  const setMoving = (mode: MoveMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
+  const setMoving = (mode: CardMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
   const standRow = prone && (
     <Row
       lead={<ActionDisc name="standUp" />}
       title="Stand up"
-      line={<Parts parts={cannotStand ? [cannotStand] : ['Prone', ...(!counted ? [] : [speed === null ? 'Half speed' : `${standUpCostFt(speed)} ft`])]} />}
+      line={<Parts parts={cannotStand ? [cannotStand] : ['Prone', ...(!counted ? [] : [standSpeed === null ? 'Half speed' : `${standUpCostFt(standSpeed)} ft`])]} />}
       trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
     />
   );

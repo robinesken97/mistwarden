@@ -34,7 +34,8 @@ function Panel({ live, core, name, onClose }: { live: SheetLive; core: SheetCore
   const [menu, setMenu] = useState<{ x: number; y: number; button: HTMLButtonElement; byKeyboard: boolean } | null>(null);
   const [showSaves, setShowSaves] = useState(false);
   // What effects add to the stored maximum (Aid: +5): the head shows the sum, so a typed maximum is that sum.
-  const bonus = core.form ? 0 : hpMaxBonus(core.data, core.mods.table);
+  // Exhaustion's half is left out: a maximum typed meanwhile is the one that comes back when it is over.
+  const bonus = core.form ? 0 : hpMaxBonus({ ...core.data, exhaustionLevel: 0 }, core.mods.table);
   // On where the table's last damage roll was a critical hit, until the player says otherwise.
   const rolledCrit = useLastDamageWasCrit();
   const [crit, setCrit] = useState<boolean | null>(null);

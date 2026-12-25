@@ -11,7 +11,7 @@ import path from 'path';
 import { ADULT_RED_DRAGON, HYDRA, TROLL, VAMPIRE } from '../../__tests__/helpers/srdCreatures';
 import { effectSchema } from '../../validators/effects';
 import { ENTRY_LISTS, entriesOf, type NameDescription } from '../creatureActions';
-import { riderEffect, ridersOf, type CreatureRider } from '../creatureRiders';
+import { riderClock, riderEffect, ridersOf, type CreatureRider } from '../creatureRiders';
 
 /** Wolf. */
 const WOLF_BITE = { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' };
@@ -82,6 +82,8 @@ const TEN_ROUNDS = { duration: { rounds: 10 }, repeatSave: { at: 'turnEnd' as co
 /** Made up: no SRD stat block puts a condition behind "plus ... damage". The red dragon's Bite with one added. */
 const conditionalBite = (tail: string): NameDescription => ({ name: 'Bite', description: dragon('Bite').description.replace(/\.$/, ` ${tail}.`) });
 
+const DREADFUL_GLARE = { name: 'Dreadful Glare', description: 'The mummy targets one creature it can see within 60 ft. of it. If the target can see the mummy, it must succeed on a DC 11 Wisdom saving throw against this magic or become frightened until the end of the mummy\'s next turn. If the target fails the saving throw by 5 or more, it is also paralyzed for the same duration.' };
+
 const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
   ["a wolf's Bite", WOLF_BITE, [rider('Bite', 'hit', { save: save('str', 11), targetFilter: { is: 'creature' }, conditions: ['prone'] })], []],
   ["a ghoul's Claws", GHOUL_CLAWS, [rider('Claws', 'hit', { save: save('con', 10), targetFilter: { is: 'creature', not: ['elf', 'undead'] }, conditions: ['paralyzed'], ...TEN_ROUNDS })], []],
@@ -106,6 +108,13 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
       "If the curse reduces the target's hit point maximum to 0, the target dies, and its body turns to dust.",
       'The curse lasts until removed by the remove curse spell or other magic.',
     ]],
+  ["a mummy's Dreadful Glare (one target, that must see it)", DREADFUL_GLARE,
+    [rider('Dreadful Glare', 'failedSave', { save: save('wis', 11), conditions: ['frightened'], duration: { until: 'turnEnd', of: 'source' } })],
+    [
+      'The mummy targets one creature it can see within 60 ft. of it.',
+      'If the target can see the mummy',
+      'If the target fails the saving throw by 5 or more, it is also paralyzed for the same duration.',
+    ]],
   ["a wight's Life Drain", LIFE_DRAIN,
     [rider('Life Drain', 'hit', { save: save('con', 13), hpMaxReduction: { by: 'damageTaken', until: 'longRest', diesAtZero: true } })],
     [
@@ -113,10 +122,10 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
       'The wight can have no more than twelve zombies under its control at one time.',
     ]],
   ["a roper's Tendril", TENDRIL,
-    [rider('Tendril', 'hit', { conditions: ['grappled', 'restrained'], escapeDc: 15, duration: { until: 'grappleEnds' } })],
+    [rider('Tendril', 'hit', { conditions: ['grappled', 'restrained'], hangsOn: 'grappled', escapeDc: 15, duration: { until: 'grappleEnds' } })],
     ["has disadvantage on Strength checks and Strength saving throws, and the roper can't use the same tendril on another target"]],
   ["a constrictor snake's Constrict", CONSTRICT,
-    [rider('Constrict', 'hit', { conditions: ['grappled', 'restrained'], escapeDc: 14, duration: { until: 'grappleEnds' } })],
+    [rider('Constrict', 'hit', { conditions: ['grappled', 'restrained'], hangsOn: 'grappled', escapeDc: 14, duration: { until: 'grappleEnds' } })],
     ["the snake can't constrict another target"]],
   ["an ankheg's Bite (size limit)", ANKHEG_BITE,
     [
@@ -210,24 +219,42 @@ describe('a rider as an effect', () => {
 
   it('gives the conditions, the duration and the repeat save', () => {
     expect(effectOf(GHOUL_CLAWS)).toEqual({
-      name: 'Claws',
-      source: { kind: 'feature', name: 'Claws' },
+      // Named after the condition: every player sent the creature reads it.
+      name: 'Paralyzed',
+      source: { kind: 'condition', name: 'Paralyzed' },
       modifiers: [{ kind: 'condition', condition: 'paralyzed' }],
       duration: { rounds: 10 },
       hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 10 }, onSuccess: 'end' } }],
+      tone: 'harmful',
     });
   });
 
-  it('keeps a grapple until it is ended by hand, and gives no duration where the text has none', () => {
-    expect(effectOf(CONSTRICT)?.duration).toEqual({ until: 'manual' });
+  it('keeps a grapple until it is ended by hand, as a contest\'s with its escape DC, and gives no duration where the text has none', () => {
+    expect(effectOf(CONSTRICT)).toMatchObject({ name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, duration: { until: 'manual' }, escape: { dc: 14 } });
+    expect(effectOf(SPIDER_WEB)).toMatchObject({ name: 'Restrained', escape: { dc: 12, ability: 'str' } });
     expect(effectOf(WOLF_BITE)).not.toHaveProperty('duration');
   });
 
-  it('is null where the model cannot say it', () => {
-    // A save made once that leads to another condition, damage alone, and an end with a creature's turn.
-    expect(effectOf(PETRIFYING_GAZE)).toBeNull();
+  it('is null where nothing stays on the creature', () => {
     expect(riderEffect(ridersOf(SPIDER_BITE).riders[0])).toBeNull();
-    expect(riderEffect(rider('Screech', 'failedSave', { conditions: ['stunned'], duration: { until: 'turnEnd', of: 'source' } }))).toBeNull();
+  });
+
+  it('says a save made once that leads to another condition when it is due', () => {
+    expect(effectOf(PETRIFYING_GAZE)?.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { prompt: 'repeats the saving throw once: petrified on a failure, a success ends it' } }]);
+  });
+
+  it('ends with a creature\'s turn on that creature\'s clock', () => {
+    const until = (at: 'turnStart' | 'turnEnd', of: 'target' | 'source') => rider('Screech', 'failedSave', { conditions: ['stunned'], duration: { until: at, of } });
+    expect(riderEffect(until('turnEnd', 'source'))).toMatchObject({ duration: { rounds: 2 }, hooks: [{ at: 'turnEnd', of: 'source', action: { end: true } }] });
+    expect(riderEffect(until('turnStart', 'target'))).toMatchObject({ duration: { rounds: 1 } });
+    expect([riderClock(until('turnEnd', 'source')), riderClock(until('turnStart', 'target'))]).toEqual(['source', 'target']);
+  });
+
+  it('deals ongoing damage at the turn\'s start beside the condition', () => {
+    expect(effectOf(PIT_FIEND_BITE)?.hooks).toEqual([
+      { at: 'turnStart', of: 'target', action: { damage: { count: 6, sides: 6 }, type: 'poison' } },
+      { at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 21 }, onSuccess: 'end' } },
+    ]);
   });
 
   it('passes the effect check of the table', () => {

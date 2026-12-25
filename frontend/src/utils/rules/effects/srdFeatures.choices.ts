@@ -129,8 +129,8 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:bewitching whispers': oncePerLongRest,
   'class:*:chains of carceri': atWill('Chains of Carceri', 'Hold Monster'),
   // Devil's Sight: "You can see normally in darkness, both magical and nonmagical, to a distance of 120 feet."
-  // shortcut: as darkvision 120 feet for the map's sight; darkness counts as no worse than dim light there. Its own sense once the map tells magical darkness apart.
-  "class:*:devil's sight": { effects: effect("Devil's Sight", { kind: 'sense', sense: 'darkvision', feet: 120 }) },
+  // shortcut: as darkvision 120 feet for the map's sight; darkness counts as no worse than dim light there. A check reads `normalInDark`.
+  "class:*:devil's sight": { effects: effect("Devil's Sight", { kind: 'sense', sense: 'darkvision', feet: 120, normalInDark: true }) },
   'class:*:dreadful word': oncePerLongRest,
   'class:*:eldritch sight': atWill('Eldritch Sight', 'Detect Magic'),
   'class:*:fiendish vigor': atWill('Fiendish Vigor', 'False Life'),

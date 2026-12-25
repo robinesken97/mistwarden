@@ -122,7 +122,7 @@ export function segmentCrosses(a: Pt, b: Pt, w: Segment): boolean {
 const sizeOf = (t: Pick<Token, 'size'>) => ({ width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
 
 /** Whether two footprints share a square. */
-function overlaps(a: Pt, as: { width: number; height: number }, b: Pt, bs: { width: number; height: number }): boolean {
+export function overlaps(a: Pt, as: { width: number; height: number }, b: Pt, bs: { width: number; height: number }): boolean {
   return a.x < b.x + bs.width && b.x < a.x + as.width && a.y < b.y + bs.height && b.y < a.y + as.height;
 }
 
