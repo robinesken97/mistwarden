@@ -56,6 +56,26 @@ describe('an item picked from the library', () => {
   });
 });
 
+// Mistwarden, 2026-12-26: an item its player does not know is a row with the DM's name, linked to the plain item it looks like.
+describe('a row that goes by a name of its own', () => {
+  const [picked] = withLibraryItem([], item());
+  const slim = { ...picked, name: 'Slim staff' };
+
+  it('takes none of the plain item picked from the library: that gets a row of its own, and the next one adds to it', () => {
+    const next = withLibraryItem(withLibraryItem([slim], item()), item());
+    expect(next).toEqual([slim, { ...picked, quantity: 2 }]);
+  });
+
+  it('nor does one that shows a curse', () => {
+    const cursed = { ...picked, curse: { text: 'Kept close', bindsAttunement: true, bindsWearing: false } };
+    expect(withLibraryItem([cursed], item())).toEqual([cursed, picked]);
+  });
+
+  it('keeps its name when the library is applied again, and takes the rest', () => {
+    expect(appliedItem(slim, item({ costCp: 500 }))).toMatchObject({ name: 'Slim staff', value: 5 });
+  });
+});
+
 describe('a linked inventory row', () => {
   const row = {
     name: 'My staff', quantity: 3, notes: 'carved', equipped: true, attuned: true, weight: 4, value: 2.5,

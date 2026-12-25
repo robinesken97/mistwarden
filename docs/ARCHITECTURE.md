@@ -148,6 +148,11 @@ src/
 │   ├── items.ts       Item Library: Markdown import and the server's own items (admins)
 │   ├── campaignItems.ts A campaign's items: members read what they are shown, the GM writes and overrides
 │   ├── campaignInventory.ts The GM gives a character an item from the library
+│   ├── campaignItemSecrets.ts Items their player does not know: the GM's list, Identify
+│   ├── campaignItemCurses.ts Curses on items: the GM sets, reveals, lifts and removes them
+│   ├── campaignLibraryTables.ts The library's random tables for a campaign's GM: read, roll, copy
+│   ├── adminLibraryTables.ts An administrator stores a source's random tables
+│   ├── campaignLoot.ts Coins and items to several characters in one transaction
 │   ├── tokenTemplates.ts A campaign's token templates (GM only), copied between campaigns
 │   ├── assets.ts      File upload and retrieval
 │   ├── invitations.ts Campaign invitation lifecycle
@@ -697,6 +702,27 @@ erDiagram
         datetime updatedAt
     }
 
+    LibraryTable {
+        string id PK
+        string source
+        string key
+        string name
+        string die
+        json rows
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    ItemSecret {
+        string id PK
+        string campaignId FK
+        string characterId FK
+        string kind
+        string visibleName
+        json trueRow
+        datetime createdAt
+    }
+
     AtmosphereMood {
         string id PK
         string campaignId FK
@@ -870,6 +896,12 @@ erDiagram
         datetime updatedAt
     }
 
+    EncounterTable {
+        string id PK
+        json table
+        datetime updatedAt
+    }
+
     LibrarySource {
         string tag PK
         string name
@@ -1038,6 +1070,8 @@ erDiagram
     Asset ||--o{ AtmospherePlaylistTrack : "played as"
     Campaign ||--o{ AtmosphereMood : "sets"
     Campaign ||--o{ CampaignTable : "keeps"
+    Campaign ||--o{ ItemSecret : "keeps"
+    Character ||--o{ ItemSecret : "carries"
     User ||--o{ AtmosphereMood : "keeps"
     AtmospherePlaylist ||--o{ AtmosphereMood : "plays in"
 ```

@@ -7,6 +7,7 @@
 // initiative.add / remove / set / roll / reorder / start / next / nextRound /
 // end / request_state, and initiative.endTurn, a combatant's own End turn
 // (the GM's, or the player's who controls the acting token).
+// initiative.lair.set / lair.use, the GM's alone (services/lairTurn.ts).
 //
 // Each checks the socket (ceiling, role, a player's own roll) and calls the
 // operation in services/initiative.ts, which REST calls too.
@@ -33,9 +34,10 @@ import {
   type InitiativeOutcome,
   type Recipient,
 } from '../../services/initiative';
+import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
-import { InitiativeEndTurnSchema, InitiativePassSchema, InitiativeStartSchema } from '../../validators/initiative';
+import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeStartSchema } from '../../validators/initiative';
 
 // Routes and tests import the senders from here.
 export { sendInitiativeState, resendInitiativeState, resendInitiative } from '../../services/initiative';
@@ -263,6 +265,46 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     } catch (error) {
       logger.error('initiative.endTurn failed', { err: error });
       refuseRequest(socket, ack, 'Failed to end the turn.');
+    }
+  });
+
+  /**
+   * INITIATIVE.LAIR.SET — GM says that a creature in the order is in its lair, or is not; only GMs are sent the change.
+   */
+  socket.on('initiative.lair.set', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.lair.set', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can say which creature is in its lair'); return; }
+      const parsed = InitiativeLairSetSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await setInLair(io, socket.campaignId, parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.lair.set failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to change the lair.');
+    }
+  });
+
+  /**
+   * INITIATIVE.LAIR.USE — GM marks the lair action used on count 20; the same as the round before is answered with a `warning`.
+   */
+  socket.on('initiative.lair.use', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.lair.use', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can mark a lair action'); return; }
+      const parsed = InitiativeLairUseSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await markLairAction(io, socket.campaignId, parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.lair.use failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to mark the lair action.');
     }
   });
 

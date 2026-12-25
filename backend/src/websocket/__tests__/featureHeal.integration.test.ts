@@ -1,0 +1,418 @@
+/**
+ * Features that heal, over real sockets (services/featureHeal.ts): what is spent and healed together, once, at once; range,
+ * undead, half of the maximum, diseases and poisons, the turn's action, and what a player is told.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
+import { clearState, getState, setState } from '../initiativeState';
+import * as damage from '../handlers/damage';
+
+jest.setTimeout(30000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string, playerId: string, otherId: string, campaignId: string, mapId: string, healerId: string, friendId: string;
+let gm: ClientSocket, player: ClientSocket, other: ClientSocket;
+const hooks: Array<{ to: string; text: string }> = [];
+const rolls: Array<{ kind?: string; purpose?: string; result?: number }> = [];
+
+type Extra = Record<string, unknown>;
+type Answer = { ok: boolean; error?: string; ask?: string; total?: number; points?: { spent: number; left: number }; healed?: Array<Extra>; warning?: string };
+const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  const answer = await socket.timeout(10000).emitWithAck(event, payload) as Answer;
+  if (!answer.error?.startsWith('Too many')) return answer;
+  await new Promise((r) => setTimeout(r, 1000));
+  return call(socket, event, payload);
+};
+const uses = (max: number, used = 0) => ({ max, used, recharge: 'short' });
+const LAY = { name: 'Lay on Hands', description: '', pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } };
+const CHANNEL = { name: 'Channel Divinity', description: '', uses: uses(2) };
+const PRESERVE = { name: 'Channel Divinity: Preserve Life', description: '' };
+const hp = (current: number, maximum = 40) => ({ current, maximum, temporary: 0 });
+const paladin = (extra: Extra = {}) => ({ characterName: 'Oda', level: 6, classes: [{ name: 'Paladin', level: 6 }], hp: hp(20), featuresAndTraits: [LAY], ...extra });
+const cleric = (extra: Extra = {}) => ({ characterName: 'Oda', level: 6, classes: [{ name: 'Cleric', level: 6, subclass: 'Life Domain' }], hp: hp(20), featuresAndTraits: [CHANNEL, PRESERVE], ...extra });
+const setSheet = (id: string, data: Extra) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+const read = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; temporary: number }; deathSaves?: Extra; conditions?: string[]; featuresAndTraits: Array<{ pool?: { used: number }; uses?: { used: number } }> };
+const poolUsed = async () => (await read(healerId)).featuresAndTraits[0].pool!.used;
+const conditionsOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!.conditions;
+const tokenHp = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!.hp!.current;
+
+const tok = (id: string, x: number, extra: Extra = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'neutral', hp: { current: 10, max: 60, temp: 0 }, ...extra,
+});
+const place = (changes: Record<string, Extra> = {}) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+  tok('oda', 1, { controlledBy: playerId, characterId: healerId, type: 'player', hp: null, ...changes.oda }),
+  tok('finn', 2, { controlledBy: otherId, characterId: friendId, type: 'player', hp: null, ...changes.finn }),
+  tok('wolf', 2, { position: { x: 1, y: 2 }, statBlock: { creatureType: 'Medium beast' }, ...changes.wolf }),
+  tok('husk', 2, { position: { x: 2, y: 2 }, statBlock: { creatureType: 'Medium undead' }, ...changes.husk }),
+  tok('far', 12, changes.far),
+  tok('lurker', 3, { visible: false, ...changes.lurker }),
+]) } });
+const use = (targets: Extra[] | undefined, extra: Extra = {}, socket = player) =>
+  call(socket, 'feature.heal', { requestId: randomUUID(), characterId: healerId, featureIndex: 0, featureName: 'Lay on Hands', ...(targets && { targets }), ...extra });
+const preserve = (targets: Extra[], extra: Extra = {}, socket = player) => use(targets, { featureIndex: 1, featureName: PRESERVE.name, ...extra }, socket);
+const affliction = (id: string, target: Extra, more: { hidden?: boolean; incubating?: boolean } = {}) => {
+  const found = afflictionById(id)!;
+  return prisma.activeEffect.create({ data: { campaignId, ...target, hidden: more.hidden ?? false, effect: toJson(afflictionEffect(found, startState(found, { incubating: more.incubating })).effect) } });
+};
+/** The diseases and poisons left: a paladin's aura has rows of its own. */
+const effects = async () => (await prisma.activeEffect.findMany({ where: { campaignId } })).filter((r) => (r.effect as { source: { id?: string } }).source.id?.startsWith('aff:')).length;
+const automation = (value: Extra) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(value) } });
+function fight(current = 'oda'): void {
+  setState(campaignId, { active: true, round: 1, currentTokenId: current, turnId: randomUUID(), combatants: ['oda', 'finn', 'wolf'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: null })) });
+}
+const economy = () => getState(campaignId).combatants.find((c) => c.tokenId === 'oda')?.economy;
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'p', 'o'].map((name) =>
+    prisma.user.create({ data: { email: `heal-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Heal ${name}` } })));
+  [gmId, playerId, otherId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Heal ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  const make = async (userId: string, name: string) => (await prisma.character.create({ data: { userId, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(paladin()) } })).id;
+  healerId = await make(playerId, 'Oda');
+  friendId = await make(otherId, 'Finn');
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [healerId] },
+    { userId: otherId, campaignId, role: 'PLAYER', characterIds: [friendId] },
+  ] });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Ward', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  const connect = async (who: string, id: string) => {
+    const socket = await server.connectAndAuth(await server.loginAs(id), campaignId);
+    socket.on('effect.hook', ({ text }: { text: string }) => { hooks.push({ to: who, text }); });
+    return socket;
+  };
+  gm = await connect('gm', gmId);
+  player = await connect('player', playerId);
+  other = await connect('other', otherId);
+  gm.on('dice.rolled', (roll) => { rolls.push(roll); });
+});
+
+beforeEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await automation({ standardActions: 'auto' });
+  await setSheet(healerId, paladin());
+  await setSheet(friendId, { characterName: 'Finn', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(5), featuresAndTraits: [] });
+  await place();
+  clearState(campaignId);
+  hooks.length = 0;
+  rolls.length = 0;
+});
+
+afterAll(async () => {
+  for (const s of [gm, player, other]) s?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
+});
+
+describe('Lay on Hands', () => {
+  it('heals another at once from the pool, with a line in the log and a word to the DM alone', async () => {
+    expect(await use([{ tokenId: 'finn', points: 12 }])).toEqual({ ok: true, total: 12, points: { spent: 12, left: 18 }, healed: [{ tokenId: 'finn', gained: 12 }] });
+    expect((await read(friendId)).hp.current).toBe(17);
+    expect(await poolUsed()).toBe(12);
+    expect(rolls).toContainEqual(expect.objectContaining({ kind: 'heal', purpose: 'Lay on Hands healing', result: 12 }));
+    expect(hooks).toEqual([{ to: 'gm', text: 'Lay on Hands: finn: 12 hit points' }]);
+  });
+
+  it('heals its user, where the sheet healed and the sheet that spends are one', async () => {
+    expect(await use(undefined, { targets: [{ characterId: healerId, points: 9 }] })).toMatchObject({ ok: true });
+    expect((await read(healerId)).hp.current).toBe(29);
+    expect(await poolUsed()).toBe(9);
+  });
+
+  it('wakes a creature at 0 hit points and clears its death saves', async () => {
+    await setSheet(friendId, { characterName: 'Finn', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(0), deathSaves: { successes: 1, failures: 2 }, featuresAndTraits: [] });
+    await automation({ standardActions: 'auto', deathSaves: 'auto' });
+    expect((await use([{ tokenId: 'finn', points: 1 }])).ok).toBe(true);
+    expect(await read(friendId)).toMatchObject({ hp: { current: 1 }, deathSaves: { successes: 0, failures: 0 } });
+  });
+
+  it('spends and heals once for one request id, also at the same moment, and two at once never spend a point twice', async () => {
+    const requestId = randomUUID();
+    const answers = await Promise.all([1, 2, 3].map(() => use([{ tokenId: 'finn', points: 5 }], { requestId })));
+    expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
+    expect(await poolUsed()).toBe(5);
+    expect((await read(friendId)).hp.current).toBe(10);
+    const both = await Promise.all([1, 2].map(() => use([{ tokenId: 'finn', points: 20 }])));
+    expect(both.map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(await poolUsed()).toBe(25);
+    expect((await read(friendId)).hp.current).toBe(30);
+  });
+
+  it('two paladins who heal each other at the same moment both do', async () => {
+    await setSheet(friendId, paladin({ hp: hp(5) }));
+    const back = call(other, 'feature.heal', { requestId: randomUUID(), characterId: friendId, featureIndex: 0, featureName: 'Lay on Hands', targets: [{ tokenId: 'oda', points: 4 }] });
+    const [a, b] = await Promise.all([use([{ tokenId: 'finn', points: 3 }]), back]);
+    expect([a.ok, b.ok]).toEqual([true, true]);
+    expect([(await read(healerId)).hp.current, (await read(friendId)).hp.current]).toEqual([24, 8]);
+  });
+
+  it('refuses more than the pool holds, no points, a stranger\'s character and a feature that moved, and spends nothing', async () => {
+    fight();
+    expect((await use([{ tokenId: 'finn', points: 31 }])).error).toBe('Lay on Hands has only 30 points to give');
+    expect((await use([{ tokenId: 'finn', points: 31 }], {}, gm)).ok).toBe(false);
+    expect((await use([{ tokenId: 'finn' }])).ok).toBe(false);
+    expect((await use([{ tokenId: 'finn', points: 1 }, { tokenId: 'oda', points: 1 }])).ok).toBe(false);
+    expect((await use([{ tokenId: 'finn', points: 1 }], {}, other)).ok).toBe(false);
+    expect((await use([{ tokenId: 'finn', points: 1 }], { featureName: 'Divine Sense' })).ok).toBe(false);
+    expect(await poolUsed()).toBe(0);
+    expect(economy()).toBeUndefined();
+    expect(rolls).toEqual([]);
+  });
+
+  it('asks a player back past a touch, tells the DM, and answers a hidden creature as one that is not there', async () => {
+    expect(await use([{ tokenId: 'far', points: 3 }])).toMatchObject({ ok: false, ask: 'range' });
+    expect(await poolUsed()).toBe(0);
+    expect((await use([{ tokenId: 'far', points: 3 }], { anyway: true })).ok).toBe(true);
+    expect(await use([{ tokenId: 'far', points: 3 }], {}, gm)).toMatchObject({ ok: true, warning: expect.stringMatching(/feet away/) });
+    expect(await tokenHp('far')).toBe(16);
+    expect(await use([{ tokenId: 'lurker', points: 3 }])).toEqual(await use([{ tokenId: 'nobody', points: 3 }]));
+  });
+
+  it('gives an undead nothing and answers the player as for any creature; only the DM is told', async () => {
+    const wolf = await use([{ tokenId: 'wolf', points: 5 }]);
+    const husk = await use([{ tokenId: 'husk', points: 5 }]);
+    expect(wolf.healed).toEqual([{ tokenId: 'wolf' }]);
+    expect(husk).toEqual({ ...wolf, points: { spent: 5, left: 20 }, healed: [{ tokenId: 'husk' }] });
+    expect([await tokenHp('wolf'), await tokenHp('husk')]).toEqual([15, 10]);
+    await place({ wolf: { hp: { current: 60, max: 60, temp: 0 } } });
+    expect(await use([{ tokenId: 'wolf', points: 5 }])).toEqual({ ...wolf, points: { spent: 5, left: 15 } });
+    expect(hooks.map((h) => h.to)).toEqual(['gm', 'gm', 'gm']);
+    expect(hooks[1].text).toContain('no effect on an undead');
+  });
+
+  it('takes the action in a fight: a second use that turn is refused and spends nothing', async () => {
+    fight();
+    expect((await use([{ tokenId: 'finn', points: 2 }])).ok).toBe(true);
+    expect(economy()).toMatchObject({ action: true, bonus: false });
+    expect((await use([{ tokenId: 'finn', points: 2 }])).error).toBe('The action is used this turn');
+    expect(await poolUsed()).toBe(2);
+    await automation({ standardActions: 'suggest' });
+    expect(await use([{ tokenId: 'finn', points: 2 }])).toMatchObject({ ok: true, warning: 'The action is used this turn' });
+  });
+
+  it('does nothing for a healer that cannot act', async () => {
+    await setSheet(healerId, paladin({ conditions: ['stunned'] }));
+    expect((await use([{ tokenId: 'finn', points: 2 }])).error).toBe('Stunned: no actions');
+    expect(await poolUsed()).toBe(0);
+  });
+});
+
+describe('5 points for a disease or a poison', () => {
+  it('end those the table sees, each for itself, and heal beside', async () => {
+    await affliction('sight-rot', { targetCharacterId: friendId });
+    await affliction('sewer-plague', { targetCharacterId: friendId });
+    expect(await use([{ tokenId: 'finn', cures: 2, points: 3 }])).toMatchObject({ ok: true, points: { spent: 13 }, healed: [{ gained: 3 }] });
+    expect(await effects()).toBe(0);
+    expect((await read(friendId)).hp.current).toBe(8);
+  });
+
+  it('take off the poisoned condition, given by an effect or ticked by hand', async () => {
+    await call(gm, 'effect.apply', { targets: [{ tokenId: 'finn' }], effect: { name: 'Venom', source: { kind: 'condition', name: 'Venom' }, modifiers: [{ kind: 'condition', condition: 'poisoned' }], duration: { until: 'manual' } } });
+    expect((await read(friendId)).conditions?.map((c) => c.toLowerCase())).toContain('poisoned');
+    expect((await use([{ tokenId: 'finn', cures: 1 }])).ok).toBe(true);
+    expect((await read(friendId)).conditions ?? []).toEqual([]);
+    await place({ wolf: { conditions: ['Poisoned'] } });
+    expect((await use([{ tokenId: 'wolf', cures: 1 }])).ok).toBe(true);
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'wolf')!.conditions).toEqual([]);
+    expect(await poolUsed()).toBe(10);
+  });
+
+  it('ask and answer the same with and without a disease only the DM knows of, end it all the same, and tell the DM alone', async () => {
+    const clean = await use([{ tokenId: 'wolf', cures: 1 }]);
+    expect(clean).toMatchObject({ ok: false, ask: 'cures' });
+    const spent = await use([{ tokenId: 'wolf', cures: 1 }], { anyway: true });
+    await setSheet(healerId, paladin());
+    await affliction('sewer-plague', { targetTokenId: 'wolf' }, { hidden: true, incubating: true });
+    expect(await use([{ tokenId: 'wolf', cures: 1 }])).toEqual(clean);
+    expect(await use([{ tokenId: 'wolf', cures: 1 }], { anyway: true })).toEqual(spent);
+    expect(await effects()).toBe(0);
+    expect(hooks.at(-1)).toEqual({ to: 'gm', text: expect.stringContaining('ended Sewer Plague') });
+    expect(hooks.every((h) => h.to === 'gm')).toBe(true);
+  });
+
+  it('end the poison ticked by hand before a disease only the DM knows of, and count it beside a visible one', async () => {
+    await place({ wolf: { conditions: ['Poisoned'] } });
+    await affliction('sewer-plague', { targetTokenId: 'wolf' }, { hidden: true, incubating: true });
+    expect((await use([{ tokenId: 'wolf', cures: 1 }])).ok).toBe(true);
+    expect(await effects()).toBe(1);
+    expect(await conditionsOf('wolf')).toEqual([]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await place({ wolf: { conditions: ['Poisoned'] } });
+    await affliction('sight-rot', { targetTokenId: 'wolf' });
+    // Two are seen, so two are not asked about; both end.
+    expect(await use([{ tokenId: 'wolf', cures: 2 }])).toMatchObject({ ok: true, points: { spent: 10 } });
+    expect(await effects()).toBe(0);
+    expect(await conditionsOf('wolf')).toEqual([]);
+  });
+
+  it('ask the same of a creature a hidden effect poisons as of one with nothing', async () => {
+    const clean = await use([{ tokenId: 'finn', cures: 1 }]);
+    expect(clean).toMatchObject({ ok: false, ask: 'cures' });
+    await call(gm, 'effect.apply', { targets: [{ tokenId: 'finn' }], hidden: true, effect: { name: 'Venom', source: { kind: 'condition', name: 'Venom' }, modifiers: [{ kind: 'condition', condition: 'poisoned' }], duration: { until: 'manual' } } });
+    expect((await read(friendId)).conditions?.map((c) => c.toLowerCase())).toContain('poisoned');
+    expect(await use([{ tokenId: 'finn', cures: 1 }])).toEqual(clean);
+    // Marked DM only on the token: as little.
+    await place({ wolf: { conditions: ['Poisoned'], hiddenConditions: ['Poisoned'] } });
+    expect(await use([{ tokenId: 'wolf', cures: 1 }])).toEqual(clean);
+  });
+
+  it('do nothing for an undead', async () => {
+    await affliction('sight-rot', { targetTokenId: 'husk' });
+    expect((await use([{ tokenId: 'husk', cures: 1 }])).ok).toBe(true);
+    expect(await effects()).toBe(1);
+  });
+});
+
+describe('Preserve Life', () => {
+  beforeEach(() => setSheet(healerId, cleric()));
+  const channel = async () => (await read(healerId)).featuresAndTraits[0].uses!.used;
+
+  it('shares out 30 points at cleric 6, to no more than half of a maximum, for a use of Channel Divinity, twice', async () => {
+    expect(await preserve([{ tokenId: 'finn', points: 20 }, { tokenId: 'wolf', points: 10 }])).toMatchObject({ ok: true, points: { spent: 30, left: 0 }, healed: [{ tokenId: 'finn', gained: 15 }, { tokenId: 'wolf' }] });
+    expect((await read(friendId)).hp.current).toBe(20);
+    expect(await tokenHp('wolf')).toBe(20);
+    expect(await channel()).toBe(1);
+    expect((await preserve([{ tokenId: 'wolf', points: 30 }])).ok).toBe(true);
+    expect(await tokenHp('wolf')).toBe(30);
+    expect((await preserve([{ tokenId: 'wolf', points: 1 }])).ok).toBe(false);
+    expect(await channel()).toBe(2);
+  });
+
+  it('refuses 31 points, reaches 30 feet, and leaves an old pool of its own alone', async () => {
+    await setSheet(healerId, cleric({ featuresAndTraits: [CHANNEL, { ...PRESERVE, pool: { max: { class: 'cleric', times: 5 }, used: 30, recharge: 'short' } }] }));
+    expect((await preserve([{ tokenId: 'finn', points: 31 }])).ok).toBe(false);
+    expect(await preserve([{ tokenId: 'far', points: 5 }])).toMatchObject({ ask: 'range' });
+    expect((await preserve([{ tokenId: 'finn', points: 5 }])).ok).toBe(true);
+    expect((await read(healerId)).featuresAndTraits[1].pool!.used).toBe(30);
+    expect(await channel()).toBe(1);
+  });
+
+  it('gives a character named twice, by two of its tokens, both shares once', async () => {
+    await place({ far: { characterId: friendId, position: { x: 3, y: 1 }, hp: null } });
+    expect((await preserve([{ tokenId: 'finn', points: 4 }, { tokenId: 'far', points: 4 }])).ok).toBe(true);
+    expect((await read(friendId)).hp.current).toBe(13);
+  });
+});
+
+describe('what goes out, and what goes wrong', () => {
+  it('sends the healer\'s sheet with the hit points it has, also healed after another', async () => {
+    await setSheet(healerId, cleric({ hp: hp(4) }));
+    const sheets: Array<{ hp: { current: number } }> = [];
+    const listen = ({ character }: { character?: { id: string; data: { hp: { current: number } } } }) => { if (character?.id === healerId) sheets.push(character.data); };
+    player.on('character.updated', listen);
+    expect((await preserve([{ tokenId: 'finn', points: 3 }, { tokenId: 'oda', points: 7 }])).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    player.off('character.updated', listen);
+    expect(sheets.length).toBeGreaterThan(0);
+    expect(sheets.at(-1)!.hp.current).toBe(11);
+  });
+
+  it('a healer whose token is on another map is out of range', async () => {
+    const all = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(all.filter((t) => t.id !== 'oda')) } });
+    const elsewhere = await prisma.map.create({ data: {
+      campaignId, name: 'Attic', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson(all.filter((t) => t.id === 'oda')),
+    } });
+    expect(await use([{ tokenId: 'finn', points: 1 }])).toMatchObject({ ok: false, ask: 'range', error: expect.stringMatching(/another map/) });
+    expect(await use([{ tokenId: 'finn', points: 1 }], {}, gm)).toMatchObject({ ok: true, warning: expect.stringMatching(/another map/) });
+    await prisma.map.delete({ where: { id: elsewhere.id } });
+  });
+
+  it('measures for a player only to a token they are sent', async () => {
+    // Finn's hidden token stands first and far, the one that is sent beside Oda; then the hidden one alone is near.
+    const at = async (hidden: number, shown: number) => {
+      const all = readTokens((await place({ finn: { position: { x: hidden, y: 1 }, visible: false } })).tokens);
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...all, { ...all.find((t) => t.id === 'finn')!, id: 'finn2', visible: true, position: { x: shown, y: 1 } }]) } });
+    };
+    const heal = () => use(undefined, { targets: [{ characterId: friendId, points: 1 }] });
+    await at(15, 2);
+    expect((await heal()).ok).toBe(true);
+    await at(2, 9);
+    expect(await heal()).toMatchObject({ ok: false, ask: 'range', error: expect.stringMatching(/40 feet away/) });
+  });
+
+  it('a send that fails after the healing keeps the use, the total and the other creatures', async () => {
+    await setSheet(healerId, cleric());
+    const real = damage.healToken;
+    const spy = jest.spyOn(damage, 'healToken').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('boom'); }).mockImplementation(real);
+    const answer = await preserve([{ tokenId: 'wolf', points: 5 }, { tokenId: 'finn', points: 6 }]);
+    spy.mockRestore();
+    expect(answer).toEqual({ ok: true, total: 11, points: { spent: 11, left: 19 }, healed: [{ tokenId: 'wolf' }, { tokenId: 'finn', gained: 6 }] });
+    expect(await tokenHp('wolf')).toBe(15);
+    expect((await read(healerId)).featuresAndTraits[0].uses!.used).toBe(1);
+  });
+
+  it('a creature that could not be healed is told, the others are healed', async () => {
+    await setSheet(healerId, cleric());
+    const spy = jest.spyOn(damage, 'healToken').mockRejectedValueOnce(new Error('boom'));
+    const answer = await preserve([{ tokenId: 'finn', points: 6 }, { tokenId: 'wolf', points: 5 }]);
+    spy.mockRestore();
+    expect(answer).toMatchObject({ ok: true, total: 11, warning: 'Not every creature was healed' });
+    expect(await tokenHp('wolf')).toBe(10);
+    expect((await read(friendId)).hp.current).toBe(11);
+  });
+
+  it('where nothing was written, nothing is spent', async () => {
+    fight();
+    const spy = jest.spyOn(damage, 'healToken').mockRejectedValueOnce(new Error('boom'));
+    expect((await use([{ tokenId: 'wolf', points: 5 }])).ok).toBe(false);
+    spy.mockRestore();
+    expect(await poolUsed()).toBe(0);
+    expect(economy()).toMatchObject({ action: false });
+  });
+
+  it('a dead character gains nothing, and the DM and its owner are told why', async () => {
+    await setSheet(friendId, { characterName: 'Finn', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(0), deathSaves: { successes: 0, failures: 3 }, featuresAndTraits: [] });
+    expect((await use([{ tokenId: 'finn', points: 5 }])).ok).toBe(true);
+    expect((await read(friendId)).hp.current).toBe(0);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(hooks.filter((h) => h.text.startsWith('Healing: ')).map((h) => h.to).sort()).toEqual(['gm', 'other']);
+  });
+
+  it('a sheet that lists Lay on Hands without its pool is told to update its features', async () => {
+    await setSheet(healerId, paladin({ featuresAndTraits: ['Lay on Hands'] }));
+    expect((await use([{ tokenId: 'finn', points: 5 }])).error).toMatch(/update the character's features first/);
+  });
+});
+
+describe('healing oneself by a roll or a number', () => {
+  it('Second Wind takes the bonus action and its use, and gives 1d10 + the fighter level as logged', async () => {
+    await setSheet(healerId, { characterName: 'Oda', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(5), featuresAndTraits: [{ name: 'Second Wind', description: '', uses: uses(1) }] });
+    fight();
+    const answer = await use(undefined, { featureName: 'Second Wind' });
+    expect(answer.ok).toBe(true);
+    expect(answer.total).toBeGreaterThanOrEqual(7);
+    expect(answer.total).toBeLessThanOrEqual(16);
+    expect((await read(healerId)).hp.current).toBe(5 + answer.total!);
+    expect(rolls.map((r) => r.result)).toEqual([answer.total]);
+    expect(economy()).toMatchObject({ action: false, bonus: true });
+    expect((await use(undefined, { featureName: 'Second Wind' })).error).toBe('No uses of Second Wind left');
+    expect((await use([{ tokenId: 'finn' }], { featureName: 'Second Wind' })).error).toBe('That heals only its user');
+  });
+
+  it('Wholeness of Body gives three times the monk level', async () => {
+    await setSheet(healerId, { characterName: 'Oda', level: 6, classes: [{ name: 'Monk', level: 6, subclass: 'Way of the Open Hand' }], hp: hp(5), featuresAndTraits: [{ name: 'Wholeness of Body', description: '', uses: uses(1) }] });
+    expect(await use(undefined, { featureName: 'Wholeness of Body' })).toMatchObject({ ok: true, total: 18, healed: [{ gained: 18 }] });
+    expect((await read(healerId)).hp.current).toBe(23);
+  });
+});

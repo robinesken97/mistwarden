@@ -23,8 +23,14 @@ import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clamp
 import { moveCoupled } from '../../utils/mounts';
 import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../../services/movement';
+import { closerToFear, fearOnMove, tellFear } from '../../services/bindingSources';
+import { dragAlong, readDrag } from '../../services/drag';
+import { tellGms } from '../../services/falls';
+import { bodyWalls } from '../../services/forcedMove';
+import { tokenDisplayName } from '../../utils/tokenDisplayName';
+import { DragSchema } from '../../validators/movement';
 import { resendInitiativeState } from '../../services/initiative';
-import { withMagicalDarkness } from '../../services/areaZones';
+import { sightMapReader, withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
 import { cellOnMap, isHexGrid, shiftCell, tokenCentre } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
@@ -558,8 +564,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    * any one is refused, none is. On the acting combatant's turn the move is
    * held to its speed (services/movement.ts reserveMove); the GM may send it
    * again with `placeAnyway`, which puts the tokens there without counting.
+   * `drag` names the creatures the first token grapples and takes along
+   * (services/drag.ts): halved speed, and each ends beside it.
    */
-  socket.on('token.move.end', async (data: { tokenId: unknown; mapId: unknown; x: number; y: number; with?: unknown; placeAnyway?: unknown }) => {
+  socket.on('token.move.end', async (data: { tokenId: unknown; mapId: unknown; x: number; y: number; with?: unknown; placeAnyway?: unknown; drag?: unknown }) => {
     let done: Array<() => void> = [];
     let reserved: ReservedMove | null = null;
     const carried = trail && trail.tokenId === data?.tokenId && trail.mapId === data.mapId ? trail.points : null;
@@ -590,17 +598,22 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         return;
       }
       const drops = [{ tokenId, x: dropX, y: dropY }, ...besides];
+      const dragging = data.drag === undefined ? null : DragSchema.safeParse(data.drag);
+      if (dragging && (!dragging.success || drops.some((d) => dragging.data.includes(d.tokenId)))) {
+        socket.emit('error', { message: 'Invalid token move data' });
+        return;
+      }
 
       // After these tokens' pick-ups, so the drag each began is recorded. The
       // places in line are taken at once, so two drops never wait on each other.
-      done = await Promise.all(drops.map((d) => moveTurns.turnFor(d.tokenId)));
+      done = await Promise.all([...drops.map((d) => d.tokenId), ...(dragging?.data ?? [])].map((id) => moveTurns.turnFor(id)));
 
       // Fetch the map, with the campaign's status for the pause rule below
       // and its current map, for whether this socket may move tokens on it
       // and who is told
       const map = await prisma.map.findUnique({
         where: { id: mapId },
-        include: { campaign: { select: { status: true, currentMapId: true } } },
+        include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true } } },
       });
 
       if (!map || map.campaignId !== socket.campaignId || !canReadMap(socket.role, mapId, map.campaign.currentMapId)) {
@@ -623,6 +636,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       for (const d of drops) drags.delete(d.tokenId);
       const campaignId = socket.campaignId;
 
+      // The tokens of the request: those dropped, and those the first would drag along.
+      const asked = [...drops.map((d) => d.tokenId), ...(dragging?.data ?? [])];
+
       /**
        * A refused drop: the mover's screen has already drawn it, and if the
        * drag began here with frames this socket was allowed to send
@@ -636,7 +652,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
        * it somewhere secret. On a lit map a frame may have taken the token
        * from a screen, or given it one that cannot see where it stands; each
        * is put back in step. Every token of the drop goes back, where `now`
-       * has it: the map as read above, or as read since under its lock.
+       * has it, and so does every one it would have dragged along: the map as read above, or as read since under its lock.
        */
       const putBack = async (now: Token[] = tokensArray) => {
         const members = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
@@ -645,9 +661,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
-        const sightMap = await withMagicalDarkness(map);
-        const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => drops.some((d) => d.tokenId === t.id)));
-        for (const { tokenId: id } of drops) {
+        const sightMap = (await sightMapReader(map))(now);
+        const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => asked.includes(t.id)));
+        for (const id of asked) {
           const token = now.find((t) => t.id === id);
           if (!token) continue;
           const sawTheDrag = sawTheDrags.get(id);
@@ -713,6 +729,15 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // Who is sent the creatures in the way, read before the lock (services/movement.ts moveSight).
       const sight = placeAnyway ? null : await moveSight(campaignId, mapId, { userId: socket.userId, role: socket.role }, drops.map((d) => d.tokenId));
       let told: MoveNotice | undefined;
+      const actor = { campaignId, userId: socket.userId!, role: socket.role };
+      // What frightens them, and whom the first takes along, read before the lock too (services/bindingSources.ts, drag.ts).
+      const fear = placeAnyway ? null : await fearOnMove(actor, mapId, drops.map((d) => d.tokenId));
+      const plan = dragging?.data ? await readDrag(actor, mapId, tokenId, dragging.data, map, await bodyWalls(mapId, map, map.campaign.gameSystem)) : null;
+      if (plan && 'refused' in plan) {
+        socket.emit('error', { message: plan.refused });
+        await putBack();
+        return;
+      }
       const dropped = await withMapsLocked([mapId], async (tx) => {
         const fresh = await tx.map.findUniqueOrThrow({
           where: { id: mapId },
@@ -768,18 +793,27 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             return { refused: DOOR_LOCKED, putBack: true, door };
           }
         }
+        const taken = plan && dragAlong(plan, tokens, next, tokenId);
+        if (taken && 'refused' in taken) return { refused: taken.refused, putBack: true };
+        if (taken) {
+          next = taken.tokens;
+          moved.push(...taken.dragged.map((d) => d.token));
+        }
+        // After the drag, so a source taken along is judged where it ends.
+        const closer = closerToFear(fear, tokens, next);
+        if ('refused' in closer) return { refused: closer.refused, putBack: true };
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
         if (!placeAnyway) {
-          const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight);
+          const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight, plan && taken ? { ids: plan.ids, halved: taken.halved } : undefined);
           if ('refused' in speed) return { refused: speed.refused, putBack: true, pastSpeed: true, standing: tokens };
           ({ reserved, told } = { told: undefined, ...speed });
         }
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
-        return { written: moved[0], moved, before: tokens, stored: { ...fresh, tokens: next } };
+        return { written: moved[0], moved, taken, frightened: closer.told, before: tokens, stored: { ...fresh, tokens: next } };
       });
       if ('refused' in dropped && 'pastSpeed' in dropped) {
         // The GM is asked on a card of their own (Place anyway sends the same drop again), a player reads why.
-        if (socket.role === 'GM') socket.emit('token.move.refused', { tokenId, mapId, x: dropX, y: dropY, ...(besides.length > 0 && { with: besides }), reason: dropped.refused });
+        if (socket.role === 'GM') socket.emit('token.move.refused', { tokenId, mapId, x: dropX, y: dropY, ...(besides.length > 0 && { with: besides }), ...(plan && { drag: plan.ids }), reason: dropped.refused });
         else socket.emit('error', { message: dropped.refused });
         await putBack(dropped.standing);
         return;
@@ -793,7 +827,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         if ('putBack' in dropped) await putBack();
         return;
       }
-      const { written, moved, before, stored } = dropped;
+      const { written, moved, taken, frightened, before, stored } = dropped;
       // Written: the feet are spent, whatever the sends below do.
       const spent = reserved !== null;
       reserved = null;
@@ -813,7 +847,14 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(socket.campaignId, playerIds);
-        const sightMap = await withMagicalDarkness({ ...stored, id: mapId });
+        // Darkness and fog on a token that moved stand where it stands now, and stood where it stood.
+        const sightMapWith = await sightMapReader({ ...stored, id: mapId });
+        const sightMap = sightMapWith(updatedTokens);
+        // On a map with fog, only who had a token is told that it has gone, or a move inside the cloud would tell that
+        // something is there. Without fog every token out of sight is named, as before.
+        const quiet = (sightMap.heavilyObscured?.length ?? 0) > 0;
+        const dragged = new Map(await Promise.all(moved.map(async (t) => [t.id, await sawTheDrags.get(t.id)?.catch(() => null)] as const)));
+        let bearerSeen = false;
         // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
         const sheetIdsOf = await tokenSheetIdsSentTo(socket.campaignId, members.map((s) => s as unknown as AuthenticatedSocket), updatedTokens);
         for (const s of stillInCampaign(members, socket.campaignId)) {
@@ -833,15 +874,26 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             authedSocket.userId,
             sheetIdsOf(authedSocket)
           );
-          const visible = filterTokensByLighting(
-            forRole,
+          const inSight = (list: Token[], on = sightMap) => filterTokensByLighting(
+            list,
             viewer,
             stored.wallSegments as unknown as WallSegment[],
-            sightMap,
+            on,
             true,
             stored.lights,
             effectiveGlobalIllumination(stored.globalIllumination, stored.campaign)
           );
+          const visible = inSight(forRole);
+          let hadBefore: Set<string> | undefined;
+          /** Whether their page may hold this token: it was sent before the drop, or a frame of the drag gave it. */
+          const had = (id: string): boolean => {
+            if (!quiet) return true;
+            // The drag's last frame that reached them says it, where one did.
+            const audience = dragged.get(id);
+            if (audience?.recipients.has(s.id)) return audience.holding.has(s.id);
+            hadBefore ??= new Set(inSight(filterTokensByRole(before, authedSocket.role ?? 'PLAYER', spiritVisibility.get(authedSocket.userId!) ?? false, authedSocket.userId), sightMapWith(before)).map((t) => t.id));
+            return hadBefore.has(id);
+          };
           const visibleById = new Map(visible.map((t) => [t.id, t]));
           // Only a token this player may have at all is ever named to them:
           // hidden and off-plane tokens are not in forRole, so no
@@ -857,7 +909,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
               // in case this player did not have it yet.
               s.emit('token.moved', { tokenId: t.id, mapId, x: t.position.x, y: t.position.y, movedBy: moverShownTo(t, authedSocket) });
               s.emit('token:appeared', { token: shown, mapId });
-            } else if (mayHave.has(t.id)) {
+              bearerSeen ||= t.light?.enabled === true;
+            } else if (mayHave.has(t.id) && had(t.id)) {
+              bearerSeen ||= t.light?.enabled === true;
               s.emit('token:disappeared', { tokenId: t.id, mapId });
             }
           }
@@ -873,7 +927,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
               const other = visibleById.get(otherToken.id);
               if (other) {
                 s.emit('token:appeared', { token: other, mapId });
-              } else {
+              } else if (had(otherToken.id)) {
                 s.emit('token:disappeared', { tokenId: otherToken.id, mapId });
               }
             }
@@ -882,7 +936,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // A light the token carries moved with it, which changes what every
         // player sees, not just its controller. A hidden bearer's light counts
         // for no player, and re-sending them the map would tell them it moved.
-        if (moved.some((t) => t.light?.enabled === true && t.visible !== false)) {
+        // Nor does one that fog kept from every player before and after.
+        if (moved.some((t) => t.light?.enabled === true && t.visible !== false) && (!quiet || bearerSeen)) {
           resendSightAfterChange(io, socket.campaignId!, mapId);
         }
       } else {
@@ -897,12 +952,23 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // Stored and told; a mount's riders move with it, each its own move.
       const changed = changedPositions(before, moved);
       const group = changed.map((c) => c.token.id);
+      const groupFrom = new Map(changed.map((c) => [c.token.id, c.from]));
+      const pulled = new Map(taken?.dragged.map((d) => [d.token.id, d.path]));
       for (const { token: t, from } of changed) {
+        const path = pulled.get(t.id);
+        // Dragged, it is moved: no walk of its own.
+        if (path) {
+          await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, path, byUserId: socket.userId, kind: 'push', group, groupFrom });
+          continue;
+        }
         // Placed anyway is a correction or a shove: areas notice it, no reach is left by it (services/reactions.ts).
-        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group });
+        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom });
       }
       if (spent) await resendInitiativeState(io, campaignId);
       await tellMove(campaignId, told);
+      await tellFear(frightened);
+      for (const { token: t, others } of taken?.over ?? []) await tellGms(campaignId, 'Grappled', `${tokenDisplayName(t)} is dragged into the space of ${others.map((o) => tokenDisplayName(o)).join(', ')}, which the player who drags it does not see.`, t.id);
+      for (const t of taken?.left ?? []) await tellGms(campaignId, 'Grappled', `${tokenDisplayName(t)} could not be dragged along: it is out of reach, and the grapple ends.`, t.id);
 
       logger.debug('token.move.end', { tokenId, x: written.position.x, y: written.position.y, userId: socket.userId });
     } catch (error) {

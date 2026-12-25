@@ -76,6 +76,43 @@ export interface TurnEconomy {
   weaponChanges?: number;
   /** Each Dash and Disengage taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
   taken?: TakenMove[];
+  /**
+   * The Attack action under way (services/turnCosts.ts): the weapon attacks still to make and how many it gave, both null
+   * where a stat block's Multiattack does not say. Still there at 0 left; gone with the next turn start. `second`: it is
+   * the additional action of Action Surge. `multi`: a stat block's Multiattack gave it, which a grapple or shove is no part of.
+   */
+  attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
+  /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
+  bonusAttacks?: { left: number; of: number };
+  /** The extra action of Haste is used this turn. */
+  hasteUsed?: true;
+  /** Action Surge used this turn: `action` was free again. */
+  surged?: true;
+  /** Each attack and cast counted this turn, in order: what the rules of a later one ask for, and what taking one back gives back (economy.set `undo`). */
+  counted?: CountedAct[];
+}
+
+/** One attack or cast counted on the turn. */
+export interface CountedAct {
+  /** The combat event's id (a grapple's or shove's: the contest's). */
+  id: string;
+  /** What it took: an attack of the action, the action itself, the bonus action or an attack of it, Haste's action, the reaction. Absent where nothing was left to take, or its player kept the slot. */
+  took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
+  /** What it took is of Action Surge's additional action. */
+  second?: true;
+  /** A weapon attack made with the Attack action (Haste's too), so a bonus attack may follow. */
+  attack?: true;
+  /** That attack was with a light melee weapon (two-weapon fighting). */
+  light?: true;
+  /** That attack was an unarmed strike or with a monk weapon (Martial Arts). */
+  monk?: true;
+  /** A spell: cast with a bonus action, a cantrip with a casting time of 1 action, or any other. */
+  spell?: 'bonus' | 'cantrip' | 'other';
+  /** The cast's group of attacks, and how many of its rays are still to roll where the spell says how many it has. */
+  group?: string;
+  rays?: number;
+  /** The effect Frenzy this attack put on (services/combatCosts.ts startFrenzy): taking the attack back takes it off. */
+  frenzy?: string;
 }
 
 /** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
@@ -87,15 +124,18 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for, the count of free weapon changes and what a Dash cost: the table sees the action spent, not the plan. */
+/** The economy without what a readied action waits for, the count of free weapon changes, what a Dash cost and the attacks counted: the table sees the action spent, not the plan nor how many attacks a creature has. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
-  const { readied: _readied, weaponChanges: _weaponChanges, taken: _taken, ...rest } = economy;
+  const {
+    readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
+    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, ...rest
+  } = economy;
   return rest;
 }
 
 /**
- * The acting combatant's turn begins: its economy is cleared and the turn gets a new id (`turnId`). Changes `state` in
- * place, and returns it.
+ * The acting combatant's turn begins: its economy is cleared, the turn gets a new id (`turnId`), and a stop at count 20
+ * is over. Changes `state` in place, and returns it.
  */
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
@@ -104,8 +144,12 @@ export function startTurn(state: CombatState): CombatState {
     state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
   }
   state.turnId = randomUUID();
+  delete state.lairStop;
   return state;
 }
+
+/** The id a request to pass the turn must name: the stop's while the turn is held at count 20, else the turn's. */
+export const turnIdNow = (state: Pick<CombatState, 'turnId' | 'lairStop'>): string | undefined => state.lairStop?.turnId ?? state.turnId;
 
 export interface CombatState {
   active: boolean;
@@ -130,7 +174,19 @@ export interface CombatState {
    * stored fight without it reads as 0.
    */
   turnsBegun?: Record<string, number>;
+  /**
+   * The creatures the DM says are in their lair, by tokenId (services/lairTurn.ts), each with the lair actions marked as
+   * used, of the last round and the one before. Here and not on the combatant, whose fields are copied into every
+   * player's order. The GM's copy alone has it and `lairStop`.
+   */
+  lairs?: Record<string, LairMark>;
+  /** The turn is held at initiative count 20 of `round`: the acting combatant's turn goes on, and requests to pass it name this id (turnIdNow). `ofTurn`: only on the GM's projected copy, the turn's own id, for what is used once a turn. */
+  lairStop?: { turnId: string; round: number; ofTurn?: string };
+  /** The last round whose count 20 has passed; absent for none. Server only. */
+  lairRound?: number;
 }
+
+export interface LairMark { used?: Array<{ round: number; action: string }> }
 
 const campaignStates = new Map<string, CombatState>();
 
@@ -407,6 +463,14 @@ function writeNow(campaignId: string): Promise<void> {
   return chain;
 }
 
+/**
+ * Store a change to the state that only the DMs are told of. The version stays, so a send to the table in flight is not
+ * dropped and none is owed: a player cannot tell that anything changed.
+ */
+export function storeQuietly(campaignId: string): void {
+  if (campaignStates.has(campaignId)) scheduleWrite(campaignId);
+}
+
 function scheduleWrite(campaignId: string): void {
   if (pendingWrites.has(campaignId)) return;
   pendingWrites.set(campaignId, inBackgroundAfter('initiative state written', WRITE_DELAY_MS, async () => {
@@ -437,7 +501,11 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.deathSaveTurns === undefined || (Array.isArray(v.deathSaveTurns) && v.deathSaveTurns.every((key) => typeof key === 'string')))
     && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string')
     && (v.deathSavesOwed === undefined || (Array.isArray(v.deathSavesOwed) && v.deathSavesOwed.every((id) => typeof id === 'string')))
-    && (v.turnId === undefined || typeof v.turnId === 'string');
+    && (v.turnId === undefined || typeof v.turnId === 'string')
+    && (v.lairRound === undefined || typeof v.lairRound === 'number')
+    && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
+    && (v.lairs === undefined || (typeof v.lairs === 'object' && v.lairs !== null && Object.values(v.lairs).every((l) => typeof l === 'object' && l !== null
+      && (l.used === undefined || (Array.isArray(l.used) && l.used.every((u) => typeof u?.round === 'number' && typeof u.action === 'string'))))));
 }
 
 /** "mapId/tokenId" of every token on those of `mapIds` that are maps of the campaign. */
@@ -532,9 +600,20 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
       currentTokenId = kept[0].tokenId;
       if (state.active) round += 1;
     }
-    return startTurn({ ...state, combatants: kept, currentTokenId, round });
+    const next = startTurn({ ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round });
+    // The round ended with its count 20 still to come (everyone at 20 or higher): it has passed now, unheld (services/lairTurn.ts tellCountPassed).
+    if (round > state.round && (state.lairRound ?? 0) < state.round) next.lairRound = state.round;
+    return next;
   }
-  return { ...state, combatants: kept, currentTokenId, round };
+  return { ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round };
+}
+
+/** The state without the lairs of those not in `kept`; with none left a stop held for them is over. */
+function withoutLairsOf(state: CombatState, kept: CombatantEntry[]): CombatState {
+  if (!state.lairs) return state;
+  const { lairs, lairStop, ...rest } = state;
+  const left = Object.entries(lairs).filter(([tokenId]) => kept.some((c) => c.tokenId === tokenId));
+  return left.length === 0 ? rest : { ...rest, lairs: Object.fromEntries(left), ...(lairStop && { lairStop }) };
 }
 
 /**
@@ -617,6 +696,8 @@ export function projectCombatState(
     active: state.active, round: state.round, currentTokenId, combatants,
     ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }),
     ...(state.active && deathSavesOwed.length > 0 && { deathSavesOwed: [...deathSavesOwed] }),
-    ...(state.active && state.turnId && { turnId: state.turnId }),
+    ...(state.active && state.turnId && { turnId: isGM ? turnIdNow(state) : state.turnId }),
+    ...(isGM && state.lairs && { lairs: state.lairs }),
+    ...(isGM && state.active && state.lairStop && { lairStop: { ...state.lairStop, ...(state.turnId && { ofTurn: state.turnId }) } }),
   };
 }

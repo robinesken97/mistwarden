@@ -167,6 +167,13 @@ describe('check.roll and the light', () => {
     expect((await look(gm)).reasons).toEqual([]);
   });
 
+  it('finds a target in fog, or past it, not to be seen in bright light', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { globalIllumination: true } });
+    expect(await look(gm)).toEqual(plain);
+    await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'sphere', effect: 'heavilyObscured', element: 'none', anchorX: 325, anchorY: 225, sizeFt: 10, exact: true, angle: 0 } });
+    expect((await look(gm)).reasons).toEqual(['Darkness']);
+  });
+
   it('gives a DM\'s creature the darkvision of its stat block, though its token carries none', async () => {
     await place(brann(), goblin(6, { statBlock: { senses: 'darkvision 60 ft., passive Perception 9', abilities: { wis: 8 } } }));
     expect(await look(gm, { tokenId: 'goblin', targetTokenId: 'brann' })).toMatchObject({ expression: '2d20kl1-1', reasons: ['Dim light'] });
@@ -299,6 +306,17 @@ describe('passive Perception, for each pair', () => {
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 500, y1: 0, x2: 500, y2: 500, type: 'wall' }]) } });
     await hide('brann', 'elf');
     expect(await pair()).toEqual([['brann', 9, true], ['elf', 9, false]]);
+  });
+
+  it('a blinded watcher only hears, in bright light and without the map\'s lighting, but for what its blindsight reaches', async () => {
+    for (const lightingEnabled of [true, false]) {
+      await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled, globalIllumination: true } });
+      await place(brann(), goblin(6, { conditions: ['Blinded'] }));
+      await hide('brann');
+      expect(await pair()).toEqual([['brann', 9, true]]);
+      await place(brann(), goblin(6, { conditions: ['Blinded'], blindsightRadius: 6 }));
+      expect(await pair()).toEqual([['brann', 9, false]]);
+    }
   });
 
   it('counts the hiding one\'s own torch, though its token is hidden from the players', async () => {

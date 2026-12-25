@@ -489,6 +489,69 @@ levelled up. The same `requestId` sent again within an hour answers as the first
 time and awards nothing more; with other contents it is `409`. The server keeps
 this in memory, so a restart forgets it.
 
+### `POST /api/campaigns/:campaignId/travel/preview`, `POST /api/campaigns/:campaignId/travel/apply` and `POST /api/campaigns/:campaignId/travel/confirm`
+
+A day of travel for up to 20 characters by SRD 5.1: distance, forced march, food
+and water. **DM only**, in a 5E campaign; otherwise `400`.
+
+`preview` takes `{ characterIds, pace, hours, perCharacter }` and optionally
+`difficultTerrain`, `hotWeather`, `slowedByExhaustion` and `check`. `pace` is `fast`, `normal` or
+`slow`, `hours` 0 to 24, and `perCharacter` is `{ pounds, gallons }` for everyone
+or an object of these by character id. It answers `miles`, `pace` (its side
+rules, with `reasons`) and `characters`: for each the `saves` (`for`, `hour`,
+`dc`), `food`, `water`, `waterIfMarchFails`, the numbers `before`, `best` (every
+save succeeds) and `worst` (every save fails), `reasons`, and `rations`, the
+inventory rows that name rations. Nothing is written or rolled. Where a traveller's
+exhaustion halves the speed (level 2) or ends it (level 5), `pace.reasons` says
+so; `miles` follow the slowest traveller only with `slowedByExhaustion: true`.
+
+`apply` takes the same with a `dayId` of up to 64 characters, and optionally
+`passTime` and `announce`. It rolls the saves and follows the campaign's `effects`
+automation: `auto` writes the numbers, `suggest` answers them, `manual` rolls
+nothing. Each character has a `status`: `applied`, `waiting` (send its `after` to
+`confirm`), `already-applied` (its sheet holds this `dayId`), `by-hand`, `dead` or
+`not-found`. What was rolled and not written is kept in memory for an hour: the same
+`dayId` answers the same dice while the sheet's numbers stand, and `409` with other
+hours, weather or food. A sheet that changed during the rolls waits, with its numbers
+now as `present`; sent again, the day is rolled from those. The miles stay those of
+the first `apply`, for the chat line of a `confirm` too. Exhaustion 6 is death and waits in every mode. A save is a secret
+roll of the DM and the character's player.
+
+`confirm` takes `{ dayId, characters }`, each character with `characterId`,
+`exhaustionLevel`, `needsExhaustion` and `daysWithoutFood`, and writes them. Each may
+carry `before`, the three numbers the day was worked out from (`present` where the
+answer has it): if the sheet holds others by now, nothing is written for that
+character and its `status` is `changed`, with the `present` numbers.
+
+`passTime` lets the hours pass as `time.pass` does, and `announce` says the miles
+and the pace in the chat; in `confirm` they need `hours`, and `announce` also
+`pace`. Both happen in the request that is the first to store the `dayId` on a
+sheet of the campaign; `timePassed` says whether the time did.
+
+`check` is `{ purpose, dc }`, `navigate` or `forage`: SRD 5.1 names the Wisdom
+(Survival) check and gives no DC, so it is the DM's. The answer's `check.request`
+is a ready body for the `check.request` event.
+
+The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
+owner and the DM are sent them, and a save that leaves one out keeps it. A level
+lowered by hand takes `needsExhaustion` down with it.
+### `POST /api/campaigns/:campaignId/encounter/rate`
+
+How hard a planned encounter is for the party. **DM only**, in a 5E campaign,
+by a table the admin stored (`PUT /api/admin/encounter-table`); without one
+`400` "No encounter table is stored". It awards and writes nothing.
+
+It takes `tokens` (`tokenId`, `leftOut?`), `creatures` of the library
+(`creatureId`, `count?`, `leftOut?`), at least one of either, and
+`characterIds?` (the campaign's characters where absent). `leftOut` keeps a
+creature out of the number the factor is read by; its XP counts.
+
+It answers `rawXp`, `counted`, `factor`, `rung` (`before`, `after` the party's
+size moved it), `adjustedXp`, the party's four `thresholds`, the `step` reached
+(`null` below the first), `perCharacter`, `day` (`null` where the table has no
+budget), and who and what was read: `creatures`, `party`, `skipped`,
+`withoutXp`, `partyTokenIds`, `unknownTokenIds` and `unknownCreatureIds`.
+
 ### `GET /api/campaigns/left`, `GET /api/campaigns/left/:campaignId`, `GET /api/campaigns/left/:campaignId/notes` and `GET /api/campaigns/left/:campaignId/notes/:noteId`
 
 Removing a member, or their leaving, keeps their personal notes and dice
@@ -706,6 +769,38 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `POST /api/campaigns/:campaignId/initiative/roll` | `{ tokenId, mapId, expression? }` | the GM's `initiative.roll` | `200 { value, rolled, state }`; the server rolls from the sheet or stat block, `expression` only when neither applies; a token not in the order joins it |
 | `PUT /api/campaigns/:campaignId/initiative/order` | `{ tokenIds }` | `initiative.reorder` | `200 { state }`; combatants left out keep their places after those named |
 
+### Unidentified items (5E)
+
+The DM gives an item whose true nature the player does not have: the sheet holds only the DM's words, and what the item is stays in the DM's list. All of it is the DM's alone (`403` for players and spectators), under `/api/campaigns/:campaignId/characters/:characterId`.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `POST …/inventory` | a gift (`itemId`, `quantity?`, `bonus?`, `baseItemId?`) with `unidentified: { name, notes?, looksLike? }`; `looksLike` is the id of a non-magic library item whose fields and link the sheet's row takes | `200 { message, added, quantity, secret, character }`; always a new row |
+| `POST …/inventory` | `{ inventoryIndex, expectedName, quantity?, unidentified }` makes a row the sheet has unidentified; a stack needs its whole `quantity` | `200 { message, playerHadSeen, secret, typedAttacks, character }`; `409` when the row at that place has another name |
+| `GET …/item-secrets` | | `200 { secrets }`, each `{ id, kind, visibleName, trueName, trueRow, givenQuantity, notCounted, rows, note?, createdAt }`; `rows` are the inventory rows of that name now, and `note` is `row not found` when there is none |
+| `POST …/item-secrets/:secretId/identify` | `{ how, inventoryIndex, expectedName }`, or `{ how, asNewRow: true }` where the row is gone; `how` is `dm`, `spell`, `rest` or `attuned` and words the chat line | `200 { message, how, visibleName, inventoryIndex, item, typedAttacks, chatError?, character }`; `409` when the row has another name, or the item is identified already |
+| `DELETE …/item-secrets/:secretId` | | `204`; the sheet's row stays as the player knows it |
+
+An unidentified item's bonus, effects and charges do not count until it is identified. Identify keeps the row's place, quantity, equipped state and notes, and leaves it unattuned.
+
+### Cursed items and attunement (5E)
+
+A curse is `{ text, bindsAttunement?, bindsWearing?, revealOn? }`; `revealOn` is `attune` (default), `equip` or `dm`. The routes are the DM's alone, under `/api/campaigns/:campaignId/characters/:characterId`. A curse its player does not know of is in `GET …/item-secrets` as `{ id, kind: "curse", visibleName, curse, rows }`, or as `trueRow.curse` of an unidentified item.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `POST …/inventory` | a gift with `curse`, also with `unidentified` | as a gift; always a new row. Any gift that adds a row also answers `matchingEntries: [{ id, kind, visibleName }]` where entries of the DM's list would be taken for it |
+| `PUT …/item-curses` | `{ curse }` with `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed, id?, curse }`; `409` where the row has another name, or several rows or entries have this one |
+| `POST …/item-curses/remove` | `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed }` |
+| `POST …/item-curses/reveal` | `{ secretId, inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, curse, character }` |
+| `POST …/item-curses/lift` | `{ inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, character }`; the curse stays with `lifted: true`, the attunement ends |
+
+The cursed items of SRD 5.1 (Armor of Vulnerability, Berserker Axe, Demon Armor, Shield of Missile Attraction) are given with `unidentified` only: without it the answer is `400`, as the player would read the curse in the library text their sheet links to. Their curse is filled in: `unidentified.curse` may be left out, name some of its fields, or be `false` for none. For any other item it needs a `text`. A `curse` beside `unidentified` means the same.
+
+Identify takes `curseToo`: whether a curse is shown with the item, or stays the DM's. The answer has `curse` with `revealed` either way.
+
+`PUT /api/characters/:id` in a campaign, by anyone but the DM: `403` with `code: "ATTUNEMENT_FULL"` for one attuned item more than the sheet may hold, and `403` with `code: "ITEM_CURSED"` for a save that gives up an item whose shown curse binds. The DM's save is refused neither.
+
 ### Random tables
 
 The DM's alone (`403` for players and spectators). Writes and rolls share the table-action limit.
@@ -718,7 +813,27 @@ The DM's alone (`403` for players and spectators). Writes and rolls share the ta
 | `DELETE /api/campaigns/:campaignId/tables/:tableId` | | `204` |
 | `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share? }` | `200 { steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat |
 
-A campaign export carries the tables.
+A row may also name `libraryTable: { source, key }`, a table of the instance's library, in place of `tableId`, and may have `gives`, with 1 to 10 things in all:
+
+- `coins`: `{ dice, times?, coin }`, such as `{ dice: '2d10', times: 10, coin: 'gp' }`
+- `rolls`: `{ count, tableId }` or `{ count, libraryTable }`, further rolls on a table
+- `items`: `{ name, count? }`, looked up in the campaign's Item Library when rolled, or `{ name, count?, value }`, an item of its own worth `value` gp
+- `creatures`: `{ name, count? }`, looked up in the creature library
+
+An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) and `missing`, the library tables that are not stored; each only where there is any. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
+
+A campaign export carries the tables with all of this, and leaves the library's own tables out: a row that names one keeps the name.
+
+**The library's tables.** An administrator stores them; the app ships none. All but the first route are the DM's alone, and the rolls, copies and gifts share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, warnings, … }`, a warning where the import changes the source's edition; the list replaces the source's tables, and `400` stores nothing. Administrators only |
+| `GET /api/campaigns/:campaignId/library-tables` | | `200 { tables }`, without rows, of the sources the campaign lists |
+| `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
+| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds }`; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
 ### Your own playlists
 

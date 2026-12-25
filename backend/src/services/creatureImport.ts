@@ -11,8 +11,9 @@
  * updates the creatures in place, keeping their ids, favourites and pictures,
  * when asked to (replaceExisting); else it leaves them as they are (Mistwarden,
  * 2026-12-18: stored entries may have been corrected by hand), except that one
- * with no description is given the file's (2026-12-23); replacing one, a file
- * with no description leaves the stored one.
+ * with no description, lair actions or regional effects is given the file's
+ * (2026-12-23 and 2026-12-25); replacing one, a file with no description leaves
+ * the stored one.
  * One of the SRD's name is another creature: both are kept, and the list
  * puts the imported one first.
  */
@@ -27,7 +28,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { EditionSchema, SourceNameSchema } from '../validators/librarySources';
 import { MAX_STAT_BLOCK_LENGTH } from '../validators/statBlock';
-import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow } from './statblockMarkdown';
+import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow, type ReadCreature } from './statblockMarkdown';
 
 /** What an imported creature's source starts with; the tag follows. */
 export const IMPORT_SOURCE_PREFIX = 'custom:';
@@ -74,8 +75,17 @@ export interface ImportOutcome {
   body: unknown;
 }
 
+/** What the file holds for a creature beside its stat block, stored or not. */
+interface LoreCounts {
+  /** The lines starting "- " in its lair actions, and in its regional effects. */
+  lairActionItems: number;
+  regionalEffectItems: number;
+  /** In characters. */
+  descriptionLength: number;
+}
+
 type ReportRow =
-  | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
+  | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] } & LoreCounts
   | { line: number; name: string; status: 'skipped'; reason: string }
   | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] };
 
@@ -142,6 +152,9 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
   };
 }
 
+const itemsOf = (entries: Array<{ description: string }> | undefined): number =>
+  (entries ?? []).reduce((sum, e) => sum + e.description.split('\n').filter((l) => l.startsWith('- ')).length, 0);
+
 /** One block's row in the report, written unless this is a dry run. */
 async function place(
   db: Prisma.TransactionClient,
@@ -161,6 +174,12 @@ async function place(
   seen.add(key);
 
   const c = row.creature;
+  const report = (status: 'imported' | 'updated' | 'kept', warnings: string[]): ReportRow => ({
+    line: row.line, name: row.name, status, warnings,
+    lairActionItems: itemsOf(c.statBlock.lairActions),
+    regionalEffectItems: itemsOf(c.statBlock.regionalEffects),
+    descriptionLength: c.statBlock.description?.length ?? 0,
+  });
   const fields = {
     name: c.name,
     gameSystem: c.gameSystem ?? null,
@@ -172,10 +191,10 @@ async function place(
   };
   const id = byName.get(key);
   if (id && !replaceExisting) {
-    if (c.statBlock.description && await addDescription(db, id, c.statBlock.description, dryRun)) {
-      return { line: row.line, name: row.name, status: 'updated', warnings: [...row.warnings, 'Added the description; the rest stays as stored'] };
-    }
-    return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
+    const added = await addMissingLore(db, id, c.statBlock, dryRun);
+    return added.length
+      ? report('updated', [...row.warnings, `Added ${new Intl.ListFormat('en', { style: 'long' }).format(added)}; the rest stays as stored`])
+      : report('kept', row.warnings);
   }
   if (id) {
     const warnings = [...row.warnings];
@@ -191,27 +210,36 @@ async function place(
     }
     // The picture, placement defaults and favourites stay as they are.
     if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: fields });
-    return { line: row.line, name: row.name, status: 'updated', warnings };
+    return report('updated', warnings);
   }
   toCreate.push({ ...fields, id: randomUUID(), source, campaignId: null, createdById: null, imageUrl: null, disposition: 'hostile', displayMode: 'pog' });
-  return { line: row.line, name: row.name, status: 'imported', warnings: row.warnings };
+  return report('imported', row.warnings);
 }
 
 const fits = (statBlock: object): boolean => JSON.stringify(statBlock).length <= MAX_STAT_BLOCK_LENGTH;
 
+const LORE_FIELDS = [['description', 'the description'], ['lairActions', 'the lair actions'], ['regionalEffects', 'the regional effects']] as const;
+
 /**
- * Give a stored creature the description it has none of, and touch nothing else. One that holds the field, an emptied
- * one too, was written or cleared by someone and stays.
+ * Give a stored creature the description, lair actions and regional effects it has none of, and touch nothing else;
+ * says which it gave. A field it holds, an emptied one too, was written or cleared by someone and stays.
  */
-async function addDescription(db: Prisma.TransactionClient, id: string, description: string, dryRun: boolean): Promise<boolean> {
+async function addMissingLore(db: Prisma.TransactionClient, id: string, read: ReadCreature['statBlock'], dryRun: boolean): Promise<string[]> {
+  if (!LORE_FIELDS.some(([field]) => read[field]?.length)) return [];
   // Read here, not with the names, so that a correction saved meanwhile is what gets written back.
   const stored = await db.creatureTemplate.findUnique({ where: { id }, select: { statBlock: true } });
-  const block = stored?.statBlock as Record<string, unknown> | null | undefined;
-  if (!block || block.description !== undefined) return false;
-  const filled = { ...block, description };
-  if (!fits(filled)) return false;
-  if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: { statBlock: toJson(filled) } });
-  return true;
+  let block = stored?.statBlock as Record<string, unknown> | null | undefined;
+  if (!block) return [];
+  const added: string[] = [];
+  for (const [field, label] of LORE_FIELDS) {
+    if (!read[field]?.length || block[field] !== undefined) continue;
+    const filled: Record<string, unknown> = { ...block, [field]: read[field] };
+    if (!fits(filled)) continue;
+    block = filled;
+    added.push(label);
+  }
+  if (added.length && !dryRun) await db.creatureTemplate.update({ where: { id }, data: { statBlock: toJson(block) } });
+  return added;
 }
 
 /** Delete every creature imported under the tag. */

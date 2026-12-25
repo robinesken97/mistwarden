@@ -253,7 +253,11 @@ export interface CreatureImportReport {
   armorClassLines: number;
   counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number; descriptions?: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
+    | {
+      line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[];
+      /** What the file holds for it: the lines starting "- " in its lair actions and regional effects, and its description's characters. */
+      lairActionItems?: number; regionalEffectItems?: number; descriptionLength?: number;
+    }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;
@@ -2286,7 +2290,14 @@ export interface CombatState {
   deathSavesOwed?: string[];
   /** The turn now, new each time the turn passes; absent outside a fight. End turn and Next name it, so a second tap ends nothing. */
   turnId?: string;
+  /** GM only: the creatures marked as in their lair, by token id, with the lair actions marked as used (backend services/lairTurn.ts). */
+  lairs?: Record<string, LairMark>;
+  /** GM only: the turn is held at initiative count 20 of `round`, and `turnId` is this stop's; the next press passes it. `ofTurn`: the turn's own id. */
+  lairStop?: { turnId: string; round: number; ofTurn?: string };
 }
+
+/** A creature in its lair: the lair actions marked as used, of the last round and the one before. */
+export interface LairMark { used?: Array<{ round: number; action: string }> }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }
 export interface InitiativeRemoveEvent { tokenId: string; }

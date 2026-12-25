@@ -40,14 +40,16 @@
  *   60s the card counts as Skip when the time runs out; with no limit (the
  *   default) it waits for the holder or the DM. Either way the outcome goes
  *   out as `reaction.resolved`.
- * - A grapple ends when the grappled creature is moved out of its
- *   grappler's reach (SRD 5.1, Grappled).
+ * - A grapple ends when the grappled creature is out of its grappler's
+ *   reach after a move of either (SRD 5.1, Grappled); a grappler takes the
+ *   creature along only where its move says so (services/drag.ts).
  *
  * The cards are held in memory: a restart drops the open ones, as a fight
  * that ends does (an offer outside an active fight is dropped when next read).
  */
 
 import { randomUUID } from 'crypto';
+import type { ActiveEffect } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
@@ -61,6 +63,7 @@ import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { formCreatureOf, formOf } from './transform';
+import { whoSees } from './stealth';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endRows, inForce, sendEffectsState } from './effects';
@@ -322,10 +325,11 @@ const hasCondition = (token: Pick<Token, 'conditions'>, name: string): boolean =
  * Whether the reactor notices the mover where it left from: "a hostile creature that you can see" (SRD 5.1, Opportunity
  * Attacks). A blinded one, or one against an invisible mover, only by a sense that does without: blindsight in range,
  * tremorsense with both on the ground; truesight and seeing invisible against an invisible mover, not while blinded.
- * Range from the token's senses (in squares) or the `senses` line of its stat block.
+ * Range from the token's senses (in squares) or the `senses` line of its stat block. `inSight`: whether light, walls,
+ * darkness and fog let it see the mover (stealth.ts whoSees); without that it goes by the same senses as a blinded one.
  */
-export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses?: unknown): boolean {
-  const blinded = hasCondition(reactor, 'blinded');
+export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses?: unknown, inSight = true): boolean {
+  const blinded = hasCondition(reactor, 'blinded') || !inSight;
   if (!blinded && !hasCondition(mover, 'invisible')) return true;
   const away = tokenDistanceFt(reactor, mover, { ...map, tokens: [] });
   const line = typeof senses === 'string' ? senses : '';
@@ -378,21 +382,22 @@ export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
 }
 
 /**
- * The foes whose reach the mover left in this move: on the other side, able
+ * The foes whose reach the mover left in this move: on the other side and the same plane, able
  * to react, within reach where it started (`from`) and out of it where it stopped, noticing it there. `bodies`: each
- * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block.
+ * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block. `seeing`: who has the mover in sight
+ * where it started; null where the map does not say.
  * shortcut: only where the move starts and ends counts; a drag that passes through a reach and out again in one go offers nothing.
  */
-export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map()): Token[] {
+export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map(), seeing: ReadonlySet<string> | null = null): Token[] {
   const moverSide = sideOf(mover);
   if (!moverSide) return [];
   const before = { ...mover, position: { x: from.x, y: from.y }, elevation: from.elevation ?? mover.elevation };
   return reactors.filter((r) => {
     const side = sideOf(r);
     if (r.id === mover.id || !side || side === moverSide || !canReact(r)) return false;
-    if (r.mountedOn === mover.id || mover.mountedOn === r.id) return false;
+    if (r.mountedOn === mover.id || mover.mountedOn === r.id || (r.layer ?? 'token') !== (mover.layer ?? 'token')) return false;
     const body = bodies.get(r.id) ?? { reachFt: reachFt(r), senses: (r.statBlock as { senses?: unknown } | null | undefined)?.senses };
-    return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses);
+    return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses, !seeing || seeing.has(r.id));
   });
 }
 
@@ -437,7 +442,14 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const reactors = map.tokens.filter((t) => ids.has(t.id));
   const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
-  const foes = reachesLeft(mover, { ...event.from, elevation: event.fromElevation }, reactors, map, bodies);
+  const from = { ...event.from, elevation: event.fromElevation };
+  const near = reachesLeft(mover, from, reactors, map, bodies);
+  // Sight is worked out only where a reach was left, on the map as it stood before the move.
+  const stood = { ...mover, position: { x: from.x, y: from.y } };
+  // What moved with it too: a rider's torch, the fog on its mount.
+  const before = map.tokens.map((t) => { const was = event.groupFrom?.get(t.id); return t.id === mover.id ? stood : was ? { ...t, position: { x: was.x, y: was.y } } : t; });
+  const seeing = near.length ? await whoSees(event.campaignId, event.mapId, before, near, stood) : null;
+  const foes = reachesLeft(mover, from, near, map, bodies, seeing);
   const barred = await reactionsBarred(event.campaignId, foes);
   let offered = 0;
   for (const foe of foes.filter((f) => !barred.has(f.id))) {
@@ -450,25 +462,37 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   return offered;
 }
 
+/** The grapples in force: the rows a won contest left (services/turnEconomy.ts decide). */
+export async function grappleRows(campaignId: string): Promise<ActiveEffect[]> {
+  return (await prisma.activeEffect.findMany({ where: inForce(campaignId) }))
+    .filter((r) => { const e = readEffects([r.effect])?.[0]; return e?.name === 'Grappled' && e.source.kind === 'condition' && e.source.name === 'Grapple'; });
+}
+
+const names = (token: Pick<Token, 'id' | 'characterId'>, tokenId: string | null, characterId: string | null): boolean =>
+  (!!tokenId && token.id === tokenId) || (!!characterId && token.characterId === characterId);
+
+/** Whether this row is `target` held by `grappler`. */
+export const heldBy = (row: ActiveEffect, target: Token, grappler: Token): boolean =>
+  names(target, row.targetTokenId, row.targetCharacterId) && names(grappler, row.sourceTokenId, row.sourceCharacterId);
+
 /**
- * End the grapples a move breaks: the grappled creature moved out of its
- * grappler's reach. A grappler that moves drags the creature along (SRD 5.1,
- * Moving a Grappled Creature), so its own move ends nothing.
+ * End the grapples a move breaks: the grappled creature is out of its
+ * grappler's reach, whichever of the two moved and however. A creature the
+ * grappler dragged along is stored with its move, so it is still in reach here.
  */
 export async function grapplesAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
-  const rows = (await prisma.activeEffect.findMany({ where: inForce(event.campaignId) }))
-    .filter((r) => { const e = readEffects([r.effect])?.[0]; return e?.name === 'Grappled' && e.source.kind === 'condition' && e.source.name === 'Grapple'; });
+  const rows = await grappleRows(event.campaignId);
   if (rows.length === 0) return 0;
   const map = await mapTokens(event.campaignId, event.mapId);
   if (!map) return 0;
-  const tokenOf = (tokenId: string | null, characterId: string | null) => map.tokens.find((t) => (tokenId && t.id === tokenId) || (characterId && t.characterId === characterId));
   const moved = map.tokens.find((t) => t.id === event.tokenId);
   if (!moved) return 0;
   const broken = rows.filter((r) => {
-    const target = tokenOf(r.targetTokenId, r.targetCharacterId);
-    const grappler = tokenOf(r.sourceTokenId, r.sourceCharacterId);
-    if (!target || !grappler || target.id !== moved.id) return false;
-    return !withinReach(grappler, target, reachFt(grappler), map);
+    const targets = map.tokens.filter((t) => names(t, r.targetTokenId, r.targetCharacterId));
+    const grapplers = map.tokens.filter((t) => names(t, r.sourceTokenId, r.sourceCharacterId));
+    if (![...targets, ...grapplers].includes(moved) || targets.length === 0 || grapplers.length === 0) return false;
+    // A character with several tokens on the map: any of them that still holds keeps it.
+    return !grapplers.some((g) => targets.some((t) => withinReach(g, t, reachFt(g), map)));
   });
   if (broken.length === 0) return 0;
   const ended: EndedRow[] = [];

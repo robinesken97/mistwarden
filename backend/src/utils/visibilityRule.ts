@@ -20,6 +20,13 @@
 // Global Illumination, darkvision nor any light counts, a light whose centre
 // lies in it is smothered, and darkvision does not reach a point whose line
 // from the viewer crosses it. Walls and the viewer's own square still count.
+//
+// Fog (a heavily obscured area, effect `heavilyObscured`: Fog Cloud, Cloudkill)
+// blocks vision entirely (SRD 5.1), as a wall does: a viewer does not see a
+// point whose line from it crosses fog, either end included, however bright it
+// is and whatever its darkvision or truesight. Only blindsight, which is not
+// sight, reaches through, and the viewer's own square still counts as dim.
+// Light is not stopped by it.
 // ============================================
 
 /** Coverage-mask alpha for bright light. */
@@ -69,8 +76,13 @@ export interface Lit {
 
 export type Tier = 'bright' | 'dim' | 'dark';
 
-/** Whether a point lies in magical darkness; absent where the map has none. */
-export type DarkFn = (p: RulePoint) => boolean;
+/** What a map's areas do to sight (areaGeometry.ts sightTest); absent where the map has neither darkness nor fog. */
+export interface DarkFn {
+  /** Whether a point lies in magical darkness. */
+  (p: RulePoint): boolean;
+  /** Whether fog lies on the line between two points, either end included; absent where the map has none. */
+  fogBetween?: (a: RulePoint, b: RulePoint) => boolean;
+}
 
 /** Spacing of the points tested along a line of sight for darkness, in px; areas are at least a square wide. */
 const DARK_STEP_PX = 4;
@@ -114,6 +126,11 @@ function distance(p: RulePoint, o: { cx: number; cy: number }): number {
   return Math.hypot(p.x - o.cx, p.y - o.cy);
 }
 
+/** Whether fog keeps this viewer from seeing a point; its blindsight is not asked. */
+export function fogHides(v: Pick<Viewer, 'cx' | 'cy'>, p: RulePoint, dark: DarkFn | undefined): boolean {
+  return dark?.fogBetween?.({ x: v.cx, y: v.cy }, p) ?? false;
+}
+
 /** Whether the line from a viewer to a point passes through magical darkness, either end included. */
 // shortcut: sampled every DARK_STEP_PX, not intersected; darkness thinner than that could slip through, an area is at least a square wide. Upgrade if one ever is not.
 function crossesDarkness(v: Viewer, p: RulePoint, dark: DarkFn): boolean {
@@ -145,7 +162,7 @@ export function tierAt(
 ): Tier {
   const tier = sightTierAt(p, viewers, lights, globalIllumination, inside, dark);
   if (tier !== 'dark') return tier;
-  // Blindsight is not sight: walls, light and magical darkness do not matter.
+  // Blindsight is not sight: walls, light, magical darkness and fog do not matter.
   return viewers.some((v) => !!v.blindsightPx && v.blindsightPx > 0 && distance(p, v) <= v.blindsightPx) ? 'dim' : 'dark';
 }
 
@@ -157,13 +174,17 @@ function sightTierAt(
   inside: InsideFn,
   dark?: DarkFn
 ): Tier {
-  const seeing = viewers.filter((v) => inside(p, v.sight));
-  if (seeing.length === 0) return 'dark';
+  const inSight = viewers.filter((v) => inside(p, v.sight));
+  if (inSight.length === 0) return 'dark';
+  const own = inSight.some((v) => distance(p, v) <= v.selfPx);
+  const seeing = dark?.fogBetween ? inSight.filter((v) => !fogHides(v, p, dark)) : inSight;
+  // Behind fog for all of them: a viewer's own square alone is left.
+  if (seeing.length === 0) return own ? 'dim' : 'dark';
   const unlit = !!dark && dark(p);
   if (globalIllumination && !unlit) return 'bright';
 
   let alpha = 0;
-  if (seeing.some((v) => distance(p, v) <= v.selfPx || senses(v, p, unlit, dark))) alpha += DIM;
+  if (own || seeing.some((v) => senses(v, p, unlit, dark))) alpha += DIM;
   if (unlit) return alpha > 0 ? 'dim' : 'dark';
   for (const light of lights) {
     if (dark && dark({ x: light.cx, y: light.cy })) continue;
@@ -221,14 +242,16 @@ export function isSeenToken(
  * sent, counts the same lights the server does. A bearer invisibility hides
  * (tokenMask.ts hiddenByInvisibility: invisible and not an ally) is "in
  * sight" only of the viewers that perceive it (perceivesInvisible): one that
- * is not sent shines for nobody.
+ * is not sent shines for nobody. Nor does one behind fog (`dark`), which hides
+ * it as a wall would.
  */
 export function carriedLightCounts(
   own: boolean,
   bearer: RulePoint,
   viewers: readonly Viewer[],
   inside: InsideFn,
-  invisible = false
+  invisible = false,
+  dark?: DarkFn
 ): boolean {
-  return own || (invisible ? viewers.filter((v) => perceivesInvisible(v, bearer)) : viewers).some((v) => inside(bearer, v.sight));
+  return own || (invisible ? viewers.filter((v) => perceivesInvisible(v, bearer)) : viewers).some((v) => inside(bearer, v.sight) && !fogHides(v, bearer, dark));
 }
