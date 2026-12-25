@@ -16,6 +16,9 @@ export type StandardAction = (typeof STANDARD_ACTIONS)[number];
 /** What else `economy.use` takes that is no action: standing up from prone (half the speed, from the movement), and Action Surge (the action free again, once a turn; its use is the sheet's to spend). */
 export const MOVE_ACTIONS = ['standUp', 'actionSurge'] as const;
 
+/** A spell with a casting time of a minute or more: begun with this turn's action (`castLong`), and gone on with on each later turn (`castOn`); services/heldSpells.ts. */
+export const CASTING_ACTIONS = ['castLong', 'castOn'] as const;
+
 /** What no standard action is and a feature lets its holder do as a bonus action (Fast Hands: rules/effects/bonusAttacks.ts BONUS_ACTION_MOVES): with `slot` bonus alone, the check itself is rolled as any. */
 export const FEATURE_ACTIONS = ['sleightOfHand', 'thievesTools'] as const;
 
@@ -27,9 +30,10 @@ export const READY_TRIGGER_MAX = 200;
  * suggest mode; `ki` for Step of the Wind (only kept for `undo`). Help may name whom it helps (`help` and
  * `targetTokenId`): `attack` the enemy within 5 feet of the helper, with `allyTokenId` who attacks it; `check` the ally.
  */
+const USE_ACTIONS = [...STANDARD_ACTIONS, ...MOVE_ACTIONS, ...FEATURE_ACTIONS, ...CASTING_ACTIONS] as const;
 export const EconomyUseSchema = z.object({
   tokenId: id,
-  action: z.enum([...STANDARD_ACTIONS, ...MOVE_ACTIONS, ...FEATURE_ACTIONS], { error: `action must be one of ${[...STANDARD_ACTIONS, ...MOVE_ACTIONS, ...FEATURE_ACTIONS].join(', ')}` }),
+  action: z.enum(USE_ACTIONS, { error: `action must be one of ${USE_ACTIONS.join(', ')}` }),
   slot: z.enum(['action', 'bonus']).optional(),
   spend: z.boolean().optional(),
   trigger: z.string().trim().min(1).max(READY_TRIGGER_MAX).optional(),
@@ -37,8 +41,20 @@ export const EconomyUseSchema = z.object({
   targetTokenId: id.optional(),
   help: z.enum(['attack', 'check']).optional(),
   allyTokenId: id.optional(),
+  /** Ready with a spell, or the spell whose long casting begins. */
+  spell: z.object({ id: id.optional(), name: z.string().trim().min(1).max(200), slotLevel: z.number().int().min(1).max(9).optional() }).strict().optional(),
+  /** The concentration held now may end. */
+  endsConcentration: z.literal(true).optional(),
+  /** `false` keeps the slot of a readied spell where slots are only suggested. */
+  spendSlot: z.boolean().optional(),
+  /** Without the material component that is missing, where that may be passed. */
+  anyway: z.literal(true).optional(),
+  /** Cast as a ritual: 10 minutes more, no slot. */
+  ritual: z.literal(true).optional(),
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' })
   .refine((d) => d.slot === 'bonus' || !(FEATURE_ACTIONS as readonly string[]).includes(d.action), { error: 'That is taken as a bonus action only' })
+  .refine((d) => !!d.spell === (d.action === 'castLong') || (d.action === 'ready' && !!d.spell), { error: 'Ready and a long casting name a spell' })
+  .refine((d) => d.action === 'castLong' || !d.ritual, { error: 'Only a long casting is a ritual' })
   .refine((d) => d.action === 'help' || (!d.targetTokenId && !d.help && !d.allyTokenId), { error: 'Only Help names a creature' })
   .refine((d) => !!d.targetTokenId === !!d.help, { error: 'Help names a creature and says what it helps with: attack or check' })
   .refine((d) => !!d.allyTokenId === (d.help === 'attack'), { error: 'Help with an attack, and only that, names the ally who attacks' });
@@ -65,6 +81,8 @@ export const EconomySetSchema = z.object({
     dashed: z.boolean().optional(),
     disengaged: z.boolean().optional(),
     readied: z.null().optional(),
+    /** Breaks a long casting off, or clears one that was cast. */
+    casting: z.null().optional(),
     moving: z.enum(MOVE_MODES).nullable().optional(),
     surprised: z.boolean().optional(),
     /** This turn's free weapon changes made (economy.equip counts them); by hand when the table does it itself. */

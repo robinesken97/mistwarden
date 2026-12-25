@@ -1,0 +1,114 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What the days between adventures cost one character and bring it, by SRD 5.1 (rules/dayRules.ts). Pure: nothing is rolled
+ * or written (services/downtime.ts).
+ */
+
+import type { DowntimePlan } from '../validators/downtime';
+import {
+  coinWords, crafting, craftingLifestyleCost, hirelingCost, lifestyleCost, payFrom, professionLifestyle, purseCp, purseOf, recuperating,
+  RESEARCH_CP_PER_DAY, spellcastingServiceCost, TRAINING_CP_PER_DAY, TRAINING_DAYS, type Cost, type Lifestyle, type Purse,
+} from './rules/dayRules';
+
+/** Something learned or made over more than one stretch of days: `days` done `of` those it takes. */
+export interface DowntimeProject { kind: 'training' | 'crafting'; name: string; days: number; of: number }
+export interface DowntimeKept { last?: string; projects?: DowntimeProject[] }
+
+export interface DowntimeOutcome {
+  costs: Array<{ what: string; cp: number; /** The least it costs: the DM may ask for more. */ atLeast?: true }>;
+  totalCp: number;
+  /** What the purse is worth before. */
+  purseCp: number;
+  /** What is missing; absent where the purse pays for it. */
+  shortCp?: number;
+  /** The coins after paying; the ones before where it cannot. */
+  purse: Purse;
+  /** The project the days go into, as it stands after them. */
+  project?: DowntimeProject & { done?: true };
+  /** The save after recuperating. */
+  save?: { ability: 'con'; dc: number };
+  notes: string[];
+}
+
+/** The most projects a sheet keeps. */
+export const PROJECTS_MAX = 20;
+
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+const daysWord = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+const same = (a: DowntimeProject, b: Pick<DowntimeProject, 'kind' | 'name'>) => a.kind === b.kind && a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+
+export const keptDowntime = (sheet: unknown): DowntimeKept => {
+  const kept = (sheet as { downtime?: unknown } | null | undefined)?.downtime;
+  return kept && typeof kept === 'object' ? kept as DowntimeKept : {};
+};
+
+/** The projects after these days: a finished one goes, the one worked on last stands first. */
+export const projectsAfter = (kept: DowntimeKept, project: DowntimeOutcome['project']): DowntimeProject[] => {
+  const others = (kept.projects ?? []).filter((p) => !project || !same(p, project));
+  if (!project || project.done) return others;
+  const { done: _done, ...open } = project;
+  return [open, ...others].slice(0, PROJECTS_MAX);
+};
+
+/** The lifestyle's price with what the activity does to it. */
+function living(lifestyle: Lifestyle, activity: DowntimePlan['activity'], days: number, notes: string[]): Cost {
+  if (activity.kind === 'crafting') return craftingLifestyleCost(lifestyle, days);
+  if (activity.kind !== 'profession') return lifestyleCost(lifestyle, days);
+  const paid = professionLifestyle(activity);
+  notes.push(`${paid.reason}: a ${paid.lifestyle} lifestyle is free`);
+  return lifestyleCost(lifestyle).costCp <= lifestyleCost(paid.lifestyle).costCp ? { costCp: 0, isMinimum: false } : lifestyleCost(lifestyle, days);
+}
+
+export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan, 'characterId'>): DowntimeOutcome {
+  const { activity, lifestyle, hirelings, spellService } = plan;
+  const notes: string[] = [];
+  const costs: DowntimeOutcome['costs'] = [];
+  const add = (what: string, { costCp, isMinimum }: Cost) => { if (costCp > 0) costs.push({ what, cp: costCp, ...(isMinimum && { atLeast: true as const }) }); };
+  const exact = (costCp: number): Cost => ({ costCp, isMinimum: false });
+  add(`${capital(lifestyle)} lifestyle`, living(lifestyle, activity, days, notes));
+
+  const { projects = [] } = keptDowntime(sheet);
+  let project: DowntimeOutcome['project'];
+  let save: DowntimeOutcome['save'];
+  /** So many of the days go into it; what is left of them is free. */
+  const work = (base: DowntimeProject) => {
+    const spent = Math.min(days, Math.max(0, base.of - base.days));
+    project = { ...base, days: base.days + spent, ...(base.days + spent >= base.of && { done: true as const }) };
+    notes.push(project.done ? `${project.name} is ${base.kind === 'training' ? 'learned' : 'finished'}${spent < days ? ` after ${daysWord(spent)}` : ''}` : `${project.name}: ${project.days} of ${daysWord(project.of)}`);
+    return spent;
+  };
+  if (activity.kind === 'crafting') {
+    const begun = projects.find((p) => same(p, { kind: 'crafting', name: activity.name }));
+    const made = crafting(activity.valueCp, activity.crafters ?? 1);
+    if (!begun) add('Raw materials', exact(made.materialCp));
+    work(begun ?? { kind: 'crafting', name: activity.name, days: 0, of: made.days! });
+    notes.push('Needs proficiency with the tools it is made with');
+  } else if (activity.kind === 'training') {
+    const spent = work(projects.find((p) => same(p, { kind: 'training', name: activity.name })) ?? { kind: 'training', name: activity.name, days: 0, of: TRAINING_DAYS });
+    add('Instructor', exact(spent * TRAINING_CP_PER_DAY));
+  } else if (activity.kind === 'researching') {
+    add('Research', exact(days * RESEARCH_CP_PER_DAY));
+    notes.push('What it brings to light is yours to say');
+  } else if (activity.kind === 'recuperating') {
+    const rested = recuperating(days);
+    if (rested.save) {
+      save = rested.save;
+      notes.push('On a success: end one effect that prevents regaining hit points, or advantage for 24 hours on saves against one disease or poison');
+    } else notes.push('Fewer than 3 days: no saving throw');
+  }
+  if (hirelings?.skilled) add(`${hirelings.skilled} skilled ${hirelings.skilled === 1 ? 'hireling' : 'hirelings'}`, hirelingCost('skilled', hirelings.skilled, days));
+  if (hirelings?.untrained) add(`${hirelings.untrained} untrained ${hirelings.untrained === 1 ? 'hireling' : 'hirelings'}`, hirelingCost('untrained', hirelings.untrained, days));
+  if (spellService) {
+    add('Spellcasting service', exact(spellService.costCp));
+    const usual = spellcastingServiceCost(spellService.level);
+    notes.push(usual ? `A spell of level ${spellService.level} might cost ${coinWords(usual.minCp)} to ${coinWords(usual.maxCp)}, expensive materials on top` : `No usual price for a spell of level ${spellService.level}`);
+  }
+
+  const before = purseOf((sheet as { currency?: unknown } | null | undefined)?.currency);
+  const totalCp = costs.reduce((sum, c) => sum + c.cp, 0);
+  const after = payFrom(before, totalCp);
+  return {
+    costs, totalCp, purseCp: purseCp(before), purse: after ?? before, ...(!after && { shortCp: totalCp - purseCp(before) }),
+    ...(project && { project }), ...(save && { save }), notes,
+  };
+}

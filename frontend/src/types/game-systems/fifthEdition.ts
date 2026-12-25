@@ -580,6 +580,8 @@ export interface FifthEditionConcentration {
   /** ISO date and time. */
   startedAt?: string;
   duration?: string;
+  /** A spell not cast to its end yet: readied, or with a long casting under way (Mistwarden, 2026-12-25; the server sets it). */
+  holding?: 'readied' | 'casting';
   /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). `hidden`: a player is sent it without its numbers. */
   pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true }>;
 }

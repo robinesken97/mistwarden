@@ -19,6 +19,7 @@
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
  *   shortcut: "Helped" outlasts the one check the rule gives, and "Helped against" serves every attacker until then: the DM ends it by hand.
+ *   Ready with a `spell` casts it to be let go later, `castLong` and `castOn` are a casting time of a minute or more (services/heldSpells.ts).
  *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
  *   slot is marked, the check is rolled as any other.
  * - `economy.set` changes the economy by hand (a turn field tapped by hand).
@@ -102,6 +103,8 @@ import { sheetClassLevel } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
 import { attackActionCount, dashEvent, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
+// A cycle (heldSpells.ts reads this file), used at call time only.
+import { castLong, readySpell, settleHeldSpell } from './heldSpells';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -300,6 +303,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   if (refusal) return refuse(refusal);
   const help = data.targetTokenId ? await helpEffect(actor, data, found.mapId) : null;
   if (help && !help.ok) return help;
+  if (data.action === 'castLong' || data.action === 'castOn') return castLong(io, actor, found.token, settings, data, warning);
+  if (data.action === 'ready' && data.spell) return readySpell(io, actor, found.token, settings, data, warning);
   const mode = modeOf(settings.automation, 'standardActions');
   if (data.action === 'actionSurge') return actionSurge(io, actor, found.token, mode, data.spend, warning);
   const slot = data.slot ?? 'action';
@@ -475,10 +480,10 @@ function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolea
 export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy; ki?: true }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  const { readied, moving, surprised, undo, ...patch } = data.patch;
+  const { readied, casting, moving, surprised, undo, ...patch } = data.patch;
   if (surprised !== undefined && actor.role !== 'GM') return refuse('Only the DM can mark a creature surprised');
   // Surprise alone may be marked before the fight starts, as the DM sets the order up.
-  if (surprised !== undefined && readied === undefined && moving === undefined && !undo && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
+  if (surprised !== undefined && readied === undefined && casting === undefined && moving === undefined && !undo && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
     markSurprised(actor.campaignId, data.tokenId, surprised);
     await resendInitiativeState(io, actor.campaignId);
     const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === data.tokenId);
@@ -510,6 +515,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     if (next.taken) next.taken = keptMoves(next.taken, patch);
     if (!next.taken?.length) delete next.taken;
     if (readied === null) delete next.readied;
+    if (casting === null) delete next.casting;
     if (moving === null) delete next.moving;
     else if (moving) next.moving = moving;
     return next;
@@ -517,6 +523,8 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   if (!changed.ok) return changed;
   if (surprised !== undefined) markSurprised(actor.campaignId, data.tokenId, surprised);
   await resendInitiativeState(io, actor.campaignId);
+  // A spell dropped here is held by no concentration any more (services/heldSpells.ts).
+  if (readied === null || casting === null) await settleHeldSpell(actor.campaignId, found.token.characterId, data.tokenId);
   // The attack that began a frenzy is taken back, and the frenzy with it: no exhaustion follows.
   if (frenzy && (await endRows(prisma, { campaignId: actor.campaignId, id: frenzy, effect: { path: ['name'], equals: FRENZY } })) > 0) await sendEffectsState(io, actor.campaignId);
   // Marked on its own turn: the turn prompt is said now.

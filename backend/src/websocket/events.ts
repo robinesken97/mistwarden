@@ -56,6 +56,7 @@ import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
 import { registerBindingHooks } from '../services/bindingConditions';
+import { registerHeldSpellHooks } from '../services/heldSpells';
 import { registerFormHooks } from '../services/transform';
 
 /**
@@ -91,6 +92,8 @@ export function registerEventHandlers(io: Server): void {
   registerFormHooks();
   // An incapacitated creature concentrates on nothing and grapples nobody (services/bindingConditions.ts).
   registerBindingHooks();
+  // A readied spell and a long casting go with their caster's concentration (services/heldSpells.ts).
+  registerHeldSpellHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });

@@ -155,6 +155,7 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
+import { settleHeldSpell } from './heldSpells';
 import { immersedNow } from './immersion';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
@@ -231,7 +232,7 @@ export async function spellSaveEffect(campaignId: string, spell: CombatSaveReque
 }
 
 /** The library row of a spell a request names, as spellSaveEffect picks it; null where the library has none. */
-async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveRequest['spell']>) {
+export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveRequest['spell']>) {
   const library = await campaignLibrary(campaignId);
   const named = { name: { equals: spell.name, mode: 'insensitive' as const } };
   const rows = await prisma.spellTemplate.findMany({
@@ -329,7 +330,7 @@ const NO_CAST_IN_FORM = 'A creature in a form cannot cast spells';
  * material one; a spell the library has no components for is refused. Polymorph says no such thing: refused.
  * shortcut: Beast Spells allows any spell of the sheet, not only a druid spell; the sheet's spell list does not say which class each is from.
  */
-async function castInFormRefusal(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, mind: 'own' | 'form', rayOfThisTurn: boolean): Promise<string | null> {
+export async function castInFormRefusal(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, mind: 'own' | 'form', rayOfThisTurn: boolean): Promise<string | null> {
   const { rules } = await campaignSettings(campaignId);
   if (tableRulesOf(rules).castInForm) return null;
   if (mind !== 'own') return NO_CAST_IN_FORM;
@@ -975,8 +976,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       else if (cast.heightened === target.creature.tokenId && request.kind === 'save') target.disadvantage = 'Heightened Spell';
     }
   }
-  // A new cast: not one gone on with, nor a later attack of it.
-  const newCast = !!request.spell && !request.goesOn && !(request.kind === 'attack' && request.groupId);
+  // A new cast: not one gone on with, nor a later attack of it, nor a readied spell let go, which was cast as it was readied.
+  const newCast = !!request.spell && !request.goesOn && claim?.uses !== 'readied' && !(request.kind === 'attack' && request.groupId);
   // The materials of a new cast; one made as a reaction has its card's answer (Shield, Hellish Rebuke: none in SRD 5.1).
   const materials = newCast && !asReaction && actorSheet && request.spell ? castComponents({
     sheet: actorSheet, spell: request.spell, row: await spellRowOf(campaignId, request.spell), rules: settings.rules,
@@ -1011,6 +1012,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     return piece;
   }
   if (counted.undo) await resendInitiativeState(io, campaignId);
+  // The concentration of its casting is over: the spell's own begins with the sheet's cast.
+  if (claim?.uses) await settleHeldSpell(campaignId, actor!.characterId, actor!.id);
   const warnings = [...[warning, charm.warning, raging, misfit, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
@@ -1244,8 +1247,9 @@ async function takeReaction(campaignId: string, actor: Token, mark: boolean): Pr
 
 /** Whether the sheet concentrates on this spell: its library row where both name one, else its name. */
 function concentratesOn(sheet: unknown, spell: { id?: string | null; name: string }): boolean {
-  const held = (sheet as { concentration?: { spell?: unknown; librarySpellId?: unknown } | null } | null)?.concentration;
-  if (!held) return false;
+  const held = (sheet as { concentration?: { spell?: unknown; librarySpellId?: unknown; holding?: unknown } | null } | null)?.concentration;
+  // One still held (services/heldSpells.ts) does not run yet.
+  if (!held || held.holding) return false;
   if (typeof held.librarySpellId === 'string' && held.librarySpellId && spell.id) return held.librarySpellId === spell.id;
   return typeof held.spell === 'string' && held.spell.trim().toLowerCase() === spell.name.trim().toLowerCase();
 }

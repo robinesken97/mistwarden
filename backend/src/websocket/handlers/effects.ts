@@ -21,6 +21,7 @@ import { grantEffectTempHp } from '../../services/effectTempHp';
 import { campaignSettings, type EconomyActor } from '../../services/turnEconomy';
 import { restMinutes, tableRulesOf } from '../../utils/rules/tableRules';
 import { claimsServerSource, setConditionSource } from '../../services/bindingSources';
+import { passLongRests, tooSoonToRest } from '../../services/longRest';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 
@@ -220,7 +221,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * TIME.PASS — the GM lets time pass outside a fight.
-   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`.
+   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. A long rest within 24 hours of a character's last one is refused with `anyway: true` and goes on when the request says `anyway`. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`.
    */
   socket.on('time.pass', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -231,10 +232,15 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (socket.role !== 'GM') { refuse('Only the DM can let time pass'); return; }
       const parsed = TimePassSchema.safeParse(data);
       if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
+      const settings = await campaignSettings(socket.campaignId);
+      const rest = 'rest' in parsed.data ? parsed.data : null;
+      const soon = rest?.rest === 'long' && !rest.anyway ? await tooSoonToRest(socket.campaignId, settings.rules) : null;
+      if (soon) return ack ? ack({ ok: false, error: soon, anyway: true }) : refuse(soon);
       const ended = await passTime(io, socket.campaignId, parsed.data);
       // A rest is as long as the campaign's variant says, as passTime has it.
-      const minutes = 'rest' in parsed.data ? restMinutes(tableRulesOf((await campaignSettings(socket.campaignId)).rules).restVariant, parsed.data.rest) : parsed.data.minutes;
+      const minutes = 'rest' in parsed.data ? restMinutes(tableRulesOf(settings.rules).restVariant, parsed.data.rest) : parsed.data.minutes;
       await passSceneTime(socket.campaignId, minutes);
+      await passLongRests(socket.campaignId, socket.userId!, settings.rules, minutes, rest?.rest === 'long');
       // The control an effect hands over counts its own rounds (services/effectControl.ts).
       await passControlTime(socket.campaignId, minutes);
       ack?.({ ok: true, ended });

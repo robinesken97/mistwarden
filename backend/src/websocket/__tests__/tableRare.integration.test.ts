@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * Rare rules of SRD 5.1 at the table: fire under water (services/immersion.ts), squeezing and Dodge as conditions and
- * states count them, and the notice of a new rule (services/ruleNotice.ts).
+ * states count them, the notice of a new rule (services/ruleNotice.ts), and the spells held until they go off
+ * (services/heldSpells.ts): readied, or with a casting time of a minute.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -11,6 +12,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { saveRoller } from '../../services/effectClock';
 import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 
@@ -33,6 +35,7 @@ const combatant = (tokenId: string, type: 'player' | 'npc'): CombatantEntry => (
   tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: type === 'player' ? charId : null,
 });
 const order = (): CombatState => ({ active: false, round: 0, currentTokenId: null, combatants: [combatant('mira', 'player'), combatant('ghoul', 'npc')] });
+const next = async () => { gm.emit('initiative.next'); await sleep(250); };
 const start = async () => { gm.emit('initiative.start'); await sleep(250); };
 const economy = (tokenId: string) => getState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
 const tok = (id: string, x: number, extra: Record<string, unknown> = {}) => ({
@@ -48,7 +51,15 @@ const settings = (rules: Record<string, unknown>, automation: Record<string, unk
 const storedRules = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).rules as Record<string, unknown>;
 const ghoulHp = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul')!.hp as { current: number }).current;
 const sheet = async () => (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const SHEET = { characterName: 'Mira', hp: { current: 30, maximum: 30, temporary: 0 }, speed: 30, stats: { dexterity: { score: 14 } } };
+const spellOf = (name: string, level: number, castingTime: string, concentration = false) => ({ name, level, castingTime, concentration, ritual: name === 'Alarm', prepared: true, description: '', school: 'Evocation' });
+const SHEET = {
+  characterName: 'Mira', hp: { current: 30, maximum: 30, temporary: 0 }, speed: 30, stats: { dexterity: { score: 14 }, constitution: { score: 10 }, intelligence: { score: 16 } },
+  classes: [{ name: 'Wizard', level: 5 }],
+  spellcasting: {
+    ability: 'intelligence', cantrips: ['Fire Bolt'], slots: { 1: { total: 4, expended: 0 }, 3: { total: 2, expended: 0 } },
+    spells: [spellOf('Rare Burst', 3, '1 action'), spellOf('Rare Snare', 1, '1 action', true), spellOf('Rare Step', 1, '1 bonus action'), spellOf('Alarm', 1, '1 minute')],
+  },
+};
 /** Water over the squares around x 8. */
 const water = (extra: Record<string, unknown> = {}) => prisma.mapArea.create({ data: {
   mapId, shape: 'sphere', anchorX: 8.5 * 50, anchorY: 8.5 * 50, sizeFt: 10, angle: 0, element: 'water', effect: 'none', audience: 'ALL', kind: 'area', ...extra,
@@ -79,6 +90,7 @@ beforeEach(async () => {
   await prisma.character.update({ where: { id: charId }, data: { data: toJson(SHEET) } });
   await settings({});
   await place();
+  clearOffers();
   clearState(campaignId);
   setState(campaignId, order());
 });
@@ -188,5 +200,190 @@ describe('Dodge', () => {
     expect(await mode(ghoul)).toBe('disadvantage');
     await place({ conditions: ['Grappled'] });
     expect(await mode(ghoul)).toBe('normal');
+  });
+});
+
+/** What a socket is told by `effect.hook` while `run` goes on. */
+async function hooksDuring(socket: ClientSocket, run: () => Promise<unknown>): Promise<string[]> {
+  const texts: string[] = [];
+  const take = (hook: { effect: string; text: string }) => { if (hook.effect !== 'Rules') texts.push(hook.text); };
+  socket.on('effect.hook', take);
+  await run();
+  await sleep(200);
+  socket.off('effect.hook', take);
+  return texts;
+}
+const slotsUsed = async (level: number): Promise<number> => (await sheet()).spellcasting.slots[level].expended;
+const concentration = async () => (await sheet()).concentration ?? null;
+const setSheet = (change: Record<string, unknown>) => sheet().then((data) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...data, ...change }) } }));
+/** End Mira's concentration as her sheet's End does: saved over HTTP by the page, here by the socket's failed save. */
+const breakConcentration = async () => {
+  await setSheet({ concentration: { ...(await concentration()), pendingSaves: [{ dc: 30, damage: 60 }] } });
+  await settings(await storedRules(), { concentration: 'auto' });
+  player.emit('concentration.roll', { characterId: charId });
+  await sleep(300);
+};
+
+describe('a spell cast with Ready', () => {
+  const ready = (spell: Record<string, unknown>, more: Record<string, unknown> = {}) => call(player, 'economy.use', { tokenId: 'mira', action: 'ready', trigger: 'The door opens', spell, ...more });
+  /** The DM fires the trigger and the player lets it go. */
+  const letGo = async () => {
+    const offered = new Promise<ReactionOffer>((resolve) => player.once('reaction.offer', resolve));
+    await call(gm, 'ready.fire', { tokenId: 'mira' });
+    const offer = await offered;
+    expect(offer.text).toBe('The door opens (Rare Burst)');
+    expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).ok).toBe(true);
+    await sleep(100);
+  };
+
+  it('spends its slot and begins its concentration as it is readied', async () => {
+    await start();
+    const answer = await ready({ name: 'Rare Burst', slotLevel: 3 });
+    expect(answer).toMatchObject({ ok: true, economy: { action: true, reaction: false, readied: { trigger: 'The door opens', spell: { name: 'Rare Burst', slotLevel: 3 } } } });
+    expect(await slotsUsed(3)).toBe(1);
+    expect(await concentration()).toMatchObject({ spell: 'Rare Burst', holding: 'readied' });
+  });
+
+  it('is let go with the reaction, and cast then without another slot, action or concentration held', async () => {
+    await start();
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    await next();
+    await letGo();
+    expect(economy('mira')).toMatchObject({ reaction: true, readied: { released: true } });
+    expect(await concentration()).toBeNull();
+    const cast = await call(player, 'combat.request', { kind: 'save', actorTokenId: 'mira', mapId, targetTokenIds: ['ghoul'], spell: { name: 'Rare Burst', slotLevel: 3 }, ability: 'dex', damage: { expression: '8d6' } });
+    expect(cast.error).toBeUndefined();
+    expect(economy('mira')?.readied).toBeUndefined();
+    expect(await slotsUsed(3)).toBe(1);
+  });
+
+  it('is lost with its slot where the next turn starts first, and only its player and the DM are told', async () => {
+    await start();
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    await next();
+    const told = await hooksDuring(player, next);
+    expect(told).toEqual(['The readied Rare Burst was not let go and is lost. A slot spent on it stays spent.']);
+    expect(economy('mira')?.readied).toBeUndefined();
+    expect(await concentration()).toBeNull();
+    expect(await slotsUsed(3)).toBe(1);
+  });
+
+  it('is lost with its slot where the concentration breaks', async () => {
+    await start();
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    const told = await hooksDuring(player, breakConcentration);
+    expect(told).toContain('The concentration is over: the readied Rare Burst is lost. Its slot stays spent.');
+    expect(economy('mira')?.readied).toBeUndefined();
+    expect(await slotsUsed(3)).toBe(1);
+    expect((await call(gm, 'ready.fire', { tokenId: 'mira' })).error).toBe('Nothing is readied');
+  });
+
+  it('is dropped by hand, and with the fight, and its concentration with it', async () => {
+    await start();
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    await call(player, 'economy.set', { tokenId: 'mira', patch: { readied: null } });
+    expect(await concentration()).toBeNull();
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false } });
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    expect(await concentration()).toMatchObject({ holding: 'readied' });
+    gm.emit('initiative.end');
+    await sleep(300);
+    expect(await concentration()).toBeNull();
+  });
+
+  it('refuses a casting time that is no action, a spell the sheet lacks, a slot that is gone, and one that would end a concentration unasked, and takes nothing', async () => {
+    await start();
+    expect((await ready({ name: 'Rare Step' })).error).toBe('Only a spell with a casting time of 1 action can be readied');
+    expect((await ready({ name: 'Rare Storm' })).error).toBe("Rare Storm is not among this character's spells");
+    await setSheet({ concentration: { spell: 'Rare Snare' } });
+    expect((await ready({ name: 'Rare Burst' })).error).toBe('Readying a spell ends the concentration on Rare Snare');
+    await setSheet({ spellcasting: { ...SHEET.spellcasting, slots: { 3: { total: 1, expended: 1 } } } });
+    expect((await ready({ name: 'Rare Burst' }, { endsConcentration: true })).error).toBe('No level 3 slot left');
+    expect(economy('mira')).toMatchObject({ action: false });
+    expect(economy('mira')?.readied).toBeUndefined();
+    expect(await concentration()).toMatchObject({ spell: 'Rare Snare' });
+  });
+
+  it('keeps the slot where slots are by hand, and says so; a cantrip needs none', async () => {
+    await start();
+    await settings({}, { slotsOnCast: 'manual' });
+    expect((await ready({ name: 'Rare Burst' })).warning).toBe('Mark the level 3 slot by hand');
+    expect(await slotsUsed(3)).toBe(0);
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, readied: null } });
+    expect((await ready({ name: 'Fire Bolt' })).economy?.readied?.spell).toEqual({ name: 'Fire Bolt', slotLevel: null });
+  });
+
+  it('is taken once however often it is pressed', async () => {
+    await start();
+    const answers = await Promise.all([1, 2, 3].map(() => ready({ name: 'Rare Burst', slotLevel: 3 })));
+    expect(answers.filter((a) => a.ok)).toHaveLength(1);
+    expect(await slotsUsed(3)).toBe(1);
+  });
+});
+
+describe('a casting time of a minute', () => {
+  const begin = (more: Record<string, unknown> = {}) => call(player, 'economy.use', { tokenId: 'mira', action: 'castLong', spell: { name: 'Alarm', slotLevel: 1 }, ...more });
+  const goOn = () => call(player, 'economy.use', { tokenId: 'mira', action: 'castOn' });
+  const cast = () => call(player, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Alarm', slotLevel: 1 } });
+  /** The casting as if nine of its ten turns were done already. */
+  const almost = () => { const entry = getState(campaignId).combatants.find((c) => c.tokenId === 'mira')!; entry.economy!.casting!.done = 9; };
+
+  it('takes the action and concentration, and no slot', async () => {
+    await start();
+    expect(await begin()).toMatchObject({ ok: true, economy: { action: true, casting: { spell: { name: 'Alarm', slotLevel: 1 }, rounds: 10, done: 1 } } });
+    expect(await concentration()).toMatchObject({ spell: 'Alarm', holding: 'casting' });
+    expect(await slotsUsed(1)).toBe(0);
+    expect((await goOn()).error).toMatch(/went into the casting already/);
+  });
+
+  it('goes on turn by turn, and is cast once it is done, without the action of that turn again', async () => {
+    await start();
+    await begin();
+    await next();
+    await next();
+    expect(economy('mira')).toMatchObject({ action: false, casting: { done: 1 } });
+    almost();
+    expect((await goOn()).economy).toMatchObject({ action: true, casting: { done: 10 } });
+    await settings({ longCasting: true }, { standardActions: 'auto' });
+    expect((await cast()).ok).toBe(true);
+    expect(economy('mira')?.casting).toBeUndefined();
+    expect(await concentration()).toBeNull();
+  });
+
+  it('is broken off by a turn without its action, and by a broken concentration, and keeps the slot', async () => {
+    await start();
+    await begin();
+    await next();
+    await next();
+    expect(await hooksDuring(player, next)).toEqual(['The casting of Alarm is broken off: the turn ended without its action. No slot is spent.']);
+    expect(economy('mira')?.casting).toBeUndefined();
+    expect(await concentration()).toBeNull();
+    await next();
+    await begin();
+    expect(await hooksDuring(player, breakConcentration)).toContain('The concentration is over: the casting of Alarm is broken off. No slot is spent.');
+    expect(economy('mira')?.casting).toBeUndefined();
+    expect(await slotsUsed(1)).toBe(0);
+  });
+
+  it('refuses the spell with one action in auto, warns in suggest, and lets it pass with the rule off and outside a fight', async () => {
+    await settings({ longCasting: true }, { standardActions: 'auto' });
+    expect((await cast()).ok).toBe(true);
+    await start();
+    expect((await cast()).error).toBe('Alarm takes the action of 10 turns in a row: begin its casting first');
+    expect(economy('mira')?.action).toBe(false);
+    await settings({ longCasting: true }, { standardActions: 'suggest' });
+    expect((await cast()).warning).toMatch(/begin its casting first/);
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false } });
+    await settings({ longCasting: false }, { standardActions: 'auto' });
+    expect((await cast()).ok).toBe(true);
+  });
+
+  it('takes ten minutes more as a ritual, and is refused for a spell of one action', async () => {
+    await start();
+    expect((await begin({ ritual: true })).economy?.casting).toMatchObject({ rounds: 110, spell: { slotLevel: null } });
+    await next();
+    expect((await call(player, 'economy.use', { tokenId: 'mira', action: 'castLong', spell: { name: 'Alarm' } })).error).toMatch(/own turn/);
+    await next();
+    expect((await call(player, 'economy.use', { tokenId: 'mira', action: 'castLong', spell: { name: 'Rare Burst' }, endsConcentration: true })).error).toBe('Rare Burst has no casting time of a minute or more');
   });
 });
