@@ -948,7 +948,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
           selectedAssetId={extractAssetId(imageUrl)}
           onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
           columns={5}
-          searchPlaceholder="Search token images..."
+          searchPlaceholder="Search token images"
           emptyMessage="No token images yet. Upload one to get started."
         />
       </Block>

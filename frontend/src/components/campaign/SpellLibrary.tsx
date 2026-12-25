@@ -427,7 +427,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
         {children && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Map area</dt><dd className="text-ink">{spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area'}</dd></>}
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
-      {full.isLoading && <p className="text-ink-muted">Loading description...</p>}
+      {full.isLoading && <p className="text-ink-muted">Loading description.</p>}
       {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown terms>{leavesOut(withoutHigherLevelText, full.data.description) ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
