@@ -32,6 +32,7 @@ import { classSymbol } from '@/utils/libraryRowContent';
 import { useTabFoot } from '../SheetFrame';
 import { AddSpellRow, AddSpellWindow } from './AddSpell';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
+import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
@@ -57,7 +58,15 @@ function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]
   return (
     <>
       {pools.map(({ pool, total, left }) => {
-        const name = pool === 'pact' ? 'Pact' : `${levelName(level)}`;
+        const name = pool === 'pact' ? 'Pact' : levelName(level);
+        // Too many for dots: a stepper keeps the control.
+        if (total > SPELL_SLOTS_MAX && onMark) {
+          return (
+            <span key={pool} data-slots={pool}>
+              <UsePips name={name} noun="slot" uses={{ max: total, used: total - left, recharge: 'none' }} onSet={(used) => onMark(pool, used > total - left)} />
+            </span>
+          );
+        }
         return (
           <span key={pool} data-slots={pool} className="inline-flex items-center gap-2">
             {total <= SPELL_SLOTS_MAX && <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-[2.125rem]">

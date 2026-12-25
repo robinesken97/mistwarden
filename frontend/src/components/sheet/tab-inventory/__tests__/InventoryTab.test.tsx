@@ -359,6 +359,11 @@ describe('Inventory tab', () => {
     vi.restoreAllMocks();
   });
 
+  it('says Not attuned on the closed row of a worn item that needs it', () => {
+    const panel = show({ data: { ...gear, inventory: [{ name: 'Cloak of Elvenkind', equippable: true, equipped: true, requiresAttunement: true }] } });
+    expect(panel.textContent).toContain('Not attuned');
+  });
+
   it('puts a heart after a healing potion\'s dice', () => {
     show({ data: { ...gear, inventory: [{ name: 'Potion of Healing', useRoll: '2d4+2', heals: true, consumable: true }] } });
     expect(screen.getByRole('img', { name: 'Healing' })).toBeTruthy();

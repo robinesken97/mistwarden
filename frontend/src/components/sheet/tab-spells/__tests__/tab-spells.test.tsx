@@ -298,10 +298,13 @@ describe('a list that changes under the tab', () => {
     expect(l.setPrepared).toHaveBeenCalledWith(spells.findIndex((s) => s.name === 'Find Steed'), 'Find Steed', true);
   });
 
-  it('shows no dots for more slots than a level holds, only the count', async () => {
+  it('shows a stepper in place of the dots for more slots than a level holds', async () => {
     const casting = spellsOf('sp-paladin');
-    await open(caster('sp-paladin', { spellcasting: { ...casting, slots: { '1': { total: 25, expended: 0 }, '2': { total: 2, expended: 0 } } } }), { live: live() });
-    expect(screen.getByText('25 of 25')).toBeInTheDocument();
+    const l = live();
+    await open(caster('sp-paladin', { spellcasting: { ...casting, slots: { '1': { total: 25, expended: 0 }, '2': { total: 2, expended: 0 } } } }), { live: l });
+    expect(screen.getByText('25/25')).toBeInTheDocument();
+    await userEvent.click(button('Spend a slot of 1st level'));
+    expect(l.markSlot).toHaveBeenCalledWith(1, true);
     expect(screen.queryByRole('button', { name: /^1st level slot/ })).toBeNull();
     expect(button('2nd level slot 1 of 2, left: mark it used')).toBeInTheDocument();
   });

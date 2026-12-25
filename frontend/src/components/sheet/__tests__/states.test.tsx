@@ -60,6 +60,7 @@ describe('a sheet at 0 hit points', () => {
     fireEvent.click(button('Revive'));
     const spells = screen.getByRole('group', { name: 'Revival spells' });
     expect(spells.textContent).toContain('\u22124 penalty');
+    expect(document.body.textContent).toContain('The penalty counts for attacks, saves and checks.');
     fireEvent.click(within(spells).getByRole('button', { name: 'Revive with Raise Dead' }));
     expect(revive).toHaveBeenCalledWith('Raise Dead');
   });
