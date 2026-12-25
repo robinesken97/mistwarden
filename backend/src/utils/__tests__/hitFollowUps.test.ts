@@ -145,7 +145,7 @@ describe('a feature\'s trigger on a hit', () => {
 describe('the attacker\'s modifiers against a defense', () => {
   const ignores: SourcedModifier[] = [{ source: { kind: 'feature', name: 'Test' }, effectName: 'Test', modifier: { kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance' } }];
   it('set a resistance aside on a stat block and on a sheet', () => {
-    const npc = (attacker?: SourcedModifier[]) => defendedNpcHit({ damageResistances: 'fire' }, [], [{ amount: 10, type: 'fire' }], true, attacker).amount;
+    const npc = (attacker?: SourcedModifier[]) => defendedNpcHit({ damageResistances: 'fire' }, [], [{ amount: 10, type: 'fire' }], true, { attacker }).amount;
     expect([npc(), npc(ignores)]).toEqual([5, 10]);
     const resists: Effect = { name: 'Ward', source: { kind: 'spell', name: 'Ward' }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] };
     const pc = (attacker?: SourcedModifier[]) => defendedDamage(sheet([]), [resists], 10, 'fire', true, attacker).amount;

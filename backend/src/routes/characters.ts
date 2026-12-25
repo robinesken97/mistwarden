@@ -52,6 +52,7 @@ import { hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
+import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { tableRulesOf } from '../utils/rules/tableRules';
@@ -916,7 +917,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // item that raised Constitution taken off. The stored ones are held to it as well, so what the maximum took is no damage.
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
     const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
-    const settleHitPoints = async (tx: Prisma.TransactionClient) => {
+    const holdHitPoints = async (tx: Prisma.TransactionClient) => {
       if (!settlesHitPoints) return;
       const { gameSystem, campaignId } = character;
       const bonus = campaignId !== null
@@ -996,7 +997,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const { count } = await prisma.$transaction(async (tx) => {
         if (settlesHitPoints) {
           await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
-          await settleHitPoints(tx);
+          await holdHitPoints(tx);
           updateData.data = toJson(sheetToStore(character.data));
         }
         return tx.character.updateMany({
@@ -1027,7 +1028,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (requireApprovalOnWrite && !fresh.levelUpApproved) {
           return null;
         }
-        await settleHitPoints(tx);
+        await holdHitPoints(tx);
         return tx.character.update({
           where: { id },
           data: data === undefined ? updateData : { ...updateData, data: toJson(sheetToStore(fresh.data)) },
@@ -1074,6 +1075,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const before = await areasOfRecast(campaignId, id, character.data, sheetData);
         if (before.length) await endAreas(getSocketInstance(), campaignId, before);
       });
+    }
+
+    // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId
+      && await settleHitPoints(updatedCharacter.campaignId, id, extractCharacterHp(sheetSystem, readJsonObject(character.data))?.current ?? null)) {
+      updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
     }
 
     // A map token stores its own COPY of the character's image, taken when it
@@ -1910,7 +1917,8 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     // A Horror d100 sheet still in the shape before 1.7.0 is copied converted.
     const name = copyName(originalCharacter.name);
     const sheet = sheetWithoutGmNotes(originalCharacter.gameSystem, sheetAsRead(originalCharacter.gameSystem, originalCharacter.data));
-    const stored = readJsonObject(sheet);
+    // Nor what 0 hit points set by themselves: the row that would take it off again stays with the original.
+    const stored = originalCharacter.campaignId ? await sheetOffAtZero(prisma, originalCharacter.campaignId, id, readJsonObject(sheet)) : readJsonObject(sheet);
     // A copy is in no form and under no effect: the form's row, its tokens and its hit points belong to the character copied.
     const copiedSheet = droppedForm(originalCharacter.gameSystem && stored
       ? applyIdentityToSheet(originalCharacter.gameSystem, sheetOffEffects(originalCharacter.gameSystem, stored), name, '')

@@ -18,6 +18,7 @@ import {
 import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDecide';
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
+import { settleIncapacitated } from '../services/bindingConditions';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -2714,6 +2715,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Judged against the hit points as they were under the lock, not as this route first read them.
     const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current + (updatedToken.hp.temp || 0) : null;
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
+    // Conditions or hit points that leave it incapacitated end its concentration and its grapples (services/bindingConditions.ts); a character's token goes through its sheet above.
+    if (shapes.value.conditions || (hpAfter !== null && hpAfter <= 0 && hpAfter !== hpBefore)) await settleIncapacitated(campaignId, { tokenId });
 
     // Stored and told; a mount's riders move with it, each its own move.
     const group = moves.map((m) => m.token.id);

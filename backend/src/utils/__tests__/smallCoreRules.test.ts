@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-14.
 /**
  * Small 5E core rules (SRD 5.1): climbing and swimming, standing up from prone,
- * falling, a speed of 0 (grappled, restrained), death by exhaustion, Bloodied.
+ * falling, a speed of 0 (grappled, stunned and the like), death by exhaustion, Bloodied.
  */
 import {
   difficultCellSet, fallingDamage, FALL_MAX_DICE, moveIsSlowed, moveMultiplier, pathCostFt, standUpCostFt, standUpRefusal, stepCosts, straightPath,
@@ -78,10 +78,12 @@ describe('falling', () => {
 describe('a speed of 0', () => {
   const sheet = (conditions: string[]) => ({ baseSpeed: 30, speedMode: 'computed', conditions });
 
-  it('grappled or restrained, at the table', () => {
+  it('under a condition that stops all movement, at the table', () => {
     expect(speedZeroCondition(['Grappled'])).toBe('Grappled');
     expect(speedZeroCondition(['poisoned', 'restrained'])).toBe('Restrained');
-    expect(speedZeroCondition(['Prone'])).toBeNull();
+    // SRD 5.1, Conditions: these "can't move"; an incapacitated creature may.
+    for (const c of ['Paralyzed', 'Petrified', 'Stunned', 'Unconscious']) expect(speedZeroCondition([c])).toBe(c);
+    expect(speedZeroCondition(['Prone', 'Incapacitated'])).toBeNull();
     expect(conditionSpeed(30, ['grappled'])).toBe(0);
     expect(conditionSpeed(30, [])).toBe(30);
     expect(fifthEditionSpeed(sheet(['Grappled']), '2014-levels').value).toBe(0);

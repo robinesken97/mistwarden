@@ -47,6 +47,8 @@ import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend'
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, inForce } from '../../services/effects';
 import { endSheetConcentration } from '../../services/sheetConcentration';
+import { secretSources } from '../../services/effectConditions';
+import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { deathSaveRoller, saveRoller } from '../../services/effectClock';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
@@ -60,7 +62,6 @@ import { hitByItem, withTraits } from './damage';
 import { dieGiverName, emitHitPoints, emitToSheetHpReaders, hpMaxBonuses, knownCurrentHp, sheetReadByAll, withConcentrationSaveAsShown, withinMaximum, type HpMaxBonus } from '../../services/sheetHp';
 import { formDamage, formHealing } from '../../utils/rules/transform';
 import { formEnded, formOf, type StoredForm } from '../../services/transform';
-import { endStatesOfUnconscious } from '../../services/unconsciousStates';
 
 /** A form's hit points as `character.hp.updated` carries them beside the character's own; nothing without one. */
 const formHp = (form: StoredForm | null): { form?: { current: number; max: number } } => (form ? { form: { current: form.current, max: form.maximum } } : {});
@@ -434,7 +435,7 @@ async function defendHit(
   const result = defendedDamage(sheet, live, amount, hit.type, hit);
   if (!result.level) return { amount, defense: null, secret: false };
   // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
-  const hidden = new Set(rows.filter((row) => row.hidden).flatMap((row) => readEffects([row.effect]) ?? []).map((e) => e.source.name));
+  const hidden = secretSources(rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden }))));
   const secret = result.sources.some((name) => hidden.has(name));
   const defense: HitDefense = {
     type: hit.type, level: result.level, applied: acts, from: amount, to: result.amount, sources: result.sources,
@@ -454,8 +455,8 @@ async function defendHit(
  * points alone.
  */
 async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, characterId: string, more: Record<string, unknown>, defense: HitDefense | null | undefined, /** The change brought it to 0 hit points in play. */ fell: boolean): Promise<void> {
-  // Out of its rage there and then, whoever heals it next (services/unconsciousStates.ts).
-  if (fell) await endStatesOfUnconscious(io, campaignId, { characterId });
+  // Out of its rage there and then, whoever heals it next (services/bindingConditions.ts).
+  if (fell) await fellUnconscious(campaignId, characterId);
   // What follows the hit points (a paladin's aura is gone at 0, services/areaZones.ts) runs beside the send.
   void notifyCharacterChanged(campaignId, characterId);
   if (!defense) {
@@ -546,6 +547,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
   // A form brought to 0 ends: its tokens look as before, its row ends (services/transform.ts).
   if (outcome.formEnded) await formEnded(io, campaignId, characterId, outcome.formEnded, 'zero', outcome.updated);
+  await settleHitPoints(campaignId, characterId, outcome.before);
   if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
@@ -802,6 +804,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, userId: socket.userId, tokensChanged: false });
       // A form brought to 0 ends: its tokens look as before, its row ends (services/transform.ts).
       if (outcome.formEnded) await formEnded(io, campaignId, characterId, outcome.formEnded, 'zero', outcome.updated);
+      await settleHitPoints(campaignId, characterId, outcome.before);
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
@@ -1068,6 +1071,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await sendProposals(io, campaignId, character.id);
     }
     await emitCharacterUpdated(campaignId, outcome.updated, { characterId: character.id, userId: socket.userId, tokensChanged: false });
+    await settleHitPoints(campaignId, character.id);
     return true;
   }
 
@@ -1238,6 +1242,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         deathSaves: outcome.deathSave.proposed,
         deathSave: { ...outcome.deathSave, d20, byHand: byHandRoll },
       }));
+      await settleHitPoints(socket.campaignId, characterId);
     } catch (error) {
       logger.error('deathSave.roll failed', { err: error });
       socket.emit('error', { message: 'Failed to roll the death save.' });
@@ -1277,6 +1282,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         deathSaves: outcome.deathSave.proposed,
         deathSave: { ...outcome.deathSave, ...(proposal.kind === 'roll' && { d20: proposal.d20 }) },
       }));
+      await settleHitPoints(socket.campaignId, characterId);
     } catch (error) {
       logger.error('deathSave.accept failed', { err: error });
       socket.emit('error', { message: 'Failed to apply the death save.' });

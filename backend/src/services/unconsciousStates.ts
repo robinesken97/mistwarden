@@ -4,9 +4,8 @@
  * if you are knocked unconscious"; utils/rules/effects/states.ts endsUnconscious).
  *
  * `endStatesOfUnconscious` ends them there and then: the table's rows, and the entries a player keeps by hand on the sheet's
- * active effects. So a creature healed later is not in them again. Called where a character's hit points drop to 0
- * (websocket/handlers/characters.ts sendHpUpdated); whoever hooks "falls to 0 or becomes unconscious" calls it with a
- * token's id as well. A Rage kept by hand with modifiers or an Armor Class of its own is the player's own work: it stays, and
+ * active effects. So a creature healed later is not in them again. Called from services/bindingConditions.ts, wherever a
+ * character or a token without a sheet falls to 0 hit points or becomes unconscious. A Rage kept by hand with modifiers or an Armor Class of its own is the player's own work: it stays, and
  * they are told to take it off. The caller knows that it fell: the creature may be healed again before this runs.
  *
  * Whatever the campaign's `effects` setting: the state is over by the rules, as one whose rounds ran out is. Never throws.

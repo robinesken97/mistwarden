@@ -1862,8 +1862,11 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left }] : withExhaustion);
 }
 
-/** The conditions that make a creature's speed 0 (SRD 5.1, Conditions: Grappled, Restrained). */
-export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained'] as const;
+/**
+ * The conditions that make a creature's speed 0 (SRD 5.1, Conditions): Grappled and Restrained say so, and a paralyzed,
+ * petrified, stunned or unconscious creature "can't move". Incapacitated alone stops no movement.
+ */
+export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'] as const;
 
 /** The first condition in `conditions` that makes the speed 0, as a term names it ("Grappled"), or null. Any spelling of the name counts. */
 export function speedZeroCondition(conditions: unknown): string | null {
@@ -1872,7 +1875,7 @@ export function speedZeroCondition(conditions: unknown): string | null {
   return found ? found.charAt(0).toUpperCase() + found.slice(1) : null;
 }
 
-/** A speed with the conditions counted: 0 while grappled or restrained, else as it is. */
+/** A speed with the conditions counted: 0 under one of SPEED_ZERO_CONDITIONS, else as it is. */
 export function conditionSpeed(speed: number, conditions: unknown): number {
   return speedZeroCondition(conditions) ? 0 : speed;
 }

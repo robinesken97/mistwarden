@@ -552,7 +552,7 @@ describe('a rage whose bearer drops to 0 hit points', () => {
     await rage(true);
     await eventAt(await strike('ghoul', 'Bite', { targetTokenId: 'hero', damage: { expression: '5' } }), 'applied');
     await until(() => said('gm').some((t) => t.startsWith('Rage: is over')), 'the notice');
-    expect(await rows()).toEqual([]);
+    expect((await rows()).filter((r) => (r.effect as { name: string }).name === 'Rage')).toEqual([]);
     expect(said('alice')).toEqual([]);
   });
 });

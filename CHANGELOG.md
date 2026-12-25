@@ -10,12 +10,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A Constitution item whose hit points were typed into the maximum by hand now counts twice: set the maximum once without them.
 - With encumbrance tracking on, carrying more than the carrying capacity now means a speed of 5 feet, in older campaigns too.
 
+### Added (conditions that bind)
+- A character at 0 hit points is unconscious and prone, and the first healing wakes it. Who is incapacitated loses concentration and lets go of a grapple, takes no action (the DM is only told), and a stunned, paralyzed, petrified or unconscious creature has a speed of 0. A petrified creature takes half damage, and a poison or disease in it waits.
+
 ### Added (water and unseen creatures in an attack)
 - The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
 - A shot from within 5 feet at a paralyzed or unconscious creature is an automatic critical hit too, and a hostile creature beside a ranged attacker counts only if it can act and see them.
 
 ### Added (areas and traps that give a condition)
 - An area with a saving throw can give a condition, with or without damage: Entangle restrains, Web restrains, Grease and Sleet Storm knock prone, Black Tentacles restrain and deal their damage, and a trap can poison. It follows the campaign's effects setting (a trap's: attack and damage), and the DM can end it when a creature breaks free. The trap editor's fields for it come later.
+
+### Added (light on Perception, on the server)
+- On a map with dynamic lighting, dim light gives disadvantage on Perception against what stands in it, worked out for each creature that looks, with its own darkvision, blindsight and truesight: in the passive scores the DM compares with a hiding creature's Stealth, in who would be surprised, and in the new server event `check.roll`, which rolls any skill check with its bonus worked out by the server. For a creature hiding in darkness the DM is told that it could only be heard. No screen uses the event yet.
 
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
