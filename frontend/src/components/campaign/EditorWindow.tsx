@@ -97,7 +97,7 @@ export function EditorSwitch({ label, hint, checked, onChange, disabled }: {
 }) {
   const hintId = useId();
   return (
-    <SettingsRow bare label={label} hint={hint} hintId={hintId} className="min-h-0! gap-3! [&_.row-title]:text-sm">
+    <SettingsRow bare label={label} hint={hint} hintId={hintId} className="gap-3! [&_.row-title]:text-sm">
       <OnOff label={label} checked={checked} onChange={onChange} disabled={disabled} describedBy={hintId} />
     </SettingsRow>
   );
