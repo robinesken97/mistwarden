@@ -83,7 +83,6 @@ const smiteInRow = async () => {
   act(() => screen.getByRole('button', { name: 'Longsword' }).focus());
   await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
   await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
-  await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement); // nothing targeted: asked
 };
 const smiteOn = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' }).getAttribute('aria-checked') === 'true';
 const choose = (need: TargetNeed, more: Partial<TargetChoice> = {}) => act(() => chooseTargets({
@@ -254,6 +253,37 @@ describe('what a hit may use, and only a hit', () => {
     arrives(hit({ stage: 'resolved', awaitsDamage: undefined, damageQuestion: undefined, targets: [{ creature: { tokenId: 'orc', mapId: 'm', name: 'Orc' }, outcome: 'miss' }] }));
     expect(spent).toEqual([]);
     expect(smiteOn()).toBe(true);
+  });
+
+  it('switching it on asks nothing about undead while a target can still be chosen', async () => {
+    draw();
+    await smiteInRow();
+    expect(smiteOn()).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    sheet.now = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } } as never } };
+    draw();
+    await smiteInRow();
+    expect(screen.getByRole('dialog', { name: 'Divine Smite' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Undead or fiend' })).toBeNull();
+  });
+
+  it.each([
+    ['No', 'No', '1d8+3+2d8'],
+    ['Yes', 'Yes, +1d8', '1d8+3+3d8'],
+  ])('Without target: the kind is asked at the damage roll, one roll and one slot: %s', async (_, answer, dice) => {
+    draw();
+    await smiteInRow();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await userEvent.click(button('Without target'));
+    await userEvent.click(button(/^Roll Longsword: damage/));
+    expect(roll.damage).not.toHaveBeenCalled();
+    expect(spent).toEqual([]);
+    await userEvent.click(button(answer));
+    expect(roll.damage).toHaveBeenCalledTimes(1);
+    expect(roll.damage.mock.lastCall![0]).toBe(dice);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 1 })]);
+    expect(smiteOn()).toBe(false);
   });
 
   it('a refusal costs nothing', async () => {
