@@ -30,7 +30,7 @@ import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { creatureKind } from '@/utils/libraryRowContent';
-import { TokenDisposition, TokenType, type CreatureTemplate, type TokenTemplate } from '@/types';
+import { CampaignRole, TokenDisposition, TokenType, type Campaign, type CreatureTemplate, type TokenTemplate } from '@/types';
 import type { ItemSummary, ItemTemplate } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -157,11 +157,15 @@ const OPTIONS = {
 
 // ── Token templates ──
 
-const template = (id: string, name: string, type: TokenType): TokenTemplate => ({
+const template = (id: string, name: string, type: TokenType, extra: Partial<TokenTemplate> = {}): TokenTemplate => ({
   id, name, type, imageUrl: null, disposition: type === TokenType.NPC ? TokenDisposition.HOSTILE : null, displayMode: 'pog', size: { width: 1, height: 1 }, notes: null, hp: null,
-  showHpBar: false, statBlock: null, sightRadius: null, campaignId: CAMPAIGN, createdById: null, createdAt: AT, updatedAt: AT,
+  showHpBar: false, statBlock: null, sightRadius: null, campaignId: CAMPAIGN, createdById: null, createdAt: AT, updatedAt: AT, ...extra,
 });
-const TEMPLATES = [template('chest', 'Locked Chest', TokenType.OBJECT), template('guard', 'Gate Guard', TokenType.NPC), template('cart', 'Trade Cart', TokenType.OBJECT)];
+const TEMPLATES = [
+  template('chest', 'Locked Chest', TokenType.OBJECT, { notes: 'DC 15 to open' }),
+  template('guard', 'Gate Guard', TokenType.NPC, { hp: { current: 22, max: 22, temp: 0 }, statBlock: { ac: 16, speed: '30 ft.' } as TokenTemplate['statBlock'] }),
+  template('cart', 'Trade Cart', TokenType.OBJECT, { size: { width: 2, height: 2 } }),
+];
 
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
@@ -181,6 +185,7 @@ Object.assign(api, {
     if (p.sort) creatures.sort((a, b) => (p.sort === 'cr' ? 1 : -1) * (rating(a) - rating(b)));
     return { creatures, total: STATE.has('sketch') && creatures.length === CREATURES.length ? 317 : creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
   },
+  listCampaigns: async () => ({ campaigns: ['The Drowned Coast', 'Practice table'].map((name) => ({ id: name, name, userRole: CampaignRole.GM }) as Campaign) }),
   listCreatureFavorites: async () => (STATE.has('sketch') ? { favoriteIds: ['goblin', 'owlbear'], creatures: CREATURES.filter((c) => c.id === 'goblin' || c.id === 'owlbear') } : { favoriteIds: [], creatures: [] }),
   getSeedStatus: async () => ({ srdCount: 6, customCount: 1, seedInProgress: false, canSeed: false }),
   listCampaignCharacterOptions: async () => OPTIONS,

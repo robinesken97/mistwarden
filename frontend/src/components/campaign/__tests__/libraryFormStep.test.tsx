@@ -313,7 +313,7 @@ describe('Token Templates on a narrow screen', () => {
   it('edits a template as a step, and gives focus back to its Edit button once saved', async () => {
     await openTemplates();
     await userEvent.click(screen.getByText('Treasure Chest'));
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editChest();
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit Template' })).toHaveFocus());
     expect(screen.getByPlaceholderText('Search templates')).not.toBeVisible();
@@ -322,16 +322,21 @@ describe('Token Templates on a narrow screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Template' })).toBeNull());
-    await waitFor(() => expect(screen.getByTitle('Edit template')).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More for Treasure Chest' })).toHaveFocus());
   });
 });
+
+async function editChest() {
+  await userEvent.click(screen.getByRole('button', { name: 'More for Treasure Chest' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+}
 
 describe('Token Templates when the control that opened the form has gone', () => {
   it('gives focus to New Template after an Edit opened wide is left on a narrow screen', async () => {
     const turn = liveScreen('wide');
     await openTemplates();
     await userEvent.click(screen.getByText('Treasure Chest'));
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editChest();
     turn('narrow');
     await userEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
 
@@ -345,10 +350,10 @@ describe('Token Templates on a wide screen', () => {
   it('folds the row away as it opens a template to edit, as before', async () => {
     await openTemplates();
     await userEvent.click(screen.getByText('Treasure Chest'));
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editChest();
 
     expect(screen.getByRole('heading', { name: 'Edit Template' })).toBeVisible();
-    expect(screen.queryByTitle('Edit template')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More for Treasure Chest' })).toBeNull();
   });
 
   it('keeps the form its border and its height cap, and closes it by its Cancel', async () => {
@@ -369,7 +374,7 @@ describe('Token Templates on a wide screen', () => {
     expect(screen.getByRole('button', { name: 'New template' })).not.toHaveFocus();
 
     await userEvent.click(screen.getByText('Treasure Chest'));
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editChest();
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Template' })).toBeNull());
     expect(screen.getByRole('button', { name: 'New template' })).not.toHaveFocus();

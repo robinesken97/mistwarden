@@ -6,17 +6,19 @@
 
 import { statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import { useState, useEffect, useCallback, useRef, type RefObject } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode, type RefObject } from 'react';
 import {
-  Loader2,
   Stamp,
   Pencil,
   Trash2,
-  MapPin,
   Copy,
   ChevronDown,
   ChevronRight,
   Upload,
+  Shield,
+  Heart,
+  Footprints,
+  Loader2,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -31,7 +33,11 @@ import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearch } from './LibraryControls';
+import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
+import ScenesMenu from './ScenesMenu';
+import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
+import { RowGroup } from '@/components/ui/Row';
+import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import { FilterSelect } from './LibraryRow';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
@@ -74,6 +80,8 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
   // ── Data state ──
   const [templates, setTemplates] = useState<TokenTemplate[]>([]);
   const [total, setTotal] = useState(0);
+  // The last request without search or filter found nothing: then there is nothing to filter.
+  const [noneAtAll, setNoneAtAll] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,7 +99,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
   const [editingTemplate, setEditingTemplate] = useState<TokenTemplate | null>(null);
   // The template whose Delete button was clicked, until it is confirmed or cancelled.
   const [templateToDelete, setTemplateToDelete] = useState<TokenTemplate | null>(null);
-  const [copyMenuId, setCopyMenuId] = useState<string | null>(null);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
   // The template being copied, while the copy is on its way: one at a time.
   const [copyingId, setCopyingId] = useState<string | null>(null);
   // What the last copy did, named for the campaign it went to.
@@ -122,6 +130,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       });
       setTemplates(result.templates);
       setTotal(result.total);
+      if (!searchQuery && !typeFilter) setNoneAtAll(result.total === 0);
     } catch {
       setError('Failed to load token templates.');
     } finally {
@@ -240,14 +249,16 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     setError(null);
     try {
       await api.copyTokenTemplateToCampaign(campaign.id, template.id, target.id);
-      setNotice(`Copied "${template.name}" to ${target.name}.`);
+      setNotice(`Copied “${template.name}” to ${target.name}.`);
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to copy template.');
     } finally {
       setCopyingId(null);
-      setCopyMenuId(null);
     }
   }, [campaign, copyingId]);
+
+  const bare = noneAtAll && total === 0 && !searchQuery && !typeFilter;
+  const menuTemplate = menu ? templates.find((t) => t.id === menu.key) : undefined;
 
   return (
     <>
@@ -273,7 +284,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         value={searchQuery}
         onChange={setSearchQuery}
         add={{ label: 'New template', buttonRef: formCreateButtonRef, run: (button) => { setEditingTemplate(null); setShowForm(true); formOpened(button); } }}
-        filters={
+        filters={bare ? undefined : (
           <LibraryFilterRow>
           <FilterSelect
             widest={['Objects', 'NPCs', 'Players']}
@@ -288,58 +299,33 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             <option value="player">Players</option>
           </FilterSelect>
           </LibraryFilterRow>
-        }
+        )}
       />
 
-      <LibraryScroll>
-
-      {/* Error */}
-      {error && (
-        <div className="mx-4 mt-2 text-xs text-danger-ink bg-danger/10 border border-danger/20 rounded-ui px-3 py-2">
-          {error}
+      <LibraryScroll className={LIST_SCROLL}>
+        <div {...menuHandlers}>
+          <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
+          <LibraryStatus message={error ? { ok: false, text: error } : null} />
+          {isLoading && templates.length === 0 ? (
+            <p className={NONE}>Loading templates.</p>
+          ) : templates.length === 0 ? (
+            <p className={NONE}>{searchQuery || typeFilter ? 'No templates match.' : 'No saved token templates yet. Save tokens from the map or create a new template.'}</p>
+          ) : (
+            <RowGroup as="div" title={searchQuery.trim() ? 'Results' : 'All templates'} count={total}>
+              {templates.map((template) => (
+                <TemplateRow
+                  key={template.id}
+                  template={template}
+                  open={expandedId === template.id}
+                  placing={placingId === template.id}
+                  onToggle={() => setExpandedId(expandedId === template.id ? null : template.id)}
+                  onPlace={() => handlePlace(template)}
+                  more={<RowMore name={template.name} menuKey={template.id} open={menu?.key === template.id} onPress={toggleMenu} />}
+                />
+              ))}
+            </RowGroup>
+          )}
         </div>
-      )}
-      {notice && (
-        <div role="status" className="mx-4 mt-2 text-xs text-success-ink bg-success/10 border border-success/20 rounded-ui px-3 py-2">
-          {notice}
-        </div>
-      )}
-
-      {/* Template List (no line over the first row: ROWS) */}
-      <div>
-        {isLoading && templates.length === 0 ? (
-          <div className="flex items-center justify-center py-12 text-stone-gray">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Loading templates...
-          </div>
-        ) : templates.length === 0 ? (
-          <LibraryEmpty icon={Stamp} title={searchQuery ? 'No templates match your search.' : 'No saved token templates yet.'}>
-            <p className="text-xs text-stone-gray mt-1">
-              Save tokens from the map or create a new template to get started.
-            </p>
-          </LibraryEmpty>
-        ) : (
-          <div className="divide-y divide-hairline">
-            {templates.map((template) => (
-              <TemplateRow
-                key={template.id}
-                template={template}
-                isExpanded={expandedId === template.id}
-                isPlacing={placingId === template.id}
-                showCopyMenu={copyMenuId === template.id}
-                gmCampaigns={gmCampaigns}
-                onToggle={() => setExpandedId(expandedId === template.id ? null : template.id)}
-                onPlace={() => handlePlace(template)}
-                onEdit={(opener) => handleEdit(template, opener)}
-                onDelete={() => setTemplateToDelete(template)}
-                onToggleCopyMenu={() => setCopyMenuId(copyMenuId === template.id ? null : template.id)}
-                isCopying={copyingId === template.id}
-                onCopyToCampaign={(target) => handleCopyToCampaign(template, target)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
       </LibraryScroll>
       </div>{/* the list */}
 
@@ -370,6 +356,25 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         />
       )}
     </SlideOver>
+    {menu && menuTemplate && (
+      <ScenesMenu
+        key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+        label={`More for ${menuTemplate.name}`}
+        sheetTitle={menuTemplate.name}
+        asPanel
+        opened={menu}
+        align={menu.align}
+        onClose={() => setMenu(null)}
+        items={[
+          { kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuTemplate, menu.from.matches('button') ? menu.from : menu.from.querySelector<HTMLElement>('button')!) },
+          gmCampaigns.length > 0
+            ? { kind: 'command' as const, id: 'copy', label: 'Copy to campaign', icon: Copy, disabled: copyingId !== null, children: gmCampaigns.map((c) => ({ id: c.id, label: c.name, run: () => void handleCopyToCampaign(menuTemplate, c) })) }
+            : { kind: 'command' as const, id: 'copy', label: 'Copy to campaign', icon: Copy, note: 'No other campaigns where you are DM.', disabled: true, run: () => {} },
+          { kind: 'separator' as const, id: 'sep' },
+          { kind: 'command' as const, id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger' as const, run: () => setTemplateToDelete(menuTemplate) },
+        ]}
+      />
+    )}
     <ConfirmDialog
       isOpen={templateToDelete !== null}
       title="Delete token template"
@@ -387,151 +392,44 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
 // Template Row
 // ============================================
 
-interface TemplateRowProps {
+const TYPE_WORDS: Record<string, string> = { object: 'Object', npc: 'NPC', player: 'Player' };
+
+/** A template on the sheet's row: its token in the ring, type, footprint and note; opened, "Place" and the row's "...". */
+function TemplateRow({ template, open, placing, onToggle, onPlace, more }: {
   template: TokenTemplate;
-  isExpanded: boolean;
-  isPlacing: boolean;
-  showCopyMenu: boolean;
-  /** A copy of this template is on its way. */
-  isCopying: boolean;
-  gmCampaigns: Campaign[];
+  open: boolean;
+  placing: boolean;
   onToggle: () => void;
   onPlace: () => void;
-  /** Called with the Edit button, which takes focus back when the form's step closes. */
-  onEdit: (opener: HTMLElement) => void;
-  onDelete: () => void;
-  onToggleCopyMenu: () => void;
-  onCopyToCampaign: (target: Campaign) => void;
-}
-
-function TemplateRow({
-  template,
-  isExpanded,
-  isPlacing,
-  showCopyMenu,
-  isCopying,
-  gmCampaigns,
-  onToggle,
-  onPlace,
-  onEdit,
-  onDelete,
-  onToggleCopyMenu,
-  onCopyToCampaign,
-}: TemplateRowProps) {
-  const typeColors: Record<string, string> = {
-    object: 'bg-warning/10 text-warning-ink',
-    npc: 'bg-danger/10 text-danger-ink',
-    player: 'bg-token-player/10 text-token-player-ink',
-  };
-
+  more: ReactNode;
+}) {
+  const stats = template.statBlock as NpcStatBlock | null;
+  const facts = [
+    ...(stats ? [{ icon: <Shield aria-hidden="true" />, label: 'AC', value: stats.ac }] : []),
+    ...(template.hp ? [{ icon: <Heart aria-hidden="true" />, label: 'Hit points', value: `${template.hp.current} / ${template.hp.max}${template.hp.temp > 0 ? ` +${template.hp.temp} temporary` : ''}` }] : []),
+    ...(stats?.speed ? [{ icon: <Footprints aria-hidden="true" />, label: 'Speed', value: stats.speed }] : []),
+  ];
   return (
-    <div>
-      <button
-        onClick={onToggle}
-        className="w-full text-left px-4 py-2.5 flex items-center gap-3 hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-      >
-        {/* Avatar */}
-        {template.imageUrl ? (
-          <FramedPicture
-            src={api.storedAssetSrc(template.imageUrl, 'tokens')}
-            alt={template.name}
-            className="w-8 h-8 rounded-full object-cover shrink-0 border border-moss-green/20"
-          />
-        ) : (
-          <TokenSymbol icon={statBlockIcon(template.statBlock)} name={template.name} type={template.type} disposition={template.disposition} />
-        )}
-
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-ink-black break-words">{template.name}</div>
-          <div className="text-xs text-stone-gray">
-            {template.size.width}x{template.size.height}
-            {template.notes && <span className="ml-1 truncate">&middot; {template.notes}</span>}
-          </div>
-        </div>
-
-        <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${typeColors[template.type] || typeColors.object}`}>
-          {template.type}
-        </span>
-
-        {isExpanded ? (
-          <ChevronDown className="w-4 h-4 text-stone-gray shrink-0" />
-        ) : (
-          <ChevronRight className="w-4 h-4 text-stone-gray shrink-0" />
-        )}
-      </button>
-
-      {isExpanded && (
-        <div className="px-4 pb-3 space-y-2">
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={onPlace}
-              disabled={isPlacing}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
-            >
-              {isPlacing ? <Loader2 className="w-3 h-3 animate-spin" /> : <MapPin className="w-3 h-3" />}
-              {isPlacing ? 'Placing...' : 'Place on Map'}
-            </button>
-            <button
-              onClick={(e) => onEdit(e.currentTarget)}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
-              title="Edit template"
-            >
-              <Pencil className="w-3 h-3" /> Edit
-            </button>
-            <div className="relative">
-              <button
-                onClick={onToggleCopyMenu}
-                className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
-                title="Copy to another campaign"
-              >
-                <Copy className="w-3 h-3" /> Copy
-              </button>
-              {showCopyMenu && gmCampaigns.length > 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-float-edge rounded-ui shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
-                  <div className="px-2 py-1 text-[9px] text-stone-gray uppercase tracking-wide font-semibold">
-                    Copy to campaign
-                  </div>
-                  {gmCampaigns.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => onCopyToCampaign(c)}
-                      disabled={isCopying}
-                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-moss-green/5 transition-colors truncate disabled:opacity-50 disabled:cursor-wait"
-                    >
-                      {c.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {showCopyMenu && gmCampaigns.length === 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-float-edge rounded-ui shadow-lg p-3 min-w-[180px]">
-                  <p className="text-[10px] text-stone-gray">No other campaigns where you are DM.</p>
-                </div>
-              )}
-            </div>
-            <button
-              onClick={onDelete}
-              aria-label={`Delete ${template.name}`}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors"
-            >
-              <Trash2 className="w-3 h-3" /> Delete
-            </button>
-          </div>
-
-          {/* Details */}
-          {template.statBlock && (
-            <div className="glass-panel p-2 text-[10px] text-stone-gray space-y-0.5">
-              <div>AC {(template.statBlock as NpcStatBlock).ac} &middot; Speed {(template.statBlock as NpcStatBlock).speed}</div>
-            </div>
-          )}
-          {template.hp && (
-            <div className="text-[10px] text-stone-gray">
-              HP: {template.hp.current}/{template.hp.max}{template.hp.temp > 0 && ` (+${template.hp.temp} temp)`}
-            </div>
-          )}
-        </div>
+    <SheetRow
+      menuKey={template.id}
+      bare
+      symbol={template.imageUrl ? (
+        <FramedPicture src={api.storedAssetSrc(template.imageUrl, 'tokens')} alt={template.name} className="size-10 rounded-full object-cover" />
+      ) : (
+        <TokenSymbol icon={statBlockIcon(template.statBlock)} name={template.name} type={template.type} disposition={template.disposition} className="size-10" />
       )}
-    </div>
+      title={template.name}
+      parts={[TYPE_WORDS[template.type] ?? TYPE_WORDS.object, `${template.size.width} × ${template.size.height}`, ...(template.notes ? [template.notes] : [])]}
+      trailing={open ? (
+        <OpenedRowActions>
+          <SheetRowButton onClick={onPlace} disabled={placing} aria-label="Place on map">Place</SheetRowButton>
+          {more}
+        </OpenedRowActions>
+      ) : undefined}
+      open={open}
+      onToggle={onToggle}
+      details={{ facts }}
+    />
   );
 }
 

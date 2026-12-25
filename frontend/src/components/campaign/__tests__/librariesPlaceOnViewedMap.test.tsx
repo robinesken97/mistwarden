@@ -79,7 +79,7 @@ describe('placing from a library while the DM prepares a map', () => {
     api.addToken.mockResolvedValue(placed('torch-token'));
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByText('Torch Prop'));
-    await userEvent.click(screen.getByText('Place on Map'));
+    await userEvent.click(screen.getByRole('button', { name: 'Place on map' }));
     await waitFor(() => expect(api.addToken).toHaveBeenCalled());
     expect(api.addToken.mock.calls[0][1]).toBe('map-prepared');
   });

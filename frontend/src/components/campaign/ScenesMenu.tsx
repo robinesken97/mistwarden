@@ -202,15 +202,15 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                 if (e.key === 'ArrowLeft') { e.preventDefault(); setSub(null); list.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus(); }
               }}
               style={{
-                width: MENU_W,
-                left: at.left + MENU_W + 4 + MENU_W > window.innerWidth ? Math.max(8, at.left - MENU_W - 4) : at.left + MENU_W + 4,
+                width,
+                left: at.left + 2 * width + 4 > window.innerWidth ? Math.max(8, at.left - width - 4) : at.left + width + 4,
                 top: Math.max(8, sub.top),
               }}
-              className={cn(LIST, LIST_LOOK)}
+              className={cn(LIST, asPanel ? PANEL_LIST_LOOK : LIST_LOOK)}
             >
               <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{subCaption ?? sub.item.label}</div>
               {sub.item.children.map((choice) => (
-                <button key={choice.id} type="button" role="menuitem" onClick={() => run(choice.run)} className={cn(ROW, ROW_SIZE)}>
+                <button key={choice.id} type="button" role="menuitem" onClick={() => run(choice.run)} className={cn(ROW, asPanel ? PANEL_ROW_SIZE : ROW_SIZE)}>
                   <span className="flex-1 truncate">{choice.label}</span>
                 </button>
               ))}

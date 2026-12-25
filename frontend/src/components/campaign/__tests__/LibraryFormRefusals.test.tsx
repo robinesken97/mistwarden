@@ -154,7 +154,12 @@ describe('the Creature Library', () => {
 });
 
 describe('the Token Templates', () => {
-  async function openGoblin() {
+  async function editGoblin() {
+  await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+}
+
+async function openGoblin() {
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
     await userEvent.click(await screen.findByText('Goblin'));
@@ -173,7 +178,7 @@ describe('the Token Templates', () => {
   it('says why a change was refused', async () => {
     api.updateTokenTemplate.mockRejectedValue(refusal(TOO_LARGE));
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), ' Boss');
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
@@ -182,7 +187,8 @@ describe('the Token Templates', () => {
   it('says why a delete was refused', async () => {
     api.deleteTokenTemplate.mockRejectedValue(refusal('Token template belongs to another campaign'));
     await openGoblin();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Goblin' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete token template' })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Token template belongs to another campaign')).toBeTruthy();
   });
@@ -190,7 +196,7 @@ describe('the Token Templates', () => {
   it('says why a picture was refused', async () => {
     api.uploadAsset.mockRejectedValue(refusal('That file is not a PNG, JPEG, WebP or GIF picture'));
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
     const picker = document.querySelector('input[type="file"]') as HTMLInputElement;
     await userEvent.upload(picker, new File(['x'], 'goblin.png', { type: 'image/png' }));
     expect(await screen.findByText('That file is not a PNG, JPEG, WebP or GIF picture')).toBeTruthy();
@@ -198,7 +204,7 @@ describe('the Token Templates', () => {
 
   it('stops the name and notes at the server\'s limit', async () => {
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
     expect(maxLength(screen.getByPlaceholderText('e.g. Treasure Chest'))).toBe(STAT_BLOCK_LIMITS.maxNameLength);
     expect(maxLength(screen.getByPlaceholderText('Optional description or notes'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
   });
