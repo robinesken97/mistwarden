@@ -11,6 +11,9 @@ import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEd
 import GenericStatBlock from '@/components/campaign/npc-stat-blocks/GenericStatBlock';
 import StatBlockCards from '../../StatBlockCards';
 import { useStatBlockCards } from '../../statCardSlots';
+import BlockTab from '../BlockTab';
+import type { CreatureParts } from '../../creatureParts';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 
 const block = {
   creatureType: 'Large humanoid (any race)', alignment: 'any alignment', challengeRating: '14', xp: 11500,
@@ -168,6 +171,30 @@ describe('the creature block', () => {
     const card = open();
     tab(/Info/);
     expect(card).not.toHaveTextContent('40 ft., fly 80 ft.');
+  });
+
+  it('takes no second tap on "Use" or "Undo" after a use moved them', () => {
+    const step = vi.fn();
+    const tree = (used: number) => {
+      const creature = { entry: () => ({ steps: [], spent: false, otherForm: false, count: { left: 3 - used, used, max: 3 }, buttons: [
+        { label: 'Use', name: 'Use Howl', onClick: () => step('use') },
+        ...(used ? [{ label: 'Give back', name: 'Give back: Howl', onClick: () => step('back') }] : []),
+      ] }), casting: [] } as unknown as CreatureParts;
+      return <BlockTab statBlock={{ ...block, actions: [{ name: 'Howl (3/Day)', description: 'Howls.' }], lairActions: [], regionalEffects: [] } as never} creature={creature} onRoll={onRoll} />;
+    };
+    const view = render(tree(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Howl' }));
+    settle.ms = 10_000;
+    // The server answers a minute after that press: the change itself holds the next ones.
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    view.rerender(tree(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo: Howl' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Howl' }));
+    later.mockRestore();
+    expect(step.mock.calls).toEqual([['use']]);
+    settle.ms = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Undo: Howl' }));
+    expect(step).toHaveBeenLastCalledWith('back');
   });
 
   it('takes a bracket off a name only for a fact the row shows', () => {

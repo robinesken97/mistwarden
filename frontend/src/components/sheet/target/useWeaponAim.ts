@@ -68,8 +68,8 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
     if (!available || !data || !mods || !table || !mapId || !socket) return null;
     // Water and the attacker's own conditions count here as in the roll menu (SheetRollPopup.tsx).
     // Only from the creatures drawn for this viewer: one nobody sees must not show in the mode.
-    const situationOf = (targetId: string, reach: AttackReach | null, picked?: RollMode, weaponName?: string) => judgeTarget(drawnTable(table), targetId, {
-      reach, automation, picked,
+    const situationOf = (targetId: string, reach: AttackReach | null, picked?: RollMode, weaponName?: string, passed?: boolean) => judgeTarget(drawnTable(table), targetId, {
+      reach, automation, picked, passed,
       own: { sheet: data, mods: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, rules, heavyLoad: heavy, spellAttack: weaponName === undefined },
       around: surroundings ? {
         ...surroundings, effects: table.effects, attackerConditions: data.conditions,

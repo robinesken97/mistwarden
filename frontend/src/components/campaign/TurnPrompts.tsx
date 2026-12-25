@@ -64,7 +64,7 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { levelLabel } from '@/utils/combatEventRows';
 import { useCreatureAim } from '@/components/campaign/map/creature/useCreatureAim';
-import { pressTarget, useTargets } from '@/stores/targetStore';
+import { pressTarget, rollWithoutTarget, useTargets } from '@/stores/targetStore';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
@@ -162,7 +162,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId) : null;
       if (struck) {
         const sent = await struck;
-        if (!sent.ok && sent.plain) return roll();
+        // The reaction is spent: what is refused is rolled plainly, what the server may have taken is not.
+        if (!sent.ok && !sent.lost) return roll();
         const said = sent.ok ? sent.warning : sent.error;
         if (said) showToast(said, sent.ok ? 'info' : 'error');
         return;
@@ -171,11 +172,15 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       const action = reactor?.characterId ? undefined : reactor?.statBlock?.actions?.find((a) => a.name === weapon.name);
       const key = `reaction:${offer.id}`;
       const entry = action && offer.triggerTokenId
-        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" /> })
+        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" />, passed: true })
         : null;
       if (!entry) return roll();
       entry.start(roll);
-      if (useTargets.getState().choice?.source.key === key) pressTarget(offer.triggerTokenId!);
+      if (useTargets.getState().choice?.source.key !== key) return;
+      pressTarget(offer.triggerTokenId!);
+      // A mover no longer drawn for this viewer takes no press: rolled plainly.
+      const { choice: open, sending } = useTargets.getState();
+      if (open?.source.key === key && !sending) rollWithoutTarget();
     }
   };
   const total = TIMEOUT_SECONDS[timeout ?? ''] ?? 0;

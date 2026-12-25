@@ -31,7 +31,7 @@ import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import StateIcon from '@/components/ui/StateIcon';
 import { Hint } from '@/components/ui';
 import Markdown from '@/components/common/Markdown';
-import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-edition/components/justShown';
+import { holdEarlyPress, justShown, useJustShownOn } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import CastMenu, { slotRow } from '@/components/character-sheets/fifth-edition/components/castMenu';
 import CastPopover from '@/components/character-sheets/fifth-edition/components/CastPopover';
@@ -83,6 +83,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
   const school = linked?.school ?? undefined;
   const characterLevel = casting.casterLevel ?? 1;
   const slots = casting.levels.flatMap((l) => (l.level >= level && l.slots ? [{ level: l.level, left: l.slots.left }] : []));
+  useJustShownOn(uses?.used);
   const counted = slotted || !!uses;
   const none = counted && (uses ? uses.left === 0 : slots.every((s) => s.left === 0));
   const refusal = uses ? 'No use left.' : 'No spell slot left.';

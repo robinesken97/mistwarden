@@ -206,6 +206,18 @@ describe('a creature\'s spells in its block', () => {
     expect(onRoll).not.toHaveBeenCalled();
   });
 
+  it('takes no click on what the server\'s late answer has just moved', async () => {
+    const view = show(fog(1, 1));
+    settle.ms = 10_000;
+    // A minute after whatever showed it: only the change itself holds.
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    view.change(fog(0, 1));
+    await press('Cast Fog Cloud');
+    later.mockRestore();
+    expect(useTargets.getState().choice).toBeFalsy();
+    expect(stepSpell).not.toHaveBeenCalled();
+  });
+
   it('refuses "Without target" once the last slot went while the target was chosen', async () => {
     const view = show(first);
     await press('Cast Guiding Bolt');

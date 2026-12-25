@@ -17,6 +17,7 @@ import { Select } from '@/components/ui/Select';
 import Markdown from '@/components/common/Markdown';
 import SheetRow, { type SheetRowProps } from '@/components/sheet/SheetRow';
 import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
+import { holdEarlyPress, justShown, useJustShownOn } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { DamageWords, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
@@ -60,6 +61,12 @@ function Pips({ left, max, word, head }: { left: number; max: number; word?: str
       <span className={head ? '-ml-px' : undefined}>{`${left} of ${max}${word ? ` ${word}` : ''}`}</span>
     </span>
   );
+}
+
+/** A row's "Use" and "Undo": a press that changes what is left moves them, so a second tap takes nothing. */
+function Counted({ left, children }: { left: string; children: ReactNode }) {
+  useJustShownOn(left);
+  return <span className="flex items-center gap-2" onClickCapture={holdEarlyPress} onClick={justShown}>{children}</span>;
 }
 
 /** A row whose name starts its action: holding it, a right click or Shift+Enter opens it; marked while its targets are chosen. */
@@ -160,7 +167,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
       parts: parts.length ? parts : undefined,
       dim: counted?.spent || counted?.otherForm,
       trailing: rest.length > 0 ? (
-        <span className="flex items-center gap-2">
+        <Counted left={`${counted?.count?.left} ${counted?.spent}`}>
           {rest.map((b, i) => (b.disabled && undoable && !undo(b) ? null : undo(b) ? (
             <button key={i} type="button" aria-label={undoName(b.name)} title={b.name?.split(':')[0]} onClick={b.onClick} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5')}>
               <RotateCcw {...UNDO_ICON} />Undo
@@ -168,7 +175,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
           ) : (
             <button key={i} type="button" aria-label={b.name} disabled={b.disabled} onClick={b.onClick} className={cn(BUTTON, 'w-18 bg-fill text-ink hover:bg-hover')}>Use</button>
           )))}
-        </span>
+        </Counted>
       ) : undefined,
       details: { text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> },
       open: open === key,

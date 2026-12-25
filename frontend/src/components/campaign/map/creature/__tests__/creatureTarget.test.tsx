@@ -80,7 +80,7 @@ beforeEach(() => {
   cancelTargets();
   useGameStore.getState().clearGameState();
   useStatBlockCards.setState({ cards: [], slots: 2 });
-  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, sent: {}, aside: [] });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] });
   useTableChrome.setState({ targetFootSlot: null, creatureFoot: null, playerPreview: false });
   campaign.userRole = 'GM';
   campaign.isPreparing = false;
@@ -202,6 +202,25 @@ describe('an opportunity attack from the turn prompt', () => {
   it('keeps a hidden attacker\'s secret', async () => {
     await answer({ visible: false });
     expect(sent()).toMatchObject({ secret: true });
+  });
+
+  it('rolls plainly what the server refuses, the reaction being spent', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Total cover. It cannot be targeted.' } as never);
+    await answer();
+    expect(socket.rollDice).toHaveBeenCalledOnce();
+  });
+
+  it('rolls nothing of what the server may have taken', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true } as never);
+    await answer();
+    expect(socket.rollDice).not.toHaveBeenCalled();
+  });
+
+  it('rolls plainly at a mover that is no longer drawn', async () => {
+    useTargets.setState({ drawn: new Set(['drake']) });
+    await answer();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(socket.rollDice).toHaveBeenCalledOnce();
   });
 
   it('stays the plain roll where damage is rolled by hand', async () => {
