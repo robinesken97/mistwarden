@@ -26,7 +26,7 @@ export function AddLine({ icon: Icon = Plus, children }: { icon?: LucideIcon; ch
 }
 
 /** A menu of the conditions with a check by each one held; a press puts it on or takes it off. */
-export function AddCondition({ held, onToggle }: { held: readonly string[]; onToggle: (name: string) => void }) {
+export function AddCondition({ held, onToggle, keep }: { held: readonly string[]; onToggle: (name: string) => void; /** A held one the menu cannot take off. */ keep?: string }) {
   const has = new Set(held.map(conditionKey));
   const value = ADDABLE.filter((name) => has.has(conditionKey(name)));
   return (
@@ -37,7 +37,7 @@ export function AddCondition({ held, onToggle }: { held: readonly string[]; onTo
             const chosen = new Set(Array.from(e.target.selectedOptions, (o) => o.value));
             for (const name of ADDABLE) if (chosen.has(name) !== has.has(conditionKey(name))) onToggle(name);
           }}>
-          {ADDABLE.map((name) => <option key={name} value={name}>{name}</option>)}
+          {ADDABLE.map((name) => <option key={name} value={name} disabled={name === keep && has.has(conditionKey(name))}>{name}</option>)}
         </Select>
       </div>
     </div>

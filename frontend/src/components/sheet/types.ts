@@ -8,7 +8,11 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { Modifiers, SheetCore } from './model/core';
 import type { SheetRoll } from './useSheetRoll';
 
-export type SheetProps = ComponentProps<typeof FifthEditionCharacterView>;
+export type SheetProps = ComponentProps<typeof FifthEditionCharacterView> & {
+  /** The table's: the token the sheet was opened from, and whom it is shown to. */
+  tokenId?: string;
+  viewerId?: string;
+};
 
 export type SheetTabId = 'sheet' | 'inventory' | 'spells' | 'effects';
 

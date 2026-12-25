@@ -11,6 +11,7 @@
 //                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them)
 //   ?c=initiative&open=skip                 (GM) the server refuses Next Turn for an open reaction card: the Skip and pass dialog
 //   ?c=initiative&open=check | stealth | xp   the DM's windows: Ask for a check, Compare Stealth (state=empty: nobody hides), Award XP; &refuse: the server refuses each
+//   ?c=initiative&open=menu&first           the same on the fight's first turn: Previous turn is off
 //   ?c=initiative&open=menu                 the "..." menu of the fight; with prepared's data: ?c=initiative&open=preparedMenu (Roll for all as groups)
 //   ?c=initiative&open=prepared&rate=step | below | refused   how hard the fight is, over Start combat (left out: no encounter budget, no line)
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
@@ -85,7 +86,7 @@ const combat = (): CombatState => {
     })),
   };
   return {
-    active: STATE !== 'empty' && OPEN !== 'prepared' && OPEN !== 'preparedMenu' && OPEN !== 'start', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
+    active: STATE !== 'empty' && OPEN !== 'prepared' && OPEN !== 'preparedMenu' && OPEN !== 'start', round: params.has('first') ? 1 : 3, currentTokenId: entries[params.has('first') ? 0 : 1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
       tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: (OPEN === 'prepared' || OPEN === 'preparedMenu') && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
       type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,

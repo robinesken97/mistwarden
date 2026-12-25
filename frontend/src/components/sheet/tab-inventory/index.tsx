@@ -129,7 +129,7 @@ function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemS
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
   if (full.isLoading) return <p className="text-ink-muted">Loading description.</p>;
   if (full.data && full.data.description === null) return <p className="text-ink-muted">Description available to the DM.</p>;
-  return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown>{full.data.description}</Markdown></div> : null;
+  return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown terms>{full.data.description}</Markdown></div> : null;
 }
 
 /** Coins in two steps: press a tile, then add or spend an amount of that coin. */

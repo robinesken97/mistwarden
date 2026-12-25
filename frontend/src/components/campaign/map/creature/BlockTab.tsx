@@ -2,32 +2,28 @@
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
 import { useState, type ReactNode } from 'react';
-import { ArrowRightFromLine, Ban, Eye, Ruler, ScrollText, ShieldCheck, Skull, Undo2, Waves, Wind } from 'lucide-react';
+import { ArrowRightFromLine, Ban, Eye, Ruler, Undo2 } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
 import { actionRolls } from '@/utils/npcRolls';
 import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
-import { abilityCode } from '@/utils/libraryRowMeta';
 import { RowGroup } from '@/components/ui/Row';
 import { DieButton } from '@/components/ui/DieButton';
 import DiceTerm from '@/components/ui/DiceTerm';
-import AbilityIcon from '@/components/ui/AbilityIcon';
-import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ElementIcon from '@/components/ui/ElementIcon';
 import ProficiencyPip from '@/components/ui/ProficiencyPip';
 import { Select } from '@/components/ui/Select';
 import Markdown from '@/components/common/Markdown';
 import SheetRow from '@/components/sheet/SheetRow';
-import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { DamageWords, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
-import { ABILITY_OF, damageGroups, damageRolls, reachParts, said, saveOf } from './model';
+import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
+import { entrySymbol, INLINE, REACH, saveMark } from './entryParts';
 
 interface Entry { name: string; description: string }
 
@@ -47,19 +43,8 @@ const BUTTON = 'relative z-10 inline-flex h-10 shrink-0 items-center justify-cen
 const HAIR = 'relative before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline';
 
 const capital = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUpperCase());
-/** The sketch's 18 px symbols within a line of parts: inline, so the part keeps its cap trim and stands 12 px under the name. */
-const INLINE = cn('mr-1 inline-block size-4.5 text-ink-secondary', ICON_ON_CAPS_18);
-/** The sketch's arrow is narrower than the icon's box: it starts on the text line and its word follows closer. */
-const REACH = cn(INLINE, '-ml-[0.09375rem] mr-[0.21875rem]');
 /** An undo's name begins with its visible word: "Undo: Acid Breath". */
 const undoName = (name?: string) => name?.replace(/^[^:]*:/, 'Undo:');
-
-/** A creature's entries have no symbols of their own; an attack shows its weapon's. */
-function entrySymbol(name: string, attack: boolean): ReactNode {
-  if (attack || /^multiattack\b/i.test(name)) return <SymbolGlyph src={attackGlyph(name, undefined, [], [], [])} />;
-  const Icon = /breath/i.test(name) ? Wind : /presence/i.test(name) ? Skull : /resistance/i.test(name) ? ShieldCheck : /amphibious/i.test(name) ? Waves : /^detect/i.test(name) ? Eye : ScrollText;
-  return <Icon aria-hidden="true" />;
-}
 
 /** `head`: the sketch's 10 px dots of a group head; a row's are 8. */
 function Pips({ left, max, word, head }: { left: number; max: number; word?: string; head?: boolean }) {
@@ -90,10 +75,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
     const undo = (b: RollButton) => /^(Give back|Ready)\b/.test(b.name ?? '');
     const undoable = rest.some(undo);
     // With no die to roll, the save is one more fact of the second line.
-    const saveMark = save && (
-      <><ShieldCheck aria-hidden="true" className={cn(INLINE, '-ml-0.5 mr-[0.125rem]')} />DC {save.dc}
-        <AbilityIcon ability={ABILITY_OF[save.ability]} size={15} className={cn('mr-1.5 ml-1.5 inline-block text-ink-secondary', ICON_ON_CAPS_14)} />{abilityCode(ABILITY_OF[save.ability])}</>
-    );
+    const mark = save && saveMark(save);
     const quiet = !onRoll || (!rolls.attack && groups.length === 0);
     const recharges = /\(Recharge ([^)]*)\)/i.exec(item.name)?.[1];
     // A bracket leaves the name only for the fact the row shows instead; "(Bat or Vampire Form Only)" stays.
@@ -114,7 +96,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
       !onRoll && rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
       !onRoll && groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
       counted?.count && <Pips {...counted.count} word="today" />,
-      quiet && saveMark && <span>{saveMark}</span>,
+      quiet && mark && <span>{mark}</span>,
       counted?.note,
     ].filter(Boolean) as ReactNode[];
     const dice = !quiet && (
@@ -131,7 +113,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
             <DiceTerm groups={groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
           </div>
         )}
-        {save && <span className={cn('flex min-h-10 items-center', HAIR)}><span className={TEXT}>{saveMark}</span></span>}
+        {save && <span className={cn('flex min-h-10 items-center', HAIR)}><span className={TEXT}>{mark}</span></span>}
       </div>
     );
     const extra = recharge && (
@@ -163,7 +145,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
             )))}
           </span>
         ) : undefined}
-        details={{ text: <div className="break-words"><Markdown>{item.description}</Markdown></div> }}
+        details={{ text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> }}
         open={open === key}
         onToggle={toggle(key)}
       >

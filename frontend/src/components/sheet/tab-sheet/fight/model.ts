@@ -11,9 +11,9 @@ import type { EffectView } from '@/types/effects';
 import { TWO_HANDED_LINE, twoHandedMelee, typedDamage } from '@/utils/combatRequests';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
-import { castLevels, spendsOnCast } from '@/utils/sheetMechanics';
+import { castSlots, spendsOnCast, type CastSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
-import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
+import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -96,7 +96,7 @@ export function twoHanded(attack: { range?: number | null; properties?: string[]
 // --- Riders that Add puts on the next damage roll (Sneak Attack, Divine Smite) ---
 
 /** A rider on the next roll: `id` names the use, so that a save tried again spends nothing twice; `level` and `spend` the slot a smite takes. */
-export interface Pick_ { name: string; id: string; level?: number; spend?: boolean; versus?: boolean; /** Taken back; kept for its id (the slot may be spent already). */ undone?: boolean }
+export interface Pick_ { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; versus?: boolean; /** Taken back; kept for its id (the slot may be spent already). */ undone?: boolean }
 
 type Live = Pick<SheetLive, 'recordRiders' | 'slotsOnCast'>;
 
@@ -109,7 +109,7 @@ export interface RiderState {
   on: boolean;
   noSlot: boolean;
   /** The slot levels to choose from; null where the sheet cannot say (no live, no slot). */
-  levels: Array<{ level: number; left: number }> | null;
+  levels: CastSlot[] | null;
   /** The level of the pick, else the one Add would take. */
   level?: number;
   /** "+2d8" as it goes on the roll, and its type. */
@@ -128,7 +128,7 @@ export function riderState(option: RiderOption, { sheet, live, targetType, pick,
   const { slot } = option.rider;
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
   // Where the roll spends, the levels with a slot left; by hand every level the sheet has.
-  const levels = slot && sheet && live?.recordRiders ? castLevels(sheet, slot.fromLevel).filter((l) => mode === 'leave' || l.left > 0) : null;
+  const levels = slot && sheet && live?.recordRiders ? castSlots(sheet, slot.fromLevel, mode === 'leave') : null;
   const noSlot = !!slot && !spentPick && (levels ? levels.length === 0 : option.slotLevel === undefined);
   const kept = pick ?? spentPick;
   const level = kept?.level ?? levels?.[0]?.level ?? option.slotLevel;
@@ -154,9 +154,15 @@ export function riderSpends(added: ReadonlyArray<{ option: RiderOption; pick: Pi
   return added.flatMap(({ option, pick }) => {
     const spend = pick.spend ? pick.level : undefined;
     const once = option.rider.oncePer === 'turn';
-    return once || spend !== undefined ? [{ id: pick.id, name: option.name, ...(once && turnKey !== null && { turn: turnKey }), ...(spend !== undefined && { spend }) }] : [];
+    return once || spend !== undefined ? [{ id: pick.id, name: option.name, ...(once && turnKey !== null && { turn: turnKey }), ...(spend !== undefined && { spend, ...(pick.pool !== undefined && { pool: pick.pool }) }) }] : [];
   });
 }
+
+/**
+ * What the turn is told of a row: the off-hand row takes the bonus action, by what it is and not by its name. The other
+ * bonus attacks (Martial Arts, Flurry of Blows, Frenzy) have no row of their own on the sheet.
+ */
+export const bonusOf = (derived: Pick<DerivedAttack, 'derivedFrom'> | undefined) => (derived?.derivedFrom.feature === OFF_HAND ? 'offHand' as const : undefined);
 
 // --- A running spell's rider ---
 

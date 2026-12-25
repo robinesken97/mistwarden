@@ -117,11 +117,11 @@ describe('editing a stat block in the token editor', () => {
 });
 
 describe('a creature\'s description on the token', () => {
-  /** Open the editor's stat block and its Description section. */
+  /** Open the editor's stat block and its Details section, where the description is. */
   function openDescription(token: Token) {
     render(<NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
     openEditor();
-    fireEvent.click(screen.getByRole('button', { name: /Description/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
     return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' });
   }
   const linked: Token = { ...goblin, creatureTemplateId: 'creature-1' };
@@ -131,6 +131,7 @@ describe('a creature\'s description on the token', () => {
     await waitFor(() => expect(field.value).toBe('From the library.'));
     expect(getCreature).toHaveBeenCalledWith('campaign-1', 'creature-1');
 
+    fireEvent.click(screen.getByRole('radio', { name: 'Stats' }));
     fireEvent.change(screen.getByPlaceholderText('30 ft., fly 60 ft.'), { target: { value: '25 ft.' } });
     await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 3000 });
     expect(savedStatBlocks()[0]?.description).toBeUndefined();

@@ -73,14 +73,15 @@ export function inPages<T>(items: readonly T[], size: number): T[][] {
  * A spell text cut to what fits on a card, at a word; `cut` says whether
  * anything was left out.
  *
- * shortcut: a character budget, not a measurement; a card's text box holds
- * about this many characters at its type size. Measure the box if cards in
- * another size are ever wanted.
+ * About this many characters fill a card's text box; the card measures the
+ * box and asks for fewer where its facts take more lines (PrintSpellbook).
  */
 export const CARD_TEXT_MAX = 340;
-export function cardText(text: string): { text: string; cut: boolean } {
-  if (text.length <= CARD_TEXT_MAX) return { text, cut: false };
-  const head = text.slice(0, CARD_TEXT_MAX);
+export function cardText(full: string, max = CARD_TEXT_MAX): { text: string; cut: boolean } {
+  // An empty line between paragraphs takes a line the card does not have.
+  const text = full.replace(/\n{2,}/g, '\n');
+  if (text.length <= max) return { text, cut: false };
+  const head = text.slice(0, max);
   const lastSpace = head.lastIndexOf(' ');
-  return { text: `${head.slice(0, lastSpace > CARD_TEXT_MAX / 2 ? lastSpace : CARD_TEXT_MAX).trimEnd()}…`, cut: true };
+  return { text: `${head.slice(0, lastSpace > max / 2 ? lastSpace : max).trimEnd()}…`, cut: true };
 }

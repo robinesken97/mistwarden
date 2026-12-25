@@ -26,8 +26,9 @@
  * browser to render a document as a page.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileText, Loader2, Pencil } from 'lucide-react';
+import FormatBar from '@/components/common/FormatBar';
 import Markdown from '@/components/common/Markdown';
 import { Button, Textarea } from '@/components/ui';
 import Modal, { HEAD_ACTION } from '@/components/ui/Modal';
@@ -119,6 +120,7 @@ export default function DocumentReader({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   // Which way out the person asked for while the draft has unsaved changes:
   // closing the reader, or only leaving edit mode.
   const [confirmingDiscard, setConfirmingDiscard] = useState<'close' | 'cancel' | null>(null);
@@ -254,12 +256,14 @@ export default function DocumentReader({
               </p>
             )}
             <Textarea
+              ref={fieldRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               aria-label={`Edit ${name}`}
               className="flex-1 min-h-0 w-full font-mono text-sm resize-none"
               disabled={saving}
             />
+            {format === 'markdown' && <FormatBar field={fieldRef} disabled={saving} className="mt-2 shrink-0" />}
           </>
         ) : format === 'pdf' && !pdfShowsInFrame(navigator.userAgent) && !pdfFailed ? (
           /* Where the sandboxed frame shows nothing useful (pdfShowsInFrame),

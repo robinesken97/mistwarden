@@ -28,6 +28,7 @@ import ItemLibrary from '@/components/campaign/ItemLibrary';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
+import { RULE_TEXTS } from './ruleTextSamples';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { creatureKind } from '@/utils/libraryRowContent';
 import { CampaignRole, TokenDisposition, TokenType, type Campaign, type CreatureTemplate, type TokenTemplate } from '@/types';
@@ -171,7 +172,10 @@ const TEMPLATES = [
 Object.assign(api, {
   getCampaignSources: async () => ({ edition: '2014', sources: STATE.has('untitled') ? [] : SOURCES }),
   listCampaignSpells: async () => SPELLS,
-  getCampaignSpell: async (_c: string | null, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A mote of light hangs where you point: bright light in a 20-foot radius.' }),
+  getCampaignSpell: async (_c: string | null, id: string) => {
+    const found = SPELLS.find((s) => s.id === id)!;
+    return { ...found, description: RULE_TEXTS[found.name] ?? 'A mote of light hangs where you point: bright light in a 20-foot radius.' };
+  },
   getSpellSeedStatus: async () => ({ canSeed: false }),
   getClassSeedStatus: async () => ({ canSeed: false }),
   listCampaignItems: async () => ITEMS,

@@ -287,3 +287,17 @@ it('loads the saved rolls again for their window and takes the typed formula alo
   expect(saved.load).toHaveBeenCalledTimes(1);
   expect(within(screen.getByRole('dialog', { name: 'Saved rolls' })).getByRole('textbox', { name: 'Formula' })).toHaveValue('3d8+1');
 });
+
+it('shows each saved roll with its symbol, its name and its term', () => {
+  foot();
+  calculator();
+  fireEvent.click(screen.getByRole('combobox', { name: 'Saved rolls' }));
+  const option = (name: RegExp) => screen.getByRole('option', { name });
+  // A weapon by its name, and the die of its dice where the name says nothing.
+  expect(option(/^Longsword/).querySelector('[data-symbol]')).not.toBeNull();
+  expect(option(/^Weather/).querySelector('[data-die="20"]')).not.toBeNull();
+  expect(option(/^Ability score/).querySelector('[data-die="6"]')).not.toBeNull();
+  expect(option(/^Longsword/).querySelector('[data-dice-term]')).toHaveTextContent('1d20 + 5');
+  expect(option(/^Weather/)).toHaveTextContent('Sky');
+  expect(option(/^Manage rolls/).querySelector('[data-dice-term]')).toBeNull();
+});
