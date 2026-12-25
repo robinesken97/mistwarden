@@ -9,7 +9,7 @@
 
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
-import type { AbilityKey, GrantedDie } from '@/utils/rules/fifthEdition';
+import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
@@ -588,6 +588,8 @@ export interface FifthEditionClassLevel {
   name: string;
   level: number;
   subclass?: string;
+  /** How a class of the library casts where its name does not say it, written by the level-up and the builder. */
+  casting?: ClassCasting;
 }
 
 /** One field a level-up changed: a value it replaced, or entries it appended to a list. */

@@ -12,6 +12,8 @@
 
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
+import { CASTER_KINDS } from '../utils/rules/fifthEdition';
+import { PROF_GRANTS_MAX, profGrantSchema } from './featureMappings';
 
 export const CLASS_LIMITS = {
   maxNameLength: 100,
@@ -25,7 +27,6 @@ export const CLASS_LIMITS = {
 } as const;
 
 export const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
-export const CASTER_KINDS = ['full', 'half', 'half-up', 'third', 'pact', 'none'] as const;
 
 const ability = z.enum(ABILITIES);
 const featureName = z.string().trim().min(1).max(CLASS_LIMITS.maxFeatureNameLength);
@@ -44,11 +45,26 @@ const classLevelSchema = z.object({
   columns: z.record(z.string().max(40), z.string().max(40)).optional(),
 });
 
+/** Abilities a class asks for, each once. */
+const minimumAbilities = z.array(ability).min(1).max(6).refine((list) => new Set(list).size === list.length, { message: 'Each ability once' });
+
+/** What multiclassing asks and gives, in place of what the SRD tables say for the class's name. A part left out goes by the name. */
+const multiclassSchema = z.object({
+  /** Every ability of `all` and one of `any`, at `score` or higher (13 where absent); `{}` asks for nothing. */
+  minimums: z.object({ all: minimumAbilities.optional(), any: minimumAbilities.optional(), score: z.number().int().min(1).max(30).optional() }).strict().optional(),
+  /** What a first level in the class gives after another class; an empty list gives nothing. */
+  proficiencies: z.array(profGrantSchema).max(PROF_GRANTS_MAX).optional(),
+}).strict();
+
 export const ClassProgressionSchema = z.object({
   hitDie: z.number().int().min(4).max(20),
   savingThrows: z.array(ability).max(6).default([]),
+  /** `half`: half the levels, rounded down under the 2014 rules; `half-up`: rounded up under every edition, with slots from class level 1. */
   casterKind: z.enum(CASTER_KINDS).default('none'),
   spellcastingAbility: ability.optional(),
+  /** A class that prepares its spells: the ability's modifier (the spellcasting ability's where absent) plus the class level, or half of it rounded down; at least one. */
+  preparedSpells: z.object({ level: z.enum(['full', 'half']), ability: ability.optional() }).strict().optional(),
+  multiclass: multiclassSchema.optional(),
   /** What the class calls its subclass, as its table names the feature: "Sacred Oath". */
   subclassTitle: z.string().trim().max(60).optional(),
   /** The class level its subclass is chosen at. */
@@ -61,7 +77,7 @@ export const ClassProgressionSchema = z.object({
   proficiencies: z.object({ armor: proficiencyText, weapons: proficiencyText, tools: proficiencyText }).partial().optional(),
   /** Starting equipment, one entry per line: its options as written ("a greataxe", "any martial melee weapon"), one for a fixed line. */
   startingEquipment: z.array(z.array(z.string().trim().min(1).max(200)).min(1).max(4)).max(12).optional(),
-});
+}).refine((p) => !p.preparedSpells || !!(p.preparedSpells.ability ?? p.spellcastingAbility), { message: 'Name an ability here or a spellcastingAbility', path: ['preparedSpells', 'ability'] });
 
 export const SubclassProgressionSchema = z.object({
   /** Each at the class level it is gained at. */

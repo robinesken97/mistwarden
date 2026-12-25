@@ -1,4 +1,4 @@
-import { SubclassProgressionSchema } from '../classes';
+import { ClassProgressionSchema, SubclassProgressionSchema } from '../classes';
 import { featureMappingSchema } from '../featureMappings';
 
 describe('a subclass that casts', () => {
@@ -11,6 +11,35 @@ describe('a subclass that casts', () => {
     expect(SubclassProgressionSchema.parse({ features: [] })).toEqual({ features: [] });
     expect(SubclassProgressionSchema.safeParse({ features: [], spellcasting: { casterKind: 'third', levels: levels.slice(1) } }).success).toBe(false);
     expect(SubclassProgressionSchema.safeParse({ features: [], spellcasting: { casterKind: 'quarter' } }).success).toBe(false);
+  });
+});
+
+describe('a class that casts by its own row', () => {
+  const base = { hitDie: 8, savingThrows: [], casterKind: 'half-up', spellcastingAbility: 'intelligence', subclassLevel: 3, levels: Array.from({ length: 20 }, () => ({ features: [] })) };
+  const ok = (more: object) => ClassProgressionSchema.safeParse({ ...base, ...more }).success;
+
+  it('keeps the kind, the prepared count and what multiclassing asks and gives', () => {
+    const progression = {
+      ...base,
+      preparedSpells: { level: 'half', ability: 'wisdom' },
+      multiclass: { minimums: { all: ['intelligence'], any: ['strength', 'dexterity'], score: 14 }, proficiencies: [{ what: 'armor', give: ['Light armor'] }, { what: 'skill', pick: { count: 1, fromClassList: true } }] },
+    };
+    expect(ClassProgressionSchema.parse(progression)).toEqual(progression);
+    expect(ClassProgressionSchema.parse(base)).toEqual(base);
+    expect(SubclassProgressionSchema.safeParse({ spellcasting: { casterKind: 'half-up' } }).success).toBe(true);
+  });
+
+  it('refuses a count with no ability to go by, and values out of bounds', () => {
+    expect(ok({ preparedSpells: { level: 'full' } })).toBe(true);
+    expect(ok({ preparedSpells: { level: 'full' }, spellcastingAbility: undefined })).toBe(false);
+    expect(ok({ preparedSpells: { level: 'third' } })).toBe(false);
+    expect(ok({ multiclass: { minimums: {}, proficiencies: [] } })).toBe(true);
+    expect(ok({ multiclass: { minimums: { all: [] } } })).toBe(false);
+    expect(ok({ multiclass: { minimums: { all: ['wisdom', 'wisdom'] } } })).toBe(false);
+    expect(ok({ multiclass: { minimums: { all: ['luck'] } } })).toBe(false);
+    expect(ok({ multiclass: { minimums: { all: ['wisdom'], score: 31 } } })).toBe(false);
+    expect(ok({ multiclass: { proficiencies: Array.from({ length: 7 }, () => ({ what: 'tool', give: ['x'] })) } })).toBe(false);
+    expect(ok({ multiclass: { minimum: {} } })).toBe(false);
   });
 });
 

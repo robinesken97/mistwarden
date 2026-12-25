@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-18 (table rules).
 import { addsLevelUpOrClass, levelUpRefusal } from '../levelUpRules';
-import { TABLE_RULE_DEFAULTS, tableRulesOf } from '../rules/tableRules';
+import { TABLE_RULE_DEFAULTS, classMinimums, tableRulesOf } from '../rules/tableRules';
 
 const sheet = (more: Record<string, unknown> = {}) => ({
   level: 3, classes: [{ name: 'Fighter', level: 3 }], stats: { strength: { score: 15 }, dexterity: { score: 12 }, intelligence: { score: 14 } }, levelUps: [{ className: 'Fighter' }], ...more,
@@ -53,6 +53,26 @@ describe('a new class on a saved level-up', () => {
   it('is left to the Multiclassing rule when that is off', () => {
     const weak = sheet({ stats: { strength: { score: 15 }, intelligence: { score: 12 } } });
     expect(levelUpRefusal(TABLE_RULE_DEFAULTS, false, weak, afterLevelUp(weak, hp('average', 'Wizard')))).toBeNull();
+  });
+});
+
+describe('a new class whose library row states its minimums', () => {
+  const own = classMinimums([{ name: 'Test Tinker', progression: { multiclass: { minimums: { all: ['intelligence'] } } } }, { name: 'Test Plain', progression: {} }]);
+  const fighter = (intelligence: number) => sheet({ stats: { strength: { score: 15 }, intelligence: { score: intelligence } } });
+  const taking = (stored: Record<string, unknown>, name: string) => levelUpRefusal(TABLE_RULE_DEFAULTS, true, stored, afterLevelUp(stored, hp('average', name)), own);
+
+  it('needs them: Intelligence 12 is refused, 13 is not, and a row that states none asks nothing', () => {
+    expect(taking(fighter(12), 'Test Tinker')).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+    expect(taking(fighter(13), 'Test Tinker')).toBeNull();
+    expect(taking(fighter(8), 'Test Plain')).toBeNull();
+  });
+
+  it('needs them of a class held, and with no level-up entry', () => {
+    const tinker = { ...fighter(12), classes: [{ name: 'Test Tinker', level: 3 }] };
+    expect(taking(tinker, 'Fighter')).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+    const added = { ...fighter(12), classes: [{ name: 'Fighter', level: 3 }, { name: 'test tinker', level: 1 }] };
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, fighter(12), added, own)).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, fighter(12), added)).toBeNull();
   });
 });
 
