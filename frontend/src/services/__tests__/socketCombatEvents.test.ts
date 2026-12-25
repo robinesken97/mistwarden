@@ -123,7 +123,8 @@ describe('the combat event methods', () => {
     for (const data of payloads['affliction.advance']) await client.advanceAffliction(data as AfflictionAdvanceRequest);
     for (const data of payloads['condition.source']) await client.setConditionSource(data as ConditionSourceRequest);
     for (const data of payloads['economy.set']) await client.setEconomy(data as EconomySetRequest);
-    const events = ['initiative.rollGroup', 'initiative.lair.set', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set'] as const;
+    for (const { mapId, wallId } of payloads['door.notice']) await client.noticeDoor(mapId, wallId);
+    const events = ['initiative.rollGroup', 'initiative.lair.set', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set', 'door.notice'] as const;
     expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
     // The caller says it, once.
     expect(said).toEqual([]);

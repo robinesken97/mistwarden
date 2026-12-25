@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { MENU_ROW_CLASSES, commandLook, type MenuAction, type MenuCommand, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { Select } from '@/components/ui/Input';
 
@@ -25,7 +26,7 @@ const SUBMENU_COMMAND = 'w-full px-2 py-1.5 pointer-coarse:min-h-11 text-left te
 /** A command's classes: its look, and its submenu's. */
 function commandClass(item: MenuCommand): string {
   const { text, hover, dims } = commandLook(item);
-  const opens = item.children ? ' flex items-center justify-between' : '';
+  const opens = item.children || item.checked !== undefined ? ' flex items-center justify-between' : '';
   return `${COMMAND} ${text} ${hover} transition-colors${dims ? ` ${dims}` : ''}${opens}`;
 }
 
@@ -57,8 +58,9 @@ export default function MapMenuRows({ items, onClose, openSubmenu = null, onTogg
           case 'command': {
             if (!item.children) {
               return (
-                <button key={item.id} className={commandClass(item)} title={item.title} disabled={item.busy?.active} onClick={() => press(item)}>
+                <button key={item.id} className={commandClass(item)} title={item.title} aria-pressed={item.checked} disabled={item.busy?.active} onClick={() => press(item)}>
                   {item.busy?.active ? item.busy.label : item.label}
+                  {item.checked && <Check className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />}
                 </button>
               );
             }

@@ -17,6 +17,7 @@ import { AfflictionAdvanceSchema, AfflictionApplySchema } from '../afflictions';
 import { ConditionSourceSchema } from '../effects';
 import { FormCharacterSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
+import { DoorNoticeSchema } from '../traps';
 import { AreaMoveSchema } from '../movement';
 import { DiceRollSchema } from '../dice';
 
@@ -44,6 +45,7 @@ const SCHEMAS: Record<string, ZodType> = {
   'affliction.advance': AfflictionAdvanceSchema,
   'condition.source': ConditionSourceSchema,
   'economy.set': EconomySetSchema,
+  'door.notice': DoorNoticeSchema,
 };
 
 describe('the client\'s payloads', () => {

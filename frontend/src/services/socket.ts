@@ -88,7 +88,7 @@ import type {
   TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
   TrapNoticeAck, TrapNoticedEvent, TrapStateEvent, TrapStateAck, TrapDisarmEvent, TrapDisarmAck, TrapSenseAck,
 } from '@/types/areas';
-import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
+import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
 import type {
   CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
   IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
@@ -1582,6 +1582,16 @@ class SocketClient {
   /** GM: Knock on a door; the door itself comes as `wall:updated`. */
   knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
     return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who would notice a secret door in passing. */
+  noticeDoor(mapId: string, wallId: string): Promise<DoorNoticeAck> {
+    return this.askFor<DoorNoticeAck>('door.notice', { mapId, wallId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: a creature came near a secret door it notices, or may notice. */
+  onDoorNoticed(callback: EventCallback<DoorNoticedEvent>) {
+    this.addListener('door.noticed', callback);
   }
 
   /** GM: a card was answered, here or on another DM page: close it. */

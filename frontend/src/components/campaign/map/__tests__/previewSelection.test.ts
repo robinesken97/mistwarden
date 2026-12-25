@@ -436,4 +436,17 @@ describe('the sheet a previewed token names (previewSheetNamed)', () => {
   it('names none without the campaign\'s sheets', () => {
     expect(previewSheetNamed(null, shown, controls)('pc')).toBe(false);
   });
+
+  it("keeps the link of a hidden name from all but the sheet's owner, and gives the hit points the server gives with it", () => {
+    const hp = { current: 7, max: 20, temp: 0 };
+    const hidden = [
+      token({ id: 'x', name: 'x', characterId: 'bar', showHpBar: true, nameHidden: true }),
+      token({ id: 'y', name: 'y', characterId: 'npc', nameHidden: true }),
+      token({ id: 'z', name: 'z', characterId: 'own', nameHidden: true }),
+    ];
+    const mine = { ...sheets, characters: [...sheets.characters, { id: 'own', userId: 'p2' }], hp: { bar: hp, npc: hp, own: hp } };
+    const sent = previewTokens(hidden, controls, controls, null, { gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as never, 'material', () => false, mine);
+    expect(sent.map((t) => [t.id, t.characterId, t.hp ?? null])).toEqual([['x', null, hp], ['y', null, null], ['z', 'own', null]]);
+    expect(previewSheetNamed(mine, hidden, controls)('bar')).toBe(false);
+  });
 });

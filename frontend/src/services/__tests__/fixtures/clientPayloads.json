@@ -446,5 +446,11 @@
         "moving": null
       }
     }
+  ],
+  "door.notice": [
+    {
+      "mapId": "3f0c7a52-6a0e-4c8e-9a55-0d6f5f1f2a02",
+      "wallId": "3f0c7a52-6a0e-4c8e-9a55-0d6f5f1f2a01"
+    }
   ]
 }

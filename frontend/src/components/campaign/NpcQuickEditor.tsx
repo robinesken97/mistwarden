@@ -32,6 +32,7 @@ import EditorHead from './npcEditor/EditorHead';
 import EditorShell from './npcEditor/EditorShell';
 import HitPointsBlock from './npcEditor/HitPointsBlock';
 import LightFold from './npcEditor/LightFold';
+import ObjectFold from './npcEditor/ObjectFold';
 import PictureWindow from './npcEditor/PictureWindow';
 import PlayersGroup from './npcEditor/PlayersGroup';
 import SensesFold from './npcEditor/SensesFold';
@@ -540,6 +541,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         />
 
         {!isObject && <SensesFold key={`senses-${token.id}`} token={current} feetPerSquare={viewedMap?.feetPerSquare ?? 5} save={(changes) => void saveUpdate(changes)} />}
+        {isObject && !token.characterId && <ObjectFold key={`object-${token.id}`} token={current} feetPerSquare={viewedMap?.feetPerSquare ?? 5} save={(changes) => void saveUpdate(changes)} />}
         <LightFold key={`light-${token.id}`} token={current} save={(changes) => void saveUpdate(changes)} />
         <TokenFold
           key={`token-${token.id}`}

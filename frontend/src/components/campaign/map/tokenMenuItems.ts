@@ -59,6 +59,8 @@ export interface TokenMenuActions {
   weakness?: (token: Token, weakness: Weakness) => void;
   /** Opens the GM's window for a disease, a poison or a madness (AfflictionDialog.tsx). */
   afflict?: (token: Token) => void;
+  /** The token's next moves take the creatures it grapples along, or leave them. */
+  setTakeAlong?: (token: Token, on: boolean) => void;
   /** A player sets how high their token is, in feet. */
   setHeight?: (token: Token, feet: number) => void;
   /** The DM asks what Find Traps cast by this creature senses (map/TrapNotices.tsx). */
@@ -109,6 +111,8 @@ export interface TokenMenuView {
   creature?: CreatureMenuView;
   /** The viewer is the token's player and may move it, so sets its height; the GM does in Edit Token. Off by default. */
   mayRaise?: boolean;
+  /** The token grapples a creature and the viewer may move it: whether its moves take that one along (map/grapples.ts). Left out, it holds none. */
+  takesAlong?: boolean;
 }
 
 /** What the token menu is built from: the view, and what its items do. */
@@ -125,7 +129,7 @@ function command(
   id: string,
   label: string,
   run: () => void,
-  extra: Pick<MenuAction, 'tone' | 'strong' | 'title' | 'keepsOpen' | 'busy'> = {},
+  extra: Pick<MenuAction, 'tone' | 'strong' | 'title' | 'keepsOpen' | 'busy' | 'checked'> = {},
 ): MenuAction {
   return { kind: 'command', id, label, run, ...extra };
 }
@@ -164,6 +168,12 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   if (ctx.mayPush && act.push) {
     const push = act.push;
     items.push(command('push', 'Push or pull...', () => push(token)));
+  }
+
+  // Grappling (SRD 5.1): the menu stays open, so the check is seen to change.
+  const { takesAlong } = ctx;
+  if (takesAlong !== undefined) {
+    items.push(command('take-along', 'Take along', () => act.setTakeAlong?.(token, !takesAlong), { checked: takesAlong, keepsOpen: true, title: 'A move takes the grappled creature along' }));
   }
 
   // The GM's Size, after the turns: ½ × ½ (Tiny) to 4 × 4, and a size set

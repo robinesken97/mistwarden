@@ -25,6 +25,7 @@ import { computeVisionState, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
 import type { AreaOutline } from '@/utils/areaGeometry';
+import { wallForPlayers } from '@/utils/doorLocks';
 import type { Token } from '@/types';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 import type { FogState, LightSource, WallSegment } from '@/types/walls';
@@ -1157,6 +1158,21 @@ describe('drawWalls', () => {
       ...overrides,
     };
   }
+
+  it('marks a secret and a stuck door for the DM, and draws a player none of it', () => {
+    const secret: WallSegment = { ...door, type: 'door-locked', secret: true, stuck: true };
+    const dm = makeMockCtx();
+    drawWalls(dm, wallsState({ isGM: true, wallSegments: [secret] }), viewport3x3);
+    expect(dm.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0])).toEqual(['S']);
+    const player = makeMockCtx();
+    drawWalls(player, wallsState({ wallSegments: [secret].map(wallForPlayers) }), viewport3x3);
+    const plain = makeMockCtx();
+    drawWalls(plain, wallsState({ wallSegments: [{ ...door, type: 'wall' }] }), viewport3x3);
+    expect(player.calls).toEqual(plain.calls);
+    const open = makeMockCtx();
+    drawWalls(open, wallsState({ isGM: true, wallSegments: [{ ...secret, type: 'door-open', stuck: undefined }] }), viewport3x3);
+    expect(count(open, 'fillText')).toBe(0);
+  });
 
   it('players with lighting OFF see doors AND wall outlines', () => {
     const ctx = makeMockCtx();

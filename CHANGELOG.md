@@ -15,6 +15,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Crit dice, damage rerolls and a bonus to weapon damage** can be for one damage type.
 - **A spell of the DM's own** can hold up to six effects; the Apply effect dialog offers them by name. No SRD feature changes, and nothing here has a form to fill in yet.
 
+### Added (doors, scenes and objects on the map)
+- The Walls tab makes a door **Secret** (a wall to the players while it is shut, with a **Find DC**) or **Stuck**, and gives it a **Break DC** of its own. The DM's map marks both. **Who notices?** in the door's menu says which characters would see it in passing, and a card tells the DM as one comes near.
+- The scene's conditions the players know of stand in the top bar beside the time of day.
+- The token editor has **Substance** for an object: what it is made of, its Armor Class, damage threshold and DC to break it, whether areas hit it, and the hit points the rules suggest.
+- Moving a grappler takes the grappled creature along. **Take along** in its token menu switches that off, and the measured path counts the double cost.
+
+### Fixed (what the map draws)
+- A fog cloud on a lit map hides what lies in it and behind it on a player's screen, as the server's rule has it.
+- The DM's player preview draws a secret door as a wall and a locked one as a closed one, and gives a token with a hidden name the hit points its player is sent, without the link to its sheet.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 
