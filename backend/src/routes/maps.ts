@@ -19,7 +19,7 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDeci
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
-import { allInTrueForm, creatureAtZero, formEndedAtZero, rescaledForm } from '../services/creatureCombat';
+import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, rescaledForm } from '../services/creatureCombat';
 import { droppedToZero } from '../services/featureKill';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
@@ -2669,7 +2669,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
       else delete tokens[index].hiddenConditions;
-      let next = tokens;
+      // Before what its hit points do: another stat block may not know the form (services/creatureCombat.ts).
+      const resized = !!shapes.value.size && (shapes.value.size.width !== current.size?.width || shapes.value.size.height !== current.size?.height);
+      let next = formEndedByEdit(tokens, tokenId, fresh, resized);
       // A creature's form ends at 0 hit points as it does by damage (services/creatureCombat.ts).
       const dropped = !current.characterId && droppedToZero(current.hp?.current, tokens[index].hp?.current ?? 1);
       const atZero = dropped ? formEndedAtZero(next, tokenId, fresh) : null;

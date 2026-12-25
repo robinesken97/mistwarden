@@ -122,6 +122,29 @@ describe('a change of form', () => {
   });
 });
 
+describe('an edit of the token in a form', () => {
+  const put = (body: object) => agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/bear`).send(body);
+  const plainBlock = { ac: 11, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } };
+
+  it.each([['replaced', plainBlock], ['removed', null]])('brings the true size back where the stat block is %s', async (_how, statBlock) => {
+    await form('bear', 'bear');
+    // The editor sends the size along as it stands.
+    expect((await put({ statBlock, size: { width: 2, height: 2 } })).status).toBe(200);
+    const bear = await token('bear');
+    expect(bear.size).toEqual({ width: 1, height: 1 });
+    expect(bear.creatureState ?? null).toBeNull();
+  });
+
+  it('keeps the form where the new block still names it, and a new size the edit gives', async () => {
+    await form('bear', 'bear');
+    const block = (await token('bear')).statBlock!;
+    expect((await put({ statBlock: { ...block, ac: 12 } })).status).toBe(200);
+    expect(await token('bear')).toMatchObject({ size: { width: 2, height: 2 }, creatureState: { form: { name: 'bear' } } });
+    expect((await put({ statBlock: null, size: { width: 3, height: 3 } })).status).toBe(200);
+    expect((await token('bear')).size).toEqual({ width: 3, height: 3 });
+  });
+});
+
 describe('mist', () => {
   beforeEach(async () => { await form('vampire', 'mist'); });
 
