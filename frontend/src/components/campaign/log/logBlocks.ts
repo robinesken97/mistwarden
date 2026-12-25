@@ -13,14 +13,14 @@ import { rowCreature, type MergedLogItem } from '@/utils/combatEventRows';
 import { rollKindLabel } from '@/utils/rollKinds';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { LogBlock, LogEntry, LogGroup, LogName, LogRoundHead, LogSaid, LogSum } from './model';
-import { eventEntry, nameOf, ringOf, type LogViewer } from './eventEntry';
+import { eventEntry, nameOf, ringOf, rollName, type LogViewer } from './eventEntry';
 import { rollEntry } from './rollEntry';
 
 /** Whose an entry is, or a head: `tokenId` null where the viewer is not told. `userId`: who rolled it, where a roll says whose it is. */
 interface Subject { name: LogName; tokenId: string | null; userId?: string | null }
 
 const rollSubject = (roll: DiceRolledEvent): Subject => ({
-  name: nameOf({ name: roll.characterName ?? roll.userName ?? 'A deleted account', realName: roll.realName ?? null }),
+  name: rollName(roll),
   tokenId: roll.fight?.tokenId ?? null,
   userId: roll.userId,
 });

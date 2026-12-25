@@ -31,7 +31,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { SearchBox, useRowMenu } from '@/components/campaign/panelList';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { EndMore, facts } from '@/components/common/rowParts';
-import { characterRing } from '@/components/character/characterFacts';
+import { characterRing, classFacts } from '@/components/character/characterFacts';
 
 /**
  * A template's sheet as a new character starts from it. A Horror d100
@@ -201,7 +201,7 @@ export default function CharacterTemplatesPage() {
                   title={<span className="wrap-anywhere">{template.name}</span>}
                   line={(
                     <>
-                      {facts(system, maker)}
+                      {facts(...classFacts(template.classes), system, maker)}
                       {template.description && <span className="row-line -mb-1 block pb-1 line-clamp-3">{template.description}</span>}
                     </>
                   )}

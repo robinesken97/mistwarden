@@ -30,7 +30,7 @@ import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { Row } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
-import EffectTargets, { targetRefs } from './EffectTargets';
+import EffectTargets, { TARGETS_MAX, targetRefs } from './EffectTargets';
 import { SymbolDisc, TokenSymbolAvatar } from './TokenSymbol';
 import { GHOST_IN_BLOCK } from './map/SpellAreaCard';
 
@@ -59,6 +59,8 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
   const ids = { name: useId(), note: useId() };
 
   const targets = targetIds.map((id) => tokens[id]).filter((t): t is Token => !!t);
+  // Every creature selected, sent in as many requests as it takes.
+  const refs = targetRefs(targets, Infinity);
 
   const pick = (next: AfflictionEntry | undefined) => {
     if (!next) return;
@@ -71,13 +73,20 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
   const apply = async () => {
     setBusy(true);
     setError('');
-    const answer = await socket.applyAffliction({
-      affliction: entry.id, targets: targetRefs(targets), hidden,
-      ...(incubating && { incubating }), ...(failedByFive && { failedByFive }),
-    });
+    const told: AfflictedTarget[] = [];
+    for (let at = 0; at < refs.length; at += TARGETS_MAX) {
+      const answer = await socket.applyAffliction({
+        affliction: entry.id, targets: refs.slice(at, at + TARGETS_MAX), hidden,
+        ...(incubating && { incubating }), ...(failedByFive && { failedByFive }),
+      });
+      if (answer.ok) { told.push(...answer.targets); continue; }
+      // A later part refused: the earlier ones have it, so the rest are said in their rows and nothing is sent twice.
+      if (at > 0) told.push(...refs.slice(at).map((target) => ({ target, text: [answer.error] })));
+      else setError(asSentence(answer.error));
+      break;
+    }
     setBusy(false);
-    if (answer.ok) setDone(answer.targets);
-    else setError(asSentence(answer.error));
+    if (told.length > 0) setDone(told);
   };
 
   if (done) {
@@ -110,9 +119,9 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
       closeDisabled={busy}
       footer={<>
         <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button type="button" variant="soft-accent" onClick={apply} loading={busy} disabled={targets.length === 0}
-          aria-label={`Apply ${entry.name} to ${targets.length} ${targets.length === 1 ? 'creature' : 'creatures'}`}>
-          {`Apply to ${targets.length}`}
+        <Button type="button" variant="soft-accent" onClick={apply} loading={busy} disabled={refs.length === 0}
+          aria-label={`Apply ${entry.name} to ${refs.length} ${refs.length === 1 ? 'creature' : 'creatures'}`}>
+          {`Apply to ${refs.length}`}
         </Button>
       </>}
     >

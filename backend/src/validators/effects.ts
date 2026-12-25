@@ -581,5 +581,7 @@ export const TokenDamageSchema = z.object({
   spell: traitFlag,
   /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
   attackerCharacterId: id.optional(),
+  /** The `shareId` of the `area.damage` this applies: dealt once. */
+  shareId: id.optional(),
 }).strict();
 export type TokenDamage = z.infer<typeof TokenDamageSchema>;
