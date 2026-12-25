@@ -23,6 +23,7 @@ import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
 import { useStatBlockCards } from '../map/statCardSlots';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER', gameSystem: 'FIFTH_EDITION' as string | null }));
+const setEconomy = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
@@ -44,7 +45,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
-    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), emitHitDiceSpend: vi.fn() },
+    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), emitHitDiceSpend: vi.fn(), setEconomy },
     isConnected: true,
   }),
 }));
@@ -288,6 +289,27 @@ describe("a combatant's menu, as each viewer is shown it", () => {
     fireEvent.click(menuItem('Roll attack, check or save')!);
 
     expect(screen.getByTestId('creature-rolls')).toHaveAttribute('data-game-system', 'FIFTH_EDITION');
+  });
+
+  it.each([
+    [false, 'Surprised', true],
+    [true, 'Not surprised', false],
+  ])('lets the DM mark surprise in a running fight (surprised: %s)', (surprised, label, next) => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'pa', combatants: [entry('pa', 'Alice', 'player'), { ...entry('g', 'Goblin', 'npc'), ...(surprised && { surprised: true as const }) }] });
+    render(<InitiativeTracker />);
+    fireEvent.contextMenu(screen.getByText('Goblin'));
+    fireEvent.click(menuItem(label)!);
+
+    expect(setEconomy).toHaveBeenCalledWith({ tokenId: 'g', patch: { surprised: next } });
+  });
+
+  it("offers a player no surprise", () => {
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'pa', combatants: [entry('pa', 'Alice', 'player', 'map-1', 'char-alice')] });
+    render(<InitiativeTracker />);
+    fireEvent.contextMenu(screen.getByText('Alice'));
+
+    expect(menuItem('Surprised')).not.toBeInTheDocument();
   });
 
   it('closes after an item, and on a press elsewhere', async () => {

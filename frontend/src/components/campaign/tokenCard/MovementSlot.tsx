@@ -26,7 +26,7 @@
 
 import { useState, type ReactNode } from 'react';
 import socket from '@/services/socket';
-import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '@/utils/movementCost';
+import { movementBudgetFt, movementRule } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -39,7 +39,7 @@ import MoveButton from '@/components/character/MoveButton';
 import type { BonusMove } from '@/utils/bonusMoves';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { useGameStore } from '@/stores/gameStore';
-import { ALWAYS_MODES, MOVE_LABEL, MOVE_SPEED, useSheetHasSpeed, useSpeedModes, type CardMode, type SpeedMode } from './moveModes';
+import { ALWAYS_MODES, MOVE_LABEL, MOVE_SPEED, standUpOf, useSheetHasSpeed, useSpeedModes, type CardMode, type SpeedMode } from './moveModes';
 import { ActionDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -69,14 +69,13 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
-  // The speed the budget is made of: Dash gives it again. Standing up costs half the walking speed.
+  // The speed the budget is made of: Dash gives it again.
   const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
-  const standSpeed = standUpSpeedFt(walkFt, speed);
   const left = budgetFt === null ? null : leftChip(budgetFt, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
   const prone = (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
-  // Said on the row before asking: the server checks the same (utils/movementCost.ts standUpRefusal).
-  const cannotStand = counted && speed !== null && standSpeed !== null ? standUpRefusal(standSpeed, { dashed, dashes, movementFt: movedFt }, speed) : null;
+  // Said on the row before asking.
+  const stand = standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }, counted);
   const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);
@@ -112,8 +111,8 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
     <Row
       lead={<ActionDisc name="standUp" />}
       title="Stand up"
-      line={<Parts parts={cannotStand ? [cannotStand] : ['Prone', ...(!counted ? [] : [standSpeed === null ? 'Half speed' : `${standUpCostFt(standSpeed)} ft`])]} />}
-      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
+      line={<Parts parts={stand.refusal ? [stand.refusal] : ['Prone', ...(stand.cost ? [stand.cost] : [])]} />}
+      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!stand.refusal} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
     />
   );
   const surprisedRow = (gmView || surprised) && (

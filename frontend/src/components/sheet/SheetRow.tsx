@@ -54,6 +54,8 @@ export interface SheetRowProps {
   parts?: ReactNode[];
   /** The line of dice under it. */
   dice?: ReactNode;
+  /** Status pills under the second line (StatusPill size md), as ui/EffectRow has them. */
+  chips?: ReactNode;
   /** A button (SheetRowButton), a switch or a value, never inside the title's button. */
   trailing?: ReactNode;
   /** What stands under the row and belongs to it (an attack's dice and switches): inside the opened surface, above its details. */
@@ -94,7 +96,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, bare, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, tone, mark, title, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -148,10 +150,11 @@ export default function SheetRow({ symbol, bare, tone, mark, title, warnings, pa
             {title}
           </button>
         ) : title}
-        line={parts?.length || dice ? (
+        line={parts?.length || dice || chips ? (
           <>
             {!!parts?.length && <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
             {dice && <span className="mt-2.5 block text-ink">{dice}</span>}
+            {chips && <span className="mt-1.5 flex gap-1.5">{chips}</span>}
           </>
         ) : undefined}
         trailing={chevron ? <Chevron aria-hidden="true" className="size-5 text-ink-secondary" /> : trailing}

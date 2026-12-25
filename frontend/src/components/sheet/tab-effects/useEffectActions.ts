@@ -33,6 +33,12 @@ export function useEffectActions(characterId: string, dispel: ReturnType<typeof 
   };
   const end = (view: EffectView) => void inFlight.run(`end:${view.id}`, () => socket?.emitEffectEnd(view.id));
   const accept = (view: EffectView) => void inFlight.run(`accept:${view.id}`, () => socket?.emitEffectAccept(view.id));
+  const hide = (view: EffectView) => socket?.emitEffectHide(view.id, !view.hidden);
+  const giveBack = (view: EffectView) => {
+    if (!socket) return;
+    setProblem(null);
+    void inFlight.run(`giveBack:${view.id}`, () => socket.emitEffectGiveBack(view.id).then((answer) => setProblem(answer.ok ? null : { id: view.id, text: answer.error })));
+  };
   const moveMark = (view: EffectView) => {
     if (!socket || !target) return;
     const to = target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! };
@@ -63,7 +69,7 @@ export function useEffectActions(characterId: string, dispel: ReturnType<typeof 
   };
 
   return {
-    connected: socket !== undefined, target, nameOf, end, accept, moveMark, sendDispel, startDispel, dispelling, setDispelling, problem,
-    pending: (action: 'end' | 'accept' | 'move' | 'dispel', id: string) => inFlight.pending(`${action}:${id}`),
+    connected: socket !== undefined, target, nameOf, end, accept, hide, giveBack, moveMark, sendDispel, startDispel, dispelling, setDispelling, problem,
+    pending: (action: 'end' | 'accept' | 'giveBack' | 'move' | 'dispel', id: string) => inFlight.pending(`${action}:${id}`),
   };
 }

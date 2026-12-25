@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (a click on a token opens it)
 - A click or tap on a token opens what you need of it: for the DM a creature's stat block or a character's sheet, for a player their own sheet, and for everybody else the token card, which now holds a summoned creature's actions. Dragging opens nothing, the double-clicks and the **Stat block** and **Sheet** buttons are gone, and the token's menu has **Stat block** and **Apply effect**. On a phone a small head shows first. Player Preview counts no hit points an effect hidden from the players gives, and names no sheet by the bar of a token whose name is hidden.
+- With the sheet open in place of the token card: stand up from Prone and give back a controlled creature in the **Effects** tab, hide or reveal a character's effect there (DM), mark **Surprised** from the **Initiative** menu (DM), and a first click on your own token raises the folded panel.
 
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.

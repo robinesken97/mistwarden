@@ -207,7 +207,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
         {tab === 'info' && <InfoTab token={token} statBlock={statBlock} />}
         {tab === 'effects' && (
           <>
-            <ConditionsSection {...slot} />
+            <ConditionsSection {...slot} stands />
             <EffectsSection
               {...slot}
               effects={effects}

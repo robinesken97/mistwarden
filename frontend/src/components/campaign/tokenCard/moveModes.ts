@@ -3,13 +3,20 @@
  * The kinds of moving a creature can choose for its turn (`economy.set` moving): Climb and Swim for every creature, Fly
  * and Burrow for one with that speed. Said in the token card's movement block (MovementSlot.tsx) and, behind the feet, in
  * the turn line of a sheet and of a creature's block (`useMoveMenu`).
+ *
+ * And standing up from Prone, as the card's row and the sheet's and block's Prone rows say it (`standUpOf`, `useStandUp`).
  */
 
+import { useState } from 'react';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import socket from '@/services/socket';
+import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/movementBudget';
+import { usePending } from '@/hooks/usePending';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { useSheetOf } from '@/hooks/useSheetOf';
 import { useEffectsOfToken } from '@/stores/gameStore';
 import type { Token } from '@/types';
-import type { MoveMode } from '@/utils/movementCost';
+import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt, type MoveMode } from '@/utils/movementCost';
 import { fifthEditionOtherSpeeds } from '@/utils/rules/fifthEdition';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
@@ -45,4 +52,30 @@ export function useMoveMenu(token: Mover, moving: MoveMode | null | undefined, h
   return [...ALWAYS_MODES, ...own].map((mode) => ({
     kind: 'command', id: mode, label: moving === mode ? `Stop ${MOVE_SPEED[mode]}` : MOVE_LABEL[mode], run: () => set({ moving: moving === mode ? null : mode }),
   }));
+}
+
+/** Why this creature cannot stand up now, and what it costs: the server checks the same and has the last word (services/turnEconomy.ts standUp). With the movement rule off it costs nothing. */
+export function standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }: Pick<TurnMovement, 'movedFt' | 'budgetFt' | 'walkFt' | 'dashed' | 'dashes'>, counted: boolean): { refusal: string | null; cost: string | null } {
+  // The speed the budget is made of; standing up costs half the walking speed.
+  const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
+  const standSpeed = standUpSpeedFt(walkFt, speed);
+  return {
+    refusal: counted && speed !== null && standSpeed !== null ? standUpRefusal(standSpeed, { dashed, dashes, movementFt: movedFt }, speed) : null,
+    cost: !counted ? null : standSpeed === null ? 'Half speed' : `${standUpCostFt(standSpeed)} ft`,
+  };
+}
+
+/** Standing up for the token of this id, in a running fight and with the table's socket; else null. `refused` is what the server said no with. */
+export function useStandUp(tokenId: string | null | undefined) {
+  const turn = useTurnMovement(tokenId);
+  const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
+  const inFlight = usePending();
+  const [refused, setRefused] = useState<{ tokenId: string; text: string } | null>(null);
+  if (!turn || !tokenId) return null;
+  const stand = () => void inFlight.run(tokenId, async () => {
+    setRefused(null);
+    const answer = await socket.takeStandardAction({ tokenId, action: 'standUp' });
+    if (!answer.ok) setRefused({ tokenId, text: answer.error });
+  });
+  return { ...standUpOf(turn, counted), counted, pending: inFlight.pending(tokenId), refused: refused?.tokenId === tokenId ? refused.text : null, stand };
 }
