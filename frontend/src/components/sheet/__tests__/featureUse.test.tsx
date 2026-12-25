@@ -16,7 +16,7 @@ import { aldric, character } from './fixtures';
 const table = vi.hoisted(() => ({ on: true, role: 'PLAYER', automation: {} as object, map: { id: 'm1' } as object | null }));
 const socket = vi.hoisted(() => ({
   healByFeature: vi.fn(), chanceByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
-  setEconomy: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(),
+  setEconomy: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(),
 }));
 vi.mock('@/contexts/WebSocketContext', async (real) => ({ ...(await real<object>()), useOptionalWebSocket: () => (table.on ? { socket } : null) }));
 vi.mock('@/contexts/CampaignContext', async (real) => ({ ...(await real<object>()), useOptionalCampaign: () => (table.on ? { campaign: { id: 'k1', automation: table.automation }, userRole: table.role, viewedMap: table.map } : null) }));
@@ -137,6 +137,19 @@ describe('healing by a feature', () => {
     await userEvent.click(button('Use anyway'));
     expect(socket.healByFeature).toHaveBeenLastCalledWith({ ...first, anyway: true, requestId: expect.any(String) });
     expect(socket.healByFeature.mock.lastCall![0].requestId).not.toBe(first.requestId);
+  });
+
+  it('Cleansing Touch asks whom and no points; none left, no Use', async () => {
+    show(of('Paladin', 14, [{ name: 'Cleansing Touch', ...uses(4, 1) }]));
+    await openWindow('Use Cleansing Touch');
+    const dialog = within(screen.getByRole('dialog', { name: 'Cleansing Touch' }));
+    expect(dialog.queryByRole('textbox')).toBeNull();
+    await userEvent.click(dialog.getByRole('button', { name: 'Use' }));
+    expect(socket.healByFeature).toHaveBeenCalledWith({ requestId: expect.any(String), characterId: 'c1', featureIndex: 0, featureName: 'Cleansing Touch', targets: [{ characterId: 'c1' }] });
+    expect(setUses).not.toHaveBeenCalled();
+    cleanup();
+    show(of('Paladin', 14, [{ name: 'Cleansing Touch', ...uses(4, 4) }]));
+    expect(button('Use Cleansing Touch')).toBeDisabled();
   });
 
   it('says a refusal, and sends the same id again where no answer came', async () => {
@@ -451,5 +464,23 @@ describe('Update features', () => {
     show(fighter, { onChoicesChanged: undefined });
     fireEvent.click(button('Sheet menu'));
     expect(screen.queryByRole('menuitem', { name: 'Update features' })).toBeNull();
+  });
+});
+
+describe('a state with uses of its own (Holy Nimbus)', () => {
+  const holy = (used = 0) => of('Paladin', 20, [{ name: 'Holy Nimbus', ...uses(1, used) }]);
+  it('goes on at the table, and its use is spent once it is on', async () => {
+    socket.emitEffectApply.mockReset().mockResolvedValue({ ok: false, error: 'Too many effects' });
+    show(holy());
+    await userEvent.click(button('Use Holy Nimbus'));
+    expect(showToast).toHaveBeenCalledWith('Too many effects', 'error');
+    expect(setUses).not.toHaveBeenCalled();
+    socket.emitEffectApply.mockResolvedValue({ ok: true, applied: ['e'], pending: [] });
+    await userEvent.click(button('Use Holy Nimbus'));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', effect: expect.objectContaining({ name: 'Holy Nimbus', duration: { rounds: 10 }, inState: { key: 'holy-nimbus' } }) });
+    expect(setUses.mock.calls).toEqual([[0, 'Holy Nimbus', 1]]);
+    cleanup();
+    show(holy(1));
+    expect(button('Use Holy Nimbus')).toBeDisabled();
   });
 });

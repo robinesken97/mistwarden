@@ -1,10 +1,10 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * "Use" on a feature the server works out at the table: healing (Lay on Hands, Second Wind, Stillness of Mind), Turn Undead
- * and Turn the Unholy, Action Surge, Divine Intervention's roll. Without the table's socket, or a token or a fight where it needs one, no row gets it and
+ * "Use" on a feature the server works out at the table: healing (Lay on Hands, Second Wind, Stillness of Mind, Cleansing Touch), Turn Undead
+ * and Turn the Unholy, Action Surge, Divine Intervention's roll, a state with uses of its own (Holy Nimbus). Without the table's socket, or a token or a fight where it needs one, no row gets it and
  * the plain use stays, which spends by hand.
  *
- * Who takes the use from the sheet: the server for healing, Turn the Unholy and a percentile roll, this sheet for Turn Undead and Action Surge,
+ * Who takes the use from the sheet: the server for healing, Turn the Unholy and a percentile roll, this sheet for Turn Undead, Action Surge and a state,
  * once and only on an answer that says it was used.
  */
 
@@ -34,10 +34,10 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries';
 import { baseFeatureName } from '@/utils/rules/effects';
 import { namedCostAfter, namedLeft } from '@/utils/rules/effects/dice';
-import { replacedFeatures } from '@/utils/rules/effects/evaluate';
+import { replacedFeatures, switchableStates } from '@/utils/rules/effects/evaluate';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
-import type { FeatureHeal } from '@/utils/rules/effects/model';
+import type { Effect, FeatureHeal } from '@/utils/rules/effects/model';
 import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
@@ -46,7 +46,7 @@ import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
-type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' };
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; effect: Effect };
 
 const CHANNEL = 'Channel Divinity';
 const TURNINGS: readonly Turning[] = ['Turn Undead', 'Turn the Unholy'];
@@ -60,7 +60,10 @@ function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): Ta
   if (featureChanceOf(sheet, feature)) return { kind: 'chance' };
   const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
   if (name) return { kind: 'turn', name };
-  return bare(feature.name) === 'action surge' ? { kind: 'surge' } : undefined;
+  if (bare(feature.name) === 'action surge') return { kind: 'surge' };
+  // One that counts no uses stays in the Effects tab: nothing would say here that it is on already.
+  const state = feature.uses && switchableStates(sheet).find((s) => baseFeatureName(s.name) === baseFeatureName(feature.name));
+  return state ? { kind: 'state', effect: state.effect } : undefined;
 }
 
 /** The turnings a character's classes give it (backend services/turnUndead.ts TURNINGS) that no row of its own stands for: they go with Channel Divinity's. */
@@ -119,10 +122,11 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     // The server rolls a heal's dice and takes no typed ones: with real dice the hit points and the use are tapped by hand.
     if (heal.dice && table.realDice) return undefined;
     const left = heal.cost ? namedLeft(collectSheetFeatures(sheet), costPayerNames(heal.cost), sheet) : heal.points === 'pool' ? healPointsLeft(heal, feature, sheet) : undefined;
-    const off = left === 0 || (left === undefined && !healsNothing(heal) && spent);
+    const off = left === 0 || (left === undefined && (!healsNothing(heal) || heal.cure === 'spell') && spent);
     return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
   }
   if (use.kind === 'chance') return { node: <ChanceUse {...props} off={spent} /> };
+  if (use.kind === 'state') return { node: <StateUse {...props} effect={use.effect} off={spent} /> };
   if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
   return { node: <TurnUse {...props} name={use.name} short /> };
 }
@@ -188,6 +192,17 @@ function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: b
     // Where nothing was freed the use stays, and the warning says why.
     if (answer.spent && feature.uses) onSetUses(index, feature.name, feature.uses.used + 1);
     if (answer.warning) told(answer.warning);
+  });
+  return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
+}
+
+/** Switches a feature's state on at the table (rules/effects/states.ts), for one of its uses once it is on. */
+function StateUse({ table, index, feature, effect, onSetUses, off }: UseProps & { effect: Effect; off: boolean }) {
+  const { busy, once, refused } = useAsked();
+  const press = () => once(async () => {
+    const answer = await table.socket.emitEffectApply({ targets: [{ characterId: table.characterId }], effect, sourceCharacterId: table.characterId });
+    if (!answer.ok) return refused(answer.error);
+    if (feature.uses) onSetUses(index, feature.name, feature.uses.used + 1);
   });
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
 }
@@ -258,7 +273,7 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
   });
   return (
     <>
-      <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : onMap && heal.points === undefined && heal.cure === undefined ? chooseOnMap([{}]) : setChoosing(true))}>Use</SheetRowButton>
+      <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : onMap && heal.points === undefined && (heal.cure === undefined || heal.cure === 'spell') ? chooseOnMap([{}]) : setChoosing(true))}>Use</SheetRowButton>
       {(choosing || question) && (
         <HealWindow table={table} sheet={sheet} feature={feature} heal={heal} icon={icon} busy={busy} choosing={choosing} question={question} problem={problem}
           onMap={onMap} onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway) => (onMap && !question ? chooseOnMap(targets!) : void send(targets, anyway))} />
@@ -340,7 +355,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       ) : (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{onMap ? 'Choose target' : 'Heal'}</Button>
+          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{onMap ? 'Choose target' : healsNothing(heal) ? 'Use' : 'Heal'}</Button>
         </>
       )}>
       {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
@@ -348,7 +363,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       {/* Stays under a question, so that Back finds what was chosen. */}
       {choosing && (
         <form id={formId} hidden={!!question} onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <RowGroup as="div" title={several ? 'Creatures' : 'Healing'} count={left === null ? undefined : `${total} of ${left} points`} note={notes.length > 0 ? notes : undefined}>
+          <RowGroup as="div" title={several ? 'Creatures' : heal.cure === 'spell' ? 'End a spell' : 'Healing'} count={left === null ? undefined : `${total} of ${left} points`} note={notes.length > 0 ? notes : undefined}>
             {several ? (
               <ul aria-label="Creatures">
                 {choices.map((c) => (

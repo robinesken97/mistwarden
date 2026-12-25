@@ -14,7 +14,7 @@ import type { RiderOption } from '@/utils/featureBlocks';
 import { castSlots, spendsOnCast, type CastSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
 import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
-import { attackFacts } from '@/utils/sheetAttacks';
+import { attackFacts, sweepParts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 
@@ -185,10 +185,11 @@ export function riderFact(rider: AttackRider, view: EffectView | undefined, { on
 }
 
 /** What an option does while on; in yellow, after it, why it is off. */
-export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless'>): string[] {
+export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless' | 'sweep'>): string[] {
   return [
     ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
+    ...(offer.sweep ? sweepParts(offer.sweep) : []),
   ];
 }

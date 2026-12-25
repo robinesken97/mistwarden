@@ -59,7 +59,7 @@ const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hi
 
 /** Whether the modifier holds against a hit of this kind. */
 const holds = (m: Resist, type: DamageType, hit: HitTraits): boolean =>
-  m.damage.includes(type) && !(m.nonmagical && (hit.magical === true || (m.except !== undefined && hit[m.except] === true)));
+  m.damage.includes(type) && !(m.notMagicWeapons && hit.attack !== false && !hit.spell && (hit.magical === true || hit.silvered === true)) && !(m.nonmagical && (hit.magical === true || (m.except !== undefined && hit[m.except] === true)));
 
 /** What a typed hit of `amount` comes to once the creature's defenses are applied. */
 export function damageAfterDefenses(amount: number, type: DamageType | null | undefined, hit: boolean | HitTraits | undefined, mods: readonly SourcedModifier[]): DefenseResult {
@@ -80,7 +80,7 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   // What a reader is told beside the numbers: a defense against nonmagical damage only, and one the hit got through.
   const onlyNonmagical = held.find((m) => m.nonmagical && m.level !== 'vulnerability');
   const passed = missed.filter(({ m }) => m.level !== 'vulnerability');
-  const by0 = passed[0] && (traits.magical ? 'magical' as const : passed[0].m.except!);
+  const by0 = passed[0] && (traits.magical ? 'magical' as const : passed[0].m.except ?? 'silvered' as const);
   const notes = {
     ...(onlyNonmagical && { nonmagical: onlyNonmagical.except ? { except: onlyNonmagical.except } : {} }),
     ...(by0 && { bypassed: { by: by0, sources: [...new Set(passed.map((p) => p.name))] } }),

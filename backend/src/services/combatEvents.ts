@@ -1298,13 +1298,14 @@ async function resolveAttack(
   const heavy = hindered !== ruled && (await heavyForSmall(asked, token, request));
   const escapes = hindered !== ruled && event.opportunity === true && !request.roll.settled && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto'
     && (await opportunityRules(campaignId, token)).some((r) => r.do === 'hindered');
+  const warded = hindered !== ruled && !request.roll.settled && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto' && (await wardedAgainst(campaignId, asked.actor, token));
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
-  const d20s = heavy || escapes || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const d20s = heavy || escapes || warded || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
   const roll = await rollFor(io, asked, event.id, audience.event, {
     expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
-  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : [])];
+  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(warded ? ['Protected against creatures of its type'] : [])];
   if (counted.length > 0) target.byTraits = counted;
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
@@ -1422,6 +1423,16 @@ async function heavyForSmall({ actor, table, member }: Asked, target: Token, req
   if (!actor || request.spell || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return false;
   if (!isHeavy(request.weaponAttack?.properties ?? srdWeaponByName(request.weapon?.name ?? '')?.properties)) return false;
   return (await sizeOf(member.campaignId, actor, target, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] })) === 'Small';
+}
+
+/** The creature types Protection from Evil and Good and Purity of Spirit name (the tag `byOtherworldly`). */
+const OTHERWORLDLY: ReadonlySet<string> = new Set(['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead']);
+/** Whether something on the target gives this attacker disadvantage for its creature type. Its reason is the DMs' (`byTraits`): the type is theirs to know. */
+async function wardedAgainst(campaignId: string, actor: Token | null, target: Token): Promise<boolean> {
+  if (!actor || !OTHERWORLDLY.has(creatureTypeOf(actor) ?? '')) return false;
+  const sheet = (await sheetOf(campaignId, target))?.data;
+  return collectModifiers({ sheet, applied: (await heldOn(campaignId, target)).map((h) => h.effect), mind: formOf(sheet)?.mind })
+    .some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'dis' && m.when?.includes('byOtherworldly') === true);
 }
 
 /** Roll a hit's damage, with `riders` after the attack's own in its name, and fill what the target takes of it; false where it could not be rolled. */

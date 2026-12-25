@@ -109,6 +109,7 @@ const CombatAttackRequestSchema = z.object({
   weapon: weapon.optional(),
   reaction: z.literal(true).optional(),
   stopAfterHit: z.literal(true).optional(),
+  sweep: name.optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   groupId: id.optional(),

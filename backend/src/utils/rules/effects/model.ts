@@ -88,6 +88,10 @@ export const CONTEXT_TAGS = [
   'vsPlants',
   // The attacker is on the side of the aura's holder (a generic aura's `attackedAdvantage`; targetContext.ts).
   'fromAuraSide',
+  // The attacker is an aberration, celestial, elemental, fey, fiend or undead (Protection from Evil and Good); the server alone counts it.
+  'byOtherworldly',
+  // A save against a spell that a fiend or an undead cast (Holy Nimbus): the table's to tell, as its type is the DM's to know.
+  'vsFiendUndeadSpell',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -159,8 +163,9 @@ export type Modifier =
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
+  /** `ofPick`: the types picked for the feature it comes from, as its entry names them ("Fiendish Resilience (Fire)"). `notMagicWeapons`: not against a magical or silvered weapon, but against a spell. */
   /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall; `fromSpells`: only against a spell's damage. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; fromSpells?: true; ofAncestry?: true; when?: Array<SheetTag | StateTag> }
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; fromSpells?: true; ofAncestry?: true; ofPick?: true; notMagicWeapons?: true; when?: Array<SheetTag | StateTag> }
   | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
@@ -226,9 +231,10 @@ export type Modifier =
   /**
    * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
    * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
-   * starts (recklessEffect). `proficient`: only with a weapon the holder is proficient with. Reckless Attack: { on: 'strengthMelee', reckless: true }.
+   * starts (recklessEffect). `sweep`: while on, the action makes one attack against each of any number of creatures that stand as
+   * it says, in place of the Attack action (Whirlwind Attack, Volley; services/turnCosts.ts). `proficient`: only with a weapon the holder is proficient with. Reckless Attack: { on: 'strengthMelee', reckless: true }.
    */
-  | { kind: 'attackOption'; on: AttackOn; toHit?: number; damage?: number; proficient?: true; reckless?: true }
+  | { kind: 'attackOption'; on: AttackOn; toHit?: number; damage?: number; proficient?: true; reckless?: true; sweep?: SweepReach }
   /**
    * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
    * once the attack scored a critical hit or its damage reduced a creature to 0 hit points (the server's `creature.reducedToZero`).
@@ -265,6 +271,8 @@ export type Modifier =
  */
 export const WEAPON_MARKS = ['pactWeapon', 'sacredWeapon'] as const;
 export type WeaponMark = (typeof WEAPON_MARKS)[number];
+/** Which creatures a sweep reaches: those within that many feet of its holder, or within that many of a point it chooses. */
+export type SweepReach = { ofSelf: number } | { ofPoint: number };
 /** What a `defensePierce` does: the target's resistance is ignored, or its immunity counts as a resistance. */
 export const DEFENSE_PIERCES = ['ignoreResistance', 'immunityAsResistance'] as const;
 /** What an `attackIgnore` can set aside. */
@@ -323,7 +331,7 @@ export interface AuraGrants {
   heard?: true;
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
-export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: DiceFormula; type: DamageType });
+export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
 export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'zeroHpSave'];
 
 /**
@@ -358,7 +366,8 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * no effect on these. `temp`: temporary hit points instead. `action`: what it takes of the turn. A use costs `cost` where
  * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
  * points end one disease or one poison instead; a list of conditions: the use ends one effect that gives one of them
- * (Stillness of Mind), and costs nothing but its action where it heals nothing.
+ * (Stillness of Mind), and costs nothing but its action where it heals nothing; `'spell'`: it ends one spell on the creature
+ * (Cleansing Touch), for a use.
  */
 export interface FeatureHeal {
   dice?: DiceFormula;
@@ -371,7 +380,7 @@ export interface FeatureHeal {
   temp?: true;
   action: 'action' | 'bonus';
   cost?: FeatureCost;
-  cure?: number | CureCondition[];
+  cure?: number | CureCondition[] | 'spell';
 }
 
 /**
@@ -539,7 +548,7 @@ export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wield
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
-  | { damage: DiceFormula; type: DamageType }
+  | { damage: Formula | DiceFormula; type: DamageType }
   | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none' }
   | { tempHp: Formula | DiceFormula }
   | { prompt: string }
@@ -552,8 +561,8 @@ export type HookAction =
   | { endApart: Apart }
   /** That much more walking speed until the turn ends: a generic aura's alone (`speed.turnStart`), never written by hand. */
   | { speed: number };
-/** `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
-export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
+/** `last`: runs only in the effect's last round, as `end` does. `notOn`: not where the creature that has the effect is of one of these types. `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
+export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true; last?: true; notOn?: string[] }
 
 /**
  * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits

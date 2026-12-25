@@ -153,7 +153,8 @@ function dcOf(dc: Formula | 'sourceSpellDC', sheet: unknown, applied: boolean): 
   return value !== null && Number.isInteger(value) && value >= 1 && value <= 40 ? value : null;
 }
 
-const diceText = (dice: DiceFormula, sheet: unknown): string => `${Math.max(1, Math.min(100, formulaValue(dice.count, sheet)))}d${dice.sides}`;
+const diceText = (dice: Formula | DiceFormula, sheet: unknown): string => (typeof dice !== 'object' || !('sides' in dice) ? String(Math.max(0, formulaValue(dice, sheet)))
+  : `${Math.max(1, Math.min(100, formulaValue(dice.count, sheet)))}d${dice.sides}`);
 
 /** Whether an attack is made with this weapon of the sheet: its row's name, or one that begins with it ("Longsword (off-hand)"); of ammunition, a weapon that fires it. */
 const withWeapon = (attack: string | undefined, weapon: string): boolean => {
@@ -163,8 +164,8 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
   return !!fired && fired === weaponAmmoKind({ name: a });
 };
 
-/** What a cost comes to on this sheet: "1 Ki". */
-export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
+/** What a cost of the feature `name` comes to on this sheet: "1 Ki", or "a use" of its own. */
+export const costText = (cost: FeatureCost, sheet: unknown, name: string): string => (costPayerNames(cost)[0] === name ? 'a use' : `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`);
 
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a bonus attack's only for that one (`bonus`). */
 export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy): PlannedFollowUp[] {
@@ -209,7 +210,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
     return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand' : 'Run it by hand'] };
-  }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
+  }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 
 /**

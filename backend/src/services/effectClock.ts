@@ -84,7 +84,7 @@ import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
-import { dropStaleCrossings } from './areaTriggers';
+import { creatureTypeOf, dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
@@ -195,6 +195,8 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const tellIt = (text: string, ownerText = text) => tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, undefined, `${effect.name}: ${ownerText}`);
   // Only for a creature at 0 hit points (a generic aura's `zeroHpRegain`, effects/aura.ts): nothing above it.
   if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
+  if (hook.last && (row.remainingRounds ?? 0) > 1) return;
+  if (hook.notOn && await isOfType(campaignId, row, hook.notOn)) return;
   const a = hook.action;
   if ('prompt' in a) return tellIt(a.prompt);
   if ('end' in a) return endHook(io, campaignId, row);
@@ -236,6 +238,13 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+/** Whether the creature an effect is on is of one of these types; a character is a humanoid (services/areaTriggers.ts creatureTypeOf). */
+async function isOfType(campaignId: string, row: HookRow, types: readonly string[]): Promise<boolean> {
+  const token = row.targetTokenId && !row.targetCharacterId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
+  const type = row.targetCharacterId ? 'humanoid' : token ? creatureTypeOf(token) : null;
+  return type !== null && types.includes(type);
 }
 
 /** The map of the campaign a token stands on, and the token. */

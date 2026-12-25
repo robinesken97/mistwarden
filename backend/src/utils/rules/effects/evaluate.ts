@@ -37,7 +37,7 @@ import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
-import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
+import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
@@ -306,7 +306,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
   const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
-  return settledHearing(settledAncestry(settledResists(settled, input.mind ? undefined : data), data), data);
+  return settledHearing(settledPicks(settledAncestry(settledResists(settled, input.mind ? undefined : data), data), entries), data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
@@ -399,6 +399,17 @@ function settledAncestry(mods: readonly SourcedModifier[], data: unknown): Sourc
     const { ofAncestry: _settled, ...modifier } = sourced.modifier;
     const type = draconicAncestryType(data);
     const damage = [...new Set([...modifier.damage, ...(type ? [type] : [])])];
+    return damage.length > 0 ? [{ ...sourced, modifier: { ...modifier, damage } }] : [];
+  });
+}
+
+/** The modifiers with a resistance to what its feature was picked for (`ofPick`): the types its entry on the sheet names in brackets; left out while it names none. */
+function settledPicks(mods: readonly SourcedModifier[], entries: ReadonlyMap<string, Record<string, unknown>>): SourcedModifier[] {
+  return mods.flatMap((sourced) => {
+    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.ofPick) return [sourced];
+    const { ofPick: _settled, ...modifier } = sourced.modifier;
+    const picked = /\(([^()]*)\)\s*$/.exec(named(entries.get(baseFeatureName(sourced.source.name))?.name, ''))?.[1].split(',') ?? [];
+    const damage = [...new Set([...modifier.damage, ...picked.flatMap((p) => readDamageType(p) ?? [])])];
     return damage.length > 0 ? [{ ...sourced, modifier: { ...modifier, damage } }] : [];
   });
 }
@@ -530,6 +541,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsStunned: 'against being stunned',
   vsPlants: 'against plants made or moved by magic',
   fromAuraSide: 'from the side of the aura\'s holder',
+  byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
+  vsFiendUndeadSpell: 'against the spells of fiends and undead',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

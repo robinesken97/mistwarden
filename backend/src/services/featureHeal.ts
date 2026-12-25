@@ -15,6 +15,7 @@
  *   and only the GM is told.
  * - A feature that heals nothing and ends a condition (Stillness of Mind: `cure` as a list) goes the same way: one effect that
  *   charms or frightens ends, with no roll and nothing spent but its action.
+ * - One that ends a spell (Cleansing Touch: `cure` 'spell') goes that way too, for one of its uses.
  * - Out of range, or nothing to cure in sight: a player is asked back (`ask`) and sends `anyway`; the GM is warned.
  * - A request sent again with its `requestId` gets the first one's answer.
  *   shortcut: the answers are kept in memory, so one sent again after a restart heals again.
@@ -284,7 +285,7 @@ async function questions(member: HealMember, feature: FeatureHeal, patients: rea
   }
   for (const patient of patients.filter((p) => p.cures > 0)) {
     const seen = (await ailmentsOf(prisma, member.campaignId, feature, patient)).filter((a) => a.seen).length;
-    if (seen < patient.cures) return refuse(Array.isArray(feature.cure) ? `Nothing to be seen makes the character ${feature.cure.join(' or ')}` : 'There is no such number of diseases and poisons to be seen on the target', 'cures');
+    if (seen < patient.cures) return refuse(feature.cure === 'spell' ? 'There is no spell to be seen on the target' : Array.isArray(feature.cure) ? `Nothing to be seen makes the character ${feature.cure.join(' or ')}` : 'There is no such number of diseases and poisons to be seen on the target', 'cures');
   }
   return null;
 }
@@ -350,6 +351,12 @@ async function ailmentsOf(tx: Prisma.TransactionClient | typeof prisma, campaign
   const rows = (await tx.activeEffect.findMany({
     where: { ...inForce(campaignId), ...(characterId ? { targetCharacterId: characterId } : { targetTokenId: token!.id }) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })).flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect ? [{ row, effect, hidden: row.hidden }] : []; });
+  // Cleansing Touch: any spell's effect, but one a zone or an aura keeps putting on; of those seen, one that harms the creature first.
+  if (feature.cure === 'spell') {
+    const harms = ({ effect }: { effect: Effect }) => Number(effect.tone === 'harmful' || (effect.tone === undefined && effectConditions(effect).length > 0));
+    return rows.filter(({ effect }) => effect.source.kind === 'spell').sort((a, b) => Number(a.hidden) - Number(b.hidden) || harms(b) - harms(a))
+      .map(({ row, effect }) => ({ row, name: effect.name, condition: '', seen: !row.hidden }));
+  }
   const given = (effect: Effect) => effectConditions(effect).filter((c) => conditions.includes(c));
   const found: Ailment[] = rows.filter(({ effect }) => given(effect).length > 0 || (!Array.isArray(feature.cure) && isPoisonOrDisease(effect)))
     .map(({ row, effect }) => ({ row, name: effect.name, condition: given(effect)[0] ?? POISONED, seen: !row.hidden && !readStateId(effect.source.id)?.state.incubating }));
@@ -379,7 +386,7 @@ const nameOf = ({ token }: Patient): string => (token ? tokenDisplayName(token) 
 function gmLine(feature: FeatureHeal, patient: Patient, got: { gained: number; dead?: boolean } | undefined, cured: readonly string[] | undefined): string {
   const said = [
     ...(got && !feature.temp && !healsNothing(feature) && (feature.points === undefined || patient.points > 0) ? [`${got.gained} hit points${got.dead ? ` (${DEAD_HEALS_NOTHING})` : ''}`] : []),
-    ...(cured ? [cured.length > 0 ? `ended ${cured.join(', ')}` : Array.isArray(feature.cure) ? 'nothing ended' : 'no disease or poison ended'] : []),
+    ...(cured ? [cured.length > 0 ? `ended ${cured.join(', ')}` : healsNothing(feature) ? 'nothing ended' : 'no disease or poison ended'] : []),
     ...(works(feature, patient) ? [] : [`no effect on ${creatureTypeOf(patient.token!) === 'undead' ? 'an undead' : 'a construct'}`]),
   ];
   return `${nameOf(patient)}: ${said.join(', ') || 'nothing'}`;

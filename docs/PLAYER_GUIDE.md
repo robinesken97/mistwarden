@@ -695,12 +695,21 @@ In a campaign, **Use** on a feature's row does what the feature says, and the us
 - **Turn Undead** and **Turn the Unholy** need your token on the map. Your DM hears what comes of it.
 - **Action Surge** gives you your action back while a fight counts actions.
 - **Divine Intervention** rolls the percentile dice against your cleric level, and the roll in the log says whether your deity answers. After a success it rests for seven days of the campaign's time.
+- **Cleansing Touch** ends one spell on you or on a creature you touch, a harmful one first.
+- **Holy Nimbus** is on for a minute: enemies that start their turn within 30 feet of you take 10 radiant damage.
 
 Some features need no press:
 
 - **Land's Stride**: difficult ground that is not magical costs you no extra movement in a fight, and you save with advantage against Entangle and Wall of Thorns.
 - **Fast Hands**: with your action already used, a thrown flask or a poison put on a weapon takes your bonus action instead.
 - **Escape the Horde**: opportunity attacks against you are rolled with disadvantage.
+- **Relentless Rage**: raging, a hit that would bring you to 0 hit points rolls your Constitution save. On a success you stand at 1. The DC starts at 10 and goes up by 5 with each save until you rest. Where your table keeps death saves by hand, the app only tells you the DC.
+- **Retaliation**: a creature within 5 feet damages you, and a card offers your reaction. After **Use**, roll the melee attack from your sheet.
+- **Whirlwind Attack** and **Volley**: a switch on the attack. While it is on, each creature you attack counts as one attack of the same action, each creature once.
+- **Purity of Spirit**: aberrations, celestials, elementals, fey, fiends and undead attack you with disadvantage, as with the spell Protection from Evil and Good.
+- **Hurl Through Hell**: a card offers it when you hit in a fight. The target is gone until the end of your next turn, then takes 10d10 psychic damage unless it is a fiend.
+- **Fiendish Resilience**: choose the damage type on the sheet as you choose other options; take the old one back first.
+- **Use Magic Device**: you can read a Spell Scroll of any class.
 
 To only mark a use as spent, open the row and press **Use one**.
 

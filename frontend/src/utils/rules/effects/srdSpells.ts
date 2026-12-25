@@ -21,6 +21,7 @@
 
 import { DAMAGE_TYPES, SPEED_KINDS, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
 import { baseFeatureName, type FeatureMapping } from './srdFeatures';
+import { OTHERWORLDLY_WARD } from './srdFeatures.class';
 import { castSpellEffect } from './upcast';
 
 /** "Resistance to one damage type of your choice: acid, cold, fire, lightning, or thunder": one effect per choice, named "Protection from Energy (fire)". */
@@ -302,6 +303,13 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   blur: {
     name: 'Blur', source: { kind: 'spell', name: 'Blur' }, duration: { rounds: 10 }, concentration: true,
     modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }],
+  },
+  // Against aberrations, celestials, elementals, fey, fiends and undead: "Creatures of those types have disadvantage on attack rolls against
+  // the target." That it can't be charmed, frightened or possessed by them is the table's to tell: no immunity names its source's type.
+  // Up to 10 minutes, concentration.
+  'protection from evil and good': {
+    name: 'Protection from Evil and Good', source: { kind: 'spell', name: 'Protection from Evil and Good' }, duration: { rounds: 100 }, concentration: true, tone: 'beneficial',
+    modifiers: [OTHERWORLDLY_WARD],
   },
   // "Any creature who targets the warded creature with an attack or a harmful spell must first make a Wisdom saving throw": the attacker's
   // save, the table's to roll; a marker on the warded creature. "If the warded creature makes an attack or casts a spell that affects an

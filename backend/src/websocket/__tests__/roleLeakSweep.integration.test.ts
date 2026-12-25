@@ -6881,6 +6881,91 @@ describe('a feature picked from after a hit, one of a hidden creature, its perce
 });
 
 /**
+ * Class features from 11th level on, of a creature the players are not sent: it hurls Bob through hell, the orc brings it to 0
+ * hit points in its rage (Relentless Rage's save) and it may strike back (Retaliation). And the orc, a fiend here, attacks Bob,
+ * whose Purity of Spirit hinders it: why is the GM's to read, as its type is.
+ */
+describe('high class features of a hidden creature, and a disadvantage for a creature type', () => {
+  const FEATURE_FORMS: Forms = { hurl: /hurl|returns to the space/i, rage: /relentless|zeroHpSave|\brage\b/i, retaliation: /retaliation/i, ward: /purity|its type|fiend|byTraits/i };
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made = { hurl: '', blow: '', warded: '' };
+  const kept: Array<[string, object]> = [];
+  let before: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const change: Record<string, object> = { bob: { position: { x: 5, y: 4 } }, [HIDDEN_TOKEN]: { position: { x: 4, y: 4 } }, orc: { position: { x: 4, y: 5 }, statBlock: { ...block, creatureType: 'Medium fiend (demon), chaotic evil' } } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...change[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', deathSaves: 'auto', reactions: 'auto' } } });
+    const terror = {
+      ...sheet(HIDDEN_SHEET_NAME), classes: [{ name: 'Barbarian', level: 14, subclass: 'Path of the Berserker' }, { name: 'Warlock', level: 6 }], level: 20, hp: { maximum: 200, current: 30, temporary: 0 },
+      activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }], featuresAndTraits: [{ name: 'Retaliation', description: '' }, { name: 'Hurl Through Hell', description: '', uses: { max: 1, used: 0, recharge: 'long' } }],
+    };
+    for (const [id, data] of [[hiddenSheetId, terror], [bobPcId, { ...sheet('Brannoc'), featuresAndTraits: [{ name: 'Purity of Spirit', description: '' }] }]] as const) {
+      kept.push([id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object]);
+      await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const order = [HIDDEN_TOKEN, 'orc', 'bob'];
+    const turnOf = (acting: string) => setState(campaignId, {
+      ...before, active: true, round: 9, currentTokenId: acting, turnId: randomUUID(),
+      combatants: order.map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'orc' ? null : tokenId === 'bob' ? bobPcId : hiddenSheetId, economy: undefined })),
+    });
+    const strike = async (actor: string, target: string, more: Record<string, unknown>) => {
+      turnOf(actor);
+      const asked = await ask('gm', 'combat.request', attack(actor, target, 300, more));
+      expect(asked).toMatchObject({ ok: true });
+      return asked.eventId!;
+    };
+    const card = (eventId: string) => (of('gm', 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId);
+    made.hurl = await strike(HIDDEN_TOKEN, 'bob', { weapon: { name: 'Claws' } });
+    await until(() => !!card(made.hurl), 'the offer to hurl');
+    expect(await ask('gm', 'reaction.resolve', { id: card(made.hurl)!.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', made.hurl)?.stage === 'applied', 'the hurling applied');
+    for (const [prev, next, roundWrapped] of [[HIDDEN_TOKEN, 'orc', false], ['bob', HIDDEN_TOKEN, true], [HIDDEN_TOKEN, 'orc', false]] as const) await onTurnChange(server.io, campaignId, { prev, next, roundWrapped } as never);
+    const scratch = await strike('orc', HIDDEN_TOKEN, {});
+    await until(() => !!card(scratch), 'the chance to strike back');
+    expect(card(scratch)).toMatchObject({ options: [{ name: 'Retaliation' }] });
+    expect(await ask('gm', 'reaction.resolve', { id: card(scratch)!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    made.blow = await strike('orc', HIDDEN_TOKEN, { damage: { expression: '1d1+59', parts: [{ expression: '1d1+59', type: 'fire' }] } });
+    await until(() => last('gm', made.blow)?.stage === 'applied', 'the blow applied');
+    turnOf('orc');
+    made.warded = (await ask('gm', 'combat.request', attack('orc', 'bob', 300, { roll: { expression: '1d20+300' } }))).eventId!;
+    await until(() => !!last('gm', made.warded)?.roll, 'the hindered attack');
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of kept) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    expect(last('gm', made.hurl)).toMatchObject({ secret: true, offered: [{ name: 'Hurl Through Hell', spent: true }] });
+    expect(last('gm', made.warded)).toMatchObject({ roll: { mode: 'disadvantage' }, targets: [{ byTraits: ['Protected against creatures of its type'] }] });
+    const text = JSON.stringify(acted.gm);
+    for (const name of ['returns to the space it left', 'Constitution Save (Relentless Rage)', 'Purity of Spirit']) expect(text).toContain(name);
+  });
+
+  it.each(MEMBERS)('%s reads none of it, live or in the history', async (who) => {
+    // A PC's sheet is everybody's to read, Bob's Purity of Spirit with it.
+    const text = JSON.stringify(acted[who].filter(([e]) => e !== 'character.updated'));
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    expect(found(text, FEATURE_FORMS)).toEqual([]);
+    expect(combatEvents(acted[who], made.hurl)).toEqual([]);
+    expect(of(who, 'reaction.offer')).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(found(await historyText(agent), FEATURE_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * The traits of a stat block (utils/rules/creatureTraits.ts) on an orc Alice controls, whose stat block she is not sent:
  * its attack with an ally beside the target, its save against a spell, its save at 0 hit points, then a hit by hand.
  */

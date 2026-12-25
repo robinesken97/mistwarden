@@ -5,6 +5,10 @@
  */
 import { collectModifiers, SRD_FEATURES, type Effect } from '../effects';
 import { bonusActionMoves } from '../effects/bonusAttacks';
+import { attackOptions } from '../effects/attacks';
+import { pickChoice, unpickChoice } from '../effects/choices';
+import { featureHealOf, healSpent } from '../effects/heal';
+import { defensesAgainst, hitAfterDefenses, type HitTraits } from '../effects/res';
 import { reactionOptions } from '../effects/reactions';
 import { zeroHpSaveCounted, zeroHpSaveOf } from '../effects/relentless';
 import { effectSchema } from '../../../validators/effects';
@@ -21,6 +25,8 @@ const mods = (data: unknown, ...applied: Effect[]) => collectModifiers({ sheet: 
 
 it.each([
   'class:barbarian:relentless rage', 'class:ranger:vanish', 'subclass:path of the berserker:retaliation', 'subclass:hunter:uncanny dodge',
+  'subclass:hunter:whirlwind attack', 'subclass:hunter:volley', 'subclass:oath of devotion:purity of spirit', 'subclass:oath of devotion:holy nimbus',
+  'subclass:*:hurl through hell', 'subclass:*:fiendish resilience', 'class:paladin:cleansing touch',
 ])('%s is data the server takes from an instance too', (key) => {
   for (const effect of SRD_FEATURES[key].effects!) expect(effectSchema.safeParse(effect)).toMatchObject({ success: true });
 });
@@ -67,4 +73,48 @@ describe('Relentless Rage', () => {
     expect(zeroHpSaves).toEqual({ 'Relentless Rage': 2 });
     expect(fifthEditionCharacterDataSchema.shape.zeroHpSaves.safeParse(zeroHpSaves).success).toBe(true);
   });
+});
+
+describe('Fiendish Resilience', () => {
+  const KEY = 'subclass:*:fiendish resilience';
+  const warlock = (...names: string[]) => sheet('Warlock', 10, { classes: [{ name: 'Warlock', level: 10, subclass: 'The Fiend' }], featuresAndTraits: listed(...names) });
+  const taken = (data: unknown, type: 'fire' | 'cold' | 'slashing', hit: HitTraits = {}) => hitAfterDefenses([{ amount: 10, type }], hit, defensesAgainst([], mods(data))).amount;
+
+  it('is resistance to the type its entry names, and to none before one is chosen', () => {
+    expect(taken(warlock('Fiendish Resilience'), 'fire')).toBe(10);
+    const fire = warlock('Fiendish Resilience (Fire)');
+    expect([taken(fire, 'fire'), taken(fire, 'cold')]).toEqual([5, 10]);
+  });
+  it('gives way to magical and silvered weapons, not to a spell or a blaze', () => {
+    const data = warlock('Fiendish Resilience (Slashing)');
+    expect([{}, { magical: true }, { silvered: true }, { magical: true, spell: true }, { magical: true, attack: false }].map((hit) => taken(data, 'slashing', hit))).toEqual([5, 10, 10, 5, 5]);
+  });
+  it('another type takes the place of the first', () => {
+    const picked = pickChoice(warlock('Fiendish Resilience'), [], { feature: KEY, option: 'Fire' });
+    if (!picked.ok) throw new Error(picked.error);
+    expect(taken(picked.sheet, 'fire')).toBe(5);
+    expect(pickChoice(picked.sheet, [], { feature: KEY, option: 'Cold' }).ok).toBe(false);
+    const open = unpickChoice(picked.sheet, [], { feature: KEY, option: 'Fire' });
+    if (!open.ok) throw new Error(open.error);
+    const next = pickChoice(open.sheet, [], { feature: KEY, option: 'Cold' });
+    if (!next.ok) throw new Error(next.error);
+    expect([taken(next.sheet, 'fire'), taken(next.sheet, 'cold')]).toEqual([10, 5]);
+  });
+});
+
+it('Whirlwind Attack is offered on melee weapons, Volley on ranged ones, each once', () => {
+  const data = sheet('Ranger', 11, { featuresAndTraits: listed('Whirlwind Attack', 'Volley', 'Volley') });
+  const names = (attack: object) => attackOptions(attack, mods(data)).map((o) => o.name);
+  expect([names({ range: 5 }), names({ range: 150, properties: ['Ammunition'] })]).toEqual([['Whirlwind Attack'], ['Volley']]);
+});
+
+it('Cleansing Touch costs one of its uses, and heals nothing', () => {
+  const features = [{ name: 'Cleansing Touch', description: '', uses: { max: 4, used: 3, recharge: 'long' as const } }];
+  const data = sheet('Paladin', 14, { featuresAndTraits: features });
+  const heal = featureHealOf(data, features[0])!;
+  expect(heal).toMatchObject({ to: 'one', feet: 5, cure: 'spell' });
+  const once = healSpent(features, 0, heal, 0, data);
+  if ('problem' in once) throw new Error(once.problem);
+  expect(once.features[0].uses?.used).toBe(4);
+  expect(healSpent(once.features, 0, heal, 0, data)).toEqual({ problem: 'No uses of Cleansing Touch left' });
 });

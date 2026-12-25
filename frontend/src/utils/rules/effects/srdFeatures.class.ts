@@ -5,7 +5,7 @@
  * with its SRD section in backend/src/__tests__/helpers/openContentNames.ts.
  */
 
-import type { Effect } from './model';
+import type { Effect, Modifier } from './model';
 import type { FeatureMapping } from './srdFeatures';
 
 /** Land's Stride: the ranger's from 8th level, the Circle of the Land's from 6th (srdFeatures.subclass.ts). */
@@ -16,6 +16,9 @@ export const LANDS_STRIDE: Effect[] = [{
 
 /** Uncanny Dodge: the rogue's from 5th level, a Hunter's where Superior Hunter's Defense is that (srdFeatures.subclass.ts). */
 export const UNCANNY_DODGE: Effect[] = [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }];
+
+/** Protection from Evil and Good's disadvantage on the attack rolls of otherworldly creatures: the spell's (srdSpells.ts) and Purity of Spirit's (srdFeatures.subclass.ts). */
+export const OTHERWORLDLY_WARD: Modifier = { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['byOtherworldly'] };
 
 export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
@@ -301,7 +304,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
   // Cleansing Touch, from 14th level: a number of times equal to the Charisma modifier, at least once.
-  'class:paladin:cleansing touch': { level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' } },
+  // "You can use your action to end one spell on yourself or on one willing creature that you touch."
+  'class:paladin:cleansing touch': {
+    level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
+    effects: [{ name: 'Cleansing Touch', source: { kind: 'feature', name: 'Cleansing Touch' }, modifiers: [{ kind: 'heal', to: 'one', feet: 5, action: 'action', cure: 'spell' }] }],
+  },
   // Divine Sense: 1 + the Charisma modifier times.
   'class:paladin:divine sense': { uses: { max: { sum: [1, { ability: 'cha' }] }, recharge: 'long' } },
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 }, type: 'radiant' } },

@@ -39,7 +39,9 @@ export function bonusActions(sheet: Sheet | undefined): BonusActionOption[] {
   const pool = kiPool(sheet);
   // Those a feature or a species gives as data (`bonusAction`: Fast Hands), as free as the listed ones.
   const written = bonusActionMoves(collectModifiers({ sheet }));
-  return [...BONUS_ACTIONS.flatMap(({ cost, ...action }): BonusActionOption[] => {
+  // Vanish comes by the ranger level as well: listed too, it is one.
+  const given = new Set(written.map((w) => baseFeatureName(w.feature)));
+  return [...BONUS_ACTIONS.filter((a) => !given.has(baseFeatureName(a.feature))).flatMap(({ cost, ...action }): BonusActionOption[] => {
     if (!cost) return listed.has(baseFeatureName(action.feature)) ? [action] : [];
     return pool ? [{ ...action, cost: { ...cost, left: pool.remaining, max: pool.max } }] : [];
   }), ...written];

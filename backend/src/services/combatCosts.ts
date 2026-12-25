@@ -26,12 +26,13 @@ import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove } from '../utils/rules/effects/bonusAttacks';
-import { attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
+import { attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
 import { getState, type CombatState, type OpenBonus, type TurnEconomy, type TurnEvent } from '../websocket/initiativeState';
@@ -42,8 +43,8 @@ import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
 import { playerController } from './effectClock';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
-import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
+import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
 export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
@@ -249,6 +250,19 @@ export interface TurnClaim {
 
 const inFight = (state: CombatState, tokenId: string) => state.active && state.combatants.some((c) => c.tokenId === tokenId);
 
+/**
+ * Why a target does not stand where a sweep reaches (model.ts SweepReach), or null: near its holder, or near one point with the
+ * targets before it. shortcut: that every two of them lie within twice the distance stands for the point; it is not looked for.
+ */
+async function sweepProblem(campaignId: string, request: CombatAttackRequest, actor: Token, { name, sweep }: AttackOptionOffer): Promise<string | null> {
+  const map = await mapTokens(campaignId, request.mapId);
+  const target = map?.tokens.find((t) => t.id === request.targetTokenId);
+  if (!map || !target || !sweep) return null;
+  if ('ofSelf' in sweep) return tokenDistanceFt(actor, target, map) > sweep.ofSelf ? `${name} reaches creatures within ${sweep.ofSelf} feet` : null;
+  const before = sweepTargets(getState(campaignId).combatants.find((c) => c.tokenId === actor.id)?.economy, name) ?? [];
+  return map.tokens.some((t) => before.includes(t.id) && tokenDistanceFt(t, target, map) > 2 * sweep.ofPoint) ? `The targets of ${name} stand within ${sweep.ofPoint} feet of one point` : null;
+}
+
 /** What `request` by `actor` asks of its turn. `rayOfThisTurn`: a later attack of a cast begun this turn. Null where the campaign counts nothing (manual, or no 5E). */
 export async function turnClaim(
   { campaignId, role, gameSystem }: { campaignId: string; role: string | undefined; gameSystem: string | null },
@@ -303,6 +317,18 @@ export async function turnClaim(
   if (from === 'legendaryActions' || from === 'reactions') return claim;
   const facts = weaponFacts(request);
   const held = await effectsKnownOn(campaignId, actor);
+  if (request.sweep) {
+    if (manual) return claim;
+    const mods = modifiersOf(sheet, held);
+    const weapon = { range: request.weaponAttack?.range, properties: request.weaponAttack?.properties, ability: request.weaponAttack?.ability };
+    const reach = attackOptions(weapon, mods).find((o) => o.sweep && lower(o.name) === lower(request.sweep));
+    if (!reach) problem(`${request.sweep} is no feature of this creature for that attack`);
+    if (request.bonus || request.haste) problem(`${request.sweep} takes the action`);
+    if (reach) problem(await sweepProblem(campaignId, request, actor, reach));
+    claim.hooks = bonusHooks(mods).flatMap(({ feature, hook }) => (hook.on === 'meleeCritOrZero' && opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
+    claim.cost = { kind: 'attack', count: 1, sweep: { feature: reach?.name ?? request.sweep, target: request.targetTokenId } };
+    return claim;
+  }
   const by = request.bonus ?? (OFF_HAND_NAME.test(request.weapon?.name ?? '') ? 'offHand' as const : from === 'bonusActions' ? 'feature' as const : undefined);
   if (by === 'unlocked') {
     claim.cost = { kind: 'bonusAttack', by, wants: { do: 'attack', feature: typeof request.feature === 'string' ? request.feature : undefined, attack: facts, all: role === 'GM', at: actor.position } };

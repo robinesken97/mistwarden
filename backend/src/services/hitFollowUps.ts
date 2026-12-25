@@ -272,7 +272,7 @@ async function payable(campaignId: string, event: CombatEvent, actor: Token, ask
   const found = plans.find(({ name, cost, option }) => (cost || option) && !asked.includes(name) && (only === undefined || name === only)
     && (!cost || (namedLeft(features, costPayerNames(cost), sheet.data) ?? 0) >= costAmount(cost, sheet.data)));
   const options = plans.flatMap((p) => (p.name === found?.name && p.option ? [p.option] : []));
-  return found ? { name: found.name, characterId: sheet.id, ...(found.cost && { cost: found.cost, price: costText(found.cost, sheet.data) }), ...(options.length > 0 && { options }) } : null;
+  return found ? { name: found.name, characterId: sheet.id, ...(found.cost && { cost: found.cost, price: costText(found.cost, sheet.data, found.name) }), ...(options.length > 0 && { options }) } : null;
 }
 
 /** The attacker's answer: a yes pays, once, together with the event that says so; then the event goes on. A refusal (the last use went meanwhile) leaves the card open to skip. */

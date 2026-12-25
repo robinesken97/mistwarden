@@ -5,9 +5,9 @@
  * it by name (a subclass is not a class the sheet always names).
  */
 
-import type { Trigger } from './model';
+import { DAMAGE_TYPES, type Trigger } from './model';
 import type { FeatureMapping } from './srdFeatures';
-import { LANDS_STRIDE, UNCANNY_DODGE } from './srdFeatures.class';
+import { LANDS_STRIDE, OTHERWORLDLY_WARD, UNCANNY_DODGE } from './srdFeatures.class';
 
 /** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
@@ -75,6 +75,23 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{
       name: 'Aura of Devotion', source: { kind: 'feature', name: 'Aura of Devotion' },
       modifiers: [{ kind: 'aura', feet: { class: 'paladin', steps: [{ level: 7, value: 10 }, { level: 18, value: 30 }] }, reach: 'allies', grants: { conditionImmunity: ['charmed'] } }],
+    }],
+  },
+  // Purity of Spirit (Oath of Devotion, 15th level): "always under the effects of a protection from evil and good spell".
+  'subclass:oath of devotion:purity of spirit': {
+    effects: [{ name: 'Purity of Spirit', source: { kind: 'feature', name: 'Purity of Spirit' }, modifiers: [OTHERWORLDLY_WARD] }],
+  },
+  // Holy Nimbus (Oath of Devotion, 20th level): an action, once until a long rest. For 1 minute an enemy that starts its turn within 30 feet
+  // takes 10 radiant damage, and the paladin has advantage on saves against spells cast by fiends or undead. Its light is the table's.
+  'subclass:oath of devotion:holy nimbus': {
+    uses: { max: 1, recharge: 'long' },
+    effects: [{
+      name: 'Holy Nimbus', source: { kind: 'feature', name: 'Holy Nimbus' }, tone: 'beneficial',
+      state: { key: 'holy-nimbus', duration: { rounds: 10 } },
+      modifiers: [
+        { kind: 'aura', feet: 30, reach: 'enemies', grants: { turns: [{ at: 'turnStart', damage: 10, type: 'radiant' }] }, when: ['state:holy-nimbus'] },
+        { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['state:holy-nimbus', 'vsFiendUndeadSpell'] },
+      ],
     }],
   },
   // Channel Divinity: Preserve Life (Life Domain, 2nd level): an action and a use of Channel Divinity, 5 x cleric level hit points shared out
@@ -194,6 +211,29 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: 1, recharge: 'short' },
     die: { do: 'add', on: ['check', 'save'], die: 10, whose: 'own' },
   },
+  // Hurl Through Hell (The Fiend, 14th level): on a hit of any attack, once until a long rest: the creature disappears and hurtles through a
+  // nightmare landscape. At the end of the warlock's next turn it returns "to the space it previously occupied, or the nearest unoccupied
+  // space", and takes 10d10 psychic damage if it is no fiend. Gone, it is shown as incapacitated.
+  'subclass:*:hurl through hell': {
+    uses: { max: 1, recharge: 'long' },
+    effects: [{
+      name: 'Hurl Through Hell', source: { kind: 'feature', name: 'Hurl Through Hell' }, modifiers: [],
+      trigger: {
+        on: 'hit', cost: { from: 'Hurl Through Hell' }, action: { modifiers: [{ kind: 'condition', condition: 'incapacitated' }] }, duration: { rounds: 2 },
+        hooks: [
+          { at: 'turnEnd', of: 'source', last: true, notOn: ['fiend'], action: { damage: { count: 10, sides: 10 }, type: 'psychic' } },
+          { at: 'turnEnd', of: 'source', last: true, action: { prompt: 'it is gone until now: it returns to the space it left, or the nearest free one' } },
+          { at: 'turnEnd', of: 'source', action: { end: true } },
+        ],
+      },
+    }],
+  },
+  // Fiendish Resilience (The Fiend, 10th level): "you can choose one damage type when you finish a short or long rest. You gain resistance
+  // to that damage type until you choose a different one with this feature. Damage from magical weapons or silver weapons ignores this resistance."
+  'subclass:*:fiendish resilience': {
+    choice: { name: 'Fiendish Resilience', count: 1, options: DAMAGE_TYPES.map((type) => ({ name: type[0].toUpperCase() + type.slice(1) })), write: 'suffix' },
+    effects: [{ name: 'Fiendish Resilience', source: { kind: 'feature', name: 'Fiendish Resilience' }, modifiers: [{ kind: 'resist', damage: [], ofPick: true, level: 'resistance', notMagicWeapons: true }] }],
+  },
   // Draconic Resilience (Draconic Bloodline, Sorcerer): +1 hit point maximum per sorcerer level (added as each level is taken), and 13 + Dexterity as the Armor Class "when you aren't wearing armor" (a shield adds as it does to any base).
   'subclass:draconic bloodline:draconic resilience': {
     effects: [{
@@ -228,6 +268,16 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Uncanny Dodge (Superior Hunter's Defense, Hunter, 15th level): the rogue's. Listed as Steel Will is. Evasion, another of the three, is had by its name (services/combatEvents.ts).
   // Stand Against the Tide has no entry: no reaction window opens at a miss.
   'subclass:hunter:uncanny dodge': { effects: UNCANNY_DODGE },
+  // Multiattack (Hunter, 11th level), listed as Steel Will is. Whirlwind Attack: "You can use your action to make a melee attack against any
+  // number of creatures within 5 feet of you, with a separate attack roll for each target."
+  'subclass:hunter:whirlwind attack': {
+    effects: [{ name: 'Whirlwind Attack', source: { kind: 'feature', name: 'Whirlwind Attack' }, modifiers: [{ kind: 'attackOption', on: 'melee', sweep: { ofSelf: 5 } }] }],
+  },
+  // Volley: "a ranged attack against any number of creatures within 10 feet of a point you can see within your weapon's range", with
+  // ammunition for each target and a separate attack roll for each. The point is nobody's to name: the targets must lie near enough to have one.
+  'subclass:hunter:volley': {
+    effects: [{ name: 'Volley', source: { kind: 'feature', name: 'Volley' }, modifiers: [{ kind: 'attackOption', on: 'ranged', sweep: { ofPoint: 10 } }] }],
+  },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
   'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
   // Open Hand Technique (Way of the Open Hand, 3rd level): "Whenever you hit a creature with one of the attacks granted by your Flurry of

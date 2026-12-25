@@ -561,6 +561,11 @@ export interface CombatAttackRequest {
    */
   reaction?: true;
   /**
+   * One of the attacks a feature of this name makes against each creature near for the whole action (model.ts `sweep`: Whirlwind
+   * Attack, Volley), each a request of its own. The server reads from the sheet whether it has the feature, and counts them.
+   */
+  sweep?: string;
+  /**
    * Stop after a hit (or one the server cannot decide): the event waits with `awaitsDamage`, `damage` is rolled once
    * `combat.damage` says what is added to it. Ignored without `damage` or where the campaign's damage is rolled by hand.
    */

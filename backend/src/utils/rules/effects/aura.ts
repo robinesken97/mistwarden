@@ -61,7 +61,7 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   for (const turn of grants.turns ?? []) {
     const what = 'damage' in turn ? turn.damage : turn.tempHp;
     const amount = isDice(what) ? worked(what, holder) : Math.max(0, formulaValue(what, holder));
-    if (some(amount)) hooks.push({ at: turn.at, of: 'target', action: 'damage' in turn ? { damage: amount as DiceFormula, type: turn.type } : { tempHp: amount } });
+    if (some(amount)) hooks.push({ at: turn.at, of: 'target', action: 'damage' in turn ? { damage: amount, type: turn.type } : { tempHp: amount } });
   }
   if (grants.zeroHpRegain !== undefined) {
     const amount = Math.max(0, formulaValue(grants.zeroHpRegain, holder));

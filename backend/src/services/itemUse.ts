@@ -52,6 +52,7 @@ import { visibleFrom } from './spellLibrary';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
 import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { hasFeature } from '../utils/rules/effects/castingOptions';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
@@ -246,7 +247,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (level === null) return refuse(`The level of ${spellName} is not known: add it to the scroll or the Spell Library`);
 
   // On the reader's class list: the library's lists say; the GM's word wins, and decides where the library says nothing.
-  const listed = library ? onClassList(spellLists(sheet, { name: spellName, classes: library.classes }), readerClasses(sheet)) : null;
+  // Use Magic Device (Thief, 13th level): "You ignore all class, race, and level requirements on the use of magic items." The check for a spell of a level the reader cannot cast stays.
+  const listed = hasFeature(sheet, 'Use Magic Device') ? true : library ? onClassList(spellLists(sheet, { name: spellName, classes: library.classes }), readerClasses(sheet)) : null;
   const gmWord = actor.role === 'GM' ? data.onClassList : undefined;
   const onList = gmWord ?? listed ?? data.onClassList ?? true;
   const warning = gmWord === undefined && listed === null ? { warning: `The library does not say which class lists hold ${spellName}: read as on the reader's` } : {};

@@ -224,6 +224,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   ];
   const range = situation.thrownRange ?? attack.range;
   const name = attack.name.trim();
+  const sweep = onOptions.find((offer) => offer.sweep);
   const request: CombatAttackRequest = {
     kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
     ...(damage && { damage }),
@@ -233,6 +234,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
       weaponAttack: { range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }), ...(twoHandedMelee(attack, situation) && { twoHanded: true }), ...(situation.thrownRange !== undefined && { thrown: true }) },
     }),
     ...(name && name.length <= NAME_MAX && { weapon: { name } }),
+    ...(sweep && { sweep: sweep.name }),
     ...(o.reaction && { reaction: true as const }),
     ...(damage && o.stopAfterHit && { stopAfterHit: true as const }),
     ...secretOf(ctx),

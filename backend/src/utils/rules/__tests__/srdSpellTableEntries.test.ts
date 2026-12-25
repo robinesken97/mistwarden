@@ -59,7 +59,7 @@ describe('a spell that is over once its last effect is (effectIsWholeSpell)', ()
       'Bane', 'Barkskin', 'Beacon of Hope', 'Bestow Curse', 'Bless', 'Blur', 'Confusion', 'Delayed Blast Fireball', 'Divine Favor',
       'Dominate Beast', 'Dominate Monster', 'Dominate Person', 'Enhance Ability', 'Enlarge/Reduce', 'Fear', 'Flesh to Stone', 'Fly', 'Gaseous Form',
       'Greater Invisibility', 'Haste', 'Heroism', 'Hideous Laughter', 'Hold Monster', 'Hold Person', 'Holy Aura', 'Hypnotic Pattern', 'Invisibility',
-      'Irresistible Dance', 'Levitate', 'Phantasmal Killer', 'Protection from Energy', 'Shield of Faith', 'Slow', 'Spider Climb', 'Stoneskin', 'Weird',
+      'Irresistible Dance', 'Levitate', 'Phantasmal Killer', 'Protection from Energy', 'Protection from Evil and Good', 'Shield of Faith', 'Slow', 'Spider Climb', 'Stoneskin', 'Weird',
     ]);
   });
 
