@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a class that casts by its own numbers)
+- An imported class can be a half caster that rounds up (`half-up`: two 1st-level slots at class level 1, half its levels rounded up beside another caster), and can say how many spells it prepares, which ability scores multiclassing asks for and which proficiencies it gives. The builder, the level-up and the sheet follow it, and the server refuses a player's new class below its minimums. A class without these fields works as before, and a character made before a class had them takes them over at its next level-up.
+- An older server drops these fields of a class (`preparedSpells`, `multiclass`) without a word and refuses the kind `half-up`: update the server before importing such a class or a campaign archive that holds one.
+
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
 - A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.
