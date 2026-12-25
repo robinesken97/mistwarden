@@ -69,16 +69,19 @@ function sentenceAt(text: string, at: number): string {
 
 const RULES: ReadonlyArray<(text: string) => Found[]> = [
   listRule(listBefore(DAMAGE, 'damage'), String.raw`${DAMAGE}\b(?:\s+damage\b)?`, (key) => ({ kind: 'damage', key: key as DamageType })),
-  // Dice with their count; a lone "d20" is the die, not a roll. What is added is a number, never more dice or a distance.
-  rule(/(?<![\w.])\d+d(?:4|6|8|10|12|20|100)\b(?:\s*[+\u2212-]\s*\d+\b(?!\s*(?:-|feet\b|foot\b|ft\b)))?/gi, () => ({ kind: 'dice' })),
+  // Dice with their count; a lone "d20" is the die, not a roll. What is added is a number on the same line, never more dice or a distance.
+  rule(/(?<![\w.])\d+d(?:4|6|8|10|12|20|100)\b(?:[ \t\u00a0]*[+\u2212-][ \t\u00a0]*\d+\b(?!\s*(?:-|feet\b|foot\b|ft\b)))?/gi, () => ({ kind: 'dice' })),
   rule(/(?<![\w.,/\u2013-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\s*[/\u2013-]\s*\d+)?(?:-(?:foot|feet|ft)\b\.?(?:-[a-z0-9]+)*(?:\s+(?:radius|diameter|cone|cube|cylinder|line|sphere|square)\b)?|\s+(?:feet|foot)\b|\s*ft\b\.?)/gi, () => ({ kind: 'distance' })),
   listRule(listBefore(String.raw`${oneOf(ABILITIES)}(?:\s+\([^()\n]{1,40}\))?`, String.raw`(?:saving\s+throws?|checks?|scores?|modifiers?)`), String.raw`${oneOf(ABILITIES)}\b`, (key) => ({ kind: 'ability', key: key as Ability })),
   rule(/\bsaving\s+throws?\b/gi, () => ({ kind: 'save' })),
   rule(/\bbonus\s+actions?\b/gi, () => ({ kind: 'action', key: 'bonus' })),
-  rule(/\breactions?\b/gi, () => ({ kind: 'action', key: 'reaction' })),
+  // "A chemical reaction" is none, "an extra reaction" is one.
+  rule(/(?<!\ban?\s+(?!(?:additional|extra|single|special)\b)\w+\s+)\breactions?\b/gi, () => ({ kind: 'action', key: 'reaction' })),
   rule(/(?<=\b(?:an|your)\s+)action\b(?!\s+surge\b)/gi, () => ({ kind: 'action', key: 'action' })),
   listRule(String.raw`(?<=\bthe\s+)${listBefore(ACTION, 'action')}`, String.raw`${ACTION}\b`, (key) => ({ kind: 'action', key: key as RuleAction })),
-  rule(/\b(?:blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|restrained|stunned|unconscious)\b|\bprone\b(?!\s+to\b)/gi, (m) => ({ kind: 'condition', key: m[0].toLowerCase() })),
+  rule(/\b(?:blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|paralyzed|petrified|restrained|stunned|unconscious)\b|\bprone\b(?!\s+to\b)/gi, (m) => ({ kind: 'condition', key: m[0].toLowerCase() })),
+  // "A poisoned dagger" is no condition, "a poisoned creature" has it.
+  rule(/(?<!\b(?:an?|the)\s+)\bpoisoned\b|\bpoisoned\b(?=\s+(?:condition|creatures?|targets?|characters?)\b)/gi, () => ({ kind: 'condition', key: 'poisoned' })),
   // "An invisible barrier" is no condition: only what someone is or becomes, or the condition by its name.
   rule(/(?<=\b(?:is|are|be|being|been|becomes?|becoming|turn(?:s|ed|ing)?|remains?|while)\s+)invisible\b|(?<=\bthe\s+)invisible(?=\s+condition\b)/gi, () => ({ kind: 'condition', key: 'invisible' })),
   rule(/\bhit\s+points?\b/gi, (m, text) => ({ kind: 'hitPoints', key: /\bregain(?:s|ed|ing)?\b/i.test(sentenceAt(text, m.index)) ? 'heal' : 'plain' })),
@@ -87,13 +90,17 @@ const RULES: ReadonlyArray<(text: string) => Found[]> = [
   // "A short or long rest" is one term, with the first one's symbol.
   rule(/\b(short|long)(?:\s+(?:or|and)\s+(?:a\s+)?(?:short|long))?\s+rests?\b/gi, (m) => ({ kind: 'rest', key: m[1]!.toLowerCase() as 'short' | 'long' })),
   rule(/\bspell\s+slots?\b/gi, () => ({ kind: 'spellSlot' })),
-  rule(/\bconcentration\b/gi, () => ({ kind: 'concentration' })),
+  // "A high concentration of salt" is an amount.
+  rule(/(?<!\ban?\s+\w+\s+)\bconcentration\b(?!\s+of\b)/gi, () => ({ kind: 'concentration' })),
 ];
+
+/** Part of a longer word ("accident-prone", "action-packed"): no term. Dice have no symbol and keep theirs ("1d8-1d4"). */
+const inCompound = (text: string, { start, end, term }: Found) => term.kind !== 'dice' && (/[-\u2010\u2011]/.test(text[start - 1] ?? '') || /^[-\u2010\u2011]\w/.test(text.slice(end, end + 2)));
 
 /** `text` in parts, in order; joined they are `text`. */
 export function cutRuleTerms(text: string): RuleTextPart[] {
   // Where two overlap the earlier one holds: "Dexterity saving throw" is the ability's, not the save's as well.
-  const found = RULES.flatMap((find) => find(text)).sort((a, b) => a.start - b.start || b.end - a.end);
+  const found = RULES.flatMap((find) => find(text)).filter((f) => !inCompound(text, f)).sort((a, b) => a.start - b.start || b.end - a.end);
   const parts: RuleTextPart[] = [];
   let at = 0;
   for (const { start, end, term } of found) {

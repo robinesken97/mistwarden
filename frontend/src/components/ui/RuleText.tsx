@@ -54,7 +54,11 @@ function symbolOf(term: RuleTerm): ReactNode {
 /** One part of a cut text: plain words, dice, or a term with its symbol, which never stands on another line than the term's first word. */
 export function RulePart({ text, term }: RuleTextPart) {
   if (!term) return <>{text}</>;
-  if (term.kind === 'dice') return <DiceTerm groups={[{ expression: text }]} tap={false} fontSpace />;
+  if (term.kind === 'dice') {
+    // Where Markdown cuts a term in two ("1d6 **+ 3**"), the space at the cut is the text's.
+    const dice = text.trimEnd();
+    return <><DiceTerm groups={[{ expression: dice }]} tap={false} fontSpace />{text.slice(dice.length)}</>;
+  }
   const first = /^\S+/.exec(text)?.[0] ?? text;
   return <><span data-rule-term={term.kind} className="whitespace-nowrap">{symbolOf(term)}{first}</span>{text.slice(first.length)}</>;
 }

@@ -38,6 +38,7 @@ describe('cutRuleTerms', () => {
     '[dice|1d10 + 3] and [dice|1d6-1], but roll a d20',
     '[dice|1d4 + 1] [damage:force|force damage]',
     '[dice|1d8] + [dice|1d6]',
+    'Roll [dice|1d4]\n- 1 nothing',
     // Distances.
     '[distance|60 feet], [distance|30 ft.], a [distance|10-foot radius], [distance|80/320 ft.], [distance|5,000 feet], within 1 mile, 1 cubic foot',
     'a [distance|60-foot-long], [distance|5-foot-wide line]',
@@ -53,6 +54,11 @@ describe('cutRuleTerms', () => {
     // Conditions.
     '[condition:blinded|Blinded], the [condition:prone|prone] condition, a level of [condition:exhaustion|exhaustion]',
     'You are [condition:invisible|invisible]. An invisible servant opens the door.',
+    // Part of a longer word, or a word of another meaning.
+    'an accident-prone guard, an action-packed day, a reaction-time test, a Strength-based check, a [condition:prone|prone] guard',
+    'a chemical reaction, an extra [action:reaction|reaction], your [action:reaction|reaction]',
+    'a high concentration of salt, the concentration of salt, your [concentration|concentration]',
+    'a poisoned dagger, the poisoned well, the [condition:poisoned|poisoned] condition, a [condition:poisoned|poisoned] target, [condition:poisoned|poisoned] for 1 hour',
     // The rest.
     '[armorClass|Armor Class (AC)], [armorClass|AC] 15, two [spellSlot|spell slots], [concentration|concentration] on a spell',
     'a [rest:long|long rest] and a [rest:short|short rest]',

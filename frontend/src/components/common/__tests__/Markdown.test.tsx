@@ -249,6 +249,11 @@ describe('Markdown', () => {
       expect(container.querySelector('[data-rule-term="hitPoints"] svg')).toHaveClass('text-success-ink');
     });
 
+    it('keeps the space where bold cuts dice in two', () => {
+      const { container } = render(<Markdown terms>{'Roll 1d6 **+ 3** now, or **1d6** + 3.'}</Markdown>);
+      expect(container.querySelector('p')!.textContent).toBe('Roll 1d6 + 3 now, or 1d6 + 3.');
+    });
+
     it('leaves headings, links and code alone', () => {
       expect(terms('# Fire damage\n\n[fire damage](https://example.com) `5 feet`\n\n```\n5 feet\n```')).toEqual([]);
     });
