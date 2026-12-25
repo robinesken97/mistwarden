@@ -1,13 +1,13 @@
 /**
  * GM tools' Fog tab: the scene's switch, the tools while it is on, and the
- * bulk actions that ask twice.
+ * bulk actions behind More that ask twice.
  */
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import GmFogControls, { type FogToolMode } from '../GmFogControls';
 import type { FogShape } from '../map/tools/useFogTool';
-import { choose, radio, switchOf, turn } from '@/test/railCards';
+import { choose, pressMenu, pressMore, radio, switchOf, turn } from '@/test/railCards';
 
 function renderTab(over: Partial<{ fogMode: FogToolMode; fogEnabled: boolean; fogShape: FogShape; onResetExploration: () => void }> = {}) {
   const props = {
@@ -31,14 +31,16 @@ describe('GmFogControls', () => {
     expect(switchOf('Fog')).toBeChecked();
     expect(radio('Mode', 'Reveal')).toBeTruthy();
     expect(radio('Shape', 'Box')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Reveal all' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitem', { name: 'Reveal all' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Hide all' })).toBeTruthy();
   });
 
   it('replaces the tools with an explanation while fog is off', () => {
     renderTab({ fogEnabled: false });
     expect(switchOf('Fog')).not.toBeChecked();
     expect(screen.queryByRole('radiogroup', { name: 'Mode' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reveal all' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
     expect(screen.getByText(/Players see the whole map/)).toBeTruthy();
   });
 
@@ -82,26 +84,24 @@ describe('GmFogControls', () => {
 
   it('reveals the whole map on the second press only', () => {
     const props = renderTab();
-    const button = screen.getByRole('button', { name: 'Reveal all' });
-    fireEvent.click(button);
+    pressMore('Reveal all');
     expect(props.onRevealAll).not.toHaveBeenCalled();
-    expect(button.textContent).toBe('Confirm?');
-    fireEvent.click(button);
+    pressMenu('Press again to reveal all.');
     expect(props.onRevealAll).toHaveBeenCalledTimes(1);
   });
 
   it('offers to reset explored areas only when there is memory to forget', () => {
     renderTab();
-    expect(screen.queryByRole('button', { name: 'Reset explored areas' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: 'Reset explored areas' })).toBeNull();
   });
 
   it('resets explored areas on the second press', () => {
     const onResetExploration = vi.fn();
     renderTab({ onResetExploration });
-    const button = screen.getByRole('button', { name: 'Reset explored areas' });
-    fireEvent.click(button);
+    pressMore('Reset explored areas');
     expect(onResetExploration).not.toHaveBeenCalled();
-    fireEvent.click(button);
+    pressMenu('Press again to reset explored areas.');
     expect(onResetExploration).toHaveBeenCalledTimes(1);
   });
 });

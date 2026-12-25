@@ -81,7 +81,7 @@ describe('healing by a feature', () => {
     expect(dialog.getByRole('button', { name: 'Heal' })).toBeDisabled();
     await userEvent.click(await dialog.findByRole('combobox', { name: 'Target' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Maren' }));
-    await dialogReady();
+    await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true));
     await userEvent.type(dialog.getByRole('textbox', { name: 'Points' }), '21');
     expect(dialog.getByRole('alert')).toHaveTextContent('Only 20 left.');
     await userEvent.clear(dialog.getByRole('textbox', { name: 'Points' }));

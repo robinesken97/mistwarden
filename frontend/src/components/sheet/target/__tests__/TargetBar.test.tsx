@@ -104,6 +104,14 @@ beforeEach(() => {
 });
 
 describe('the bar at the sheet\'s foot', () => {
+  it('says nothing of a creature\'s choice, and leaves it when the sheet goes', () => {
+    const view = draw();
+    choose({ kind: 'one' }, { actorTokenId: 'orc', source: { key: 'actions:Bite', name: 'Bite', symbol: null, sheet: 'orc' } });
+    expect(screen.queryByRole('group', { name: 'Target' })).toBeNull();
+    view.unmount();
+    expect(useTargets.getState().choice).not.toBeNull();
+  });
+
   it('takes the attack first, sends it at the pressed target, and asks for Divine Smite at the hit', async () => {
     draw();
     await userEvent.click(button(/^Roll Longsword: to hit/));

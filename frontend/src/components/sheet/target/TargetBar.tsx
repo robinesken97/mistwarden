@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * The bar at the sheet's foot for "first the attack, then the target" (sketch bogen-final `.ask`): the choice, the wait,
+ * The bar at the sheet's foot (or a creature block's) for "first the attack, then the target" (sketch bogen-final `.ask`): the choice, the wait,
  * the result as the log draws it, the question a hit leaves (Divine Smite) and a refusal. The state is stores/targetStore.ts.
  */
 
@@ -28,24 +28,26 @@ import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
-  actorOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
+  actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetLevel, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
   type TargetNeed, type TargetResult,
 } from '@/stores/targetStore';
 import { damageWithAdditions, type HitAddition } from '@/utils/combatCast';
 import type { RollMode } from '@/utils/rollModes';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { spendsOnCast } from '@/utils/sheetMechanics';
+import { levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { SheetCore } from '../model/core';
 import { riderAdds } from '../tab-sheet/fight/model';
+import { SMALL_SELECT } from '../smallSelect';
 import { Ask } from '../states/FootStrips';
 import type { SheetProps } from '../types';
 import { menuRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { askAgain } from './hits';
 import type { HitAsk } from './request';
 
-interface BarProps { props: SheetProps; core: SheetCore }
+/** Without a sheet (a creature's bar) both are absent. */
+interface BarProps { props?: SheetProps; core?: SheetCore }
 
 const PLAIN_RING = 'border-ink/22 text-ink-secondary';
 /** On a phone the three words fill the row: they stand without their symbols. */
@@ -62,45 +64,53 @@ const QUIET = 'text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]';
 /** What the choice asks for. Never how many could be reached, or that nobody could. */
 const LINE: { [K in TargetNeed['kind']]: (need: Extract<TargetNeed, { kind: K }>) => string } = {
   one: () => 'Choose a target on the map.',
-  several: ({ max }) => `Choose up to ${max} targets on the map.`,
+  several: ({ max, min }) => `Choose ${min === max ? '' : 'up to '}${max} targets on the map.`,
   rays: () => 'Choose a target for each ray.',
   area: () => 'Place the area on the map.',
 };
 const lineOf = (need: TargetNeed) => (LINE[need.kind] as (n: TargetNeed) => string)(need);
 
-/** The character's hit whose damage is still to be rolled and that was not put away: one sent from here, or for a player any their token made (after a reload). */
-function useOpenHit(characterId: string): CombatEventSent | undefined {
+/** The hit of this bar's owner (a character or a creature's token) whose damage is still to be rolled and that was not put away: one sent from here, or for a player any their token made (after a reload). */
+function useOpenHit(id: string): CombatEventSent | undefined {
   const events = useCombatEvents((s) => s.events);
   const sent = useTargets((s) => s.sent);
   const tokens = useGameStore((s) => s.tokens);
   const aside = useTargets((s) => s.aside);
   const isGm = useOptionalCampaign()?.userRole === 'GM';
   return useMemo(() => Object.values(events).find((e) => isOpenHit(e) && !aside.includes(e.id)
-    && (sent[e.id] ? sent[e.id].sheet === characterId : !isGm && tokens[actorOf(e)?.tokenId ?? '']?.characterId === characterId)), [events, sent, aside, tokens, isGm, characterId]);
+    && (sent[e.id] ? sent[e.id].sheet === id : !isGm && (actorOf(e)?.tokenId === id || tokens[actorOf(e)?.tokenId ?? '']?.characterId === id))), [events, sent, aside, tokens, isGm, id]);
 }
 
 /**
  * Mounted for as long as the sheet is: the bar shows only while there is something to say. One bar: it stands in the
- * sheet's foot, or where the table has a place for it because the sheet does not show (TargetFoot).
+ * sheet's foot, or where the table has a place for it because the sheet does not show (TargetFoot). A creature's bar is
+ * mounted only for what is its own (CreatureBar) and stands at the foot of its block.
  */
-const TargetBar: FC<BarProps> = ({ props, core }) => {
+const TargetBar: FC<BarProps & { tokenId?: string }> = ({ props, core, tokenId }) => {
   const shown = useTargets((t) => !!(t.choice || t.result || t.refusal));
-  const sheetOfResult = useTargets((t) => t.result?.source.sheet);
-  const slot = useTableChrome((s) => s.targetFootSlot);
-  const characterId = props.character.id;
-  const openHit = useOpenHit(characterId);
+  const owner = useTargets(barOf);
+  const creatureFoot = useTableChrome((s) => s.creatureFoot);
+  const tableFoot = useTableChrome((s) => s.targetFootSlot);
+  const slot = (tokenId && creatureFoot) || tableFoot;
+  const id = tokenId ?? props!.character.id;
+  const openHit = useOpenHit(id);
 
-  useEffect(() => () => { cancelTargets(); useTargets.setState({ result: null, refusal: null }); }, [characterId]);
+  useEffect(() => () => {
+    const at = barOf(useTargets.getState());
+    if (at !== undefined && at !== id) return;
+    cancelTargets();
+    useTargets.setState({ result: null, refusal: null });
+  }, [id]);
   // A hit nobody has rolled the damage of asks again, whatever took it out of the bar.
-  useEffect(() => { if (openHit && !shown) askAgain(openHit, characterId); }, [openHit, shown, characterId]);
+  useEffect(() => { if (openHit && !shown) askAgain(openHit, id); }, [openHit, shown, id]);
 
-  // "Damage" in the log asks for another character's hit before their sheet is up: this one's smites and slots are not for it.
-  if (!shown || (sheetOfResult && sheetOfResult !== characterId)) return null;
-  const bar = <Bar props={props} core={core} openHit={openHit} />;
+  // Another's choice or result has its own bar. "Damage" in the log asks for another character's hit before their sheet is up: this one's smites and slots are not for it.
+  if (!shown || (tokenId ? owner !== tokenId || !slot : owner && owner !== id)) return null;
+  const bar = <Bar props={props} core={core} id={id} openHit={openHit} />;
   return slot ? createPortal(bar, slot) : bar;
 };
 
-const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHit }) => {
+const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, core, id, openHit }) => {
   const { choice, result, refusal, sending, picked, marks } = useTargets();
   const tokens = useGameStore((s) => s.tokens);
   const ringOf = (tokenId: string) => <LogRing ring={{ kind: 'creature', token: tokens[tokenId] ?? null }} name={nameOf(tokenId)} />;
@@ -112,22 +122,22 @@ const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHi
   else if (choice && sending) {
     const target = marks.length === 1 ? marks[0] : undefined;
     body = (
-      <Ask ring={target ? 'border-transparent' : PLAIN_RING} symbol={target ? ringOf(target) : choice.source.symbol}
+      <Ask ring={target ? 'border-transparent' : choice.source.ring ?? PLAIN_RING} symbol={target ? ringOf(target) : choice.source.symbol}
         title={target ? nameOf(target) : choice.source.name} parts={target ? [choice.source.name] : undefined} line="Waiting for the result." />
     );
   } else if (choice) {
-    const { need } = choice;
+    const { need, levels, words } = choice;
     const again = targetAgain(useTargets.getState());
     const rays = need.kind === 'rays' ? [...new Set(marks)] : [];
     body = <>
       {openHit && (
         <div className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
           <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.weapon?.name ?? 'Attack'}: damage not rolled yet.</p>
-          <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, props.character.id)}>Damage</Button>
+          <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, id)}>Damage</Button>
         </div>
       )}
-      <Ask ring={PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
-        line={refusal?.text ?? lineOf(need)} onClose={cancelTargets} closeLabel="Cancel">
+      <Ask ring={choice.source.ring ?? PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
+        line={refusal?.text ?? words?.line ?? lineOf(need)} onClose={cancelTargets} closeLabel="Cancel">
         <div className="flex flex-col gap-4">
           {choice.mode && <ChoiceSegments label="Roll mode" hideLabel value={picked ?? choice.mode} options={MODES} onChange={pickTargetMode} className="pointer-fine:[&_[role=radio]]:min-h-10 [&>[role=radiogroup]]:bg-surface [&>[role=radiogroup]]:[grid-template-columns:1.25fr_1fr_1.1fr]" />}
           {rays.length > 0 && (
@@ -159,10 +169,16 @@ const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHi
                   <span className="min-w-0 truncate">{nameOf(again)} again</span>
                 </Button>
               )}
-              {choice.without && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
-              {(need.kind === 'several' || need.kind === 'rays') && (
+              {levels && (
+                <Select aria-label="Slot level" className={`-ml-2 shrink-0 ${SMALL_SELECT}`} value={String(levels.at)} onChange={(e) => pickTargetLevel(Number(e.target.value))}>
+                  {levels.of.map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
+                </Select>
+              )}
+              {/* Beside the level there is room for one button: the way without a target goes once a creature is marked. */}
+              {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
+              {(need.kind === 'several' || need.kind === 'rays') && (!levels || marks.length > 0) && (
                 <Button variant="soft-accent" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
-                  {need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
+                  {words ? `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
                 </Button>
               )}
             </>}
@@ -278,24 +294,25 @@ const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || 
 /** After a hit that something is decided at: the slot first, then the kind of creature where the server does not say it. */
 const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask: kept, who }) => {
   // As the sheet stands now: a hit may wait while slots go elsewhere, and after a reload nothing is kept of the press.
-  const now = menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
+  const now = core && menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
   const ask: HitAsk | undefined = now?.slotLevels.length ? { ...kept, option: now } : undefined;
   const socket = useOptionalWebSocket()?.socket;
   const [level, setLevel] = useState<number | undefined>(() => ask && (ask.option.slotLevels.includes(ask.picked?.level ?? -1) ? ask.picked!.level : ask.option.slotLevel));
   const [yes, setYes] = useState(false);
   const [sending, setSending] = useState(false);
-  const { data } = core;
+  // Only a sheet's hit is asked anything (`ask`).
+  const data = core?.data;
   const targetType = event.damageQuestion?.targetType;
   const versus = ask?.option.rider.versus;
   const taken = !!ask && (yes || !!ask.picked);
   // Asked second: whether it is one of the kinds the extra die is for.
   const askKind = taken && !!versus && targetType === undefined;
-  const adds = (against?: boolean) => riderAdds(ask!.option, data, level, targetType, against);
+  const adds = (against?: boolean) => riderAdds(ask!.option, data!, level, targetType, against);
 
   // As the row does: by hand none is taken, and where the table asks, the row's answer counts. One saved already is not taken twice.
-  const mode = spendsOnCast(props.live?.slotsOnCast ?? 'auto');
-  const spends = !!ask?.option.rider.slot && !!props.live?.recordRiders && (mode === 'spend' || (mode === 'ask' && !!ask.picked?.spend))
-    && !data.riderUses?.some((u) => u.id === ask.picked?.id);
+  const mode = spendsOnCast(props?.live?.slotsOnCast ?? 'auto');
+  const spends = !!ask?.option.rider.slot && !!props?.live?.recordRiders && (mode === 'spend' || (mode === 'ask' && !!ask.picked?.spend))
+    && !data?.riderUses?.some((u) => u.id === ask.picked?.id);
 
   const send = async (withIt: boolean, against?: boolean) => {
     if (sending || !socket) return;
@@ -312,7 +329,7 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
       }
     }
     setSending(true);
-    const sent = await damageWithAdditions((answer) => socket.answerDamage(answer), async (uses) => !!(await props.live?.recordRiders?.(uses)), event, additions);
+    const sent = await damageWithAdditions((answer) => socket.answerDamage(answer), async (uses) => !!(await props?.live?.recordRiders?.(uses)), event, additions);
     setSending(false);
     if (!sent.ok) return;
     kept?.answered?.();

@@ -169,7 +169,7 @@ export function candidates(spell: SpellKey, origin = SPELLS.fireball.origin!): C
 
 // ---- the event ----
 
-const creature = (id: string): CombatCreature => ({ tokenId: id, mapId: 'm1', name: tokenById(id).name, ...(tokenById(id).characterId ? { characterId: tokenById(id).characterId! } : {}) });
+export const creature = (id: string): CombatCreature => ({ tokenId: id, mapId: 'm1', name: tokenById(id).name, ...(tokenById(id).characterId ? { characterId: tokenById(id).characterId! } : {}) });
 
 /** The d20 faces the saves came in with, by creature (the fixture's dice). */
 const FACES: Record<SpellKey, Record<string, number>> = {

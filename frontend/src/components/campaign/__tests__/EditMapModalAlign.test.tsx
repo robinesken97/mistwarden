@@ -78,6 +78,17 @@ describe('Edit Map, Align on map', () => {
     });
   });
 
+  it('is "Fit the grid" while aligning, and its X leaves the fitting, not the dialog', () => {
+    const onClose = vi.fn();
+    render(<EditMapModal isOpen map={map} campaignId="c" onClose={onClose} onUpdated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Align on map' }));
+    expect(screen.getByRole('dialog', { name: 'Fit the grid' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(screen.getByRole('dialog', { name: 'Edit scene' })).toBeInTheDocument();
+    expect(screen.queryByText('guess 20')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('has no warning for a form whose grid is as it was', () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
     expect(screen.queryByTestId('grid-change-notice')).not.toBeInTheDocument();

@@ -30,7 +30,7 @@ interface Saved {
 function open(character: ReturnType<typeof wizard>) {
   const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
   render(<FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
   return onSave;
 }
 

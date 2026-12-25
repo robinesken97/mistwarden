@@ -548,6 +548,19 @@ describe('what lies over the map', () => {
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
   });
 
+  it('counts no bar over the tabs where a creature’s own stands in its block', () => {
+    layOut();
+    // The hidden card: only its empty slot in it.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.childElementCount === 1 && !this.firstElementChild!.childNodes.length ? 0 : 52;
+    });
+    useGameStore.setState({ tokens: { orc: { id: 'orc', name: 'Orc' } as never } });
+    renderTable({ layout: 'tablet' });
+    act(() => chooseTargets({ mapId: 'm', actorTokenId: 'orc', secret: false, source: { key: 'axe', name: 'Greataxe', symbol: null, sheet: 'orc' }, need: { kind: 'one' }, reachFt: null, self: false, send: async () => ({ ok: true, eventIds: [] }), without: vi.fn() }));
+    expect(cover().bottom).toBe(300);
+    act(cancelTargets);
+  });
+
   it.each([
     ['SPECTATOR', 'Session is paused.'],
     ['PLAYER', 'Session is paused. Token movement is disabled, and rolls from the Log tab stay on your own screen.'],

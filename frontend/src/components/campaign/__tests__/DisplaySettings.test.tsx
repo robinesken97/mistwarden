@@ -5,7 +5,6 @@
  */
 import { it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { chooseOption } from '@/test/select';
 import { DisplaySettingsButton } from '../DisplaySettings';
 import { areaDrawn, areaShow } from '../map/areaDisplay';
 
@@ -19,8 +18,8 @@ it('opens the fog and dice choices, and closes on Escape and on a press outside'
   fireEvent.click(button);
   expect(button).toHaveAttribute('aria-expanded', 'true');
   const panel = screen.getByRole('group', { name: 'Display on this device' });
-  expect(screen.getByRole('combobox', { name: 'Fog' })).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Dice animation' })).toBeInTheDocument();
+  expect(screen.getByRole('radiogroup', { name: 'Fog' })).toBeInTheDocument();
+  expect(screen.getByRole('radiogroup', { name: 'Dice animation' })).toBeInTheDocument();
   expect(follow()).toBeChecked();
 
   fireEvent.pointerDown(panel);
@@ -53,12 +52,22 @@ it('keeps the token names choice on this device, always until changed', () => {
   window.addEventListener('mistwarden:tokennames', heard);
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
-  const names = screen.getByRole('combobox', { name: 'Token names' });
-  expect(names).toHaveValue('always');
-  chooseOption(names, 'hover');
+  const names = screen.getByRole('radiogroup', { name: 'Token names' });
+  expect(within(names).getByRole('radio', { name: 'Always' })).toBeChecked();
+  fireEvent.click(within(names).getByRole('radio', { name: 'On tap' }));
+  expect(within(names).getByRole('radio', { name: 'On tap' })).toBeChecked();
   expect(window.localStorage.getItem('mistwarden.tokenNames')).toBe('hover');
   expect(heard).toHaveBeenCalledTimes(1);
   window.removeEventListener('mistwarden:tokennames', heard);
+});
+
+it('closes from the card\'s X and hands focus back', () => {
+  render(<DisplaySettingsButton />);
+  const button = screen.getByRole('button', { name: 'Display on this device' });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('group', { name: 'Display on this device' })).toBeNull();
+  expect(button).toHaveFocus();
 });
 
 it('keeps which spell areas, names and zone dots this device draws (Show on map)', () => {

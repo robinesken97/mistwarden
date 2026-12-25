@@ -36,6 +36,7 @@ describe('opening the 5E editor', () => {
     render(<FifthEditionCharacterEditor character={character} onSave={vi.fn()} onCancel={vi.fn()} />);
 
     // The editor itself shows the corrected modifier...
+    fireEvent.click(screen.getByRole('radio', { name: 'Stats' }));
     expect(screen.getAllByText('+3').length).toBeGreaterThan(0);
     // ...without having written it into the character.
     expect(character.data).toEqual(before);
@@ -83,7 +84,7 @@ describe('saving typed cantrips', () => {
       <FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={vi.fn()} onDirtyChange={onDirtyChange} />
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
     fireEvent.change(screen.getByPlaceholderText(/Enter cantrips separated by commas/), {
       target: { value: 'Fire Bolt, Light' },
     });

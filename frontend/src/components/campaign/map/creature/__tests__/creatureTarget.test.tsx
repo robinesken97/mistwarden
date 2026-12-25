@@ -1,0 +1,213 @@
+// Added for Mistwarden on 2026-12-25.
+/** "First the attack, then the target" for a creature's block (the DM) and a summon's card (its player). */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { cancelTargets, pressTarget, useTargets } from '@/stores/targetStore';
+import ActionsSlot from '@/components/campaign/tokenCard/ActionsSlot';
+import StatBlockCards from '../../StatBlockCards';
+import { useStatBlockCards } from '../../statCardSlots';
+import CreatureBar from '../CreatureBar';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ReactionCard } from '@/components/campaign/TurnPrompts';
+
+const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
+const campaign = vi.hoisted(() => ({
+  campaign: { gameSystem: 'FIFTH_EDITION', automation: { attackDamage: 'auto' } as Record<string, string> },
+  userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
+}));
+const rolled = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
+vi.mock('../../creatureParts', () => ({
+  useCreatureParts: () => ({ entry: () => ({ buttons: [], steps: [], spent: false, otherForm: false }), forms: null, legendary: null, legendaryButtons: [], rolled }),
+}));
+
+const bite = 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage.';
+const breath = 'The dragon exhales fire. Each creature in a 15-foot cone must make a DC 13 Dexterity saving throw, taking 21 (6d6) fire damage on a failed save, or half as much damage on a successful one.';
+const block = {
+  creatureType: 'Large dragon', challengeRating: '5', ac: 15, speed: '30 ft.', hpMax: 40,
+  abilities: { str: 14, dex: 12, con: 14, int: 8, wis: 10, cha: 8 },
+  actions: [{ name: 'Bite', description: bite }, { name: 'Fire Breath (Recharge 5-6)', description: breath }, { name: 'Multiattack', description: 'The dragon makes two bites.' }],
+};
+const token = (id: string, x: number, over: Partial<Token> = {}): Token => ({
+  id, name: id === 'orc' ? 'Orc' : 'Drake', characterId: null, imageUrl: '', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN,
+  visible: true, controlledBy: null, rotation: 0, conditions: [], metadata: {}, type: TokenType.NPC, disposition: null,
+  hp: null, showHpBar: false, initiative: null, ...over,
+} as Token);
+
+const onRoll = vi.fn();
+const foot = () => document.querySelector('[data-creature-foot]');
+const sent = () => (socket.requestCombat.mock.lastCall as unknown as [Record<string, unknown>])[0];
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const choose = (target: string) => act(async () => pressTarget(target));
+
+function place(drake: Partial<Token> = {}) {
+  const tokens = [token('drake', 1, { statBlock: block, ...drake } as Partial<Token>), token('orc', 2)];
+  useGameStore.getState().setTokens(tokens);
+}
+function card(drake: Partial<Token> = {}) {
+  place(drake);
+  render(
+    <ToastProvider>
+      <CreatureBar />
+      <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
+    </ToastProvider>,
+  );
+  act(() => { useStatBlockCards.getState().open('drake'); });
+  return screen.getByRole('region', { name: 'Drake stat block' });
+}
+/** The player's summon: the token card's actions, with no stat block sent. */
+function summon() {
+  campaign.userRole = 'PLAYER';
+  const own = token('drake', 1, { statActions: [{ kind: 'action', name: 'Bite', description: bite }, { kind: 'action', name: 'Fire Breath', description: breath }] } as Partial<Token>);
+  useGameStore.getState().setTokens([own, token('orc', 2)]);
+  render(
+    <ToastProvider>
+      <CreatureBar />
+      <ActionsSlot token={own} interactive gmView={false} docked={false} onRoll={(expression, purpose) => onRoll(own, expression, purpose)} />
+    </ToastProvider>,
+  );
+}
+
+beforeEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  cancelTargets();
+  useGameStore.getState().clearGameState();
+  useStatBlockCards.setState({ cards: [], slots: 2 });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, sent: {}, aside: [] });
+  useTableChrome.setState({ targetFootSlot: null, creatureFoot: null, playerPreview: false });
+  campaign.userRole = 'GM';
+  campaign.isPreparing = false;
+  campaign.campaign.automation = { attackDamage: 'auto' };
+});
+
+describe('a creature\'s action with a target on the map', () => {
+  it('takes the attack first, from the name or the die, shows the bar at the block\'s foot and sends it', async () => {
+    card();
+    press(/^To hit \+4/);
+    expect(onRoll).not.toHaveBeenCalled();
+    expect(useTargets.getState().choice).toMatchObject({ actorTokenId: 'drake', secret: false, need: { kind: 'one' }, source: { key: 'actions:Bite', sheet: 'drake' } });
+    expect(within(foot() as HTMLElement).getByText('Choose a target on the map.')).toBeInTheDocument();
+    act(cancelTargets);
+    expect(foot()).toBeNull();
+    press('Bite');
+    await choose('orc');
+    expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake', targetTokenId: 'orc' });
+    expect(sent().secret).toBeFalsy();
+    expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  it('keeps the damage die of an attack a plain roll', () => {
+    card();
+    press(/^Damage 2d4/);
+    expect(onRoll).toHaveBeenCalledWith(expect.anything(), '2d4+2', 'Bite Damage');
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
+  it('sends a hidden attacker\'s attack secretly, and so one on a map still being prepared', async () => {
+    card({ visible: false });
+    press('Bite');
+    await choose('orc');
+    expect(sent()).toMatchObject({ secret: true });
+    cleanup();
+    act(cancelTargets);
+    campaign.isPreparing = true;
+    card();
+    press('Bite');
+    expect(useTargets.getState().choice).toMatchObject({ secret: true });
+  });
+
+  it('asks an area for a breath and spends its Recharge once, after the answer; the server refusing spends nothing', async () => {
+    card();
+    press('Fire Breath');
+    expect(useTargets.getState().choice).toMatchObject({ need: { kind: 'area', area: { shape: 'cone', sizeFt: 15 } } });
+    expect(rolled).not.toHaveBeenCalled();
+    const { send } = useTargets.getState().choice!;
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No' } as never);
+    await act(() => send([], { kind: 'area', x: 100, y: 100, angle: 0 } as never));
+    expect(rolled).not.toHaveBeenCalled();
+    await act(() => send([], { kind: 'area', x: 100, y: 100, angle: 0 } as never));
+    expect(rolled).toHaveBeenCalledTimes(1);
+    expect(rolled).toHaveBeenCalledWith('actions', expect.objectContaining({ name: 'Fire Breath (Recharge 5-6)' }));
+    expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  it('opens a row whose action it is on Shift+Enter, and one without attack or save on a press', () => {
+    const block = card();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Bite' }), { key: 'Enter', shiftKey: true });
+    expect(block).toHaveTextContent('Melee Weapon Attack');
+    press('Multiattack');
+    expect(block).toHaveTextContent('The dragon makes two bites.');
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
+  it('rolls as before where damage is rolled by hand', () => {
+    campaign.campaign.automation = { attackDamage: 'manual' };
+    card();
+    press(/^To hit \+4/);
+    expect(onRoll).toHaveBeenCalledWith(expect.anything(), '1d20+4', 'Bite Attack');
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
+  it('rolls as before in the DM\'s Player Preview, so nothing of the creature goes out', () => {
+    useTableChrome.setState({ playerPreview: true });
+    card();
+    press(/^To hit \+4/);
+    expect(onRoll).toHaveBeenCalledWith(expect.anything(), '1d20+4', 'Bite Attack');
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
+  it('keeps the choice while the block is closed, its bar then where the table has a place', () => {
+    const slot = document.body.appendChild(document.createElement('div'));
+    useTableChrome.setState({ targetFootSlot: slot });
+    card();
+    press('Bite');
+    act(() => { useStatBlockCards.getState().close('drake'); });
+    expect(useTargets.getState().choice).not.toBeNull();
+    expect(within(slot).getByText('Choose a target on the map.')).toBeInTheDocument();
+    slot.remove();
+  });
+
+  it('gives a summon\'s player the attack through the choice and leaves the save its row', async () => {
+    summon();
+    press('Fire Breath');
+    expect(useTargets.getState().choice).toBeNull();
+    press('Bite');
+    await choose('orc');
+    expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake' });
+  });
+});
+
+describe('an opportunity attack from the turn prompt', () => {
+  const offer = { id: 'o1', kind: 'opportunityAttack' as const, reactorTokenId: 'drake', mapId: 'm', reactorName: 'Drake', triggerTokenId: 'orc', triggerName: 'Orc', text: 'Orc leaves your reach.', mode: 'auto' as const, expiresAt: null };
+  const answer = async (drake: Partial<Token> = {}) => {
+    place(drake);
+    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ReactionCard offer={offer} isGm /></ToastProvider></QueryClientProvider>);
+    await act(async () => press('Attack'));
+  };
+
+  it('sends the creature\'s attack at the one who left, in one press', async () => {
+    await answer();
+    expect(socket.resolveReaction).toHaveBeenCalledWith('o1', 'use');
+    expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake', targetTokenId: 'orc' });
+    expect(sent().secret).toBeFalsy();
+  });
+
+  it('keeps a hidden attacker\'s secret', async () => {
+    await answer({ visible: false });
+    expect(sent()).toMatchObject({ secret: true });
+  });
+
+  it('stays the plain roll where damage is rolled by hand', async () => {
+    campaign.campaign.automation = { attackDamage: 'manual' };
+    await answer();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(socket.rollDice).toHaveBeenCalled();
+  });
+});

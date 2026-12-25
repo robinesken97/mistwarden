@@ -101,6 +101,8 @@ const PlayDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/P
 const AttackEditorDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AttackEditorDev')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
 const StatSkillsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StatSkills')) : null;
+const SheetEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetEditor')) : null;
+const MapTools          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MapTools')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -313,6 +315,8 @@ function App() {
           {AttackEditorDev && <Route path="/dev/attack-editor" element={<AttackEditorDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
           {StatSkillsDev && <Route path="/dev/stat-skills" element={<StatSkillsDev />} />}
+          {SheetEditorDev && <Route path="/dev/sheet-editor" element={<SheetEditorDev />} />}
+          {MapTools && <Route path="/dev/map-tools" element={<MapTools />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

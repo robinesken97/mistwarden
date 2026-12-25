@@ -72,6 +72,8 @@ interface TableChromeState {
   sheetFoldSlot: HTMLElement | null;
   /** The place for the sheet's target bar where the sheet itself does not show (TargetFoot); null: it stands in the sheet's foot. */
   targetFootSlot: HTMLElement | null;
+  /** The same at the foot of a creature's block, set by the block whose action is under way (CreatureFoot); null: none shows. */
+  creatureFoot: HTMLElement | null;
   /** Counts the presses on a phone's bottom tabs: the token editor, which lies over them, closes on one. */
   tabPresses: number;
 }
@@ -121,6 +123,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   sheetShown: false,
   sheetFoldSlot: null,
   targetFootSlot: null,
+  creatureFoot: null,
   tabPresses: 0,
   ...storedLibrary(),
 }));

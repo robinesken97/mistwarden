@@ -30,12 +30,12 @@ describe('manual bonuses in the 5E editor', () => {
     const range = (box: HTMLElement) => [box.getAttribute('min'), box.getAttribute('max')];
     const expected = [String(MIN_BONUS_OVERRIDE), String(MAX_BONUS_OVERRIDE)];
 
+    fireEvent.click(screen.getByRole('radio', { name: /Stats/ }));
     // Higher where -30 would take passive Perception below the 1 the server
     // stores: 10 + Perception 0 leaves -9.
     expect(range(screen.getByLabelText('Other bonus to passive Perception'))).toEqual(['-9', String(MAX_BONUS_OVERRIDE)]);
-    fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
     expect(range(screen.getByLabelText('Initiative — other bonus'))).toEqual(expected);
-    fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
     // Higher, where -30 would take the DC below the 1 the server stores:
     // 8 + proficiency 2 + Intelligence 0 leaves -9.
     expect(range(screen.getByLabelText('Spell save DC other bonus'))).toEqual(['-9', String(MAX_BONUS_OVERRIDE)]);
@@ -44,7 +44,7 @@ describe('manual bonuses in the 5E editor', () => {
 
   it('reads an older sheet with an initiative far out of range back within it', async () => {
     const onSave = open({ initiative: 9999, initiativeBonus: undefined, spellcasting });
-    fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Stats/ }));
     expect(screen.getByLabelText('Initiative — other bonus')).toHaveValue(MAX_BONUS_OVERRIDE);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

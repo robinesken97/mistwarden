@@ -803,8 +803,9 @@ describe('the conditions that cancel advantage on initiative', () => {
   });
 
   it('are written in lower case by the sheet', () => {
-    const editor = read('frontend/src/components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx');
-    expect(editor).toContain("updateField('conditions', [...currentConditions, condition.toLowerCase()]);");
+    const editor = read('frontend/src/components/character-sheets/fifth-edition/editor/StatsSection.tsx');
+    expect(editor).toContain('?? name.toLowerCase() }));');
+    expect(editor).toContain("update('conditions', [...held.filter((c) => chosen.includes(c)), ...chosen.filter((c) => !held.includes(c))]);");
   });
 });
 
