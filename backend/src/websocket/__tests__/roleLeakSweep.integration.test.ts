@@ -53,6 +53,7 @@ import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
+import * as shared from '../shared';
 import { getSocketInstance } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
@@ -433,6 +434,8 @@ const dcTo = (who: Member) => [made.shownSave, ...(who === 'alice' || who === 'b
 const firstStretch = {} as Record<Who, Array<[string, unknown]>>;
 
 beforeAll(async () => {
+  // The barriers alone are more rolls a minute than one person can make: the flood ceiling (200 `dice.roll` a minute) refused some on a quick run.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Sweep ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Sweep ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
   wizardId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
@@ -1916,6 +1919,132 @@ describe('a lit map with a creature only Bob is sent', () => {
     const naming = lit[who].filter(([e, p]) => e !== 'initiative.state' && /"orc"|"Orc"/.test(JSON.stringify(p))).map(([e]) => e);
     if (who === 'bob') expect(naming).not.toEqual([]);
     else expect(naming).toEqual([]);
+  });
+});
+
+/**
+ * Fog on the lit map (an area with effect `heavilyObscured`): the orc and the warden, an NPC sheet, stand in a Fog Cloud in bright
+ * light, out of every player's sight. Each path that could name them is driven: placing the cloud, a move and a push inside it, the
+ * order, an attack between the two, an attack Alice tries, a check the GM asks of them, the map sent again, and a reload over the
+ * socket and the REST reads.
+ */
+describe('a cloud of fog with two creatures in it', () => {
+  type Heard = Array<[string, unknown]>;
+  const FOGGED: Forms = { 'the orc': /"orc"|\bOrc\b/, 'the warden': /"warden"|\bWarden\b/, ...HIDDEN_FORMS };
+  const fogged = {} as Record<Who, Heard>;
+  const moved = {} as Record<Who, Heard>;
+  const orders = {} as Record<Who, unknown[]>;
+  const refusals: Record<string, Reply> = {};
+  const rest = {} as Record<Member, string>;
+  let sheetName: RegExp;
+  let areaId = '';
+  let from = new Date();
+  let fight = '';
+  /** Fights told before the cloud came: a reload sends them again as they were told then. */
+  let earlier = new Set<string>();
+  let before: { map: Prisma.MapUpdateInput; order: ReturnType<typeof getState> };
+  beforeAll(async () => {
+    const stood = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, wallSegments: true, lightingEnabled: true, globalIllumination: true } });
+    before = { map: { ...stood, tokens: stood.tokens as Prisma.InputJsonValue, wallSegments: stood.wallSegments as Prisma.InputJsonValue }, order: structuredClone(getState(campaignId)) };
+    earlier = new Set((await prisma.combatEvent.findMany({ where: { campaignId }, select: { id: true } })).map((e) => e.id));
+    sheetName = new RegExp(`${npcId}|${NPC_NAME}`);
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 1], orc: [8, 8], warden: [8, 9], [HIDDEN_TOKEN]: [9, 9] };
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson(tokens().map((t) => ({ ...t, position: { x: at[t.id][0], y: at[t.id][1] } }))),
+      lightingEnabled: true, globalIllumination: true, wallSegments: toJson([]),
+    } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    // The turn of a creature stands on every public roll: it is one of the players' here.
+    for (let i = 0; i < 6 && !['pc', 'bob'].includes(getState(campaignId).currentTokenId ?? ''); i++) await ask('gm', 'initiative.next', { skipCards: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { x, y } = tokenCentre({ position: { x: 8, y: 8 }, size: { width: 1, height: 1 } }, FRAME);
+    const placed = await ask('gm', 'area:add', { mapId, area: { shape: 'sphere', sizeFt: 15, anchorX: x, anchorY: y, exact: true, element: 'none', label: 'Fog Cloud', effect: 'heavilyObscured' } });
+    expect(placed).toMatchObject({ ok: true });
+    areaId = placed.id!;
+    await until(() => MEMBERS.every((who) => of(who, 'map.changed').length > 0), 'the map sent again to every member');
+    await barrier();
+    from = new Date();
+
+    // A move and a push inside the cloud: what the members are sent of them is kept apart, for its number.
+    const marks = Object.fromEntries(WHO.map((who) => [who, heard[who].length])) as Record<Who, number>;
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 9, y: 8 });
+    await until(() => of('gm', 'token.moved').some((p) => (p as { tokenId: string }).tokenId === 'orc'), 'the GM\'s move');
+    await barrier();
+    for (const who of WHO) moved[who] = heard[who].slice(marks[who]);
+
+    expect(await ask('gm', 'token.push', { mapId, tokenId: 'orc', fromTokenId: 'warden', feet: 5, direction: 'away' })).toMatchObject({ ok: true });
+    const struck = await ask('gm', 'combat.request', attack('orc', 'warden', 110));
+    expect(struck).toMatchObject({ ok: true });
+    fight = struck.eventId!;
+    const check = { kind: 'skill', skill: 'intimidation', ability: 'str' };
+    const asked = await ask('gm', 'check.request', { targets: [{ tokenId: 'orc' }, { tokenId: 'warden' }, { characterId: wizardId }], check, dc: 15 }) as Reply & { request: { requestId: string } };
+    expect(asked).toMatchObject({ ok: true });
+    expect(await ask('gm', 'check.answer', { requestId: asked.request.requestId, creatureId: 'orc' })).toMatchObject({ ok: true });
+    for (const target of ['orc', 'warden', `nobody-${runId}`]) {
+      refusals[target] = await ask('alice', 'combat.request', attack('pc', target, 110));
+      refusals[`contest ${target}`] = await ask('alice', 'contest.start', { tokenId: 'pc', targetTokenId: target, mapId, kind: 'grapple' });
+    }
+    sockets.gm.emit('initiative.set', { tokenId: 'orc', mapId, value: 19 });
+    sockets.gm.emit('map.change', { mapId });
+    await barrier();
+    for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
+    await barrier();
+    expect(await ask('gm', 'check.close', { requestId: asked.request.requestId, withdraw: true })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) {
+      fogged[who] = [...heard[who]];
+      orders[who] = of(who, 'initiative.state');
+    }
+    for (const who of MEMBERS) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      const get = async (path: string) => JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/${path}`).expect(200)).body);
+      rest[who] = `${await get(`maps/${mapId}`)}${await get(`maps/${mapId}/areas`)}${JSON.stringify((await visibleLog(campaignId, ids[who], false, from, new Date())))}`;
+    }
+  });
+  afterAll(async () => {
+    await ask('gm', 'area:remove', { mapId, areaId });
+    await prisma.map.update({ where: { id: mapId }, data: before.map });
+    setState(campaignId, before.order);
+    await barrier();
+  });
+  const sinceTheCloud = (list: Heard) => list.filter(([e, p]) => e !== 'combat.event' || !earlier.has((p as CombatEventSent).id));
+
+  it('sends the GM both creatures, on the map and in every event the checks below look for', () => {
+    expect(found(JSON.stringify(fogged.gm), FOGGED)).toEqual(expect.arrayContaining(['the orc', 'the warden', 'token id']));
+    for (const event of ['token.moved', 'combat.event', 'chat.system', 'initiative.state', 'ack:check.request']) expect({ event, got: fogged.gm.some(([e]) => e === event) }).toEqual({ event, got: true });
+  });
+
+  it.each(MEMBERS)('%s is sent the cloud, and neither creature in it by any event but the order\'s own line', (who) => {
+    expect(fogged[who].some(([e]) => e === 'area:added')).toBe(true);
+    const naming = sinceTheCloud(fogged[who]).filter(([e, p]) => e !== 'initiative.state' && found(JSON.stringify(p), FOGGED).length > 0).map(([e]) => e);
+    expect(naming).toEqual([]);
+    expect(combatEvents(fogged.gm, fight).length).toBeGreaterThan(0);
+    expect(combatEvents(fogged[who], fight)).toEqual([]);
+    expect(JSON.stringify(sinceTheCloud(fogged[who]))).not.toMatch(sheetName);
+    expect(found(JSON.stringify(orders[who]), HIDDEN_FORMS)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing at all while one of them moves inside it', (who) => {
+    expect(moved.gm.map(([e]) => e)).toContain('token.moved');
+    // The barrier's own public roll.
+    expect(moved[who].map(([e]) => e)).toEqual(['dice.rolled']);
+  });
+
+  it.each(MEMBERS)('%s reads neither in the map, the areas or the log over REST', (who) => {
+    expect(rest[who]).toContain('Fog Cloud');
+    expect(found(rest[who], FOGGED)).toEqual([]);
+    expect(rest[who]).not.toMatch(sheetName);
+  });
+
+  it('refuses Alice\'s attack and grapple on one in the words it has for no creature at all', () => {
+    for (const target of ['orc', 'warden']) {
+      expect(refusals[target]).toEqual(refusals[`nobody-${runId}`]);
+      expect(refusals[`contest ${target}`]).toEqual(refusals[`contest nobody-${runId}`]);
+    }
+    expect(refusals.orc.ok).toBe(false);
   });
 });
 

@@ -43,12 +43,12 @@ import { cellAt, cellCentre, cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { gridFeet, straightPath } from '../utils/movementCost';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { frameOf, ramDamage, syncZones } from './areaZones';
-import { resendAreas } from './mapAreas';
+import { changesSight, resendAreas } from './mapAreas';
 import { asSentence, bodyWalls, memberSees, segmentCrosses } from './forcedMove';
 import { campaignSettings, changeEconomy, incapacitatedRefusal, modeOf, spendsSlot, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { getState } from '../websocket/initiativeState';
-import type { Token } from '../websocket/shared';
+import { resendSightAfterChange, type Token } from '../websocket/shared';
 import type { AreaMoveRequest } from '../validators/movement';
 
 /**
@@ -236,6 +236,7 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   if (written.movedFt > 0) {
     await resendAreas(actor.campaignId, map.id);
     await syncZones(io, actor.campaignId, map.id);
+    if (changesSight(area)) resendSightAfterChange(io, actor.campaignId, map.id);
   }
   if (written.rammed) {
     if (getState(actor.campaignId).active) stoppedThisTurn.set(area.id, turnNow(actor.campaignId));

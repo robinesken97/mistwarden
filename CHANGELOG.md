@@ -7,6 +7,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (lairs and lore of imported creatures)
 - The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
 
+### Added (fog and clouds block sight, on the server)
+- On a map with dynamic lighting, an area that heavily obscures (Fog Cloud, Stinking Cloud, Sleet Storm, Cloudkill, Incendiary Cloud) hides creatures: players are not sent one inside it or on its far side, even in bright light, and a token inside sees nothing outside. Blindsight reaches through; darkvision and truesight do not. Attacks into and out of fog suggest disadvantage and advantage as magical darkness does. The map does not draw the lost view yet.
+- An area only the DM sees no longer sends the players' map again when it is placed or removed, and the answer to a player who moves a token over the API leaves out what darkness, fog or a wall area hides.
+- An opportunity attack is offered only to a creature that can see the one leaving its reach: not in darkness it cannot see in, behind a wall, in fog or in magical darkness, on a map with dynamic lighting.
+- Magical darkness on a token the players may not have (hidden, or on the other plane) no longer hides others from them. An ambush prepared that way needs its creatures hidden too.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.
