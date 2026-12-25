@@ -22,6 +22,7 @@ import { sheetCore } from '../../model/core';
 import Attacks from '../../tab-sheet/Attacks';
 import type { TabProps } from '../../types';
 import TargetBar from '../TargetBar';
+import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
   requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
@@ -315,6 +316,16 @@ describe('what a hit may use, and only a hit', () => {
     expect(useTargets.getState().result).toBeNull();
     draw();
     expect(button('No')).toBeInTheDocument();
+  });
+
+  it('a hit of another character is not asked for on this sheet, so none of its slots go', () => {
+    draw();
+    const other = hit({ actor: { tokenId: 'pc2', mapId: 'm', name: 'Brannoc' } });
+    arrives(other);
+    act(() => askAgain(other, 'c2'));
+    expect(useTargets.getState().result?.source.sheet).toBe('c2');
+    expect(screen.queryByRole('button', { name: /^Yes|^No$|Roll damage/ })).toBeNull();
+    expect(spent).toEqual([]);
   });
 
   it('after a reload a player is asked for their own token\'s hit, the DM is not', () => {

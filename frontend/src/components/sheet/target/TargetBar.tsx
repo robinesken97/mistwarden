@@ -85,6 +85,7 @@ function useOpenHit(characterId: string): CombatEventSent | undefined {
  */
 const TargetBar: FC<BarProps> = ({ props, core }) => {
   const shown = useTargets((t) => !!(t.choice || t.result || t.refusal));
+  const sheetOfResult = useTargets((t) => t.result?.source.sheet);
   const slot = useTableChrome((s) => s.targetFootSlot);
   const characterId = props.character.id;
   const openHit = useOpenHit(characterId);
@@ -93,7 +94,8 @@ const TargetBar: FC<BarProps> = ({ props, core }) => {
   // A hit nobody has rolled the damage of asks again, whatever took it out of the bar.
   useEffect(() => { if (openHit && !shown) askAgain(openHit, characterId); }, [openHit, shown, characterId]);
 
-  if (!shown) return null;
+  // "Damage" in the log asks for another character's hit before their sheet is up: this one's smites and slots are not for it.
+  if (!shown || (sheetOfResult && sheetOfResult !== characterId)) return null;
   const bar = <Bar props={props} core={core} openHit={openHit} />;
   return slot ? createPortal(bar, slot) : bar;
 };
