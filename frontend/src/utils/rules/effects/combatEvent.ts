@@ -30,6 +30,7 @@
  * damage is rolled, until the actor's controller or a GM answers with what is added to it (`CombatDamageAnswer`).
  */
 
+import type { ThrownFlask } from '../gearRules';
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
 import type { AbilityKey, DamageType, Effect, EffectCondition } from './model';
@@ -254,6 +255,8 @@ export interface CombatTarget {
   leftOut?: (typeof SAVE_LEFT_OUT)[number];
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
   traitsNotRolled?: string[];
+  /** GMs only: the id of the effect of oil on it that this event's fire sets alight, its damage counted in `damage`; over once that is dealt. */
+  oil?: string;
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
   followUps?: CombatFollowUp[];
 }
@@ -392,6 +395,8 @@ export interface CombatEvent {
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
   feature?: { name: string; effect?: unknown; immunity?: unknown };
+  /** GMs only: the flask of the actor's inventory this attack throws (services/thrownFlasks.ts), taken from it when it was asked for. */
+  flask?: ThrownFlask;
   /** Server only: the attack is a melee weapon's, by the range its request names. */
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */

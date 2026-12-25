@@ -33,6 +33,7 @@
  * shortcut: the scroll's check is rolled before the scroll is taken under the lock, so two reads of the last one at once roll twice; the second is refused after its roll is logged.
  */
 
+import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -46,12 +47,16 @@ import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
+import { slotClaim, takeClaim } from './combatCosts';
+import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
+import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
+  basicPoisonEffect, quantityOf,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
@@ -112,6 +117,32 @@ function rowAt(inventory: readonly UseRow[], index: number, name: string | undef
   if (!row) return refuse('No item at that place in the inventory');
   if (name !== undefined && row.name !== name) return refuse('The inventory changed: open the sheet again');
   return { ok: true, row };
+}
+
+/** What a throw took of the inventory: `back` puts it there again. */
+export interface ThrownPiece { taken: boolean; warning?: string; back?: () => Promise<void> }
+
+/** One piece of the row named `name` taken for a throw (services/thrownFlasks.ts), by the mode that rules ammunition. A player is refused where none is left; the DM throws on, told so. */
+export async function takeThrown(actor: ItemActor, characterId: string, name: string, spend: boolean | undefined): Promise<Outcome<ThrownPiece>> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId } });
+  if (!character) return refuse('Character not found');
+  const spending = spends(await ammoChargesMode(actor.campaignId), spend);
+  const done = await changeInventory<ThrownPiece>(actor, character, (sheet) => {
+    const inventory = inventoryOf(sheet);
+    const index = carriedFlask(sheet, name)?.index ?? null;
+    if (index === null) return actor.role === 'GM' ? { ok: true, inventory: null, taken: false, warning: `No ${name} left` } : refuse(`No ${name} left`);
+    return spending ? { ok: true, ...afterUse(sheet, useUpOne(inventory, index), index), taken: true } : { ok: true, inventory: null, taken: false };
+  });
+  if (!done.ok || !done.taken) return done;
+  const row = inventoryOf(sheetOf(character.data)).find((r) => r.name === name);
+  const back = async () => {
+    await changeInventory(actor, character, (sheet) => {
+      const inventory = inventoryOf(sheet);
+      const index = inventory.findIndex((r) => r.name === name);
+      return { ok: true, inventory: index >= 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: quantityOf(r) + 1 } : r)) : [...inventory, { ...(row ?? { name }), quantity: 1 }] };
+    });
+  };
+  return { ...done, back };
 }
 
 /** What `item.ammo.spend` answers. */
@@ -263,6 +294,8 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   if (!at.ok) return at;
   const gear = usedGearOf(at.row);
   if (!gear) return refuse(`${at.row.name} is not used this way`);
+  if (gear === 'basicPoison' ? !data.weapon : !!data.weapon) return refuse(gear === 'basicPoison' ? 'Name the weapon the poison coats' : `${at.row.name} goes on no weapon`);
+  if (gear === 'basicPoison' && data.targetTokenId) return refuse('Basic poison coats a weapon you carry');
   // Either takes an action: refused as one is (turnEconomy.ts), surprised or unable to act.
   const fight = getState(actor.campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.characterId === character.id) : undefined;
@@ -277,7 +310,8 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
   // The row checked before its first use is the row spent from.
   const named = { ...data, itemName: at.row.name };
-  const used = await (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending) : drinkAntitoxin(io, actor, character, named, target, spending));
+  const used = await (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending)
+    : gear === 'antitoxin' ? drinkAntitoxin(io, actor, character, named, target, spending) : coatWeapon(io, actor, character, named, spending, entry?.tokenId));
   const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
   return used.ok && said.length > 0 ? { ...used, warning: said.join('. ') } : used;
 }
@@ -350,13 +384,37 @@ async function drinkAntitoxin(io: Server, actor: ItemActor, character: Character
   const token = 'tokenId' in target ? await campaignToken(actor.campaignId, target.tokenId) : undefined;
   const type = token && creatureTypeOf(token);
   if (type && (ANTITOXIN.noBenefit as readonly string[]).includes(type)) return { ok: true, ...told, done: false, warning: `Antitoxin does nothing for ${type === 'undead' ? 'an undead' : 'a construct'}: nothing was changed` };
-  const applied = await applyEffect(io, actor, { targets: [target], effect: ANTITOXIN_EFFECT, sourceCharacterId: character.id });
+  return putOnAndTake(io, actor, character, data, target, ANTITOXIN_EFFECT, told, spending);
+}
+
+/** The gear's effect put on, then its piece taken. */
+async function putOnAndTake(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, effect: Effect, told: Omit<GearAnswer, 'done'>, spending: boolean): Promise<Outcome<GearAnswer>> {
+  const applied = await applyEffect(io, actor, { targets: [target], effect, sourceCharacterId: character.id });
   if (!applied.ok) return applied;
   // The same request again (a double tap): its effect stands, no second vial is spent.
   if (applied.created.length === 0) return { ok: true, ...told, done: true };
   const taken = await changeInventory<Omit<GearAnswer, 'item' | 'done'>>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
-  if (taken.ok) return { ...taken, item: 'antitoxin', done: true };
+  if (taken.ok) return { ...taken, item: told.item, done: true };
   // The last vial went elsewhere meanwhile: what it did goes too.
   for (const id of applied.created) await endEffect(io, actor, id);
   return taken;
+}
+
+/** Coat a weapon or ammunition of the same inventory with basic poison: the action of the character's turn, where a fight counts it, and one vial. */
+async function coatWeapon(io: Server, actor: ItemActor, character: Character, data: ItemUse, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
+  const sheet = sheetOf(character.data);
+  const before = takeGear(actor, sheet, data, false);
+  if (!before.ok) return before;
+  const row = inventoryOf(sheet).find((r) => r.name === data.weapon && quantityOf(r) > 0);
+  if (!row) return refuse(`${data.weapon} is not in the inventory`);
+  const coat = basicPoisonEffect(row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType);
+  if (!coat.ok) return coat;
+  const claim = tokenId ? slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), 'action', data.spend) : null;
+  const action = claim ? takeClaim(actor.campaignId, tokenId!, randomUUID(), claim) : { ok: true as const, warnings: [], undo: null };
+  if (!action.ok) return action;
+  const done = await putOnAndTake(io, actor, character, data, { characterId: character.id }, coat.effect, { item: 'basicPoison', spent: false, left: before.left }, spending);
+  if (!done.ok) action.undo?.();
+  if (action.undo) await resendInitiativeState(io, actor.campaignId);
+  const said = done.ok ? [...action.warnings, done.warning].filter(Boolean) : [];
+  return said.length > 0 ? { ...done, warning: said.join('. ') } as typeof done : done;
 }

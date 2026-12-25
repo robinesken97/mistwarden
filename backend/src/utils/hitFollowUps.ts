@@ -11,6 +11,7 @@ import { ENTRY_LISTS, baseEntryName, entriesOf } from './creatureActions';
 import { followUpEffectName, followUpEffectSource, riderClock, riderEffect, ridersOf, type CreatureRider } from './creatureRiders';
 import { ABILITY_LABELS, costAmount, costPayerNames, fifthEditionSpellSaveDC, type FeatureCost } from './rules/fifthEdition';
 import { formulaValue } from './rules/effects/formula';
+import { ammoKindOf, weaponAmmoKind } from './rules/itemUse';
 import type { DamageRollPart } from './rules/effects/damageParts';
 import type { SourcedTrigger } from './rules/effects/evaluate';
 import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, TurnHook } from './rules/effects/model';
@@ -25,6 +26,8 @@ export interface PlannedFollowUp {
   targetFilter?: CreatureRider['targetFilter'];
   /** The condition everything it leaves hangs on: nothing of it for a creature immune to that one (creatureRiders.ts). */
   hangsOn?: CreatureRider['hangsOn'];
+  /** The creature types it is for alone. */
+  only?: readonly string[];
   /** What it leaves on the creature. */
   effect: Effect | null;
   /** Whose turns count the effect down. */
@@ -144,10 +147,12 @@ function dcOf(dc: Formula | 'sourceSpellDC', sheet: unknown, applied: boolean): 
 
 const diceText = (dice: DiceFormula, sheet: unknown): string => `${Math.max(1, Math.min(100, formulaValue(dice.count, sheet)))}d${dice.sides}`;
 
-/** Whether an attack is made with this weapon of the sheet: its row's name, or one that begins with it ("Longsword (off-hand)"). */
+/** Whether an attack is made with this weapon of the sheet: its row's name, or one that begins with it ("Longsword (off-hand)"); of ammunition, a weapon that fires it. */
 const withWeapon = (attack: string | undefined, weapon: string): boolean => {
   const [a, w] = [attack, weapon].map((n) => (n ?? '').trim().toLowerCase());
-  return a === w || a.startsWith(`${w} (`);
+  if (a === w || a.startsWith(`${w} (`)) return true;
+  const fired = ammoKindOf({ name: weapon });
+  return !!fired && fired === weaponAmmoKind({ name: a });
 };
 
 /** What a cost comes to on this sheet: "1 Ki". */

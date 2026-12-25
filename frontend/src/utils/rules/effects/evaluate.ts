@@ -279,7 +279,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   return settledResists(whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features })), input.mind ? undefined : data);
 }
 
-/** A trigger with the effect and source it comes from. `weapon`: carried by a weapon in use, whose name this is. `applied`: from an effect of the table. */
+/** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
 export interface SourcedTrigger { source: EffectSource; effectName: string; trigger: Trigger; weapon?: string; applied?: true }
 
 /**
@@ -293,7 +293,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
   const applied = stillOn(sheet, counting(input.applied));
   const states = statesOn({ sheet, applied, defined: features });
   const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
-    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more }] : []));
+    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
     return of(SRD_FEATURES[itemMappingKey(name)]?.effects, rowWeaponStats(row) ?? srdWeaponByName(name) ? { weapon: name } : {});

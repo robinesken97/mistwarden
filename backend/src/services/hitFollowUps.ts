@@ -54,6 +54,7 @@ import { applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
+import { flaskPlans } from './thrownFlasks';
 import { playersSeeing, sightAudience } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
 import { campaignSettings } from './turnEconomy';
@@ -102,7 +103,11 @@ const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large',
 
 /** Whether the text's "Large or smaller", "creature other than an elf or undead" holds for this target; the word for what is not known. */
 async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, target: Token, sheet: unknown): Promise<boolean | 'size' | 'type'> {
-  const { maxSize, targetFilter: who } = plan;
+  const { maxSize, targetFilter: who, only } = plan;
+  if (only) {
+    const type = creatureTypeOf(target);
+    return type ? only.includes(type) : 'type';
+  }
   const form = sheet ? await formCreatureOf(sheet) : null;
   const block = (form?.statBlock ?? target.statBlock) as { creatureType?: unknown } | null | undefined;
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
@@ -289,13 +294,13 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   if (!actor) return;
   // What it could pay for and was not asked about: no card is offered outside a fight.
   const unasked = hit && mode !== 'manual' && !getCombatState(campaignId).active ? await payable(campaignId, event, actor, event.offered?.map((o) => o.name)) : null;
-  const plans = (await plansOf(campaignId, actor, {
+  const plans = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
     hit, melee: event.melee, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell,
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
   })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker, and spend ${unasked.price} by hand`, ...p.notes] } : p)).filter((p) => p.effect || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
     // What costs something follows only once that is spent; by hand, it is said.
-    .filter((p) => !p.cost || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name));
+    .filter((p) => !p.cost || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name))];
   if (plans.length === 0) return;
   const rollsDamage = hit && attackDamageMode((await campaignSettings(campaignId)).automation) !== 'manual';
   for (const target of caught) {

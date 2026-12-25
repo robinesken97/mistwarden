@@ -352,6 +352,7 @@ const trigger = z.object({
   duration: duration.optional(),
   hooks: z.array(turnHook).max(4).optional(),
   melee: z.literal(true).optional(),
+  weapon: shortText.min(1).max(200).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
 });
 

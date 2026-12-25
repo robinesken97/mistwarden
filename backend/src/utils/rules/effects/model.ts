@@ -483,7 +483,8 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * dealt to it: with the attack's own, or after `save`. `prompt` is said to the DM; so is every action that names nobody it is
  * for (a heal), and one that takes a reaction. `when`: the states the holder must be in (states.ts).
  * `save`: the creature hit makes it first, and nothing follows a success but half the damage (`half`). Its `dc`, and one of
- * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit.
+ * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit. `weapon`: only a hit with the weapon of
+ * that name, or for ammunition of that name with a weapon that fires it.
  * `cost`: what another feature pays for it (Stunning Strike: 1 of Ki). Such a trigger is offered to the attacker after the hit,
  * where that feature has enough left, and happens and costs only on a yes.
  */
@@ -496,6 +497,7 @@ export interface Trigger {
   duration?: EffectDuration;
   hooks?: TurnHook[];
   melee?: true;
+  weapon?: string;
   cost?: FeatureCost;
 }
 
