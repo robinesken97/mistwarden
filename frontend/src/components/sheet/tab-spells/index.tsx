@@ -27,6 +27,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
 import { classSymbol } from '@/utils/libraryRowContent';
+import { useTabFoot } from '../SheetFrame';
 import { AddSpellRow, AddSpellWindow } from './AddSpell';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
@@ -112,8 +113,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const heldElsewhere = held && !rows.some((row) => row.spell.name === held.spell) ? held : null;
   const over = prepares && limit.max !== undefined && state.count > limit.max;
 
-  // The closing buttons stand under the scrolling list, not in it (and not under its fade).
-  const foot = root?.closest('[role=tabpanel]')?.parentElement;
+  // The closing buttons stand under the scrolling list, not in it.
+  const foot = useTabFoot(root);
   // Outside the tab they must leave with it: the tab stays mounted, hidden, while another is shown.
   const hidden = useSyncExternalStore(
     useCallback((changed: () => void) => {

@@ -56,6 +56,7 @@ import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, type ItemSpell } fr
 import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
+import { useTabFoot } from '../SheetFrame';
 import type { TabProps } from '../types';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
 import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponOf, type GroupId, type Spot } from './model';
@@ -196,6 +197,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   // Suggest's question under a Place select, a Use that asks for its charge, a Cast that does. `was` is the row as it
   // was asked about: once the list moves under the question, it is gone rather than spending another item's charge.
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const foot = useTabFoot(root);
   const [askingPlace, setAskingPlace] = useState<{ index: number; spot: Spot } | null>(null);
   const [askingUse, setAskingUse] = useState<{ index: number; was: string } | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; was: string; spell: ItemSpell } | null>(null);
@@ -582,7 +584,6 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         </div>
       </div>
     );
-    const foot = root?.closest('[role=tabpanel]')?.parentElement;
     return foot ? createPortal(bar, foot) : bar;
   };
 
