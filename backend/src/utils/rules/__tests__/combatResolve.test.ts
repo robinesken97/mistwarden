@@ -5,7 +5,7 @@
  * what 0 hit points means. Pure: no database.
  */
 
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence } from '../combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, reduceParts, withDisadvantage, keptD20, saveResult, zeroConsequence } from '../combatResolve';
 import { defendedNpcHit } from '../effects/evaluate';
 
 describe('attackResult', () => {
@@ -117,5 +117,21 @@ describe('d20Mode', () => {
     expect(d20Mode(d20('kh', 3, 2))).toBeNull();
     expect(d20Mode({ rolls: [{ type: 'dice', sides: 6, count: 2, modifier: 'kh', modifierCount: 1 }] })).toBeNull();
     expect(d20Mode(null)).toBeNull();
+  });
+});
+
+describe('what a reaction changes', () => {
+  it('takes 11 off 9 piercing and 6 fire: 0 and 4, and never goes below 0', () => {
+    const parts = [{ amount: 9, type: 'piercing' as const }, { amount: 6, type: 'fire' as const }];
+    expect(reduceParts(parts, 11).map((p) => p.amount)).toEqual([0, 4]);
+    expect(reduceParts(parts, 40).map((p) => p.amount)).toEqual([0, 0]);
+  });
+
+  it('puts disadvantage on an attack: a plain d20 gets it, advantage is cancelled, one that had both stays plain', () => {
+    expect(withDisadvantage('1d20+5', false)).toBe('2d20kl1+5');
+    expect(withDisadvantage('2d20kh1+5', false)).toBe('1d20+5');
+    expect(withDisadvantage('2d20kl1+5', false)).toBe('2d20kl1+5');
+    expect(withDisadvantage('1d20+5', true)).toBe('1d20+5');
+    expect(withDisadvantage('1d1+14', false)).toBe('1d1+14');
   });
 });

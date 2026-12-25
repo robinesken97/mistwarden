@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (more reactions, on the server)
+- In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
+
 ### Added (cursed items, server only) and changed (attunement limit)
 - The DM can put a curse on an item that its player does not know of. It shows itself when the item is attuned or put on, or when the DM says so, and may then keep the item attuned or worn until the DM lifts it (Remove Curse). No screen sets one yet.
 - **A player attunes to three items at most** (more where a feature or an effect says so): the sheet and the server refuse the next one and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. A sheet that holds more already keeps them.

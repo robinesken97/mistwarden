@@ -109,6 +109,7 @@ import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, typ
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
 import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
+import { formulaValue } from '../utils/rules/effects/formula';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
 import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
@@ -1744,7 +1745,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
 
   const by = creatureOf(token, target.creature.mapId);
   if (option.hook.do === 'ac') {
-    const ac = typeof target.ac === 'number' ? target.ac + option.hook.amount : null;
+    const ac = typeof target.ac === 'number' ? target.ac + formulaValue(option.hook.amount, sheet.data) : null;
     if (ac !== null) target.ac = ac;
     target.reactions = [...(target.reactions ?? []), { name: option.name, by, ...(ac !== null && { ac }) }];
     // A critical hit (a natural 20, the attacker's crit range) hits whatever the AC; any other hit below the new AC misses.
@@ -1754,7 +1755,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
       delete target.consequences;
     }
     // The turn may begin during the reads above: asked again, and no row once late.
-    const effect = offerLate(card.id) ? undefined : reactionEffect(option);
+    const effect = offerLate(card.id) ? undefined : reactionEffect(option, sheet.data);
     // The bonus for the rest of the round, on the reactor's clock, as Dodge puts its effect on (services/turnEconomy.ts).
     const applied = effect && await applyEffect(io, { campaignId, userId: actor?.userId ?? sheet.userId, role: 'GM' }, {
       targets: [{ tokenId: token.id }], effect, sourceTokenId: token.id, clockTokenId: token.id,

@@ -52,6 +52,23 @@ export function halveParts(parts: readonly HitPart[]): HitPart[] {
   return halved;
 }
 
+/** A hit's damage less `by` points (Deflect Missiles), taken from its typed parts in their order, never below 0: before the defenses, as every other change. */
+export function reduceParts(parts: readonly HitPart[], by: number): HitPart[] {
+  let left = Math.max(0, by);
+  return parts.map((p) => {
+    const taken = Math.min(p.amount, left);
+    left -= taken;
+    return { ...p, amount: p.amount - taken };
+  });
+}
+
+/** An attack's d20 with disadvantage put on it after everything else (Protection): advantage and disadvantage cancel (SRD 5.1), and a `cancelled` d20, one that had both, stays plain. */
+export function withDisadvantage(expression: string, cancelled: boolean): string {
+  const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(expression) ?? [];
+  if (!d20 || cancelled || /kl/i.test(d20)) return expression;
+  return `${/kh/i.test(d20) ? '1d20' : '2d20kl1'}${rest}`;
+}
+
 /**
  * The damage a target takes before its defenses, by its outcome: all of it on a hit or a failed save, none on a miss,
  * half or none on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied

@@ -33,6 +33,7 @@ import {
   MODIFIERS_PER_EFFECT_MAX,
   PROFICIENCY_LEVELS,
   PROFICIENCY_WHATS,
+  REACTION_ATTACKS,
   ROLL_SELECTOR_KINDS,
   SENSES,
   ATTACK_ONS,
@@ -126,6 +127,11 @@ const auraGrants = z.object({
   hpMaxKept: z.literal(true).optional(),
 }).strict().refine((g) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
+/** What must hold for a reaction to be offered (model.ts ReactionNeeds). */
+const reactionNeeds = {
+  feet: whole(5, 1000).optional(), sees: z.literal(true).optional(), attack: z.enum(REACTION_ATTACKS).optional(), weapon: z.literal(true).optional(), shield: z.literal(true).optional(),
+};
+
 const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
@@ -210,12 +216,17 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('kill'),
     hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
   }).strict(),
-  // A reaction (effects/reactions.ts): more Armor Class against the triggering hit and the rounds after (Shield), or its damage halved (Uncanny Dodge).
+  // A reaction (effects/reactions.ts, model.ts ReactionHook): what it does at its moment, and what must hold for it to be offered.
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
-      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: whole(1, 10), rounds: whole(1, 10) }).strict(),
-      z.object({ on: z.literal('hit'), do: z.literal('halve') }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('halve'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), ...reactionNeeds }).strict()
+        .refine((r) => r.amount !== undefined || r.dice !== undefined, { error: 'A reduction needs dice or an amount' }),
+      z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('allyAttacked'), do: z.literal('disadvantage'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('damaged'), do: z.literal('save'), ability: abilityKey, dice: diceFormula, type: damageType, perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds }).strict(),
     ]),
   }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
