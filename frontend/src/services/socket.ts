@@ -1220,11 +1220,6 @@ class SocketClient {
     return this.askFor<{ ok: true; tokenId: string; total: number; rollId: string }>('stealth.roll', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** A token hides no longer: its total is forgotten. */
-  clearStealth(tokenId: string): Promise<DoneAck> {
-    return this.askFor<DoneAck>('stealth.clear', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
-  }
-
   /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
   startContest(data: ContestStartRequest): Promise<ContestAck> {
     return this.askFor<ContestAck>('contest.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
