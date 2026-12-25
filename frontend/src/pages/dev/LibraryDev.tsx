@@ -113,12 +113,24 @@ const creature = (id: string, name: string, challengeRating: string, creatureTyp
   id, name, source, campaignId, challengeRating, creatureType, gameSystem: 'FIFTH_EDITION', alignment: 'unaligned', imageUrl: null, statBlock: { creatureType, ac: 13, hpMax: 11, speed: '30 ft.', abilities: { str: 10, dex: 12, con: 11, int: 8, wis: 10, cha: 8 } },
   size: { width: 1, height: 1 }, disposition: TokenDisposition.HOSTILE, displayMode: 'pog', createdById: null, createdAt: AT, updatedAt: AT,
 } as unknown as CreatureTemplate);
-const CREATURES: CreatureTemplate[] = [
+const SAMPLE_CREATURES: CreatureTemplate[] = [
   creature('goblin', 'Goblin', '1/4', 'Small humanoid (goblinoid)'), creature('wolf', 'Wolf', '1/4', 'Medium beast'), creature('owlbear', 'Owlbear', '3', 'Large monstrosity'),
   creature('bats', 'Swarm of Bats', '1/4', 'Medium swarm of Tiny beasts'), creature('zombie', 'Zombie', '1/4', 'Medium undead'), creature('dragon', 'Adult Red Dragon', '17', 'Huge dragon'),
   creature('own', 'Marsh Warden', '5', 'Medium fey', 'custom', CAMPAIGN), creature('server', 'Bell Golem', '10', 'Large construct', 'custom'),
   ...SOURCES.map((s, i) => creature(`book-${i}`, `Sample Lurker ${i + 1}`, String(1 + (i % 8)), 'Medium aberration', s.tag)),
 ];
+// The sketch's list (nacht/skizzen/bibliothek, 2-creatures), its two favourites and its count.
+const bandit = { ac: 12, hpMax: 11, speed: '30 ft.', abilities: { str: 11, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, senses: 'passive Perception 10', languages: 'Common',
+  actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 4 (1d6 + 1) slashing damage.' }, { name: 'Light Crossbow', description: 'Ranged Weapon Attack: +3 to hit, range 80/320 ft., one target. Hit: 5 (1d8 + 1) piercing damage.' }] };
+const sketched = (id: string, name: string, rating: string, type: string, disposition = TokenDisposition.HOSTILE, own = false): CreatureTemplate => ({
+  ...creature(id, name, rating, type, own ? 'custom' : 'srd', own ? CAMPAIGN : null), disposition, statBlock: { ...bandit, creatureType: type },
+});
+const SKETCH_CREATURES: CreatureTemplate[] = [
+  sketched('dragon', 'Adult Black Dragon', '14', 'Huge dragon'), sketched('bandit', 'Bandit', '1/8', 'Medium humanoid'), sketched('captain', 'Captain of the Drowned Watch', '6', 'Medium undead', TokenDisposition.HOSTILE, true),
+  sketched('goblin', 'Goblin', '1/4', 'Small humanoid'), sketched('knight', 'Knight', '3', 'Medium humanoid', TokenDisposition.FRIENDLY), sketched('mage', 'Mage', '6', 'Medium humanoid', TokenDisposition.NEUTRAL),
+  sketched('ogre', 'Ogre', '2', 'Large giant'), sketched('owlbear', 'Owlbear', '3', 'Large monstrosity'), sketched('skeleton', 'Skeleton', '1/4', 'Medium undead'), sketched('wolf', 'Wolf', '1/4', 'Medium beast'),
+];
+const CREATURES = STATE.has('sketch') ? SKETCH_CREATURES : SAMPLE_CREATURES;
 const inSource = (c: { source: string; campaignId: string | null }, s: string) =>
   (s === 'campaign' ? c.campaignId !== null : s === 'instance' ? c.campaignId === null && c.source === 'custom' : s === 'imported' ? c.campaignId === null && c.source.startsWith('custom:') : c.source === s);
 
@@ -160,13 +172,16 @@ Object.assign(api, {
   getClassSeedStatus: async () => ({ canSeed: false }),
   listCampaignItems: async () => ITEMS,
   getCampaignItem: async (_c: string | null, id: string) => ({ ...ITEMS.find((i) => i.id === id)!, description: 'A sample description of one line.' } as ItemTemplate),
-  listCreatures: async (_c: string, p: { search?: string; source?: string; cr?: string; type?: string } = {}) => {
+  listCreatures: async (_c: string, p: { search?: string; source?: string; cr?: string; type?: string; sort?: string } = {}) => {
     const wanted = p.source?.split(',');
     const creatures = CREATURES.filter((c) => (!p.search || c.name.toLowerCase().includes(p.search.toLowerCase())) && (!p.cr || c.challengeRating === p.cr)
       && (!p.type || creatureKind(c) === p.type) && (!wanted || wanted.some((s) => inSource(c, s)))).sort((a, b) => a.name.localeCompare(b.name));
-    return { creatures, total: creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
+    // "1/8" reads as the fraction it is.
+    const rating = (c: CreatureTemplate) => String(c.challengeRating).split('/').reduce((n, part, i) => (i ? n / Number(part) : Number(part)), 0);
+    if (p.sort) creatures.sort((a, b) => (p.sort === 'cr' ? 1 : -1) * (rating(a) - rating(b)));
+    return { creatures, total: STATE.has('sketch') && creatures.length === CREATURES.length ? 317 : creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
   },
-  listCreatureFavorites: async () => ({ favoriteIds: [], creatures: [] }),
+  listCreatureFavorites: async () => (STATE.has('sketch') ? { favoriteIds: ['goblin', 'owlbear'], creatures: CREATURES.filter((c) => c.id === 'goblin' || c.id === 'owlbear') } : { favoriteIds: [], creatures: [] }),
   getSeedStatus: async () => ({ srdCount: 6, customCount: 1, seedInProgress: false, canSeed: false }),
   listCampaignCharacterOptions: async () => OPTIONS,
   listCampaignClasses: async () => ({ classes: [{ id: 'fighter', name: 'Fighter', source: 'srd', gameSystem: null, campaignId: null, updatedAt: AT, progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: [] } }], subclasses: [] }),

@@ -19,6 +19,7 @@ import { chooseOption, nativeSelect } from '@/test/select';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, userRole: 'GM', currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -297,7 +298,7 @@ describe('Library › Items filters', () => {
     ]);
     withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Own Thing')).toBeInTheDocument();
-    const names = () => Array.from(document.querySelectorAll('.library-row-name'), (n) => n.textContent);
+    const names = () => Array.from(document.querySelectorAll('.row-title'), (n) => n.textContent);
     const source = screen.getByRole('combobox', { name: 'Source' });
 
     chooseOption(source, 'srd');
@@ -367,14 +368,17 @@ describe('Library › one search row and one filter row', () => {
   const names = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Add|Import)/.test(n));
   const labels = (...filters: string[]) => filters.map((name) => screen.getByRole('combobox', { name }).textContent);
 
-  it('Creatures: Sort and New in the search row, CR and Source in one row', async () => {
-    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
+  const HOUND = { id: 'c1', name: 'Ash Hound', source: 'srd', campaignId: null, challengeRating: '1/4', creatureType: 'beast', statBlock: null };
+
+  it('Creatures: New in the search row, then CR and Source in one row, and Sort in the list\'s head', async () => {
+    api.listCreatures.mockResolvedValue({ creatures: [HOUND], total: 1, importedSources: [] });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await screen.findByRole('combobox', { name: 'Source' });
-    expect(names()).toEqual(['Sort: name, A to Z', 'New creature']);
+    await screen.findByText('Ash Hound');
+    expect(names()).toEqual(['New creature']);
     expect(screen.getByRole('searchbox', { name: 'Search creatures' })).toBeInTheDocument();
     expect(labels('Challenge rating', 'Source')).toEqual(['CR', 'Source']);
     expect(screen.getByRole('combobox', { name: 'Source' }).closest('[role=group]')).toHaveClass('library-filter-track');
+    expect(screen.getByRole('combobox', { name: 'Sort' }).closest('.row-group')).toHaveTextContent('All creatures');
   });
 
   it('Spells: New in the search row, then Level, Range, Source, and Sort in the list\'s head', async () => {
@@ -394,17 +398,16 @@ describe('Library › one search row and one filter row', () => {
     expect(labels('Kind', 'Rarity', 'Source')).toEqual(['Kind', 'Rarity', 'Source']);
   });
 
-  it('draws the empty state the same on every tab: an icon over a centred line', async () => {
+  it('draws the empty state the same on every tab: one centred line', async () => {
     api.listCampaignItems.mockResolvedValue([]);
     api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
     const { unmount } = withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     const items = await screen.findByText(/^No items yet/);
-    expect(items.parentElement).toHaveClass('items-center', 'text-center');
-    expect(items.parentElement?.querySelector('svg')).not.toBeNull();
+    expect(items).toHaveClass('text-center');
     unmount();
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    const line = await screen.findByText('No creatures in the library yet.');
-    expect(line.parentElement).toHaveClass('items-center', 'text-center');
+    const line = await screen.findByText(/SRD creatures have not been imported on this server/);
+    expect(line).toHaveClass('text-center');
   });
 });
 
@@ -440,13 +443,12 @@ describe('Library sort', () => {
   });
 
   it('asks the server for Creatures by CR, as the list comes a page at a time', async () => {
-    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
+    api.listCreatures.mockResolvedValue({ creatures: [{ id: 'c1', name: 'Ash Hound', source: 'srd', campaignId: null, challengeRating: '1/4', creatureType: 'beast', statBlock: null }], total: 1, importedSources: [] });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Sort: name, A to Z' }));
-    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ sort: 'cr' })));
-    await userEvent.click(screen.getByRole('button', { name: 'Sort: CR, lowest first' }));
-    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ sort: '-cr' })));
-    await userEvent.click(screen.getByRole('button', { name: 'Sort: CR, highest first' }));
-    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ sort: undefined })));
+    await screen.findByText('Ash Hound');
+    for (const [to, sort] of [['up', 'cr'], ['down', '-cr'], ['name', undefined]] as const) {
+      chooseOption(screen.getByRole('combobox', { name: 'Sort' }), to);
+      await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ sort })));
+    }
   });
 });

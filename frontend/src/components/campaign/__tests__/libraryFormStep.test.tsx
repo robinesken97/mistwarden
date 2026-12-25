@@ -24,6 +24,7 @@ import CreatureLibrary from '../CreatureLibrary';
 import TokenTemplateLibrary from '../TokenTemplateLibrary';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: null }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -132,6 +133,12 @@ async function openTemplates() {
   await screen.findByText('Treasure Chest');
 }
 
+/** The open creature row's "..." menu, then Edit. */
+async function editBoss() {
+  await userEvent.click(screen.getByRole('button', { name: 'More for Boss Bat' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+}
+
 describe('the Creature Library on a narrow screen', () => {
   beforeEach(() => screenIs('narrow'));
 
@@ -168,7 +175,7 @@ describe('the Creature Library on a narrow screen', () => {
   it('edits a creature as a step, and gives focus back to its Edit button once saved', async () => {
     await openCreatureLibrary();
     await userEvent.click(screen.getByText('Boss Bat'));
-    await userEvent.click(screen.getByTitle('Edit creature'));
+    await editBoss();
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit Creature' })).toHaveFocus());
     expect(screen.getByPlaceholderText('Search creatures')).not.toBeVisible();
@@ -177,7 +184,7 @@ describe('the Creature Library on a narrow screen', () => {
 
     await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Creature' })).toBeNull());
-    await waitFor(() => expect(screen.getByTitle('Edit creature')).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More for Boss Bat' })).toHaveFocus());
   });
 });
 
@@ -186,7 +193,7 @@ describe('the Creature Library when the control that opened the form has gone', 
     const turn = liveScreen('wide');
     await openCreatureLibrary();
     await userEvent.click(screen.getByText('Boss Bat'));
-    await userEvent.click(screen.getByTitle('Edit creature'));
+    await editBoss();
     // Wide, the row folded away, and its Edit button with it.
     turn('narrow');
     await userEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
@@ -250,7 +257,7 @@ describe('the Creature Library on a wide screen', () => {
     expect(screen.getByRole('button', { name: 'New creature' })).not.toHaveFocus();
 
     await userEvent.click(screen.getByText('Boss Bat'));
-    await userEvent.click(screen.getByTitle('Edit creature'));
+    await editBoss();
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Creature' })).toBeNull());
     expect(screen.getByRole('button', { name: 'New creature' })).not.toHaveFocus();
@@ -259,17 +266,17 @@ describe('the Creature Library on a wide screen', () => {
   it('folds the row away as it opens a creature to edit, as before', async () => {
     await openCreatureLibrary();
     await userEvent.click(screen.getByText('Boss Bat'));
-    await userEvent.click(screen.getByTitle('Edit creature'));
+    await editBoss();
 
     expect(screen.getByRole('heading', { name: 'Edit Creature' })).toBeVisible();
-    expect(screen.queryByTitle('Edit creature')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More for Boss Bat' })).toBeNull();
   });
 
   // As New Template does in Token Templates.
   it('opens an empty form on New creature while a creature is being edited', async () => {
     await openCreatureLibrary();
     await userEvent.click(screen.getByText('Boss Bat'));
-    await userEvent.click(screen.getByTitle('Edit creature'));
+    await editBoss();
     expect(screen.getByPlaceholderText('e.g. Hobgoblin')).toHaveValue('Boss Bat');
 
     await userEvent.click(screen.getByRole('button', { name: 'New creature' }));
