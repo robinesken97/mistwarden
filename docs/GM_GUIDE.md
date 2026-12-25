@@ -674,7 +674,7 @@ What is read: a `### Name` heading per creature, its size, type and alignment in
 Words outside the blocks are given to the creatures they are about, wherever in the file they stand:
 
 - **A lair**: a `##` or `####` heading such as `A Gloomwing's Lair`, with its **Lair Actions** and **Regional Effects**, goes to the creatures whose name holds that name and which have legendary actions, or, where none has, to the creature of just that name. The longest lair name wins, and a lair section printed right after a stat block wins over one from elsewhere
-- **Lore**: the words under a `#`, `##` or `####` heading go to the creatures whose name holds the heading's (`Gloomwings` finds `Ashen Gloomwing`). Under a `#` or `##` heading before its creatures, they go also to the blocks that follow it, up to the next such heading or a block that has a heading of its own
+- **Lore**: the words under a `#`, `##` or `####` heading go to the creatures whose name holds the heading's (`Gloomwings` finds `Ashen Gloomwing`, and `Wyrm` finds `Emberwyrm` unless the file has a heading of that creature's own name). Under a `#` or `##` heading before its creatures, they go also to the blocks that follow it, up to the next such heading or a block that has a heading of its own
 - **Optional rules**: a `Variant: ...` heading (`####`, or `###` without an Armor Class) goes, under its title, to the creatures of the `#` or `##` heading above it, or only to those of them its title names. Nothing in it becomes a trait or an action
 
 A description holds the words on the group first, then the kind, the creature itself, its lair, and last any optional rules. Words that match no creature are left out; the warnings say so where they stand beside a stat block.

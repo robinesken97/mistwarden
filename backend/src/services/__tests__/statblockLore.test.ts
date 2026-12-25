@@ -260,9 +260,55 @@ describe('optional rules under a "Variant:" heading', () => {
     expect(all['Ashen Gloomwing']).not.toHaveProperty('description');
   });
 
+  it.each([
+    ['Moth Gems', ['Red Moth', 'Moth Larva', 'Blue Moth'], ['Red Moth', 'Moth Larva', 'Blue Moth']],
+    ['Moths of Wax', ['Red Moth', 'Bell Ringer'], ['Red Moth']],
+    ['Psychic Gray Jelly', ['Gray Jelly', 'Jelly', 'Psychic Mite', 'Black Pudge'], ['Gray Jelly']],
+    ['Gray Jelly', ['Gray Jelly', 'Old Gray Jelly', 'Gray Mite'], ['Gray Jelly', 'Old Gray Jelly']],
+    ['Sudden Rain', ['Gray Jelly', 'Bell Ringer'], ['Gray Jelly', 'Bell Ringer']],
+  ])('"%s" in a group of %j are on %j', (title, names, takers) => {
+    for (const heading of [`#### Variant: ${title}`, `### Variants: ${title}`]) {
+      for (const file of [['## Damp Things', heading, 'It is odd.', ...names.map((n) => block(n))], ['## Damp Things', ...names.map((n) => block(n)), heading, 'It is odd.']]) {
+        expect(Object.entries(descriptions(file)).filter(([, d]) => d).map(([n]) => n)).toEqual(takers);
+      }
+    }
+  });
+
   it('are left out, and said so, where no heading above them and no name says whose they are', () => {
     const { rows } = readStatBlockMarkdown([block('Bell Ringer'), '### Variant: Moulting', 'It sheds wax.'].join('\n\n'));
     expect(rows.map((r) => [r.name, r.status])).toEqual([['Bell Ringer', 'creature'], ['Variant: Moulting', 'skipped']]);
     expect(read([block('Bell Ringer'), '#### Variant: Moulting', 'It sheds wax.'])['Bell Ringer'].warnings).toEqual([expect.stringMatching(/^Stopped reading/)]);
+  });
+});
+
+describe('a match at the end of a word', () => {
+  it.each(['## Archmage', '#### Archmages', "## An Archmage's Lair"])('is none for a creature the file has "%s" for', (heading) => {
+    const all = descriptions(['#### Mage', 'Mages read.', heading, 'Archmages teach.', legendary('Archmage'), block('Old Mage'), block('Hedgemage')]);
+    expect(all).toEqual({ Archmage: 'Archmages teach.', 'Old Mage': 'Mages read.', Hedgemage: 'Mages read.' });
+  });
+
+  it('is none for a lair either, and a match on whole words stays', () => {
+    const all = read(["## A Lich's Lair", LAIR_LISTS, '#### Demilich', 'A skull.', '#### Old Lich', 'A crown.', legendary('Demilich'), legendary('Old Lich'), legendary('Semilich')]);
+    expect(Object.keys(all).filter((name) => all[name].lairActions)).toEqual(['Old Lich', 'Semilich']);
+  });
+});
+
+describe('a large file', () => {
+  it('is read in a time that does not grow with headings times blocks', () => {
+    const headings = Array.from({ length: 30_000 }, (_, n) => `#### ${n % 3 ? `Topic ${n}` : 'Gloomwing'}\n\nW${n}.\n`);
+    const blocks = Array.from({ length: 1_200 }, (_, n) => `### Gloomwing ${n}\n\n**Armor Class** 14\n\n**Hit Points** 45\n\n**Speed** 30 ft.\n\n| STR | DEX | CON | INT | WIS | CHA |\n|---|---|---|---|---|---|\n| 16 | 12 | 14 | 8 | 10 | 9 |\n`);
+    const file = [...headings, ...blocks].join('\n');
+    const start = Date.now();
+    const { rows } = readStatBlockMarkdown(file);
+    // Seconds on a developer's machine; the bound is for a loaded one.
+    expect(Date.now() - start).toBeLessThan(15_000);
+    expect(rows).toHaveLength(1_200);
+    expect(rows.every((r) => r.status === 'creature' && r.creature.statBlock.description?.length === 10_000 && r.warnings.includes('Description: cut to 10000 characters'))).toBe(true);
+  }, 60_000);
+
+  it('reads a heading with a long run of spaces at once', () => {
+    const start = Date.now();
+    readStatBlockMarkdown(`## a${' '.repeat(200_000)}b\n\n#### (${' '.repeat(200_000)}x\n`);
+    expect(Date.now() - start).toBeLessThan(5_000);
   });
 });
