@@ -52,7 +52,7 @@ beforeEach(() => {
 describe('the token editor for a token bound to a sheet', () => {
   it('offers the players\' HP bar switch and saves it, with no token hit points to enable', async () => {
     render(<NpcQuickEditor token={bound} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
-    expect(screen.queryByText('Enable HP tracking')).toBeNull();
+    expect(screen.queryByText('Track hit points')).toBeNull();
     const toggle = screen.getByRole('switch', { name: 'Show HP bar to players' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(toggle);

@@ -4,8 +4,29 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (spells of a character with two casting classes)
+- **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
+- A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.
+
+### Added (adventuring gear)
+- What the SRD 5.1 adventuring gear does is in the code: lights, caltrops, ball bearings, the hunting trap, manacles, rope, the net and the flasks and vials. A **Lamp** placed from the DM's light presets now reaches 45 feet (15 bright, 30 more dim); one placed before keeps its light.
+- The server can use a healer's kit (a dying creature is stable, one of ten uses spent) and antitoxin (advantage on saves against poison for an hour, one vial spent), through the new event `item.use`. No screen uses it yet.
+- A character attunes to one copy of an item only: the sheet and the server refuse a second and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. Two attuned before stay.
+
+### Fixed (hit points, exhaustion, armor and rest follow SRD 5.1)
+- Healing, Hit Dice, a level-up and a long rest no longer bring a dead character back; the DM may. Exhaustion 4 halves the hit point maximum everywhere, a Constitution item changes it for every level, and a long rest needs 1 hit point at its start.
+- Unarmored Defense from a second class does not count, a cleric's Channel Divinity grows at 6th and 18th level, the encumbrance variant ignores the armor's Strength column, weight over the carrying capacity leaves 5 feet of speed, and an item with quantity 0 weighs nothing. New 2014 campaigns use inspiration as advantage.
+- A Constitution item whose hit points were typed into the maximum by hand now counts twice: set the maximum once without them.
+- With encumbrance tracking on, carrying more than the carrying capacity now means a speed of 5 feet, in older campaigns too.
+
 ### Added (conditions that bind)
 - A character at 0 hit points is unconscious and prone, and the first healing wakes it. Who is incapacitated loses concentration and lets go of a grapple, takes no action (the DM is only told), and a stunned, paralyzed, petrified or unconscious creature has a speed of 0. A petrified creature takes half damage, and a poison or disease in it waits.
+
+### Changed (editing an attack)
+- Attacks in the sheet editor's Combat tab have a new look: the ones worked out from gear and features are rows with **Own values** behind **⋯**, your own are open cards with every value as a field. The damage type is a list; a stored value of your own stays as it is, and **Other** takes a new one. A dice term copied from a row, written with a long minus, rolls like one typed with a hyphen.
+
+### Changed (the token editor)
+- **Edit Token** is a panel beside the map, in one order: hit points, initiative and flying height, disposition, stat block, conditions, what players see, then the folded groups Senses, Light and facing and Token, DM notes and Remove from map. Damage asks for type and weapon, so the creature's defenses act; Half damage, Temporary hit points and Set hit points are behind **⋯**. Conditions are picked in a window with Cancel and Done. It closes when the map changes or its token is removed, and on a phone by Back or a bottom tab.
 
 ### Added (water and unseen creatures in an attack)
 - The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.

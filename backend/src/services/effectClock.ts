@@ -70,6 +70,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
+import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
 import { dropStaleCrossings } from './areaTriggers';
@@ -80,6 +81,7 @@ import { tickControl } from './effectControl';
 import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
+import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
 import { formCreatureOf, formOf, formViewOf } from './transform';
 
@@ -191,7 +193,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const tokenHealed = healing && !changed && !row.targetCharacterId && row.targetTokenId && (await clockWritesSheets(campaignId))
     ? await healToken(io, campaignId, row.targetTokenId, amount)
     : null;
-  if (healing) return tellIt(changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
+  if (healing) return tellIt(changed && changed.dead ? DEAD_HEALS_NOTHING : changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
   if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
   const defense = changed && changed.defense?.applied && !changed.secret ? defenseLines([{ type: a.type, level: changed.defense.level, from: amount, amount: changed.taken }]) : [];
@@ -229,11 +231,12 @@ async function atZeroHp(campaignId: string, who: { characterId: string | null; t
 
 type SaveAction = Extract<HookAction, { save: unknown }>;
 
-/** The DC of a save hook: a formula read off the target's sheet, as before, or the source's spell save DC where its sheet gives one; null where nothing does. */
-async function saveDc(campaignId: string, row: HookRow, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
+/** The DC of a save hook: a formula read off the target's sheet, as before, or the source's save DC for the effect's spell where its sheet gives one; null where nothing does. */
+async function saveDc(campaignId: string, row: HookRow, effect: Effect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
   if (dc !== 'sourceSpellDC') return formulaValue(dc, targetSheet);
   const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
-  return source?.gameSystem === 'FIFTH_EDITION' ? fifthEditionSpellSaveDC(sheetAsRead(source.gameSystem, source.data)) : null;
+  if (source?.gameSystem !== 'FIFTH_EDITION') return null;
+  return fifthEditionSpellSaveDC(await castingSheet(campaignId, sheetAsRead(source.gameSystem, source.data), effect.source.kind === 'spell' ? effect.source : undefined));
 }
 
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
@@ -495,7 +498,7 @@ export async function rollRowSave(
  */
 async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Effect, a: SaveAction, targetSheet: unknown, tellBoth: (text: string, ownerText?: string) => Promise<void>): Promise<void> {
   const label = ABILITY_LABELS[a.save.ability];
-  const dc = await saveDc(campaignId, row, a.save.dc, targetSheet);
+  const dc = await saveDc(campaignId, row, effect, a.save.dc, targetSheet);
   const dcText = dc === null ? 'the spell save DC' : `DC ${dc}`;
   const numbers = dc === null || await playersSeeNumbers(prisma, campaignId);
   // Every text below names the DC first of all, so the first match is it.

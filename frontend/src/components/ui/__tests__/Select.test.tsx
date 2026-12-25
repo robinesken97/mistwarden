@@ -345,6 +345,28 @@ describe('Select', () => {
     });
   });
 
+  it('lets Tab walk the controls of a footer, past a disabled field, and closes after the last', async () => {
+    const user = userEvent.setup();
+    render(
+      <Select aria-label="Property" multiple menuColumns={2} value={[]} onChange={() => {}}
+        menuFooter={<div><input aria-label="Dead" disabled /><input aria-label="Own" /><button type="button">Add</button></div>}>
+        <option value="light">Light</option>
+      </Select>
+    );
+    const box = screen.getByRole('combobox', { name: 'Property' });
+    box.focus();
+    await user.keyboard('{Enter}');
+    await user.tab();
+    expect(screen.getByLabelText('Own')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Add' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByLabelText('Own')).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('closes when the focus leaves for anything outside its menu, but stays open while it moves into the menu (a search field)', () => {
     const books = ['Codex', 'Almanac', 'Bestiary', 'Gazetteer', 'Field Guide', 'Primer', 'Tome', 'Atlas'];
     render(

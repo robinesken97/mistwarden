@@ -12,7 +12,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { chooseOption } from '@/test/select';
 import ts from 'typescript';
-import GmLightControls from '../GmLightControls';
+import GmLightControls, { LIGHT_PRESETS } from '../GmLightControls';
 import { switchOf, turn } from '@/test/railCards';
 
 function renderPanel(over: Partial<{ lightCount: number; lightingEnabled: boolean; globalIllumination: boolean; lightsDecideBy: string | null }> = {}) {
@@ -78,6 +78,16 @@ describe('GmLightControls', () => {
     render(<GmLightControls lightMode="light-place" onLightModeChange={vi.fn()} lightCount={0} onClearAll={vi.fn()}
       placementDefaults={{ brightRadius: 4, dimRadius: 9, color: '#ffcc66' }} />);
     expect(screen.getByRole('combobox', { name: 'Preset' })).toHaveValue('Custom');
+  });
+
+  it('has the SRD lights in squares, the dim radius counted from the middle, and a campfire', () => {
+    expect(LIGHT_PRESETS).toEqual([
+      { label: 'Candle', bright: 1, dim: 2 },
+      { label: 'Torch', bright: 4, dim: 8 },
+      { label: 'Lamp', bright: 3, dim: 9 },
+      { label: 'Lantern', bright: 6, dim: 12 },
+      { label: 'Campfire', bright: 8, dim: 16 },
+    ]);
   });
 
   it('sets both radii from a preset', () => {

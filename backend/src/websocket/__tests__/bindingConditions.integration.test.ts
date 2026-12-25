@@ -18,7 +18,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { AT_ZERO, settleHitPoints } from '../../services/bindingConditions';
+import { AT_ZERO, settleHitPoints, settleIncapacitated } from '../../services/bindingConditions';
 import { onTurnChange } from '../../services/effectClock';
 import { damageToken } from '../handlers/damage';
 import { changeCharacterHitPoints } from '../handlers/characters';
@@ -234,6 +234,16 @@ describe('a character at 0 hit points', () => {
     await put(fighter, { ...hp(0), deathSaves: { successes: 0, failures: 3 }, conditions: ['poisoned'] });
     await settleHitPoints(campaignId, fighter, 20);
     expect(await conditions(fighter)).toEqual(['poisoned']);
+  });
+
+  it('three failures left on a living character, marked by hand, end no concentration', async () => {
+    const concentration = { spell: 'Bless' };
+    await put(fighter, { ...hp(5), deathSaves: { successes: 0, failures: 3 }, concentration });
+    await settleIncapacitated(campaignId, { characterId: fighter });
+    expect((await stored(fighter)).concentration).toMatchObject(concentration);
+    await put(fighter, { ...hp(0), deathSaves: { successes: 0, failures: 3 }, concentration });
+    await settleIncapacitated(campaignId, { characterId: fighter });
+    expect((await stored(fighter)).concentration ?? null).toBeNull();
   });
 
   it('more damage at 0 sets nothing again: what the DM took off stays off', async () => {

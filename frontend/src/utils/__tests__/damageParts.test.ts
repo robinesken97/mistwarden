@@ -176,3 +176,9 @@ describe('what the sheet sends passes the server\'s check', () => {
     expect(offHand.damageRoll).toBe('1d4-1');
   });
 });
+
+describe('a copied term with the typographic minus', () => {
+  it('matches the expression the roll was stored under', () => {
+    expect(soundDamageParts([{ expression: '1d8 \u2212 1', type: null }], '1d8-1')).not.toBeNull();
+  });
+});

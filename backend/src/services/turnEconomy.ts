@@ -73,6 +73,7 @@ import { applyEffect, seenBy, sendEffectsState, type EffectMember } from './effe
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
@@ -129,7 +130,7 @@ export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: 
 
 /**
  * Why a creature can take no action, bonus action or reaction and start no contest now, or null (SRD 5.1, Incapacitated;
- * a condition that incapacitates says so itself): its token's and its sheet's conditions, or a sheet at 0 hit points. A
+ * a condition that incapacitates says so itself): its token's and its sheet's conditions, or a sheet at 0 hit points or dead of exhaustion. A
  * player is refused (`refusal`), and not told a condition only the DM knows of (effectConditions.ts secretConditions);
  * the DM acts all the same and is only told (`warning`). An end of turn, a saving throw and a death save are no actions
  * and never ask here, nor does standing up: a speed of 0 decides that.
@@ -139,8 +140,9 @@ export async function incapacitatedRefusal(campaignId: string, role: string | un
   const conditions = [...(token.conditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])];
   const why = incapacitating(conditions);
   const down = !!sheet && sheetAtZero(sheet);
-  if (!why && !down) return {};
-  const said = (reason: string | null) => (reason ? `${reason}: no actions` : down ? 'At 0 hit points: no actions' : 'It cannot act now');
+  const dead = !!sheet && diedOfExhaustion((sheet as { exhaustionLevel?: unknown }).exhaustionLevel);
+  if (!why && !down && !dead) return {};
+  const said = (reason: string | null) => (reason ? `${reason}: no actions` : down ? 'At 0 hit points: no actions' : dead ? 'Dead: no actions' : 'It cannot act now');
   if (role === 'GM') return { warning: said(why) };
   const held = [...await heldEffectsOn(prisma, campaignId, { tokenId: token.id }), ...(token.characterId ? await heldEffectsOn(prisma, campaignId, { characterId: token.characterId }) : [])];
   const secret = secretConditions(held, token.hiddenConditions);

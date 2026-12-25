@@ -91,4 +91,9 @@ describe('RolledDie', () => {
     expect(screen.getByRole('img', { name: 'd6, rolled 1' })).toHaveClass('text-ink');
     expect(screen.getByRole('img', { name: 'd20, rolled 4, dropped' })).toHaveClass('opacity-45');
   });
+
+  it('writes a subtraction with the minus sign, as the sketches do', () => {
+    const { container } = render(<DiceTerm groups={[{ expression: '1d6-1' }]} />);
+    expect(container.textContent).toBe('1d6 − 1');
+  });
 });

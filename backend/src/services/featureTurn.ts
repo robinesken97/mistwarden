@@ -43,12 +43,12 @@ async function fiveE(campaignId: string, characterId: string | null | undefined)
   return found?.gameSystem === 'FIFTH_EDITION' ? { ...found, sheet: sheetAsRead(found.gameSystem, found.data) } : null;
 }
 
-/** Says "`feature`: `text`" to the GM and the character's owner, as a turn hook of an effect does. */
-async function say(io: Server, campaignId: string, character: Character, feature: string, text: string): Promise<void> {
+/** Says "`feature`: `text`" to the GM and, unless `gmOnly`, the character's owner, as a turn hook of an effect does. */
+export async function say(io: Server, campaignId: string, character: Pick<Character, 'id' | 'userId'>, feature: string, text: string, gmOnly = false): Promise<void> {
   const payload = { effect: feature, text: `${feature}: ${text}`, characterId: character.id };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
-    if (role === 'GM' || (role !== 'SPECTATOR' && userId === character.userId)) s.emit('effect.hook', payload);
+    if (role === 'GM' || (!gmOnly && role !== 'SPECTATOR' && userId === character.userId)) s.emit('effect.hook', payload);
   }
 }
 
@@ -67,6 +67,7 @@ export async function onFeatureTurn(io: Server, campaignId: string, change: { pr
     const auto = await clockWritesSheets(campaignId);
     for (const { name, amount } of turnStartHealing(begun.sheet)) {
       const done = auto && (await changeCharacterHitPoints(io, campaignId, begun.id, amount));
+      if (done && done.dead) continue;
       await say(io, campaignId, begun, name, `heals ${amount}${done ? '' : ' (apply it by hand)'}`);
     }
     const temp = bestFeatureTempHp(begun.sheet, 'turnStart', rollOneDie);

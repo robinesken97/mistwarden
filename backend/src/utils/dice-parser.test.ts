@@ -54,6 +54,12 @@ describe('Dice Parser', () => {
   });
 
   describe('Rolls with Modifiers', () => {
+    it('reads the typographic minus of a copied dice term, and keeps the ASCII one', () => {
+      const result = rollDice('1d8 \u2212 1', () => 0);
+      expect(result.total).toBe(0);
+      expect(result.expression).toBe('1d8 - 1');
+    });
+
     test('1d20+5 - roll with addition', () => {
       const result = rollDice('1d20+5');
 

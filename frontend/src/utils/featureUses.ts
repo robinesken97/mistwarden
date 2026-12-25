@@ -11,8 +11,10 @@
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { collectSheetFeatures, readFeatureUses, settleKi, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type GrantedDie } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie } from '@/utils/rules/effects';
+import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type ExhaustionRule, type GrantedDie } from '@/utils/rules/fifthEdition';
+import { effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
+import { currentHpInPlay } from '@/utils/characterHp';
+import { baseFeatureName, classLevelUses, formulaReadsAbility, formulaValue, hpMaxBonus, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie } from '@/utils/rules/effects';
 import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
@@ -64,9 +66,12 @@ function knownUses(name: string) {
 function knownMax(rule: NonNullable<ReturnType<typeof knownUses>>, ctx: UsesContext): number | undefined {
   if (rule.column) return inClass(ctx, rule.owner) ? count(ctx.columns?.[rule.column]) : undefined;
   if (formulaReadsAbility(rule.max) && ctx.charismaModifier === undefined) return undefined;
-  const sheet = { classes: ctx.className ? [{ name: ctx.className, level: ctx.classLevel }] : [], stats: { charisma: { modifier: ctx.charismaModifier } } };
-  return formulaValue(rule.max, sheet);
+  return formulaValue(rule.max, contextSheet(ctx));
 }
+
+/** The class gaining a level and the Charisma modifier, as a formula reads them off a sheet. */
+const contextSheet = (ctx: UsesContext) => ({ classes: ctx.className ? [{ name: ctx.className, level: ctx.classLevel }] : [], stats: { charisma: { modifier: ctx.charismaModifier } } });
+
 export { baseFeatureName };
 
 /** What one tracker stands for: the base name, or the whole name for a feature whose parenthesis names another one ("Mystic Arcanum (7th level)"). */
@@ -75,7 +80,7 @@ const trackerKey = (name: string) => (knownUses(name)?.distinct ? name.trim().to
 /** The uses a known feature starts with, none spent; undefined for any other or a count the context lacks. */
 export function knownFeatureUses(name: string, ctx: UsesContext = {}): FeatureUses | undefined {
   const rule = knownUses(name);
-  const max = rule && (namedUsesCount(name) ?? knownMax(rule, ctx));
+  const max = rule && (classLevelUses(rule.max, contextSheet(ctx)) ?? namedUsesCount(name) ?? knownMax(rule, ctx));
   return rule && max && max > 0 ? { max, used: 0, recharge: rule.recharge } : undefined;
 }
 
@@ -141,6 +146,27 @@ export const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', 
  */
 export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: FifthEditionCharacterData; vanished: number };
 
+/** What the table says of a rest. */
+export interface RestTable {
+  /** The campaign's table rule (rules/tableRules.ts): other than `full` leaves hit points to Hit Dice. */
+  longRestHealing?: LongRestHealing;
+  /** The campaign's exhaustion rule, for the maximum hit points come back to. */
+  exhaustionRule?: ExhaustionRule;
+  /** The maximum of the rested sheet, where the caller knows more of it than the sheet does (the table's effects). */
+  maximum?: (rested: FifthEditionCharacterData) => number;
+  /** The DM takes the rest: told what the rules say, never refused. */
+  byDm?: boolean;
+}
+
+/**
+ * Why a long rest gives this sheet nothing, or null: "a character must have at least 1 hit point at the start of the rest
+ * to gain its benefits" (SRD 5.1, Long Rest), and the dead rest no more (sheetIsDead).
+ */
+export function longRestRefusal(sheet: FifthEditionCharacterData): string | null {
+  if (sheetIsDead(sheet)) return 'This character is dead: a long rest gives it nothing.';
+  return sheet.hp && currentHpInPlay(sheet.hp) === 0 ? 'A long rest needs at least 1 hit point at its start: it gives nothing.' : null;
+}
+
 /**
  * A short or a long rest, and what it changed in words, for the confirmation.
  * Both bring back the uses and item charges that recharge on them (a long
@@ -160,11 +186,12 @@ export function takeRest(
   sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots: CreatedSlotsHook = vanishCreatedSlots,
   automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null,
   rollDie: (sides: number) => number = rollOneDie,
-  /** The campaign's table rules (rules/tableRules.ts): `longRestHealing` other than `full` leaves hit points to Hit Dice. */
-  table?: { longRestHealing?: LongRestHealing },
-): { sheet: FifthEditionCharacterData; changes: string[] } {
+  table?: RestTable,
+): { sheet: FifthEditionCharacterData; changes: string[]; /** Why the rest gives nothing; the sheet is as it was. */ refused?: string } {
+  const without = kind === 'long' ? longRestRefusal(sheet) : null;
+  if (without && !table?.byDm) return { sheet, changes: [without], refused: without };
   const out: FifthEditionCharacterData = { ...sheet };
-  const changes: string[] = [];
+  const changes: string[] = without ? [`${without} The DM overrules it.`] : [];
   // The Song of Rest die a spent Hit Die had belongs to the rest now over (character.hitdice.spend); the next one hears it again.
   delete out.songOfRestHeard;
 
@@ -291,10 +318,13 @@ export function takeRest(
     Object.assign(out, concentration.sheet);
   }
 
-  if (sheet.hp && sheet.hp.current < sheet.hp.maximum) {
+  // The maximum once the rest is over: its effects ended, its items counted, one level of exhaustion less.
+  const rested = { ...out, exhaustionLevel: Math.max(0, exhaustionLevel(sheet.exhaustionLevel) - 1) };
+  const maximum = !sheet.hp ? 0 : table?.maximum?.(rested) ?? effectiveMaxHitPoints(sheet.hp.maximum, hpMaxBonus(rested, undefined, table?.exhaustionRule));
+  if (sheet.hp && sheet.hp.current < maximum) {
     if (longRestHeals(table?.longRestHealing ?? 'full')) {
-      changes.push(`Hit points ${sheet.hp.current} → ${sheet.hp.maximum}`);
-      out.hp = { ...sheet.hp, current: sheet.hp.maximum };
+      changes.push(`Hit points ${sheet.hp.current} → ${maximum}`);
+      out.hp = { ...sheet.hp, current: maximum };
     } else changes.push('Hit points stay as they are: Hit Dice heal');
   }
   // Temporary hit points last no longer than a long rest (SRD 5.1); a feature's new grant comes after.

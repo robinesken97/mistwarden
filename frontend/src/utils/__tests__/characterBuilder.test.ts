@@ -207,7 +207,7 @@ describe('buildCharacter', () => {
       { name: 'Shelter of the Faithful', description: 'As an acolyte, you command respect.', origin: { kind: 'background', owner: 'Acolyte' } },
       expect.objectContaining({ name: 'Arcane Recovery' }),
     ]));
-    expect(sheet.spellcasting).toMatchObject({ class: 'Wizard', ability: 'Intelligence', cantrips: ['Fire Bolt'], spells: [expect.objectContaining({ name: 'Magic Missile', librarySpellId: 'mm' })] });
+    expect(sheet.spellcasting).toMatchObject({ class: 'Wizard', ability: 'Intelligence', cantrips: [], spells: [expect.objectContaining({ name: 'Fire Bolt', level: 0, class: 'Wizard' }), expect.objectContaining({ name: 'Magic Missile', librarySpellId: 'mm' })] });
     expect(sheet.spellcasting?.slots?.['1']).toEqual({ total: 2, expended: 0 });
   });
 
@@ -424,8 +424,10 @@ describe('spells', () => {
   it('keeps a description of the player\'s own, with and without a library class', () => {
     const s = state({ cls: { name: 'Wizard', id: 'w', level: 1, hitDie: 6 }, spells: [{ name: 'Light', level: 0 }, { name: 'Glimmer', level: 0, description: 'Faint.' }, { name: 'Kettle', level: 1, description: 'Boils.' }] });
     for (const sheet of [buildCharacter(STARTER, s, { cls: WIZARD }), buildCharacter(STARTER, s, {})]) {
-      expect(sheet.spellcasting!.cantrips).toEqual(['Light']);
-      expect(sheet.spellcasting!.spells).toEqual([expect.objectContaining({ name: 'Glimmer', level: 0, description: 'Faint.' }), expect.objectContaining({ name: 'Kettle', level: 1, description: 'Boils.' })]);
+      // A cantrip of a class is a row with the class; without one it stays a name.
+      const light = sheet.spellcasting!.spells!.some((r) => r.class) ? [expect.objectContaining({ name: 'Light', level: 0, class: 'Wizard' })] : [];
+      expect(sheet.spellcasting!.cantrips).toEqual(light.length ? [] : ['Light']);
+      expect(sheet.spellcasting!.spells).toEqual([...light, expect.objectContaining({ name: 'Glimmer', level: 0, description: 'Faint.' }), expect.objectContaining({ name: 'Kettle', level: 1, description: 'Boils.' })]);
     }
   });
 });

@@ -22,6 +22,7 @@ import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { NO_DAMAGE_ON_CAST, damageAddsUp, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
@@ -223,7 +224,7 @@ export const typedPart = (part: Pick<DamagePart, 'expression' | 'type'>): Damage
 
 /** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
 export function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellSummary | null, level: number, sheet: FifthEditionCharacterData | undefined, mods: readonly SourcedModifier[]) {
-  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes, name: spell.name });
+  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes, class: spellClass(sheet, spell, linked?.classes), name: spell.name });
 }
 
 /**
@@ -320,13 +321,15 @@ export const upcastParsed = (linked: SpellSummary | null) => readHigherLevel(lin
  * `upcast` what a higher slot adds, `offReason` why Cast is off for want of a slot. `single`, where several rows share one window (a weapon's Cast rows): this row's is open only
  * while it is `mine`, and opening it takes it with `claim`. `open`: the row's details show too, which read the Upcast line.
  */
-export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open = false, onRollDamage, single, unprepared = false }: {
+export function useSpellCast({ spell, linked, innate, spellcasting, sheet: stored, live, held, mods, castBlock, characterLevel, campaignId, open = false, onRollDamage, single, unprepared = false }: {
   spell: Spell; linked: SpellSummary | null; innate?: InnateSpell; spellcasting: Spellcasting; sheet?: FifthEditionCharacterData; live?: SheetLive; held: FifthEditionConcentration | null;
   mods: readonly SourcedModifier[]; castBlock: CastBlock | null; characterLevel: number; campaignId?: string | null; open?: boolean; onRollDamage?: SheetRollHandler;
   single?: { mine: boolean; claim: () => void };
   /** A spell the character has not prepared: never cast on the first press, the menu says so. */
   unprepared?: boolean;
 }) {
+  // The sheet as it casts this spell: with the ability of the spell's own class.
+  const sheet = stored && withSpellAbility(stored, spell, linked?.classes);
   const [flow, setFlow] = useState<Flow | null>(null);
   const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
   const [overchannel, setOverchannel] = useState(false);
@@ -634,5 +637,5 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
       )}
     </>
   );
-  return { button, panel, focusHeld, upcast, preview, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
+  return { button, panel, focusHeld, upcast, preview, /** The sheet with the spell's own casting ability: its save DC and attack are read from it. */ castSheet: sheet, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
 }

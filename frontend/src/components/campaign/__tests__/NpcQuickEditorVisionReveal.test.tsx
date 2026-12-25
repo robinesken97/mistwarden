@@ -68,8 +68,12 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
+const openSenses = () => fireEvent.click(screen.getByRole('button', { name: /^Senses/ }));
+const pill = (name: string) => screen.getByRole('button', { name });
+
 it('turns the token\'s vision off and on', () => {
   open({});
+  openSenses();
   const vision = screen.getByRole('switch', { name: 'Vision' });
   expect(vision).toBeChecked();
   fireEvent.click(vision);
@@ -79,6 +83,7 @@ it('turns the token\'s vision off and on', () => {
 // p09: blindsight and truesight in squares, and the two sense switches, each saved on its own.
 it('sets the token\'s blindsight, truesight and the two sense switches', () => {
   open({ blindsightRadius: 0, seesInvisible: false });
+  openSenses();
   const blindsight = screen.getByLabelText('Blindsight in grid squares');
   fireEvent.change(blindsight, { target: { value: '2' } });
   fireEvent.blur(blindsight);
@@ -101,11 +106,11 @@ it('offers the players, and only while the token is obscured', () => {
 it('adds a player to those shown its identity, and takes one off', () => {
   open({ obscured: true, revealedTo: ['rex'] });
   expect(screen.getByRole('group', { name: 'Show its identity to' })).toBeInTheDocument();
-  expect(screen.queryByRole('checkbox', { name: 'Wes' })).not.toBeInTheDocument();
-  expect(screen.getByRole('checkbox', { name: 'Rex' })).toBeChecked();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Pia' }));
+  expect(screen.queryByRole('button', { name: 'Wes' })).not.toBeInTheDocument();
+  expect(pill('Rex')).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(pill('Pia'));
   expect(updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-1', 'cultist', { revealedTo: ['rex', 'pia'] });
   // Before the first save is answered: built on the change just made, not on the table's list.
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Rex' }));
+  fireEvent.click(pill('Rex'));
   expect(updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-1', 'cultist', { revealedTo: ['pia'] });
 });

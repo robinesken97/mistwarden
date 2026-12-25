@@ -110,7 +110,7 @@ import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { allyNearTarget, autoCritReason, targetContext, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
-import type { HitPoints } from '../utils/rules/hitPoints';
+import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { reactionEffect, reactionOptions, type ReactionOption } from '../utils/rules/effects/reactions';
 import { featuresOf, slotsOnCastMode, takeSpellSlot } from '../utils/featureSpend';
@@ -132,8 +132,9 @@ import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
-import { sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
+import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
+import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
@@ -147,6 +148,7 @@ import { eventSheetIds, maskedFor, projectCombatEvent, type CombatViewer } from 
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
+import { castingSheet } from './spellAbility';
 import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -381,12 +383,16 @@ async function armorClassOf(campaignId: string, token: Token): Promise<number | 
   return npcStatValue(token.statBlock, 'ac', collectModifiers({ applied: held }))?.value ?? null;
 }
 
-/** A target's hit points now: its sheet's, with the form it is in (formHpOf), else its token's. */
+/**
+ * A target's hit points now: its sheet's, by the maximum in force and no higher than it, as the change itself counts them
+ * (sheetHp.ts withinMaximum), with the form it is in (formHpOf); else its token's.
+ */
 export async function hitPointsOf(campaignId: string, token: Token): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
   const sheet = await sheetOf(campaignId, token);
   if (sheet) {
-    const hp = extractCharacterHp('FIFTH_EDITION', readJsonObject(sheet.data as Prisma.JsonValue));
-    return hp ? { hp: { current: hp.current, max: hp.max, temp: hp.temp }, form: formHpOf(sheet.data) } : null;
+    const bonus = (await hpMaxBonuses(prisma, campaignId, [{ id: sheet.id, gameSystem: 'FIFTH_EDITION', data: sheet.data }])).get(sheet.id)?.all ?? 0;
+    const hp = extractCharacterHp('FIFTH_EDITION', readJsonObject(withinMaximum(sheet.data, bonus) as Prisma.JsonValue));
+    return hp ? { hp: { current: hp.current, max: effectiveMaxHitPoints(hp.max, bonus), temp: hp.temp }, form: formHpOf(sheet.data) } : null;
   }
   return token.hp ? { hp: token.hp, form: null } : null;
 }
@@ -854,8 +860,8 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     }
   }
   if (request.kind === 'save') {
-    // A player's DC is their sheet's; the GM's is theirs to set, else the actor's sheet.
-    const dc = request.dc ?? (actorSheet ? fifthEditionSpellSaveDC(actorSheet.data) : null);
+    // A player's DC is their sheet's for the spell; the GM's is theirs to set, else the actor's sheet.
+    const dc = request.dc ?? (actorSheet ? fifthEditionSpellSaveDC(await castingSheet(campaignId, actorSheet.data, request.spell, request.spell?.castAbility)) : null);
     // Without a DC nothing could resolve the saves (nor `combat.resolve`): refused rather than left waiting.
     if (dc === null) return refuse(member.role === 'GM' ? 'A save needs a DC: set one, or act with a creature that has a spell save DC' : 'Your creature has no spell save DC');
     event.against = { kind: 'dc', dc, ability: request.ability, ...(request.abilities && { abilities: request.abilities }) };
@@ -1359,7 +1365,12 @@ async function giveHealing(io: Server, campaignId: string, event: CombatEvent, i
   // Another token of a character healed by this event: the same hit points, given once.
   const twin = !!creature.characterId && event.targets.some((t, i) => i !== index && t.heal?.applied && t.creature.characterId === creature.characterId);
   if (twin || heal.amount === 0) await prisma.$transaction((tx) => given(tx, 0));
-  else if (creature.characterId) await changeCharacterHitPoints(io, campaignId, creature.characterId, heal.amount, undefined, undefined, false, (tx, { gained, told }) => given(tx, gained, told));
+  else if (creature.characterId) {
+    const healed = await changeCharacterHitPoints(io, campaignId, creature.characterId, heal.amount, undefined, undefined, false, (tx, { gained, told }) => given(tx, gained, told));
+    // Why it gained nothing, to the GM and its owner. Never the spell's name; a secret event's to the GM alone.
+    const dead = healed && healed.dead ? await prisma.character.findUnique({ where: { id: creature.characterId }, select: { id: true, userId: true } }) : null;
+    if (dead) await say(io, campaignId, dead, 'Healing', DEAD_HEALS_NOTHING, event.secret);
+  }
   else await healToken(io, campaignId, creature.tokenId, heal.amount, (tx, gained) => given(tx, gained));
 }
 

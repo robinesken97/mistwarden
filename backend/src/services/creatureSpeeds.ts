@@ -10,8 +10,9 @@
  * - A Fantasy d20 character: the sheet's speeds.
  * - Any other token: its stat block's line ("30 ft., fly 60 ft."); a
  *   character in a form, its form's (services/transform.ts).
- * - Under the table's encumbrance variant (rules/tableRules.ts), the feet the carried
- *   weight takes off every speed of a 5E character, typed or worked out.
+ * - What the carried weight does to every speed of a 5E character, typed or worked out
+ *   (rules/fifthEdition.ts sheetSpeedLoad): the feet the encumbrance variant takes off, and
+ *   5 feet at most over the carrying capacity.
  * - On top of each, the table's effects in force on it (Haste, Slow,
  *   Longstrider), and 0 for every speed under a condition that stops
  *   movement (rules/fifthEdition.ts SPEED_ZERO_CONDITIONS).
@@ -25,8 +26,8 @@ import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { Token } from '../websocket/shared';
 import { moveIsSlowed, standUpSpeedFt, type MoveMode } from '../utils/movementCost';
-import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, sheetAbilityScore } from '../utils/rules/fifthEdition';
-import { loadSpeedPenalty, tableRulesOf } from '../utils/rules/tableRules';
+import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, loadedSpeed, sheetAbilityScore, sheetSpeedLoad } from '../utils/rules/fifthEdition';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
 
 export type SpeedKind = MoveMode;
@@ -58,10 +59,10 @@ export function speedsOf(
     const mods = collectModifiers({ sheet, applied });
     const exhaustion = exhaustionRuleOf(rules);
     const stored = (sheet as { stats?: { strength?: { score?: unknown } } } | null)?.stats?.strength?.score;
-    const load = loadSpeedPenalty(tableRulesOf(rules), tracks, (sheet as { inventory?: unknown } | null)?.inventory, typeof stored === 'number' ? sheetAbilityScore(sheet, 'strength', stored) : 0);
+    const load = sheetSpeedLoad(sheet, tableRulesOf(rules), tracks, typeof stored === 'number' ? sheetAbilityScore(sheet, 'strength', stored) : 0, mods);
     const walk = fifthEditionSpeed(sheet, exhaustion, mods, load);
     const typed = feetOf(walk.value ?? (sheet as { speed?: unknown } | null)?.speed);
-    speeds.walk = walk.mode === 'computed' ? walk.value ?? null : typed === null ? null : Math.max(0, withEffects(typed, onTop) - load);
+    speeds.walk = walk.mode === 'computed' ? walk.value ?? null : typed === null ? null : loadedSpeed(withEffects(typed, onTop), load);
     for (const { kind, feet } of fifthEditionOtherSpeeds(sheet, exhaustion, mods, load)) speeds[kind] = feet;
   } else {
     // A Fantasy d20 sheet: the land speed, and the others as a list of words ("fly 30 feet").
@@ -116,8 +117,8 @@ export async function readMovers(db: Db, campaignId: string, tokens: readonly Sp
     })
     : [];
   const byId = new Map(characters.map((c) => [c.id, c]));
-  // Weight counts only where the campaign tracks it: read when the variant is on, so a campaign without it costs no extra read.
-  const tracks = tableRulesOf(rules).encumbrance === 'variant' ? (await db.campaign.findUnique({ where: { id: campaignId }, select: { trackEncumbrance: true } }))?.trackEncumbrance !== false : true;
+  // Weight counts only where the campaign tracks it: read when a 5E sheet is among them, so any other costs no extra read.
+  const tracks = characters.some((c) => c.gameSystem === 'FIFTH_EDITION') ? (await db.campaign.findUnique({ where: { id: campaignId }, select: { trackEncumbrance: true } }))?.trackEncumbrance !== false : true;
   // A character in a form (services/transform.ts) moves at the form's printed speeds, the table's effects on top.
   const formIds = [...new Set(characters.flatMap((c) => {
     const id = (c.data as { hp?: { form?: { creatureId?: unknown } } } | null)?.hp?.form?.creatureId;

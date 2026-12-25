@@ -673,6 +673,7 @@
         "prepared": true,
         "alwaysPrepared": true,
         "class": "class 3210",
+        "ability": "wis",
         "ritual": false,
         "concentration": true,
         "description": "Stored spell description.",

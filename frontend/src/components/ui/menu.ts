@@ -27,6 +27,8 @@ export interface MenuCommandBase {
   icon?: LucideIcon;
   /** A tooltip. */
   title?: string;
+  /** A second line under the label, for what a touch screen cannot hover (a command without a submenu's arrow). */
+  note?: string;
   /** Drawn dimmed and cannot be pressed, its label unchanged (Move up on the first row); `busy` swaps the label instead. */
   disabled?: boolean;
   /**

@@ -38,7 +38,7 @@ import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from 
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
 import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAILED_MESSAGE } from '../services/campaignImporter';
 import { ArchiveRefusedError } from '../utils/archive';
-import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, type InspirationEffect } from '../validators/campaigns';
+import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, defaultInspirationEffect, type InspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
@@ -272,6 +272,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         gameSystem: gameSystem || null,
         edition: edition ?? '2014',
         contentPolicy: contentPolicy ?? defaultContentPolicy(edition ?? '2014'),
+        // SRD 5.1: inspiration gives advantage, chosen before the roll; the 2024 rules reroll (frontend utils/inspiration.ts RULES_PRESETS).
+        inspirationEffect: defaultInspirationEffect(edition),
         ...(rules ? { rules } : {}),
       },
     });

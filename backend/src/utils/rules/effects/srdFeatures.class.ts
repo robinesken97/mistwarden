@@ -9,7 +9,8 @@ import type { FeatureMapping } from './srdFeatures';
 
 export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
-  'class:*:channel divinity': { uses: { max: 1, recharge: 'short' } },
+  // One use, and by the cleric level alone a second at 6th and a third at 18th; a second class that gives it adds none (SRD 5.1, Multiclassing).
+  'class:*:channel divinity': { uses: { max: { sum: [1, { class: 'cleric', steps: [{ level: 6, value: 1 }, { level: 18, value: 2 }] }] }, recharge: 'short' } },
   'class:*:great weapon fighting': { reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
   // Archery (Fighting Style; Fighter, Ranger): +2 to attack rolls with ranged weapons.
   'class:*:archery': {

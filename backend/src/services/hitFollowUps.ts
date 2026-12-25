@@ -30,6 +30,7 @@ import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { takeNamedCost } from '../utils/featureSpend';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { costAmount, costPayerNames } from '../utils/rules/fifthEdition';
+import { sheetIsDead } from '../utils/rules/hitPoints';
 import { toJson } from '../utils/prisma-json';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState } from '../websocket/initiativeState';
@@ -123,10 +124,9 @@ async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, tar
   return !(who.not ?? []).some((word) => type === word || new RegExp(`\\b${word}\\b`).test(words));
 }
 
-/** Dead: a creature that dies at 0 hit points, or a character with three failed death saves. */
+/** Dead: a creature that dies at 0 hit points, or a character whose sheet says so (sheetIsDead). */
 async function isDead(campaignId: string, token: Token): Promise<boolean> {
-  const sheet = (await sheetOf(campaignId, token))?.data as { deathSaves?: { failures?: unknown } } | undefined;
-  if (Number(sheet?.deathSaves?.failures ?? 0) >= 3) return true;
+  if (sheetIsDead((await sheetOf(campaignId, token))?.data)) return true;
   const now = await hitPointsOf(campaignId, token);
   return !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0 && (await zeroRuleOf(campaignId, token)) === 'monster';
 }

@@ -69,7 +69,7 @@ it('says why an uploaded picture was refused', async () => {
   api.uploadAsset.mockRejectedValue(refusal(400, 'That file is not a PNG, JPEG, WebP or GIF picture'));
   const { container } = { container: document.body };
   open();
-  fireEvent.click(screen.getByTitle('Add a token image'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a token image' }));
   await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'goblin.png', { type: 'image/png' }));
   await waitFor(() => expect(showToast).toHaveBeenCalledWith('That file is not a PNG, JPEG, WebP or GIF picture', 'error'));
 });
@@ -79,7 +79,7 @@ const fromCreature: Token = { ...goblin, imageUrl: '/api/assets/tokens/goblin-ar
 it('says why the picture could not be saved to the creature', async () => {
   api.updateCreature.mockRejectedValue(refusal(400, 'imageUrl: Too big: expected string to have <=500 characters'));
   open(fromCreature);
-  fireEvent.click(screen.getByTitle('Change token image'));
+  fireEvent.click(screen.getByRole('button', { name: 'Change token image' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Save image to creature template' }));
   await waitFor(() => expect(showToast).toHaveBeenCalledWith('imageUrl: Too big: expected string to have <=500 characters', 'error'));
 });
@@ -90,8 +90,8 @@ it('says why a custom copy of an SRD creature could not be made', async () => {
   api.listCreatures.mockResolvedValue({ creatures: [], total: 0 });
   api.duplicateCreature.mockRejectedValue(refusal(400, 'The campaign has too many creatures'));
   open(fromCreature);
-  fireEvent.click(screen.getByTitle('Change token image'));
+  fireEvent.click(screen.getByRole('button', { name: 'Change token image' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Save image to creature template' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Create & Save Image' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Create and save' }));
   await waitFor(() => expect(showToast).toHaveBeenCalledWith('The campaign has too many creatures', 'error'));
 });

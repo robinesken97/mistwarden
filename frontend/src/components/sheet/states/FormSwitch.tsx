@@ -22,7 +22,7 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
   // With the form's page given, its Revert decides: one without leaves a reader none.
   const revert = props.form ? props.form.onRevert : props.onRevertForm;
   // The own maximum as the effects give it (Aid), as on every other line of hit points.
-  const own = stored.hp && `${stored.hp.current} / ${effectiveMaxHitPoints(stored.hp.maximum, hpMaxBonus(stored, core.mods.table))}`;
+  const own = stored.hp && `${stored.hp.current} / ${effectiveMaxHitPoints(stored.hp.maximum, hpMaxBonus(stored, core.mods.table, core.exhaustionRule))}`;
   const left = props.form?.timeLeft ?? (held.permanent ? 'Permanent' : undefined);
   // Wild Shape is left as a bonus action (SRD 5.1); another form says what it comes from.
   // The ring's mark says the bonus action; the line under the title does not repeat it.

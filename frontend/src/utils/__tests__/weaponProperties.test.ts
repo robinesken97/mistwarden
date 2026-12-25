@@ -16,7 +16,6 @@ import {
   isCanonicalWeaponProperty,
   hasWeaponProperty,
   toggleWeaponProperty,
-  customWeaponProperties,
   addCustomWeaponProperty,
 } from '../weaponProperties';
 import { FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX } from '@/constants/sheetLimits';
@@ -133,23 +132,5 @@ describe('addCustomWeaponProperty', () => {
     const original = ['finesse'];
     addCustomWeaponProperty(original, 'moonforged');
     expect(original).toEqual(['finesse']);
-  });
-});
-
-describe('customWeaponProperties', () => {
-  // Homebrew is normal; a list that dropped what it did not recognise is the
-  // same mistake that filed a player's Thieves' Cant under Weapons.
-  it('reports the ones the rules do not name', () => {
-    expect(customWeaponProperties(['finesse', 'silvered', 'light', 'returning'])).toEqual([
-      'silvered', 'returning',
-    ]);
-  });
-
-  it('reports nothing when every property is canonical', () => {
-    expect(customWeaponProperties(['finesse', 'Light'])).toEqual([]);
-  });
-
-  it('ignores blanks', () => {
-    expect(customWeaponProperties(['', '   ', 'silvered'])).toEqual(['silvered']);
   });
 });

@@ -71,15 +71,6 @@ export function toggleWeaponProperty(
 }
 
 /**
- * The properties a weapon carries that the rules do not name — homebrew, or
- * anything an import brought with it. Shown alongside the toggles so they are
- * visible and removable rather than silently preserved.
- */
-export function customWeaponProperties(properties: readonly string[]): string[] {
-  return properties.filter((entry) => entry.trim().length > 0 && !isCanonicalWeaponProperty(entry));
-}
-
-/**
  * Add a property of the player's own.
  *
  * The eleven the rules name are the common case, not the limit — a homebrew

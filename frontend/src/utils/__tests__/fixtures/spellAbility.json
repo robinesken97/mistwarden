@@ -1,0 +1,46 @@
+{
+  "comment": "Read by frontend/src/utils/__tests__/spellAbility.test.ts and backend/src/utils/rules/__tests__/spellAbility.test.ts: the sheet and the server show one DC. Proficiency +3; STR 10 (+0), INT 18 (+4), WIS 14 (+2), CHA 12 (+1).",
+  "library": {
+    "fire-bolt": ["Sorcerer", "Wizard"],
+    "sacred-flame": ["Cleric"],
+    "guiding-bolt": ["Cleric"],
+    "light": ["Bard", "Cleric", "Sorcerer", "Wizard"],
+    "prestidigitation": ["Bard", "Sorcerer", "Warlock", "Wizard"],
+    "home-brew": []
+  },
+  "sheets": {
+    "clericFirst": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Wizard", "level": 3 }], "casting": { "class": "Cleric", "ability": "wisdom" } },
+    "wizardFirst": { "classes": [{ "name": "Wizard", "level": 3 }, { "name": "Cleric", "level": 3 }], "casting": { "class": "Wizard", "ability": "intelligence" } },
+    "changedByHand": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Wizard", "level": 3 }], "casting": { "class": "Cleric", "ability": "charisma" } },
+    "warlockWizard": { "classes": [{ "name": "Wizard", "level": 3 }, { "name": "Warlock", "level": 3 }], "casting": { "class": "Wizard", "ability": "intelligence" } },
+    "pactCleric": { "classes": [{ "name": "Warlock", "level": 3 }, { "name": "Cleric", "level": 3 }], "casting": { "class": "Warlock", "ability": "charisma" } },
+    "wizardOnly": { "classes": [{ "name": "Wizard", "level": 6 }], "casting": { "class": "Wizard", "ability": "intelligence" } },
+    "clericPaladin1": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Paladin", "level": 1 }], "casting": { "class": "Cleric", "ability": "wisdom" } },
+    "clericPaladin2": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Paladin", "level": 2 }], "casting": { "class": "Cleric", "ability": "wisdom" } },
+    "wizardFighter": { "classes": [{ "name": "Wizard", "level": 3 }, { "name": "Fighter", "level": 3 }], "casting": { "class": "Wizard", "ability": "wisdom" } },
+    "paladinNamed": { "classes": [{ "name": "Paladin", "level": 1 }, { "name": "Cleric", "level": 4 }], "casting": { "class": "Paladin", "ability": "charisma" } },
+    "rangerNamed": { "classes": [{ "name": "Ranger", "level": 1 }, { "name": "Bard", "level": 4 }], "casting": { "class": "Ranger", "ability": "wisdom" } }
+  },
+  "cases": [
+    { "name": "Fire Bolt of a cleric and wizard, by its row's class", "sheet": "clericFirst", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard" }, "ability": "int", "dc": 15, "attack": 7 },
+    { "name": "Sacred Flame of a cleric and wizard", "sheet": "clericFirst", "spell": { "name": "Sacred Flame", "level": 0, "class": "Cleric" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "Fire Bolt with the wizard first", "sheet": "wizardFirst", "spell": { "name": "Fire Bolt", "level": 0, "class": "wizard" }, "ability": "int", "dc": 15, "attack": 7 },
+    { "name": "Sacred Flame with the wizard first", "sheet": "wizardFirst", "spell": { "name": "Sacred Flame", "level": 0, "class": "Cleric" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "no class, one of the classes on the spell's list", "sheet": "clericFirst", "spell": { "name": "Fire Bolt", "level": 0, "librarySpellId": "fire-bolt" }, "ability": "int", "dc": 15, "attack": 7 },
+    { "name": "no class, both classes on the list", "sheet": "clericFirst", "spell": { "name": "Light", "level": 0, "librarySpellId": "light" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "no class and no link", "sheet": "wizardFirst", "spell": { "name": "Sacred Flame", "level": 0 }, "ability": "int", "dc": 15, "attack": 7 },
+    { "name": "a class the sheet no longer has, the list decides", "sheet": "clericFirst", "spell": { "name": "Fire Bolt", "level": 0, "class": "Sorcerer", "librarySpellId": "fire-bolt" }, "ability": "int", "dc": 15, "attack": 7 },
+    { "name": "a class the sheet no longer has, nothing else said", "sheet": "wizardFirst", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "int", "dc": 15, "attack": 7 },
+    { "name": "a Tome cantrip of a warlock and wizard, by the choice that wrote it", "sheet": "warlockWizard", "spell": { "name": "Prestidigitation", "level": 0, "librarySpellId": "prestidigitation", "fromChoice": { "feature": "class:warlock:pact boon", "choice": "tome" } }, "ability": "cha", "dc": 12, "attack": 4 },
+    { "name": "a cleric spell, whatever slot casts it", "sheet": "pactCleric", "spell": { "name": "Guiding Bolt", "level": 1, "class": "Cleric" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "a row's own ability", "sheet": "clericFirst", "spell": { "name": "Mage Hand", "level": 0, "class": "Cleric", "ability": "cha" }, "ability": "cha", "dc": 12, "attack": 4 },
+    { "name": "a row's own ability with one casting class", "sheet": "wizardOnly", "spell": { "name": "Mage Hand", "level": 0, "ability": "wis" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "an ability changed by hand holds for the class the sheet names", "sheet": "changedByHand", "spell": { "name": "Sacred Flame", "level": 0, "class": "Cleric" }, "ability": "cha", "dc": 12, "attack": 4 },
+    { "name": "and not for the other", "sheet": "changedByHand", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard" }, "ability": "int", "dc": 15, "attack": 7 },
+    { "name": "one casting class: the ability changed by hand holds", "sheet": "wizardFighter", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard", "librarySpellId": "fire-bolt" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "a paladin of 1st level does not cast yet", "sheet": "clericPaladin1", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "a paladin of 2nd level does", "sheet": "clericPaladin2", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "cha", "dc": 12, "attack": 4 },
+    { "name": "the sheet names a paladin of 1st level: the cleric's own ability", "sheet": "paladinNamed", "spell": { "name": "Guiding Bolt", "level": 1, "class": "Cleric" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "the sheet names a ranger of 1st level: the bard's own ability", "sheet": "rangerNamed", "spell": { "name": "Vicious Mockery", "level": 0, "class": "Bard" }, "ability": "cha", "dc": 12, "attack": 4 }
+  ]
+}

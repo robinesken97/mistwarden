@@ -9,7 +9,6 @@
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { innateSpells, type InnateSpell } from '@/utils/rules/effects';
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
 
 type Sheet = FifthEditionCharacterData;
 
@@ -64,11 +63,3 @@ export function restInnate(sheet: Sheet, kind: 'short' | 'long'): { sheet: Sheet
   }
   return { sheet: out, restored };
 }
-
-/** The sheet's numbers read with the spell's own casting ability in place of the sheet's, where it names one. */
-const withAbility = (sheet: Sheet, spell: InnateSpell): Sheet =>
-  (spell.ability ? { ...sheet, spellcasting: { ...sheet.spellcasting, ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(spell.ability)] } } : sheet);
-
-/** The save DC and attack bonus of an innate spell: the sheet's, with the spell's own casting ability. */
-export const innateDC = (sheet: Sheet, spell: InnateSpell): number => fifthEditionSpellSaveDC(withAbility(sheet, spell));
-export const innateAttack = (sheet: Sheet, spell: InnateSpell): number => fifthEditionSpellAttackBonus(withAbility(sheet, spell));
