@@ -108,24 +108,21 @@ export function Hint({ children, className, id, role, as: Tag = 'p' }: { childre
 }
 
 /**
- * One fact on the sheet tiles' surface (no frame, not a button's fill): a 20 px symbol, what it is, the value under it. Two or more stand in a `FactTiles` grid, for a few numbers
- * that belong together and are read at a glance (what an archive holds). Labels stay on one line: keep them to one word.
+ * One fact on the fill: the value large, one word under it (approved sketch dashboard-import). Four stand in a `FactTiles`
+ * row, for numbers that belong together and are read at a glance (what an archive holds). Labels stay on one line.
  */
-export function FactTile({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: ReactNode }) {
+export function FactTile({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-ink/5 p-4">
-      <Icon className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />
-      <div className="min-w-0">
-        <Hint>{label}</Hint>
-        <p className="row-title mt-3 text-base font-bold! text-ink">{value}</p>
-      </div>
+    <div className="flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-1 pb-4 pt-5">
+      <p className="text-xl font-bold text-ink [text-box:trim-both_cap_alphabetic]">{value}</p>
+      <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{label}</p>
     </div>
   );
 }
 
-/** The grid of FactTiles: two columns, 12 px apart. */
+/** The row of FactTiles: four equal columns. */
 export function FactTiles({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3">{children}</div>;
+  return <div className="grid grid-cols-4 gap-2 sm:gap-3">{children}</div>;
 }
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.

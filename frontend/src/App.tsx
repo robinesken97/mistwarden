@@ -69,6 +69,7 @@ const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Li
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 const DashboardDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DashboardDev')) : null;
 const AdminDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AdminDev')) : null;
+const PeopleDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PeopleDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
@@ -274,6 +275,8 @@ function App() {
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {DashboardDev && <Route path="/dev/dashboard" element={<DashboardDev />} />}
           {AdminDev && <Route path="/dev/admin" element={<AdminDev />} />}
+          {PeopleDev && <Route path="/dev/characters" element={<PeopleDev />} />}
+          {PeopleDev && <Route path="/dev/templates" element={<PeopleDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}

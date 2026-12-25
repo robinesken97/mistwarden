@@ -109,7 +109,7 @@ export function RowGroup({ title, icon, count, note, as = 'section', headAs = 'h
   title?: ReactNode; icon?: LucideIcon; count?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
   /** A line on the whole group, under its sub-header: 14/20 muted. */
   note?: ReactNode;
-} & HTMLAttributes<HTMLElement>) {
+} & Omit<HTMLAttributes<HTMLElement>, 'title'>) {
   const titleId = useId();
   const Tag = as;
   return (

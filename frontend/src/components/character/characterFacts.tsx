@@ -1,0 +1,19 @@
+// ============================================
+// What a list of characters says about one, in every such list: the ring and the classes.
+// ============================================
+
+import { OriginGlyph } from '@/components/campaign/OptionIcon';
+import { RingSymbol } from '@/components/common/ChangeList';
+
+/** The row's ring: the portrait, or the initial. */
+export function characterRing({ name, tokenImageUrl }: { name: string; tokenImageUrl?: string | null }) {
+  return tokenImageUrl
+    ? <img src={tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
+    : <RingSymbol><span className="font-bold uppercase [text-box:trim-both_cap_alphabetic]">{name.charAt(0)}</span></RingSymbol>;
+}
+
+/** Each class with its symbol before the word, to be spread into a second line (facts). Empty where the sheet names none. */
+export const classFacts = (classes: Array<{ name: string; level: number }> | undefined) =>
+  (classes ?? []).map((c) => (
+    <span className="font-semibold text-ink [&>span:first-child]:text-brand-ink"><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>
+  ));

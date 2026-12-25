@@ -70,13 +70,13 @@ describe('leaving with the backup codes on screen', () => {
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
     await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
     fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: /verify & enable/i }));
+    fireEvent.click(screen.getByRole('button', { name: /verify and enable/i }));
     await screen.findByText('ABCD-EFGH');
 
     // The listener is added by an effect that can run after the codes show.
     await waitFor(() => expect(leavingIsQuestioned()).toBe(true));
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'I have saved my backup codes in a secure location' }));
     expect(leavingIsQuestioned()).toBe(false);
   });
 });
