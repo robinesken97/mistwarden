@@ -382,8 +382,8 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
     mayTemporary: (characterId) => Boolean(user && userMembership && temporaryHpOf(characterId, user, userMembership)),
     // The dialog asks for a missing number, and whether to keep the ones already there.
     onTemporary: (characterId, temporary) => {
-      const held = user && userMembership ? temporaryHpOf(characterId, user, userMembership)?.current : 0;
-      if (temporary && !held) socket?.emitCharacterTemporaryHp({ characterId, temporary });
+      const target = user && userMembership ? temporaryHpOf(characterId, user, userMembership) : null;
+      if (temporary && !(target?.kind === 'character' && target.current > 0)) socket?.emitCharacterTemporaryHp({ characterId, temporary });
       else {
         setTemporaryHpStart(temporary || undefined);
         setTemporaryHpFor(characterId);

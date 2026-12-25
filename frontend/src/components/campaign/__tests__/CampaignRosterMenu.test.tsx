@@ -243,4 +243,19 @@ describe('Temporary HP on a roster character', () => {
 
     expect(h.emitCharacterTemporaryHp).toHaveBeenCalledWith({ characterId: 'p1-char', temporary: 8 });
   });
+
+  it.each([['at once where none are held', 0], ['after asking where some are', 3]])("gives a number typed in the opened row %s", async (_, temp) => {
+    h.api.getCampaignCharacters.mockResolvedValue({ roster: inSystem('FIFTH_EDITION', temp) });
+    render(<CampaignRoster />);
+    fireEvent.click(await screen.findByRole('button', { name: /change hit points of Ash's hero/i }));
+    fireEvent.change(screen.getByLabelText("Hit points of Ash's hero"), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+    await act(async () => { fireEvent.click(screen.getByText('Temporary hit points')); });
+    if (temp) {
+      expect(h.emitCharacterTemporaryHp).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Grant' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Take 4' }));
+    }
+    expect(h.emitCharacterTemporaryHp).toHaveBeenCalledExactlyOnceWith({ characterId: 'p1-char', temporary: 4 });
+  });
 });
