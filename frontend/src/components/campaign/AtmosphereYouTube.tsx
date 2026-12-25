@@ -136,7 +136,8 @@ export default function AtmosphereYouTube({ fromGM }: { fromGM: boolean }) {
       {/* The padding keeps descenders inside the truncating box; the margins take it back, so the gaps are to the capitals. */}
       <div className={cn('px-u8 pt-u12 pb-u8', crowded && !failure && !blocked && 'hidden')}>
         <p className="-my-1.5 truncate py-1.5 text-[1rem] font-semibold text-ink [text-box:trim-both_cap_alphabetic]">{nowPlaying?.title ?? 'YouTube video'}</p>
-        <p className="-mb-1.5 mt-1.5 truncate py-1.5 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">
+        {/* The one line that says why nothing plays wraps: it must be read whole. */}
+        <p className={cn('-mb-1.5 mt-1.5 py-1.5 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]', !failure && 'truncate')}>
           {failure ?? (blocked ? 'Tap Sound on to play.' : fromGM ? 'For everyone' : 'From the DM')}
         </p>
       </div>

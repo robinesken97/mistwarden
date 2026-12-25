@@ -965,13 +965,9 @@ select:not([multiple], [size]) {
   outline-offset: 2px;
   border-radius: 8px;
 }
-/* The Now playing card's seek bar (AtmosphereMusic.tsx): the card slider with
-   its thumb shown on hover, focus or drag where a mouse hovers; on a touch
-   screen always, as the finger takes the thumb. */
-@media (hover: hover) {
-  .seek-slider:not(:hover, :focus-visible, :active)::-webkit-slider-thumb { opacity: 0; }
-  .seek-slider:not(:hover, :focus-visible, :active)::-moz-range-thumb { opacity: 0; }
-}
+/* The Now playing card's two sliders (AtmosphereMusic.tsx): the card slider with the sketch's 12 px thumb. */
+.seek-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; background: var(--color-brand); }
+.seek-slider::-moz-range-thumb { width: 12px; height: 12px; background: var(--color-brand); }
 
 /* ===== ROWS: the one row of the app (Robin 14.12., "alles möglichst einheitlich bei den Zeilen"; ui-design-rules.md
    "ROWS – single source"; mock-src/base.css ROWS, approved on mock-overview and mock-libitems). components/ui/Row.tsx

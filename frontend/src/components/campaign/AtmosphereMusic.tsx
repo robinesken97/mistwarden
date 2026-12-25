@@ -153,7 +153,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
   return (
     <RowGroup title="Now playing">
       <Row
-        lead={<RingSymbol className="border-brand text-brand-ink">{playing ? EQ : <Music />}</RingSymbol>}
+        lead={<RingSymbol ring="border-brand text-brand-ink">{playing ? EQ : <Music />}</RingSymbol>}
         title={state.title ?? 'Audio track'}
         line={parts(sourceParts(state, moodName))}
       />
@@ -185,8 +185,8 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
         </div>
       )}
       <div className="pointer-events-none mt-u12 flex justify-between text-sm tabular-nums text-ink-muted">
-        <span>{formatTime(position)}</span>
-        <span>{duration ? formatTime(duration) : '–:––'}</span>
+        <span className="[text-box:trim-both_cap_alphabetic]">{formatTime(position)}</span>
+        <span className="[text-box:trim-both_cap_alphabetic]">{duration ? formatTime(duration) : '–:––'}</span>
       </div>
 
       {!readOnly && <>
@@ -216,7 +216,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
           </ScenesMenu>
         </div>
         {listeners && (
-          <p className="mt-u16 text-center text-sm text-ink-muted">
+          <p className="mt-u16 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">
             <b className="font-semibold text-ink">{listeners.listening} listening.</b>
             {listeners.notListening > 0 && ` ${listeners.notListening} ${listeners.notListening === 1 ? 'has' : 'have'} not tapped Sound on yet.`}
           </p>
@@ -269,7 +269,6 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
 
   return (
     <RowGroup title="Up next" count={queue.length || undefined} note={note || undefined} className={NOTE_CENTRED}>
-      {isGM && <p id={hintId} className="sr-only">Drag by the grip, or use the arrow keys on it, to change the order.</p>}
       {queue.length > 0 && (
         <ol aria-label="Queue">
           {queue.map((item, i) => {
@@ -294,12 +293,13 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
                 ) : ring}
                 title={item.title}
                 line={parts([item.videoId ? 'YouTube' : 'Audio', by && `Added by ${by}`])}
-                trailing={mayRemove ? <span className="-my-2 -mr-3 flex"><IconButton icon={X} label={`Take ${item.title} out of the queue`} onClick={() => socket?.emitAtmosphereQueue({ action: 'remove', itemId: item.id })} /></span> : undefined}
+                trailing={mayRemove ? <span className="-my-2 -mr-2 flex"><IconButton ghost icon={X} label={`Take ${item.title} out of the queue`} onClick={() => socket?.emitAtmosphereQueue({ action: 'remove', itemId: item.id })} /></span> : undefined}
               />
             );
           })}
         </ol>
       )}
+      {isGM && <p id={hintId} className="sr-only">Drag by the grip, or use the arrow keys on it, to change the order.</p>}
       {isGM && (
         <Row
           className={queue.length > 0 ? 'border-t border-hairline' : undefined}
@@ -601,7 +601,7 @@ function PlaylistRow({ playlist: p, isOn = false, menuOpen, onMenu, children }: 
   return (
     <Row
       data-menu={p.id}
-      lead={<RingSymbol className={cn(isOn && 'border-brand text-brand-ink')}><ListMusic /></RingSymbol>}
+      lead={<RingSymbol ring={isOn ? 'border-brand text-brand-ink' : undefined}><ListMusic /></RingSymbol>}
       title={p.name}
       line={parts([plural(p.tracks.length, 'track', 'tracks'), minutes !== null && `${minutes} min`])}
       trailing={<span className="-my-2 -mr-3.5 flex items-center">{children}<RowMore name={p.name} menuKey={p.id} open={menuOpen} onPress={onMenu} /></span>}
@@ -629,8 +629,8 @@ function usePlaylistEditing(campaignId: string | null, userId: string | undefine
     }
   };
   const menuFor = (p: AtmospherePlaylist): MenuItem[] => [
-    { kind: 'command', id: 'edit', label: 'Edit playlist…', icon: Pencil, run: () => setEditing(p) },
-    { kind: 'command', id: 'delete', label: 'Delete playlist…', icon: Trash2, tone: 'danger', run: () => setDeleting(p) },
+    { kind: 'command', id: 'edit', label: 'Edit playlist', icon: Pencil, run: () => setEditing(p) },
+    { kind: 'command', id: 'delete', label: 'Delete playlist', icon: Trash2, tone: 'danger', run: () => setDeleting(p) },
   ];
   const dialogs = (
     <>
@@ -890,7 +890,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
                   )}
                   title={t.name}
                   line={t.durationSeconds ? formatTime(t.durationSeconds) : undefined}
-                  trailing={<span className="-my-2 -mr-3 flex"><IconButton icon={X} label={`Take ${t.name} out of the playlist`} onClick={() => setTracks((list) => list.filter((x) => x.assetId !== t.assetId))} /></span>}
+                  trailing={<span className="-my-2 -mr-2 flex"><IconButton ghost icon={X} label={`Take ${t.name} out of the playlist`} onClick={() => setTracks((list) => list.filter((x) => x.assetId !== t.assetId))} /></span>}
                 />
               ))}
             </ol>

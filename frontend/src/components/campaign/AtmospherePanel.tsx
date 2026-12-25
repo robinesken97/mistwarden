@@ -43,7 +43,7 @@ interface AtmospherePanelProps {
 /** The head: the shared tall panel head (tile, title, line under it) with the dialogs' X; its 24 px sides are the body's, so the tile starts on the body's left line and the X's ink ends on its right line; it names the dialog. The line's own -5 px bottom margin is dropped so the tile and the X stand on the middle of the two lines' ink. */
 function AtmosphereHead({ subtitle }: { subtitle: string }) {
   const titleId = useSlideOverTitleId();
-  return <PanelHeader icon={Music} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream px-6!" />;
+  return <PanelHeader icon={Music} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream px-u16!" />;
 }
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
@@ -78,7 +78,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
       <AtmosphereHead subtitle={isGM ? 'Moods, music and weather' : 'The music at the table'} />
 
       {isGM ? (
-      <div className="px-6 pb-6">
+      <div className="px-u16 pb-u16">
         <NowPlayingCard moodName={moodName} />
         <QueueList isGM userId={user?.id} />
         {isOpen && campaign && <MoodGrid campaignId={campaign.id} {...moodList} />}
@@ -90,7 +90,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         </RowGroup>
       </div>
       ) : (
-      <div className="px-6 pb-6">
+      <div className="px-u16 pb-u16">
         <NowPlayingCard readOnly />
         <QueueList isGM={false} userId={user?.id} />
         {playersMayQueue && isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} forPlayer />}

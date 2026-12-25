@@ -131,12 +131,12 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 )}
                 style={{ backgroundImage: tileBackground(mood.hue) }}
               >
-                {on && <span className="absolute left-u8 top-u6 flex h-[18px] items-center rounded-full bg-brand px-u6 text-xs font-bold text-brand-text"><span className="[text-box:trim-both_cap_alphabetic]">Active</span></span>}
-                <span className="absolute right-u8 top-u8 flex gap-u6" aria-hidden="true">
+                {on && <span className="absolute left-1.5 top-1.5 flex h-[18px] items-center rounded-full bg-brand px-1.5 text-xs font-bold text-brand-text"><span className="[text-box:trim-both_cap_alphabetic]">Active</span></span>}
+                <span className="absolute right-1.5 top-u8 flex gap-u4" aria-hidden="true">
                   {Weather && <Weather className="size-3.5" />}
                   {mood.playlistId && <Music className="size-3.5" />}
                 </span>
-                <span className="absolute inset-x-u8 bottom-u12 truncate text-sm font-semibold [text-box:trim-both_cap_alphabetic] [text-shadow:0_1px_2px_rgb(0_0_0/0.55)]">{mood.name}</span>
+                <span className="absolute inset-x-u8 bottom-u12 break-words text-sm font-semibold leading-4 [text-box:trim-both_cap_alphabetic] [text-shadow:0_1px_2px_rgb(0_0_0/0.55)]">{mood.name}</span>
               </button>
             );
           })}

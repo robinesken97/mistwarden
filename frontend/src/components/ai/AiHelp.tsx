@@ -71,7 +71,7 @@ export function Chip({ icon: Icon, children }: { icon: LucideIcon; children: Rea
 function Notice({ icon: Icon, title, children, tone }: { icon: LucideIcon; title: string; children?: ReactNode; tone?: 'danger' }) {
   return (
     <div role={tone === 'danger' ? 'alert' : 'status'}>
-      <Row lead={<RingSymbol className={tone === 'danger' ? 'border-ring-harm' : undefined}><Icon aria-hidden="true" /></RingSymbol>} title={title} line={children} />
+      <Row lead={<RingSymbol ring={tone === 'danger' ? 'border-ring-harm text-ink-secondary' : undefined}><Icon aria-hidden="true" /></RingSymbol>} title={title} line={children} />
     </div>
   );
 }
@@ -145,7 +145,7 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
     }
   };
 
-  const quota = <p className="text-sm leading-5 text-ink-muted">{status.left} of {status.limit} left today{error ? '. A failed try is not counted.' : ''}</p>;
+  const quota = <p className="text-sm leading-5 text-ink-muted">{status.left} of {status.limit} left today.{error ? ' A failed try is not counted.' : ''}</p>;
 
   if (inline) {
     // The body of a window (SessionSummaryHelp): its title and X are the window's.

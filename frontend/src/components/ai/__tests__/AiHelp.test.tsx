@@ -56,7 +56,7 @@ describe('backstory help', () => {
     backstory(onUse);
     await open();
     for (const chip of ['Mira Voss', 'Hill Dwarf', 'Wizard', 'Sage', 'Neutral Good']) expect(screen.getByText(chip)).toBeTruthy();
-    expect(screen.getByText('7 of 10 left today')).toBeTruthy();
+    expect(screen.getByText('7 of 10 left today.')).toBeTruthy();
     expect(screen.getByText('Your DM can see this draft.')).toBeTruthy();
     expect(screen.getByText(/your keywords and your character's name, species, class, background and alignment/)).toBeTruthy();
 
@@ -106,7 +106,7 @@ describe('backstory help', () => {
     backstory();
     await open();
     expect(screen.getByText('Daily limit reached')).toBeTruthy();
-    expect(screen.getByText('0 of 10 left today')).toBeTruthy();
+    expect(screen.getByText('0 of 10 left today.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Write draft' })).toBeDisabled();
   });
 });

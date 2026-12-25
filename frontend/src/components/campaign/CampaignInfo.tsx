@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { CAMPAIGN_ROLE_SHORT, CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { Users, Crown, Calendar, UserPlus, KeyRound, User, Info } from 'lucide-react';
+import { Users, Crown, Calendar, UserPlus, KeyRound, User, Info, ChevronRight } from 'lucide-react';
 import { CampaignRole } from '@/types';
 import type { AccessRevoked, CampaignStatus } from '@/types';
 import GameSystemBadge from '../common/GameSystemBadge';
@@ -101,7 +101,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
     <div>
       {/* The campaign: its name, what it is about, its state and game system, centred. */}
       <div className="flex flex-col items-center gap-u12 text-center">
-        <h3 className="text-[1rem] font-bold leading-5 text-ink [text-box:trim-both_cap_alphabetic]">{campaign.name}</h3>
+        <h3 className="font-sans text-[1rem] font-bold leading-5 text-ink [text-box:trim-both_cap_alphabetic]">{campaign.name}</h3>
         {/* A clamped text is not trimmed in every engine: the trim is off and the 20 px line's air (5 px) given back. */}
         {campaign.description && <p className="-my-[.3125rem] line-clamp-3 text-balance text-sm text-ink-muted">{campaign.description}</p>}
         <PartsLine spoken className="mt-u4 text-ink-muted" parts={[STATUS_LABEL[campaign.status] ?? STATUS_LABEL.PREPARATION, <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />]} />
@@ -116,7 +116,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
         {campaign.lastPlayedAt && detail(Calendar, 'Last played', new Date(campaign.lastPlayedAt).toLocaleDateString())}
         {userRole && detail(User, 'Your role', userRole === CampaignRole.GM ? CAMPAIGN_ROLE_SHORT[userRole] : CAMPAIGN_ROLE_LABEL[userRole], CAMPAIGN_ROLE_LABEL[userRole])}
         {/* The credits for the game rules the sheets and creatures here use. */}
-        <OpenRow lead={<RingSymbol><Info aria-hidden="true" /></RingSymbol>} title="About Mistwarden" label="About Mistwarden" onOpen={() => setAboutOpen(true)} />
+        <OpenRow lead={<RingSymbol><Info aria-hidden="true" /></RingSymbol>} title="About Mistwarden" label="About Mistwarden" trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} onOpen={() => setAboutOpen(true)} />
       </RowGroup>
 
       {/* The way out of the campaign, and for the GM the invitation. */}

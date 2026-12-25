@@ -137,7 +137,7 @@ export default function AtmospherePlayer() {
       <button
         type="button"
         onClick={() => { void engineRef.current?.unlock().then((ok) => socket?.emitAtmosphereListening(ok)); }}
-        className="touch-hit inline-flex h-9 items-center gap-u6 rounded-full bg-brand px-u12 text-sm font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="touch-hit inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-u12 text-sm font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         <Volume2 className="size-4" aria-hidden="true" />
         <span className="[text-box:trim-both_cap_alphabetic]">Sound on</span>
