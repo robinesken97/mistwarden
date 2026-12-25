@@ -31,6 +31,7 @@ src/utils/rules/__tests__/itemUse.test.ts
 src/utils/rules/__tests__/spellComponents.test.ts
 src/utils/rules/__tests__/tableRules.test.ts
 src/utils/rules/__tests__/transform.test.ts
+src/utils/rules/__tests__/worldRules.test.ts
 src/validators/__tests__/clientPayloads.test.ts
 src/validators/__tests__/combatRequestFixtures.test.ts
 src/validators/__tests__/documents.test.ts
