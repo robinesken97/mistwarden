@@ -108,6 +108,21 @@ describe('species', () => {
     expect(entry.description).toContain('Mossfolk live a century.');
   });
 
+  it("stores a subspecies' own darkvision, under either name, and none where it has none", () => {
+    const file = [
+      '### Mossfolk',
+      '#### Mossfolk Traits',
+      '- **Darkvision.** You see in dim light within 60 feet of you.',
+      '##### Deep Mossfolk',
+      '- **Superior Darkvision.** Your darkvision has a radius of 120 feet.',
+      '##### Reed Mossfolk',
+      '- **Reed Step.** You move through reeds freely.',
+    ].join('\n');
+    const [moss] = entries(readOptionMarkdown('species', file));
+    const { data } = CreateSpeciesSchema.parse(moss.entry);
+    expect([data.darkvision, ...data.subspecies.map((s) => s.darkvision)]).toEqual([60, 120, undefined]);
+  });
+
   it('reads a traits heading at the species\' own level, unbolded traits, and a table below the traits as text', () => {
     const file = [
       '## Choosing a People',
@@ -187,6 +202,31 @@ describe('feats', () => {
     ]);
     expect(found[0].description).toBe('Increase your Wisdom or Charisma score by 1, to a maximum of 20.\n\nYou keep a lamp lit.');
     expect(found[2].description).toContain('Fast Mending');
+  });
+
+  it.each([
+    'Increase the Strength score by 1, to a maximum of 20.',
+    'Increase the chosen ability score by 1, to a maximum of 20.',
+  ])('reads an ability bonus written with "the": %s', (line) => {
+    const [feat] = entries(readOptionMarkdown('feat', `## Lantern Ward\n${line}`));
+    expect(CreateFeatSchema.parse(feat.entry).data.abilityBonus?.value).toBe(1);
+  });
+
+  it('takes only the entries under a "Feat Descriptions" heading, where there is one', () => {
+    const file = [
+      '## Feats by Name',
+      '### Feat Table',
+      'Lantern Ward, Quiet Step.',
+      '## Feat Descriptions',
+      '### Lantern Ward',
+      'You keep a lamp lit.',
+      '### Quiet Step',
+      'You walk softly.',
+      '## Later',
+      '### Other Rules',
+      'Rest well.',
+    ].join('\n');
+    expect(entries(readOptionMarkdown('feat', file)).map((e) => e.name)).toEqual(['Lantern Ward', 'Quiet Step']);
   });
 
   it('leaves out comments, joining the sentence one broke, and puts back a word a line wrap split', () => {
