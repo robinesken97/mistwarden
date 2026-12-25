@@ -31,6 +31,8 @@ import { controlSavesOnDamage } from '../../services/effectControl';
 // A cycle (effectClock.ts heals through healToken), used at call time only.
 import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
+// A cycle (it deals damage through this file), used at call time only.
+import { onTraitDeath } from '../../services/monsterTraits';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
@@ -195,6 +197,8 @@ export async function damageToken(
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io, changed);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });
+  // What it does as it dies (Death Burst: services/monsterTraits.ts).
+  if (written.killed) await onTraitDeath(io, campaignId, mapId, written.token);
   return outcome;
 }
 

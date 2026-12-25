@@ -70,8 +70,14 @@ const FETID_CLOUD = { name: 'Fetid Cloud (1/Day)', description: 'A 10-foot radiu
 /** Dust Mephit. */
 const DUST_BURST = { name: 'Death Burst', description: 'When the mephit dies, it explodes in a burst of dust. Each creature within 5 ft. of it must then succeed on a DC 10 Constitution saving throw or be blinded for 1 minute. A blinded creature can repeat the saving throw on each of its turns, ending the effect on itself on a success.' };
 
+const GHAST_STENCH = { name: 'Stench', description: "Any creature that starts its turn within 5 ft. of the ghast must succeed on a DC 10 Constitution saving throw or be poisoned until the start of its next turn. On a successful saving throw, the creature is immune to the ghast's Stench for 24 hours." };
+const FEAR_AURA = { name: 'Fear Aura', description: "Any creature hostile to the pit fiend that starts its turn within 20 feet of the pit fiend must make a DC 21 Wisdom saving throw, unless the pit fiend is incapacitated. On a failed save, the creature is frightened until the start of its next turn. If a creature's saving throw is successful, the creature is immune to the pit fiend's Fear Aura for the next 24 hours." };
+const MAGMIN_BURST = { name: 'Death Burst', description: "When the magmin dies, it explodes in a burst of fire and magma. Each creature within 10 ft. of it must make a DC 11 Dexterity saving throw, taking 7 (2d6) fire damage on a failed save, or half as much damage on a successful one. Flammable objects that aren't being worn or carried in that area are ignited." };
+const STEAM_BURST = { name: 'Death Burst', description: 'When the mephit dies, it explodes in a cloud of steam. Each creature within 5 ft. of the mephit must succeed on a DC 10 Dexterity saving throw or take 4 (1d8) fire damage.' };
+const DEATH_THROES = { name: 'Death Throes', description: "When the balor dies, it explodes, and each creature within 30 feet of it must make a DC 20 Dexterity saving throw, taking 70 (20d6) fire damage on a failed save, or half as much damage on a successful one. The explosion ignites flammable objects in that area that aren't being worn or carried, and it destroys the balor's weapons." };
 const EXCERPTS: NameDescription[] = [
   WOLF_BITE, GHOUL_CLAWS, SPIDER_BITE, SPIDER_WEB, VAMPIRE_BITE, ROTTING_FIST, LIFE_DRAIN, TENDRIL, CONSTRICT, PETRIFYING_GAZE, ANKHEG_BITE, BEHIR_CONSTRICT, PIT_FIEND_BITE, SILVER_BREATH, TARRASQUE_PRESENCE, BOAR_CHARGE, MEDUSA_GAZE, FETID_CLOUD, DUST_BURST,
+  GHAST_STENCH, FEAR_AURA, MAGMIN_BURST, STEAM_BURST, DEATH_THROES,
 ];
 
 const dragon = (name: string): NameDescription => ADULT_RED_DRAGON.actions.find((a) => a.name.startsWith(name))!;
@@ -140,9 +146,8 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
     [rider('Bite', 'hit', { save: save('con', 21), conditions: ['poisoned'], repeatSave: { at: 'turnEnd' }, ongoingDamage: [{ dice: '6d6', average: 21, type: 'poison', of: 'target' }] })],
     ["can't regain hit points"]],
   ["a basilisk's Petrifying Gaze, a trait", PETRIFYING_GAZE,
-    [rider('Petrifying Gaze', 'failedSave', { save: save('con', 12), area: { shape: 'radius', feet: 30 }, conditions: ['restrained'], repeatSave: { at: 'turnEnd', once: true, onFail: 'petrified' } })],
+    [rider('Petrifying Gaze', 'failedSave', { save: save('con', 12), area: { shape: 'radius', feet: 30 }, conditions: ['restrained'], repeatSave: { at: 'turnEnd', once: true, onFail: 'petrified' }, when: 'turnStart', forces: true, provisos: ['the two of them can see each other', "if the basilisk isn't incapacitated"] })],
     [
-      'If a creature starts its turn there',
       'the two of them can see each other',
       "if the basilisk isn't incapacitated",
       'petrified until freed by the greater restoration spell or other magic',
@@ -178,9 +183,9 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
   ['extra damage with "if" behind it (all of it stays unread)', conditionalBite('if the target is grappled'), [], ['plus 7 (2d6) fire damage if the target is grappled.']],
   ['extra damage with "against" behind it', conditionalBite('against undead'), [], ['plus 7 (2d6) fire damage against undead.']],
   ["a medusa's Petrifying Gaze", MEDUSA_GAZE,
-    [rider('Petrifying Gaze', 'failedSave', { save: save('con', 14), area: { shape: 'radius', feet: 30 }, conditions: ['restrained'], repeatSave: { at: 'turnEnd', once: true, onFail: 'petrified' } })],
+    [rider('Petrifying Gaze', 'failedSave', { save: save('con', 14), area: { shape: 'radius', feet: 30 }, conditions: ['restrained'], repeatSave: { at: 'turnEnd', once: true, onFail: 'petrified' }, when: 'turnStart', forces: true, provisos: ['that can see the eyes', "if the medusa isn't incapacitated and can see the creature"] })],
     [
-      'When a creature that can see the eyes starts its turn there',
+      'that can see the eyes',
       "if the medusa isn't incapacitated and can see the creature",
       'If the saving throw fails by 5 or more, the creature is instantly petrified.',
       'The petrification lasts until the creature is freed by the greater restoration spell or other magic.',
@@ -190,16 +195,28 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
       'If the medusa sees itself reflected on a polished surface within 30 ft. of it and in an area of bright light, the medusa is, due to its curse, affected by its own gaze.',
     ]],
   ["a dretch's Fetid Cloud (its radius is the area)", FETID_CLOUD,
-    [rider('Fetid Cloud', 'failedSave', { save: save('con', 11), area: { shape: 'radius', feet: 10 }, conditions: ['poisoned'], duration: { until: 'turnStart', of: 'target' } })],
+    [rider('Fetid Cloud', 'failedSave', { save: save('con', 11), area: { shape: 'radius', feet: 10 }, conditions: ['poisoned'], duration: { until: 'turnStart', of: 'target' }, when: 'turnStart' })],
     [
       'The gas spreads around corners, and its area is lightly obscured.',
       'It lasts for 1 minute or until a strong wind disperses it.',
-      'that starts its turn',
       "While poisoned in this way, the target can take either an action or a bonus action on its turn, not both, and can't take reactions.",
     ]],
   ["a dust mephit's Death Burst (a save repeated \"on each of its turns\")", DUST_BURST,
-    [rider('Death Burst', 'failedSave', { save: save('con', 10), area: { shape: 'radius', feet: 5 }, conditions: ['blinded'], ...TEN_ROUNDS })],
-    ['When the mephit dies, it explodes in a burst of dust.']],
+    [rider('Death Burst', 'failedSave', { save: save('con', 10), area: { shape: 'radius', feet: 5 }, conditions: ['blinded'], ...TEN_ROUNDS, when: 'death' })], []],
+  ["a ghast's Stench", GHAST_STENCH,
+    [rider('Stench', 'failedSave', { save: save('con', 10), area: { shape: 'radius', feet: 5 }, conditions: ['poisoned'], duration: { until: 'turnStart', of: 'target' }, when: 'turnStart', immuneRounds: 14400 })], []],
+  ["a pit fiend's Fear Aura (what the DM judges stands in its provisos)", FEAR_AURA,
+    [rider('Fear Aura', 'failedSave', { save: save('wis', 21), area: { shape: 'radius', feet: 20 }, conditions: ['frightened'], duration: { until: 'turnStart', of: 'target' }, when: 'turnStart', immuneRounds: 14400, provisos: ['hostile to the pit fiend', 'unless the pit fiend is incapacitated'] })],
+    ['hostile to the pit fiend', 'unless the pit fiend is incapacitated']],
+  ["a magmin's Death Burst", MAGMIN_BURST,
+    [rider('Death Burst', 'failedSave', { save: save('dex', 11, true), area: { shape: 'radius', feet: 10 }, damage: [{ dice: '2d6', average: 7, type: 'fire' }], when: 'death' })],
+    ["Flammable objects that aren't being worn or carried in that area are ignited."]],
+  ["a steam mephit's Death Burst (nothing on a success)", STEAM_BURST,
+    [rider('Death Burst', 'failedSave', { save: save('dex', 10), area: { shape: 'radius', feet: 5 }, damage: [{ dice: '1d8', average: 4, type: 'fire' }], when: 'death' })], []],
+  ["a balor's Death Throes (death and save in one sentence)", DEATH_THROES,
+    [rider('Death Throes', 'failedSave', { save: save('dex', 20, true), area: { shape: 'radius', feet: 30 }, damage: [{ dice: '20d6', average: 70, type: 'fire' }], when: 'death' })],
+    ["The explosion ignites flammable objects in that area that aren't being worn or carried, and it destroys the balor's weapons."]],
+  ['a death that asks no save (it stays unread)', { name: 'Test Burst', description: 'When the mephit dies, it explodes in a burst of dust.' }, [], ['When the mephit dies, it explodes in a burst of dust.']],
   ["a boar's Charge (what follows a condition that is not read stays unread)", BOAR_CHARGE, [], [
     'If the boar moves at least 20 ft. straight toward a target and then hits it with a tusk attack on the same turn, the target takes an extra 3 (1d6) slashing damage.',
     'If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.',
