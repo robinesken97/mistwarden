@@ -154,6 +154,27 @@ describe('the rating', () => {
       expect(res.body.withoutXp).toEqual([{ tokenId: 'blank', name: 'blank', count: 1 }, { creatureId: creatures.blank, name: 'Statue', count: 1 }]);
     });
 
+    it('takes no player character for a creature, rated or not, but the sheet of an NPC', async () => {
+      const levelless = await prisma.character.create({ data: { userId: users[2], campaignId, gameSystem: 'FIFTH_EDITION', name: 'Blank', data: {} } });
+      const map = await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, annotations: [], tokens: [token('levelless', { characterId: levelless.id }), token('villain', { characterId: chars.Villain })] as never } });
+      const res = await rate({ tokens: ['goblin', 'hero', 'levelless'].map((tokenId) => ({ tokenId })), characterIds: [chars.Ida] });
+      expect(res.body).toMatchObject({ counted: 1, rung: { before: 1 }, partyTokenIds: ['hero', 'levelless'] });
+      const npc = await rate({ tokens: ['goblin', 'villain'].map((tokenId) => ({ tokenId })), characterIds: [chars.Ida] });
+      expect(npc.body).toMatchObject({ counted: 2, partyTokenIds: [], withoutXp: [{ tokenId: 'villain' }] });
+      await prisma.map.delete({ where: { id: map.id } });
+      await prisma.character.delete({ where: { id: levelless.id } });
+    });
+
+    it('reads the level of a multiclass sheet from its classes, and skips one above 20 with its reason', async () => {
+      const sheet = (a: number, b: number) => ({ level: 3, classes: [{ name: 'Fighter', level: a }, { name: 'Wizard', level: b }] });
+      const made = [];
+      for (const [name, a, b] of [['Nine', 3, 6], ['Over', 11, 10]] as const) made.push(await prisma.character.create({ data: { userId: users[2], campaignId, gameSystem: 'FIFTH_EDITION', name, data: sheet(a, b) } }));
+      const res = await rate({ tokens: [{ tokenId: 'goblin' }], characterIds: made.map((c) => c.id) });
+      expect(res.body.party).toEqual([{ characterId: made[0].id, name: 'Nine', level: 9 }]);
+      expect(res.body.skipped).toEqual([{ characterId: made[1].id, name: 'Over', reason: 'Its level is above 20' }]);
+      await prisma.character.deleteMany({ where: { id: { in: made.map((c) => c.id) } } });
+    });
+
     it('answers a foreign token, a foreign creature and one of a source the campaign does not list as unknown', async () => {
       const gone = randomUUID();
       const res = await rate({ tokens: [{ tokenId: 'goblin' }, { tokenId: 'foreign' }, { tokenId: 'gone' }], creatures: [creatures.foreign, creatures.unlisted, gone].map((creatureId) => ({ creatureId })) });

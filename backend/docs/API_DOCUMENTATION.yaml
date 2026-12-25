@@ -6410,7 +6410,8 @@ paths:
         counts are worth what `xp/preview` says. `leftOut` leaves a creature
         out of the number the factor is read by, not out of the XP. One without
         an XP value counts in the number, adds 0 and is in `withoutXp`. A
-        token of a character of the party is no creature (`partyTokenIds`).
+        token of a player's character is no creature, in the party rated or
+        not (`partyTokenIds`); one of an NPC sheet is.
         `characterIds` is the party; the campaign's characters where absent.
         A token or creature the campaign does not have is in
         `unknownTokenIds` or `unknownCreatureIds`. Nothing is written,

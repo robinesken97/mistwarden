@@ -18,6 +18,7 @@ import { NO_ENCOUNTER_TABLE, readEncounterTable } from '../services/encounterTab
 import { campaignLibrary } from '../services/librarySources';
 import { rateEncounter } from '../utils/encounterRating';
 import logger from '../utils/logger';
+import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { xpOfStatBlock } from '../utils/xpAward';
 import { ENCOUNTER_LEVELS, EncounterRateSchema } from '../validators/encounter';
 import { issueMessages } from '../validators/issueMessages';
@@ -47,9 +48,9 @@ async function partyOf(campaignId: string, named: readonly string[] | undefined)
   const party = sorted.eligible.flatMap((characterId) => {
     const row = byId.get(characterId);
     if (!row) return [];
-    const level = (row.data as { level?: unknown } | null)?.level;
-    if (typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= ENCOUNTER_LEVELS) return [{ characterId, name: row.name, level }];
-    skipped.push({ characterId, name: row.name, reason: 'Its sheet holds no level' });
+    const level = sheetTotalLevel(row.data);
+    if (level >= 1 && level <= ENCOUNTER_LEVELS) return [{ characterId, name: row.name, level }];
+    skipped.push({ characterId, name: row.name, reason: level > ENCOUNTER_LEVELS ? `Its level is above ${ENCOUNTER_LEVELS}` : 'Its sheet holds no level' });
     return [];
   });
   return { party, skipped };
@@ -74,8 +75,9 @@ router.post('/rate', campaignGM, gmActionLimiter, async (req: AuthenticatedReque
     if (party.length === 0) return res.status(400).json(refusal('No character of the party has a level to rate by.', { skipped }));
 
     const leftOut = new Set(askedTokens.filter((t) => t.leftOut).map((t) => t.tokenId));
-    // A token of the party's own is no opponent, though a whole map may have been named.
-    const isParty = (t: { characterId: string | null }) => party.some((p) => p.characterId === t.characterId);
+    // A player character's token is no opponent, rated or not, though a whole map may have been named; an NPC's sheet may be one.
+    const characters = new Set((await recipients(campaignId, [...new Set(tokens.flatMap((t) => t.characterId ?? []))])).eligible);
+    const isParty = (t: { characterId: string | null }) => t.characterId !== null && characters.has(t.characterId);
     const creatures = [
       ...tokens.filter((t) => !isParty(t)).map(({ tokenId, name, points }) => ({ tokenId, name, count: 1, points, leftOut: leftOut.has(tokenId) })),
       ...askedCreatures.flatMap(({ creatureId, count, leftOut: out }) => {
