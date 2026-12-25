@@ -199,3 +199,38 @@ describe('cast guards', () => {
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 3, metamagic: ['Subtle Spell'] }));
   });
 });
+
+/** The campaign's `materialComponents` rule in the cast window (rules/effects/castMaterials.ts). */
+describe('a material component the caster lacks', () => {
+  const mending = { ...fireball, name: 'Opal Mending', components: 'V, S, M (a blue opal worth 300 gp, which the spell consumes)' };
+  const slots = { '3': { total: 2, expended: 0 } };
+  const needs = 'Missing material component: a blue opal worth 300 gp, which the spell consumes (300 gp not covered).';
+  const press = async (materials: SheetLive['materials'], inventory: Array<Record<string, unknown>> = []) => {
+    const l = live({ materials });
+    await open(caster([mending], { inventory }, slots), l);
+    await userEvent.click(castButton('Opal Mending'));
+    return l;
+  };
+
+  it('refuses the cast in auto, with the reason and no Cast button', async () => {
+    const l = await press({ asked: 'costly', rule: 'auto', dm: false });
+    expect(picker()).toHaveTextContent(needs);
+    expect(picker()).not.toHaveTextContent('Cast anyway?');
+    expect(within(picker()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel']);
+    expect(l.cast).not.toHaveBeenCalled();
+  });
+
+  it.each([['suggest', false], ['auto', true]] as const)('asks in %s (the DM: %s), and casts on a yes', async (rule, dm) => {
+    const l = await press({ asked: 'costly', rule, dm });
+    expect(picker()).toHaveTextContent(`${needs} Cast anyway?`);
+    await userEvent.click(within(picker()).getByRole('button', { name: 'Cast' }));
+    expect(l.cast).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['by hand', { asked: 'costly', rule: 'manual', dm: false }, []], ['with the material', { asked: 'costly', rule: 'auto', dm: false }, [{ name: 'Blue opal', value: 300 }]], ['with the rule off', undefined, []]] as const)(
+    'asks nothing %s', async (_when, materials, inventory) => {
+      const l = await press(materials, [...inventory]);
+      expect(l.cast).toHaveBeenCalledTimes(1);
+      expect(!!vi.mocked(l.cast).mock.calls[0][0].material).toBe(!!materials);
+    });
+});

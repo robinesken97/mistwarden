@@ -193,6 +193,64 @@ describe('Relentless Endurance (SRD 5.1)', () => {
   });
 });
 
+describe('instant death (SRD 5.1), where the table plays it', () => {
+  type Stored = { hp: Hp & { form?: unknown }; deathSaves?: { successes: number; failures: number } };
+  /** Damage by hand (or a typed number) to a character with a maximum of 30; what is stored, and what the GM and its player are told. */
+  const after = async (change: { delta: number } | { current: number }, { hp = {}, mode, on = true, over = {} }: { hp?: object; mode?: string; on?: boolean; over?: object } = {}) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { instantDeath: on }, automation: mode ? { deathSaves: mode } : {} } });
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet({ current: 10, maximum: 30, temporary: 0 }), hp: { current: 10, maximum: 30, temporary: 0, ...hp }, deathSaves: { successes: 1, failures: 0 }, ...over }) } });
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    const hooks: Array<[string, string]> = [];
+    gm.on('effect.hook', (p: { text: string }) => hooks.push(['gm', p.text]));
+    player.on('effect.hook', (p: { text: string }) => hooks.push(['player', p.text]));
+    await gm.timeout(5000).emitWithAck('character.hp.update', { characterId, ...change });
+    await new Promise((r) => setTimeout(r, 150));
+    gm.disconnect(); player.disconnect();
+    const now = (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as unknown as Stored;
+    return { hp: now.hp.current, failures: now.deathSaves?.failures, told: hooks };
+  };
+  const dead = { hp: 0, failures: 3, told: [] };
+  const form = { form: { name: 'Bear', current: 12, maximum: 34 } };
+  afterAll(() => prisma.campaign.update({ where: { id: campaignId }, data: { automation: {}, rules: {} } }));
+
+  it('kills where what is left over equals the maximum, not one point below it', async () => {
+    expect(await after({ delta: -40 })).toEqual(dead);
+    expect(await after({ delta: -39 })).toEqual({ ...dead, failures: 0 });
+  });
+
+  it('counts temporary hit points and a form\'s first', async () => {
+    expect(await after({ delta: -45 }, { hp: { temporary: 5 } })).toEqual(dead);
+    expect(await after({ delta: -44 }, { hp: { temporary: 5 } })).toMatchObject({ failures: 0 });
+    expect(await after({ delta: -52 }, { hp: form })).toEqual(dead);
+    expect(await after({ delta: -51 }, { hp: form })).toMatchObject({ hp: 0, failures: 0 });
+  });
+
+  it('kills at 0 hit points by as much damage as the maximum; less is a failed death save', async () => {
+    expect(await after({ delta: -30 }, { hp: { current: 0 } })).toEqual(dead);
+    expect(await after({ delta: -29 }, { hp: { current: 0 } })).toMatchObject({ failures: 1 });
+  });
+
+  it('changes nothing while the rule is off, for healing, for a typed number, or for one dead already', async () => {
+    expect(await after({ delta: -400 }, { on: false })).toEqual({ ...dead, failures: 0 });
+    expect(await after({ delta: 400 })).toMatchObject({ hp: 30, failures: 0 });
+    expect(await after({ current: 0 })).toEqual({ ...dead, failures: 0 });
+    expect(await after({ delta: -400 }, { hp: { current: 0 }, mode: 'suggest', over: { deathSaves: { successes: 0, failures: 3 } } })).toEqual(dead);
+  });
+
+  it('is not stopped by Relentless Endurance, which holds only where it does not kill outright', async () => {
+    const over = { featuresAndTraits: ['Relentless Endurance'] };
+    expect(await after({ delta: -40 }, { over })).toEqual(dead);
+    expect(await after({ delta: -39 }, { over })).toMatchObject({ hp: 1, failures: 0 });
+  });
+
+  it.each(['suggest', 'manual'])('is told to the GM alone under %s', async (mode) => {
+    const { failures, told } = await after({ delta: -40 }, { mode });
+    expect(failures).toBe(0);
+    expect(told).toEqual([['gm', 'Instant death: the damage left over at 0 hit points reaches the hit point maximum: the rules say the character dies']]);
+  });
+});
+
 describe('a Horror d100 character', () => {
   type Sent = { hp: { current: number; max: number; temp: number } };
   const stored = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: horrorId } })).data as { hitPoints: unknown }).hitPoints;

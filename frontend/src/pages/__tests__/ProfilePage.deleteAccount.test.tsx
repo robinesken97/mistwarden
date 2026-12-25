@@ -40,7 +40,7 @@ describe('the Delete Account confirmation', () => {
         <ProfilePage />
       </MemoryRouter>
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
     expect(screen.getByText('Your avatar, and the personal files you uploaded that nothing uses')).toBeInTheDocument();
     expect(screen.getByText(/files you uploaded into a campaign and documents you shared into one stay there/)).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('the Delete Account confirmation', () => {
         <ProfilePage />
       </MemoryRouter>
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
     expect(
       screen.getByText(/Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns/)

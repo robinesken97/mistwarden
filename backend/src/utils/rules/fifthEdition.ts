@@ -22,7 +22,7 @@
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
 import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
-import { DAMAGE_TYPES, SHEET_TAGS, STATE_KEY, type ContextTag, type DamageType, type SheetTag, type StateTag, type StatTarget } from './effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS, STATE_KEY, WEAPON_MARKS, type ContextTag, type DamageType, type SheetTag, type StateTag, type StatTarget, type WeaponMark } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 import { carriedWeight, loadSpeedPenalty, type TableRules } from './tableRules';
 
@@ -1211,12 +1211,12 @@ export const OVER_CAPACITY_SPEED = 5;
 export interface SpeedLoad { feet: number; variant?: boolean; over?: boolean }
 
 /** The sheet's load by the table's rules; none where the campaign does not track weight (`tracks`: Campaign.trackEncumbrance). */
-export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, strengthScore: number, mods?: readonly SourcedModifier[]): SpeedLoad {
-  const { inventory } = recOf(data);
+export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbrance'> & Partial<Pick<TableRules, 'coinWeight'>>, tracks: boolean, strengthScore: number, mods?: readonly SourcedModifier[]): SpeedLoad {
+  const { inventory, currency } = recOf(data);
   return {
-    feet: loadSpeedPenalty(rules, tracks, inventory, strengthScore),
+    feet: loadSpeedPenalty(rules, tracks, inventory, strengthScore, currency),
     variant: tracks && rules.encumbrance === 'variant',
-    over: tracks && strengthScore > 0 && carriedWeight(inventory) > fifthEditionCarryingCapacity(data, strengthScore, mods).carry,
+    over: tracks && strengthScore > 0 && carriedWeight(inventory, rules, currency) > fifthEditionCarryingCapacity(data, strengthScore, mods).carry,
   };
 }
 
@@ -2768,7 +2768,8 @@ export interface ApplicableReroll {
  */
 export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false): ApplicableReroll[] {
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
-    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes(kind as RerollRollKind)) return [];
+    // An initiative roll is a Dexterity check (SRD 5.1).
+    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
     if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name }];
     return [{ sides: 20, atMost: reroll.atMost, reason: name }];
   });
@@ -2802,6 +2803,7 @@ export function extraD20Expression(expression: string): string | null {
  * - `add`: roll `die` and add it to a roll of one of `on` (Dark One's Own Luck: a d10 to a check or a save).
  * - `reduce`: roll `die` and subtract it from a roll (Cutting Words).
  * - `set20`: the d20 of a check or a save counts as 20 (Stroke of Luck).
+ * - `hit`: an attack of its own that missed hits, and is no critical hit (Stroke of Luck).
  * - `reroll`: the d20 test is rolled again and the new roll is the one that counts (Indomitable: a failed saving throw).
  *
  * `whose` says whose roll it is: your own, in the roll menu, or another
@@ -2811,9 +2813,9 @@ export function extraD20Expression(expression: string): string | null {
  * of that feature (Peerless Skill spends Bardic Inspiration). A feature that
  * counts neither costs nothing.
  */
-export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll';
-/** `set20` and `reroll` roll no die of their own: they act on the d20 test. */
-export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll';
+export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll' | 'hit';
+/** `set20`, `reroll` and `hit` roll no die of their own: they act on the d20 test. */
+export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll' || action === 'hit';
 
 export interface DieAction {
   do: DieDo;
@@ -2822,25 +2824,45 @@ export interface DieAction {
   whose: 'own' | 'other';
   from?: string;
   amount?: number;
+  /** Another thing the same use can buy, for rolls the first is not for (Stroke of Luck: a miss made a hit, or a check's d20 a 20). */
+  or?: { do: 'set20' | 'reroll' | 'hit'; on: RerollRollKind[]; whose: 'own' };
 }
 
-/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20, your own d20 test (not damage) for reroll. */
+/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20, your own d20 test (not damage) for reroll, your own attack for hit. */
 export function readDieAction(raw: unknown): DieAction | undefined {
+  const action = readOneDieAction(raw);
+  const or = action && recOf(raw).or !== undefined ? readOneDieAction(recOf(raw).or) : undefined;
+  if (!or || !(or.do === 'set20' || or.do === 'reroll' || or.do === 'hit')) return action;
+  return { ...action!, or: { do: or.do, on: or.on, whose: 'own' } };
+}
+
+/** What the feature `entry` does with a die on a roll of `kind`: its action, or the other one the same use buys (`or`; the SRD's for a sheet's copy from before it had one). */
+export function dieActionFor(entry: { name: string; die?: DieAction }, kind: string | null | undefined): DieAction | undefined {
+  const { die } = entry;
+  if (!die) return undefined;
+  const fits = (a: DieAction | undefined) => (a?.on.includes(kind as RerollRollKind) ? a : undefined);
+  if (fits(die)) return die;
+  if (die.or) return fits(die.or);
+  const srd = srdFeatureBlocks(entry.name)?.die;
+  return srd?.or && srd.do === die.do ? fits(srd.or) : undefined;
+}
+
+function readOneDieAction(raw: unknown): DieAction | undefined {
   const r = recOf(raw);
-  if (r.do !== 'add' && r.do !== 'reduce' && r.do !== 'set20' && r.do !== 'reroll') return undefined;
+  if (r.do !== 'add' && r.do !== 'reduce' && !dieRollsNone(r.do as DieDo)) return undefined;
   const on = readRollKinds(r.on);
   const whose = r.whose === 'other' ? 'other' : 'own';
   if (!on) return undefined;
   let die: number | LevelFormula | undefined;
-  if (r.do === 'set20' || r.do === 'reroll') {
-    if (whose !== 'own' || on.some((k) => (r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
+  if (dieRollsNone(r.do as DieDo)) {
+    if (whose !== 'own' || on.some((k) => (r.do === 'hit' ? k !== 'attack' : r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
   } else {
     die = typeof r.die === 'number' ? (GRANT_DIE_SIDES.includes(r.die) ? r.die : undefined) : readLevelFormula(r.die);
     if (die === undefined) return undefined;
   }
   const from = typeof r.from === 'string' && r.from.trim() && r.from.length <= GRANTED_DIE_TEXT_MAX ? r.from.trim() : undefined;
   const amount = wholeIn(r.amount, 1, FEATURE_POOL_MAX) ? r.amount : undefined;
-  return { do: r.do, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
+  return { do: r.do as DieDo, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
 }
 
 /** The die an action rolls on this sheet, or undefined for none (`set20`, `reroll`, or a formula below the level it starts at). */
@@ -2941,6 +2963,8 @@ export interface DamageRider {
   onlyMarked?: true;
   oneHit?: true;
   when?: Array<SheetTag | StateTag>;
+  /** Only on the weapon marked so, or on any while none is (effects/attacks.ts countsForWeapon): Lifedrinker, the pact weapon. */
+  onWeapon?: WeaponMark;
   always?: true;
 }
 
@@ -3002,6 +3026,10 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     if (!Array.isArray(r.when) || r.when.length === 0 || !r.when.every((tag) => (SHEET_TAGS as readonly unknown[]).includes(tag) || isStateWhen(tag))) return undefined;
     rider.when = [...r.when] as Array<SheetTag | StateTag>;
   }
+  if (r.onWeapon !== undefined) {
+    if (!(WEAPON_MARKS as readonly unknown[]).includes(r.onWeapon)) return undefined;
+    rider.onWeapon = r.onWeapon as WeaponMark;
+  }
   if (r.always === true) {
     if (rider.slot || rider.oncePer) return undefined;
     rider.always = true;
@@ -3011,17 +3039,17 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
 
 /**
  * The rider of the feature `name` as the rules read it: a sheet's stored copy of an SRD block from before that block said its
- * damage type (Divine Smite: radiant), when it holds (Rage), that it is always on (Improved Divine Smite) or an ability
+ * damage type (Divine Smite: radiant), when it holds (Rage), the weapon it is for (Lifedrinker), that it is always on (Improved Divine Smite) or an ability
  * bonus's least amount (Lifedrinker) reads those from the SRD table. What the copy says itself stands.
  */
 export function srdRider(name: string, rider: DamageRider): DamageRider {
   const srd = srdFeatureBlocks(name)?.rider;
   if (!srd) return rider;
-  const { type, when, always } = srd;
+  const { type, when, always, onWeapon } = srd;
   const [own, theirs] = [rider.bonus, srd.bonus];
   const min = typeof own === 'object' && 'ability' in own && own.min === undefined && typeof theirs === 'object' && 'ability' in theirs && theirs.ability === own.ability ? theirs.min : undefined;
   return {
-    ...(type && { type }), ...(when && { when }), ...(always && !rider.slot && !rider.oncePer && { always }), ...rider,
+    ...(type && { type }), ...(when && { when }), ...(onWeapon && { onWeapon }), ...(always && !rider.slot && !rider.oncePer && { always }), ...rider,
     ...(min !== undefined && { bonus: { ...(own as { ability: AbilityKey }), min } }),
   };
 }

@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Loader2, NotebookPen } from 'lucide-react';
+import { FileText, NotebookPen } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -24,36 +24,27 @@ import { leftCampaignFilename, leftCampaignMarkdown } from '@/utils/leftCampaign
 import { savedRollDetail } from '@/utils/savedRolls';
 import type { LeftCampaignDetail, LeftCampaignSummary, PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
-import { RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { facts, since } from '@/components/common/rowParts';
+import { cn } from '@/utils/cn';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import { RingSymbol } from '@/components/common/ChangeList';
-import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** The note being read, fetched when it is opened. */
 function NoteText({ campaignId, note }: { campaignId: string; note: PersonalNoteSummary }) {
   const { data, error } = useQuery(leftCampaignNoteQuery(campaignId, note));
-  return (
-    <>
-      <h3 className={`${CARD_TITLE_CLASS} mb-2 wrap-break-word`}>{note.title}</h3>
-      {error ? (
-        <p role="alert" className="text-sm text-danger-ink">
-          {apiErrorMessage(error) ?? 'Failed to load this note.'}
-        </p>
-      ) : !data ? (
-        <p className="flex items-center gap-2 text-sm text-warm-gray">
-          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-          Loading the note
-        </p>
-      ) : data.content ? (
-        <div className="prose-notes">
-          <Markdown>{data.content}</Markdown>
-        </div>
-      ) : (
-        <p className="text-warm-gray italic">This note is empty.</p>
-      )}
-    </>
+  return error ? (
+    <p role="alert" className="text-sm text-danger-ink">{apiErrorMessage(error) ?? 'Failed to load this note.'}</p>
+  ) : !data ? (
+    <p className="text-sm text-ink-muted">Loading the note.</p>
+  ) : data.content ? (
+    <div className="prose-notes text-ink-secondary!">
+      <Markdown>{data.content}</Markdown>
+    </div>
+  ) : (
+    <p className="text-sm text-ink-muted">This note is empty.</p>
   );
 }
 
@@ -91,8 +82,6 @@ function LeftCampaignDialog({ campaign, onClose }: { campaign: LeftCampaignSumma
     };
   }, [campaign]);
 
-  const selected = detail?.notes.find((n) => n.id === selectedId) ?? null;
-
   /** Fetch every note's text in one request, then save the file. */
   const downloadAll = async () => {
     if (!detail || downloading) return;
@@ -120,85 +109,67 @@ function LeftCampaignDialog({ campaign, onClose }: { campaign: LeftCampaignSumma
     <Modal
       open={campaign !== null}
       onClose={onClose}
-      title={`Your Notes From ${campaign?.name ?? ''}`}
+      title={`Your notes from ${campaign?.name ?? ''}`}
       icon={NotebookPen}
-      size="xl"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="soft" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={() => void downloadAll()} disabled={!detail || downloading} className="flex items-center gap-2">
-            {downloading ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Download className="w-4 h-4" aria-hidden="true" />
-            )}
+          <Button variant="soft-accent" onClick={() => void downloadAll()} disabled={!detail} loading={downloading}>
             Download
           </Button>
         </>
       }
     >
-      {(error || downloadError) && (
-        <p role="alert" className="text-sm text-danger-ink bg-danger/10 border border-danger/30 rounded-lg p-3 mb-4">
-          {error || downloadError}
-        </p>
-      )}
-      {downloading && (
-        <p role="status" className="flex items-center gap-2 text-sm text-warm-gray mb-4">
-          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-          Fetching your notes for the download
-        </p>
-      )}
-      {!detail && !error && (
-        <p className="flex items-center gap-2 text-sm text-warm-gray">
-          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-          Loading your notes
-        </p>
-      )}
+      {(error || downloadError) && <p role="alert" className="pb-4 text-sm text-danger-ink">{error || downloadError}</p>}
+      {downloading && <p role="status" className="pb-4 text-sm text-ink-muted">Fetching your notes for the download.</p>}
+      {!detail && !error && <p className="text-sm text-ink-muted">Loading your notes.</p>}
       {detail && (
-        <div className="space-y-5">
+        <>
           {detail.notes.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] gap-4">
-              <ul className="space-y-1" aria-label="Your notes">
-                {detail.notes.map((note) => (
-                  <li key={note.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(note.id)}
-                      aria-pressed={note.id === selectedId}
-                      className={`w-full text-left text-sm px-3 py-2 rounded-lg wrap-break-word transition-colors ${
-                        note.id === selectedId ? 'bg-moss-green/15 text-brand-ink font-medium' : 'text-stone-gray hover:bg-moss-green/5'
-                      }`}
-                    >
-                      {note.title}
-                    </button>
-                  </li>
-                ))}
+            <RowGroup title="Notes" count={detail.notes.length}>
+              <ul aria-label="Your notes">
+                {detail.notes.map((note) => {
+                  const open = note.id === selectedId;
+                  return (
+                    // The opened note stands in its place on the lighter surface with the lilac edge (rules §5).
+                    <li key={note.id} data-row-item className={cn(open && '-mx-2.5 rounded-xl bg-fill px-2.5 ring-1 ring-inset ring-brand/50 [&>:first-child]:border-t-0! [&+li>*]:border-t-0!')}>
+                      <Row
+                        as="button"
+                        aria-label={note.title}
+                        aria-pressed={open}
+                        onClick={() => setSelectedId(note.id)}
+                        className="w-full text-left"
+                        lead={<RingSymbol grey><FileText /></RingSymbol>}
+                        title={<span className="wrap-anywhere">{note.title}</span>}
+                        line={note.updatedAt ? `${since('Updated', note.updatedAt)}.` : undefined}
+                      />
+                      {open && <article className="min-w-0 pb-3 pl-13"><NoteText campaignId={detail.campaign.id} note={note} /></article>}
+                    </li>
+                  );
+                })}
               </ul>
-              <article className="min-w-0">
-                {selected && <NoteText campaignId={detail.campaign.id} note={selected} />}
-              </article>
-            </div>
+            </RowGroup>
           ) : (
-            <p className="text-sm text-warm-gray">You kept no notes in this campaign.</p>
+            <p className="text-sm text-ink-muted">You kept no notes in this campaign.</p>
           )}
 
           {detail.macros.length > 0 && (
-            <div>
-              <h3 className={`${CARD_TITLE_CLASS} mb-2`}>Saved rolls</h3>
-              <ul className="space-y-1 text-sm">
+            <RowGroup title="Saved rolls" count={detail.macros.length}>
+              <ul>
                 {detail.macros.map((macro) => (
-                  <li key={macro.id} className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-stone-gray">{macro.name}</span>
-                    <code className="font-mono text-xs text-warm-gray">{macro.expression}</code>
-                    {savedRollDetail(macro) && <span className="text-xs text-warm-gray">{savedRollDetail(macro)}</span>}
+                  <li key={macro.id} data-row="">
+                    <Row
+                      title={<span className="wrap-anywhere">{macro.name}</span>}
+                      line={facts(<span className="font-semibold text-ink wrap-anywhere">{macro.expression}</span>, savedRollDetail(macro))}
+                    />
                   </li>
                 ))}
               </ul>
-            </div>
+            </RowGroup>
           )}
-        </div>
+        </>
       )}
     </Modal>
   );

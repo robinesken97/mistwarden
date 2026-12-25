@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { BLOCKS, OnOff, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow } from '../SettingsBlocks';
+import { OnOff, SettingsCard, SettingsField, SettingsRow } from '../SettingsBlocks';
 import Field from '../Field';
 
 describe('SettingsBlocks', () => {
@@ -29,22 +29,6 @@ describe('SettingsBlocks', () => {
     expect(screen.getByRole('switch', { name: 'Locked' })).toBeDisabled();
   });
 
-  it('draws the page: compact Back, tabs, a heading for screen readers', () => {
-    const onBack = vi.fn();
-    const onTab = vi.fn();
-    render(
-      <SettingsPage title="A very long campaign name" onBack={onBack} tabs={[{ id: 'a', label: 'Campaign' }, { id: 'b', label: 'Rules' }]} tab="a" onTab={onTab} heading="Campaign">
-        <p>body</p>
-      </SettingsPage>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the table' }));
-    expect(onBack).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
-    expect(onTab).toHaveBeenCalledWith('b');
-    expect(screen.getByRole('button', { name: 'Campaign' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeTruthy();
-  });
-
   it('draws a section flat: a heading and its body, no frame and no hairline under the heading', () => {
     const { container } = render(<SettingsCard title="General" note="Who it is"><p>body</p></SettingsCard>);
     const section = container.querySelector('[data-card]')!;
@@ -61,12 +45,6 @@ describe('SettingsBlocks', () => {
     for (const part of [head, note, body]) expect(part.className).not.toMatch(/(^|\s)-?(m|p)[tby]?-/);
     // The action has no height of its own, so titles line up whether a section has one or not.
     expect(screen.getByRole('button', { name: 'Edit' }).parentElement).toHaveClass('h-0');
-  });
-
-  it('spaces a page of sections and a column of them by the one token', () => {
-    render(<SettingsPage title="Keep" onBack={() => undefined} tabs={[]} tab="" onTab={() => undefined} heading="Campaign"><SettingsCard title="General" /></SettingsPage>);
-    expect(BLOCKS).toContain('gap-y-(--block-gap)');
-    expect(screen.getByRole('region', { name: 'General' }).parentElement).toHaveClass(...BLOCKS.split(' '));
   });
 
   it('puts a tag beside a row label', () => {
@@ -96,10 +74,5 @@ describe('SettingsBlocks', () => {
     expect(screen.getByRole('switch', { name: 'Today' })).toHaveClass('py-2.5');
     expect(screen.getByRole('switch', { name: 'Pilot' })).toHaveClass('h-11');
     expect(screen.getByRole('switch', { name: 'Pilot' })).not.toHaveClass('py-2.5');
-  });
-
-  it('puts a text and its action in one row, the app\'s row (ui/Row)', () => {
-    render(<SettingsSplitRow action={<button type="button">Reset</button>}><p>Puts things back</p></SettingsSplitRow>);
-    expect(screen.getByRole('button', { name: 'Reset' }).parentElement).toHaveClass('row', 'row-split');
   });
 });

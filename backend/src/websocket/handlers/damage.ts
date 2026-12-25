@@ -23,6 +23,7 @@ import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { defendedNpcHit, type SourcedModifier } from '../../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
+import { objectHit, objectOf } from '../../utils/rules/worldRules';
 import { fortitudeDc } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
@@ -128,6 +129,9 @@ async function tellFortitude(io: Server, campaignId: string, tokenId: string, dc
  * Undead Fortitude (utils/rules/creatureTraits.ts) on a creature the hit takes to 0 follows the same setting: `auto` rolls
  * its save before the hit is written, a success leaving 1 hit point; `suggest` rolls it after, `manual` only says it is
  * owed, and both leave the 1 hit point to the GM.
+ *
+ * An object with a substance (utils/rules/worldRules.ts objectOf) then meets it as an object: immune to poison and psychic
+ * damage, and below its damage threshold to all of it.
  */
 export async function damageToken(
   io: Server,
@@ -157,11 +161,16 @@ export async function damageToken(
     const held = await heldEffectsOn(tx, campaignId, { tokenId });
     const form = formOfToken(token);
     const own = hit.sunlight && form?.nonmagicalImmune?.exceptSunlight ? [] : formDefenses(form);
-    const hitBy = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
+    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
+    // An object the DM gave a substance: its immunities and damage threshold, after the resistances. Why nothing came through is the DM's alone.
+    const object = objectOf(token);
+    const asObject = object ? objectHit(defended.parts, object.damageThreshold) : null;
+    const hitBy = asObject ? { ...defended, amount: asObject.amount, parts: asObject.parts } : defended;
     const sent = parts.reduce((sum, p) => sum + p.amount, 0);
     const amount = acts ? hitBy.amount : sent;
     const after = applyHitPointChange(hp, -amount);
-    const dc = droppedToZero(hp.current, after.current)
+    // An object at 0 hit points is broken: no Undead Fortitude, and nobody's kill.
+    const dc = !object && droppedToZero(hp.current, after.current)
       ? fortitudeDc(token.statBlock, hitBy.parts.map((p) => ({ amount: acts ? p.amount : p.from, type: p.type ?? null })), hit.critical === true) : null;
     // Rolled outside the lock, whose transaction must not wait for another connection; then all is read again.
     if (dc !== null && mode === 'auto' && !saved) return { owes: dc } as const;
@@ -174,10 +183,10 @@ export async function damageToken(
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(atZero?.tokens ?? tokens) } });
     // A DM-only effect among the sources is never told to the table.
     const hidden = secretSources(held, token.hiddenConditions);
-    const secret = hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
-    const killed = droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
+    const secret = hitBy.amount !== defended.amount || hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
+    const killed = !object && droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
     await within?.(tx, amount, kept ? UNDEAD_FORTITUDE : null);
-    return { hp: next, amount, dc, kept, token, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret, killed };
+    return { hp: next, amount, dc, kept, token, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
   });
   let saved: Awaited<ReturnType<typeof rollFortitude>> | null = null;
   let written = await write(null);

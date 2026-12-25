@@ -11,7 +11,7 @@
 
 import type { AuthenticatedSocket } from './auth';
 
-export type AckAnswer = { ok: true; [field: string]: unknown } | { ok: false; error: string };
+export type AckAnswer = { ok: true; [field: string]: unknown } | { ok: false; error: string; anyway?: true };
 export type SocketAck = (answer: AckAnswer) => void;
 
 /** The acknowledgement a client passed, if the argument is one. */
@@ -19,8 +19,8 @@ export function ackFrom(arg: unknown): SocketAck | null {
   return typeof arg === 'function' ? (arg as SocketAck) : null;
 }
 
-/** Refuse a request: through its acknowledgement when it has one, otherwise as an `error` event. */
-export function refuseRequest(socket: AuthenticatedSocket, ack: SocketAck | null, message: string): void {
-  if (ack) ack({ ok: false, error: message });
+/** Refuse a request: through its acknowledgement when it has one, otherwise as an `error` event. `anyway`: sent again with `anyway: true` it goes on. */
+export function refuseRequest(socket: AuthenticatedSocket, ack: SocketAck | null, message: string, anyway?: true): void {
+  if (ack) ack({ ok: false, error: message, ...(anyway && { anyway }) });
   else socket.emit('error', { message });
 }

@@ -1187,6 +1187,8 @@ export interface Token {
   hiddenConditions?: string[];
   /** Mistwarden, 2026-12-13: how high the token flies, in feet; absent or 0 on the ground. */
   elevation?: number;
+  /** Mistwarden, 2026-12-25: what an object token is made of (backend utils/rules/worldRules.ts); GM only, never sent to a player. */
+  object?: import('@/utils/rules/worldRules').TokenObject | null;
 }
 
 export interface Position {
@@ -1733,6 +1735,8 @@ export interface UpdateTokenRequest {
   /** Mistwarden, 2026-12-13: the conditions the GM keeps DM only (GM only), and how high the token flies in feet. */
   hiddenConditions?: string[];
   elevation?: number;
+  /** Mistwarden, 2026-12-25: what an object token is made of (backend utils/rules/worldRules.ts); GM only, never sent to a player. */
+  object?: import('@/utils/rules/worldRules').TokenObject | null;
 }
 
 // ============================================

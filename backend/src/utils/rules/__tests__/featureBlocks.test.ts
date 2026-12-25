@@ -200,7 +200,8 @@ describe('reroll rules', () => {
     expect(rerollsFor([lucky, gwf], 'save')).toEqual([{ sides: 20, atMost: 1, reason: 'Lucky' }]);
     expect(rerollsFor([lucky, gwf], 'damage', true)).toEqual([{ sides: 'any', atMost: 2, reason: 'Great Weapon Fighting' }]);
     expect(rerollsFor([lucky, gwf], 'damage', false)).toEqual([]);
-    expect(rerollsFor([lucky, gwf], 'initiative')).toEqual([]);
+    // An initiative roll is a Dexterity check (SRD 5.1).
+    expect(rerollsFor([lucky, gwf, extra], 'initiative')).toEqual([{ sides: 20, atMost: 1, reason: 'Lucky' }]);
     expect(rerollsFor([lucky], null)).toEqual([]);
   });
 

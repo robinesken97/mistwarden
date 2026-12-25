@@ -60,7 +60,7 @@ describe('a sheet that cannot be drawn', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<CharacterSheetViewerModal character={broken} campaignId="camp-1" membership={membership} onClose={() => {}} />);
 
-    expect(screen.getByText('Error Loading Character Sheet')).toBeInTheDocument();
+    expect(screen.getByText('Error loading character sheet')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Shadow Assassin' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
   });
@@ -68,7 +68,7 @@ describe('a sheet that cannot be drawn', () => {
   it('draws the sheet again when a version that can be drawn arrives', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<CharacterSheetViewerModal character={broken} campaignId="camp-1" membership={membership} onClose={() => {}} />);
-    expect(screen.getByText('Error Loading Character Sheet')).toBeInTheDocument();
+    expect(screen.getByText('Error loading character sheet')).toBeInTheDocument();
 
     act(() => {
       handlers.get('character.updated')?.({
@@ -78,14 +78,14 @@ describe('a sheet that cannot be drawn', () => {
     });
 
     expect(screen.getByText('The whole sheet')).toBeInTheDocument();
-    expect(screen.queryByText('Error Loading Character Sheet')).toBeNull();
+    expect(screen.queryByText('Error loading character sheet')).toBeNull();
   });
 
   it('shows an error inside the sheet editor, which stays open', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<CharacterSheetEditorModal character={broken} onClose={() => {}} />);
 
-    expect(screen.getByText('Error Loading Character Sheet')).toBeInTheDocument();
+    expect(screen.getByText('Error loading character sheet')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Edit Character Sheet: Shadow Assassin' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
   });

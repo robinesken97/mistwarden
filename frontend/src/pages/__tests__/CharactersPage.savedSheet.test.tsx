@@ -79,12 +79,12 @@ describe('Characters page after an in-page save', () => {
       </QueryClientProvider>
     );
 
-    await userEvent.click(await screen.findByText('Sheet A'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Sheet A' }));
     expect(await screen.findByText('Background: Acolyte')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save from the editor' }));
     await userEvent.click(screen.getByRole('button', { name: 'Close sheet' }));
 
-    await userEvent.click(screen.getByText('Sheet A'));
+    await userEvent.click(screen.getByRole('button', { name: 'Open Sheet A' }));
     expect(await screen.findByText('Background: Scholar')).toBeInTheDocument();
   });
 });

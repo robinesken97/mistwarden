@@ -1057,6 +1057,29 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(await sheetHp(bobPcId)).toBe(0);
   });
 
+  it('a hit that kills a character outright says so in the event once it lands, and only where the table plays instant death', async () => {
+    const hit = async (instantDeath: boolean, { current = 10, over = {} }: { current?: number; over?: object } = {}) => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' }, rules: { instantDeath } } });
+      await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), hp: { maximum: 10, current, temporary: 0 } }) } });
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'bob', ...over });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      const { deathSaves } = (await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data as { deathSaves: { successes: number; failures: number } };
+      return [last('gm', eventId!)!.targets[0].consequences, deathSaves];
+    };
+    const [killed, down] = (['killed', 'down'] as const).map((kind) => [{ kind, status: 'applied' }]);
+    const none = { successes: 0, failures: 0 };
+    expect(await hit(true)).toEqual([killed, { successes: 0, failures: 3 }]);
+    expect(await hit(false)).toEqual([down, none]);
+    // At 0 already it dies of as much damage as its maximum.
+    expect(await hit(true, { current: 0 })).toEqual([killed, { successes: 0, failures: 3 }]);
+    expect(await hit(false, { current: 0 })).toEqual([undefined, { successes: 0, failures: 1 }]);
+    // A blow made to knock out leaves it unconscious and stable (SRD 5.1); one at 0 already knocks nobody out.
+    expect(await hit(true, { over: { knockOut: true } })).toEqual([down, { successes: 3, failures: 0 }]);
+    expect(await hit(false, { over: { knockOut: true } })).toEqual([down, none]);
+    expect(await hit(true, { current: 0, over: { knockOut: true } })).toEqual([killed, { successes: 0, failures: 3 }]);
+    for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toContain('knockOut');
+  });
+
   it('Improved Critical makes a 19 critical on a weapon attack, not on a spell attack; a spell attack\'s 20 stays one', async () => {
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Improved Critical'] }) } });
     const natural = async (face: number, spell?: { name: string }) => {

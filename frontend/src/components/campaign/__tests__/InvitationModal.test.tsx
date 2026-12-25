@@ -36,7 +36,7 @@ const invitationTo = (gameSystem: GameSystem | null): CampaignInvitation => ({
 
 const offered = async (gameSystem: GameSystem | null) => {
   render(<InvitationModal invitation={invitationTo(gameSystem)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
-  await screen.findByText('Select Characters');
+  await screen.findByText('Select characters');
   await vi.waitFor(() => expect(screen.queryByText('Loading characters')).toBeNull());
   return ['Dwarf', 'Wanderer', 'Oracle', 'Taken'].filter((name) => screen.queryByText(name) !== null);
 };
@@ -92,7 +92,7 @@ describe('InvitationModal', () => {
     expect(box).not.toBeChecked();
     fireEvent.click(screen.getByText('Dwarf'));
     expect(box).toBeChecked();
-    expect(screen.getByRole('heading', { name: /^Select Characters\s*\(optional\)$/, level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Select characters\s*optional$/, level: 3 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Decline' })).toHaveAttribute('type', 'button');
     expect(screen.getByRole('button', { name: 'Accept' })).toHaveAttribute('type', 'button');
   });
@@ -118,14 +118,13 @@ describe('InvitationModal', () => {
   });
 
   // The Modal's own footer row: two short labels share it at equal width on a phone.
-  it('keeps both footer buttons in one wrapper, Decline soft with danger words and Accept the only filled one', async () => {
+  it('keeps both footer buttons in one wrapper, Decline soft and Accept the only filled one', async () => {
     render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
     await screen.findByRole('checkbox', { name: /Dwarf/ });
     const decline = screen.getByRole('button', { name: 'Decline' });
     const accept = screen.getByRole('button', { name: 'Accept' });
     expect(decline.parentElement).toBe(accept.parentElement);
     expect(decline.className).toMatch(/bg-fill/);
-    expect(decline.className).toMatch(/text-danger-ink!/);
     expect(decline.className).not.toMatch(/bg-danger/);
     expect(accept.className).toMatch(/bg-accent/);
   });

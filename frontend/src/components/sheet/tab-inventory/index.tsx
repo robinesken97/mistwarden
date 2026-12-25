@@ -51,6 +51,7 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { statTerms } from '@/utils/rules/effects';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax } from '@/utils/rules/fifthEdition';
+import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, seenRow, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
@@ -244,7 +245,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const larger = statTerms(['carry'], core.mods.table, data).reduce((n, t) => n + Math.max(0, t.amount), 0);
   const strength = data.stats?.strength?.score;
   const capacity = showWeight && typeof strength === 'number' ? carryingCapacity(strength, larger) : null;
-  const total = Number(inventory.reduce((sum, row) => sum + rowWeight(row), 0).toFixed(2));
+  const total = Number(carriedWeight(inventory, tableRulesOf(props.rollRules?.rules), data.currency).toFixed(2));
   const groups = groupRows(inventory);
   const carried = groupInventory(groups.carried.map((index) => ({ item: inventory[index], index, linked: linked[index] ?? null })), sort, showWeight)
     .flatMap((group) => group.entries.map((entry) => entry.index));

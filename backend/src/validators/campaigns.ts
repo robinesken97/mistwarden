@@ -13,7 +13,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
+import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -50,6 +50,9 @@ export const RulesSchema = z.object({
   playersPushFreely: z.boolean({ error: 'playersPushFreely must be true or false' }).optional(),
   castInForm: z.boolean({ error: 'castInForm must be true or false' }).optional(),
   waterCombat: z.boolean({ error: 'waterCombat must be true or false' }).optional(),
+  instantDeath: z.boolean({ error: 'instantDeath must be true or false' }).optional(),
+  materialComponents: z.enum(MATERIAL_COMPONENTS, { error: 'materialComponents must be off, costly or all' }).optional(),
+  coinWeight: z.boolean({ error: 'coinWeight must be true or false' }).optional(),
   areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
   lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
 }, { error: 'rules must be an object' }).strict();

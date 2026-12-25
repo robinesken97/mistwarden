@@ -14,6 +14,8 @@ import {
   getPasswordStrength,
 } from '@/utils/validation';
 import Button from '@/components/ui/Button';
+import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AUTH_LINK_BUTTON, AuthField, AuthLead, AuthLinks } from '@/components/common/AuthCard';
+import { Hourglass, UserPlus } from 'lucide-react';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
@@ -137,236 +139,98 @@ export default function RegisterPage() {
 
   if (pendingApproval) {
     return (
-      <div className="min-h-page flex items-center justify-center px-4">
-        <div className="glass-panel max-w-md w-full p-8 space-y-4 text-center">
-          <div className="w-16 h-16 rounded-full bg-warning/10 flex items-center justify-center mx-auto">
-            <span className="text-3xl">&#9203;</span>
-          </div>
-          <h1 className="text-2xl font-bold text-brand-ink font-heading">Registration Submitted</h1>
-          <p className="text-warm-gray text-sm">
-            Your account has been created and is <strong>pending admin approval</strong>. You will be able to log in once an administrator approves your account.
-          </p>
-          <Link to="/auth/login" className="btn-primary inline-block">
-            Back to Login
+      <AuthPage icon={Hourglass} title="Registration submitted">
+        <div className={AUTH_BODY}>
+          <AuthLead>
+            Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
+          </AuthLead>
+          <Link to="/auth/login" className={AUTH_LINK_BUTTON}>
+            Back to sign in
           </Link>
         </div>
-      </div>
+      </AuthPage>
     );
   }
 
   return (
-    <div className="min-h-page flex items-center justify-center px-4">
-      <div className="glass-panel max-w-md w-full p-8 space-y-6">
-        {/* Header */}
-        <div className="text-center">
-          <h1 className="text-3xl font-bold text-brand-ink font-heading">
-            Create Account
-          </h1>
-          <p className="mt-2 text-sm text-warm-gray">
-            Join Mistwarden and start your adventure.
-          </p>
-        </div>
+    <AuthPage icon={UserPlus} title="Create account" subtitle="Join Mistwarden and start your adventure.">
+      <form onSubmit={handleSubmit} className={AUTH_BODY}>
+        {error && <AuthLead tone="bad" role="alert">{error}</AuthLead>}
 
-        {/* Error Alert */}
-        {error && (
-          <div role="alert" className="bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4">
-            <p className="text-sm text-danger-ink font-medium">{error}</p>
-          </div>
-        )}
+        <AuthField
+          id="displayName"
+          label="Display name"
+          type="text"
+          autoComplete="name"
+          placeholder="Your name"
+          maxLength={DISPLAY_NAME_MAX_LENGTH}
+          aria-required="true"
+          value={displayName}
+          onChange={(e) => {
+            setDisplayName(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, displayName: undefined }));
+          }}
+          error={fieldErrors.displayName}
+          disabled={loading}
+        />
+        <AuthField
+          id="email"
+          label="Email"
+          errorId="reg-email-error"
+          type="email"
+          autoComplete="email"
+          placeholder="your@email.com"
+          aria-required="true"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, email: undefined }));
+          }}
+          error={fieldErrors.email}
+          disabled={loading}
+        />
+        <AuthField
+          id="password"
+          label="Password"
+          errorId="reg-password-error"
+          describedBy={password ? 'password-strength' : undefined}
+          type="password"
+          autoComplete="new-password"
+          placeholder="At least 12 characters"
+          aria-required="true"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, password: undefined }));
+          }}
+          error={fieldErrors.password}
+          disabled={loading}
+        >
+          <PasswordStrengthIndicator id="password-strength" aria-live="polite" password={password} strength={passwordStrength} />
+        </AuthField>
+        <AuthField
+          id="confirmPassword"
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          placeholder="Re-enter your password"
+          value={confirmPassword}
+          onChange={(e) => {
+            setConfirmPassword(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+          }}
+          error={fieldErrors.confirmPassword}
+          disabled={loading}
+        />
 
-        {/* Register Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Display Name Input */}
-          <div>
-            <label
-              htmlFor="displayName"
-              className="block text-sm font-medium text-brand-ink mb-1"
-            >
-              Display Name
-            </label>
-            <input
-              id="displayName"
-              type="text"
-              autoComplete="name"
-              value={displayName}
-              onChange={(e) => {
-                setDisplayName(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, displayName: undefined }));
-              }}
-              className={`input-field w-full ${
-                fieldErrors.displayName
-                  ? 'border-spirit-red focus:ring-spirit-red'
-                  : ''
-              }`}
-              placeholder="Your name"
-              disabled={loading}
-              maxLength={DISPLAY_NAME_MAX_LENGTH}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.displayName}
-              aria-describedby={fieldErrors.displayName ? 'displayName-error' : undefined}
-            />
-            {fieldErrors.displayName && (
-              <p id="displayName-error" role="alert" className="mt-1 text-xs text-danger-ink">
-                {fieldErrors.displayName}
-              </p>
-            )}
-          </div>
+        <Button type="submit" variant="soft-accent" loading={loading} className={AUTH_BUTTON}>
+          {loading ? 'Creating account' : 'Create account'}
+        </Button>
 
-          {/* Email Input */}
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-sm font-medium text-brand-ink mb-1"
-            >
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, email: undefined }));
-              }}
-              className={`input-field w-full ${
-                fieldErrors.email ? 'border-spirit-red focus:ring-spirit-red' : ''
-              }`}
-              placeholder="your@email.com"
-              disabled={loading}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.email}
-              aria-describedby={fieldErrors.email ? 'reg-email-error' : undefined}
-            />
-            {fieldErrors.email && (
-              <p id="reg-email-error" role="alert" className="mt-1 text-xs text-danger-ink">{fieldErrors.email}</p>
-            )}
-          </div>
-
-          {/* Password Input */}
-          <div>
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-brand-ink mb-1"
-            >
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, password: undefined }));
-              }}
-              className={`input-field w-full ${
-                fieldErrors.password
-                  ? 'border-spirit-red focus:ring-spirit-red'
-                  : ''
-              }`}
-              placeholder="At least 12 characters"
-              disabled={loading}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.password}
-              aria-describedby={[
-                fieldErrors.password ? 'reg-password-error' : '',
-                password ? 'password-strength' : '',
-              ].filter(Boolean).join(' ') || undefined}
-            />
-            {fieldErrors.password && (
-              <p id="reg-password-error" role="alert" className="mt-1 text-xs text-danger-ink">
-                {fieldErrors.password}
-              </p>
-            )}
-
-            <PasswordStrengthIndicator id="password-strength" aria-live="polite" password={password} strength={passwordStrength} />
-          </div>
-
-          {/* Confirm Password Input */}
-          <div>
-            <label
-              htmlFor="confirmPassword"
-              className="block text-sm font-medium text-brand-ink mb-1"
-            >
-              Confirm Password
-            </label>
-            <input
-              id="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => {
-                setConfirmPassword(e.target.value);
-                setFieldErrors((prev) => ({
-                  ...prev,
-                  confirmPassword: undefined,
-                }));
-              }}
-              className={`input-field w-full ${
-                fieldErrors.confirmPassword
-                  ? 'border-spirit-red focus:ring-spirit-red'
-                  : ''
-              }`}
-              placeholder="Re-enter your password"
-              disabled={loading}
-            />
-            {fieldErrors.confirmPassword && (
-              <p className="mt-1 text-xs text-danger-ink">
-                {fieldErrors.confirmPassword}
-              </p>
-            )}
-          </div>
-
-          {/* Submit Button */}
-          <Button
-            type="submit"
-            disabled={loading}
-            className="w-full"
-          >
-            {loading ? (
-              <span className="flex items-center justify-center">
-                <svg
-                  className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  ></circle>
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  ></path>
-                </svg>
-                Creating account...
-              </span>
-            ) : (
-              'Create Account'
-            )}
-          </Button>
-        </form>
-
-        {/* Login Link */}
-        <div className="text-center">
-          <p className="text-sm text-warm-gray">
-            Already have an account?{' '}
-            <Link
-              to="/auth/login"
-              className="text-brand-ink hover:underline font-medium transition-colors"
-            >
-              Sign in
-            </Link>
-          </p>
-        </div>
-      </div>
-    </div>
+        <AuthLinks>
+          <Link to="/auth/login" className={AUTH_LINK}>Already have an account? Sign in</Link>
+        </AuthLinks>
+      </form>
+    </AuthPage>
   );
 }

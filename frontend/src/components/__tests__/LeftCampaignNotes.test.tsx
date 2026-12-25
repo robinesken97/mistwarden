@@ -95,7 +95,7 @@ beforeEach(() => {
 async function openDialog() {
   renderIt();
   await userEvent.click(await screen.findByRole('button', { name: 'Open your notes from Curse of the Left' }));
-  return screen.findByRole('dialog', { name: 'Your Notes From Curse of the Left' });
+  return screen.findByRole('dialog', { name: 'Your notes from Curse of the Left' });
 }
 
 describe('notes from campaigns you have left', () => {

@@ -84,7 +84,7 @@ export function sheetCore({ character, form: formView, castInForm = false, rollR
     : isDead(data) ? 'Dead' as const
     : isDying(data) ? 'Dying' as const
     : data.hp?.current === 0 && deathSaveStatus(data.deathSaves).stable ? 'Stable' as const : undefined;
-  const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
+  const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore, data.currency);
 
   const modsWith = (effects: EffectView[]) => collectModifiers({ sheet: data, applied: effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect), mind: form?.mind });
   const table = modsWith(tableEffects);
