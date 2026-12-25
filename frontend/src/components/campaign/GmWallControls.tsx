@@ -216,7 +216,7 @@ export default function GmWallControls({
               </CardSelect>
               <CardSelect
                 label="Break DC"
-                note="To force it, where it differs."
+                note="To force the door."
                 value={selectedDoorLock.breakDc === undefined ? '' : String(selectedDoorLock.breakDc)}
                 onChange={(v) => onSelectedDoorLockChange?.({ breakDc: v === '' ? null : Number(v) })}
               >
