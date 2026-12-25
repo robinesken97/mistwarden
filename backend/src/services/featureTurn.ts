@@ -23,6 +23,8 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { combatStartPrompts, rageEndHint, regainAtInitiative, turnStartHealing } from '../utils/rules/effects/turn';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
+// A cycle (effectClock.ts imports this file), used at call time only.
+import { effectsOn } from './effectClock';
 import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { rollDice } from '../utils/dice-parser';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
@@ -70,7 +72,8 @@ export async function onFeatureTurn(io: Server, campaignId: string, change: { pr
       if (done && done.dead) continue;
       await say(io, campaignId, begun, name, `heals ${amount}${done ? '' : ' (apply it by hand)'}`);
     }
-    const temp = bestFeatureTempHp(begun.sheet, 'turnStart', rollOneDie);
+    // A state the DM keeps hidden counts for nothing here: the owner is told what the feature gives.
+    const temp = bestFeatureTempHp(begun.sheet, 'turnStart', rollOneDie, await effectsOn(campaignId, { targetCharacterId: begun.id, targetTokenId: null }, false));
     if (temp) {
       const got = auto ? await grantCharacterTemporaryHp(io, campaignId, begun.id, temp.amount) : null;
       await say(io, campaignId, begun, temp.name, got

@@ -66,14 +66,15 @@ export function skillViews(core: SheetCore): { skills: SkillView[]; own: SkillVi
     const ability = FIFTH_EDITION_SKILLS.find((s) => s.key === key)!.ability;
     const worked = fifthEditionSkillBreakdown(data, key, core.mods.rolled);
     const on = { kind: 'check', ability, skill: key } as const;
+    const dice = [`skill.${key}`, `check.${ability}`, 'check.all'] as const;
     return {
       key,
       name: SKILL_NAMES[key]!,
       ability: ability.toUpperCase(),
       mark: markOf(data, core, key, ability, { proficient: core.formView?.skills[key]?.proficient ?? skill.proficient, expertise: skill.expertise }),
-      ...rollOf(SKILL_NAMES[key]!, core.mods.bonusDice(`skill.${key}`, `check.${ability}`, 'check.all'), worked.total),
+      ...rollOf(SKILL_NAMES[key]!, core.mods.bonusDice(...dice), worked.total),
       breakdown: core.notes(breakdownText(worked), on),
-      workings: core.workings(worked, on, { label: SKILL_NAMES[key]!, amount: 0, kind: 'skill', key }),
+      workings: core.workings(worked, on, { label: SKILL_NAMES[key]!, amount: 0, kind: 'skill', key }, dice),
       rest: restOf(core, ability),
     };
   });

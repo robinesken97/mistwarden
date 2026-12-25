@@ -43,6 +43,7 @@ import { readCreatureState } from '../utils/creatureState';
 import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { cutText } from '../utils/cutText';
 import { toJson } from '../utils/prisma-json';
+import { fromZero } from '../utils/sceneConditions';
 import { RETIRED_GAME_SYSTEM } from '../legacy/retiredGameSystem';
 import { spellAreaJson } from './spellSeed';
 import { withSpellMechanics } from './spellMechanics';
@@ -300,7 +301,7 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.explorationEnabled !== undefined ? { explorationEnabled: map.explorationEnabled } : {}),
       // Absent in archives from before C-p08: none.
       ...(map.difficultCells !== undefined ? { difficultCells: map.difficultCells as unknown as Prisma.InputJsonValue } : {}),
-      ...(map.sceneConditions !== undefined ? { sceneConditions: map.sceneConditions as unknown as Prisma.InputJsonValue } : {}),
+      ...(map.sceneConditions !== undefined ? { sceneConditions: fromZero(map.sceneConditions) as unknown as Prisma.InputJsonValue } : {}),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };

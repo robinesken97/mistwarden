@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
-  ANTITOXIN_EFFECT, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
+  ANTITOXIN_EFFECT, attacksWithoutRow, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
@@ -236,6 +236,30 @@ describe('the Spell Scroll', () => {
     const inventory: UseRow[] = [{ name: 'Spell Scroll (Light)', quantity: 2 }, { name: 'Rope' }];
     expect(useUpOne(inventory, 0)).toEqual([{ name: 'Spell Scroll (Light)', quantity: 1 }, { name: 'Rope' }]);
     expect(useUpOne([{ name: 'Spell Scroll (Light)' }, { name: 'Rope' }], 0)).toEqual([{ name: 'Rope' }]);
+  });
+});
+
+describe('the attacks once a row is gone', () => {
+  const of = (inventoryIndex: number, name = 'Club') => ({ name, damageRoll: '1d4+2', mode: 'manual', derivedFrom: { inventoryIndex, libraryItemId: `lib-${inventoryIndex}` } });
+  const typed = { name: 'Bite', damageRoll: '1d6' };
+  const feature = { name: 'Claws', derivedFrom: { feature: 'Claws' } };
+
+  it('go with their rows: later ones one down, the gone row\'s own typed from now on', () => {
+    const offHand = { ...of(2), derivedFrom: { inventoryIndex: 2, feature: 'Off-hand' } };
+    expect(attacksWithoutRow([of(0), of(1, 'Dagger'), offHand, of(3)], 1)).toEqual([
+      of(0), { name: 'Dagger', damageRoll: '1d4+2', mode: 'manual' }, { ...offHand, derivedFrom: { inventoryIndex: 1, feature: 'Off-hand' } },
+      { ...of(3), derivedFrom: { inventoryIndex: 2, libraryItemId: 'lib-3' } },
+    ]);
+  });
+
+  it('tell two rows of one name apart by their place', () => {
+    expect(attacksWithoutRow([of(0), of(1)], 0)).toEqual([{ name: 'Club', damageRoll: '1d4+2', mode: 'manual' }, { ...of(1), derivedFrom: { inventoryIndex: 0, libraryItemId: 'lib-1' } }]);
+  });
+
+  it('leave one without a link, or that is no attack, as it is', () => {
+    const attacks = [typed, feature, null, 'x', { name: 'Odd', derivedFrom: null }];
+    expect(attacksWithoutRow(attacks, 0)).toEqual(attacks);
+    expect(attacksWithoutRow([typed], 0)[0]).toBe(typed);
   });
 });
 

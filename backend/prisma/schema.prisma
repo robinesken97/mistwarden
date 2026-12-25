@@ -1048,6 +1048,8 @@ model MapArea {
   extraDamageOnSave   String?
   /// A condition it gives whatever the save says, until removed; `condition` follows the failed save
   conditionAlways     String?
+  /// Feet it drops a creature: falling damage as a part of its own, and prone; null: none
+  fallFt              Int?
   /// The check that frees a creature from conditionAlways, else from condition
   escapeDc            Int?
   escapeAbility       String?

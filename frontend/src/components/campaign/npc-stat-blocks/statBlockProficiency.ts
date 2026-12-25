@@ -389,15 +389,16 @@ export function setProficiencyBonusOverride(
 export function proficiencyWorkings(statBlock: NpcStatBlock, kind: ProficiencyKind, row: ProficiencyRow): RollWorkings {
   const name = kind === 'saves' && row.ability ? `${abilityCode(row.ability)} save` : row.isCustomSkill ? skillLabel(row.key) : row.label;
   const lead = { label: name, amount: row.bonus, kind: kind === 'saves' ? 'save' as const : 'skill' as const, key: row.key };
+  const head = { lead, title: name, total: formatModifier(row.bonus) };
   const pb = getProficiencyBonus(statBlock);
   const modifier = row.ability ? abilityModifier(statBlock.abilities?.[row.ability] ?? 10) : 0;
   if (row.level === 'custom' || row.bonus !== row.derived) {
     const untouched = row.ability ? abilityTermOf(row.ability, derivedBonus(modifier, pb, 'none')) : undefined;
-    return { lead, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
+    return { ...head, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
   }
   const terms = row.ability ? [abilityTermOf(row.ability, modifier)] : [];
   if (row.level !== 'none') {
     terms.push({ label: row.level === 'expertise' ? 'Expertise' : 'Proficiency', amount: derivedBonus(0, pb, row.level), kind: row.level === 'expertise' ? 'expertise' : 'proficiency' });
   }
-  return { lead, terms, notes: [], hints: [] };
+  return { ...head, terms, notes: [], hints: [] };
 }

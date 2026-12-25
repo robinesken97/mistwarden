@@ -91,13 +91,23 @@ export const endsUnconscious = (effect: Pick<Effect, 'name' | 'inState'>): boole
 export const statesHold = (when: unknown, states: ReadonlySet<string>): boolean =>
   list(when).every((tag) => !isStateTag(tag) || states.has(tag.slice(STATE_PREFIX.length)));
 
-/** The modifiers without those that wait for a state that is off; one whose states are on goes on without their tags, its other conditions kept. */
+/** `value` where the states its `when` names are on, without their tags and with its other conditions kept; undefined where one is off. */
+export function settleStates<T extends { when?: unknown }>(value: T, states: ReadonlySet<string>): T | undefined {
+  const { when, ...rest } = value;
+  if (!Array.isArray(when) || !when.some(isStateTag)) return value;
+  if (!statesHold(when, states)) return undefined;
+  const left = when.filter((tag) => !isStateTag(tag));
+  return { ...rest, ...(left.length > 0 && { when: left }) } as T;
+}
+
+/** The modifiers without those that wait for a state that is off (settleStates); a rider's own `when` (its block's) is settled with it. */
 export function whileInState(mods: readonly SourcedModifier[], states: ReadonlySet<string>): SourcedModifier[] {
   return mods.flatMap((sourced) => {
-    const { when, ...rest } = sourced.modifier as Modifier & { when?: unknown };
-    if (!Array.isArray(when) || !when.some(isStateTag)) return [sourced];
-    if (!statesHold(when, states)) return [];
-    const left = when.filter((tag) => !isStateTag(tag));
-    return [{ ...sourced, modifier: { ...rest, ...(left.length > 0 && { when: left }) } as Modifier }];
+    const modifier = settleStates(sourced.modifier as Modifier & { when?: unknown }, states) as Modifier | undefined;
+    if (!modifier) return [];
+    if (modifier.kind !== 'rider') return [modifier === sourced.modifier ? sourced : { ...sourced, modifier }];
+    const rider = settleStates(modifier.rider, states);
+    if (!rider) return [];
+    return [modifier === sourced.modifier && rider === modifier.rider ? sourced : { ...sourced, modifier: { ...modifier, rider } }];
   });
 }

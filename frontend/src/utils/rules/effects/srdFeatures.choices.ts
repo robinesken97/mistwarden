@@ -7,7 +7,7 @@
  *
  * An option's mapping is keyed `class:*:<option>`: had by being listed (a pick
  * writes its entry), never by having the class. Options with nothing the
- * engine reads (Protection, most invocations' texts, Metamagic) have no key:
+ * engine reads (most invocations' texts, Metamagic) have no key:
  * the pick is stored and the entry written. Metamagic's effect on a cast is
  * castingOptions.ts's, read off the picks.
  */

@@ -24,7 +24,7 @@ import {
   type BreakdownTerm,
 } from '@/utils/rules/fifthEdition';
 import { collectModifiers, rollNoteParts, rollNotes, type RollSelector } from '@/utils/rules/effects';
-import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
+import { rollDiceExpression, rollDiceTerms, sourceTerm } from '@/utils/rules/effects/evaluate';
 import type { StatTarget } from '@/utils/rules/effects/model';
 import { heavyLoad, tableRulesOf } from '@/utils/rules/tableRules';
 import { dieHints } from '@/utils/featureBlocks';
@@ -113,12 +113,16 @@ export function sheetCore({ character, form: formView, castInForm = false, rollR
   const byHand = conditionsOnRollsMode(rollRules?.automation) === 'manual';
   const hints = (on: RollSelector) => (byHand && (on.kind === 'attack' || on.kind === 'check' || on.kind === 'save') ? dieHints(data, on.kind) : []);
   const notes = (text: string, on: RollSelector) => [text, ...(byHand ? [] : rollNotes(data, on, rolled)), ...hints(on), ...leftOut(on)].filter(Boolean).join('\n');
-  const workings = (worked: Breakdown, on: RollSelector, lead?: BreakdownTerm): RollWorkings => ({
-    ...(lead && { lead }),
-    terms: worked.terms,
-    notes: byHand ? [] : rollNoteParts(data, on, rolled),
-    hints: [...hints(on), ...leftOut(on)],
-  });
+  const workings = (worked: Breakdown, on: RollSelector, lead?: BreakdownTerm, targets: readonly StatTarget[] = []): RollWorkings => {
+    const dice = rolled.flatMap((m) => rollDiceTerms(targets, [m], data).map((t) => ({ ...sourceTerm(m.source, 0), dice: t.dice })));
+    return {
+      ...(lead && { lead }),
+      ...(dice.length > 0 && { dice }),
+      terms: worked.terms,
+      notes: byHand ? [] : rollNoteParts(data, on, rolled),
+      hints: [...hints(on), ...leftOut(on)],
+    };
+  };
 
   /** Inspiration spent for Advantage (2014) goes with the roll it was armed for. */
   const spendsInspiration = (effect: SheetProps['inspirationEffect']) => effect !== 'reroll' && inspirationCount(data.inspiration) > 0;
