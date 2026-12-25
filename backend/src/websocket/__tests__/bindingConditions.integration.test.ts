@@ -24,7 +24,7 @@ import { damageToken } from '../handlers/damage';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { getSocketInstance } from '../utils';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
-import { clearContests } from '../../services/turnEconomy';
+import { clearContests, incapacitatedRefusal } from '../../services/turnEconomy';
 
 jest.setTimeout(40000);
 
@@ -280,6 +280,69 @@ describe('a character at 0 hit points', () => {
     await call(gm, 'token.damage', { mapId, tokenId: 'ogre', parts: [{ amount: 80 }] });
     expect((await tokenOf('ogre')).hp).toMatchObject({ current: 0 });
     expect((await tokenOf('ogre')).conditions).toEqual([]);
+  });
+});
+
+describe('a character at 0 hit points copied, or gone from its campaign', () => {
+  let elsewhere: string, traveller: string;
+  const made: string[] = [];
+  beforeAll(async () => {
+    elsewhere = (await prisma.campaign.create({ data: { name: `Bind elsewhere ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+    await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId: elsewhere, role: 'GM', characterIds: [] }, { userId: playerId, campaignId: elsewhere, role: 'PLAYER', characterIds: [] }] });
+  });
+  afterAll(async () => {
+    await prisma.character.deleteMany({ where: { id: { in: made } } });
+    await prisma.campaign.deleteMany({ where: { id: elsewhere } });
+  });
+  beforeEach(async () => {
+    traveller = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Rook', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Rook')) } })).id;
+    made.push(traveller);
+    await prisma.campaignMembership.updateMany({ where: { userId: playerId, campaignId }, data: { characterIds: [cleric, fighter, traveller] } });
+    await damage(traveller, 20);
+    expect(await conditions(traveller)).toEqual(DOWN);
+  });
+  const join = async (id: string, to: string) => expect((await playerWeb.post(`/api/characters/${id}/assign`).send({ campaignId: to })).status).toBe(200);
+  const rowsOf = (id: string) => prisma.activeEffect.count({ where: { targetCharacterId: id } });
+
+  it('a copy joins, is healed by 10 and may act; the original stays unconscious', async () => {
+    const copy = (await playerWeb.post(`/api/characters/${traveller}/copy`).expect(201)).body as { character: { id: string } };
+    made.push(copy.character.id);
+    expect(await conditions(copy.character.id)).toEqual(['prone']);
+    await join(copy.character.id, campaignId);
+    await heal(copy.character.id, 10);
+    await place({ mira: { characterId: copy.character.id } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'mira', combatants: [combatant('mira', copy.character.id)] });
+    expect((await call(player, 'economy.use', { tokenId: 'mira', action: 'dodge' })).ok).toBe(true);
+    expect(await conditions(traveller)).toEqual(DOWN);
+    expect(await rowsOf(traveller)).toBe(1);
+  });
+
+  it('one that leaves for another campaign takes neither the row nor its Unconscious along, and healed it is awake', async () => {
+    await join(traveller, elsewhere);
+    expect(await rowsOf(traveller)).toBe(0);
+    expect(await conditions(traveller)).toEqual(['prone']);
+    await changeCharacterHitPoints(getSocketInstance(), elsewhere, traveller, 10);
+    expect(await conditions(traveller)).toEqual(['prone']);
+    expect(await incapacitatedRefusal(elsewhere, 'PLAYER', { id: 'none', characterId: traveller, conditions: [] })).toEqual({});
+  });
+
+  it('one ticked by hand goes along', async () => {
+    await put(traveller, { ...hp(5), conditions: ['unconscious'] });
+    await prisma.activeEffect.deleteMany({ where: { targetCharacterId: traveller } });
+    await damage(traveller, 5);
+    await join(traveller, elsewhere);
+    expect(await conditions(traveller)).toEqual(DOWN);
+  });
+
+  it('a campaign deleted leaves its characters without it as well', async () => {
+    const doomed = (await prisma.campaign.create({ data: { name: `Bind doomed ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+    await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId: doomed, role: 'GM', characterIds: [] }, { userId: playerId, campaignId: doomed, role: 'PLAYER', characterIds: [] }] });
+    await join(traveller, doomed);
+    await changeCharacterHitPoints(getSocketInstance(), doomed, traveller, 10);
+    await changeCharacterHitPoints(getSocketInstance(), doomed, traveller, -10);
+    expect(await conditions(traveller)).toEqual(DOWN);
+    expect((await gmWeb.delete(`/api/campaigns/${doomed}`)).status).toBe(200);
+    expect(await conditions(traveller)).toEqual(['prone']);
   });
 });
 

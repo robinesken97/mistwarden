@@ -135,6 +135,19 @@ const atZeroRows = (campaignId: string, characterId: string): Prisma.ActiveEffec
   AND: [{ effect: { path: ['source', 'kind'], equals: AT_ZERO.source.kind } }, { effect: { path: ['source', 'name'], equals: AT_ZERO.source.name } }],
 });
 
+/**
+ * The sheet without the conditions its AT_ZERO row set, for a copy or a character leaving the campaign: neither takes the
+ * row along, so no healing would take them off. As it was where it has none. `ended`: it leaves, and the row ends here.
+ */
+export async function sheetOffAtZero<T>(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, characterId: string, sheet: T, ended?: EndedRow[]): Promise<T> {
+  const where = atZeroRows(campaignId, characterId);
+  const set = new Set((await tx.activeEffect.findMany({ where, select: { setConditions: true } })).flatMap((r) => r.setConditions));
+  if (ended) await endRows(tx, where, ended);
+  const { conditions } = (sheet ?? {}) as { conditions?: unknown };
+  if (set.size === 0 || !Array.isArray(conditions)) return sheet;
+  return { ...sheet, conditions: conditions.filter((c) => typeof c !== 'string' || !set.has(c.trim().toLowerCase())) };
+}
+
 /** Above 0 again: the row ends, and the Unconscious it set with it. */
 async function wake(campaignId: string, characterId: string): Promise<boolean> {
   if ((await prisma.activeEffect.count({ where: atZeroRows(campaignId, characterId) })) === 0) return false;
