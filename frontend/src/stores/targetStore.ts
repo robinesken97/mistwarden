@@ -9,8 +9,11 @@
 
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
+import type { HitAsk } from '@/components/sheet/target/request';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import type { RollMode } from '@/utils/rollModes';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import { useCombatEvents } from './combatEventsStore';
 import type { SpellArea } from '@/types/spells';
 
 /** `area`: its shape and size, for the map's area tool. */
@@ -26,8 +29,8 @@ export interface TargetChoice {
   mapId: string;
   actorTokenId: string;
   secret: boolean;
-  /** `key` marks the pressed row. */
-  source: { key: string; name: string; symbol: ReactNode };
+  /** `key` marks the pressed row. `ask`: what is still to be asked once it has hit (Divine Smite). `sheet`: the character whose bar asks it. */
+  source: { key: string; name: string; symbol: ReactNode; ask?: HitAsk; sheet?: string };
   need: TargetNeed;
   /** Null: no reach is judged. */
   reachFt: { near: number; far?: number } | null;
@@ -63,11 +66,17 @@ interface TargetState {
   result: TargetResult | null;
   /** The one target of the last action sent, for "again". */
   last: { mapId: string; actorTokenId: string; key: string; target: string } | null;
+  /** The tokens drawn for this viewer (tableSeen); null until the map has said. No other can be marked, from whatever list. */
+  drawn: ReadonlySet<string> | null;
+  /** What was sent from here, by event id: a hit that waits for its damage is asked again from it, whatever happened to the bar. */
+  sent: Readonly<Record<string, TargetChoice['source']>>;
+  /** Open hits put away by hand, until the bar opens next. */
+  aside: readonly string[];
 }
 
 const EMPTY = { choice: null, marks: [], area: null, picked: null, sending: false, refusal: null } satisfies Partial<TargetState>;
 
-export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, last: null }));
+export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, last: null, drawn: null, sent: {}, aside: [] }));
 
 const { getState: get, setState: set } = useTargets;
 
@@ -78,14 +87,37 @@ export const WITHOUT_TARGET = 'Rolled without a target.';
 export function chooseTargets(choice: TargetChoice): void {
   const now = get().choice;
   if (now?.source.key === choice.source.key && now.actorTokenId === choice.actorTokenId) return cancelTargets();
-  set({ ...EMPTY, choice, result: null });
+  set({ ...EMPTY, choice, result: null, aside: [] });
 }
 
 /** End the choice, nothing sent or spent (X, Escape). One sent already goes on. */
 export const cancelTargets = (): void => set(EMPTY);
 
-/** Put the result and what was said away (X, Escape, the end of the turn). */
-export const clearTargetResult = (): void => set({ result: null, refusal: null });
+/** A hit whose damage this viewer still has to roll. */
+export const isOpenHit = (event: CombatEventSent | undefined): event is CombatEventSent => !!event?.awaitsDamage && !!event.damageQuestion;
+
+/** The turn, the map or the connection has gone on: the result and what was said go, but a hit that still waits for its damage stays. */
+export const clearTargetResult = (): void => set(({ result }) => ({
+  refusal: null, result: result?.eventIds.some((id) => isOpenHit(useCombatEvents.getState().events[id])) ? result : null,
+}));
+
+/** Put away by hand (X, Escape): an open hit too, which comes back when the bar opens next. */
+export const closeTargetResult = (): void => set(({ result, aside }) => ({ result: null, refusal: null, aside: [...aside, ...(result?.eventIds ?? [])] }));
+
+/** Who attacked, where this viewer may know it. */
+export const actorOf = ({ actor }: CombatEventSent) => (actor && !('masked' in actor) ? actor : null);
+
+/** Ask again for the damage of an open hit. `source` where it was not sent from here (a reload, a player's hit for the DM). It takes the place of a choice. */
+export const raiseHit = (event: CombatEventSent, source: TargetChoice['source']): void => set(({ sent, aside }) => {
+  const from = sent[event.id] ?? source;
+  return {
+    ...EMPTY, sent: { ...sent, [event.id]: from }, aside: aside.filter((id) => id !== event.id),
+    result: { source: from, actorTokenId: actorOf(event)?.tokenId ?? '', targets: [], eventIds: [event.id] },
+  };
+});
+
+/** Said under the result: what an answer to it left to be done by hand. */
+export const warnResult = (warning: string): void => set(({ result }) => (result ? { result: { ...result, warning } } : {}));
 
 /** The mode picked in the segments; null gives it back to the app. */
 export const pickTargetMode = (picked: RollMode | null): void => set({ picked });
@@ -103,8 +135,8 @@ export function targetsComplete({ choice, marks, area }: Pick<TargetState, 'choi
 
 /** A creature was pressed, on the map or in the list: one target is sent at once, of several it is marked or unmarked, for rays it takes one more. */
 export function pressTarget(tokenId: string): void {
-  const { choice, marks, sending } = get();
-  if (!choice || sending || (tokenId === choice.actorTokenId && !choice.self)) return;
+  const { choice, marks, sending, drawn } = get();
+  if (!choice || sending || (tokenId === choice.actorTokenId && !choice.self) || (drawn && !drawn.has(tokenId))) return;
   const { need } = choice;
   if (need.kind === 'one') {
     set({ marks: [tokenId], refusal: null });
@@ -113,6 +145,19 @@ export function pressTarget(tokenId: string): void {
     const on = marks.includes(tokenId);
     if (on || marks.length < need.max) set({ marks: on ? marks.filter((id) => id !== tokenId) : [...marks, tokenId], refusal: null });
   } else if (need.kind === 'rays' && marks.length < need.count) set({ marks: [...marks, tokenId], refusal: null });
+}
+
+/** Whether a press on a creature takes it now: an open choice of creatures, not of an area. */
+export const takesCreatures = ({ choice }: Pick<TargetState, 'choice'>): boolean => choice !== null && choice.need.kind !== 'area';
+
+/** Escape: the question or the result goes first, then the marks, then the choice. False when there was nothing to let go. */
+export function escapeTargets(): boolean {
+  const { choice, marks, sending, refusal, result } = get();
+  if (refusal || result) closeTargetResult();
+  else if (marks.length > 0 && !sending) set({ marks: [] });
+  else if (choice) cancelTargets();
+  else return false;
+  return true;
 }
 
 /** Take back one ray, by its place in `marks`. */
@@ -147,6 +192,7 @@ export async function sendTargets(anyway?: true): Promise<void> {
   // A slot picked meanwhile is refused above, so another object is another choice.
   const open = now === choice;
   if (sent.ok) {
+    set({ sent: { ...get().sent, ...Object.fromEntries(sent.eventIds.map((id) => [id, choice.source])) } });
     // Not where the target left the viewer's sight, or the choice ended, while it was under way.
     if (choice.need.kind === 'one' && get().marks.includes(marks[0])) set({ last: { mapId: choice.mapId, actorTokenId: choice.actorTokenId, key: choice.source.key, target: marks[0] } });
     // Another action was pressed meanwhile: the bar is its.
@@ -160,6 +206,8 @@ export async function sendTargets(anyway?: true): Promise<void> {
   }
   // Nobody else says it: also where the choice has ended meanwhile, unless another stands in the bar.
   if (open || !now) set({ sending: false, refusal: { text: sent.error, anyway: open && sent.anyway === true && get().marks.length === marks.length } });
+  // Another row was pressed meanwhile: the first one's refusal is still said, under its name, and nothing of it can be cast anyway.
+  else set({ refusal: { text: `${choice.source.name}: ${sent.error}`, anyway: false } });
 }
 
 /** "Without target": today's plain roll, and the choice is over. */
@@ -181,6 +229,7 @@ export function targetAgain({ choice, last }: Pick<TargetState, 'choice' | 'last
  */
 export function tableSeen({ mapId, there, drawn }: { mapId: string | null; there: ReadonlySet<string>; drawn: ReadonlySet<string> }): void {
   const { choice, marks, last, refusal } = get();
+  set({ drawn });
   if (last && (last.mapId !== mapId || !drawn.has(last.target))) set({ last: null });
   if (!choice) return;
   if (choice.mapId !== mapId || !there.has(choice.actorTokenId)) return cancelTargets();

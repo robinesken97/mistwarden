@@ -57,6 +57,7 @@ beforeEach(() => {
 describe('the token editor\'s stat block', () => {
   it('offers 5E its Challenge Rating', () => {
     render(<StatBlockEditor statBlock={cultist} onChange={vi.fn()} gameSystem="FIFTH_EDITION" />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
     expect(screen.getByLabelText('CR')).toBeTruthy();
   });
 
@@ -64,16 +65,17 @@ describe('the token editor\'s stat block', () => {
     const onChange = vi.fn();
     render(<StatBlockEditor statBlock={cultist} onChange={onChange} gameSystem="HORROR_D100" />);
 
-    expect(screen.queryByLabelText('CR')).toBeNull();
     // The open d100 rules' characteristics: POW in Wisdom's slot, CHA in Charisma's.
     expect(screen.getByText('POW')).toBeTruthy();
     expect(screen.getByText('CHA')).toBeTruthy();
     expect(screen.queryByText('APP')).toBeNull();
     expect(screen.queryByText('WIS')).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: /^Skills/ }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Skills' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Spot' }), { target: { value: '40' } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ skills: { 'Spot': 40 } }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
+    expect(screen.queryByLabelText('CR')).toBeNull();
   });
 
   it('changes nothing else, bar naming the game system, when a Horror d100 score changes', async () => {
@@ -145,7 +147,7 @@ describe('the Creature Library\'s form', () => {
 // its digits fit in a sixth of the narrowest editor.
 describe('the score boxes', () => {
   const roomForFourDigits = (box: HTMLElement) => {
-    expect(box.className.split(' ')).toEqual(expect.arrayContaining(['px-1', 'input-field-number', 'tabular-nums']));
+    expect(box.className.split(' ')).toEqual(expect.arrayContaining([expect.stringMatching(/^px-1!?$/), 'input-field-number', 'tabular-nums']));
   };
   const scores = ['STR', 'DEX', 'CON', 'INT', 'POW', 'CHA'];
 
@@ -221,18 +223,19 @@ describe('Horror d100 numbers', () => {
   it('lets the token editor keep a skill of 55 and names the stat block\'s game system', async () => {
     const onChange = vi.fn();
     render(<StatBlockEditor statBlock={cultist} onChange={onChange} gameSystem="HORROR_D100" />);
-    await userEvent.click(screen.getByRole('button', { name: /^Skills/ }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Skills' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Spot' }), { target: { value: '55' } });
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ gameSystem: 'HORROR_D100', skills: { 'Spot': 55 } })
     );
+    await userEvent.click(screen.getByRole('radio', { name: 'Stats' }));
     expect(screen.getByRole('spinbutton', { name: 'STR' }).getAttribute('max')).toBe(String(STAT_BLOCK_LIMITS.maxHorrorD100Characteristic));
   });
 
   it('stops a skill at the Horror d100 bound', async () => {
     const onChange = vi.fn();
     render(<StatBlockEditor statBlock={cultist} onChange={onChange} gameSystem="HORROR_D100" />);
-    await userEvent.click(screen.getByRole('button', { name: /^Skills/ }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Skills' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Spot' }), { target: { value: '5000' } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ skills: { 'Spot': STAT_BLOCK_LIMITS.maxHorrorD100Skill } }));
   });

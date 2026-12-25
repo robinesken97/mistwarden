@@ -11,6 +11,7 @@
 
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { CombatRequestAck } from '@/services/socket';
+import { useGameStore } from '@/stores/gameStore';
 import type { Sent, SendHow, TargetNeed } from '@/stores/targetStore';
 import type { CombatTurnFields } from '@/types/economy';
 import type { SpellArea } from '@/types/spells';
@@ -293,6 +294,15 @@ export function withTurn(request: CombatRequest, turn: CombatTurnFields): Combat
   return { ...request, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) } as CombatRequest & CombatTurnFields;
 }
 
+/** The hit's question, kept from the press: the rider that takes a slot at the hit, and whether the player had switched it on. */
+export interface HitAsk {
+  option: RiderOption;
+  /** Already switched on: only the kind of creature is left to ask. */
+  picked?: { id: string; level: number; spend?: boolean };
+  /** The damage was rolled, with it or without: the row's switch goes off. */
+  answered?: () => void;
+}
+
 /** Said in the bar. */
 export const TOTAL_COVER = 'Total cover. It cannot be targeted.';
 export const SLOT_BY_HAND = 'The cast stands. Take the slot off by hand.';
@@ -306,19 +316,23 @@ export interface PressSend {
   /** A spell: the sheet's cast, spent once on an ok answer (combatCast.ts). Never for a feature's save, whose use the server takes. */
   cast?: { spell: CastRequest; run: (request: CastRequest) => void | Promise<unknown> };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
-  after?: (built: Extract<PressBuilt, { ok: true }>) => void;
+  after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[]) => void;
 }
 
 /**
  * The `send` of one press, for TargetChoice. One id for it: sent again after no answer came, with the same targets, the
  * server gives its first answer and nothing counts twice. Anything else (another target, `anyway`) is a new request.
  */
+/** The last request that got no answer, over every bar: the same press again, after a new one too, goes with its id and counts once. */
+let unanswered: { what: string; id: string } | null = null;
+
 export function sendPress({ pressed, ask, turn, cast, after }: PressSend) {
-  let unanswered: { what: string; id: string } | null = null;
   return async (targets: string[], area?: AreaSpec, how: SendHow = {}): Promise<Sent> => {
     const built = pressed.build(targets, area, how.mode);
     if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER } : { ok: false, error: built.reason, plain: true };
-    const what = JSON.stringify([built.requests, how.anyway]);
+    const { active, round, currentTokenId } = useGameStore.getState().combat;
+    // The same press on a later turn is a new attack.
+    const what = JSON.stringify([built.requests, turn, how.anyway, active && [round, currentTokenId]]);
     const id = unanswered?.what === what ? unanswered.id : randomId();
     unanswered = null;
     const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(how.anyway && { anyway: how.anyway }) }));
@@ -336,7 +350,7 @@ export function sendPress({ pressed, ask, turn, cast, after }: PressSend) {
       if (sent.local) unanswered = { what, id };
       return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
     }
-    after?.(built);
+    after?.(built, sent.eventIds);
     const said = [sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };
   };

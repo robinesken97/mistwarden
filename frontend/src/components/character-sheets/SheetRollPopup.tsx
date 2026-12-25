@@ -183,7 +183,7 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
 /** What the table holds around an attacker's token: the areas on the map, the campaign's table rules, how it moves this turn. */
 type RollSurroundings = Pick<AttackSurroundings, 'areas' | 'rules' | 'moving'>;
 
-function useRollSurroundings(tokenId: string | undefined): RollSurroundings {
+export function useRollSurroundings(tokenId: string | undefined): RollSurroundings {
   const campaign = useOptionalCampaign()?.campaign;
   const areas = useAreasOnScreen((s) => s.areas);
   const moving = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving : undefined));

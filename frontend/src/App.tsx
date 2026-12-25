@@ -69,6 +69,7 @@ const SpellsTab        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Sp
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
+const PrintDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PrintDev')) : null;
 const DashboardDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DashboardDev')) : null;
 const AdminDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AdminDev')) : null;
 const PeopleDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PeopleDev')) : null;
@@ -95,6 +96,7 @@ const FeatsDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/F
 const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ThemesTable')) : null;
 const SheetHeadDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetHeadDev')) : null;
 const SheetDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetDev')) : null;
+const TargetBarDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetBarDev')) : null;
 const PlayDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PlayDev')) : null;
 const AttackEditorDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AttackEditorDev')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
@@ -278,6 +280,7 @@ function App() {
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
+          {PrintDev && <Route path="/dev/print/:id" element={<PrintDev />} />}
           {DashboardDev && <Route path="/dev/dashboard" element={<DashboardDev />} />}
           {AdminDev && <Route path="/dev/admin" element={<AdminDev />} />}
           {PeopleDev && <Route path="/dev/characters" element={<PeopleDev />} />}
@@ -305,6 +308,7 @@ function App() {
           {ThemesTable && <Route path="/dev/themes-table" element={<ThemesTable />} />}
           {SheetHeadDev && <Route path="/dev/sheet-head" element={<SheetHeadDev />} />}
           {SheetDev && <Route path="/dev/sheet" element={<SheetDev />} />}
+          {TargetBarDev && <Route path="/dev/target-bar" element={<TargetBarDev />} />}
           {PlayDev && <Route path="/dev/play/:id" element={<PlayDev />} />}
           {AttackEditorDev && <Route path="/dev/attack-editor" element={<AttackEditorDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}

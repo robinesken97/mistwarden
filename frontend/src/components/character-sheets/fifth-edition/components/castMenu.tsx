@@ -5,24 +5,37 @@
 
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { cn } from '@/utils/cn';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { classSymbol } from '@/utils/libraryRowContent';
+import { castSlotName, type CastSlot } from '@/utils/sheetMechanics';
 import { CAP } from '../sheetStyle';
 
 export interface CastRow {
-  /** The slot level, or the ritual. */
-  choice: number | 'ritual';
+  /** The slot level, a pact slot where the sheet has other slots too, or the ritual. */
+  choice: number | 'pact' | 'ritual';
   label: string;
-  /** What the cast does at it; null where the app cannot tell. */
-  /** `symbol` stands before the words (healing), `after` behind them (dice: their damage type). */
+  /** What the cast does at it; null where the app cannot tell. `symbol` stands before the words (the ritual's, a pact slot's class), `after` behind them (dice: their damage type). */
   what: { symbol?: React.ReactNode; after?: React.ReactNode; text: React.ReactNode } | null;
   left: string;
   /** Why the row cannot be pressed with what is picked over the menu (a Metamagic option that does not fit it). */
   off?: string;
 }
 
+/** A slot as a row of the menu. Only a pact slot beside ordinary ones wears its class's symbol; `spends`: a row whose slots are gone is off. */
+export function slotRow(slot: CastSlot, what: CastRow['what'], spends: boolean): CastRow {
+  const pact = slot.pool === 'pact';
+  return {
+    choice: pact ? 'pact' : slot.level, label: castSlotName(slot), left: `${slot.left}${slot.pactOnly ? ' pact' : ''} left`,
+    what: pact ? { text: null, ...what, symbol: <SymbolGlyph src={classSymbol({ name: 'Warlock' }).src} className="size-4.5" /> } : what,
+    ...(spends && slot.left === 0 && { off: pact ? 'No pact slot left.' : 'No spell slot of this level left.' }),
+  };
+}
+
 export default function CastMenu({ name, verb = 'Cast', head, note, rows, foot, onChoose }: { name: string; /** Over the menu, outside it: a choice for all rows. */ head?: React.ReactNode; /** What a row does with it. */ verb?: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; /** Under the rows, in their columns (a subgrid of them). */ foot?: React.ReactNode; onChoose: (choice: CastRow['choice']) => void }) {
   const noteId = useId();
   // A symbol before the words (the ritual's) has its slot in every row, so the words stand on one line down the menu.
   const symbols = rows.some((row) => row.what?.symbol);
+  const pact = rows.some((row) => row.choice === 'pact');
   const list = useRef<HTMLDivElement>(null);
   const columns = useRef<HTMLDivElement>(null);
   // WebKit keeps the width it measured while the cells were still empty (words arriving in a subgrid do not resize its parent):
@@ -54,11 +67,11 @@ export default function CastMenu({ name, verb = 'Cast', head, note, rows, foot, 
       {/* One set of columns for every row (subgrid), sketch bogen-offen 4-zauber: the level in 72 px, what it does 8 px behind it, the count
           at the end; the empty outer tracks and their gaps are the rows' 12 px insets. */}
       {/* At least 240 px of menu with its padding and border; set here, since placeByAnchor gives the panel its own min-width. */}
-      <div ref={columns} className="grid min-w-[14.375rem] grid-cols-[0.25rem_4.5rem_1fr_auto_0.25rem] gap-x-2">
+      <div ref={columns} className={cn('grid min-w-[14.375rem] gap-x-2', pact ? 'grid-cols-[0.25rem_max-content_1fr_auto_0.25rem]' : 'grid-cols-[0.25rem_4.5rem_1fr_auto_0.25rem]')}>
         <div ref={list} role="menu" aria-label={`${verb} ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown} className="col-span-full grid grid-cols-subgrid">
         {rows.map((row, i) => {
           // "1st level": the ordinal stands in a slot of its own width; "Ritual" is one word.
-          const [ordinal, word] = row.label.split(' ');
+          const [ordinal, word] = row.choice === 'pact' ? [] : row.label.split(' ');
           return (
           <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
             // Not `disabled`: the arrows and a screen reader still reach it, and hear why.

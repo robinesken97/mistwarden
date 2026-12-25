@@ -3115,6 +3115,75 @@ describe('a round with a hidden creature in its lair, and the same without', () 
 });
 
 /**
+ * The DM's Previous turn (services/initiative.ts previousTurn) onto a hidden creature's turn, and off it: a member is sent
+ * the copy of the order that Next onto the same turn gave them, and nothing of what the server keeps to do it. A stop at
+ * count 20 lifted by it reaches nobody but the DM.
+ */
+describe('the turn taken back onto a hidden creature\'s, and a lair\'s stop lifted', () => {
+  const LURKER = `prowler-${runId}`;
+  const sent = {} as Record<Who, { byNext: unknown[]; byPrevious: unknown[]; lifted: Array<[string, unknown]> }>;
+  let before: unknown;
+  let fight: ReturnType<typeof getState>;
+  const orders = (who: Who) => heard[who].filter(([e]) => e === 'initiative.state').map(([, p]) => p);
+  const fresh = async () => { await barrier(); for (const who of WHO) heard[who] = []; };
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    fight = structuredClone(getState(campaignId));
+    const lurker = { ...base, id: LURKER, name: HIDDEN_NAME, visible: false, position: { x: 4, y: 3 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null,
+      statBlock: { ...block, lairActions: [{ name: 'Lair Actions', description: 'Soot falls.' }] } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), lurker]) } });
+    clearState(campaignId);
+    const entry = (tokenId: string, initiative: number, characterId: string | null = null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId });
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [entry('bob', 15, bobPcId), entry(LURKER, 12), entry('pc', 10, wizardId)] });
+    const press = async (event: string) => {
+      const { lairStop, turnId } = getState(campaignId);
+      expect(await ask('gm', event, { turnId: lairStop?.turnId ?? turnId })).toEqual({ ok: true, advanced: true });
+    };
+    expect(await ask('gm', 'initiative.start', {})).toEqual({ ok: true });
+    await fresh();
+    await press('initiative.next');
+    await barrier();
+    for (const who of WHO) sent[who] = { byNext: orders(who), byPrevious: [], lifted: [] };
+    await press('initiative.next');
+    await fresh();
+    await press('initiative.previous');
+    expect(getState(campaignId)).toMatchObject({ round: 1, currentTokenId: LURKER });
+    await barrier();
+    for (const who of WHO) sent[who].byPrevious = orders(who);
+    await press('initiative.next');
+    // Held at count 20 of round 2, on Alice's turn, and lifted again.
+    expect(await ask('gm', 'initiative.lair.set', { tokenId: LURKER, inLair: true })).toEqual({ ok: true });
+    await press('initiative.next');
+    expect(getState(campaignId).lairStop).toBeDefined();
+    await fresh();
+    await press('initiative.previous');
+    expect(getState(campaignId)).toMatchObject({ round: 1, currentTokenId: 'pc' });
+    expect(getState(campaignId).lairStop).toBeUndefined();
+    await barrier();
+    for (const who of WHO) sent[who].lifted = heard[who].filter(([e]) => e.startsWith('initiative.'));
+  });
+
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('the DM is told whose turn it is, so its absence below is meaningful', () => {
+    expect(sent.gm.byPrevious.at(-1)).toMatchObject({ round: 1, currentTokenId: LURKER });
+    expect(sent.gm.lifted.map(([e]) => e)).toEqual(['initiative.state']);
+  });
+
+  it.each(MEMBERS)('%s is sent the order as Next sent it, with nobody acting, and nothing of the stop', (who) => {
+    expect(sent[who].byNext).toHaveLength(1);
+    expect(sent[who].byPrevious).toEqual(sent[who].byNext);
+    expect(sent[who].byPrevious[0]).toMatchObject({ currentTokenId: null });
+    expect(sent[who].lifted).toEqual([]);
+    for (const text of [LURKER, HIDDEN_NAME, '"turns"', 'turnsBegun', 'ended']) expect({ text, found: JSON.stringify(sent[who]).includes(text) }).toEqual({ text, found: false });
+  });
+});
+
+/**
  * The stretch the first one left out (2026-12-19): a lit map. Bob's token stands with the orc east of a wall, Alice's
  * west of it; Carl and the spectator have no token, so a lit map shows them none. A Flaming Sphere burns the orc as its turn ends
  * and is rammed into it, then the GM pushes the orc. Only Bob is sent the orc: its damage dice go to him and the GM (the saves are the

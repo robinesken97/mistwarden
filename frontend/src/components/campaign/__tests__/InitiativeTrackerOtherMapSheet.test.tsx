@@ -108,7 +108,8 @@ describe("a combatant whose token is on the table's map, while the DM prepares a
     fight(entry('mira', 'Mira', 'map-table', 'char-mira'));
     render(<><InitiativeTracker /><SheetHost /></>);
 
-    fireEvent.doubleClick(screen.getByText('Mira'));
+    fireEvent.click(screen.getByRole('button', { name: 'Mira' }));
+    fireEvent.click(menuItem('View character sheet')!);
 
     expect(await screen.findByText(/^Sheet of char-mira/)).toHaveTextContent('named Unknown creature, to the table');
   });

@@ -17,6 +17,16 @@
 }
 
 @media print {
+  /* The screen's frame is as tall as the window: on paper the pages run on. */
+  div:has(> [data-print-page]) {
+    display: block;
+    height: auto;
+    padding: 0;
+  }
+  :root {
+    /* A dark theme's colour scheme would paint the page margins dark. */
+    color-scheme: light !important;
+  }
   html,
   body {
     background: #fff !important;
@@ -28,10 +38,24 @@
 }
 
 .print-root {
-  --pp-ink: #1c1a17;
-  --pp-muted: #5c5650;
-  --pp-rule: #8a8178;
-  --pp-accent: #6b3f1d;
+  --pp-ink: #111;
+  --pp-muted: #555;
+  --pp-rule: #aaa;
+  /* The app's own parts (dice terms, damage symbols) print black, whatever the theme. */
+  --color-ink: var(--pp-ink);
+  --color-ink-secondary: #333;
+  --color-ink-muted: var(--pp-muted);
+  --color-dt-acid: var(--pp-ink);
+  --color-dt-cold: var(--pp-ink);
+  --color-dt-fire: var(--pp-ink);
+  --color-dt-force: var(--pp-ink);
+  --color-dt-lightning: var(--pp-ink);
+  --color-dt-necrotic: var(--pp-ink);
+  --color-dt-poison: var(--pp-ink);
+  --color-dt-psychic: var(--pp-ink);
+  --color-dt-radiant: var(--pp-ink);
+  --color-dt-thunder: var(--pp-ink);
+  font-family: var(--font-body);
   color: var(--pp-ink);
   font-size: 10pt;
   line-height: 1.35;
@@ -77,32 +101,162 @@
   break-after: page;
 }
 
-/* Type. */
+/* Type: the app's own, in black. */
 .pp-title {
-  font-family: var(--font-heading, serif);
-  font-size: 22pt;
+  font-size: 18pt;
   line-height: 1.1;
-  font-weight: 600;
-  color: var(--pp-accent);
+  font-weight: 700;
 }
 .pp-subtitle {
-  font-style: italic;
+  margin-top: 0.75mm;
   color: var(--pp-muted);
 }
 .pp-label {
   font-size: 7pt;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
+  font-weight: 700;
   text-transform: uppercase;
-  color: var(--pp-muted);
 }
+.pp-label svg {
+  display: inline-block;
+  width: 9pt !important;
+  height: 9pt !important;
+  margin-right: 3px;
+  vertical-align: -1.75pt;
+}
+/* A group head: line, word, line. Borders, as a browser leaves backgrounds out. */
 .pp-h {
-  font-family: var(--font-heading, serif);
-  font-size: 12pt;
+  font-family: var(--font-body);
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  font-size: 11pt;
   font-weight: 600;
-  color: var(--pp-accent);
-  border-bottom: 1.5pt solid var(--pp-accent);
+  color: #444;
   margin: 4mm 0 2mm;
-  padding-bottom: 0.5mm;
+}
+.pp-h::before,
+.pp-h::after {
+  content: '';
+  flex: 1;
+  border-top: 0.75pt solid var(--pp-rule);
+}
+.pp-h .pp-ico {
+  width: 11pt;
+  height: 11pt;
+}
+
+/* Symbols, black, a word's size; 6 px to the word. */
+.pp-ico {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 1.25mm;
+  vertical-align: -0.2em;
+  color: var(--pp-ink);
+  /* The drawing's line breaks stay out of a feature's pre-line text. */
+  white-space: normal;
+}
+.pp-ico > svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+.pp-ico svg {
+  color: var(--pp-ink) !important;
+}
+.pp-stat {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: 0.75mm;
+  vertical-align: -0.2em;
+}
+.pp-one {
+  white-space: nowrap;
+}
+/* Short single lines in the middle under their head: no hairline before a line's first part. */
+.pp-mid {
+  text-align: center;
+}
+.pp-mid .pp-parts {
+  display: flex;
+  justify-content: center;
+  margin-left: 0;
+  clip-path: none;
+}
+.pp-mid strong + .pp-parts {
+  display: inline-flex;
+}
+.pp-mid .pp-parts > :first-child,
+.pp-slots .pp-parts > :nth-child(9n + 1) {
+  border-left: 0;
+}
+.pp-mid .pp-slots .pp-parts {
+  display: inline-grid;
+  grid-template-columns: repeat(9, auto);
+  row-gap: 0.5mm;
+}
+
+/* Trained at a glance: an empty ring, a full dot for proficiency, a full square for expertise, and the whole row bold. Borders, as a browser leaves backgrounds out. */
+.pp-mark {
+  display: inline-flex;
+  align-items: center;
+}
+.pp-mark i {
+  width: 2.6mm;
+  height: 2.6mm;
+  border: 0.75pt solid var(--pp-ink);
+  border-radius: 50%;
+}
+.pp-mark i[data-on] {
+  width: 0;
+  height: 0;
+  border-width: 1.3mm;
+}
+.pp-mark i[data-on='expert'] {
+  border-radius: 0;
+}
+.pp-checklist .pp-mark {
+  flex: 0 0 2.6mm;
+}
+.pp-checklist li[data-trained] {
+  font-weight: 700;
+}
+.pp-checklist li[data-trained] .pp-muted {
+  color: var(--pp-ink);
+}
+
+/* A skill's ability: a column of its own beside the bonus, symbol under symbol. */
+.pp-checklist .pp-of + .pp-num {
+  margin-left: 0;
+}
+.pp-of {
+  margin-left: auto;
+  width: 13mm;
+}
+.pp-of .pp-ico {
+  width: 1.3em;
+  margin-right: 0.75mm;
+}
+
+/* Parts of one line with a short hairline between them; the one a line starts with is clipped off. */
+.pp-parts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -7px;
+  clip-path: inset(0 0 0 7px);
+}
+.pp-parts > span {
+  border-left: 0.75pt solid var(--pp-rule);
+  padding: 0 6px;
+  line-height: 1.2;
+  margin: 0.5px 0;
+}
+/* After a bold word the line goes on beside it. */
+p > strong + .pp-parts {
+  display: inline-flex;
+  vertical-align: baseline;
 }
 .pp-muted {
   color: var(--pp-muted);
@@ -129,10 +283,21 @@
 .pp-tile {
   text-align: center;
 }
+.pp-tile .pp-label {
+  white-space: nowrap;
+}
+/* Seven tiles (darkvision) are too narrow for the labels' size and letter spacing. */
+.pp-tiles:has(> :nth-child(7)) .pp-label {
+  font-size: 6.5pt;
+  letter-spacing: 0;
+}
+.pp-tiles:has(> :nth-child(7)) .pp-label svg {
+  width: 8pt !important;
+  height: 8pt !important;
+}
 .pp-tile-value {
-  font-family: var(--font-heading, serif);
   font-size: 14pt;
-  font-weight: 600;
+  font-weight: 700;
 }
 .pp-abilities {
   display: grid;
@@ -141,14 +306,13 @@
 }
 .pp-ability {
   text-align: center;
-  border: 1pt solid var(--pp-accent);
-  border-radius: 2mm 2mm 8mm 8mm;
-  padding: 1.5mm 1mm 2.5mm;
+  border: 0.75pt solid var(--pp-rule);
+  border-radius: 2mm;
+  padding: 1.5mm 1mm;
 }
 .pp-ability-score {
-  font-family: var(--font-heading, serif);
   font-size: 16pt;
-  font-weight: 600;
+  font-weight: 700;
 }
 .pp-columns {
   display: grid;
@@ -169,6 +333,8 @@
 }
 .pp-checklist .pp-num {
   margin-left: auto;
+  min-width: 7mm;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .pp-table {
@@ -179,12 +345,68 @@
 .pp-table th {
   text-align: left;
   font-weight: 600;
-  color: var(--pp-accent);
-  border-bottom: 1pt solid var(--pp-accent);
+  color: var(--pp-muted);
+  border-bottom: 0.75pt solid var(--pp-rule);
   padding: 0.5mm 1mm;
 }
+/* What the marks say, under the list. */
+p.pp-marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2mm 4mm;
+  margin-top: 3mm;
+  font-size: 7.5pt;
+  line-height: 1;
+  color: var(--pp-muted);
+}
+.pp-facts {
+  white-space: nowrap;
+}
+.pp-facts > .pp-ico {
+  margin: 0 0 0 0.5mm;
+}
+.pp-marks .pp-ico {
+  margin-right: 0;
+}
+/* Four equal columns, the symbols under each other, every line equally far from the next. */
+p.pp-marks-grid {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 2mm;
+  padding-inline: 1mm;
+}
+.pp-marks > span {
+  height: 3.5mm;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 1mm;
+}
+
+/* The attacks' values stand on their column's middle, under their heads. */
+.pp-values :is(th, td) {
+  text-align: center;
+}
+/* The symbols under each other at the left, the names on the column's middle; the column takes what the values leave. */
+.pp-table .pp-weapon {
+  position: relative;
+  width: 46%;
+  padding-inline: 5.5mm;
+  text-wrap: balance;
+}
+.pp-weapon > .pp-ico {
+  position: absolute;
+  left: 1mm;
+  top: 50%;
+  translate: 0 -50%;
+}
+.pp-table.pp-values td {
+  vertical-align: middle;
+}
 .pp-table td {
-  border-bottom: 0.5pt solid #d8d2ca;
+  border-bottom: 0.5pt solid #ddd;
   padding: 0.75mm 1mm;
   vertical-align: top;
 }
@@ -198,8 +420,7 @@
   margin: 0;
 }
 .pp-dl dt {
-  font-weight: 600;
-  color: var(--pp-accent);
+  font-weight: 700;
 }
 .pp-dl dd {
   margin: 0;
@@ -225,33 +446,43 @@
   grid-auto-rows: 66mm;
   gap: 3mm;
 }
+/* A narrow screen scrolls the card sheet inside its paper instead of squeezing the cards. */
+@media screen {
+  .print-card-page {
+    min-width: 190mm;
+  }
+}
 .pp-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1pt solid var(--pp-accent);
+  border: 0.75pt solid var(--pp-rule);
   border-radius: 3mm;
   padding: 2mm 2.5mm;
   font-size: 7.5pt;
   line-height: 1.3;
 }
+.pp-card-head,
+.pp-card-stats {
+  text-align: center;
+}
 .pp-card-head {
-  border-bottom: 1pt solid var(--pp-accent);
+  border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
   margin-bottom: 1mm;
 }
 .pp-card-name {
-  font-family: var(--font-heading, serif);
   font-size: 11pt;
   line-height: 1.15;
-  font-weight: 600;
-  color: var(--pp-accent);
+  font-weight: 700;
 }
 .pp-card-stats {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5mm 2mm;
-  margin-bottom: 1.5mm;
+  margin-bottom: 1mm;
+  border-bottom: 0.75pt solid var(--pp-rule);
+  padding-bottom: 1mm;
 }
 .pp-card-text {
   flex: 1;
@@ -270,4 +501,18 @@
   padding: 0 1mm;
   font-size: 7pt;
   margin-left: 1mm;
+}
+/* A card is 66 mm high: its symbols take no line height, its tags no extra line, so the text keeps its room. */
+.pp-card .pp-ico,
+.pp-card .pp-stat {
+  margin-block: -0.4em 0;
+}
+.pp-card .pp-tag {
+  margin-left: 0.5mm;
+  padding: 0 0.5mm;
+  font-size: 6.5pt;
+}
+.pp-card .pp-tag .pp-ico {
+  font-size: 1em;
+  margin-right: 0.5mm;
 }

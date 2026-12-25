@@ -377,6 +377,32 @@ export function castLevels(sheet: Pick<Sheet, 'spellcasting'>, spellLevel: numbe
   return levels.length ? levels : [{ level: Math.max(1, spellLevel), left: 0 }];
 }
 
+/** A row of the menu that asks for a slot: `pool` where the sheet has both kinds of slot, so the choice has to name one. */
+export interface CastSlot { level: number; left: number; pool?: SlotPool; /** The sheet has pact slots alone: they need no row beside another, their count names them. */ pactOnly?: true }
+
+/**
+ * The slots a menu offers for a spell of `spellLevel`, lowest first. A sheet with ordinary and pact slots has the pact slots as a row of their
+ * own under their level's; with one kind only the levels stand as castLevels gives them. A level with nothing left is left out unless `all`
+ * (slots kept by hand); of a level with both kinds the empty one stays, for the menu to show it off.
+ */
+export function castSlots(sheet: Pick<Sheet, 'spellcasting'>, spellLevel: number, all: boolean): CastSlot[] {
+  const levels = castLevels(sheet, spellLevel).filter(({ left }) => all || left > 0);
+  const both = (sheet.spellcasting?.pactSlots?.total ?? 0) > 0 && Object.values(sheet.spellcasting?.slots ?? {}).some((slot) => (slot?.total ?? 0) > 0);
+  if (!both) return levels.map((slot) => (pactAt(sheet, slot.level) && slot.left > 0 ? { ...slot, pactOnly: true } : slot));
+  const rows = levels.flatMap(({ level }): CastSlot[] => [
+    ...((slotOf(sheet, level)?.total ?? 0) > 0 ? [{ level, left: remainingSlots(sheet, level), pool: level }] : []),
+    ...(pactAt(sheet, level) ? [{ level, left: remainingSlots(sheet, 'pact'), pool: 'pact' as const }] : []),
+  ]);
+  return rows.length ? rows : levels;
+}
+
+/** "3rd level", for a pact slot beside ordinary ones "Pact, 3rd level". */
+export const castSlotName = ({ level, pool }: Pick<CastSlot, 'level' | 'pool'>) => (pool === 'pact' ? `Pact, ${levelName(level)}` : levelName(level));
+
+/** The slot goes from the pact slots: chosen so, or the first to go where the sheet has no other kind at the level. */
+export const spendsPact = (sheet: Pick<Sheet, 'spellcasting'>, { level, pool }: Pick<CastSlot, 'level' | 'pool'>) =>
+  (pool === undefined ? pactAt(sheet, level) && remainingSlots(sheet, 'pact') > 0 : pool === 'pact');
+
 /**
  * The log line of a cast: "casts Fireball (3rd level)", "casts Detect Magic (ritual, 10 minutes longer)", "casts Light"; with the roll it made:
  * "casts Fireball (4th level) · 9d6 = 31"; with its casting options (rules/effects/castingOptions.ts): "casts Fireball (3rd level, Careful Spell)".
@@ -398,10 +424,13 @@ export function sheetAfterMetamagic(sheet: Sheet, options: readonly Metamagic[],
   return out;
 }
 
-/** The sheet after a cast at `level`: a pact slot of that level spent where one is left, else a slot of that level, or none when the mode leaves it (or the player declined). */
-export function sheetAfterCast(sheet: Sheet, level: number, spend: boolean): Sheet {
+/**
+ * The sheet after a cast at `level`: a slot of `pool` spent where the player chose one, else a pact slot of that level where one is left, else a
+ * slot of that level; none when the mode leaves it (or the player declined).
+ */
+export function sheetAfterCast(sheet: Sheet, level: number, spend: boolean, pool?: SlotPool): Sheet {
   if (!spend) return sheet;
-  return spendSlot(sheet, pactAt(sheet, level) && remainingSlots(sheet, 'pact') > 0 ? 'pact' : level);
+  return spendSlot(sheet, spendsPact(sheet, { level, pool }) ? 'pact' : level);
 }
 
 /** What a cast does to the slot in each automation mode: spends it, asks first, or leaves it. */
@@ -409,16 +438,16 @@ export const spendsOnCast = (mode: SlotAutomation): 'spend' | 'ask' | 'leave' =>
 
 // --- What damage rolls used of the sheet's feature riders (Mistwarden, 2026-12-22) ---
 
-/** A use as a damage roll hands it over: `spend` the slot level it takes, none where the slot stays. */
-export type RiderSpend = FifthEditionRiderUse & { spend?: number };
+/** A use as a damage roll hands it over: `spend` the slot level it takes, none where the slot stays; `pool` which kind, where the player chose. */
+export type RiderSpend = FifthEditionRiderUse & { spend?: number; pool?: SlotPool };
 /** The sheet keeps the last ones only (the backend's limit, fifthEdition.schema.ts riderUses). */
 const RIDER_USES_MAX = 20;
 
 /** The uses written to the sheet and their slots spent, each use once by its `id` (a lost answer and a second try spend nothing twice). Throws where the slot is gone. */
 export function recordRiderUses(sheet: Sheet, uses: readonly RiderSpend[]): Sheet {
-  return uses.reduce((out, { spend, ...use }) => {
+  return uses.reduce((out, { spend, pool, ...use }) => {
     if ((out.riderUses ?? []).some((u) => u.id === use.id)) return out;
-    const spent = spend === undefined ? out : sheetAfterCast(out, spend, true);
+    const spent = spend === undefined ? out : sheetAfterCast(out, spend, true, pool);
     return { ...spent, riderUses: [...(spent.riderUses ?? []), use].slice(-RIDER_USES_MAX) };
   }, sheet);
 }

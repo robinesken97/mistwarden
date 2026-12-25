@@ -11,7 +11,7 @@ import { chooseOption, nativeSelect, optionLabels } from '@/test/select';
 import ConditionsSection from '../ConditionsSection';
 import EffectsSection from '../EffectsSection';
 
-const io = vi.hoisted(() => ({ setConditionSource: vi.fn(), advanceAffliction: vi.fn() }));
+const io = vi.hoisted(() => ({ setConditionSource: vi.fn(), advanceAffliction: vi.fn(), takeStandardAction: vi.fn(async () => ({ ok: true })) }));
 vi.mock('@/services/socket', () => ({ default: io }));
 
 const token = (id: string, name: string, extra: Partial<Token> = {}) => ({ id, name, type: TokenType.NPC, layer: TokenLayer.TOKEN, characterId: null, conditions: [], ...extra }) as unknown as Token;
@@ -73,6 +73,18 @@ describe('From', () => {
     show();
     await pick('Ilse');
     expect(screen.getByRole('alert')).toHaveTextContent('That creature is not charmed.');
+  });
+});
+
+describe('standing up from the block', () => {
+  it('stands up from the Prone row of a creature in the fight, and not from the card', async () => {
+    useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 'ogre', combatants: [{ tokenId: 'ogre', economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 40, walkFt: 40 } }] } } as never);
+    const { rerender } = render(<ConditionsSection token={ogre} gmView interactive docked={false} />);
+    expect(screen.queryByRole('button', { name: 'Stand up' })).toBeNull();
+    rerender(<ConditionsSection token={ogre} gmView interactive docked={false} stands />);
+    expect(screen.getByText(/20 ft to stand up/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Stand up' }));
+    expect(io.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'ogre', action: 'standUp' });
   });
 });
 

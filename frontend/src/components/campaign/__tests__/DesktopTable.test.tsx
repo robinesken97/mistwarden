@@ -5,6 +5,7 @@
  * not connected.
  */
 
+import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
@@ -17,6 +18,7 @@ import { LIBRARY_KEY, NO_COVER, openLibrary, storedLibrary, useTableChrome } fro
 import type { Campaign, NowPlaying } from '@/types';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { cancelTargets, chooseTargets, clearTargetResult, useTargets, type TargetChoice } from '@/stores/targetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 
 const state = vi.hoisted(() => ({
@@ -58,6 +60,14 @@ function stubWidth(wide: boolean) {
   }));
 }
 
+/** The sheet and its target bar, which stands in the table's place for it where there is one (sheet/target/TargetBar.tsx). */
+function SheetPart() {
+  const name = useTargets((s) => (s.choice ?? s.result)?.source.name);
+  const slot = useTableChrome((s) => s.targetFootSlot);
+  const bar = name && <div data-target-bar="" role="group" aria-label="Target" tabIndex={-1}>{name}<button type="button" onClick={cancelTargets}>Cancel the choice</button></div>;
+  return <div data-testid="sheet-part">Sheet part{slot ? createPortal(bar, slot) : bar}</div>;
+}
+
 function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string; gameSystem?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
@@ -65,7 +75,7 @@ function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?
     onLeft: vi.fn(),
   };
   const table = (as = layout) => (
-    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <div>Sheet part</div>, party: <div>Party part</div> }}>
+    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <SheetPart />, party: <div>Party part</div> }}>
       <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
     </TableHosts>
   );
@@ -282,6 +292,76 @@ describe('the character sheet', () => {
     act(() => { window.dispatchEvent(new CustomEvent(PLACE_SPELL_AREA_EVENT)); });
     expect(panel().dataset.dockSize).toBe('folded');
     expect(shown()).toBe(false);
+  });
+});
+
+describe('while an action’s targets are chosen', () => {
+  const FIFTH = { gameSystem: 'FIFTH_EDITION' };
+  const choose = (more: Partial<TargetChoice> = {}) => act(() => chooseTargets({
+    mapId: 'm', actorTokenId: 'pc', secret: false, source: { key: 'sword', name: 'Longsword', symbol: null }, need: { kind: 'one' }, reachFt: null, self: false,
+    send: async () => ({ ok: true, eventIds: [] }), without: vi.fn(), ...more,
+  }));
+  const bar = () => screen.queryByRole('group', { name: 'Target' });
+  const size = () => panel().dataset.dockSize;
+  beforeEach(() => {
+    useTargets.setState({ choice: null, marks: [], result: null, refusal: null, sending: false });
+    useTableChrome.setState({ sheetShown: false });
+  });
+
+  it.each(['phone', 'tablet'] as const)('a %s’s panel folds, its bar stands over the tabs, and X opens the panel at its old size', (layout) => {
+    renderTable({ ...FIFTH, layout });
+    act(() => useOpenSheet.setState((s) => ({ raised: s.raised + 1, shown: { name: 'Odo', player: true } })));
+    const before = size();
+    choose();
+    expect(size()).toBe('folded');
+    expect(bar()).toHaveTextContent('Longsword');
+    expect(panel()).not.toContainElement(bar());
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Cancel the choice' }));
+    expect(size()).toBe(before);
+    expect(bar()).toBeNull();
+  });
+
+  it('after the roll the panel stays folded until the result is put away', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    choose();
+    act(() => useTargets.setState({ choice: null, result: { source: { key: 'sword', name: 'Longsword', symbol: null }, actorTokenId: 'pc', targets: ['orc'], eventIds: ['e'] } }));
+    expect(size()).toBe('folded');
+    act(clearTargetResult);
+    expect(size()).toBe('mid');
+  });
+
+  it('a panel opened by hand meanwhile keeps the bar at its foot, and one that was folded stays so', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Initiative'));
+    choose();
+    fireEvent.click(tab('Initiative'));
+    expect(panel()).toContainElement(bar());
+    fireEvent.click(tab('Initiative'));
+    act(cancelTargets);
+    expect(size()).toBe('folded');
+  });
+
+  it('beside the map the panel stays; the sheet carries the bar itself', () => {
+    renderTable(FIFTH);
+    fireEvent.click(tab('Initiative'));
+    choose();
+    expect(folded()).toBe(false);
+    expect(panel()).toContainElement(bar());
+    act(() => useOpenSheet.setState((s) => ({ raised: s.raised + 1, shown: { name: 'Odo', player: true } })));
+    expect(screen.getByTestId('sheet-part')).toContainElement(bar());
+  });
+
+  it('gives the keyboard to the bar and back to the pressed row, once that can be reached', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    const row = within(panel()).getByRole('button', { name: 'Fold panel' });
+    act(() => row.focus());
+    vi.spyOn(row, 'matches').mockImplementation((s) => s === ':focus-visible' || Element.prototype.matches.call(row, s));
+    choose();
+    expect(bar()).toHaveFocus();
+    act(cancelTargets);
+    expect(row).toHaveFocus();
   });
 });
 

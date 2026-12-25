@@ -7,13 +7,28 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (one line per feature)
 - Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
 
+### Changed (the stat block editor)
+- The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
+
+### Added (small things at the table)
+- **Previous turn** in the initiative panel's "..." menu moves the marker one combatant back. It undoes nothing, and Next turn then starts and ends no turn a second time.
+- A note, and a Markdown document, has a formatting bar under its text field: heading, bold, italic, list, quote and link.
+- A character with ordinary and pact slots sees the pact slots as a row of their own where a spell or Divine Smite asks for the slot, and the kind chosen is the one spent.
+
+### Changed (small things at the table)
+- Damage of three or more types shows its sum with "total" under it, in the log and in the DM's result card. The types stand in the opened row and in the card's second line.
+- The menu of saved rolls shows each roll's symbol and its dice, and the window that assigns a character to a campaign looks like the import window.
+
+### Added (symbols in rule texts)
+- The opened text of a spell, feature, item, feat, condition or 5E stat block shows a small symbol before each clear rule term (damage type, distance, saving throw, action, condition, hit points, rest and others) and its dice as dice terms. The words stay as written. Notes, chat, handouts and the print sheet are unchanged.
+
 ### Added (a day of travel, roll tables and treasure)
 - **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
 - **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.
 - What a roll finds is given out in its window: coins shared evenly among those you choose, each item to one character. It is given once, however often **Give** is pressed.
 
 ### Changed (shared parts of the look)
-- In the windows for items, spells, creatures and token templates every field has its name and its value in the middle, and fields beside each other fill the width in equal parts.
+- In the windows for items, spells, creatures and token templates every field has its name and its value in the middle, and fields beside each other fill the width in equal parts. Game values such as coins, AC and casting time carry their symbol.
 - A chosen segment is tinted in the accent colour, a main button that is off is grey, menu rows are lower with a mouse and a submenu stands in its menu's place, every question has its own symbol, window titles and buttons are in sentence case, and the walls' settings in DM tools are ruled rows.
 
 ### Added (an item's effects in the item editor)
@@ -26,9 +41,23 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **More trap rules** on the trigger card opens a window for what a trap does beyond one save and one damage: attack rolls, extra damage, what a made save leaves, a condition with how long it lasts and the check to get free, a door or the DM's hand that sets it off, a burst, and a stored spell.
 - **Escape** on an effect that holds a creature (a net, a grapple) spends its action on the check to get free. The server rolls it, against the DC or against the creature that holds it, and a success ends the effect. The button stands on the effect and, in a fight, over the Actions.
 
+### Added (first the attack, then the target: the bar at the foot of the sheet)
+- On a map with the character's token, a press on a weapon attack of the sheet asks for its target in a bar at the sheet's foot, with Disadvantage, Normal and Advantage and "Without target". The bar shows the result and, at a hit, asks about Divine Smite. Without a map or with damage by hand the row rolls as before.
+
+### Added (choosing targets on the map)
+- When an action asks for its target, a press on a creature on the map, on its row in Initiative, or `,` / `.` with Enter or Space chooses it: one creature, several, several rays, or a place for an area. What is out of reach is dimmed and can still be chosen. Escape takes back the last step, and on a phone or an upright tablet the panel folds away until the result is closed.
+
+### Changed (the printed sheet and spellbook)
+- The paper has the app's type, heads and boxes in black, with the app's symbols beside abilities, saves, skills, attacks, damage, features, items, conditions and spells. The same things are printed as before.
+- The print page has one row of choices, one **Print** button, and **Form PDF** behind "...". On a narrow screen the spell cards scroll inside the paper.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
+
+### Changed (a click on a token opens it)
+- A click or tap on a token opens what you need of it: for the DM a creature's stat block or a character's sheet, for a player their own sheet, and for everybody else the token card, which now holds a summoned creature's actions. Dragging opens nothing, the double-clicks and the **Stat block** and **Sheet** buttons are gone, and the token's menu has **Stat block** and **Apply effect**. On a phone a small head shows first. Player Preview counts no hit points an effect hidden from the players gives, and names no sheet by the bar of a token whose name is hidden.
+- With the sheet open in place of the token card: stand up from Prone and give back a controlled creature in the **Effects** tab, hide or reveal a character's effect there (DM), mark **Surprised** from the **Initiative** menu (DM), and a first click on your own token raises the folded panel.
 
 ### Added (what a DM's own features and spells can say, server and rules)
 - **Resistances** can hold against damage from spells alone, on a creature or from an aura.
@@ -107,6 +136,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - In the token menu the DM rolls initiative for several selected creatures as a group, marks a creature as in its lair or out of breath, says that sunlight, running water or a stake befalls it, and puts a disease, a poison or a madness on it. Each entry is there only on a token it applies to, and a right-click on one of several selected tokens keeps them selected.
 - On the token card a disease or a poison has its next save or rest on its row, a Charmed or Frightened set by hand says whom it comes from, and Movement has Fly and Burrow for a creature with that speed.
 - A player sets the height of their own token in its menu.
+- The menu behind the feet in the turn line, of a character sheet and of a creature's block, has Climb and Swim, and Fly and Burrow for a creature with that speed. In the Effects tab of a character's sheet the DM finds the next save of a disease or a poison and whom Charmed or Frightened comes from, in the opened row.
 
 ### Added (cards at the table)
 - What the server asks or tells in play now has a card: a check or save the DM asks for (the player rolls it or types the d20, the DM sees who has rolled), reminders of the table's own rules with **Ask for the save** and **Roll on table**, lair actions on initiative count 20, legendary actions left, and Turn Undead and Turn the Unholy with their result.
