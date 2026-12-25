@@ -61,6 +61,7 @@ import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { formCreatureOf, formOf } from './transform';
+import { whoSees } from './stealth';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endRows, inForce, sendEffectsState } from './effects';
@@ -322,10 +323,11 @@ const hasCondition = (token: Pick<Token, 'conditions'>, name: string): boolean =
  * Whether the reactor notices the mover where it left from: "a hostile creature that you can see" (SRD 5.1, Opportunity
  * Attacks). A blinded one, or one against an invisible mover, only by a sense that does without: blindsight in range,
  * tremorsense with both on the ground; truesight and seeing invisible against an invisible mover, not while blinded.
- * Range from the token's senses (in squares) or the `senses` line of its stat block.
+ * Range from the token's senses (in squares) or the `senses` line of its stat block. `inSight`: whether light, walls,
+ * darkness and fog let it see the mover (stealth.ts whoSees); without that it goes by the same senses as a blinded one.
  */
-export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses?: unknown): boolean {
-  const blinded = hasCondition(reactor, 'blinded');
+export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses?: unknown, inSight = true): boolean {
+  const blinded = hasCondition(reactor, 'blinded') || !inSight;
   if (!blinded && !hasCondition(mover, 'invisible')) return true;
   const away = tokenDistanceFt(reactor, mover, { ...map, tokens: [] });
   const line = typeof senses === 'string' ? senses : '';
@@ -380,10 +382,11 @@ export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
 /**
  * The foes whose reach the mover left in this move: on the other side, able
  * to react, within reach where it started (`from`) and out of it where it stopped, noticing it there. `bodies`: each
- * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block.
+ * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block. `seeing`: who has the mover in sight
+ * where it started; null where the map does not say.
  * shortcut: only where the move starts and ends counts; a drag that passes through a reach and out again in one go offers nothing.
  */
-export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map()): Token[] {
+export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map(), seeing: ReadonlySet<string> | null = null): Token[] {
   const moverSide = sideOf(mover);
   if (!moverSide) return [];
   const before = { ...mover, position: { x: from.x, y: from.y }, elevation: from.elevation ?? mover.elevation };
@@ -392,7 +395,7 @@ export function reachesLeft(mover: Token, from: { x: number; y: number; elevatio
     if (r.id === mover.id || !side || side === moverSide || !canReact(r)) return false;
     if (r.mountedOn === mover.id || mover.mountedOn === r.id) return false;
     const body = bodies.get(r.id) ?? { reachFt: reachFt(r), senses: (r.statBlock as { senses?: unknown } | null | undefined)?.senses };
-    return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses);
+    return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses, !seeing || seeing.has(r.id));
   });
 }
 
@@ -437,7 +440,12 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const reactors = map.tokens.filter((t) => ids.has(t.id));
   const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
-  const foes = reachesLeft(mover, { ...event.from, elevation: event.fromElevation }, reactors, map, bodies);
+  const from = { ...event.from, elevation: event.fromElevation };
+  const near = reachesLeft(mover, from, reactors, map, bodies);
+  // Sight is worked out only where a reach was left, on the map as it stood before the move.
+  const stood = { ...mover, position: { x: from.x, y: from.y } };
+  const seeing = near.length ? await whoSees(event.campaignId, event.mapId, map.tokens.map((t) => (t.id === mover.id ? stood : t)), near, stood) : null;
+  const foes = reachesLeft(mover, from, near, map, bodies, seeing);
   const barred = await reactionsBarred(event.campaignId, foes);
   let offered = 0;
   for (const foe of foes.filter((f) => !barred.has(f.id))) {

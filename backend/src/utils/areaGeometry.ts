@@ -683,9 +683,27 @@ export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outli
  * The outlines of the areas that are magical darkness (effect `magicalDarkness`).
  * Only those every reader is sent (audience ALL): the server and each browser
  * must name the same darkness, and a GM-only area is never sent to a player.
+ * One that follows a token names it (`follows`), as fogAreas does.
  */
-export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string }>, frame: AreaFrame): AreaOutline[] {
-  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL').map((a) => areaPath(a, frame).outline);
+export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string; followTokenId?: string | null }>, frame: AreaFrame): DarknessOutline[] {
+  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL')
+    .map((a) => ({ ...areaPath(a, frame).outline, ...(a.followTokenId && { follows: a.followTokenId }) }));
+}
+
+/** The outline of a magical darkness, and the token it follows, if any. */
+export type DarknessOutline = AreaOutline & { follows?: string };
+
+/**
+ * These areas with each one that follows a token about the centre of that token as it stands in `tokens`. The stored
+ * anchor is moved only after a move is told, so sight worked out from the tokens must not go by it.
+ */
+export function areasAtTokens<A extends AreaSpec & { followTokenId?: string | null }>(areas: readonly A[], tokens: ReadonlyArray<CentredToken & { id: string }>, frame: GridFrame): A[] {
+  return areas.map((a) => {
+    const bearer = a.followTokenId ? tokens.find((t) => t.id === a.followTokenId) : undefined;
+    if (!bearer) return a;
+    const at = tokenCentre(bearer, frame);
+    return { ...a, anchorX: at.x, anchorY: at.y, exact: true };
+  });
 }
 
 /**

@@ -27,6 +27,7 @@ import { areaSpellName, withSpellCondition } from './areaConditions';
 import { seenBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
+import { getSpiritVisibilityBatch } from '../utils/spirit-layer';
 import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
@@ -556,14 +557,14 @@ export async function scaleAreas(
  * a player is no longer sent leaves their list, and one whose token they now are joins it (followSentTo). A no-op, one
  * count, for a map with no following area; best-effort.
  */
-export async function resendFollowingAreas(campaignId: string, mapId: string): Promise<void> {
+export async function resendFollowingAreas(campaignId: string, mapId: string, to?: 'token' | 'spirit'): Promise<void> {
   try {
     if ((await prisma.mapArea.count({ where: { mapId, followTokenId: { not: null } } })) === 0) return;
   } catch (error) {
     logger.warn('Following areas not sent again; the change stands', { err: error, mapId });
     return;
   }
-  await resendAreas(campaignId, mapId);
+  await resendAreas(campaignId, mapId, to);
 }
 
 /**
@@ -571,10 +572,11 @@ export async function resendFollowingAreas(campaignId: string, mapId: string): P
  * them, as `areas:state`: after Edit Map has moved them, and after a role
  * change that alters which a member may have. Read and sent under the map's
  * lock; the caller must not hold it. Best-effort: the change is saved by
- * then, so a failure is logged and nothing else. `gmOnly`: the change is in
- * areas no player has, so only the DM is sent them.
+ * then, so a failure is logged and nothing else. `to`: only the DM is
+ * sent them (`gm`), or the DM and the members who see this plane, where nobody
+ * else may have the areas that changed.
  */
-export async function resendAreas(campaignId: string, mapId: string, gmOnly = false): Promise<void> {
+export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' | 'token' | 'spirit'): Promise<void> {
   try {
     await withMapsLocked([mapId], async (tx) => {
       const all = await areasFor(mapId, 'GM', undefined, tx);
@@ -583,7 +585,10 @@ export async function resendAreas(campaignId: string, mapId: string, gmOnly = fa
       const io = getSocketInstance();
       // Sent again as a followed token moves (areaZones.ts followToken): one that left a player's sight leaves their list.
       const sight = await followSight(campaignId, all);
-      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => (gmOnly && role !== 'GM' ? null : {
+      const members = to && to !== 'gm' ? await tx.campaignMembership.findMany({ where: { campaignId }, select: { userId: true } }) : [];
+      const spirit = members.length ? await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId)) : null;
+      const reaches = (userId: string | undefined) => !to || (!!spirit && !!userId && (spirit.get(userId) ?? false) === (to === 'spirit'));
+      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => (role !== 'GM' && !reaches(userId) ? null : {
         event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) } satisfies AreasStateBroadcast,
       }));
     });

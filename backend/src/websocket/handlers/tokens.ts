@@ -24,7 +24,7 @@ import { moveCoupled } from '../../utils/mounts';
 import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../../services/movement';
 import { resendInitiativeState } from '../../services/initiative';
-import { withMagicalDarkness } from '../../services/areaZones';
+import { sightMapReader, withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
 import { cellOnMap, isHexGrid, shiftCell, tokenCentre } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
@@ -645,7 +645,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
-        const sightMap = await withMagicalDarkness(map);
+        const sightMap = (await sightMapReader(map))(now);
         const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => drops.some((d) => d.tokenId === t.id)));
         for (const { tokenId: id } of drops) {
           const token = now.find((t) => t.id === id);
@@ -813,11 +813,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(socket.campaignId, playerIds);
-        const sightMap = await withMagicalDarkness({ ...stored, id: mapId });
+        // Darkness and fog on a token that moved stand where it stands now, and stood where it stood.
+        const sightMapWith = await sightMapReader({ ...stored, id: mapId });
+        const sightMap = sightMapWith(updatedTokens);
         // On a map with fog, only who had a token is told that it has gone, or a move inside the cloud would tell that
         // something is there. Without fog every token out of sight is named, as before.
         const quiet = (sightMap.heavilyObscured?.length ?? 0) > 0;
-        const dragged = new Map(await Promise.all(moved.map(async (t) => [t.id, (await sawTheDrags.get(t.id)?.catch(() => null))?.holding] as const)));
+        const dragged = new Map(await Promise.all(moved.map(async (t) => [t.id, await sawTheDrags.get(t.id)?.catch(() => null)] as const)));
         let bearerSeen = false;
         // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
         const sheetIdsOf = await tokenSheetIdsSentTo(socket.campaignId, members.map((s) => s as unknown as AuthenticatedSocket), updatedTokens);
@@ -838,11 +840,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             authedSocket.userId,
             sheetIdsOf(authedSocket)
           );
-          const inSight = (list: Token[]) => filterTokensByLighting(
+          const inSight = (list: Token[], on = sightMap) => filterTokensByLighting(
             list,
             viewer,
             stored.wallSegments as unknown as WallSegment[],
-            sightMap,
+            on,
             true,
             stored.lights,
             effectiveGlobalIllumination(stored.globalIllumination, stored.campaign)
@@ -851,8 +853,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           let hadBefore: Set<string> | undefined;
           /** Whether their page may hold this token: it was sent before the drop, or a frame of the drag gave it. */
           const had = (id: string): boolean => {
-            if (!quiet || dragged.get(id)?.has(s.id)) return true;
-            hadBefore ??= new Set(inSight(filterTokensByRole(before, authedSocket.role ?? 'PLAYER', spiritVisibility.get(authedSocket.userId!) ?? false, authedSocket.userId)).map((t) => t.id));
+            if (!quiet) return true;
+            // The drag's last frame that reached them says it, where one did.
+            const audience = dragged.get(id);
+            if (audience?.recipients.has(s.id)) return audience.holding.has(s.id);
+            hadBefore ??= new Set(inSight(filterTokensByRole(before, authedSocket.role ?? 'PLAYER', spiritVisibility.get(authedSocket.userId!) ?? false, authedSocket.userId), sightMapWith(before)).map((t) => t.id));
             return hadBefore.has(id);
           };
           const visibleById = new Map(visible.map((t) => [t.id, t]));

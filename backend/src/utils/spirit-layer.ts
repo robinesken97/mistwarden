@@ -4,7 +4,7 @@ import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
 import { isSeenToken, carriedLightCounts, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
-import { sightTest, type AreaLight, type AreaOutline, type FogArea } from './areaGeometry';
+import { sightTest, type AreaLight, type DarknessOutline, type FogArea } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
 import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
@@ -503,7 +503,7 @@ export interface PlayerSight {
    * otherwise when the visibility rule says its centre is seen. A drag asks
    * it of the carried token at each frame's position.
    */
-  seesToken(token: Pick<Token, 'position' | 'size' | 'controlledBy' | 'light'> & { conditions?: string[] }): boolean;
+  seesToken(token: Pick<Token, 'id' | 'position' | 'size' | 'controlledBy' | 'light'> & { conditions?: string[] }): boolean;
   /**
    * Whether one of the player's tokens makes out a point in map pixels, such
    * as a door's middle. Each viewer tests the point nudged 2 px toward
@@ -519,8 +519,12 @@ export interface PlayerSight {
  * `areaLights` are the lights its spell areas shed (Light, Daylight; areaGeometry.ts
  * areaLights), counted as map lights; the browser reads the same from the areas it holds.
  * `heavilyObscured` is the fog no line of sight crosses (areaGeometry.ts fogAreas).
+ * `borneAt` gives the darkness and the fog with the areas that follow this token about another place, or null where none
+ * does: a token asked about where a drag has it takes its cloud along. `everyBearer`: areas on tokens that are not among
+ * the ones handed in count too, for what the DM alone reads.
  */
-export type SightFrame = GridFrame & { magicalDarkness?: readonly AreaOutline[]; heavilyObscured?: readonly FogArea[]; areaLights?: readonly AreaLight[] };
+export type SightAreas = { magicalDarkness?: readonly DarknessOutline[]; heavilyObscured?: readonly FogArea[] };
+export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; everyBearer?: boolean; areaLights?: readonly AreaLight[] };
 
 /** What these tokens look through on a map, and the lights that count for them: the geometry playerSightOnLitMap and tokenSightOnLitMap share. */
 function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown) {
@@ -564,10 +568,16 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
   // What each light reaches, bounded by its own walls: the same for every
   // player, so worked out once per map read (litsFor).
   const inside: InsideFn = (p, poly) => isPointVisible(p, poly);
-  // Fog that follows a token these viewers may not have at all (hidden, or on the other plane) is never sent to them, so
-  // it hides nothing from them either. One they only do not see, the carrier inside its own cloud, still counts.
-  const fog = (map.heavilyObscured ?? []).filter((f) => !f.follows || tokens.some((t) => t.id === f.follows));
-  const dark = sightTest(map.magicalDarkness ?? [], fog);
+  // Darkness and fog on a token these viewers may not have at all (hidden, or on the other plane) are never sent to them,
+  // so they hide nothing from them either. On one they only do not see, the bearer inside its own cloud, they still count.
+  const counts = (a: { follows?: string }) => !a.follows || map.everyBearer === true || tokens.some((t) => t.id === a.follows);
+  const darkOf = (areas: SightAreas) => sightTest((areas.magicalDarkness ?? []).filter(counts), (areas.heavilyObscured ?? []).filter(counts));
+  const dark = darkOf(map);
+  /** The same for a token asked about at a place of its own, its darkness and fog with it. */
+  const darkFor = (tokenId: string, centre: RulePoint) => {
+    const borne = map.borneAt?.(tokenId, centre);
+    return borne ? darkOf(borne) : dark;
+  };
   const mapLits = litsFor(walls, lights, wallSegs, enabledLights, mapWidthPx, mapHeightPx, gridSize);
 
   // Lights the tokens carry, at their centres. Which count differs from one
@@ -587,7 +597,7 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
   // Lights spell areas shed: at a place of their own, so every viewer counts them as a map light.
   for (const l of map.areaLights ?? []) carriedLits.push(litOf(l, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
-  return { viewers, lits, inside, dark };
+  return { viewers, lits, inside, dark, darkFor };
 }
 
 /**
@@ -620,7 +630,7 @@ export function playerSightOnLitMap(
   }
 
   const startMs = Date.now();
-  const { viewers, lits, inside, dark } = sightScene(myTokens, tokens, walls, map, lights);
+  const { viewers, lits, inside, dark, darkFor } = sightScene(myTokens, tokens, walls, map, lights);
   const elapsed = Date.now() - startMs;
   if (elapsed > 50) {
     logger.warn(`[lighting] filterTokensByLighting took ${elapsed}ms for userId=${playerUserId} (${myTokens.length} tokens, ${lits.length} lights)`);
@@ -637,10 +647,13 @@ export function playerSightOnLitMap(
     // hold the light where the token stood.
     // Not in magical darkness: a torch there is smothered (visibilityRule.ts).
     // The torch of a bearer invisibility hides counts only for the viewers that perceive it (an ally's for everyone).
-    seesToken: (t) =>
-      t.controlledBy === playerUserId
-      || (t.light?.enabled === true && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside, hiddenByInvisibility(t), dark))
-      || isSeenToken(tokenCentre(t, map), hiddenByInvisibility(t), viewers, lits, globalIllumination, inside, dark),
+    seesToken: (t) => {
+      if (t.controlledBy === playerUserId) return true;
+      const at = tokenCentre(t, map);
+      const there = darkFor(t.id, at);
+      return (t.light?.enabled === true && !there?.(at) && carriedLightCounts(false, at, viewers, inside, hiddenByInvisibility(t), there))
+        || isSeenToken(at, hiddenByInvisibility(t), viewers, lits, globalIllumination, inside, there);
+    },
     seesPoint: (x, y) => viewers.some((v) => {
       const dx = v.cx - x;
       const dy = v.cy - y;

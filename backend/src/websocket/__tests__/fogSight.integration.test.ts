@@ -19,6 +19,8 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { passAreaTime } from '../../services/areaZones';
 import { getSocketInstance } from '../utils';
+import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { clearOffers } from '../../services/reactions';
 import * as shared from '../shared';
 
 jest.setTimeout(30000);
@@ -217,6 +219,150 @@ describe('a creature carried in and out', () => {
     // Out again on the near side: it is back.
     await drop(gm, 'wolf', 5, 10);
     await holds('scout', 'wolf');
+  });
+});
+
+/** What the player is sent on the way, not only where it ends: the area's stored place moves after the move is told. */
+describe.each(['heavilyObscured', 'magicalDarkness'])('%s on a token that moves', (effect) => {
+  const fogged = effect === 'heavilyObscured';
+  const seenAround = fogged ? ['scout', 'wolf'] : ['scout', 'wolf', 'ogre'];
+  const agentOf = async (who: 'gm' | 'p') => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: `fog-${who}-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    return agent;
+  };
+  const cloaked = async () => {
+    expect((await fog({ effect, followTokenId: 'goblin' })).ok).toBe(true);
+    await holds(...seenAround);
+    await settle();
+    heard = [];
+  };
+  /** Clear of the old cloud, in the open but for its own. */
+  const AWAY = { x: 10, y: 16 };
+  const neverNamed = async () => {
+    await settle();
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'goblin')?.position).not.toEqual({ x: 10, y: 10 });
+    // Without fog on the map a token out of sight is named as gone, as before (handlers/tokens.ts `quiet`).
+    expect(JSON.stringify(fogged ? heard : heard.filter(([e]) => e !== 'token:disappeared'))).not.toContain('goblin');
+    expect(page.has('goblin')).toBe(false);
+  };
+
+  it('dropped: its bearer is never sent', async () => {
+    await cloaked();
+    await drop(gm, 'goblin', AWAY.x, AWAY.y);
+    await neverNamed();
+  });
+
+  it('dragged: no frame of it is sent', async () => {
+    await cloaked();
+    gm.emit('token.move.start', { tokenId: 'goblin', mapId });
+    for (const y of [11, 12, 13, 14, 15, 16]) { gm.emit('token.move', { tokenId: 'goblin', mapId, x: 10, y }); await sleep(60); }
+    gm.emit('token.move.end', { tokenId: 'goblin', mapId, ...AWAY });
+    await neverNamed();
+  });
+
+  it('pushed: its bearer is never sent', async () => {
+    await cloaked();
+    expect(await call(gm, 'token.push', { mapId, tokenId: 'goblin', from: centre(10, 9), feet: 30, direction: 'away' })).toMatchObject({ ok: true, moved: true });
+    await neverNamed();
+  });
+
+  it('teleported: its bearer is never sent', async () => {
+    await cloaked();
+    expect(await call(gm, 'token.teleport', { mapId, tokenId: 'goblin', to: AWAY, spell: 'Misty Step' })).toMatchObject({ ok: true, moved: true });
+    await neverNamed();
+  });
+
+  it('put elsewhere over the API: its bearer is never sent', async () => {
+    await cloaked();
+    expect((await (await agentOf('gm')).put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/goblin`).send({ position: AWAY })).status).toBe(200);
+    await neverNamed();
+  });
+
+  it('on the player\'s own token: it takes the cloud along, so what stood in the old one is seen by their other token, and the bearer sees nothing out of its own', async () => {
+    await setUp(tok('mate', 5, 17, { controlledBy: playerId, type: 'player', disposition: null }), tok('imp', 3, 10)).catch(() => undefined);
+    await holds('scout', 'goblin', 'ogre', 'wolf', 'mate', 'imp');
+    // About the scout at (2, 10): the imp stands in it.
+    await fog({ effect, followTokenId: 'scout' });
+    await until(() => !page.has('imp'), 'the imp to go');
+    await settle();
+    heard = [];
+    await drop(player, 'scout', 17, 2);
+    const told = heard.filter(([e]) => e === 'token:appeared').map(([, p]) => (p as { token: { id: string } }).token.id);
+    expect(told).toContain('imp');
+    expect(page.has('imp')).toBe(true);
+    // Alone, the bearer sees nothing past its own fog, on the way either.
+    if (!fogged) return;
+    await setUp();
+    await fog({ effect, followTokenId: 'scout' });
+    await holds('scout');
+    await settle();
+    heard = [];
+    await drop(player, 'scout', 2, 3);
+    expect(JSON.stringify(heard)).not.toMatch(/goblin|ogre|wolf/);
+  });
+
+  it('on a token the players may not have, hidden or on the other plane: they are sent nothing as it moves', async () => {
+    for (const unseen of [{ visible: false }, { layer: 'spirit' }]) {
+      await setUp(tok('lurker', 14, 3, unseen));
+      expect((await fog({ effect, followTokenId: 'lurker' })).ok).toBe(true);
+      await settle();
+      heard = [];
+      await drop(gm, 'lurker', 10, 12);
+      expect(heard).toEqual([]);
+      expect([...page].sort()).toEqual(['goblin', 'ogre', 'scout', 'wolf']);
+    }
+  });
+});
+
+describe('an opportunity attack on a creature that leaves reach', () => {
+  const combatant = (tokenId: string, type: 'player' | 'npc'): CombatantEntry => ({
+    tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: null,
+  });
+  const offers = () => heard.filter(([e]) => e === 'reaction.offer').length;
+  /** The wolf, beside the scout, walks off. */
+  const walkOff = async (over: Record<string, unknown> = {}, light = true) => {
+    await prisma.map.update({ where: { id: mapId }, data: { globalIllumination: light, tokens: toJson(place().map((t) => {
+      const token = t as { id: string };
+      return token.id === 'scout' ? { ...token, ...over } : token.id === 'wolf' ? { ...token, position: { x: 3, y: 10 } } : token;
+    })) } });
+    clearOffers();
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'wolf', combatants: [combatant('scout', 'player'), combatant('wolf', 'npc')] });
+    heard = [];
+    await drop(gm, 'wolf', 3, 14);
+  };
+  const cloud = (effect: string, more: Record<string, unknown> = {}) => fog({ effect, anchorX: centre(2, 10).x, ...more });
+  afterEach(async () => {
+    clearOffers();
+    clearState(campaignId);
+    await prisma.map.update({ where: { id: mapId }, data: { globalIllumination: true } });
+  });
+
+  it('is offered in plain sight', async () => {
+    await walkOff();
+    expect(offers()).toBe(1);
+  });
+  it.each(['heavilyObscured', 'magicalDarkness'])('is not in %s, nor where the mover takes it along', async (effect) => {
+    await cloud(effect);
+    await walkOff();
+    expect(offers()).toBe(0);
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await cloud(effect, { followTokenId: 'wolf' });
+    await walkOff();
+    expect(offers()).toBe(0);
+  });
+  it('is in fog with blindsight, not with truesight', async () => {
+    await cloud('heavilyObscured');
+    await walkOff({ blindsightRadius: 2 });
+    expect(offers()).toBe(1);
+    await walkOff({ truesightRadius: 12 });
+    expect(offers()).toBe(0);
+  });
+  it('is not in plain darkness, but with darkvision', async () => {
+    await walkOff({}, false);
+    expect(offers()).toBe(0);
+    await walkOff({ sightRadius: 12 }, false);
+    expect(offers()).toBe(1);
   });
 });
 
