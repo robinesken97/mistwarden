@@ -265,7 +265,8 @@ export default function ImportCharacterModal({
 
         {/* Preview */}
         {previewData && (
-          <div>
+          // A flex column: in a block the lead's 24 and the group head's own margin collapse to 24 instead of 28.
+          <div className="flex flex-col">
             <ModalLead>{isTemplate ? 'Loaded. Check the details, then publish.' : 'Loaded. Check the details, then import.'}</ModalLead>
 
             {(nameConflict || notice) && <div className="space-y-4">
