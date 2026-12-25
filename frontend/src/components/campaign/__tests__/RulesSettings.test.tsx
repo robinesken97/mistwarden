@@ -11,7 +11,7 @@ import type { Campaign } from '@/types';
 import type { CampaignLibrarySource, RuleParams } from '@/types/librarySources';
 
 let current: Campaign;
-const api = vi.hoisted(() => ({ getCampaignSources: vi.fn(), setCampaignSource: vi.fn() }));
+const api = vi.hoisted(() => ({ getCampaignSources: vi.fn(), setCampaignSource: vi.fn(), getEventPrompts: vi.fn(async () => []) }));
 vi.mock('@/services/api', () => ({ default: api, api }));
 const updateCampaign = vi.hoisted(() => vi.fn());
 vi.mock('@/services/campaign.service', () => ({ default: { updateCampaign } }));
@@ -505,5 +505,54 @@ describe('long rest healing stored as none', () => {
     show([SRD], { rules: { longRestHealing: 'none' } });
     await screen.findByText('SRD 5.1');
     expect(within(screen.getByRole('radiogroup', { name: 'Healing on a long rest' })).getByRole('radio', { name: 'Slow natural healing' })).toBeChecked();
+  });
+});
+
+describe('the table rules of the server', () => {
+  const rule = (name: string) => screen.getByRole('switch', { name });
+
+  it('are off as the server has them, and each saves its own key', async () => {
+    show([SRD], { trackEncumbrance: true });
+    await screen.findByText('SRD 5.1');
+    for (const [name, patch] of [['Instant death', { instantDeath: true }], ['Coins have weight', { coinWeight: true }]] as const) {
+      expect(rule(name)).not.toBeChecked();
+      fireEvent.click(rule(name));
+      await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', { rules: patch }));
+    }
+    const materials = within(screen.getByRole('radiogroup', { name: 'Material components' }));
+    expect(materials.getByRole('radio', { name: 'Off' })).toBeChecked();
+    fireEvent.click(materials.getByRole('radio', { name: 'Costly' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', { rules: { materialComponents: 'costly' } }));
+  });
+
+  it('keep the coins off while no weight is tracked, and say why', async () => {
+    show([SRD], { trackEncumbrance: false, rules: { coinWeight: true } as never });
+    await screen.findByText('SRD 5.1');
+    expect(rule('Coins have weight')).toBeDisabled();
+    expect(rule('Coins have weight')).not.toBeChecked();
+    expect(screen.getByText('Needs Encumbrance on.')).toBeInTheDocument();
+  });
+
+  it('switch the optional class features with the other optional rules', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(rule('Optional class features')).not.toBeChecked();
+    fireEvent.click(rule('Optional class features'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: expect.objectContaining({ optionalFeatures: true, feats: true, cover: false }) }));
+  });
+
+  it('puts a refused one back and shows the server\'s message', async () => {
+    updateCampaign.mockRejectedValue({ response: { data: { message: 'Only the GM may do that.' } } });
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    fireEvent.click(rule('Instant death'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the GM may do that.', 'error'));
+    expect(rule('Instant death')).not.toBeChecked();
+  });
+
+  it('are 5E\'s: another system shows none of them, but its house rules', async () => {
+    show([], { gameSystem: 'FANTASY_D20' } as never);
+    expect(await screen.findByRole('button', { name: 'Add house rule' })).toBeInTheDocument();
+    for (const name of ['Instant death', 'Coins have weight', 'Optional class features']) expect(screen.queryByRole('switch', { name })).toBeNull();
   });
 });

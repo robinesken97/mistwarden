@@ -6,7 +6,7 @@
 // this?", is each caller's own.
 // ============================================
 
-import { FileText, Map as MapIcon, Music, PawPrint, Sunset, User, UserRoundCog, CircleUser, Stamp, type LucideIcon } from 'lucide-react';
+import { FileText, Map as MapIcon, Music, PawPrint, Sunset, User, UserRoundCog, CircleUser, Stamp, type LucideIcon, TriangleAlert } from 'lucide-react';
 import { ListGroup, Value } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AssetUse, AssetUseKind } from '@/types';
@@ -41,9 +41,10 @@ export default function AssetInUseDialog({
     <ConfirmDialog
       isOpen={isOpen}
       title="Asset is in use"
-      message={`"${assetName}" is still in use. Deleting it is for good, and the places below lose it.`}
+      message={`“${assetName}” is still in use. If you delete it anyway, the file is removed for good and each place listed below is left without it.`}
       confirmLabel="Delete anyway"
-      variant="danger"
+      icon={TriangleAlert}
+      variant="quiet"
       isLoading={isLoading}
       onConfirm={onConfirm}
       onCancel={onCancel}

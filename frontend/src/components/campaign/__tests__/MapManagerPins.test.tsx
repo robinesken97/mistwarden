@@ -96,9 +96,9 @@ afterEach(() => {
   client.defaults.adapter = browserAdapter;
 });
 
-const pinned = () => screen.queryByRole('region', { name: 'Pinned' });
-const tileNames = () => within(pinned()!).getAllByRole('button', { name: /^Unpin / }).map((b) => b.getAttribute('aria-label')!.slice('Unpin '.length));
-const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('div.rounded-xl') as HTMLElement;
+const pinned = () => screen.queryByRole('region', { name: /^Pinned/ });
+const tileNames = () => within(pinned()!).getAllByRole('button', { name: /^More for / }).map((b) => b.getAttribute('aria-label')!.slice('More for '.length));
+const card = async (name: string) => (await screen.findAllByText(name, { selector: '.row *' })).slice(-1)[0].closest('.row') as HTMLElement;
 const menuRow = async (name: string, rowName: string) => {
   fireEvent.click(within(await card(name)).getByRole('button', { name: `More for ${name}` }));
   fireEvent.click(screen.getByRole('menuitem', { name: rowName }));
@@ -109,8 +109,7 @@ it('shows the pinned scenes first, in the order they were pinned, each card stil
   await card('Crypt');
   expect(tileNames()).toEqual(['Tower', 'Crypt']);
   // The tile's name is not a heading: each scene has one card.
-  expect(screen.getAllByRole('heading', { name: 'Crypt' })).toHaveLength(1);
-  expect(screen.getByRole('heading', { name: 'No folder' })).toBeInTheDocument();
+  expect(screen.getAllByText('Crypt', { selector: '.row *' })).toHaveLength(2);
 });
 
 it('pins from the ⋯ menu and unpins from the tile\'s pin, stored on the server', async () => {
@@ -119,14 +118,15 @@ it('pins from the ⋯ menu and unpins from the tile\'s pin, stored on the server
   await waitFor(() => expect(tileNames()).toEqual(['Tower', 'Crypt', 'Mill']));
   expect(sent).toEqual([{ method: 'put', url: '/api/campaigns/campaign-1/maps/mill', body: { pinned: true } }]);
 
-  fireEvent.click(within(pinned()!).getByRole('button', { name: 'Unpin Tower' }));
+  fireEvent.click(within(pinned()!).getByRole('button', { name: 'More for Tower' }));
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Unpin' })); });
   await waitFor(() => expect(tileNames()).toEqual(['Crypt', 'Mill']));
   expect(sent[1]).toEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/tower', body: { pinned: false } });
 
   await menuRow('Crypt', 'Unpin');
   await menuRow('Mill', 'Unpin');
   await waitFor(() => expect(pinned()).toBeNull());
-  expect(screen.queryByRole('heading', { name: 'No folder' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^No folder, / })).toBeNull();
 });
 
 it('Show makes a pinned scene active, asking about the table\'s tokens under the pins', async () => {
@@ -137,11 +137,12 @@ it('Show makes a pinned scene active, asking about the table\'s tokens under the
   expect(within(await card('Crypt')).queryByText(/Select which to transfer to/)).toBeNull();
 });
 
-it('marks the active scene\'s tile Active, with no Show', async () => {
+it('keeps the live scene under Live, not among the pins', async () => {
   rows[0].pinnedAt = '2026-12-05T09:00:00.000Z';
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Crypt');
-  expect(within(pinned()!).getByRole('button', { name: 'Village is active' })).toBeDisabled();
+  expect(within(screen.getByRole('region', { name: /^Live/ })).getByText('Village')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show Village' })).toBeNull();
 });
 
 it('offers no seventh pin', async () => {
@@ -175,17 +176,17 @@ it('keeps the pins to the Scenes tab, and out of a search', async () => {
 
 // The view: the folders, or one list of every scene by name (kept per device).
 it('names the scenes in no folder No folder, and only where some scene is in none', async () => {
-  rows = [row('village', 'Village'), { ...row('cave', 'Cave'), folder: 'Act 2' }, { ...row('inn', 'Inn'), folder: 'Act 1' }];
+  rows = [row('village', 'Village'), row('hall', 'Hall'), { ...row('cave', 'Cave'), folder: 'Act 2' }, { ...row('inn', 'Inn'), folder: 'Act 1' }];
   const { unmount } = render(<MapManager isOpen onClose={() => {}} />);
   await card('Village');
-  expect(screen.getByRole('heading', { name: 'No folder' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'More for folder Act 1' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^No folder, / })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Act 1, / })).toBeInTheDocument();
   unmount();
 
   rows = [{ ...row('cave', 'Cave'), folder: 'Act 2' }, { ...row('inn', 'Inn'), folder: 'Act 1' }];
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Inn');
-  expect(screen.queryByRole('heading', { name: 'No folder' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^No folder, / })).toBeNull();
 });
 
 it('shows every scene once by name in All scenes, without folders or moving, and keeps the choice on this device', async () => {
@@ -193,35 +194,36 @@ it('shows every scene once by name in All scenes, without folders or moving, and
   rows = [row('village', 'Village'), { ...row('map10', 'Map 10'), folder: 'Act 2' }, { ...row('map2', 'Map 2'), folder: 'Act 1' }, { ...row('crypt', 'Crypt', '2026-12-05T11:00:00.000Z'), folder: 'Act 1' }];
   const { unmount } = render(<MapManager isOpen onClose={() => {}} />);
   await card('Village');
-  const toggle = screen.getByRole('button', { name: 'All scenes' });
+  const toggle = screen.getByRole('button', { name: 'All scenes in one list' });
   expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect(toggle).toHaveAttribute('title');
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-pressed', 'true');
   expect(optionalStorage.getItem(SCENE_VIEW_KEY)).toBe('all');
-  expect(screen.queryByRole('button', { name: /^More for folder / })).toBeNull();
-  expect(screen.queryByRole('heading', { name: 'No folder' })).toBeNull();
-  expect(screen.getByRole('heading', { name: 'All scenes' })).toBeInTheDocument();
-  for (const name of ['Crypt', 'Map 2', 'Map 10', 'Village']) expect(screen.getAllByRole('heading', { name })).toHaveLength(1);
-  const order = ['Crypt', 'Map 2', 'Map 10', 'Village'].map((name) => screen.getByRole('heading', { name }));
+  expect(screen.queryByRole('button', { name: /^Act 1, / })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^No folder, / })).toBeNull();
+  expect(screen.getByRole('region', { name: /^All scenes/ })).toBeInTheDocument();
+  for (const name of ['Crypt', 'Map 2', 'Map 10', 'Village']) expect(screen.getAllByText(name, { selector: '.row *' })).toHaveLength(1);
+  const order = ['Crypt', 'Map 2', 'Map 10', 'Village'].map((name) => screen.getByText(name, { selector: '.row *' }));
   for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   // The active scene keeps its badge.
-  expect(within(await card('Village')).getByText(/Active/)).toBeInTheDocument();
+  // The live scene has no group of its own in the one list: its row offers no Set active.
+  expect(within(await card('Village')).queryByRole('button', { name: 'Open to prepare' })).toBeNull();
 
   fireEvent.click(within(await card('Map 2')).getByRole('button', { name: 'More for Map 2' }));
   expect(screen.queryByRole('menuitem', { name: /Move/ })).toBeNull();
-  expect(screen.getByRole('menuitem', { name: 'Duplicate…' })).toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
   fireEvent.keyDown(document, { key: 'Escape' });
   unmount();
 
   // The next visit opens on the list.
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Village');
-  expect(screen.getByRole('button', { name: 'All scenes' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(screen.getByRole('button', { name: 'All scenes' }));
+  expect(screen.getByRole('button', { name: 'All scenes in one list' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'All scenes in one list' }));
   expect(optionalStorage.getItem(SCENE_VIEW_KEY)).toBe('folders');
-  expect(screen.getByRole('button', { name: 'More for folder Act 1' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Act 1, / })).toBeInTheDocument();
 });
 
 it('still searches in All scenes', async () => {
@@ -230,7 +232,7 @@ it('still searches in All scenes', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Village');
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'cav' } });
-  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Village' })).toBeNull());
-  expect(screen.getByRole('heading', { name: 'Cave' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText('Village', { selector: '.row *' })).toBeNull());
+  expect(screen.getByText('Cave', { selector: '.row *' })).toBeInTheDocument();
   optionalStorage.removeItem(SCENE_VIEW_KEY);
 });

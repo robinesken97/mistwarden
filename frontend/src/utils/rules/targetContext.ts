@@ -170,7 +170,7 @@ function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], 
       const holder = map.tokens.find((t) => t.id === auraHolderOf({ source }));
       if (!holder || holder.visible === false || holder.obscured || (holder.layer !== undefined && holder.layer !== 'token')) return [];
       label = 'Target in an aura';
-      holds = { ...ctx, fromAuraSide: side(holder) !== null && side(holder) === side(attacker) };
+      holds = { ...ctx, fromAuraSide: auraSide(holder) === auraSide(attacker) };
     }
     return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
   }));
@@ -213,6 +213,10 @@ function side(token: ContextToken): TargetDisposition | null {
   if (token.disposition) return token.disposition as TargetDisposition;
   return token.type === 'player' ? 'friendly' : null;
 }
+
+/** The side an aura tells friend from foe by, as services/areaZones.ts sideOf puts its rows on: the party (a player's, a friendly one, a character), else its disposition, hostile where it has none. */
+const auraSide = (token: ContextToken): TargetDisposition =>
+  (token.type === 'player' || token.disposition === 'friendly' || token.characterId ? 'friendly' : (token.disposition as TargetDisposition | null | undefined) ?? 'hostile');
 
 /** Whether a token is at 0 hit points, as far as whoever holds it is sent: its hit points, or `down` in their place (utils/tokenMask.ts). */
 export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {

@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-19.
 /**
  * Builders of the server's combat requests (`combat.request`, utils/rules/effects/combatEvent.ts CombatRequest): a weapon
- * attack from the sheet's attack row, a creature's stat block action, and a spell at its targets. Pure; nothing calls them yet.
+ * attack from the sheet's attack row, a creature's stat block action, and a spell at its targets. Pure; called for a pressed
+ * row by components/sheet/target/request.ts, where the healing, effect and feature builders are too.
  *
  * No second rule: the numbers come from the functions the sheet's own roll path calls (attacks.ts attackOptions,
  * optionRider and attackDamage via sheetAttacks.ts attackDamageRoll; rollModes.ts applyRollMode; targetContext.ts
@@ -9,7 +10,7 @@
  * the sheet rolls with, so it carries the same bonus, dice and types (utils/__tests__/combatRequests.test.ts renders the
  * sheet's attack list and compares).
  *
- * What the server adds itself is never put in: a critical hit's doubled dice, Brutal Critical's extra dice, Overchannel's
+ * What the server adds itself is never put in: the dice an effect adds to an attack roll (Bless, Bane), a critical hit's doubled dice, Brutal Critical's extra dice, Overchannel's
  * most damage, the cover's AC, the target's saves. `secret` is sent only as `true`, as the table's own roll path does
  * (MapCanvas rollAtTable while the GM prepares a map the table is not on; InitiativeTracker rollFor and the sheet viewer's
  * `secretRolls` for a combatant on a map the table is not on; the concentration save passes the same through
@@ -59,6 +60,8 @@ export interface AttackSituation {
   mode?: RollMode;
   /** The mode stands: an advantage and a disadvantage cancelled in it, or the roller picked it. Without it the server adds a stat block trait's advantage (combatEvent.ts CombatAttackRequest `roll`). */
   settled?: boolean;
+  /** A number the rules add to the d20 (the 2024 exhaustion's -2 a level). */
+  modifier?: number;
   cover?: CoverLevel;
   ignoresCover?: boolean;
   /** A hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
@@ -73,13 +76,13 @@ export interface AttackSituation {
   thrownRange?: number;
 }
 
-const secretOf = (ctx: RequestContext) => (ctx.secret ? { secret: true as const } : {});
+export const secretOf = (ctx: RequestContext) => (ctx.secret ? { secret: true as const } : {});
 const bonus = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
-const refused = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
-const COVER_REFUSAL = 'Total cover: it cannot be targeted';
+export const refused = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
+export const COVER_REFUSAL = 'Total cover: it cannot be targeted';
 
 /** The d20 as the roll menu rolls it in the mode it ended on. */
-const d20 = (toHit: number, s: AttackSituation): CombatAttackRequest['roll'] => ({ expression: applyRollMode(`1d20${bonus(toHit)}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression, ...(s.settled && { settled: true as const }) });
+const d20 = (toHit: number, s: AttackSituation): CombatAttackRequest['roll'] => ({ expression: applyRollMode(`1d20${bonus(toHit + (s.modifier ?? 0))}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression, ...(s.settled && { settled: true as const }) });
 
 /** The request's cover: half or three-quarters only (the server adds its AC); total cover is no attack. */
 function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { reason: string } {
@@ -114,7 +117,7 @@ export interface WeaponAttackInput {
   /** A worked-out row of a versatile weapon held in both hands: its one-handed dice, which a throw rolls (attacks.ts DerivedAttack). */
   oneHandedDamageRoll?: string;
   riders?: AttackRider[];
-  /** Dice an effect adds to the roll (Bless): the sheet shows them, a request cannot carry them. */
+  /** Dice an effect adds to the roll (Bless): the sheet shows them, the server adds them to its roll by itself. */
   toHitDice?: Array<{ label: string; dice: string }>;
 }
 
@@ -126,6 +129,10 @@ export interface WeaponAttackOptions {
   /** The player's rider switches by name; absent, a rider's own default. */
   on?: Readonly<Record<string, boolean>>;
   situation?: AttackSituation;
+  /** Dice the player put on this attack before it is rolled (Sneak Attack), without a sign, as sheetAttacks.ts attackDamageRoll takes them. */
+  added?: ReadonlyArray<DamageRollPart & { label: string }>;
+  /** Stop after a hit: something is decided there (Divine Smite). Only with damage. */
+  stopAfterHit?: boolean;
   /**
    * An opportunity attack taken by hand: the server spends the actor's reaction. Only where the campaign offers no card
    * for it (`automation.opportunityAttacks` manual); where it does, the card's `reaction.resolve` spends it and the server
@@ -176,11 +183,11 @@ const isMelee = (a: Pick<WeaponAttackInput, 'range' | 'properties'>, s: AttackSi
 export const twoHandedMelee = (a: Pick<WeaponAttackInput, 'range' | 'properties' | 'hands'>, s: AttackSituation) =>
   isMelee(a, s) && a.hands === 2 && (a.properties ?? []).some((p) => /^(?:two-handed|versatile)/i.test(p));
 /** The validator's limit on a name (validators/diceLimits.ts MAX_ROLL_CHARACTER_NAME_LENGTH). */
-const NAME_MAX = 200;
+export const NAME_MAX = 200;
 
 /** Part counts and lengths the server's schema takes (validators/combatEvent.ts damageParts, expression). */
 const PARTS_MAX = 8;
-const EXPRESSION_MAX = 200;
+export const EXPRESSION_MAX = 200;
 
 /** `spent`: the one-hit riders in the damage; their effects end once the attack hits (the caller's, as attackDamage says). */
 export type WeaponBuilt = { ok: true; request: CombatAttackRequest; notCarried: string[]; spent: AttackRider[] } | { ok: false; reason: string };
@@ -202,7 +209,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   let spent: AttackRider[] = [];
   if (line) {
     const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders] };
-    const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label });
+    const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label, added: o.added });
     if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
     // The weapon's own dice are the first part (attackDamage puts the riders after it): the server's extra critical dice and rerolls keep to it.
     damage = { expression: rolled.expression, parts: rolled.damageParts, ...(isMelee(attack, situation) && { weapon: true }) };
@@ -213,8 +220,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const traits = Object.fromEntries(Object.entries(hit.traits).filter(([, on]) => on));
   const properties = (attack.properties ?? []).filter((p) => p.length > 0 && p.length <= 40).slice(0, 20);
   const notCarried = [
-    ...(attack.toHitDice ?? []).map((d) => `${d.label} ${d.dice} is not added to the roll`),
-    ...(attack.riders ?? []).filter((r) => !r.effectId && o.on?.[r.name] === true).map((r) => `${r.name} is added from the roll menu, which spends its use`),
+    ...(attack.riders ?? []).filter((r) => !r.effectId && o.on?.[r.name] === true && !o.added?.some((a) => a.label === r.name)).map((r) => `${r.name} is added from the roll menu, which spends its use`),
   ];
   const range = situation.thrownRange ?? attack.range;
   const name = attack.name.trim();
@@ -228,6 +234,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
     }),
     ...(name && name.length <= NAME_MAX && { weapon: { name } }),
     ...(o.reaction && { reaction: true as const }),
+    ...(damage && o.stopAfterHit && { stopAfterHit: true as const }),
     ...secretOf(ctx),
   };
   return { ok: true, request, notCarried, spent };
@@ -443,6 +450,21 @@ export interface SpellCastInput {
 
 const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_KEYS.map((k) => [ABILITY_LABELS[k].toLowerCase(), k]));
 
+export const NO_ROW = 'The spell has no library row to read its mechanics from';
+
+/** Why no request says what this spell does, whatever it asks for; null where one may. */
+export function spellBar(name: string, linked: SpellSummary, mappings: readonly SpellMappingRow[] = []): string | null {
+  if (spellVariantsFor(name, mappings).length > 0) return `${name} comes in several effects and the request carries no choice`;
+  if (linked.projectiles && !linked.attackType) return 'Darts that hit by themselves are not a request yet';
+  if (linked.missEffect) return 'What a missed spell attack still deals is not carried';
+  if (linked.delayedDamage) return 'Damage at the end of the next turn is not carried';
+  return linked.hpPool ? 'A pool of hit points is not a request yet' : null;
+}
+
+/** The slot a request names: a cantrip and a ritual cast at none (the schema takes 1 to 9). */
+export const spellSent = (spell: { name: string }, linked: Pick<SpellSummary, 'id'>, slotLevel: number | null) =>
+  ({ ...(linked.id && { id: linked.id }), name: spell.name, ...(slotLevel !== null && slotLevel >= 1 && { slotLevel }) });
+
 /**
  * A spell at its targets: one save request for all of them, or one attack request per attack (each ray of a spell of
  * several; the later ones go out in the first one's group, which castWithTargets sets). Never guessed: a spell the
@@ -450,12 +472,9 @@ const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_K
  */
 export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany {
   const { linked } = i;
-  if (!linked) return refused('The spell has no library row to read its mechanics from');
-  if (spellVariantsFor(i.spell.name, i.mappings).length > 0) return refused(`${i.spell.name} comes in several effects and the request carries no choice`);
-  if (linked.projectiles && !linked.attackType) return refused('Darts that hit by themselves are not a request yet');
-  if (linked.missEffect) return refused('What a missed spell attack still deals is not carried');
-  if (linked.delayedDamage) return refused('Damage at the end of the next turn is not carried');
-  if (linked.hpPool) return refused('A pool of hit points is not a request yet');
+  if (!linked) return refused(NO_ROW);
+  const bar = spellBar(i.spell.name, linked, i.mappings);
+  if (bar) return refused(bar);
   if (!!linked.saveAbility === !!linked.attackType) return refused(linked.saveAbility ? 'A spell with an attack and a save is not carried' : 'The spell makes no attack and asks for no save');
   if (i.targets.length === 0 && !(i.area && linked.saveAbility)) return refused('Pick a target first');
 
@@ -483,8 +502,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
     ...(i.spell.name.trim().toLowerCase() === 'eldritch blast' && !linked.projectiles && i.characterLevel >= 5 ? ['Eldritch Blast: the row has no beam count, one beam is requested (two from level 5, three from 11, four from 17)'] : []),
   ];
   if (damage && (diceExpressionProblem(damage.expression) !== null || damage.expression.length > EXPRESSION_MAX)) return refused('The damage is not dice the server rolls');
-  // A cantrip casts at no slot (the schema takes 1 to 9); a ritual too.
-  const spell = { ...(linked.id && { id: linked.id }), name: i.spell.name, ...(i.slotLevel !== null && i.slotLevel >= 1 && { slotLevel: i.slotLevel }) };
+  const spell = spellSent(i.spell, linked, i.slotLevel);
   const casting = i.casting ? { casting: i.casting } : {};
 
   if (linked.saveAbility) {

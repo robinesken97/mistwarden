@@ -15,7 +15,7 @@ const spell = {
 it('lists the official head facts in order, no area, then what the caller puts between, then the paragraphs', async () => {
   render(<QueryClientProvider client={new QueryClient()}><SpellDetails campaignId="c1" spell={spell} bare aside={<p>The roll</p>} /></QueryClientProvider>);
   const facts = [...document.querySelectorAll('[data-spell-facts] dt')].map((dt) => dt.textContent);
-  expect(facts).toEqual(['Casting time', 'Range', 'Components', 'Duration']);
+  expect(facts).toEqual(['Casting Time', 'Range', 'Components', 'Duration']);
   expect(screen.queryByText(/sphere/)).toBeNull();
   expect(await screen.findByText('Second paragraph.')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-spell-description] p')).toHaveLength(2);

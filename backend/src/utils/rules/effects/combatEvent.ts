@@ -30,6 +30,7 @@
  * damage is rolled, until the actor's controller or a GM answers with what is added to it (`CombatDamageAnswer`).
  */
 
+import type { ThrownFlask } from '../gearRules';
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
 import type { AbilityKey, DamageType, Effect, EffectCondition } from './model';
@@ -66,6 +67,19 @@ export type CombatAgainst = { kind: 'ac' } | { kind: 'dc'; dc: number; ability: 
 export const COMBAT_OUTCOMES = ['hit', 'miss', 'success', 'fail'] as const;
 export type CombatOutcome = (typeof COMBAT_OUTCOMES)[number];
 
+/**
+ * Dice an effect on the attacker adds to its attack roll (Bless), or takes off it (Bane, a dice `-1d4` and a `total` below 0): a part
+ * of the roll's total. The server adds them from the attacker's effects, whatever the request's expression says of them.
+ */
+export interface CombatRollDice {
+  /** The effect's name. Absent for a viewer who may not know of it: the die itself stands in the roll they are sent. */
+  name?: string;
+  dice: string;
+  total: number;
+  /** GMs only: whose the name is to know. `table`: who is sent the attacker; `sheet`: who reads its sheet whole; `dm`: the GMs. */
+  from?: 'table' | 'sheet' | 'dm';
+}
+
 /** A d20 roll of the event: the stored roll (`DiceRoll`), its total and its kept natural d20 (`face`, null where it had none). */
 export interface CombatRoll {
   rollId: string | null;
@@ -75,6 +89,8 @@ export interface CombatRoll {
   mode?: 'advantage' | 'disadvantage';
   /** The roll was stored as secret (the GM's own list hides it). Sent to GMs only, never to a player. */
   secret?: true;
+  /** An attack's: what effects on the attacker added, each its own part of `total`; absent for none. */
+  dice?: CombatRollDice[];
 }
 
 /** The damage rolled, by type (rules/effects/damageParts.ts damageByType; one part of type null where the roll had no types). Public: the dice are on the table. */
@@ -259,6 +275,8 @@ export interface CombatTarget {
   knockOut?: true;
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
   traitsNotRolled?: string[];
+  /** GMs only: the id of the effect of oil on it that this event's fire sets alight, its damage counted in `damage`; over once that is dealt. */
+  oil?: string;
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
   followUps?: CombatFollowUp[];
 }
@@ -339,6 +357,8 @@ export interface CombatAnnounced {
   overchannel?: true;
   /** The attack starts a frenzy. */
   frenzy?: true;
+  /** The flask taken for the throw (services/itemUse.ts ThrownPiece), to be given back where it cannot be rolled. */
+  piece?: { characterId: string; row: { name: string } };
   /** An area with nobody in it: nothing follows but the spell being countered, and nobody is told that there was nobody. */
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
@@ -401,6 +421,8 @@ export interface CombatEvent {
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
   feature?: { name: string; effect?: unknown; immunity?: unknown };
+  /** GMs only: the flask of the actor's inventory this attack throws (services/thrownFlasks.ts), taken from it when it was asked for. */
+  flask?: ThrownFlask;
   /** Server only: the attack is a melee weapon's, by the range its request names. */
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */
@@ -496,7 +518,8 @@ export interface CombatAttackRequest {
    * The to-hit roll as dice.roll takes it: the modifiers are the sheet's, the server rolls (and reads the character off the
    * actor's token). Where `conditionsOnRolls` is auto the server adds the advantage of the actor's stat block traits (Pack
    * Tactics), which a player's client does not have: a `1d20` becomes `2d20kh1`, a `2d20kl1` a `1d20`. `settled`: this d20
-   * stands as sent (an advantage and a disadvantage cancelled in it already, or its roller picked the mode).
+   * stands as sent (an advantage and a disadvantage cancelled in it already, or its roller picked the mode). The dice effects on
+   * the actor add (Bless, Bane) are the server's to add: one that stands here already counts once.
    */
   roll: { expression: string; settled?: true };
   /**

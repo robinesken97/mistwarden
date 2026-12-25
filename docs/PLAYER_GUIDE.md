@@ -145,7 +145,7 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - The **Campaign Roster** showing all players and their characters
 - A small dot beside each person shows whether they're **in session** right now — green if they're connected, grey if not. Handy for telling "thinking" apart from "their internet fell over"
 - A character with hit points on its sheet shows a bar on its card, with the current and maximum beside it. On your own character you can also change them: type the new number into the field (Enter or tapping elsewhere sets it, Escape keeps the old one), or use **−1** and **+1** beside it. Your DM can do this on every character. A typed number is what your hit points are, and your temporary hit points stay as they are. **−1** is damage, so in 5E and Fantasy d20 your temporary hit points go first, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
-- Click a character to read its sheet. Right-click one for a menu (on a touch screen, press and hold it): **View Character Sheet** for anyone's character, and for your own **Roll...**, **Temporary HP...** (see [Temporary hit points](#temporary-hit-points)), **Edit Character Sheet** and **Remove from Campaign**, which takes the character out of the campaign and keeps it in your library
+- Click a character to read its sheet, which opens in the panel beside the map. Another player's is for reading only. Right-click one for a menu (on a touch screen, press and hold it): **View Character Sheet** for anyone's character, and for your own **Roll...**, **Temporary HP...** (see [Temporary hit points](#temporary-hit-points)), **Edit Character Sheet** and **Remove from Campaign**, which takes the character out of the campaign and keeps it in your library
 - If you're curious about your fellow adventurers, it's all here
 - **About Mistwarden**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
 
@@ -334,7 +334,9 @@ One thing to know: if the DM has **paused** the session, your rolls from the **L
 
 ### Rolling from your sheet
 
-Your character's sheet rolls at the table when you open it on the campaign page, from the **Campaign Roster** for instance. Click an ability, a saving throw, a skill or an attack to roll it, or a weapon's damage to roll that. Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. On a 5E or Fantasy d20 sheet, put just the dice in the damage roll box (**Damage Roll** in 5E), such as `1d8+3`, and the type in the damage type box. The roll lands in the log named for what it was, such as "Dexterity Save". A small dice icon beside a stat says it rolls. A sheet opened from the **Characters** page doesn't roll, since there's no table there.
+In a 5E campaign your character's sheet has its own entry, **Sheet**, first in the column of tabs beside the map (on a tablet and a phone, first in the row at the foot). It stays there while you play: other tabs, folding the panel or a reload don't lose your place. Selecting your own token on the map shows that character's sheet, and with several characters the sheet's **...** menu switches between them. **Open large** in the same menu opens the sheet on its own page, and the button in the sheet's head folds the panel. In a campaign of another system the sheet opens in a window from the **Campaign Roster**.
+
+The sheet rolls at the table. Click an ability, a saving throw, a skill or an attack to roll it, or a weapon's damage to roll that. Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. On a 5E or Fantasy d20 sheet, put just the dice in the damage roll box (**Damage Roll** in 5E), such as `1d8+3`, and the type in the damage type box. The roll lands in the log named for what it was, such as "Dexterity Save". A small dice icon beside a stat says it rolls. A sheet opened from the **Characters** page doesn't roll, since there's no table there.
 
 **Knowing it rolled.** The stat you click or tap gives a short pulse as its roll goes (with reduced motion turned on in your system, a brief highlight), and a phone that allows it, such as one with Chrome on Android, gives a short buzz; an iPhone lets no website vibrate. While the log is not on your screen, as on a phone where the sheet covers it, or on a computer while the panel shows another tab or is folded, a message at the top of the page gives the roll's result for a few seconds, such as "Longsword Attack: 17", with "(secret)" after a secret roll.
 
@@ -348,7 +350,7 @@ Your character's sheet rolls at the table when you open it on the campaign page,
 
 On a Fantasy d20 sheet the menu reads **Normal**, **Fortune** and **Misfortune**, which roll the same way. Click or tap anywhere else, or press **Esc**, to close the menu; the sheet stays open. Damage and hit dice have no menu, since the rules give advantage to ability checks, saving throws and attack rolls only. A Horror d100 sheet rolls `1d100` and has no menu. Its characteristics roll at five times their value, each under its roll's name (Effort for STR, Luck for POW and so on), and the log shows the chance to roll under.
 
-**Roll mode, for a run of rolls.** When several rolls in a row have advantage, set **Roll mode** in the sheet's header to **Advantage** (or **Disadvantage**). Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal** or close the sheet, starts at **Normal** each time you open the sheet, and is highlighted while it's set to anything else, so you can see it's on. Damage and hit dice still roll as written, and a choice in the menu goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character or a sheet opened from the **Characters** page.
+**Roll mode, for a run of rolls.** When several rolls in a row have advantage, choose **Roll mode** in the sheet's **...** menu and set it to **Advantage** (or **Disadvantage**). In a campaign of another system it's in the sheet's header. Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal**, open another character's sheet or reload the page. While it's set to anything else, the sheet's head says so beside the name, and pressing that goes back to **Normal**. Damage and hit dice still roll as written, and a choice in the menu goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character or a sheet opened from the **Characters** page.
 
 ---
 
@@ -369,6 +371,8 @@ A token you carry with a mouse past the edge of the map is drawn at the edge, wh
 Your movement is visible to everyone in real time — your party can watch you creep around the corner (or run straight into danger).
 
 **Turning your token.** To show which way you're facing, right-click your token (on a touch screen, press and hold it) and choose **Rotate Left** or **Rotate Right**: each turns it 45 degrees, and the menu stays open so you can keep turning. Or select it and press **[** to turn it anticlockwise or **]** clockwise. Everyone sees it turn. You can turn any token the DM has made yours to control whenever you can move it: like moving, turning waits while the session is paused or has ended.
+
+**Height.** When your character flies, climbs or comes back down, right-click your token (press and hold it on a touch screen) and choose its **Height** in feet, or **On the ground**. In a fight on your turn, the feet up or down count as movement. If your character has a flying or a burrowing speed, **Movement** on its token card has **Fly** and **Burrow** beside **Climb** and **Swim**.
 
 **When you can't move your token:**
 - If the session is **Paused**, moving and turning your token are disabled until the DM resumes. If the DM pauses while you are holding your token, it goes back to where it was
@@ -558,6 +562,8 @@ When you're done, click **End turn** under the turn banner and the focus moves t
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
+**Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll**. At a table with real dice you can type the d20 instead. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use**, or **Skip**.
+
 *Screenshot pending — Your name highlighted in the initiative order.*
 
 **During combat tips:**
@@ -565,7 +571,7 @@ If your DM marked your character **surprised** when the fight started, you can't
 - Check HP totals to gauge how the fight is going
 - Use the log for action narration and out-of-character dice commentary
 
-**Sheets and rolls from the tracker.** Click or tap a character's name in the tracker, or right-click it, and choose **View Character Sheet** to read their sheet, or, on your own character, **Roll...** for the same rolls as right-clicking your token on the map. Double-clicking a character's name opens their sheet straight away. From the keyboard, press **Tab** until the name has the focus and press **Enter** for the menu. Creatures have nothing to open here, and neither does a character whose token you can't see on the map, in the dark for instance: the tracker still lists them, but it offers their sheet only once their token is in your sight.
+**Sheets and rolls from the tracker.** Click or tap a character's name in the tracker, or right-click it, and choose **View Character Sheet** to read their sheet in the panel beside the map, or, on your own character, **Roll...** for the same rolls as right-clicking your token on the map. Double-clicking a character's name opens their sheet straight away. From the keyboard, press **Tab** until the name has the focus and press **Enter** for the menu. Creatures have nothing to open here, and neither does a character whose token you can't see on the map, in the dark for instance: the tracker still lists them, but it offers their sheet only once their token is in your sight.
 
 **Watch the map, too.** Whoever's turn it is gets a pulsing gold ring around their token. That's the fastest way to tell which creature is acting when the DM has several of the same monster on the board — three identical wolves look alike in the list, but only one is ringed on the map.
 

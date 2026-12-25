@@ -26,7 +26,7 @@ describe('the sheet menu', () => {
     expect(level).not.toHaveBeenCalled();
   });
 
-  it('gives the GM undo, XP and Inspiration, and a viewer no menu', () => {
+  it('gives the GM undo, XP and Inspiration', () => {
     const inspire = vi.fn();
     render(<Sheet content={NONE} character={character({ ...aldric, inspiration: false, experiencePoints: 6500, levelUps: [{}] })} live={lives({ awardXp: vi.fn() })}
       advancement="xp" onUndoLevelUp={() => {}} onAdjustInspiration={inspire} />);
@@ -34,11 +34,33 @@ describe('the sheet menu', () => {
     expect(entries().slice(0, 4)).toEqual(['Notes', 'Undo level-up', 'Add XP6500', 'Give Inspiration']);
     press(/Give Inspiration/);
     expect(inspire).toHaveBeenCalledWith(1);
-    cleanup();
-    const viewed = render(<Sheet content={NONE} character={character()} />);
-    expect(screen.queryByRole('button', { name: 'Sheet menu' })).toBeNull();
-    fireEvent.contextMenu(viewed.container.querySelector('[data-sheet-head]')!);
-    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('gives a reader Print and the notes, and nothing to change', () => {
+    render(<Sheet content={NONE} character={character()} printable />);
+    menu();
+    expect(entries()).toEqual(['Notes', 'Print']);
+  });
+
+  it('switches between a player\'s characters', () => {
+    const run = vi.fn();
+    render(<Sheet content={NONE} character={character()} live={lives()} switchTo={[{ name: 'Maren', run }]} />);
+    menu();
+    press(/Switch to Maren/);
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('sets the roll mode, and the head says it and ends it on a press', () => {
+    const change = vi.fn();
+    const at = (rollMode: 'normal' | 'advantage') => <Sheet content={NONE} character={character()} live={lives()} onRoll={() => {}} rollMode={rollMode} onRollModeChange={change} />;
+    const { rerender } = render(at('normal'));
+    expect(screen.queryByRole('button', { name: /back to Normal/ })).toBeNull();
+    menu(); press(/Roll mode/);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Roll mode' })).getByRole('button', { name: 'Advantage' }));
+    expect(change).toHaveBeenCalledWith('advantage');
+    rerender(at('advantage'));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll mode Advantage, back to Normal' }));
+    expect(change).toHaveBeenLastCalledWith('normal');
   });
 
   it('keeps in a form only what is not the own sheet\'s', () => {

@@ -112,6 +112,7 @@ vi.mock('react-router', () => ({ useNavigate: () => page.navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  useOptionalCampaign: () => null,
   useCampaign: () => page.campaign,
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
@@ -142,6 +143,7 @@ vi.mock('@/components/campaign/CampaignInfo', () => ({
   default: () => <div data-testid="campaign-info" />,
   InvitePlayerButton: () => <button type="button">Invite Player</button>,
 }));
+vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', standIn('Roster'));
 // The Token Roster opens a token in the quick editor, as its Edit buttons do.
 vi.mock('@/components/campaign/TokenRoster', async () => {

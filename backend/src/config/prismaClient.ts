@@ -143,8 +143,9 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
     // state, which holds hidden combatants. Mistwarden, 2026-12-14: and the
     // gallery's folder order. Mistwarden, 2026-12-23: and since when each
     // reader sees a picture or a document, which names the others.
+    // Mistwarden, 2026-12-26: and the DM's event prompts.
     omit: {
-      campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true },
+      campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true, eventPrompts: true },
       campaignMembership: { noteFolderOrder: true },
       campaignDocument: { shownAt: true },
       galleryPicture: { shownAt: true },

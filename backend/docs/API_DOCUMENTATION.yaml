@@ -4766,6 +4766,75 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/event-prompts:
+    get:
+      tags:
+        - Campaigns
+      summary: List the campaign's event prompts
+      description: |
+        GM only: up to 10 moments of the table's own rules, of which the GMs get a card as one
+        happens (`event.prompt`, WebSocket guide). No player or spectator is sent the list.
+      operationId: listEventPrompts
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The event prompts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  prompts: { type: array, items: { $ref: '#/components/schemas/EventPrompt' } }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags:
+        - Campaigns
+      summary: Store the campaign's event prompts
+      description: |
+        GM only. The whole list, at most 10; an entry without an `id` is given one.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: saveEventPrompts
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompts]
+              properties:
+                prompts: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/EventPrompt' } }
+      responses:
+        '200':
+          description: The list as stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  prompts: { type: array, items: { $ref: '#/components/schemas/EventPrompt' } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/tables:
     get:
       tags:
@@ -18734,7 +18803,15 @@ paths:
         **Platform admins only** (Mistwarden). Upserts the mapping for
         `kind`, `owner` and `name`; `mapping: null` deletes it (404 when there
         is none). Keyed by name, not by a library row, so it outlasts a book's
-        delete and re-import and an SRD re-seed.
+        delete and re-import and an SRD re-seed. Modifiers of its effects may
+        say: `resist` with `fromSpells`; `spellMod` damage with `dice` and
+        `once`, heal with a formula `amount`, maximize with `atZeroHp`;
+        `damageType` on `critDice`, a damage reroll and a `damage.*` bonus; an
+        `aura` whose `grants` hold `attackedAdvantage`, `saveDisadvantage`
+        (`all` or abilities), `initiative`, `speed` (0 or `{ turnStart }`) and
+        `turns` (up to 2 of `{ at, tempHp }` or `{ at, damage, type }`). A
+        spell (kind `spell`, no owner) maps to 1 to 6 effects of distinct
+        names and nothing else.
       operationId: setFeatureMapping
       security:
         - cookieAuth: []
@@ -20560,6 +20637,25 @@ components:
               quantity: { type: integer, nullable: true }
         note: { type: string, description: "`row not found` when `rows` is empty" }
         createdAt: { type: string, format: date-time }
+
+    EventPrompt:
+      type: object
+      required: [label, when, who, 'on']
+      properties:
+        id: { type: string, maxLength: 100, description: 'Always in an answer.' }
+        label: { type: string, maxLength: 80 }
+        when: { type: string, enum: [half, zero, critical, bigHit, turnEnd] }
+        amount: { type: integer, minimum: 1, maximum: 9999, description: 'The least damage of a `bigHit`; needed there, refused elsewhere.' }
+        who: { type: string, enum: [characters, creatures, both] }
+        save:
+          type: object
+          required: [ability]
+          properties:
+            ability: { type: string, enum: [str, dex, con, int, wis, cha] }
+            dc: { type: integer, minimum: 1, maximum: 99 }
+        tableId: { type: string, description: 'A random table of the campaign; gone once the table is.' }
+        note: { type: string, maxLength: 500 }
+        'on': { type: boolean }
 
     RandomTable:
       type: object

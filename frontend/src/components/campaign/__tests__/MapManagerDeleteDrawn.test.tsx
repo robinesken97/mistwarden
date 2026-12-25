@@ -109,9 +109,9 @@ afterEach(() => {
 });
 
 async function askToDelete(name = 'Crypt') {
-  const card = (await screen.findByRole('heading', { name })).closest('div.rounded-xl') as HTMLElement;
+  const card = (await screen.findAllByText(name, { selector: '.row *' })).slice(-1)[0].closest('.row') as HTMLElement;
   fireEvent.click(within(card).getByRole('button', { name: `More for ${name}` }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
   return screen.getByRole('dialog', { name: 'Delete scene' });
 }
 

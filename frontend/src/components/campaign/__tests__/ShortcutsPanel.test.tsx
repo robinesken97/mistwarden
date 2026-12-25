@@ -10,6 +10,9 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import ShortcutsPanel from '../ShortcutsPanel';
 import { MAP_SHORTCUTS } from '../map/keyboard';
 
+/** A row's sentence: a full stop, and no "while Mapmaker is on" under the Mapmaker head. */
+const said = (s: { does: string }) => `${s.does.replace(/, while Mapmaker is on$/, '')}.`;
+
 /** The rows of the window, each as the text of its two cells. */
 function rows(): Array<[string, string]> {
   return screen.getAllByRole('row').filter((r) => within(r).queryAllByRole('cell').length === 2).map((r) => {
@@ -23,24 +26,25 @@ describe('the keyboard shortcuts window', () => {
     render(<ShortcutsPanel open onClose={() => undefined} role="GM" />);
 
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
-    expect(rows().map(([, does]) => does)).toEqual(MAP_SHORTCUTS.map((s) => s.does));
-    expect(screen.getByText('Nudge the selected walls one pixel')).toBeInTheDocument();
+    expect(rows().map(([, does]) => does)).toEqual(MAP_SHORTCUTS.map(said));
+    expect(screen.getByText('Nudge the selected walls one pixel.')).toBeInTheDocument();
+    expect(screen.getByText('Mapmaker, yours alone')).toBeInTheDocument();
   });
 
   it('shows a player the keys for the map and their own tokens, and none of the wall keys', () => {
     render(<ShortcutsPanel open onClose={() => undefined} role="PLAYER" />);
 
     const shown = rows().map(([, does]) => does);
-    expect(shown).toEqual(MAP_SHORTCUTS.filter((s) => s.who !== 'gm').map((s) => s.does));
-    expect(shown).toContain('Move the selected token one square');
-    expect(screen.queryByText('Undo the last wall change')).not.toBeInTheDocument();
+    expect(shown).toEqual(MAP_SHORTCUTS.filter((s) => s.who !== 'gm').map(said));
+    expect(shown).toContain('Move the selected token one square.');
+    expect(screen.queryByText('Undo the last wall change.')).not.toBeInTheDocument();
   });
 
   it('shows a spectator only what works for everyone', () => {
     render(<ShortcutsPanel open onClose={() => undefined} role="SPECTATOR" />);
 
-    expect(rows().map(([, does]) => does)).toEqual(MAP_SHORTCUTS.filter((s) => s.who === 'everyone').map((s) => s.does));
-    expect(screen.queryByText('Move the selected token one square')).not.toBeInTheDocument();
+    expect(rows().map(([, does]) => does)).toEqual(MAP_SHORTCUTS.filter((s) => s.who === 'everyone').map(said));
+    expect(screen.queryByText('Move the selected token one square.')).not.toBeInTheDocument();
   });
 
   it('names each key as a key', () => {

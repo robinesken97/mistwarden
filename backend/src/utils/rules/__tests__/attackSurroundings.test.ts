@@ -217,7 +217,12 @@ describe('an effect against its holder that waits for something', () => {
     };
     expect(said({})).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
     expect(said({ disposition: 'hostile' })).toEqual([]);
-    expect(said({}, { disposition: 'hostile', type: 'npc' })).toEqual([]);
+    expect(said({}, { disposition: 'hostile', type: 'npc', characterId: null })).toEqual([]);
+    // Without a disposition: hostile, or the party with a character, as the aura's rows are put on (services/areaZones.ts sideOf).
+    const bare = { disposition: undefined, type: 'npc', controlledBy: null, characterId: null };
+    expect(said(bare)).toEqual([]);
+    expect(said(bare, bare)).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
+    expect(said({ ...bare, characterId: 'c9' })).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
     for (const hidden of [{ visible: false }, { obscured: true }, { layer: 'spirit' }, null]) expect(said(hidden)).toEqual([]);
   });
 

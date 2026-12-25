@@ -98,7 +98,7 @@ describe('what Campaign says about a map picture', () => {
     expect(screen.getByText('Shared with the selected campaign. Players see it once a map using it is on screen.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Token'));
-    fireEvent.click(await screen.findByText('Campaign'));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Campaign' }));
     expect(screen.getByText('Shared with all members of the selected campaign.')).toBeInTheDocument();
   });
 });
@@ -167,14 +167,14 @@ describe('the name, description and tags', () => {
 
   it('stop at the lengths the server keeps', async () => {
     open();
-    expect((await screen.findByPlaceholderText('Enter asset name...')).getAttribute('maxlength')).toBe('200');
-    expect(screen.getByPlaceholderText('Enter asset description...').getAttribute('maxlength')).toBe('1000');
-    expect(screen.getByPlaceholderText('Type a tag and press Enter...').getAttribute('maxlength')).toBe('50');
+    expect((await screen.findByPlaceholderText('Enter asset name')).getAttribute('maxlength')).toBe('200');
+    expect(screen.getByPlaceholderText('Enter asset description').getAttribute('maxlength')).toBe('1000');
+    expect(screen.getByPlaceholderText('Type a tag and press Enter').getAttribute('maxlength')).toBe('50');
   });
 
   it('takes no more than 50 tags', async () => {
     open();
-    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter...');
+    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter');
     for (let i = 0; i < 51; i += 1) {
       fireEvent.change(tagBox, { target: { value: `tag${i}` } });
       fireEvent.keyDown(tagBox, { key: 'Enter' });
@@ -188,7 +188,7 @@ describe('the name, description and tags', () => {
   // delete, so a picture uploaded here never carries the tag, whatever its case.
   it(`keeps the ${DRAWN_MAP_TAG} tag for maps drawn in Mistwarden`, async () => {
     open();
-    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter...');
+    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter');
     for (const tag of [DRAWN_MAP_TAG, 'CozyVTT-Drawn-Map', ` ${DRAWN_MAP_TAG.toUpperCase()} `]) {
       fireEvent.change(tagBox, { target: { value: tag } });
       fireEvent.keyDown(tagBox, { key: 'Enter' });
@@ -203,7 +203,7 @@ describe('the name, description and tags', () => {
   // Any other spelling a GM may type, drawn-map among them, is an ordinary tag.
   it('takes drawn-map as an ordinary tag', async () => {
     open();
-    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter...');
+    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter');
     fireEvent.change(tagBox, { target: { value: 'drawn-map' } });
     fireEvent.keyDown(tagBox, { key: 'Enter' });
     expect(screen.getByText('drawn-map')).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe('the name, description and tags', () => {
     uploadAsset.mockReset();
     uploadAsset.mockResolvedValue({ asset: { id: 'new' } });
     open();
-    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter...');
+    const tagBox = await screen.findByPlaceholderText('Type a tag and press Enter');
     for (const typed of [`dungeon,${DRAWN_MAP_TAG}`, `${DRAWN_MAP_TAG.toUpperCase()}, cave`, ' , ']) {
       fireEvent.change(tagBox, { target: { value: typed } });
       fireEvent.keyDown(tagBox, { key: 'Enter' });
@@ -238,7 +238,7 @@ describe('the name, description and tags', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], `${'f'.repeat(300)}.png`, { type: 'image/png' });
     fireEvent.change(input, { target: { files: [file] } });
-    expect(((await screen.findByPlaceholderText('Enter asset name...')) as HTMLInputElement).value).toHaveLength(200);
+    expect(((await screen.findByPlaceholderText('Enter asset name')) as HTMLInputElement).value).toHaveLength(200);
   });
 });
 
@@ -328,10 +328,21 @@ describe('upload progress', () => {
       return new Promise(() => undefined);
     });
     await startUpload();
-    expect(await screen.findByText('40%')).toBeInTheDocument();
+    expect(await screen.findByText('Uploading, 40%.')).toBeInTheDocument();
     // And stays there while nothing more is sent, where the timer counted on.
     await new Promise((resolve) => setTimeout(resolve, 700));
-    expect(screen.getByText('40%')).toBeInTheDocument();
+    expect(screen.getByText('Uploading, 40%.')).toBeInTheDocument();
+  });
+
+  // The window stays for half a second after the answer.
+  it('takes no second press once the file is stored', async () => {
+    uploadAsset.mockClear();
+    uploadAsset.mockResolvedValue({ asset: { id: 'a' } });
+    await startUpload();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    screen.getAllByRole('button', { name: /^Upload/ }).forEach((button) => fireEvent.click(button));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(uploadAsset).toHaveBeenCalledTimes(1);
   });
 });
 

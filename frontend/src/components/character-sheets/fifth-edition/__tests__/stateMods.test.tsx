@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+// First: it and LibraryLink import each other, and loaded the other way round the sheet gets the module without the mock below.
+import '@/components/campaign/SpellLibrary';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { AttacksList } from '../components/AttacksList';
 import type { SheetLive } from '../sheetLive';

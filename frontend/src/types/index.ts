@@ -1628,6 +1628,8 @@ export interface UpdateMapRequest {
   position?: number;
   /** Pin it to the top of the Scenes panel, or unpin it (at most 6, never a template). */
   pinned?: boolean;
+  /** The GM's whole list, at most 5. */
+  sceneConditions?: CampaignMap['sceneConditions'];
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */

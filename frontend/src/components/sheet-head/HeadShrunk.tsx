@@ -12,6 +12,7 @@ import { cn } from '@/utils/cn';
 import { INK, INK_ROW, ON_BRAND, WORD_TONE } from './types';
 import { turnFields, type Turn } from './turnState';
 import TurnSymbol from './TurnSymbol';
+import HeadPill, { type ModePill } from './HeadPill';
 import InkIcon, { SKETCH_LINE } from './InkIcon';
 
 interface HeadShrunkProps {
@@ -28,6 +29,8 @@ interface HeadShrunkProps {
   creature?: boolean;
   /** Someone who only looks: a "View only" pill by the name, the turn's symbols muted (bogen-zustaende 7). */
   viewOnly?: boolean;
+  /** A roll mode left on. */
+  mode?: ModePill;
 }
 
 /** The line through a used symbol, cut out of its ground. */
@@ -35,7 +38,7 @@ const STRIKE = 'h-0.5 rounded-full bg-ink-muted shadow-[0_0_0_1.5px_rgb(var(--rg
 /** Over the circle with the plus it spares the plus. */
 const BONUS_STRIKE = 'h-[0.3125rem] bg-[linear-gradient(rgb(var(--rgb-bg-surface))_1.5px,rgb(var(--rgb-ink-muted))_1.5px_3.5px,rgb(var(--rgb-bg-surface))_3.5px)] [mask-image:radial-gradient(circle,transparent_5px,#000_5.5px)]';
 
-export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, viewOnly }: HeadShrunkProps) {
+export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, viewOnly, mode }: HeadShrunkProps) {
   const temp = hp?.temp ?? 0;
   const narrow = (classes: string) => !creature && classes;
   const box = useRef<HTMLDivElement>(null);
@@ -57,7 +60,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
     const watch = new ResizeObserver(measure);
     watch.observe(root);
     return () => watch.disconnect();
-  }, [name, hp, ac, turn, end]);
+  }, [name, hp, ac, turn, end, mode]);
 
   return (
     <div ref={box} data-head-shrunk className={cn('@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-3 px-4', wrapped ? (word ? 'py-4' : 'pt-4 pb-[1.5625rem]') : 'py-2')}>
@@ -67,7 +70,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
       <div className="pointer-events-none flex max-w-full items-center gap-2">
         <h2 className={cn('font-body text-base leading-5 font-bold text-ink', INK)}>{name}</h2>
         {/* The pill adds no height, so the name stands where it does without it. */}
-        {viewOnly && <span className="-my-1.5 inline-flex h-6 shrink-0 items-center rounded-full bg-fill px-2.5 text-xs font-semibold text-ink-muted"><span className={INK}>View only</span></span>}
+        {(viewOnly || mode) && <span className="-my-1.5 flex shrink-0"><HeadPill pill={mode ?? 'View only'} /></span>}
       </div>
       <div data-shrunk-figures="" className={cn('pointer-events-none flex min-w-max flex-1 items-center gap-2', wrapped && (word ? 'h-[1.84375rem]' : 'h-2.5'))}>
         {hp && (

@@ -12,12 +12,12 @@
  * A spell of several attacks (rays) sends the later ones with the first one's group: spent once for the group.
  *
  * Not atomic: a sheet that refuses the spend after the server took the request (its last slot spent meanwhile in
- * another tab) leaves the event standing with nothing spent; the sheet says why, the GM decides.
+ * another tab) leaves the event standing with nothing spent (`unspent`); the sheet says why, the GM decides.
  *
  * A hit that waits for its damage (`awaitsDamage`) spends the same way: `damageWithAdditions` sends what is added to it
  * first, and the sheet spends its slots and uses only on an ok answer.
  *
- * Nothing calls either yet: no screen picks targets on the live table (the round-13 screens are mocks).
+ * Called by components/sheet/target/request.ts sendPress (castWithTargets); no screen calls either yet.
  */
 
 import type { CombatRequestAck } from '@/services/socket';
@@ -27,11 +27,16 @@ import { attackDamageMode } from '@/utils/rules/attackAutomation';
 import type { DoneAck } from '@/types';
 import type { RiderSpend } from '@/utils/sheetMechanics';
 
-export type CastWithTargetsResult = { ok: true; eventIds: string[] } | { ok: false; error: string };
+export type CastWithTargetsResult =
+  | { ok: true; eventIds: string[]; /** What the server says against it, though it went on. */ warning?: string; /** The first refusal of a later request. */ refused?: string; /** The sheet did not take the spend. */ unspent?: true }
+  | Extract<CombatRequestAck, { ok: false }>;
+
+/** The server's refusal of a later ray of a cast that was countered meanwhile (backend services/combatEvents.ts): so are the rest. */
+export const CAST_OVER = 'That cast is over';
 
 /**
  * Send `requests` (the first decides), then spend through `cast` on an ok answer. A later request refused does not
- * undo the first: its refusal is said as any is (requestCombat), the events sent so far stand.
+ * undo the first: the events sent so far stand, the rest is sent all the same, unless the cast is over.
  */
 export async function castWithTargets(
   send: (request: CombatRequest) => Promise<CombatRequestAck>,
@@ -45,13 +50,16 @@ export async function castWithTargets(
   if (!answer.ok) return answer;
   // The server has taken the material with the request.
   const { material: _material, ...told } = spell;
-  await cast(first.kind === 'cast' ? told : { ...told, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }), onServer: true });
+  const taken = await cast(first.kind === 'cast' ? told : { ...told, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }), onServer: true });
   const eventIds = [answer.eventId];
+  let refused: string | undefined;
   for (const request of rest) {
     const more = await send(request.kind === 'attack' && answer.groupId ? { ...request, groupId: answer.groupId } : request);
     if (more.ok) eventIds.push(more.eventId);
+    else refused ??= more.error;
+    if (!more.ok && more.error === CAST_OVER) break;
   }
-  return { ok: true, eventIds };
+  return { ok: true, eventIds, ...(answer.warning && { warning: answer.warning }), ...(refused && { refused }), ...(taken === false && { unspent: true as const }) };
 }
 
 /** What is added to a waiting hit's damage: as riderDamage works it out (a leading `+` is fine), and what it costs. */

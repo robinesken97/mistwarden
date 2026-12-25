@@ -64,9 +64,9 @@ import type { FlatMenuItem, MenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import PassTime from '@/components/campaign/PassTime';
-import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
+import { openSheet } from '@/stores/openSheetStore';
 
-import type { Character, CombatantEntry, Token, TokenHpChange } from '@/types';
+import type { CombatantEntry, Token, TokenHpChange } from '@/types';
 import { CampaignRole, TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
@@ -552,7 +552,6 @@ function TurnLine({ ring, children }: { ring: React.ReactNode; children: React.R
 export default function InitiativeTracker() {
   const { userRole, currentMap, viewedMap, campaign } = useCampaign();
   const { user } = useAuth();
-  const { showToast } = useToast();
   // Initiative reads token names/ids, not coordinates — skip move re-renders.
   const tokens = useTokenListIgnoringMovement();
   const { socket } = useWebSocket();
@@ -613,10 +612,8 @@ export default function InitiativeTracker() {
   // the one open.
   const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
   const menuOpenings = useRef(0);
-  const [sheet, setSheet] = useState<{ character: Character; tokenId: string } | null>(null);
   const [characterRolls, setCharacterRolls] = useState<{ tokenId: string; characterId: string; x: number; y: number } | null>(null);
   const [creatureRolls, setCreatureRolls] = useState<{ tokenId: string; x: number; y: number } | null>(null);
-  const membership = campaign?.memberships?.find((m) => m.userId === user?.id);
 
   const tokenOf = (tokenId: string): Token | undefined => tokens.find((t) => t.id === tokenId);
   // A creature an effect hands over (Dominate Person): the badge names who controls it now, the DM or a player.
@@ -653,7 +650,7 @@ export default function InitiativeTracker() {
       items.push({ kind: 'command', id: 'stat-block', label: 'Stat block', run: () => useStatBlockCards.getState().open(entry.tokenId) });
     }
     if (offersSheet(entry)) {
-      items.push({ kind: 'command', id: 'view-sheet', label: 'View character sheet', run: () => { void openSheet(entry.tokenId); } });
+      items.push({ kind: 'command', id: 'view-sheet', label: 'View character sheet', run: () => viewSheet(entry.tokenId) });
     }
     if (token && (offersCharacterRolls(token) || offersCreatureRolls(token))) {
       items.push({
@@ -687,18 +684,10 @@ export default function InitiativeTracker() {
     return items;
   };
 
-  /** A combatant's token on the table's map, which the GM keeps while preparing another. */
-  const tableTokenOf = (tokenId: string): Token | undefined => currentMap?.tokens?.find((t) => t.id === tokenId);
-
-  const openSheet = async (tokenId: string) => {
+  // Its rolls go out as the map names the token, and to the GM alone for a combatant on a map the table is not on (SheetHost).
+  const viewSheet = (tokenId: string) => {
     const characterId = combatantOf(tokenId)?.characterId;
-    if (!characterId) return;
-    try {
-      const { character } = await api.getCharacter(characterId);
-      setSheet({ character, tokenId });
-    } catch (err) {
-      showToast(apiErrorMessage(err) || 'Could not open that character sheet.', 'error');
-    }
+    if (characterId) openSheet({ characterId, tokenId, mapId: mapOf(tokenId) ?? undefined });
   };
 
   const closeMenu = () => {
@@ -981,7 +970,7 @@ export default function InitiativeTracker() {
         onOpenSheet={(tokenId) => {
           // A double-click on the name: its first click opened the menu.
           setMenu(null);
-          void openSheet(tokenId);
+          viewSheet(tokenId);
         }}
         states={token ? tokenStates(token, effects) : []}
         open={opens && openRow === entry.tokenId}
@@ -1085,22 +1074,6 @@ export default function InitiativeTracker() {
           />
         );
       })()}
-
-      {sheet && campaign && membership && (
-        <CharacterSheetViewerModal
-          character={sheet.character}
-          campaignId={campaign.id}
-          membership={membership}
-          // Rolls from it reach the whole table, as from Roll... below,
-          // or the GM alone for a combatant on a map the table is not on.
-          // Named as the map names the token, read from the table's map
-          // when the GM has another on screen.
-          publicName={characterRollPublicName(tokenOf(sheet.tokenId) ?? tableTokenOf(sheet.tokenId), user?.id)}
-          secretRolls={mapOf(sheet.tokenId) !== mapId}
-          rollToken={tokenRollFields(sheet.tokenId, mapOf(sheet.tokenId))}
-          onClose={() => setSheet(null)}
-        />
-      )}
 
       {characterRolls && (
         <CharacterRollPicker

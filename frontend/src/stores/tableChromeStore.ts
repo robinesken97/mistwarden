@@ -64,6 +64,10 @@ interface TableChromeState {
   libraryClose: { back: string } | 'fold' | null;
   /** The Party tab is on screen. Off it, it lives on (tableHosts.tsx), but a number typed there and never applied goes. */
   partyShown: boolean;
+  /** The character sheet is on screen. Off it, it lives on too, and its death saves are the table's notice again. */
+  sheetShown: boolean;
+  /** The sheet's place for the panel's fold button, in its head; null: no sheet drawn, so the panel has a head of its own. */
+  sheetFoldSlot: HTMLElement | null;
   /** Counts the presses on a phone's bottom tabs: the token editor, which lies over them, closes on one. */
   tabPresses: number;
 }
@@ -109,6 +113,8 @@ export const useTableChrome = create<TableChromeState>(() => ({
   rail: 0,
   libraryClose: null,
   partyShown: true,
+  sheetShown: false,
+  sheetFoldSlot: null,
   tabPresses: 0,
   ...storedLibrary(),
 }));

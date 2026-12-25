@@ -20,6 +20,7 @@
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { closeEverywhere, useSharedClose } from '@/hooks/useSharedClose';
 import type socketClient from '@/services/socket';
 import { useCombatState } from '@/stores/gameStore';
 import type { CharacterHpUpdatedBroadcast, DeathSaveProposalsEvent, DeathSaveResultEvent } from '@/types';
@@ -89,6 +90,7 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   // The d20 the server last said was rolled by hand.
   const [byHand, setByHand] = useState<number | null>(null);
+  useSharedClose(`deathSave:${characterId}`, () => setPending(null));
   const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
   // Once made this turn (the server marks it in the order), not offered again until the turn moves.
   const owed = combat.active && !!combat.deathSavesOwed?.includes(characterId);
@@ -148,7 +150,7 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
     pending,
     // A proposal dismissed is declined on the server too, so it does not come back on a reload.
     dismiss: () => {
-      if (!open) { setPending(null); return; }
+      if (!open) { closeEverywhere(`deathSave:${characterId}`); return; }
       setDismissed((was) => new Set(was).add(open.id));
       if (can) socket!.emitDeathSaveDismiss({ characterId, proposalId: open.id });
     },

@@ -82,6 +82,18 @@ export function withDisadvantage(expression: string, cancelled: boolean): string
 }
 
 /**
+ * An attack's expression with the dice effects on the attacker add ("1d4", "-1d4": evaluate.ts rollDiceTerms) after it. A die
+ * the asker's client put in itself is taken out first, so that each counts once.
+ */
+export function withEffectDice(expression: string, dice: readonly string[]): string {
+  const own = dice.reduce((rest, die) => {
+    const [, minus, count, sides] = /^(-?)(\d+)d(\d+)$/.exec(die) ?? [];
+    return sides ? rest.replace(new RegExp(`\\s*${minus ? '-' : '\\+'}\\s*${count === '1' ? '1?' : count}d${sides}(?=\\s*(?:[+-]|$))`, 'i'), '') : rest;
+  }, expression);
+  return own + dice.map((die) => (die.startsWith('-') ? die : `+${die}`)).join('');
+}
+
+/**
  * The damage a target takes before its defenses, by its outcome: all of it on a hit or a failed save, none on a miss,
  * half or none on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied
  * alone). Half comes first; the defenses act on what is left (SRD: resistance after every other modifier).

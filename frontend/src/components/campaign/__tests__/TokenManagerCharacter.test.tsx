@@ -71,7 +71,7 @@ beforeEach(() => {
 async function choosePlayer() {
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
-  await waitForDialogFocus();
+  await waitForDialogFocus(screen.getByRole('dialog', { name: 'Add token' }));
   await userEvent.click(screen.getByRole('radio', { name: 'Player' }));
 }
 
@@ -83,7 +83,7 @@ it('links a Player token to the character picked, named after it and controlled 
   expect(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…')).toHaveValue('Aldra');
   expect(screen.getByLabelText('Controlled by')).toHaveValue('pia');
 
-  await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());
   expect(sent()).toMatchObject({ type: TokenType.PLAYER, characterId: 'char-aldra', name: 'Aldra', controlledBy: 'pia', imageUrl: '/api/assets/tokens/aldra' });
 });
@@ -98,7 +98,7 @@ it('keeps a name already typed, and leaves a DM\'s character with nobody control
   await choosePlayer();
   await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…'), 'Mayor Hollis');
   chooseOption(screen.getByLabelText('Character'), 'char-mayor');
-  await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());
   expect(sent()).toMatchObject({ characterId: 'char-mayor', name: 'Mayor Hollis', controlledBy: null, imageUrl: '' });
@@ -108,7 +108,7 @@ it('sends no character for an NPC token', async () => {
   await choosePlayer();
   chooseOption(screen.getByLabelText('Character'), 'char-aldra');
   await userEvent.click(screen.getByRole('radio', { name: 'NPC' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());
   expect(sent().characterId).toBeUndefined();
@@ -127,7 +127,7 @@ it('takes the sight from a 5E sheet\'s darkvision, in the map\'s squares', async
   chooseOption(screen.getByLabelText('Character'), 'char-aldra');
   await waitFor(() => expect(screen.getByLabelText('Darkvision in grid squares')).toHaveValue(12));
 
-  await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());
   expect(sent()).toMatchObject({ characterId: 'char-aldra', sightRadius: 12 });
 });

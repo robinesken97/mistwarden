@@ -14,6 +14,7 @@ import userEvent from '@testing-library/user-event';
 import CreatureLibrary from '../CreatureLibrary';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: null }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -38,8 +39,8 @@ describe('the SRD import in an empty library', () => {
     api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: false });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 
-    expect(await screen.findByText(/Ask an administrator to import them/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Import 5E SRD Creatures' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/Ask an administrator\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import 5E SRD creatures' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Import 5E SRD$/ })).not.toBeInTheDocument();
   });
 
@@ -50,7 +51,7 @@ describe('the SRD import in an empty library', () => {
     });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Import 5E SRD Creatures' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 5E SRD creatures' }));
 
     expect(await screen.findByText('api.open5e.com did not answer within 15 seconds.')).toBeInTheDocument();
   });
@@ -66,7 +67,7 @@ describe('the SRD import in an empty library', () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Import 5E SRD Creatures' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 5E SRD creatures' }));
     expect(await screen.findByText('api.open5e.com did not answer within 15 seconds.')).toBeInTheDocument();
 
     const loadsBefore = api.listCreatures.mock.calls.length;
@@ -83,7 +84,7 @@ describe('loading the library', () => {
     api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: true });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 
-    await screen.findByRole('button', { name: 'Import 5E SRD Creatures' });
+    await screen.findByRole('button', { name: 'Import 5E SRD creatures' });
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(api.listCreatures).toHaveBeenCalledTimes(1);
   });

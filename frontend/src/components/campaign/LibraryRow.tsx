@@ -16,6 +16,7 @@
 
 export { Avatar } from '@/components/common/Avatar';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { LIBRARY_SQUARE } from './LibraryScroll';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
@@ -29,7 +30,6 @@ import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
 import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
-import { LIBRARY_SQUARE } from './LibraryScroll';
 import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
@@ -211,23 +211,44 @@ export function RowPill({ full, className, children }: { /** The words in full, 
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 
 /** A tab's sort, kept per device, and the next one in turn (name, then the value lowest first, then highest first). */
-export function useLibrarySort(tab: string): [LibrarySort, () => void] {
+export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: LibrarySort) => void] {
   const [sort, setSort] = useState<LibrarySort>(() => {
     const kept = optionalStorage.getItem(librarySortKey(tab));
     return LIBRARY_SORTS.find((s) => s === kept) ?? 'name';
   });
-  const next = () => {
-    const to = LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length];
+  const pick = (to: LibrarySort) => {
     optionalStorage.setItem(librarySortKey(tab), to);
     setSort(to);
   };
-  return [sort, next];
+  const next = () => pick(LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length]!);
+  return [sort, next, pick];
+}
+
+/** The order in the list's first group head, after its count: `value` names what "up" and "down" go by ("CR", "Level"). */
+export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; onPick: (sort: LibrarySort) => void; value: string }) {
+  const short = sort === 'name' ? 'A to Z' : sort === 'up' ? value : `${value}, high first`;
+  return (
+    <>
+      <span aria-hidden="true" className="h-3.5 w-px bg-hairline" />
+      <Select
+        aria-label="Sort"
+        value={sort}
+        onChange={(e) => onPick(e.target.value as LibrarySort)}
+        display={<span className="whitespace-nowrap">{short}</span>}
+        className="-ml-2 -mr-3 -my-3 w-auto gap-1.5! text-sm! font-normal text-ink-muted!"
+      >
+        <option value="name">Name, A to Z</option>
+        <option value="up">{value}, lowest first</option>
+        <option value="down">{value}, highest first</option>
+      </Select>
+    </>
+  );
 }
 
 const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
 
 /** The sort button right of a tab's search field, as tall as the field (40 px, 44 on a touch screen): its icon and name say the sort in force, a press goes to the next. */
-export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; onNext: () => void; value: string }) {
+export function LibrarySortButton({ sort, onNext, value, className = LIBRARY_SQUARE }: { sort: LibrarySort; onNext: () => void; value: string; className?: string }) {
   const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
   return (
     <IconButton
@@ -236,7 +257,7 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
       title={label}
       active={sort !== 'name'}
       onClick={onNext}
-      className={LIBRARY_SQUARE}
+      className={className}
     />
   );
 }
@@ -252,13 +273,13 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * stay where they are whatever is chosen. On a phone too narrow for every slot the slots give way evenly, and a long value
  * reaches into its neighbour's free space.
  */
-export function FilterSelect({ short, widest, className, ...props }: SelectProps & { short: string; widest: readonly string[] }) {
+export function FilterSelect({ short, widest, plain, className, ...props }: SelectProps & { short: string; widest: readonly string[]; /** A choice that is always made (Options' category): never marked as a filter that narrows. */ plain?: boolean }) {
   // With `multiple` a list holding only '' (All sources) is nothing chosen.
-  const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
+  const set = !plain && (Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '');
   return (
-    <div className="library-filter">
+    <div className="library-filter" data-set={set || undefined}>
       {/* Drawn by the stylesheet (attr), so no second copy of a word is in the page. */}
-      {widest.map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
+      {[...new Set(widest)].map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
       <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>
   );
@@ -293,7 +314,8 @@ const SEARCH_FROM = 8;
  * `states` after them), each under a head that checks or clears all of it. Nothing checked is every source. Closed: "Source",
  * the one pick's short word, else "Source" and the count.
  */
-export function SourceFilter({ scopes = FILTER_SCOPES, sources, states, picks, onPicks }: {
+export function SourceFilter({ campaignId, scopes = FILTER_SCOPES, sources, states, picks, onPicks }: {
+  campaignId: string | null;
   scopes?: readonly SpellScopeName[];
   /** The rows' sources, as stored; the imports among them are the books. */
   sources: Iterable<string>;
@@ -301,7 +323,7 @@ export function SourceFilter({ scopes = FILTER_SCOPES, sources, states, picks, o
   picks: readonly string[];
   onPicks: (picks: string[]) => void;
 }) {
-  const { titles, editions } = useLibrarySources(useCampaign().campaign?.id ?? null);
+  const { titles, editions } = useLibrarySources(campaignId);
   const groups = [...sourceGroups(scopes, sources, titles, editions), ...(states ? [states] : [])];
   const books = groups.filter((g) => !g.state && g.label !== 'Origin').flatMap((g) => g.choices);
   // What the menu shows checked: the picks, the heads of full groups, and All sources while no source is picked.
