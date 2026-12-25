@@ -90,7 +90,7 @@ describe('tokenSentTo', () => {
   });
 
   it('never carries the creature\'s description or notes, whoever is sent it', () => {
-    const statBlock: object = { ac: 15, description: 'SECRET prose', notes: 'SECRET note', actions: [{ name: 'Nip', description: 'A bite.' }] };
+    const statBlock: object = { ac: 15, description: 'SECRET prose', notes: 'SECRET note', lairActions: [{ name: 'SECRET lair', description: 'SECRET' }], regionalEffects: [{ name: 'SECRET region', description: 'SECRET' }], actions: [{ name: 'Nip', description: 'A bite.' }] };
     for (const t of [{ ...token, statBlock }, { ...token, statBlock, obscured: true }]) {
       for (const own of [true, false]) {
         expect(JSON.stringify(tokenSentTo(t, own))).not.toContain('SECRET');

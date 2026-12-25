@@ -231,6 +231,10 @@ export interface BottomSheetProps {
   icon?: LucideIcon;
   /** A second line in the head, 12 px of ink under the title; the X stays on the title. */
   subtitle?: string;
+  /** The content draws its own head, with its own X: the title only names the sheet. */
+  ownHead?: boolean;
+  /** The surface's background class: a sheet whose content has soft (fill) buttons takes the card's colour. */
+  surface?: string;
   height: SheetHeight;
   /** Called by the X, Escape, the backdrop, a drag down and the browser's Back. */
   onClose: () => void;
@@ -243,7 +247,7 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
+export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, surface = 'bg-surface-light', height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const modal = height === 'full';
   const rootRef = useSheet(open, modal, onClose);
@@ -362,7 +366,8 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose
         <motion.div
           {...motionProps}
           className={cn(
-            'flex h-full min-h-0 flex-col overflow-hidden border border-float-edge bg-surface-light shadow-2xl',
+            'flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
+            surface,
             // On its side, a phone's notch or rounded corner may be at the right.
             sideways ? 'rounded-l-cozy-lg border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-cozy-lg border-b-0',
             !edges && 'pb-[env(safe-area-inset-bottom)]'
@@ -392,6 +397,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose
               </div>
             ))}
 
+          {ownHead ? <div className="sr-only">{heading}</div> : (
           <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways && 'pt-1')}>
             {Icon && <Icon className={cn('size-5 shrink-0 text-brand-ink', subtitle && 'mt-3')} aria-hidden="true" />}
             {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. */}
@@ -412,6 +418,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
+          )}
 
           <div data-sheet-body="" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {children}
