@@ -94,8 +94,8 @@ function withoutTrigger(economy: TurnEconomy): TurnEconomy {
 }
 
 /**
- * The acting combatant's turn begins: its economy is cleared and the turn gets a new id (`turnId`). Changes `state` in
- * place, and returns it.
+ * The acting combatant's turn begins: its economy is cleared, the turn gets a new id (`turnId`), and a stop at count 20
+ * is over. Changes `state` in place, and returns it.
  */
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
@@ -104,8 +104,12 @@ export function startTurn(state: CombatState): CombatState {
     state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
   }
   state.turnId = randomUUID();
+  delete state.lairStop;
   return state;
 }
+
+/** The id a request to pass the turn must name: the stop's while the turn is held at count 20, else the turn's. */
+export const turnIdNow = (state: Pick<CombatState, 'turnId' | 'lairStop'>): string | undefined => state.lairStop?.turnId ?? state.turnId;
 
 export interface CombatState {
   active: boolean;
@@ -130,7 +134,19 @@ export interface CombatState {
    * stored fight without it reads as 0.
    */
   turnsBegun?: Record<string, number>;
+  /**
+   * The creatures the DM says are in their lair, by tokenId (services/lairTurn.ts), each with the lair actions marked as
+   * used, of the last round and the one before. Here and not on the combatant, whose fields are copied into every
+   * player's order. The GM's copy alone has it and `lairStop`.
+   */
+  lairs?: Record<string, LairMark>;
+  /** The turn is held at initiative count 20 of `round`: the acting combatant's turn goes on, and requests to pass it name this id (turnIdNow). */
+  lairStop?: { turnId: string; round: number };
+  /** The last round whose count 20 has passed; absent for none. Server only. */
+  lairRound?: number;
 }
+
+export interface LairMark { used?: Array<{ round: number; action: string }> }
 
 const campaignStates = new Map<string, CombatState>();
 
@@ -407,6 +423,14 @@ function writeNow(campaignId: string): Promise<void> {
   return chain;
 }
 
+/**
+ * Store a change to the state that only the DMs are told of. The version stays, so a send to the table in flight is not
+ * dropped and none is owed: a player cannot tell that anything changed.
+ */
+export function storeQuietly(campaignId: string): void {
+  if (campaignStates.has(campaignId)) scheduleWrite(campaignId);
+}
+
 function scheduleWrite(campaignId: string): void {
   if (pendingWrites.has(campaignId)) return;
   pendingWrites.set(campaignId, inBackgroundAfter('initiative state written', WRITE_DELAY_MS, async () => {
@@ -437,7 +461,11 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.deathSaveTurns === undefined || (Array.isArray(v.deathSaveTurns) && v.deathSaveTurns.every((key) => typeof key === 'string')))
     && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string')
     && (v.deathSavesOwed === undefined || (Array.isArray(v.deathSavesOwed) && v.deathSavesOwed.every((id) => typeof id === 'string')))
-    && (v.turnId === undefined || typeof v.turnId === 'string');
+    && (v.turnId === undefined || typeof v.turnId === 'string')
+    && (v.lairRound === undefined || typeof v.lairRound === 'number')
+    && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
+    && (v.lairs === undefined || (typeof v.lairs === 'object' && v.lairs !== null && Object.values(v.lairs).every((l) => typeof l === 'object' && l !== null
+      && (l.used === undefined || (Array.isArray(l.used) && l.used.every((u) => typeof u?.round === 'number' && typeof u.action === 'string'))))));
 }
 
 /** "mapId/tokenId" of every token on those of `mapIds` that are maps of the campaign. */
@@ -532,9 +560,17 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
       currentTokenId = kept[0].tokenId;
       if (state.active) round += 1;
     }
-    return startTurn({ ...state, combatants: kept, currentTokenId, round });
+    return startTurn({ ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round });
   }
-  return { ...state, combatants: kept, currentTokenId, round };
+  return { ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round };
+}
+
+/** The state without the lairs of those not in `kept`; with none left a stop held for them is over. */
+function withoutLairsOf(state: CombatState, kept: CombatantEntry[]): CombatState {
+  if (!state.lairs) return state;
+  const { lairs, lairStop, ...rest } = state;
+  const left = Object.entries(lairs).filter(([tokenId]) => kept.some((c) => c.tokenId === tokenId));
+  return left.length === 0 ? rest : { ...rest, lairs: Object.fromEntries(left), ...(lairStop && { lairStop }) };
 }
 
 /**
@@ -617,6 +653,8 @@ export function projectCombatState(
     active: state.active, round: state.round, currentTokenId, combatants,
     ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }),
     ...(state.active && deathSavesOwed.length > 0 && { deathSavesOwed: [...deathSavesOwed] }),
-    ...(state.active && state.turnId && { turnId: state.turnId }),
+    ...(state.active && state.turnId && { turnId: isGM ? turnIdNow(state) : state.turnId }),
+    ...(isGM && state.lairs && { lairs: state.lairs }),
+    ...(isGM && state.active && state.lairStop && { lairStop: state.lairStop }),
   };
 }

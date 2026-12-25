@@ -394,7 +394,13 @@ async function loadPage(who: Who): Promise<void> {
  */
 async function barrier(): Promise<void> {
   const label = `barrier ${randomUUID().slice(0, 8)}`;
-  expect(await ask('gm', 'dice.roll', { expression: '1d1', label })).toMatchObject({ ok: true });
+  let rolled = await ask('gm', 'dice.roll', { expression: '1d1', label });
+  // This file makes more marks than the 200 rolls a minute one user has: on a fast machine a mark waits for its turn.
+  for (let i = 0; i < 60 && !rolled.ok && /^Rate limit exceeded/.test(rolled.error ?? ''); i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    rolled = await ask('gm', 'dice.roll', { expression: '1d1', label });
+  }
+  expect(rolled).toMatchObject({ ok: true });
   await until(() => WHO.every((who) => of(who, 'dice.rolled').some((p) => (p as { label?: string }).label === label)), 'the barrier roll on every socket');
 }
 
@@ -1826,6 +1832,80 @@ describe('undead turned by a player, some of them not in her sight', () => {
     expect(history).not.toMatch(/Turn Undead|Mournful Shade/);
     expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toMatch(/Turn Undead|Mournful Shade/);
     expect(found(JSON.stringify(turned[who]), FORMS)).toEqual([]);
+  });
+});
+
+/**
+ * A lair's turn at count 20 (services/lairTurn.ts): the same round watched twice, once with a hidden creature in its lair
+ * in the order and once without the lair. The DM presses Next once more; every member's events, their answers included,
+ * are the same but for ids and times.
+ */
+describe('a round with a hidden creature in its lair, and the same without', () => {
+  const LURKER = `mothqueen-${runId}`;
+  const LAIR = `Soot falls ${runId}`;
+  const runs = { lair: {}, plain: {} } as Record<'lair' | 'plain', Record<Who, Array<[string, unknown]>>>;
+  const presses = { lair: 0, plain: 0 };
+  let before: unknown;
+  let fight: ReturnType<typeof getState>;
+  /** Ids and times taken out; the rolls that mark the end of a stretch are the test's own. */
+  const same = (list: Array<[string, unknown]>) => list.filter(([, p]) => !String((p as { label?: string } | null)?.label ?? '').startsWith('barrier ')).map(([event, p]) => [event, JSON.stringify(p)
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time')]);
+
+  async function round(which: 'lair' | 'plain'): Promise<void> {
+    clearState(campaignId);
+    const entry = (tokenId: string, initiative: number, characterId: string | null = null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId });
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [entry('bob', 25, bobPcId), entry('pc', 21, wizardId), entry('orc', 15), entry(LURKER, 5)] });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    if (which === 'lair') expect(await ask('gm', 'initiative.lair.set', { tokenId: LURKER, inLair: true })).toEqual({ ok: true });
+    expect(await ask('gm', 'initiative.start', {})).toEqual({ ok: true });
+    const next = async () => {
+      presses[which]++;
+      const { lairStop, turnId } = getState(campaignId);
+      expect(await ask('gm', 'initiative.next', { turnId: lairStop?.turnId ?? turnId })).toEqual({ ok: true, advanced: true });
+    };
+    await next();
+    // Alice ends her own turn, the last before count 20.
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: getState(campaignId).turnId })).toEqual({ ok: true, advanced: true });
+    if (which === 'lair') {
+      expect(getState(campaignId).lairStop).toBeDefined();
+      expect(await ask('gm', 'initiative.lair.use', { tokenId: LURKER, action: LAIR })).toEqual({ ok: true });
+      await next();
+    }
+    for (let i = 0; i < 3; i++) await next();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'pc' });
+    await barrier();
+    for (const who of WHO) runs[which][who] = [...heard[who]];
+  }
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    fight = structuredClone(getState(campaignId));
+    const lurker = { ...base, id: LURKER, name: HIDDEN_NAME, visible: false, position: { x: 4, y: 3 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null,
+      statBlock: { ...block, lairActions: [{ name: 'Lair Actions', description: LAIR }], legendaryDescription: 'It can take 3 legendary actions.', legendaryActions: [{ name: 'Glide', description: 'It moves.' }] } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), lurker]) } });
+    await round('plain');
+    await round('lair');
+  });
+
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('the DM presses once more and is told of the lair and the legendary actions, so their absence below is meaningful', () => {
+    expect(presses.lair - presses.plain).toBe(1);
+    const events = runs.lair.gm.map(([e]) => e);
+    expect(events).toEqual(expect.arrayContaining(['initiative.lair', 'initiative.legendary']));
+    expect(JSON.stringify(runs.lair.gm)).toContain(LAIR);
+  });
+
+  it.each(MEMBERS)('%s is sent the same events, no more and no other', (who) => {
+    expect(runs.plain[who].filter(([e]) => e === 'initiative.state').length).toBeGreaterThan(3);
+    // The answers apart from the events: the one to Alice's held End turn comes before the turn passes, as the DM has still to press.
+    const parts = (list: Array<[string, unknown]>) => [same(list.filter(([e]) => e.startsWith('ack:'))), same(list.filter(([e]) => !e.startsWith('ack:')))];
+    expect(parts(runs.lair[who])).toEqual(parts(runs.plain[who]));
+    for (const text of [LAIR, LURKER, HIDDEN_NAME, 'legendary', 'lair']) expect({ text, found: JSON.stringify(runs.lair[who]).includes(text) }).toEqual({ text, found: false });
   });
 });
 

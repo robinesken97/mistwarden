@@ -111,6 +111,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
   'initiative.end': () => undefined,
+  'initiative.lair.set': () => ({ tokenId: tokenB, inLair: true }),
+  'initiative.lair.use': () => ({ tokenId: tokenB, action: 'Soot falls' }),
   'initiative.next': () => undefined,
   'initiative.nextRound': () => undefined,
   'initiative.remove': () => ({ tokenId: tokenA }),
@@ -194,10 +196,11 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * ever sent, and Knock on a locked door, which players were sent as closed
  * before and still see closed after (services/doorLocks.ts), who notices a
  * hidden creature or would be surprised (services/stealth.ts), and a Turn
- * Undead card let pass (services/turnUndead.ts). Answered to the
+ * Undead card let pass (services/turnUndead.ts), and which creature is in its
+ * lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve'];
+const GM_ALONE = ['door.knock', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -219,6 +222,18 @@ async function snapshot(): Promise<string> {
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
 const PRESENCE = new Set(['user.joined', 'user.left', 'presence.state']);
+
+/** A joined socket. This file joins more often than one user may in a short while: on a fast machine a join waits for its turn. */
+async function join(cookie: string): Promise<ClientSocket> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await server.connectAndAuth(cookie, campaignId);
+    } catch (error) {
+      if (tries >= 20 || !/Too many attempts to join/.test(String(error))) throw error;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+}
 
 /** Every event a socket receives from now on, presence aside. */
 function record(client: ClientSocket): string[] {
@@ -283,7 +298,7 @@ beforeEach(async () => {
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
     entry(tokenB, 10),
-  ] });
+  ], lairs: { [tokenB]: {} }, lairRound: 1 });
   clearTurnings();
   await turnUndead(getSocketInstance(), { campaignId, userId: userIds[0], role: 'GM' }, { mapId, tokenId: tokenE }, () => {});
   turnCardId = openTurnCards(campaignId, 'GM')[0].id!;
@@ -317,10 +332,10 @@ it('knows what the table hears from the DM for every one of those events', () =>
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
   it('is refused every DM-only event, and nobody else hears of it or sees it stored', async () => {
-    const gm = await server.connectAndAuth(cookies.GM, campaignId);
+    const gm = await join(cookies.GM);
     const otherRole = role === 'PLAYER' ? 'SPECTATOR' : 'PLAYER';
-    const other = await server.connectAndAuth(cookies[otherRole], campaignId);
-    const sender = await server.connectAndAuth(cookies[role], campaignId);
+    const other = await join(cookies[otherRole]);
+    const sender = await join(cookies[role]);
     const heardByGm = record(gm);
     const heardByOther = record(other);
     const before = await snapshot();
@@ -348,8 +363,8 @@ describe('the DM, sending the same payloads', () => {
   let player: ClientSocket;
 
   beforeEach(async () => {
-    gm = await server.connectAndAuth(cookies.GM, campaignId);
-    player = await server.connectAndAuth(cookies.PLAYER, campaignId);
+    gm = await join(cookies.GM);
+    player = await join(cookies.PLAYER);
   });
 
   afterEach(() => {
@@ -385,8 +400,8 @@ describe('the DM, sending the same payloads', () => {
 
 describe('ping', () => {
   it('is answered to the socket that sent it, and to nobody else', async () => {
-    const gm = await server.connectAndAuth(cookies.GM, campaignId);
-    const player = await server.connectAndAuth(cookies.PLAYER, campaignId);
+    const gm = await join(cookies.GM);
+    const player = await join(cookies.PLAYER);
     const heardByGm = record(gm);
 
     const pong = waitForEvent<{ timestamp: string }>(player, 'pong');

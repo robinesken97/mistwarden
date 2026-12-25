@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a lair's turn)
+- The server stops at initiative count 20 for creatures the DM marks as in their lair, tells the DM which lair actions there are and which was used last round, and after each turn who has legendary actions left. Players are told nothing of it. The turn order's Next passes the stop; marking a lair has no button yet.
+
 ### Added (lairs and lore of imported creatures)
 - The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
 

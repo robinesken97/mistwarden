@@ -17,6 +17,7 @@
  * the exception: it checks the token's controller itself, as it reads the token.
  */
 
+import { randomUUID } from 'crypto';
 import { Server } from 'socket.io';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { prisma } from '../config/database';
@@ -53,6 +54,8 @@ import {
   markPlayerRolled,
   freshEconomy,
   startTurn,
+  storeQuietly,
+  turnIdNow,
   type CombatantEntry,
   type CombatantSource,
   type CombatState,
@@ -71,7 +74,8 @@ import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
-// A cycle (combatEvents.ts imports this file), used at call time only.
+// Cycles (both import this file), used at call time only.
+import { lairNotice, lairRoundDue, lairTokens, sendLairNotice, startsBelow, tellHeld, tellLegendary } from './lairTurn';
 import { turnPassRefusal } from './combatEvents';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -690,10 +694,12 @@ export async function reorderCombatants(io: Server, actor: InitiativeActor, data
  * Begin combat: round 1, the first combatant acting. `surprised`, where sent, names the combatants that are surprised
  * (SRD 5.1, Surprise): exactly those are marked, every other mark is taken off. Left out, the marks the GM set on the
  * token card stand. Under the campaign's 2024 surprise rule every mark is taken off: that rule skips no turn.
+ * Where the first turn comes below initiative count 20 the DMs are told which lairs act before it; the start is never held.
  */
 export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[] } = {}): Promise<InitiativeOutcome> {
   if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
   const skips = surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
+  const lairs = await lairTokens(actor.campaignId, getCombatState(actor.campaignId));
 
   // Read again: the order may have changed while the rules were read.
   const state = getCombatState(actor.campaignId);
@@ -712,8 +718,13 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
   clearDeathSaves(actor.campaignId);
+  for (const mark of Object.values(state.lairs ?? {})) delete mark.used;
+  delete state.lairRound;
+  if (startsBelow(state)) state.lairRound = 1;
+  const lair = state.lairRound ? lairNotice(state, lairs, 1, false, null) : null;
   setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
+  if (lair) await sendLairNotice(io, actor.campaignId, lair);
   await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
@@ -723,8 +734,11 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   return { ok: true };
 }
 
-/** What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `quiet` for a turn passed over at once: no surprise line, its death save owed. */
-interface TurnPass { turnId?: string; quiet?: boolean }
+/**
+ * What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `overRound` for Next round: a turn
+ * passed over at once has no surprise line and its death save is owed, and a stop at count 20 is told of, not held.
+ */
+interface TurnPass { turnId?: string; overRound?: boolean }
 
 /**
  * End the acting combatant's turn and start the next one: the next combatant, or the top of the order in a new round
@@ -734,13 +748,35 @@ interface TurnPass { turnId?: string; quiet?: boolean }
  *
  * `turnId` names the turn to end: where it is no longer the turn now (sent twice, or after the turn passed) nothing
  * passes and `advanced` is false. The check and the pass are one step, with nothing awaited between them.
+ *
+ * Where the pass would cross initiative count 20 and a creature in its lair can act, it is held instead (services/lairTurn.ts):
+ * the stop is stored, the DMs alone are told, and everything else waits for the next press, which names the stop's id. The
+ * answer is that of a pass, since a player's End turn may be the one held.
  */
 async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  const seen = getCombatState(actor.campaignId);
+  const mayStop = seen.active && seen.combatants.length > 0 && !!seen.lairs && !seen.lairStop && lairRoundDue(seen) !== null;
+  const lairs = mayStop ? await lairTokens(actor.campaignId, seen) : null;
+
+  // From here to the stored pass, or stop, nothing is awaited.
   const state = getCombatState(actor.campaignId);
   if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
-  if (pass.turnId !== undefined && pass.turnId !== state.turnId) return { ok: true, advanced: false };
+  if (pass.turnId !== undefined && pass.turnId !== turnIdNow(state)) return { ok: true, advanced: false };
 
   const { currentTokenId: prev, round: roundBefore } = state;
+  const leavesStop = !!state.lairStop;
+  const due = leavesStop ? null : lairRoundDue(state);
+  let lair: ReturnType<typeof lairNotice> = null;
+  if (due !== null) {
+    state.lairRound = due;
+    lair = lairs && lairNotice(state, lairs, due, !pass.overRound, prev);
+    if (lair?.held) {
+      state.lairStop = { turnId: randomUUID(), round: due };
+      storeQuietly(actor.campaignId);
+      await tellHeld(io, actor.campaignId, lair);
+      return { ok: true, advanced: true };
+    }
+  }
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
   const nextIndex = currentIndex + 1;
 
@@ -751,6 +787,8 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   } else {
     state.currentTokenId = state.combatants[nextIndex].tokenId;
   }
+  // A turn Next round passes over at once; the one that starts the round is an ordinary turn.
+  const quiet = pass.overRound === true && state.round === roundBefore;
 
   setCombatState(actor.campaignId, startTurn(state));
   // Its own turn asks for its death save: one owed from a turn passed over earlier lapses.
@@ -758,11 +796,13 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   // The turn that ended was the surprised combatant's first: its surprise is over (services/surprise.ts).
   clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
+  if (lair) await sendLairNotice(io, actor.campaignId, lair);
   await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
+  if (!quiet && !leavesStop) await tellLegendary(io, actor.campaignId, prev);
   // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.
-  if (!pass.quiet) await promptSurprise(io, actor.campaignId);
+  if (!quiet) await promptSurprise(io, actor.campaignId);
   // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
-  await promptDeathSave(io, actor.campaignId, pass.quiet === true);
+  await promptDeathSave(io, actor.campaignId, quiet);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -772,7 +812,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
  * GM's `skipCards` closes those as Skip). Null where it may, or where it is no longer the turn now: passTurn then passes nothing.
  */
 async function cardsRefusal(actor: InitiativeActor, turnId: string | undefined, skipCards: boolean | undefined): Promise<string | null> {
-  if (turnId !== undefined && turnId !== getCombatState(actor.campaignId).turnId) return null;
+  if (turnId !== undefined && turnId !== turnIdNow(getCombatState(actor.campaignId))) return null;
   return turnPassRefusal(actor, skipCards === true);
 }
 
@@ -799,15 +839,11 @@ export async function nextRound(io: Server, actor: InitiativeActor, data: { turn
   if (open) return refuse(409, open);
   const start = getCombatState(actor.campaignId);
   if (!start.active || start.combatants.length === 0) return refuse(409, 'Combat is not active');
-  if (data.turnId !== undefined && data.turnId !== start.turnId) return { ok: true, advanced: false };
+  let turnId = turnIdNow(start);
+  if (data.turnId !== undefined && data.turnId !== turnId) return { ok: true, advanced: false };
   const roundBefore = start.round;
-  let turnId = start.turnId;
   for (let passes = 0; passes <= start.combatants.length; passes += 1) {
-    // Read and passed in one step: passTurn reads the same state before it awaits anything.
-    const now = getCombatState(actor.campaignId);
-    const at = now.combatants.findIndex((c) => c.tokenId === now.currentTokenId);
-    const wraps = at === -1 || at >= now.combatants.length - 1;
-    const outcome = await passTurn(io, actor, { turnId, quiet: !wraps });
+    const outcome = await passTurn(io, actor, { turnId, overRound: true });
     if (!outcome.ok || !outcome.advanced) return passes === 0 ? outcome : { ok: true, advanced: true };
     const after = getCombatState(actor.campaignId);
     if (!after.active || after.round > roundBefore) break;
@@ -824,7 +860,7 @@ export async function nextRound(io: Server, actor: InitiativeActor, data: { turn
 export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const state = getCombatState(actor.campaignId);
   if (!state.active) return refuse(409, 'Combat is not active');
-  if (state.turnId !== data.turnId || state.currentTokenId !== data.tokenId) return { ok: true, advanced: false };
+  if (turnIdNow(state) !== data.turnId || state.currentTokenId !== data.tokenId) return { ok: true, advanced: false };
   if (actor.role !== 'GM') {
     const entry = state.combatants.find((c) => c.tokenId === data.tokenId);
     const token = entry ? (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === data.tokenId) : undefined;
