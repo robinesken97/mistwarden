@@ -96,6 +96,14 @@ export function spellRangeKind(range: string | null | undefined): 'touch' | 'sel
   return r.startsWith('touch') ? 'touch' : r.startsWith('self') ? 'self' : 'ranged';
 }
 
+/** A spell's range in feet from the library's words ("500 feet", "1 mile"); undefined for "Self" and the like, which the server knows for its own spells. */
+export function rangeInFeet(range: string | null | undefined): number | undefined {
+  const feet = /(\d[\d,]*)\s*(?:feet|foot|ft)/i.exec(range ?? '');
+  if (feet) return Number(feet[1].replace(/,/g, ''));
+  const miles = /(\d+)\s*miles?/i.exec(range ?? '');
+  return miles ? Number(miles[1]) * 5280 : undefined;
+}
+
 /** "Cantrip", "Level 3". */
 export const levelInWords = (level: number) => (level === 0 ? 'Cantrip' : `Level ${level}`);
 

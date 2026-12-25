@@ -54,6 +54,14 @@ Once inside the campaign, choose **Settings** in the top bar (an icon on a table
 - **Members** — everyone in the campaign, the players you have invited who have not answered yet (under **Invited**, each with the date it runs out and an **×** to withdraw it), with **Invite Player**, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), the crown that hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)) and the remove button (see [Removing a Player](#removing-a-player))
 - **Danger Zone** — **Delete Campaign**, shown only to the campaign's owner (whether or not they are still its DM) and to administrators, once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records; characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
 
+The **Rules** tab holds the rules of the table, each saved as soon as you change it. Among them:
+
+- **Instant death**: damage that takes a character to 0 hit points with their hit point maximum or more left over kills them. Off at first, and you decide.
+- **Material components**: whether a spell needs its materials from the inventory. **Off** asks for none, **Costly** for those with a price or that are used up, **All** for every material, with a component pouch or focus for those without a price.
+- **Coins have weight**, under **Encumbrance**: fifty coins weigh a pound. It needs Encumbrance on.
+- **Optional class features**, among the optional rules: features a book offers a class beside its own or in their place, taken at level-up.
+- **House rules**: up to ten moments of your own rules, such as a creature falling to half its hit points, a critical hit, a large hit or the end of a turn. **Add house rule** asks for a name, when it fires, for whom, and if you like a saving throw, a random table and a note. The switch beside a rule turns it off without losing it. Players see none of them.
+
 *Screenshot pending — Campaign settings panel.*
 
 Campaign Settings and the other side panels, Spirit Layer, Atmosphere and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
@@ -630,6 +638,20 @@ You may couple any two tokens. A player may couple only two tokens they control,
 
 A hidden mount stays hidden: its rider is still shown to the table and moves as usual, while the horse beneath it moves unseen. Duplicating a rider, or saving it as a template, gives a token that rides nothing, and a campaign export leaves couplings out.
 
+### What Befalls a Creature
+
+The rarer things you do to a creature in a 5E campaign stand in its right-click menu (press and hold it on a touch screen), each only on a token it applies to. Players never see these entries.
+
+- **Roll initiative as group**, with several creatures selected: one roll for identical creatures, one each for the others. They join the order if they are not in it yet.
+- **Mark as in Lair**, on a creature in the initiative order whose stat block has lair actions. **Unmark as in Lair** takes the mark off.
+- **Out of breath**, in a fight: the creature's last rounds are counted as an effect, and then it drops to 0 hit points. End the effect when it can breathe again.
+- **Weakness**, on a creature whose traits name one, such as a vampire spawn: **Sunlight**, **Running water** or **Stake to the heart**. A drow has **Sunlight** alone.
+- **Affliction** opens a window with the SRD's sample diseases, poisons and madness. Choose the targets and whether the effect is **Hidden** from the players, then press **Apply to**. The window then says for each creature what happened and what is left for you to do by hand, such as damage or exhaustion. With several creatures selected it starts with all of them.
+
+On the token card, a disease or a poison has its next step on its row under **Effects**: **Next save**, which the server rolls (**Passed** and **Failed** appear where it cannot), **Show symptoms** for a disease that incubates, and for Sight Rot **Next rest** and **Eyebright**, a rest with a dose of the ointment. Under a **Charmed** or **Frightened** you set by hand, **From** says which creature on the map it comes from.
+
+**Movement** on the card also has **Fly** and **Burrow** for a creature with that speed. A player has them for their own character.
+
 ### Obscuring a Token's Identity
 
 Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the players' dice log as *Unknown creature* (in yours under its own name, marked *(hidden)*); the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** puts everything back.
@@ -685,6 +707,16 @@ A description holds the words on the group first, then the kind, the creature it
 - Importing a file again keeps the creatures the tag already holds as they are, and only gives one with no description, lair actions or regional effects the file's; with **Replace entries this tag already holds** on, it updates them in place, keeping their pictures, favourites and, where the file has none, their descriptions. A creature of the same name as an SRD one is kept beside it, and listed first
 - **Delete** beside the book in **Administration › Library** removes every row it brought, creatures included. Tokens already placed keep their stat blocks, without the description read from the library
 - **Match token pictures**, in the Creature Library's import menu, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
+
+### Tables and rules of your own books
+
+**Administration › Library › Tables and rules** takes what your own books bring beside their entries. Each is a JSON file:
+
+- **Encounter budget**: the XP thresholds by level and the factors by number of creatures that encounters are rated by. Mistwarden brings none. **Import** stores the file in place of the one there, **Remove** in its **...** menu deletes it after a question.
+- **Roll tables**: every roll table of one book. **Check import** says first what is new, changed or deleted: a table of that book that is not in the file is deleted. **Import** then stores them. For a file without any table it asks once more, as that deletes all tables of the book.
+- **Feature rules**: what features of your own books do on a sheet. **Download** in its **...** menu saves those stored as a file that can be imported again. An import replaces the rules it names, removes those whose `mapping` is `null` in the file, and leaves the rest. The window says how many will be removed before you press **Import**. It lists every rule the server refused, and every warning. A long file takes a few minutes, as the server takes a limited number of requests a minute.
+
+The shapes of the files stand in the [API catalogue](../backend/docs/API_DOCUMENTATION.yaml), under the `PUT` of `/api/admin/encounter-table`, `/api/admin/library-tables` and `/api/admin/feature-mappings`.
 
 ### Browsing and Searching
 

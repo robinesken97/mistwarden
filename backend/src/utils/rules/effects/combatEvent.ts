@@ -67,6 +67,19 @@ export type CombatAgainst = { kind: 'ac' } | { kind: 'dc'; dc: number; ability: 
 export const COMBAT_OUTCOMES = ['hit', 'miss', 'success', 'fail'] as const;
 export type CombatOutcome = (typeof COMBAT_OUTCOMES)[number];
 
+/**
+ * Dice an effect on the attacker adds to its attack roll (Bless), or takes off it (Bane, a dice `-1d4` and a `total` below 0): a part
+ * of the roll's total. The server adds them from the attacker's effects, whatever the request's expression says of them.
+ */
+export interface CombatRollDice {
+  /** The effect's name. Absent for a viewer who may not know of it: the die itself stands in the roll they are sent. */
+  name?: string;
+  dice: string;
+  total: number;
+  /** GMs only: whose the name is to know. `table`: who is sent the attacker; `sheet`: who reads its sheet whole; `dm`: the GMs. */
+  from?: 'table' | 'sheet' | 'dm';
+}
+
 /** A d20 roll of the event: the stored roll (`DiceRoll`), its total and its kept natural d20 (`face`, null where it had none). */
 export interface CombatRoll {
   rollId: string | null;
@@ -76,6 +89,8 @@ export interface CombatRoll {
   mode?: 'advantage' | 'disadvantage';
   /** The roll was stored as secret (the GM's own list hides it). Sent to GMs only, never to a player. */
   secret?: true;
+  /** An attack's: what effects on the attacker added, each its own part of `total`; absent for none. */
+  dice?: CombatRollDice[];
 }
 
 /** The damage rolled, by type (rules/effects/damageParts.ts damageByType; one part of type null where the roll had no types). Public: the dice are on the table. */
@@ -503,7 +518,8 @@ export interface CombatAttackRequest {
    * The to-hit roll as dice.roll takes it: the modifiers are the sheet's, the server rolls (and reads the character off the
    * actor's token). Where `conditionsOnRolls` is auto the server adds the advantage of the actor's stat block traits (Pack
    * Tactics), which a player's client does not have: a `1d20` becomes `2d20kh1`, a `2d20kl1` a `1d20`. `settled`: this d20
-   * stands as sent (an advantage and a disadvantage cancelled in it already, or its roller picked the mode).
+   * stands as sent (an advantage and a disadvantage cancelled in it already, or its roller picked the mode). The dice effects on
+   * the actor add (Bless, Bane) are the server's to add: one that stands here already counts once.
    */
   roll: { expression: string; settled?: true };
   /**

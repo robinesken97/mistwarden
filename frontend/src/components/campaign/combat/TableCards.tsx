@@ -50,6 +50,7 @@ const CARD = cn(PLACE, 'max-w-[28rem]');
 const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)].toLowerCase() as Ability;
+const aOrAn = (label: string) => (/^[AEIOU]/.test(label) ? 'an' : 'a');
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Sends one thing at a time and says a refusal as a toast; resolves with the answer, or null where it was refused. */
@@ -102,7 +103,7 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
       title={save ? 'Saving throw' : 'Check'}
       icon={save ? ShieldCheck : Dices}
       leadAir
-      lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability}>You are asked for a <What>{prompt.label}</What></LeadWithDc>}
+      lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability}>You are asked for {aOrAn(prompt.label)} <What>{prompt.label}</What></LeadWithDc>}
       row={(
         <StaticLibraryRow
           symbol={<CreatureSymbol tokenId={prompt.tokenId} name={name} />}
@@ -132,8 +133,10 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
   const { requestId, creatures, missing, dc, check, status, successes, verdict } = request;
   const open = status === 'open';
   const waiting = creatures.filter((c) => missing.includes(c.creatureId));
+  // The server drops an old request without a word: the first refusal takes its card away.
+  const ifOver = (error: string) => { if (/request is over/.test(error)) useTableCards.getState().requestClosed(requestId); };
   const roll = async (creatureId: string, given?: number) => {
-    const done = await ask(socket.answerCheck({ requestId, creatureId, ...(given !== undefined && { bonus: given }) }), (error) => { if (/has no bonus to read/.test(error)) { setUnread(creatureId); setBonus(0); } });
+    const done = await ask(socket.answerCheck({ requestId, creatureId, ...(given !== undefined && { bonus: given }) }), (error) => { ifOver(error); if (/has no bonus to read/.test(error)) { setUnread(creatureId); setBonus(0); } });
     if (done) setUnread(null);
   };
   const noBonus = open ? waiting.find((c) => c.creatureId === unread) : undefined;
@@ -142,7 +145,7 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
     <PromptCard
       title={request.label}
       icon={check.kind === 'save' ? ShieldCheck : Dices}
-      lead={<LeadWithDc dc={dc} ability={check.ability}>{verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for a <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
+      lead={<LeadWithDc dc={dc} ability={check.ability}>{verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
       note={open && waiting.length > 0 ? `${inWords} Waiting for ${listed(waiting.map((c) => c.name))}.` : inWords}
       row={(
         <TargetList>
@@ -161,8 +164,8 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
         </TargetList>
       )}
       ruled
-      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId)), disabled: busy, soft: true } : { label: 'Done', onClick: () => useTableCards.getState().requestClosed(requestId) }}
-      secondary={open ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true)), disabled: busy } : undefined}
+      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: () => useTableCards.getState().requestClosed(requestId) }}
+      secondary={open ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
       aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
       className={WIDE_CARD}
     >

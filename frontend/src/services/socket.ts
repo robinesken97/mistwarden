@@ -8,6 +8,7 @@ import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
+import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
@@ -98,7 +99,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -712,11 +713,11 @@ class SocketClient {
   /**
    * askFor, for a request that was fire-and-forget: a refusal still reaches the
    * `error` listeners (TableRefusals' message), as the server's `error` event did
-   * before the request waited for its answer.
+   * before the request waited for its answer. `quiet`: the caller says it where it was asked.
    */
-  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown): Promise<T | { ok: false; error: string }> {
+  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown, quiet = false): Promise<T | { ok: false; error: string }> {
     return this.askFor<T>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.').then((answer) => {
-      if (!answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
+      if (!quiet && !answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
       return answer;
     });
   }
@@ -1024,6 +1025,31 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('time.pass', request);
   }
 
+  /** The DM puts a disease, a poison or a madness on creatures; answered with what became of each. */
+  applyAffliction(request: AfflictionApplyRequest): Promise<AfflictionApplyAck> {
+    return this.askFor<AfflictionApplyAck>('affliction.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM steps one creature's affliction on: a rest, or the next save, which the server rolls. */
+  advanceAffliction(request: AfflictionAdvanceRequest): Promise<AfflictionAdvanceAck> {
+    return this.askFor<AfflictionAdvanceAck>('affliction.advance', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM marks a creature as out of breath: an effect counts its last rounds. */
+  markOutOfBreath(tokenId: string): Promise<BreathOutAck> {
+    return this.askFor<BreathOutAck>('breath.out', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says sunlight, running water or a stake befalls a creature; answered with what it did. */
+  setOffWeakness(request: WeaknessRequest): Promise<WeaknessAck> {
+    return this.askFor<WeaknessAck>('undead.weakness', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says which creature a Charmed or Frightened set by hand comes from; it comes back as a DM-only effect. */
+  setConditionSource(request: ConditionSourceRequest): Promise<DoneAck> {
+    return this.askFor<DoneAck>('condition.source', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   emitEffectsRequestState() {
     this.socket?.emit('effects.request_state');
   }
@@ -1085,6 +1111,16 @@ class SocketClient {
 
   emitInitiativeRoll(data: InitiativeRollEvent) {
     this.socket?.emit('initiative.roll', data);
+  }
+
+  /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. */
+  rollInitiativeGroup(data: { mapId: string; tokenIds: string[] }): Promise<GroupRollAck> {
+    return this.askFor<GroupRollAck>('initiative.rollGroup', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says that a creature of the order is in its lair, or is not; the DMs' `initiative.state` has it. */
+  setInLair(data: { tokenId: string; inLair: boolean }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('initiative.lair.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   emitInitiativeReorder(data: InitiativeReorderEvent) {
@@ -1296,12 +1332,12 @@ class SocketClient {
 
   // ============================================
   // Combat events (utils/rules/effects/combatEvent.ts; the server's services/combatEvents.ts)
-  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again.
+  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again, unless it asked for quiet.
   // ============================================
 
-  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. */
-  requestCombat(request: CombatRequest & CombatTurnFields): Promise<CombatRequestAck> {
-    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request);
+  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. `quiet`: a refusal is only answered, for a caller that says it itself. */
+  requestCombat(request: CombatRequest & CombatTurnFields, quiet = false): Promise<CombatRequestAck> {
+    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet);
   }
 
   /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 rolled at the table, or let it fail. */

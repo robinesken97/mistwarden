@@ -58,13 +58,13 @@ beforeEach(() => {
   useGameStore.getState().setTokens([goblin]);
 });
 
-it('says why Place on Map was refused', async () => {
+it('says why Create was refused', async () => {
   api.addToken.mockRejectedValue(refusal('A map can hold at most 1000 tokens'));
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
-  await waitForDialogFocus();
+  await waitForDialogFocus(screen.getByRole('dialog', { name: 'Add token' }));
   await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…'), 'Goblin');
-  await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
   expect(await screen.findByText('A map can hold at most 1000 tokens')).toBeInTheDocument();
 });
 
@@ -93,7 +93,7 @@ it('says why a picture was refused', async () => {
   api.uploadAsset.mockRejectedValue(refusal('That file is not a PNG, JPEG, WebP or GIF picture'));
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
-  const panel = screen.getByRole('dialog', { name: 'Token Manager' });
+  const panel = screen.getByRole('dialog', { name: 'Add token' });
   await userEvent.upload(panel.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'goblin.png', { type: 'image/png' }));
   expect(await screen.findByText('That file is not a PNG, JPEG, WebP or GIF picture')).toBeInTheDocument();
 });

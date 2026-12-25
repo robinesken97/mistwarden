@@ -12,6 +12,8 @@ import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { ROTATION_STEP } from '@/utils/tokenRotation';
+import type { Weakness } from '@/utils/rules/creatureTraits';
+import { WEAKNESS_LABEL, type CreatureMenuView } from './creatureMenu';
 import { TOKEN_SIZES, sizeLabel } from './tokenResize';
 
 /** What the menu's items do, each given the token the menu is open on. */
@@ -47,6 +49,18 @@ export interface TokenMenuActions {
   teleport?: (token: Token) => void;
   /** Opens Push or pull for the token: forced movement (D2, map/PushDialog.tsx). */
   push?: (token: Token) => void;
+  /** The GM rolls initiative for these tokens, identical creatures together. */
+  rollGroup?: (tokenIds: string[]) => void;
+  /** The GM says that the creature is in its lair, or is not. */
+  setInLair?: (token: Token, inLair: boolean) => void;
+  /** The GM marks the creature as out of breath. */
+  outOfBreath?: (token: Token) => void;
+  /** The GM says that this befalls the creature. */
+  weakness?: (token: Token, weakness: Weakness) => void;
+  /** Opens the GM's window for a disease, a poison or a madness (AfflictionDialog.tsx). */
+  afflict?: (token: Token) => void;
+  /** A player sets how high their token is, in feet. */
+  setHeight?: (token: Token, feet: number) => void;
 }
 
 /** The viewer, what they may do with this token, and the table around it. */
@@ -89,12 +103,20 @@ export interface TokenMenuView {
   mayTeleport?: boolean;
   /** The viewer may push or pull the token: the GM, or a player with a creature of theirs to push it from (D2); off by default. */
   mayPush?: boolean;
+  /** What applies of the GM's rare actions on a creature (map/creatureMenu.ts); read for the GM alone. */
+  creature?: CreatureMenuView;
+  /** The viewer is the token's player and may move it, so sets its height; the GM does in Edit Token. Off by default. */
+  mayRaise?: boolean;
 }
 
 /** What the token menu is built from: the view, and what its items do. */
 export interface TokenMenuContext extends TokenMenuView {
   actions: TokenMenuActions;
 }
+
+/** The heights a player's Height offers, in feet. */
+const HEIGHTS: readonly number[] = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120];
+const heightLabel = (feet: number): string => (feet === 0 ? 'On the ground' : `${feet} ft`);
 
 /** A command the token menu offers. */
 function command(
@@ -159,6 +181,19 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     });
   }
 
+  // A player's Height, in the place of the GM's Size; a height set elsewhere stands in its order.
+  if (ctx.role === CampaignRole.PLAYER && ctx.mayRaise) {
+    const now = token.elevation ?? 0;
+    items.push({
+      kind: 'select',
+      id: 'height',
+      label: 'Height',
+      value: String(now),
+      options: [...new Set([...HEIGHTS, now])].sort((a, b) => a - b).map((feet) => ({ value: String(feet), label: heightLabel(feet) })),
+      onChange: (chosen) => { if (Number(chosen) !== now) act.setHeight?.(token, Number(chosen)); },
+    });
+  }
+
   // Riding, for anyone who may move the token: off its mount, or on one.
   if (token.mountedOn && ctx.mayDismount) {
     items.push(command('dismount', 'Dismount', () => act.dismount(token)));
@@ -194,6 +229,21 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
   const { mapId } = ctx;
   if (mapId) items.push(command('add-to-initiative', 'Add to Initiative', () => act.addToInitiative(token, mapId), { tone: 'accent' }));
+
+  // The rare actions on a creature, each only where it applies (map/creatureMenu.ts).
+  const { groupIds, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict } = ctx.creature ?? {};
+  if (groupIds) items.push(command('roll-group', 'Roll initiative as group', () => act.rollGroup?.(groupIds), { tone: 'accent' }));
+  if (inLair !== undefined) items.push(command('lair', inLair ? 'Unmark as in Lair' : 'Mark as in Lair', () => act.setInLair?.(token, !inLair)));
+  if (mayRunOutOfBreath) items.push(command('breath', 'Out of breath', () => act.outOfBreath?.(token)));
+  if (weaknesses.length > 0) {
+    items.push({
+      kind: 'command',
+      id: 'weakness',
+      label: 'Weakness',
+      children: weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], run: () => act.weakness?.(token, w) })),
+    });
+  }
+  if (mayAfflict) items.push(command('affliction', 'Affliction', () => act.afflict?.(token)));
 
   items.push(
     command('duplicate', 'Duplicate Token', () => act.duplicate(token)),
