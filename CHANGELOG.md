@@ -34,6 +34,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The Library has the sheet's tab bar, search and one "+" in a row and the filters as one track. All five tabs have the new search and filters; the Give dialog takes an unidentified name, which the SRD's cursed items need. Spells, Items, Creatures, Options and Tokens list with the sheet's rows: opened in place with their facts and source, one action on the row and the rest behind "...", which also opens by right click, a long press or the menu key; delete asks first. Creatures sorted by challenge rating are grouped by it, and open with their own stat block.
 
 ### Added (creatures' traits that act by themselves)
+- Table panels in the new look: Atmosphere with music, playlists, moods and the sound pill, Campaign info, the table tour with a step track, keyboard shortcuts with their own Mapmaker group, AI writing help and the session summary as a window. With no AI on the server, the notice now sends you to an admin.
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 
 ### Added (the net and suffocating, server only)
