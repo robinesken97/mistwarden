@@ -189,12 +189,12 @@
   display: inline-flex;
 }
 .pp-mid .pp-parts > :first-child,
-.pp-slots .pp-parts > :nth-child(3n + 1) {
+.pp-slots .pp-parts > :nth-child(9n + 1) {
   border-left: 0;
 }
 .pp-mid .pp-slots .pp-parts {
   display: inline-grid;
-  grid-template-columns: repeat(3, auto);
+  grid-template-columns: repeat(9, auto);
   row-gap: 0.5mm;
 }
 
@@ -350,15 +350,36 @@ p > strong + .pp-parts {
   padding: 0.5mm 1mm;
 }
 /* What the marks say, under the list. */
-.pp-marks {
+p.pp-marks {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 4mm;
-  margin-top: 1.5mm;
+  gap: 2mm 4mm;
+  margin-top: 3mm;
   font-size: 7.5pt;
+  line-height: 1;
   color: var(--pp-muted);
 }
+.pp-facts {
+  white-space: nowrap;
+}
+.pp-facts > .pp-ico {
+  margin: 0 0 0 0.5mm;
+}
+.pp-marks .pp-ico {
+  margin-right: 0;
+}
+/* Four equal columns, the symbols under each other, every line equally far from the next. */
+p.pp-marks-grid {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 2mm;
+  padding-inline: 1mm;
+}
 .pp-marks > span {
+  height: 3.5mm;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 1mm;
@@ -368,10 +389,10 @@ p > strong + .pp-parts {
 .pp-values :is(th, td) {
   text-align: center;
 }
-/* The symbols under each other at the left, the names on the column's middle, wide enough for "Unarmed Strike" on one line. */
+/* The symbols under each other at the left, the names on the column's middle; the column takes what the values leave. */
 .pp-table .pp-weapon {
   position: relative;
-  width: 42%;
+  width: 46%;
   padding-inline: 5.5mm;
   text-wrap: balance;
 }
