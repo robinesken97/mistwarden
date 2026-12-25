@@ -521,7 +521,7 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
       {/* Named, so a menu opened on the wrong row cannot remove someone unseen. */}
       <ConfirmDialog
         isOpen={confirmRemove !== null}
-        title="Remove from Campaign"
+        title="Remove from campaign"
         message={`Remove ${removingName} from the campaign? They go back to their player's own list.`}
         confirmLabel="Remove"
         variant="danger"
