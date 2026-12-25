@@ -1,0 +1,206 @@
+/**
+ * The window of a flow with steps (sketch nacht/skizzen/bauen): the rail of steps, the head with what is chosen, the
+ * body in one or two columns and the footer with the step track. The character builder and the level-up share it.
+ * A phone keeps the same blocks: the rail opens from "Steps", "Save as draft" stands behind "...".
+ */
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, Save, X, type LucideIcon } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import IconButton from '@/components/ui/IconButton';
+import StepTrack from '@/components/ui/StepTrack';
+import TitleTile from '@/components/ui/TitleTile';
+import { moveFocus } from '@/components/ui/menu';
+import { useScrollMore } from '@/components/ui/ScrollCue';
+import { TABLE_CARD } from '@/constants/layout';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import { cn } from '@/utils/cn';
+
+export interface FrameStep {
+  id: string;
+  /** Short word: the rail, the track and the footer's buttons. */
+  label: string;
+  /** Says what the step is about; heard, not drawn. */
+  title: string;
+  /** Drawn 17 px in the rail. */
+  icon: ReactNode;
+}
+
+export interface StepFrameProps {
+  /** The window's name and its head line. */
+  title: string;
+  icon: LucideIcon;
+  steps: FrameStep[];
+  index: number;
+  /** A finished or skipped step's mark on the rail, by index. */
+  marks: ReadonlyArray<'done' | 'skipped' | undefined>;
+  /** Choices still open, by step index: the count replaces the mark. */
+  open?: Record<number, number>;
+  /** What is chosen, as the head's line. */
+  facts: string[];
+  /** The fact a phone's head has room for. */
+  phoneFact: number;
+  onStep: (index: number) => void;
+  onNext: () => void;
+  /** Left out, or on the last step, there is no Skip. */
+  onSkip?: () => void;
+  /** The last step's button, and while it works. */
+  finish: string;
+  finishing: string;
+  busy?: boolean;
+  onDraft?: () => void;
+  onClose: () => void;
+  /** A step's body: StepColumns. */
+  children: ReactNode;
+}
+
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+const FADE = '[mask-image:linear-gradient(#000_calc(100%_-_32px),transparent)] max-sm:[mask-image:linear-gradient(#000_calc(100%_-_72px),transparent)]';
+
+/** A scrolling column that fades out while more lies under it. */
+function Column({ children }: { children: ReactNode }) {
+  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
+  return (
+    // A head or note that opens the column stands 28 px under the line above, the column's own 16 counted.
+    // A head after an add row (phone, stacked columns) has 16 px over it, as sketched: the row's own 12 are under its ring.
+    <div ref={ref} className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. So has a window too
+ * low to hold `top` and a readable piece of the columns (a phone on its side, a page zoomed in).
+ */
+export function StepColumns({ children, aside, top }: { children: ReactNode; aside?: ReactNode; top?: ReactNode }) {
+  const phone = useMediaQuery('(max-width: 639px)');
+  const low = useMediaQuery('(max-height: 700px)');
+  if (phone || (top && low)) return <Column>{top}{children}{aside}</Column>;
+  return (
+    <>
+      {top && <div className="shrink-0 pt-4">{top}</div>}
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? 'grid-cols-[minmax(0,1fr)_300px] gap-x-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8' : '')}>
+        <Column>{children}</Column>
+        {aside && <Column>{aside}</Column>}
+      </div>
+    </>
+  );
+}
+
+function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
+  if (!count && !mark) return null;
+  return (
+    <span aria-hidden="true" title={count ? `${count} ${count > 1 ? 'choices' : 'choice'} open.` : undefined}
+      className={cn('absolute -right-[15px] -bottom-0.5 flex size-3.5 items-center justify-center rounded-full shadow-[0_0_0_2px_var(--color-surface)]',
+        count || mark === 'done' ? 'bg-accent text-accent-text' : 'bg-fill-on text-ink-muted')}>
+      {count ? <span className={cn(CAP, 'text-[11px] leading-none font-bold')}>{count}</span>
+        : mark === 'done' ? <Check className="size-2.5" strokeWidth={3.5} /> : <Minus className="size-2.5" strokeWidth={3.5} />}
+    </span>
+  );
+}
+
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, onNext, onSkip, finish, finishing, busy = false, onDraft, onClose, children }: StepFrameProps) {
+  const frame = useFocusTrap(true, onClose);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rail = useFocusTrap(stepsOpen, () => setStepsOpen(false)) as RefObject<HTMLElement | null>;
+  const menu = useFocusTrap(menuOpen, () => setMenuOpen(false));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef(true);
+  const step = steps[index];
+  const last = index === steps.length - 1;
+  const previous = steps[index - 1];
+
+  // A change of step puts the keyboard and a screen reader at the new step's head.
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    setStepsOpen(false);
+    heading.current?.focus({ preventScroll: true });
+  }, [index]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 bg-canvas text-ink">
+      <div ref={frame} role="dialog" aria-modal="true" aria-label={title}
+        // ≥1800 px: the whole frame at 125 %, as the large-screen board asks.
+        className="relative flex h-full w-full sm:gap-2 sm:p-2 min-[1800px]:[zoom:1.25]">
+        {stepsOpen && <div className="absolute inset-0 z-10 sm:hidden" onClick={() => setStepsOpen(false)} />}
+        <nav ref={rail} aria-label="Steps" onKeyDown={moveFocus}
+          className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-[5.375rem] sm:max-h-full sm:overflow-y-auto', stepsOpen ? 'max-sm:absolute max-sm:right-2 max-sm:top-[68px] max-sm:z-20 max-sm:w-60 max-sm:max-h-[calc(100%_-_76px)] max-sm:overflow-y-auto' : 'max-sm:hidden')}>
+          <ol className="flex flex-col gap-1">
+            {steps.map((s, i) => (
+              <li key={s.id}>
+                <button type="button" onClick={() => { setStepsOpen(false); onStep(i); }} aria-current={i === index ? 'step' : undefined}
+                  aria-label={`${s.label}${marks[i] ? ` (${marks[i]})` : ''}`}
+                  className={cn('flex w-full items-center rounded-xl text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+                    'sm:h-14 sm:flex-col sm:justify-center sm:gap-1.5 max-sm:h-11 max-sm:gap-4 max-sm:px-3 max-sm:text-base',
+                    i === index ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:bg-fill hover:text-ink')}>
+                  <span aria-hidden="true" className="relative flex h-[1.0625rem] w-5 shrink-0 items-center justify-center [&>svg]:size-[1.0625rem]">
+                    {s.icon}
+                    <Badge count={open[i]} mark={i === index ? undefined : marks[i]} />
+                  </span>
+                  <span className={cn(CAP, 'max-sm:ml-1')}>{s.label}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
+          <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2">
+            <TitleTile icon={icon} className="rounded-lg max-sm:hidden" />
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5')}>{title}</h1>
+              <p data-facts className="flex min-w-0 items-center overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
+                {facts.map((fact, i) => (
+                  <span key={i} className={cn(CAP, 'overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2', i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
+                ))}
+              </p>
+            </div>
+            <Button type="button" variant="soft" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
+              <List className="size-4" aria-hidden="true" /><span className={CAP}>Steps</span>
+            </Button>
+            <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
+              {onDraft && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onDraft}>Save as draft</Button>}
+              {onDraft && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
+              <IconButton ghost size="hit" icon={X} label="Close" disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
+            </div>
+          </header>
+
+          {menuOpen && (
+            <>
+              <div className="absolute inset-0 z-10" data-menu-backdrop="" onClick={() => setMenuOpen(false)} />
+              <div ref={menu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
+                <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onDraft?.(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
+                  <Save className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>Save as draft</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          <h2 ref={heading} tabIndex={-1} data-autofocus className="sr-only">{step.title}</h2>
+          <main className="flex min-h-0 flex-1 flex-col px-4">{children}</main>
+
+          <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 max-sm:pt-2 max-sm:pb-3">
+            <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={!previous || busy}
+              aria-label={previous ? `Back: ${previous.label}` : 'Back'} onClick={() => onStep(index - 1)}>
+              <ArrowLeft className="size-[18px]" aria-hidden="true" />
+              <span className={cn(CAP, 'max-sm:hidden')}>{previous?.label ?? 'Back'}</span><span className={cn(CAP, 'sm:hidden')}>Back</span>
+            </Button>
+            <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-full max-sm:flex-none" labels={steps.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />
+            <div className="flex shrink-0 items-center gap-3 max-sm:flex-1 max-sm:gap-2">
+              {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
+              <Button type="button" variant="soft-accent" className="max-sm:flex-1" disabled={busy} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
+                {last ? <><Check className="size-[18px]" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>
+                  : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="size-[18px]" aria-hidden="true" /></>}
+              </Button>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -11,6 +11,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import type { CharacterData } from '../../../../types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { goTo } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
@@ -21,7 +22,8 @@ const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wis
 async function saveAfterTickingStrength(overrides: Record<string, unknown>) {
   const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
   render(<FifthEditionCharacterEditor character={fifthEditionCharacter(overrides)} onSave={onSave} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByLabelText('strength'));
+  goTo('Stats');
+  fireEvent.click(screen.getByRole('button', { name: 'Strength save proficiency' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onSave).toHaveBeenCalled());
   return onSave.mock.calls[0][0] as unknown as {

@@ -13,13 +13,14 @@
 // ============================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Loader2, Minus, Plus } from 'lucide-react';
-import { Button } from '@/components/ui';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { Hint } from '@/components/ui/Block';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Loader2 } from 'lucide-react';
+import { BlockRow, Hint } from '@/components/ui/Block';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
+import { ButtonRow, CardButton, CardSelect, GroupHeading, Seg } from './map/cardParts';
 import type { GridType } from '@/utils/tokenCentre';
-import { calibrate, nudgePitch, nudgePoints, type Calibration, type Point } from '@/utils/gridCalibration';
+import { calibrate, nudgePitch, nudgePoints, placeAxis, reframe, type Calibration, type Point } from '@/utils/gridCalibration';
 import { effectiveDpr } from './map/layerCanvas';
 import { drawGrid } from './map/layers/drawGrid';
 import { holdsLittle, pictureAddress } from './map/mapPictureLevel';
@@ -35,15 +36,9 @@ const MAX_SCALE = 8;
 const HIT = 24;
 const OFFSET_STEPS = [0.5, 5] as const;
 const PITCH_STEP = 0.05;
-const TYPES: readonly (readonly [GridType, string])[] = [['square', 'Squares'], ['hexPointy', 'Pointy hex'], ['hexFlat', 'Flat hex']];
+const TYPES: { value: GridType; label: string }[] = [{ value: 'square', label: 'Squares' }, { value: 'hexPointy', label: 'Pointy hex' }, { value: 'hexFlat', label: 'Flat hex' }];
+const NUDGES = [['Grid left', -1, 0, ChevronLeft], ['Grid up', 0, -1, ChevronUp], ['Grid down', 0, 1, ChevronDown], ['Grid right', 1, 0, ChevronRight]] as const;
 
-/** Where the picture's edge goes along one axis: centred where it is smaller than the box, else not past the box's edges. */
-const placeAxis = (t: number, extent: number, box: number) => (extent <= box ? (box - extent) / 2 : Math.min(0, Math.max(box - extent, t)));
-
-/** Text trimmed to its cap height, so it centres in a button (Safari 17 falls back to the line box). */
-const Cap = ({ children }: { children: React.ReactNode }) => <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>;
-
-const NUDGE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-ink/20 text-ink hover:bg-warm-amber/10 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
 export default function GridAlign({
   imageUrl,
@@ -73,6 +68,7 @@ export default function GridAlign({
   const [step, setStep] = useState<(typeof OFFSET_STEPS)[number]>(OFFSET_STEPS[0]);
   // The pink grid can be put away to see the printed one bare.
   const [overlay, setOverlay] = useState(true);
+  const { ref: scrollCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
 
   // The picture, whole on a device that holds it, else the 8192 copy; only ratios matter after that.
@@ -104,13 +100,13 @@ export default function GridAlign({
     if (fit > 0 && view === null) setView({ k: fit, tx: (size.w - imgW * fit) / 2, ty: (size.h - imgH * fit) / 2 });
   }, [fit, view, size.w, size.h, imgW, imgH]);
 
-  // A box that changes size (a phone turned, the window dragged) keeps the picture in it.
+  // A box that changes size (the fine tune appearing, a phone turned, the window dragged) keeps the picture in view.
+  const box = useRef({ w: 0, h: 0, fit: 0 });
   useEffect(() => {
-    setView((v) => {
-      if (!v || fit <= 0) return v;
-      const k = Math.max(v.k, fit);
-      return { k, tx: placeAxis(v.tx, imgW * k, size.w), ty: placeAxis(v.ty, imgH * k, size.h) };
-    });
+    const was = box.current;
+    const now = { w: size.w, h: size.h, fit };
+    box.current = now;
+    setView((v) => (!v || fit <= 0 ? v : reframe(v, was, now, imgW, imgH)));
   }, [fit, imgW, imgH, size.w, size.h]);
 
   const calibration = useMemo(
@@ -303,130 +299,113 @@ export default function GridAlign({
       : 'Nudge or drag until the pink grid sits on the printed one.';
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <ChoiceSegments label="Grid type" hideLabel value={gridType} options={TYPES} onChange={setGridType} />
-      <div className="flex items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-ink-muted">
-          <Cap>Cells apart</Cap>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={500}
-            value={cells}
-            onChange={(e) => {
-              cellsTyped.current = true;
-              setCells(Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1)));
-            }}
-            className="input-field w-20"
-            aria-label="Cells between the two points"
+    <div className="flex min-h-0 flex-1 flex-col gap-u12">
+      <div ref={scrollCue} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))}>
+        <div className="flex shrink-0 flex-col gap-u12">
+          <Seg label="Grid type" options={TYPES} value={gridType} onChange={(type) => type && setGridType(type)} />
+        </div>
+        <div ref={wrap} className="relative mt-u24 min-h-[17.5rem] flex-1 overflow-hidden short:min-h-48 rounded-[10px] bg-fill">
+          {!image && !failed && (
+            <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-ink-muted">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading the picture
+            </div>
+          )}
+          {failed && <div role="alert" className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-danger-ink">The picture could not be loaded.</div>}
+          <canvas
+            ref={canvas}
+            width={Math.max(1, Math.floor(size.w * scale))}
+            height={Math.max(1, Math.floor(size.h * scale))}
+            style={{ width: size.w, height: size.h, touchAction: 'none' }}
+            className={cn('block outline-none focus-visible:ring-2 focus-visible:ring-brand', !image && 'invisible')}
+            role="img"
+            aria-label="Map picture. Drag to move, pinch or scroll to zoom, tap to place a point."
+            tabIndex={0}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onKeyDown={onKeyDown}
+            data-testid="grid-align-canvas"
+            // The view and the picture's size, for a test that places a point to the subpixel.
+            data-view={view ? `${view.k} ${view.tx} ${view.ty} ${imgW} ${imgH}` : undefined}
           />
-        </label>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => { setPoints([]); cellsTyped.current = false; setCells(1); }}
-          disabled={points.length === 0}
-        >
-          <Cap>Clear points</Cap>
-        </Button>
-      </div>
-      {/* The live region keeps its place when the line is empty (a one-line Hint is 1cap of its 14 px high, as nothing is). */}
-      <div className="flow-root min-h-[1cap] text-sm" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
+        </div>
+        {/* The live region keeps its place when the line is empty (a one-line Hint is 1cap of its 14 px high, as nothing is). */}
+        <div className="mt-u12 flow-root min-h-[1cap] shrink-0 text-sm" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
+        <div className="shrink-0">
+          <BlockRow label="Cells apart">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={500}
+              value={cells}
+              onChange={(e) => {
+                cellsTyped.current = true;
+                setCells(Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1)));
+              }}
+              className="input-field w-20 text-center"
+              aria-label="Cells between the two points"
+              title="How many cells lie between the two points."
+            />
+          </BlockRow>
+        </div>
+        <div className="grid shrink-0">
+          <CardButton onClick={() => { setPoints([]); cellsTyped.current = false; setCells(1); }} disabled={points.length === 0}>Clear points</CardButton>
+        </div>
 
-      <div ref={wrap} className="relative min-h-48 flex-1 overflow-hidden rounded-lg border border-ink/20 bg-ink/10">
-        {!image && !failed && (
-          <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-ink-muted">
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading the picture
+        {/* Nothing to tune before both points are set. */}
+        {calibration && (
+          <div className="flex shrink-0 flex-col" role="group" aria-label="Fine tune">
+            <GroupHeading>Fine tune</GroupHeading>
+            <div className="-mt-u16 pb-u8">
+              <CardSelect label="Move by" title="0.5 px or 5 px." value={String(step)} onChange={(v) => setStep(OFFSET_STEPS.find((o) => String(o) === v) ?? OFFSET_STEPS[0])}>
+                {OFFSET_STEPS.map((v) => <option key={v} value={v}>{v} px</option>)}
+              </CardSelect>
+            </div>
+            <div className="grid grid-cols-4 gap-u8" role="group" aria-label="Move the grid">
+              {NUDGES.map(([label, dx, dy, Arrow]) => (
+                <CardButton key={label} label={label} onClick={() => nudgeOffset(dx, dy)}><Arrow className="mx-auto size-5" aria-hidden="true" /></CardButton>
+              ))}
+            </div>
+            <div className="mt-u8 grid grid-cols-2 gap-u8" role="group" aria-label="Grid size">
+              <CardButton label="Smaller by 0.05 px" onClick={() => nudgeSize(-1)}>Smaller by 0.05</CardButton>
+              <CardButton label="Larger by 0.05 px" onClick={() => nudgeSize(1)}>Larger by 0.05</CardButton>
+            </div>
+            <div className="pt-u12">
+              <BlockRow label="Overlay" hint="The pink grid over the picture.">
+                <OnOff label="Overlay" checked={overlay} onChange={setOverlay} />
+              </BlockRow>
+            </div>
           </div>
         )}
-        {failed && <div role="alert" className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-danger-ink">The picture could not be loaded.</div>}
-        <canvas
-          ref={canvas}
-          width={Math.max(1, Math.floor(size.w * scale))}
-          height={Math.max(1, Math.floor(size.h * scale))}
-          style={{ width: size.w, height: size.h, touchAction: 'none' }}
-          className={cn('block outline-none focus-visible:ring-2 focus-visible:ring-brand', !image && 'invisible')}
-          role="img"
-          aria-label="Map picture. Drag to move, pinch or scroll to zoom, tap to place a point."
-          tabIndex={0}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onKeyDown={onKeyDown}
-          data-testid="grid-align-canvas"
-          // The view and the picture's size, for a test that places a point to the subpixel.
-          data-view={view ? `${view.k} ${view.tx} ${view.ty} ${imgW} ${imgH}` : undefined}
-        />
+
+        {calibration && (
+          <dl className="mt-u12 grid shrink-0 grid-cols-4 gap-x-2 text-sm" aria-label="The grid found">
+            {[
+              ['Grid size', `${calibration.gridSize} px`],
+              ['Offset X', `${calibration.gridOffsetX} px`],
+              ['Offset Y', `${calibration.gridOffsetY} px`],
+              ['Cells', `${calibration.width} × ${calibration.height}`],
+            ].map(([name, value]) => (
+              <div key={name} className="flex min-w-0 flex-col">
+                <dt className="truncate text-sm text-ink-muted">{name}</dt>
+                <dd className="whitespace-nowrap font-semibold tabular-nums text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {calibration && calibration.offAxis > 5 && (
+          <p role="alert" className="mt-u12 shrink-0 text-sm text-warning-ink">
+            The second point is {Math.round(calibration.offAxis)} degrees off a line of cells. Pick a cell straight along a row.
+          </p>
+        )}
       </div>
 
-      <div className="flex flex-col gap-3" role="group" aria-label="Fine tune">
-        <div className="flex items-center gap-3">
-        <div className="flex items-center gap-1" role="group" aria-label="Move the grid">
-          <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid left" onClick={() => nudgeOffset(-1, 0)}><ArrowLeft className="size-4" aria-hidden="true" /></button>
-          <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid up" onClick={() => nudgeOffset(0, -1)}><ArrowUp className="size-4" aria-hidden="true" /></button>
-          <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid down" onClick={() => nudgeOffset(0, 1)}><ArrowDown className="size-4" aria-hidden="true" /></button>
-          <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid right" onClick={() => nudgeOffset(1, 0)}><ArrowRight className="size-4" aria-hidden="true" /></button>
-        </div>
-        <div className={cn('grid grid-cols-2', SEGMENT_TRACK)} role="group" aria-label="Move by">
-          {OFFSET_STEPS.map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={step === v}
-              onClick={() => setStep(v)}
-              className={cn(SEGMENT_BUTTON, 'whitespace-nowrap', step === v ? SEGMENT_ON : SEGMENT_OFF)}
-            >
-              <Cap>{v} px</Cap>
-            </button>
-          ))}
-        </div>
-        </div>
-        <div className="flex items-center gap-3">
-        <div className="flex items-center gap-1" role="group" aria-label="Grid size">
-          <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Smaller by 0.05 px" onClick={() => nudgeSize(-1)}><Minus className="size-4" aria-hidden="true" /></button>
-          <span className="w-16 text-center text-sm text-ink-muted"><Cap>0.05 px</Cap></span>
-          <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Larger by 0.05 px" onClick={() => nudgeSize(1)}><Plus className="size-4" aria-hidden="true" /></button>
-        </div>
-        <button
-          type="button"
-          aria-pressed={overlay}
-          disabled={!calibration}
-          onClick={() => setOverlay((on) => !on)}
-          className={cn(
-            'inline-flex h-11 items-center justify-center rounded-lg border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50',
-            overlay ? 'border-brand bg-brand/15 font-semibold text-brand-ink' : 'border-ink/20 text-ink-muted',
-          )}
-        >
-          <Cap>{overlay ? 'Overlay on' : 'Overlay off'}</Cap>
-        </button>
-        </div>
-      </div>
-
-      <dl className="grid grid-cols-4 gap-x-2 text-sm" aria-label="The grid found">
-        {[
-          ['Grid size', calibration ? `${calibration.gridSize} px` : '-'],
-          ['Offset X', calibration ? `${calibration.gridOffsetX} px` : '-'],
-          ['Offset Y', calibration ? `${calibration.gridOffsetY} px` : '-'],
-          ['Cells', calibration ? `${calibration.width} × ${calibration.height}` : '-'],
-        ].map(([name, value]) => (
-          <div key={name} className="flex min-w-0 flex-col">
-            <dt className="truncate text-sm text-ink-muted">{name}</dt>
-            <dd className="whitespace-nowrap font-semibold tabular-nums text-ink">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {calibration && calibration.offAxis > 5 && (
-        <p role="alert" className="text-sm text-warning-ink">
-          The second point is {Math.round(calibration.offAxis)} degrees off a line of cells. Pick a cell straight along a row.
-        </p>
-      )}
-
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onCancel}><Cap>Cancel</Cap></Button>
-        <Button type="button" disabled={!ready} onClick={() => calibration && onApply({ ...calibration, gridType })}><Cap>Use this grid</Cap></Button>
-      </div>
+      <ButtonRow>
+        <CardButton onClick={onCancel}>Cancel</CardButton>
+        <CardButton primary disabled={!ready} onClick={() => calibration && onApply({ ...calibration, gridType })}>Use this grid</CardButton>
+      </ButtonRow>
     </div>
   );
 }

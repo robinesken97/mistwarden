@@ -42,10 +42,7 @@ function around(a: Element, b: Element): Element {
   return at;
 }
 
-/**
- * A row that stacks when narrow and is the old row when wide: from sm up, or,
- * in the 5E editor, once its box is wide (a container query on the box).
- */
+/** A row that stacks when narrow and is the old row when wide: from sm up. */
 const stacksOnAPhone = (row: Element) => {
   expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'flex-col']));
   const wide = classes(row).find((c) => c.endsWith(':flex-row'));
@@ -111,8 +108,6 @@ describe('the read-only headers\' lines of details', () => {
 });
 
 describe.each([
-  // The 5E editor keeps its experience in the details grid under the name (below).
-  ['5E', () => render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />), 'Character name', null, true],
   ['Fantasy d20', () => render(<FantasyD20CharacterEditor character={fantasyD20Character()} onSave={noop} onCancel={vi.fn()} />), 'Character name', 'Experience Points', true],
   ['Horror d100', () => render(<HorrorD100CharacterEditor character={horrorD100Character()} onSave={noop} onCancel={vi.fn()} />), 'Character name', null, false],
 ] as const)('the %s editor header', (_system, show, name, aside, bigPortrait) => {
@@ -146,23 +141,6 @@ describe.each([
     });
   }
 
-});
-
-describe('the 5E editor header', () => {
-  it('puts level, race, class and experience in one grid under the name, two to a row on a phone', () => {
-    render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />);
-    const grid = around(screen.getByLabelText('Level'), screen.getByLabelText('Experience Points'));
-    expect(grid.contains(screen.getByLabelText('Race'))).toBe(true);
-    expect(grid.contains(screen.getByLabelText('Class'))).toBe(true);
-    expect(grid.contains(screen.getByLabelText('Character name'))).toBe(false);
-    expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-2']));
-    // One row only once the column, not the screen, has room for race and
-    // class at 8 rem each.
-    const row = classes(grid).find((c) => c.endsWith(':grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)_8rem]'));
-    expect(row).toMatch(/^@min-\[\d+(\.\d+)?rem\]:/);
-    expect(grid.parentElement?.closest('.\\@container')).not.toBeNull();
-    expect(classes(screen.getByText('Experience Points'))).toContain('whitespace-nowrap');
-  });
 });
 
 describe('the Horror d100 editor header', () => {

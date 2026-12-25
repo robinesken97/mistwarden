@@ -82,6 +82,7 @@ const LogStreamDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Lo
 const LogFootDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogFootDev')) : null;
 const DocumentsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DocumentsDev')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
+const BuilderDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Builder')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
 const HandoutsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandoutsDev')) : null;
 const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/GmDialogs')) : null;
@@ -101,6 +102,8 @@ const PlayDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/P
 const AttackEditorDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AttackEditorDev')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
 const StatSkillsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StatSkills')) : null;
+const SheetEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetEditor')) : null;
+const MapTools          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MapTools')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -268,6 +271,7 @@ function App() {
           {DialogAirDev && <Route path="/dev/dialog-air" element={<DialogAirDev />} />}
           {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
           {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
+          {BuilderDev && <Route path="/dev/builder" element={<BuilderDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {SphereSquare && <Route path="/dev/sphere-square" element={<SphereSquare />} />}
           {ForcedMove && <Route path="/dev/forced-move" element={<ForcedMove />} />}
@@ -313,6 +317,8 @@ function App() {
           {AttackEditorDev && <Route path="/dev/attack-editor" element={<AttackEditorDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
           {StatSkillsDev && <Route path="/dev/stat-skills" element={<StatSkillsDev />} />}
+          {SheetEditorDev && <Route path="/dev/sheet-editor" element={<SheetEditorDev />} />}
+          {MapTools && <Route path="/dev/map-tools" element={<MapTools />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // /dev/target-bar: the sheet's target bar in one state of "first the attack, then the target", reached by pressing the
 // Longsword (several, rays, area: a spell; open: an unrolled hit beside the next choice). ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain|several|rays|area|open &w=382&h=724
+// save|bless|blessed|scorch: the Spells tab's own Cast pressed on Disintegrate, Bless with two marks and with none, Scorching Ray.
 
 import { useEffect, useState } from 'react';
 import Sheet from '@/components/sheet/Sheet';
@@ -16,6 +17,9 @@ import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { EFFECTS, fromParts, paladin } from './sheet/aldric';
 import { DEV_LIVE } from './sheet/live';
+import spellCases from './sheet/spells';
+import { queryClient } from '@/lib/queryClient';
+import type { Character } from '@/types';
 
 const Q = new URLSearchParams(window.location.search);
 const STATE = Q.get('state') ?? 'choice';
@@ -25,6 +29,24 @@ const HEIGHT = Number(Q.get('h')) || 724;
 const SAMPLE = paladin(38);
 // The sketch's Aldric: first-level slots only; none left where the hit has nothing to ask (?state=damage).
 const PALADIN = { ...SAMPLE, data: { ...(SAMPLE.data as object), spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: STATE === 'damage' ? 4 : 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] } } } as unknown as typeof SAMPLE;
+// The spells the sheet itself casts: whose sheet, the row, whom it is pressed for.
+const CAST: Record<string, [who: string, spell: string, marks: string[]]> = {
+  save: ['sp-wizard', 'Disintegrate', []],
+  bless: ['sp-paladin', 'Bless', ['pc', 'ally']],
+  blessed: ['sp-paladin', 'Bless', []],
+  scorch: ['sp-sorcerer', 'Scorching Ray', ['bandit', 'bandit']],
+};
+const CASTING = CAST[STATE];
+const CASTER = CASTING && { ...spellCases.cases!.find((c) => c.id === CASTING[0])!.character! };
+if (CASTER) {
+  const held = CASTER.data as unknown as { spellcasting: object };
+  // One slot for Disintegrate: nothing to ask before the bar.
+  CASTER.data = { ...held, concentration: undefined, ...(STATE === 'save' && { spellcasting: { ...held.spellcasting, slots: { '6': { total: 1, expended: 0 } } } }) } as unknown as Character['data'];
+}
+if (CASTER) queryClient.setQueryData(['campaign-spell', CASTER.campaignId, 'bless'], (spell: object | undefined) => ({
+  ...spell, description: 'You bless up to three creatures of your choice within range. Whenever a target makes an attack roll or a saving throw before the spell ends, the target can roll a d4 and add the number rolled to the attack roll or saving throw.\n\n**At Higher Levels.** When you cast this spell using a spell slot of 2nd level or higher, you can target one additional creature for each slot level above 1st.',
+}));
+const SHOWN = CASTER ?? { ...PALADIN, campaignId: 'k' };
 const LIVE = { ...DEV_LIVE, ...fromParts('live'), recordRiders: async () => true };
 const SOCKET = {
   status: 'connected',
@@ -40,8 +62,10 @@ const CAMPAIGN = {
 const token = (id: string, name: string, x: number, more: object) => ({
   id, name, characterId: null, imageUrl: '', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more,
 }) as unknown as Token;
-const PC = token('pc', 'Aldric', 2, { characterId: PALADIN.id, disposition: 'player' });
+const PC = token('pc', SHOWN.name, 2, { characterId: SHOWN.id, disposition: 'player' });
 const BANDIT = token('bandit', 'Bandit', 3, { disposition: 'hostile' });
+
+const ALLY = token('ally', 'Mirelle', 1, { disposition: 'friendly' });
 
 /** The spell of a state, and the creatures pressed for it. */
 const SPELLS: Record<string, [name: string, need: TargetNeed, marks: string[]]> = {
@@ -69,8 +93,8 @@ const EVENT = {
   ...(!done && { awaitsDamage: true, damageQuestion: STATE === 'smite' ? { targetType: 'humanoid' } : {} }),
 } as unknown as CombatEventSent;
 
-api.getCharacter = async () => ({ character: PALADIN });
-useGameStore.setState({ effects: EFFECTS, tokens: { pc: PC, bandit: BANDIT }, tokenOrder: ['pc', 'bandit'] });
+api.getCharacter = async () => ({ character: SHOWN as typeof PALADIN });
+useGameStore.setState({ effects: CASTER ? [] : EFFECTS, tokens: { pc: PC, bandit: BANDIT, ...(CASTER && { ally: ALLY }) }, tokenOrder: ['pc', 'bandit', ...(CASTER ? ['ally'] : [])] });
 
 const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
 const later = (run: () => void, ms: number) => window.setTimeout(run, ms);
@@ -84,6 +108,17 @@ export default function TargetBarDev() {
       if (STATE === 'idle') return;
       if (STATE === 'plain') return useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
       if (STATE === 'open') useCombatEvents.setState({ events: { e1: EVENT } });
+      if (CASTING) {
+        const [, name, marks] = CASTING;
+        [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) => tab.textContent?.startsWith('Spells'))?.click();
+        later(() => {
+          press(`[aria-label^="Cast ${name}"]`);
+          document.querySelector(`[aria-label^="Cast ${name}"]`)?.scrollIntoView({ block: 'center' });
+        }, 100);
+        // A sorcerer is asked for Metamagic and the slot first.
+        later(() => press('[role="menuitem"]'), 700);
+        return later(() => marks.forEach(pressTarget), 1000);
+      }
       if (SPELLS[STATE]) return castSample(SPELLS[STATE]);
       // The sketch has Divine Smite switched on where it asks about the kind of creature.
       if (STATE === 'kind') press('[role="switch"][aria-label^="Divine Smite"]');
@@ -105,7 +140,7 @@ export default function TargetBarDev() {
       <CampaignContext.Provider value={CAMPAIGN}>
         <div className="flex min-h-page items-start bg-canvas sm:p-4" data-ready={ready} data-state={STATE}>
           <section data-case={STATE} className="flex max-w-full flex-col overflow-hidden rounded-2xl shadow-[0_0_0_1px_var(--color-float-edge)]" style={{ width: `${WIDTH / 16}rem`, height: `${HEIGHT / 16}rem` }}>
-            <Sheet character={{ ...PALADIN, campaignId: 'k' }} onRoll={() => {}} live={LIVE} />
+            <Sheet character={SHOWN} onRoll={() => {}} live={LIVE} />
           </section>
         </div>
       </CampaignContext.Provider>

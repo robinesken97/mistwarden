@@ -22,7 +22,6 @@ import userEvent from '@testing-library/user-event';
 import { Swords, Target } from 'lucide-react';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
-import { FifthEditionCharacterEditor } from '../fifth-edition/FifthEditionCharacterEditor';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
 import { HorrorD100CharacterView } from '../horror-d100/HorrorD100CharacterView';
 import { HorrorD100CharacterEditor } from '../horror-d100/HorrorD100CharacterEditor';
@@ -35,17 +34,13 @@ vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefin
 const noop = () => Promise.resolve();
 const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 
-// The underlined bar wraps; the 5E editor's boxed one is two or three to a row
-// and one row of equal tabs where its own width has room (a container query,
-// on the wrapper around it), whatever the screen's width. The 5E sheet's is a
-// row of two text tabs, Overview and Spells, over a thin rule.
+// The underlined bar wraps. The 5E sheet's is a row of two text tabs, Overview
+// and Spells, over a thin rule. The 5E editor has segments instead (EditorSections).
 const WRAPS = ['flex', 'flex-wrap', 'gap-1'];
-const BOXED = ['grid', 'grid-cols-2'];
 const SHEET = ['flex', 'flex-wrap', 'border-b'];
 
 describe.each([
   ['the 5E sheet', () => render(<FifthEditionCharacterView character={fifthEditionCharacter()} />), 2, SHEET],
-  ['the 5E editor', () => render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />), 6, BOXED],
   ['the Fantasy d20 editor', () => render(<FantasyD20CharacterEditor character={fantasyD20Character()} onSave={noop} onCancel={vi.fn()} />), 6, WRAPS],
   ['the Horror d100 sheet', () => render(<HorrorD100CharacterView character={horrorD100Character()} />), 5, WRAPS],
   ['the Horror d100 editor', () => render(<HorrorD100CharacterEditor character={horrorD100Character()} onSave={noop} onCancel={vi.fn()} />), 5, WRAPS],
@@ -56,16 +51,6 @@ describe.each([
     expect(bars).toHaveLength(1);
     expect(classes(bars[0])).toEqual(expect.arrayContaining(layout));
     expect(classes(bars[0])).not.toContain('space-x-1');
-    if (layout === BOXED) {
-      expect(classes(bars[0].parentElement)).toContain('@container');
-      expect(classes(bars[0]).filter((c) => c.endsWith(':grid-flow-col'))).toHaveLength(1);
-      expect(classes(bars[0]).find((c) => c.endsWith(':grid-flow-col'))).toMatch(/^@min-\[\d+rem\]:/);
-      for (const tab of bars[0].querySelectorAll('[role=tab]')) {
-        expect(classes(tab)).toContain('min-h-11');
-        // A label wider than its tab overflows rather than wrapping to two lines.
-        expect(classes(tab.querySelector('span'))).toContain('whitespace-nowrap');
-      }
-    }
     expect(bars[0]).toHaveAttribute('role', 'tablist');
     expect(bars[0].querySelectorAll('[role=tab]')).toHaveLength(count);
   });

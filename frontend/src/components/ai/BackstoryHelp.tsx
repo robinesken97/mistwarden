@@ -34,7 +34,7 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse }: Pro
   const offId = useId();
 
   const label = (
-    <label htmlFor={fieldId} className="text-[13px] text-ink-muted">Backstory</label>
+    <label htmlFor={fieldId} className="text-sm font-semibold text-ink">Backstory</label>
   );
   // Without a campaign (a character of your own), or when this member cannot use it, the field is as it was.
   if (!campaignId || failed) return label;

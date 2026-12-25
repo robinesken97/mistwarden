@@ -521,6 +521,7 @@ describe('the token menu in Player Preview', () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'), goblin({ visible: false, position: { x: 3, y: 10 } }));
     fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
 
     rightClick(2, 19);

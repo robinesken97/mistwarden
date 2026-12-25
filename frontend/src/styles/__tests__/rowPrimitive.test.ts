@@ -40,8 +40,7 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
-  '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
-  '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
+  '/src/components/character/StepFrame.tsx': [1, 'the builder footer (step buttons), not a row'],
 };
 
 /** Segmented controls and switches outside the shared ones, each with why. */
@@ -50,12 +49,10 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/campaign/map/cardParts.tsx': [2, 'Seg (the rail cards\' adapter of the house segment: shared sizes and label) and the ColourGrid swatches'],
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
-  '/src/components/campaign/PaintStrip.tsx': [1, 'the paint colour strip: Wave 3 (audit item 8, PaintControls/PaintStrip)'],
   '/src/components/campaign/RulesetControls.tsx': [1, 'the ruleset cards (a radiogroup of cards)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'level-up choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],
-  '/src/components/character/builder/ui.tsx': [1, 'builder Segmented: Wave 3 (onto ChoiceSegments)'],
 };
 
 /** A sub-header spaced by hand (tone="sub"): its own bottom margin in numbers, a margin on what follows it, or its group's line at another distance than 16. */
@@ -348,9 +345,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('/campaign/TokenTransferConfirmation.tsx')).not.toMatch(/Loader2|grid-cols-2 gap-2|max-h-36|min-h-8|aria-pressed|-mx-2|variant="secondary"|touch-target|DIALOG_ACTIONS/);
     expect(src('/campaign/InvitationModal.tsx')).not.toMatch(/text-warm-gray|space-y-2|py-8|text-lg font-semibold|DIALOG_ACTIONS|sr-only|has-\[:checked\]|variant="danger"|max-h-64|mt-u/);
     expect(src('/map/StatBlockCards.tsx')).not.toMatch(/ · |text-\[0\.8125rem\]|leading-4|font-body font-bold text-ink/);
-    expect(src('/compact/ToolStrip.tsx')).not.toMatch(/leading-snug/);
     // A Hint takes no margin of its own: its gaps come from the Block, a list after it from index.css (.hint + .row-list, .group-note).
-    for (const file of ['/campaign/TemporaryHpDialog.tsx', '/campaign/TokenTransferConfirmation.tsx', '/campaign/InvitationModal.tsx', '/map/StatBlockCards.tsx', '/compact/ToolStrip.tsx']) {
+    for (const file of ['/campaign/TemporaryHpDialog.tsx', '/campaign/TokenTransferConfirmation.tsx', '/campaign/InvitationModal.tsx', '/map/StatBlockCards.tsx']) {
       expect(src(file)).not.toMatch(/<Hint[^>]*className="[^"]*\bm[tblrxy]?-/);
     }
   });

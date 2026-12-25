@@ -19,10 +19,10 @@ export const ICON_ON_CAPS_14 = '[vertical-align:calc(.35em-7px)] supports-[verti
 export const ICON_ON_CAPS_18 = '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 
 /** `inherit`: the size of the line it stands in (a 12 px line of parts), not its own 14 px: words of two sizes would need the capitals' middles lined up, one size shares the baseline. */
-export default function AbilityWord({ ability, className, inherit }: { ability: Ability; className?: string; inherit?: boolean }) {
+export default function AbilityWord({ ability, className, inherit, size = 14 }: { ability: Ability; className?: string; inherit?: boolean; /** The symbol's size; 16 heads an ability's tile. */ size?: 14 | 16 }) {
   return (
     <span data-ability-word={ability} title={ability[0].toUpperCase() + ability.slice(1)} className={cn(!inherit && 'text-sm', 'whitespace-nowrap text-ink-secondary', className)}>
-      <AbilityIcon ability={ability} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />
+      <AbilityIcon ability={ability} size={size} className={cn('mr-1 inline-block', size === 16 ? '[vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]' : ICON_ON_CAPS_14)} />
       <span data-ability-text="" className="font-bold uppercase tracking-[.05em]">{abilityCode(ability)}</span>
     </span>
   );

@@ -126,7 +126,7 @@ describe('what is chosen', () => {
 
   it('Twinned Spell: two creatures, an attack once at each', () => {
     const bolt = spellPress(ctx, spell('Fire Bolt', { level: 0, attackType: 'ranged', damage: '1d10 fire' }, { slotLevel: null, casting: { metamagic: ['Twinned Spell'] } }), none);
-    expect(need(bolt)).toEqual({ kind: 'several', max: 2 });
+    expect(need(bolt)).toEqual({ kind: 'several', max: 2, min: 2 });
     expect(requests(bolt, ['orc', 'wolf']).map((r) => r.kind === 'attack' && r.targetTokenId)).toEqual(['orc', 'wolf']);
   });
 
@@ -212,6 +212,55 @@ describe('sending', () => {
     expect(new Set([a, c, d, e, f]).size).toBe(5);
   });
 
+  it('a refusal of another target does not forget the id of the one that was not answered', async () => {
+    const answers: CombatRequestAck[] = [{ ok: false, error: 'No answer from the server.', local: true }, { ok: false, error: 'Out of sight' }, ok()];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const send = sendPress({ pressed: club1(), ask });
+    for (const target of ['orc', 'wolf', 'orc']) await send([target]);
+    const [a, b, c] = idsOf(ask);
+    expect(c).toBe(a);
+    expect(b).not.toBe(a);
+  });
+
+  it('another weapon that hits meanwhile does not forget it either, the same weapon does', async () => {
+    const lost: CombatRequestAck = { ok: false, error: 'No answer from the server.', local: true };
+    const answers = [lost, ok(), lost, ok(), ok()];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const send = sendPress({ pressed: club1(), ask });
+    const other = sendPress({ pressed: weaponPress(ctx, () => ({ attack: { ...club, name: 'Dagger' } }), none), ask });
+    await send(['orc']); await other(['orc']); await send(['orc']); await send(['wolf']); await send(['orc']);
+    const [a, , b, , c] = idsOf(ask);
+    expect(b).toBe(a);
+    expect(c).not.toBe(a);
+  });
+
+  it('what never left is no lost answer, and leaves one that was lost as it is', async () => {
+    const offline: CombatRequestAck = { ok: false, error: 'Not connected to server', local: true, unsent: true };
+    const answers: CombatRequestAck[] = [offline, { ok: false, error: 'No answer from the server.', local: true }, offline, ok()];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const send = sendPress({ pressed: club1(), ask });
+    expect(await send(['orc'])).toEqual({ ok: false, error: 'Not connected to server', unsent: true });
+    expect(await send(['orc'])).toMatchObject({ lost: true });
+    expect(await send(['orc'])).toMatchObject({ unsent: true });
+    await send(['orc']);
+    const [, b, , d] = idsOf(ask);
+    expect(d).toBe(b);
+    expect(await send(['walled'])).toMatchObject({ unsent: true });
+  });
+
+  it('a cast sent again after a lost answer is not asked what it costs: the server may have taken the material', async () => {
+    const answers: CombatRequestAck[] = [{ ok: false, error: 'No answer from the server.', local: true }, ok()];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const problem = vi.fn<() => string | null>().mockReturnValueOnce(null).mockReturnValue('No diamond dust left.');
+    const run = vi.fn();
+    const send = sendPress({ pressed: pressed(spellPress(ctx, FIREBALL, none)), ask, cast: { spell: () => ({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }), run, problem } });
+    await send([], spot);
+    expect(await send([], spot)).toMatchObject({ ok: true });
+    expect(new Set(idsOf(ask)).size).toBe(1);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(await send([], spot)).toEqual({ ok: false, error: 'No diamond dust left.', unsent: true });
+  });
+
   it('a lost answer\'s id is not used for the same press on a later turn', async () => {
     const lost: CombatRequestAck = { ok: false, error: 'No answer from the server.', local: true };
     const answers = [lost, ok()];
@@ -240,7 +289,7 @@ describe('sending', () => {
 
   it('total cover is said of the target and nothing is sent; what cannot be said at this target falls back to the plain roll', async () => {
     const ask = vi.fn();
-    expect(await sendPress({ pressed: club1(), ask })(['walled'])).toEqual({ ok: false, error: TOTAL_COVER });
+    expect(await sendPress({ pressed: club1(), ask })(['walled'])).toEqual({ ok: false, error: TOTAL_COVER, unsent: true });
     const odd = weaponPress(ctx, (id) => ({ attack: id ? { ...club, riders: Array.from({ length: 9 }, (_, i) => ({ name: `R${i}`, effectId: `r${i}`, on: true, type: 'fire' as const, effectName: `R${i}`, damage: { expression: '+1d4', dice: 1, sides: 4, bonus: 0, label: `R${i}` } })) } : club }), none);
     expect(await sendPress({ pressed: odd, ask })(['orc'])).toMatchObject({ ok: false, plain: true });
     expect(ask).not.toHaveBeenCalled();
@@ -252,7 +301,7 @@ describe('sending', () => {
     const ask = vi.fn(async (_r: CombatRequest) => ok(++n));
     const run = vi.fn(async () => true);
     const after = vi.fn();
-    const send = sendPress({ pressed: pressed(spellPress(ctx, { ...RAYS, slotLevel: 2 }, none)), ask, cast: { spell: cast, run }, turn: { spend: true }, after });
+    const send = sendPress({ pressed: pressed(spellPress(ctx, { ...RAYS, slotLevel: 2 }, none)), ask, cast: { spell: () => cast, run }, turn: { spend: true }, after });
     expect(await send(['orc', 'orc', 'wolf'])).toEqual({ ok: true, eventIds: ['e1', 'e2', 'e3'] });
     expect(run).toHaveBeenCalledTimes(1);
     expect(after).toHaveBeenCalledTimes(1);
@@ -264,7 +313,7 @@ describe('sending', () => {
   it('an event stands though the sheet did not take the cast, by its word or by throwing', async () => {
     const cast: CastRequest = { name: 'Bless', spellLevel: 1, slotLevel: 1, ritual: false, spend: true };
     for (const run of [async () => false, async () => { throw new Error('offline'); }]) {
-      const send = sendPress({ pressed: pressed(spellPress(ctx, BLESS, none)), ask: async () => ({ ...ok(), warning: 'Not prepared' }), cast: { spell: cast, run } });
+      const send = sendPress({ pressed: pressed(spellPress(ctx, BLESS, none)), ask: async () => ({ ...ok(), warning: 'Not prepared' }), cast: { spell: () => cast, run } });
       expect(await send(['pc', 'bob'])).toEqual({ ok: true, eventIds: ['e1'], warning: `Not prepared. ${SLOT_BY_HAND}` });
     }
   });

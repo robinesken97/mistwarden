@@ -32,16 +32,17 @@ export function whenHit(eventId: string, then: () => void): void {
 const sourceOf = (event: CombatEventSent, sheet: string) => ({ key: event.id, name: event.weapon?.name ?? 'Attack', symbol: <Swords aria-hidden="true" className="size-5" />, sheet });
 export const askAgain = (event: CombatEventSent, sheet: string): void => raiseHit(event, sourceOf(event, sheet));
 
-/** Under a log entry (LogList `under`): the way back to a character's hit whose damage nobody has rolled. A creature without a sheet has none. */
+/** Under a log entry (LogList `under`): the way back to a hit whose damage nobody has rolled: a character's in its sheet, another creature's in the creature's own bar. */
 export function OpenHitButton({ entryKey }: { entryKey: string }) {
   const event = useCombatEvents((s) => s.events[entryKey.replace(/^event:/, '')]);
   const actor = event ? actorOf(event) : null;
-  const characterId = useGameStore((s) => (actor ? s.tokens[actor.tokenId]?.characterId : undefined));
-  if (!isOpenHit(event) || !actor || !characterId) return null;
+  const token = useGameStore((s) => (actor ? s.tokens[actor.tokenId] : undefined));
+  if (!isOpenHit(event) || !actor || !token) return null;
+  const { characterId } = token;
   return (
     <button type="button" className={LOG_BUTTON} onClick={() => {
-      openSheet({ characterId, tokenId: actor.tokenId, mapId: actor.mapId, quiet: true });
-      askAgain(event, characterId);
+      if (characterId) openSheet({ characterId, tokenId: actor.tokenId, mapId: actor.mapId, quiet: true });
+      askAgain(event, characterId ?? actor.tokenId);
     }}>
       <Swords aria-hidden="true" size={16} strokeWidth={1.6} absoluteStrokeWidth />
       <span className={CAP}>Damage</span>

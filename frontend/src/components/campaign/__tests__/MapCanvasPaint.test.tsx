@@ -710,12 +710,12 @@ describe('the eraser', () => {
     await showMap();
     await paintOn();
     const panel = screen.getByRole('region', { name: 'Mapmaker' });
-    fireEvent.click(within(panel).getByRole('button', { name: /^Second colour/ }));
-    fireEvent.click(within(panel).getByRole('button', { name: 'Stone' }));
-    expect(within(panel).getByRole('button', { name: /^Second colour/ })).toHaveAccessibleName('Second colour: Stone');
+    press('r');
+    const second = () => within(panel).getByRole('radiogroup', { name: 'Second color' });
+    fireEvent.click(within(second()).getByRole('radio', { name: 'Stone' }));
+    expect(within(second()).getByRole('radio', { name: 'Stone' })).toBeChecked();
     press('e');
-    expect(within(panel).queryByRole('button', { name: /^Second colour/ })).toBeNull();
-    expect(within(panel).queryByRole('button', { name: 'Stone' })).toBeNull();
+    expect(within(panel).queryByRole('radiogroup')).toBeNull();
     drag({ clientX: 100, clientY: 100 }, { clientX: 200, clientY: 120 });
     expect(lastStrokeStyle()).toBe('#e8dcc4');
     press('b');
@@ -729,22 +729,25 @@ describe('the eraser', () => {
     press('e');
     drag({ clientX: 100, clientY: 100 }, { clientX: 200, clientY: 120 });
     expect(lastStrokeStyle()).toBe('#2b3a4c');
-    press('b');
-    expect(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('button', { name: /^Second colour/ })).toHaveAccessibleName('Second colour: #2b3a4c');
+    press('r');
+    // No swatch is that colour, so it stands in the grid's hex field.
+    expect(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('textbox', { name: 'Custom colour hex code' })).toHaveValue('#2b3a4c');
   });
 
   it('keeps the second colour chosen when Mapmaker is opened again', async () => {
     await showMap();
     await paintOn();
     const panel = () => within(screen.getByRole('region', { name: 'Mapmaker' }));
-    fireEvent.click(panel().getByRole('button', { name: /^Second colour/ }));
-    fireEvent.click(panel().getByRole('button', { name: 'Stone' }));
+    const stone = () => within(panel().getByRole('radiogroup', { name: 'Second color' })).getByRole('radio', { name: 'Stone' });
+    press('r');
+    fireEvent.click(stone());
     fireEvent.click(panel().getByRole('button', { name: 'Done painting' }));
     // The canvas is let go once the map's own picture is back, so the next open makes a new one.
     pictures[1].load();
     await pictures[1].decoded();
     await paintOn();
-    expect(panel().getByRole('button', { name: /^Second colour/ })).toHaveAccessibleName('Second colour: Stone');
+    press('r');
+    expect(stone()).toBeChecked();
   });
 });
 
@@ -772,12 +775,12 @@ describe('lines, rectangles and ellipses', () => {
     await showMap();
     await paintOn();
     choose('Line');
-    fireEvent.click(screen.getByRole('checkbox', { name: '15 degree steps' }));
+    fireEvent.click(screen.getByRole('switch', { name: '15 degree steps' }));
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 110 });
     const [x, y] = last(callsOfPicture('lineTo'))!.args as [number, number];
     expect(x).toBeCloseTo(300.25, 1);
     expect(y).toBeCloseTo(100, 5);
-    fireEvent.click(screen.getByRole('checkbox', { name: '15 degree steps' }));
+    fireEvent.click(screen.getByRole('switch', { name: '15 degree steps' }));
     mouse.down(input(), { clientX: 100, clientY: 100 }, 0, { shiftKey: true });
     mouse.move(input(), { clientX: 200, clientY: 195 }, 1, { shiftKey: true });
     mouse.up(input(), { clientX: 200, clientY: 195 });
@@ -789,7 +792,7 @@ describe('lines, rectangles and ellipses', () => {
     await showMap();
     await paintOn();
     choose('Rectangle');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Snap to grid' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Snap to grid' }));
     drag({ clientX: 52, clientY: 47 }, { clientX: 148, clientY: 104 });
     expect(last(callsOfPicture('rect'))?.args).toEqual([50, 50, 100, 50]);
     expect(callsOfPicture('stroke')).toHaveLength(1);
@@ -800,7 +803,7 @@ describe('lines, rectangles and ellipses', () => {
     await showMap();
     await paintOn();
     choose('Ellipse');
-    fireEvent.click(screen.getByRole('radio', { name: 'Outline and fill' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Both' }));
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     expect(last(callsOfPicture('ellipse'))?.args).toEqual([200, 150, 100, 50, 0, 0, Math.PI * 2]);
     expect(callsOfPicture('fill')).toHaveLength(1);
@@ -1015,8 +1018,8 @@ describe('a selection', () => {
 
   /** Choose a second colour that is not the map's own, so a hole in the second colour would show. */
   const chooseStone = () => {
-    fireEvent.click(panel().getByRole('button', { name: /^Second colour/ }));
-    fireEvent.click(panel().getByRole('button', { name: 'Stone' }));
+    press('r');
+    fireEvent.click(within(panel().getByRole('radiogroup', { name: 'Second color' })).getByRole('radio', { name: 'Stone' }));
   };
   const lastFillStyle = () => pictureCanvas()?.getContext('2d')?.fillStyle;
 
@@ -1263,8 +1266,8 @@ describe('a stamp', () => {
     fireEvent.click(panel().getByRole('button', { name: 'Stamp' }));
     fireEvent.click(panel().getByRole('button', { name: 'Chest' }));
     expect(panel().getByRole('button', { name: 'Chest' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(panel().getByRole('button', { name: 'Turn: 0°' }));
-    expect(panel().getByRole('button', { name: 'Turn: 90°' })).toBeInTheDocument();
+    chooseOption(panel().getByRole('combobox', { name: 'Turn' }), '90°');
+    expect(panel().getByRole('combobox', { name: 'Turn' })).toHaveTextContent('90°');
     mouse.down(input(), { clientX: 130, clientY: 260 });
     mouse.up(input(), { clientX: 130, clientY: 260 });
     expect(callsOfPicture('translate')!.slice(-1)[0]?.args).toEqual([125, 275]);
@@ -1278,11 +1281,11 @@ describe('a stamp', () => {
     await paintOn();
     fireEvent.click(panel().getByRole('button', { name: 'Stamp' }));
     expect(panel().getByRole('button', { name: 'Door' })).toHaveAttribute('aria-pressed', 'true');
-    expect(panel().getByRole('button', { name: 'Door' }).className).toContain('aria-pressed:bg-amber-400/30');
+    expect(panel().getByRole('button', { name: 'Door' }).className).toContain('bg-brand/22');
     mouse.down(input(), { clientX: 130, clientY: 260 });
     mouse.up(input(), { clientX: 130, clientY: 260 });
     expect(callsOfPicture('translate')!.slice(-1)[0]?.args).toEqual([125, 250]);
-    fireEvent.click(panel().getByRole('checkbox', { name: 'Snap to grid' }));
+    fireEvent.click(panel().getByRole('switch', { name: 'Snap to grid' }));
     mouse.down(input(), { clientX: 130, clientY: 260 });
     mouse.up(input(), { clientX: 130, clientY: 260 });
     expect(callsOfPicture('translate')!.slice(-1)[0]?.args).toEqual([130, 260]);
@@ -1459,7 +1462,7 @@ describe('polygons and curves', () => {
     await showMap();
     await paintOn();
     choose('Polygon');
-    fireEvent.click(screen.getByRole('radio', { name: 'Outline and fill' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Both' }));
     click(100, 100);
     click(200, 100);
     click(150, 200);
@@ -1586,7 +1589,7 @@ describe('textures', () => {
     await showMap();
     await paintOn();
     choose('Rectangle');
-    fireEvent.click(screen.getByRole('radio', { name: 'Outline and fill' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Both' }));
     texture('bricks');
     drag({ clientX: 100, clientY: 100 }, { clientX: 200, clientY: 200 });
     expect(callsOfPicture('createPattern')).toHaveLength(1);
@@ -1734,8 +1737,8 @@ describe('text and the eyedropper', () => {
     mouse.down(input(), { clientX: 410, clientY: 220 });
     mouse.up(input(), { clientX: 410, clientY: 220 });
     expect(read).toEqual([[410, 220, 1, 1]]);
-    expect(within(panel()).getByRole('button', { name: /^Colour:/ })).toHaveAccessibleName('Colour: Dark wood');
     expect(within(panel()).getByRole('button', { name: 'Rectangle' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(within(panel()).getByRole('radiogroup', { name: 'Color' })).getByRole('radio', { name: 'Dark wood' })).toBeChecked();
   });
 });
 
@@ -3357,7 +3360,8 @@ describe('Download picture', () => {
       await showMap(mapWith({ name: 'Crypt: level 1' }));
       await paintOn();
       drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
-      await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('button', { name: 'Download picture' })); });
+      fireEvent.click(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('button', { name: 'More' }));
+      await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Download picture' })); });
       await waitFor(() => expect(saved).toHaveLength(1));
       expect(saved[0].type).toBe('image/png');
       expect(names).toEqual(['Crypt level 1.png']);
@@ -3514,8 +3518,8 @@ describe('paint not saved, its map gone without asking', () => {
 
 /**
  * On the compact layout Paint is in the map's More, so the band stays one
- * row, and its tools are a strip at the map's foot (PaintStrip), the map
- * live above it: the stack has no Paint panel there. A tablet turned across
+ * row, and its tools are a strip at the map's foot, the map
+ * live above it: the stack has no Mapmaker card there. A tablet turned across
  * the layouts keeps the paint, since the map stays mounted.
  */
 describe('on the compact layout', () => {
