@@ -1,0 +1,69 @@
+// Added for Mistwarden on 2026-12-25.
+// Dev page: a creature's stat block card with SRD 5.1 creatures, the content of nacht/skizzen/karte and statblock-5.
+//   /dev/creature?c=bandit|dragon&fight=1&tab=Info|Effects
+import { useEffect, useState } from 'react';
+import { GameSystem, TokenDisposition, TokenType, type Token } from '@/types';
+import { useGameStore } from '@/stores/gameStore';
+import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
+import StatBlockCards from '@/components/campaign/map/StatBlockCards';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { noop, token, useWide } from './panelHarness';
+
+const QUERY = new URLSearchParams(location.search);
+
+const BANDIT = {
+  creatureType: 'Medium humanoid (any race)', challengeRating: '1/8', alignment: 'Any non-lawful alignment', xp: 25,
+  ac: 12, speed: '30 ft.', hpMax: 11, hitDice: '2d8+2', armorDescription: 'Leather armor', languages: 'Any one language (usually Common)',
+  abilities: { str: 11, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
+  description: 'Bandits work the old trade roads in small gangs, often under a captain who plans the ambush. Most rob out of need and run once a fight turns against them. A few can be talked out of it for coin or a warm meal.',
+  actions: [
+    { name: 'Scimitar', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 4 (1d6 + 1) slashing damage.' },
+    { name: 'Light Crossbow', description: 'Ranged Weapon Attack: +3 to hit, range 80/320 ft., one target. Hit: 5 (1d8 + 1) piercing damage.' },
+  ],
+};
+const DRAGON = {
+  creatureType: 'Huge dragon', challengeRating: '14', alignment: 'Chaotic evil', xp: 11500,
+  ac: 19, speed: '40 ft., fly 80 ft., swim 40 ft.', hpMax: 195, hitDice: '17d12+85', armorDescription: 'Natural armor', languages: 'Common, Draconic',
+  abilities: { str: 23, dex: 14, con: 21, int: 14, wis: 13, cha: 17 }, savingThrows: { dex: 7, con: 10, wis: 6, cha: 8 }, skills: { perception: 11, stealth: 7 },
+  damageImmunities: 'acid', senses: 'blindsight 60 ft., darkvision 120 ft., passive Perception 21',
+  description: 'Black dragons live in sunken ruins and deep swamps. They strike from dark water, weaken their prey with acid and wait for it to tire. No dragon holds a grudge longer.',
+  traits: [{ name: 'Amphibious', description: 'The dragon can breathe air and water.' }, { name: 'Legendary Resistance (3/Day)', description: 'If the dragon fails a saving throw, it can choose to succeed instead.' }],
+  actions: [
+    { name: 'Multiattack', description: 'The dragon can use its Frightful Presence. It then makes three attacks: one with its bite and two with its claws.' },
+    { name: 'Bite', description: 'Melee Weapon Attack: +11 to hit, reach 10 ft., one target. Hit: 17 (2d10 + 6) piercing damage plus 4 (1d8) acid damage.' },
+    { name: 'Claw', description: 'Melee Weapon Attack: +11 to hit, reach 5 ft., one target. Hit: 13 (2d6 + 6) slashing damage.' },
+    { name: 'Frightful Presence', description: 'Each creature of the dragon\'s choice must succeed on a DC 16 Wisdom saving throw or become frightened for 1 minute.' },
+    { name: 'Acid Breath (Recharge 5-6)', description: 'The dragon exhales acid in a 60-foot line. Each creature in that line must make a DC 18 Dexterity saving throw, taking 54 (12d8) acid damage on a failed save.' },
+  ],
+  legendaryActions: [{ name: 'Detect', description: 'The dragon makes a Wisdom (Perception) check.' }, { name: 'Wing Attack (Costs 2 Actions)', description: 'The dragon beats its wings.' }],
+  lairActions: [{ name: 'Pools', description: 'Water within 120 feet of the dragon surges outward in a grasping tide.' }],
+  regionalEffects: [{ name: 'Fouled Water', description: 'Water sources within 1 mile of the lair are fouled.' }],
+};
+
+export default function CreatureBlock() {
+  const wide = useWide();
+  useState(() => {
+    const dragon = QUERY.get('c') === 'dragon';
+    const t: Token = token('c', dragon ? 'Adult Black Dragon' : 'Bandit', TokenType.NPC, TokenDisposition.HOSTILE, {
+      statBlock: (dragon ? DRAGON : BANDIT) as unknown as NonNullable<Token['statBlock']>,
+      hp: dragon ? { current: 195, max: 195, temp: 0 } : { current: 9, max: 11, temp: 0 },
+    });
+    useGameStore.setState({ tokens: { c: t }, combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', initiative: 14 }] } : { active: false, combatants: [] }) as never });
+    useStatBlockCards.setState({ slots: 1, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });
+    return null;
+  });
+  useEffect(() => {
+    const tab = QUERY.get('tab');
+    if (tab) setTimeout(() => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes(tab))?.click(), 100);
+  }, []);
+  return (
+    <ToastProvider>
+      <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, getCreature: async () => ({ ok: false, error: '' }) }, joinedEpoch: 0 } as never}>
+        <div className="relative h-screen overflow-hidden bg-[#14161b]">
+          <StatBlockCards phone={!wide} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={noop} />
+        </div>
+      </WebSocketContext.Provider>
+    </ToastProvider>
+  );
+}

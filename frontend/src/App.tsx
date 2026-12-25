@@ -41,6 +41,7 @@ const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 // The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 const Pilot            = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pilot')) : null;
+const CreatureBlock    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CreatureBlock')) : null;
 const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
 const RollPopups       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RollPopups')) : null;
 const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AuraZone')) : null;
@@ -242,6 +243,7 @@ function App() {
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {Pilot && <Route path="/dev/pilot" element={<Pilot />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
+          {CreatureBlock && <Route path="/dev/creature" element={<CreatureBlock />} />}
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
           {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
           {AreaHits && <Route path="/dev/area-hits" element={<AreaHits />} />}

@@ -4,6 +4,7 @@
 import { abilityModifier, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 import { readDamageType } from '@/utils/rules/effects/res';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { NpcStatBlock } from '@/types';
 import type { Ability } from '@/utils/levelUp';
 
@@ -52,4 +53,14 @@ export function damageGroups(description: string): Array<{ expression: string; t
     const type = readDamageType(found[2]);
     return { expression: found[1]!.replace(/\s+/g, ' '), ...(type && { type }) };
   });
+}
+
+/** The damage types a block is simply immune to, for the hit points' line; a qualified one ("from nonmagical attacks") is not one. */
+export function immuneTypes(immunities: string | undefined): DamageType[] {
+  return (immunities ?? '').split(/[,;]/).map((part) => part.trim().toLowerCase()).filter((part): part is DamageType => (DAMAGE_TYPES as readonly string[]).includes(part));
+}
+
+/** The die of "17d12 + 85", for the Hit Dice symbol; a d8 (Medium) when none is written. */
+export function hitDie(hitDice: string | undefined): number {
+  return Number(/d(\d+)/i.exec(hitDice ?? '')?.[1] ?? 8);
 }

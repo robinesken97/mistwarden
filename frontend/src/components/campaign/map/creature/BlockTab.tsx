@@ -2,7 +2,7 @@
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
 import { useState, type ReactNode } from 'react';
-import { Ban, Eye, MoveHorizontal, Ruler, ScrollText, ShieldCheck, Skull, Undo2, Waves, Wind } from 'lucide-react';
+import { ArrowRightFromLine, Ban, Eye, Ruler, ScrollText, ShieldCheck, Skull, Undo2, Waves, Wind } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
 import { actionRolls } from '@/utils/npcRolls';
@@ -81,7 +81,7 @@ export default function BlockTab({ statBlock, creature, onRoll }: Props) {
     const parts = [
       cost !== undefined && `Costs ${cost}`,
       counted?.spent && <span className="text-warning-ink">Spent</span>,
-      reach.reach && <span className="inline-flex items-center gap-1.5"><MoveHorizontal aria-hidden="true" className="size-3.5" />{reach.reach}</span>,
+      reach.reach && <span className="inline-flex items-center gap-1.5"><ArrowRightFromLine aria-hidden="true" className="size-3.5" />{reach.reach}</span>,
       reach.range && <span className="inline-flex items-center gap-1.5"><Ruler aria-hidden="true" className="size-3.5" />{reach.range}</span>,
       counted?.count && <Pips {...counted.count} word="today" />,
       counted?.note,

@@ -21,6 +21,7 @@ import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
 import { useRollPartsTip } from '@/components/character-sheets/useRollPartsTip';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import HeadName from '@/components/sheet-head/HeadName';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
 import HeadFacts, { type HeadFact } from '@/components/sheet-head/HeadFacts';
@@ -37,7 +38,7 @@ import { proficiencyWorkings, readSaveRows } from '@/components/campaign/npc-sta
 import { useCreatureParts } from '../creatureParts';
 import BlockTab from './BlockTab';
 import InfoTab from './InfoTab';
-import { ABILITY_OF, initiativeBonus, speedFacts, typeParts } from './model';
+import { ABILITY_OF, immuneTypes, initiativeBonus, speedFacts, typeParts } from './model';
 
 type Tab = 'block' | 'effects' | 'info';
 
@@ -150,6 +151,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
     { id: 'info' as const, label: 'Info', icon: Info },
   ];
   const max = hp?.max ?? statBlock.hpMax;
+  const immune = immuneTypes(statBlock.damageImmunities);
 
   return (
     <div
@@ -167,7 +169,19 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
           leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10" />}
           buttons={buttons}
         />
-        {max != null && <HeadHitPoints current={hp?.current ?? max} max={max} temp={hp?.temp} />}
+        {max != null && (
+          <HeadHitPoints
+            current={hp?.current ?? max}
+            max={max}
+            temp={hp?.temp}
+            // shortcut: from three types on they stand in Senses and defences alone.
+            right={immune.length > 0 && immune.length < 3 && immune.map((type) => (
+              <span key={type} title={`Immune to ${type} damage.`} className="flex items-center gap-1.5 text-sm text-ink-muted">
+                <DamageTypeIcon type={type} size={16} />Immune
+              </span>
+            ))}
+          />
+        )}
         <HeadFacts facts={facts} />
         {abilities && <HeadAbilities creature abilities={abilities} saves={saves} />}
         <CreatureTurn token={token} />
