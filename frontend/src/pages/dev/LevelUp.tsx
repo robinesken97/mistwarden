@@ -8,6 +8,9 @@
 //   ?lv=4     Bard 3 to 4: the ability scores step
 //   ?c=multi  Fighter taken as a new class
 //   ?c=split  a sheet that records no levels per class
+//   ?c=pal    Paladin 2 / Sorcerer 1, a Sorcerer level (a spell can be replaced); ?c=third takes Fighter as a third class
+//   ?c=plain  Fighter 1 to 2: a level without any choice
+//   ?c=half   ?lv=4 with "A feat instead": a feat that raises one of two scores
 //   ?c=saving / ?c=fail  the last button pressed: the save hangs / fails
 // The page marks <html data-ready> once it stands on its step.
 // Names are invented.
@@ -24,7 +27,9 @@ import type { ClassListRow } from '@/types/classes';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
 const q = new URLSearchParams(window.location.search);
-const from = Number(q.get('lv') ?? 3) - 1;
+const pal = q.get('c') === 'pal' || q.get('c') === 'third';
+const plain = q.get('c') === 'plain';
+const from = pal || plain ? 1 : Number(q.get('lv') ?? 3) - 1;
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const STATS = { strength: score(8), dexterity: score(14), constitution: score(12), intelligence: score(13), wisdom: score(10), charisma: score(16) };
@@ -52,9 +57,20 @@ const SHEET = {
   },
 } as unknown as FifthEditionCharacterData;
 
+/** The Paladin / Sorcerer and the Fighter 1 sheets, over the Bard's. */
+const OTHER = pal ? {
+  class: 'Paladin / Sorcerer', level: 3, stats: { ...STATS, strength: score(14) },
+  hp: { maximum: 28, current: 28, temporary: 0 }, hitDice: [{ class: 'Paladin', die: 'd10', maximum: 2, remaining: 2 }, { class: 'Sorcerer', die: 'd6', maximum: 1, remaining: 1 }],
+  classes: [{ name: 'Paladin', level: 2 }, { name: 'Sorcerer', level: 1, subclass: 'Draconic Bloodline' }],
+  spellcasting: { class: 'Sorcerer', ability: 'charisma', spellSaveDC: 13, spellAttackBonus: 5, slots: { '1': { total: 3, used: 0 } }, cantrips: ['Fire Bolt', 'Mage Hand'], spells: [{ ...known('Magic Missile', 1), class: 'Sorcerer' }, { ...known('Shield', 1), class: 'Sorcerer' }] },
+} : plain ? {
+  class: 'Fighter', level: 1, stats: { ...STATS, strength: score(16) }, hp: { maximum: 11, current: 11, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 1, remaining: 1 }],
+  classes: [{ name: 'Fighter', level: 1 }], spellcasting: undefined,
+} : {};
+
 const CHARACTER = {
   id: 'char-1', userId: 'u1', name: 'Maren', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', tokenImageUrl: null,
-  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', data: SHEET,
+  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', data: { ...SHEET, ...OTHER },
 } as unknown as Character;
 
 const DICE: Record<string, number> = { Barbarian: 12, Bard: 8, Cleric: 8, Druid: 8, Fighter: 10, Monk: 8, Paladin: 10, Ranger: 10, Rogue: 8, Sorcerer: 6, Warlock: 8, Wizard: 6 };
@@ -69,7 +85,11 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
         .map((l, i) => ({ ...l, cantripsKnown: i < 3 ? 2 : 3, spellsKnown: BARD_KNOWN[i] })),
     }
     : name === 'Fighter'
-      ? { hitDie, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: levels({ 1: ['Fighting Style', 'Second Wind'] }) }
+      ? { hitDie, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: levels({ 1: ['Fighting Style', 'Second Wind'], 2: ['Action Surge'] }) }
+      : name === 'Paladin'
+        ? { hitDie, savingThrows: ['wisdom', 'charisma'], casterKind: 'half', spellcastingAbility: 'charisma', subclassLevel: 3, levels: levels({ 1: ['Divine Sense'], 2: ['Fighting Style', 'Divine Smite'] }) }
+        : name === 'Sorcerer'
+          ? { hitDie, savingThrows: ['constitution', 'charisma'], casterKind: 'full', spellcastingAbility: 'charisma', subclassLevel: 1, levels: levels({ 1: ['Spellcasting'], 2: ['Font of Magic'] }).map((l, i) => ({ ...l, cantripsKnown: 4, spellsKnown: i + 2 })) }
       : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: levels({}) },
 }));
 const LORE = {
@@ -86,12 +106,13 @@ const ABOUT: Record<string, { description: string; featureTexts: Record<string, 
       'Ability Score Improvement': 'You can increase one ability score of your choice by 2, or two ability scores of your choice by 1.',
     },
   },
-  Fighter: { description: 'A master of weapons and armour who outlasts others in a fight.', featureTexts: { 'Fighting Style': 'You adopt a particular style of fighting as your specialty.', 'Second Wind': 'You can draw on your stamina to protect yourself from harm.' } },
+  Fighter: { description: 'A master of weapons and armour who outlasts others in a fight.', featureTexts: { 'Fighting Style': 'You adopt a particular style of fighting as your specialty.', 'Second Wind': 'You can draw on your stamina to protect yourself from harm.', 'Action Surge': 'You can push yourself beyond your normal limits for a moment.' } },
+  Sorcerer: { description: 'A caster whose magic comes from within.', featureTexts: { 'Font of Magic': 'You tap into a deep wellspring of magic within yourself.' } },
 };
 
 const spell = (name: string, level: number, school: string, range: string) =>
   ({ id: name.toLowerCase().replace(/ /g, '-'), name, level, school, range, classes: ['Bard'], source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, ritual: false, concentration: false, element: 'none' }) as unknown as SpellSummary;
-const SPELLS = [spell('Shatter', 2, 'Evocation', '60 ft.'), spell('Invisibility', 2, 'Illusion', 'Touch'), spell('Suggestion', 2, 'Enchantment', '30 ft.'), spell('Healing Word', 1, 'Evocation', '60 ft.'), spell('Vicious Mockery', 0, 'Enchantment', '60 ft.')];
+const SPELLS = [spell('Burning Hands', 1, 'Evocation', 'Self'), spell('Shatter', 2, 'Evocation', '60 ft.'), spell('Invisibility', 2, 'Illusion', 'Touch'), spell('Suggestion', 2, 'Enchantment', '30 ft.'), spell('Healing Word', 1, 'Evocation', '60 ft.'), spell('Vicious Mockery', 0, 'Enchantment', '60 ft.')];
 
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 Object.assign(api, {
@@ -100,7 +121,7 @@ Object.assign(api, {
     const cls = CLASSES.find((c) => c.id === id)!;
     return Object.assign({ description: '', featureTexts: {} }, cls, ABOUT[cls.name], { subclasses: cls.name === 'Bard' ? [LORE] : [] });
   },
-  listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),
+  listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: q.get('c') === 'half' ? [{ id: 'f-stance', name: 'Steady Stance', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { abilityBonus: { value: 1, from: ['strength', 'dexterity'] } }, description: 'You stand your ground.', featureTexts: null }] : [] }),
   listFeatureMappings: async () => [],
   listCampaignSpells: async () => SPELLS,
   getCampaignSpell: async (_c: string, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A sample spell.' }),
@@ -158,7 +179,8 @@ async function drive(alive: () => boolean) {
     last = title;
     await wait();
     if (title === TITLES.class) {
-      if (q.get('c') === 'multi') await press('Fighter');
+      if (q.get('c') === 'multi' || q.get('c') === 'third') await press('Fighter');
+      if (q.get('c') === 'pal') await press('Sorcerer');
       if (from === 2) { await until(() => document.querySelector('[role="dialog"] select')); choose('College of Lore'); }
     } else if (title === TITLES.hp) {
       const random = Math.random;
@@ -167,6 +189,13 @@ async function drive(alive: () => boolean) {
       Math.random = random;
     } else if (title === TITLES.features) {
       await pick('Perception', 'Persuasion', 'Arcana', 'History', 'Stealth');
+    } else if (title === TITLES.asi && q.get('c') === 'half') {
+      (document.querySelector('[role="dialog"] [aria-label="A feat instead"]') as HTMLElement | null)?.click();
+      await wait();
+      await press('Choose a feat');
+      await press('Add');
+      await wait();
+      choose('strength');
     } else if (title === TITLES.asi) {
       (document.querySelector('[role="dialog"] [aria-label="+2 to one score"]') as HTMLElement | null)?.click();
       await wait();
@@ -180,6 +209,14 @@ async function drive(alive: () => boolean) {
     await wait();
     if (title === goal) break;
     await press('Next');
+  }
+  // ?replace=list / =done: the known spell's row, open with its candidates or with the new one chosen.
+  if (goal === TITLES.spells && q.get('replace')) {
+    await press('Replace a spell');
+    if (q.get('replace') === 'done') {
+      await press('Healing Word');
+      await press('Add Burning Hands');
+    }
   }
   if (q.get('c') === 'saving' || q.get('c') === 'fail') await press(`Advance to level ${from + 1}`);
   await wait();
