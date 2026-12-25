@@ -23,6 +23,8 @@ import { listChangeAllowed, listFullMessage } from '@/components/character-sheet
 import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
+import { spendInnate } from '@/utils/innateSpells';
+import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { attunementFullReason, curseBroken, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
@@ -431,6 +433,13 @@ export function sheetAfterMetamagic(sheet: Sheet, options: readonly Metamagic[],
 export function sheetAfterCast(sheet: Sheet, level: number, spend: boolean, pool?: SlotPool): Sheet {
   if (!spend) return sheet;
   return spendSlot(sheet, spendsPact(sheet, { level, pool }) ? 'pact' : level);
+}
+
+/** The sheet after all a cast spends of it: an innate spell's use or the slot, and Metamagic's sorcery points. Throws where it cannot pay. */
+export function sheetAfterSpend(sheet: Sheet, { spend, innate, slotLevel, spellLevel, slotPool, metamagic = [] }: Pick<CastRequest, 'spend' | 'innate' | 'slotLevel' | 'spellLevel' | 'slotPool' | 'metamagic'>): Sheet {
+  if (!spend) return sheet;
+  const spent = innate ? spendInnate(sheet, innate.key) : slotLevel !== null ? sheetAfterCast(sheet, slotLevel, true, slotPool) : sheet;
+  return sheetAfterMetamagic(spent, metamagic, slotLevel ?? spellLevel);
 }
 
 /** What a cast does to the slot in each automation mode: spends it, asks first, or leaves it. */

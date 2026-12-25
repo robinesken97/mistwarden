@@ -36,6 +36,8 @@ describe('reach', () => {
     expect(actionReach('The dragon makes three attacks.')).toBeNull();
     expect(actionArea('exhales lightning in a 100-foot line that is 10 feet wide.')).toEqual({ shape: 'line', sizeFt: 100, widthFt: 10 });
     expect(actionArea('a 20-foot-radius sphere')).toEqual({ shape: 'sphere', sizeFt: 20 });
+    expect(actionArea('a 20-foot-radius, 40-foot-high cylinder centered on a point')).toEqual({ shape: 'cylinder', sizeFt: 20 });
+    expect(actionArea('a 40-foot-high, 10-foot-radius cylinder')).toEqual({ shape: 'cylinder', sizeFt: 10 });
     expect(actionArea('a 15-foot cone or a 30-foot line')).toBeNull();
   });
 

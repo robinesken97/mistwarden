@@ -4,24 +4,26 @@
  * as before (no map, no token, damage by hand, a spectator); the bar is TargetBar.tsx.
  */
 
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import { useRollSurroundings } from '@/components/character-sheets/SheetRollPopup';
 import { useRollTable, type RollTable } from '@/components/character-sheets/RollTarget';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { chooseTargets, useTargets } from '@/stores/targetStore';
+import { WITHOUT_TARGET, chooseTargets, useTargets } from '@/stores/targetStore';
+import type { CombatTurnFields } from '@/types/economy';
 import { usesCombatEvents } from '@/utils/combatCast';
 import type { RiderSpend } from '@/utils/sheetMechanics';
 import type { WeaponAttackInput, WeaponAttackOptions } from '@/utils/combatRequests';
 import { attackerWeapon } from '@/utils/rules/attackAutomation';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
+import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import { effectsOn } from '@/utils/rules/targetContext';
 import type { RollMode } from '@/utils/rollModes';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 import { judgeTarget, reachFtOf } from './reach';
 import { whenHit } from './hits';
-import { decidePress, sendPress, weaponPress, type HitAsk, type PressBuilt, type PressSend } from './request';
+import { decidePress, sendPress, weaponPress, type HitAsk, type NoPress, type Pressed, type PressBuilt, type PressSend } from './request';
 
 /** The row as it would roll at this target (null: a stand-in, to see whether it can be sent at all). */
 export interface AimedRow {
@@ -48,7 +50,8 @@ export const drawnTable = (table: RollTable): RollTable => {
   return drawn ? { ...table, map: { ...table.map, tokens: table.map.tokens.filter((t) => t.id === table.attacker.id || drawn.has(t.id)) } } : table;
 };
 
-export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: ((uses: readonly RiderSpend[]) => Promise<boolean>) | undefined): Aim | null {
+/** Where the sheet's character stands at the table, for a press that chooses targets; `available` false where a row does as before. */
+export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore) {
   const table = useRollTable(props.character.id);
   const campaign = useOptionalCampaign();
   const socket = useOptionalWebSocket()?.socket;
@@ -56,37 +59,50 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
   const role = campaign?.userRole ?? undefined;
   const mapId = campaign?.viewedMap?.id;
   const automation = campaign?.campaign?.automation;
-  const { data, mods, heavy } = core;
+  const { rules, secret } = props.rollRules ?? {};
   const available = !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
 
-  const aim = useCallback<Aim>((source, reach, rowOf, today) => {
-    if (!table || !mapId || !socket) return today();
-    const ctx = { mapId, actorTokenId: table.attacker.id, secret: !!props.rollRules?.secret, gm: role === 'GM' };
+  return useMemo(() => {
+    if (!available || !table || !mapId || !socket) return null;
     // Water and the attacker's own conditions count here as in the roll menu (SheetRollPopup.tsx).
     // Only from the creatures drawn for this viewer: one nobody sees must not show in the mode.
-    const situationOf = (targetId: string, weaponName: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
+    const situationOf = (targetId: string, reach: AttackReach | null, picked?: RollMode, weaponName?: string) => judgeTarget(drawnTable(table), targetId, {
       reach, automation, picked,
-      own: { sheet: data, mods: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, rules: props.rollRules?.rules, heavyLoad: heavy },
+      own: { sheet: data, mods: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, rules, heavyLoad: heavy, spellAttack: weaponName === undefined },
       around: surroundings ? {
-        ...surroundings, effects: table.effects,
-        weapon: attackerWeapon(data, weaponName, effectsOn(table.attacker, table.effects)), attackerConditions: data.conditions,
+        ...surroundings, effects: table.effects, attackerConditions: data.conditions,
+        weapon: weaponName === undefined ? null : attackerWeapon(data, weaponName, effectsOn(table.attacker, table.effects)),
       } : undefined,
     })?.situation;
+    return {
+      ctx: { mapId, actorTokenId: table.attacker.id, secret: !!secret, gm: role === 'GM' },
+      situationOf,
+      decide: (press: Pressed | NoPress) => decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press),
+      ask: (request: CombatRequest & CombatTurnFields) => socket.requestCombat(request, true),
+    };
+  }, [available, table, mapId, socket, role, automation, data, mods, heavy, surroundings, secret, rules]);
+}
+
+export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: ((uses: readonly RiderSpend[]) => Promise<boolean>) | undefined): Aim | null {
+  const place = useAimPlace(props, core);
+
+  const aim = useCallback<Aim>((source, reach, rowOf, today) => {
+    if (!place) return today();
     // What the press sends is read when it is sent: the switches may change while the target is chosen.
     let sent: AimedRow | undefined;
-    const press = weaponPress(ctx, (targetId) => (sent = rowOf(targetId)), (targetId, picked) => situationOf(targetId, sent?.attack.name ?? source.name, picked));
-    const decision = decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press);
+    const press = weaponPress(place.ctx, (targetId) => (sent = rowOf(targetId)), (targetId, picked) => place.situationOf(targetId, reach, picked, sent?.attack.name ?? source.name));
+    const decision = place.decide(press);
     if (decision.way === 'plain') {
-      if (decision.hint) useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
+      if (decision.hint) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
       return today();
     }
     chooseTargets({
-      mapId, actorTokenId: table.attacker.id, secret: ctx.secret, source: { ...source, sheet: props.character.id }, mode: 'normal',
+      ...place.ctx, source: { ...source, sheet: props.character.id }, mode: 'normal',
       need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
       send: sendPress({
         pressed: decision.pressed,
         turn: rowOf(null).turn,
-        ask: (request) => socket.requestCombat(request, true),
+        ask: place.ask,
         after: (built, [eventId]) => {
           const row = sent;
           if (row) whenHit(eventId, () => {
@@ -96,7 +112,7 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
         },
       }),
     });
-  }, [table, mapId, socket, role, automation, data, mods, heavy, surroundings, recordRiders, props.rollRules?.secret, props.rollRules?.rules, props.character.id]);
+  }, [place, recordRiders, props.character.id]);
 
-  return available ? aim : null;
+  return place ? aim : null;
 }

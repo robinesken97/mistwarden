@@ -2,10 +2,11 @@
 /** The one choice of targets: its marks, what sending makes of it, and what the map takes from it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  WITHOUT_TARGET, cancelTargets, changeTargetCount, chooseTargets, clearTargetResult, closeTargetResult, escapeTargets, pickTargetMode, placeTargetArea, pressTarget, raiseHit, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
+  MAY_BE_CAST, WITHOUT_TARGET, cancelTargets, chooseTargets, clearTargetResult, closeTargetResult, escapeTargets, pickTargetLevel, pickTargetMode, placeTargetArea, pressTarget, raiseHit, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
   targetAgain, targetsComplete, useTargets, type Sent, type TargetChoice,
 } from '../targetStore';
 import { useCombatEvents } from '../combatEventsStore';
+import { useGameStore } from '../gameStore';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
 const state = () => useTargets.getState();
@@ -19,7 +20,7 @@ const settled = () => vi.waitFor(() => expect(state().sending).toBe(false));
 const held = () => { let answer!: (sent: Sent) => void; return { send: vi.fn(() => new Promise<Sent>((r) => { answer = r; })), answer: (sent: Sent) => answer(sent) }; };
 const there = new Set(['pc', 'orc', 'wolf']);
 
-beforeEach(() => useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, drawn: null, sent: {}, aside: [] }));
+beforeEach(() => useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] }));
 
 describe('choosing', () => {
   it('one target is sent as it is pressed, with the mode picked, and leaves its result', async () => {
@@ -90,10 +91,27 @@ describe('choosing', () => {
     expect(state().marks).toEqual(['orc', 'wolf']);
     await sendTargets();
     expect(c.send).not.toHaveBeenCalled();
-    changeTargetCount(2);
+    takeBackRay(0);
+    for (const id of ['orc', 'wolf']) pressTarget(id);
     expect(targetsComplete(state())).toBe(true);
-    changeTargetCount(1);
-    expect(state().marks).toEqual(['orc']);
+    await sendTargets();
+    expect(c.send).toHaveBeenCalledWith(['wolf', 'orc', 'wolf'], undefined, {});
+  });
+
+  it('another slot level takes its own count and its own cast, and marks past it go', async () => {
+    const sends = { 1: vi.fn(async () => ({ ok: true as const, eventIds: ['e1'] })), 2: vi.fn(async () => ({ ok: true as const, eventIds: ['e2'] })) };
+    const at = (level: number): Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> =>
+      ({ need: { kind: 'several', max: level + 1 }, send: sends[level as 1 | 2], without: null, levels: { at: level, of: [1, 2], to: at } });
+    const c = choice(at(2));
+    chooseTargets(c);
+    for (const id of ['orc', 'wolf', 'pc2']) pressTarget(id);
+    pickTargetLevel(3);
+    expect(state().choice).toBe(c);
+    pickTargetLevel(1);
+    expect(state()).toMatchObject({ marks: ['orc', 'wolf'], choice: { levels: { at: 1 } } });
+    expect(state().choice!.source).toBe(c.source);
+    await sendTargets();
+    expect([sends[1].mock.calls.length, sends[2].mock.calls.length]).toEqual([1, 0]);
   });
 
   it('an area is sent as it is placed, whoever is in it', async () => {
@@ -149,6 +167,31 @@ describe('a refusal', () => {
     await settled();
     expect(c.without).toHaveBeenCalledTimes(1);
     expect(state()).toMatchObject({ choice: null, refusal: { text: WITHOUT_TARGET, anyway: false } });
+  });
+
+  it('of what may have counted is no plain roll either, until its own answer or the next turn', async () => {
+    const lost: Sent = { ok: false, error: 'No answer', lost: true };
+    const answers: Sent[] = [lost, { ok: false, error: 'It cannot be said.', plain: true }, { ok: false, error: 'No action left.' }];
+    const c = choice({ send: vi.fn(async () => answers.shift()!) });
+    chooseTargets(c);
+    for (const target of ['orc', 'wolf']) { pressTarget(target); await settled(); }
+    expect(state().refusal?.text).toBe(MAY_BE_CAST);
+    rollWithoutTarget();
+    expect(c.without).not.toHaveBeenCalled();
+    pressTarget('orc');
+    await settled();
+    rollWithoutTarget();
+    expect(c.without).toHaveBeenCalledTimes(1);
+
+    const next = choice({ send: vi.fn(async () => lost) });
+    chooseTargets(next);
+    pressTarget('orc');
+    await settled();
+    const { combat } = useGameStore.getState();
+    useGameStore.setState({ combat: { ...combat, active: true, round: 2 } });
+    rollWithoutTarget();
+    useGameStore.setState({ combat });
+    expect(next.without).toHaveBeenCalledTimes(1);
   });
 
   it('is said though the choice ended meanwhile, and never in another one\'s place; an error thrown is one', async () => {
