@@ -14,6 +14,7 @@ import { crText, limitsAtLevel } from './rules/transform';
 import { grantDieSides, riderDamage, srdRider } from './rules/fifthEdition';
 import { collectModifiers, featureAuras, holds, sheetTags } from './rules/effects/evaluate';
 import { reactionDice } from './rules/effects/reactions';
+import { restHooks } from './rules/effects/rest';
 import { mappingName, usesUnlimited } from './rules/effects/resync';
 import { saveAttackFacts, saveAttackOf } from './rules/effects/saveAttack';
 import { baseFeatureName, srdMappingByName } from './rules/effects/srdFeatures';
@@ -104,6 +105,11 @@ export function printFeatures(data: FifthEditionCharacterData): { own: PrintFeat
       else out.circles = entry.uses.max;
       out.per = PER[entry.uses.recharge];
     } else if (mapping?.uses && usesUnlimited(mapping.uses, data)) out.per = 'unlimited';
+    // Font of Inspiration and its like: a short rest gives every use back, so the row says so.
+    const max = out.of ?? out.circles;
+    const refills = ({ hook }: { hook: { pool: string | string[]; amount: Parameters<typeof formulaValue>[0] } }) =>
+      [hook.pool].flat().map(baseFeatureName).includes(baseFeatureName(entry.name)) && formulaValue(hook.amount, data) >= max!;
+    if (max && restHooks(data, 'regain').some(refills)) out.per = PER.short;
     if (entry.foretold) out.rolled = entry.foretold.count;
 
     const save = saveAttackOf(data, entry);

@@ -356,6 +356,18 @@ describe('page one of the printed sheet', () => {
     expect(later).toEqual([expect.stringContaining('Night Manners')]);
   });
 
+  it('says short for uses a class level gives back in a short rest', () => {
+    const bard = (level: number) => rows(printed({
+      class: 'Bard',
+      level,
+      classes: [{ name: 'Bard', level }],
+      featuresAndTraits: [{ name: 'Bardic Inspiration', description: '', uses: { max: 4, used: 0, recharge: 'long' } }],
+    }))['Bardic Inspiration']!.textContent;
+    // Font of Inspiration, from level 5.
+    expect(bard(4)).toContain('long');
+    expect(bard(5)).toContain('short');
+  });
+
   it('puts race, class and the rest on one line and leaves fields to write into', () => {
     const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
     expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5 Human Fighter', 'Acolyte', 'Neutral', 'XP 6500', 'Player Sam']);
