@@ -96,7 +96,7 @@ export function ListRow({ tone, symbol, title, parts, open, onToggle, onRemove, 
           <BlockStack>
             {children}
             <Button type="button" variant="soft" className="w-full text-danger-ink!" aria-label={removeLabel} onClick={onRemove}>
-              <Trash2 aria-hidden="true" className="size-4" /> Remove
+              <Trash2 aria-hidden="true" className="size-4" /> <span className="[text-box:trim-both_cap_alphabetic]">Remove</span>
             </Button>
           </BlockStack>
         ),

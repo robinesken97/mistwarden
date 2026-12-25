@@ -92,9 +92,11 @@ interface FifthEditionCharacterEditorProps {
   onCancel: () => void;
   /** Whether to offer a token picture to upload; see CharacterSheetProps. */
   allowTokenPicture?: boolean;
+  /** The open section, held by the sheet so that it is still open when the editor is opened again. */
+  sectionState?: [TabId, (section: TabId) => void];
 }
 
-type TabId = (typeof SECTIONS)[number][0];
+export type TabId = (typeof SECTIONS)[number][0];
 
 /** The section a refused box is drawn in, so Save can open it. */
 function tabOfError(key: string): TabId | null {
@@ -320,8 +322,10 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   onDirtyChange,
   onDone,
   allowTokenPicture = true,
+  sectionState,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>('character');
+  const ownSection = useState<TabId>('character');
+  const [activeTab, setActiveTab] = sectionState ?? ownSection;
   const portraitInputId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);

@@ -12,7 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The Metamagic options Careful, Empowered, Heightened and Twinned Spell are offered where the cast goes to targets. Careful and Heightened Spell ask first whom they are for, and Twinned Spell takes two targets. The menu shows what an option costs at each slot's level and turns off the levels the sorcery points do not reach, also where slots are asked about.
 
 ### Changed (the character sheet editor)
-- The 5E sheet editor has eight sections (Character, Stats, Skills, Attacks, Spells, Inventory, Features, Story) with the fields of the other editors. Items, spells, features, own skills and Hit Dice are rows that open to their fields.
+- The 5E sheet editor has eight sections (Character, Stats, Skills, Attacks, Spells, Inventory, Features, Story) with the fields of the other editors. Items, spells, features, own skills and Hit Dice are rows that open to their fields. While the sheet stays open, the editor opens again on the section it was left on.
 
 ### Changed (map tools, Draw and Mapmaker)
 - The cards of DM tools, Draw, Mapmaker, Fit the grid, Display, Spirit Layer and the View menu have the approved look: tools as a grid of symbols, seldom used actions behind "...", Fit the grid as its own window.

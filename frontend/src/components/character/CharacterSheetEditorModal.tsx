@@ -18,7 +18,7 @@ import { CharacterSheetErrorBoundary } from '../character-sheets/ErrorBoundary';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
 
 // Import editor components
-import FifthEditionCharacterEditor from '../character-sheets/fifth-edition/FifthEditionCharacterEditor';
+import FifthEditionCharacterEditor, { type TabId } from '../character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import FantasyD20CharacterEditor from '../character-sheets/fantasy-d20/FantasyD20CharacterEditor';
 import HorrorD100CharacterEditor from '../character-sheets/horror-d100/HorrorD100CharacterEditor';
 import { FlexibleCharacterSheetEdit } from '../character-sheets/flexible/FlexibleCharacterSheetEdit';
@@ -36,12 +36,14 @@ interface CharacterSheetEditorModalProps {
   character: Character;
   onClose: () => void;
   onSaved?: () => void; // Optional callback after save
+  sectionState?: [TabId, (section: TabId) => void];
 }
 
 export default function CharacterSheetEditorModal({
   character,
   onClose,
   onSaved,
+  sectionState,
 }: CharacterSheetEditorModalProps) {
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -165,6 +167,7 @@ export default function CharacterSheetEditorModal({
             onCancel={handleCancel}
             onDirtyChange={setHasUnsavedChanges}
             onDone={onClose}
+            sectionState={sectionState}
           />
         );
       case 'FANTASY_D20':
