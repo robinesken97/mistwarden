@@ -230,26 +230,31 @@ describe('the stat block editor', () => {
 
   it('stops each text box at the server\'s limit', async () => {
     render(<StatBlockEditor statBlock={full} onChange={() => {}} gameSystem={null} />);
+    const section = (name: string) => userEvent.click(screen.getByRole('radio', { name }));
+    expect(maxLength(screen.getByPlaceholderText('30 ft., fly 60 ft.'))).toBe(STAT_BLOCK_LIMITS.maxSpeedLength);
+    expect(maxLength(screen.getByLabelText('Hit dice'))).toBe(STAT_BLOCK_LIMITS.maxHitDiceLength);
+
+    await section('Details');
     expect(maxLength(screen.getByPlaceholderText('Medium humanoid'))).toBe(STAT_BLOCK_LIMITS.maxCreatureTypeLength);
     expect(maxLength(screen.getByPlaceholderText('neutral evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
-    expect(maxLength(screen.getByPlaceholderText('30 ft., fly 60 ft.'))).toBe(STAT_BLOCK_LIMITS.maxSpeedLength);
+    expect(maxLength(screen.getByLabelText('Languages'))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
+    expect(maxLength(screen.getByLabelText('Stat block notes'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
+    // A list is a menu; its typed text ("Other") stops at the same limit.
+    await userEvent.click(screen.getByRole('combobox', { name: 'Damage immunities' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Other' }));
+    expect(maxLength(screen.getByRole('textbox', { name: 'Damage immunities' }))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Defenses & Senses' }));
-    for (const label of ['Damage Vulnerabilities', 'Damage Resistances', 'Damage Immunities', 'Condition Immunities', 'Senses', 'Languages']) {
-      expect(maxLength(screen.getByText(label, { selector: 'label' }).parentElement!.querySelector('input')!)).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
-    }
-    await userEvent.click(screen.getByRole('button', { name: 'Traits' }));
-    expect(maxLength(screen.getByPlaceholderText('Ability name'))).toBe(STAT_BLOCK_LIMITS.maxEntryNameLength);
-    expect(maxLength(screen.getByPlaceholderText('Description...'))).toBe(STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
-    await userEvent.click(screen.getByRole('button', { name: 'Notes' }));
-    expect(maxLength(screen.getByPlaceholderText('Additional notes...'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
+    await section('Actions');
+    await userEvent.click(screen.getByRole('button', { name: 'Keen Hearing' }));
+    expect(maxLength(screen.getByLabelText('Name'))).toBe(STAT_BLOCK_LIMITS.maxEntryNameLength);
+    expect(maxLength(screen.getByLabelText('Description'))).toBe(STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
   });
 
   it('stops adding entries at the most a list may hold', async () => {
     const traits = Array.from({ length: STAT_BLOCK_LIMITS.maxListEntries }, (_, i) => ({ name: `Trait ${i}`, description: '' }));
     render(<StatBlockEditor statBlock={{ ...statBlock, traits }} onChange={() => {}} gameSystem={null} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Traits' }));
-    expect((screen.getByRole('button', { name: /Add entry/ }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: 'Actions' }));
+    expect((screen.getByRole('button', { name: 'Add a trait' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

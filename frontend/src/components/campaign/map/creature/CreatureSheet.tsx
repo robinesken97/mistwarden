@@ -32,6 +32,9 @@ import { TurnActions } from '@/components/sheet/tab-sheet/Actions';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import type { Turn } from '@/components/sheet-head/turnState';
 import type { FlatMenuItem } from '@/components/ui/menu';
+import type socketClient from '@/services/socket';
+import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
+import { useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
@@ -76,6 +79,8 @@ function CreatureTurn({ token }: { token: Token }) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
+  const set = (patch: Parameters<typeof socketClient.setEconomy>[0]['patch']) => void socket!.setEconomy({ tokenId: token.id, patch }).then((answer) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); });
+  const ways = useMoveMenu(token, combatant?.economy?.moving, (mode) => !!npcSpeedOf(token.statBlock?.speed, mode), set);
   if (!combatant) return null;
   const economy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const left = (spent: boolean) => ({ left: spent ? 0 : 1 });
@@ -84,12 +89,11 @@ function CreatureTurn({ token }: { token: Token }) {
     action: left(economy.action), bonus: left(economy.bonus), reaction: left(economy.reaction),
     ...(counted && typeof budget === 'number' && { movement: { left: Math.max(0, budget - economy.movementFt) } }),
   };
-  const set = (patch: Record<string, boolean | number>) => void socket!.setEconomy({ tokenId: token.id, patch }).then((answer) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); });
   const command = (id: string, label: string, run: () => void): FlatMenuItem => ({ kind: 'command', id, label, run });
   const menu = socket && ((slot: 'action' | 'bonus' | 'reaction' | 'movement'): FlatMenuItem[] => {
     if (slot === 'movement') {
       const moved = economy.movementFt;
-      return [command('use', 'Use 5 ft', () => set({ movementFt: moved + 5 })), ...(moved > 0 ? [command('undo', 'Undo last', () => set({ movementFt: Math.max(0, moved - 5) }))] : [])];
+      return [command('use', 'Use 5 ft', () => set({ movementFt: moved + 5 })), ...(moved > 0 ? [command('undo', 'Undo last', () => set({ movementFt: Math.max(0, moved - 5) }))] : []), ...ways];
     }
     return [economy[slot] ? command('undo', 'Undo last', () => set({ [slot]: false })) : command('use', 'Use', () => set({ [slot]: true }))];
   });
@@ -173,7 +177,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
           creature
           name={name}
           type={[...typeParts(statBlock), ...(square ? [square] : [])]}
-          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>*]:size-5!" />}
+          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
           buttons={buttons}
         />
         {max != null && (
@@ -203,7 +207,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
         {tab === 'info' && <InfoTab token={token} statBlock={statBlock} />}
         {tab === 'effects' && (
           <>
-            <ConditionsSection {...slot} />
+            <ConditionsSection {...slot} stands />
             <EffectsSection
               {...slot}
               effects={effects}

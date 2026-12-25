@@ -11,18 +11,22 @@
 // one line while it stands (ui/noticeFold): above the phone's foot under the
 // top cards, else under the block, which ends above them. The next card folds
 // it again, unless somebody types in it.
+// A token pressed on a phone is that head alone too, a character's as well as
+// a creature's, for the GM and for the player whose it is (map/tokenPress.ts):
+// a press on it opens the whole, `onOpenHead`.
 //
 // A 5E block is creature/CreatureSheet.tsx, with its own head; other systems
 // keep the library's viewer. Rolls go through `onRoll`, the token menu's own
 // roll path (MapCanvas), and a 5E block carries the controls for what the
-// creature has spent (creatureParts.tsx). Never shown to players: MapCanvas draws
-// this for the GM alone, and a player's tokens carry no stat block.
+// creature has spent (creatureParts.tsx). A block is never shown to players:
+// their tokens carry none, and on a phone they get their own character's head.
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GripVertical, Pin, X } from 'lucide-react';
 import type { GameSystem, Token } from '@/types';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
@@ -51,14 +55,18 @@ interface StatBlockCardsProps {
   place: { top: number; right: number; bottom: number };
   gameSystem: GameSystem | null;
   onRoll: (token: Token, expression: string, purpose: string) => void;
+  /** The whole of the token whose head was pressed: its block (left out), or its character's sheet. */
+  onOpenHead?: (token: Token) => void;
+  /** The hit points this viewer may see on a token (tokenHitTest.ts visibleTokenHp); left out, the token's own. */
+  hpOf?: (token: Token) => CharacterHpInfo | null;
 }
 
 const squareOf = (token: Token) => `Square ${Math.round(token.position.x)}, ${Math.round(token.position.y)}`;
 
 const ICON_BUTTON = 'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[10px] focus-visible:outline-2 focus-visible:outline-brand';
 
-export default function StatBlockCards({ phone, place, gameSystem, onRoll }: StatBlockCardsProps) {
-  const { cards, slots, close, togglePin } = useStatBlockCards();
+export default function StatBlockCards({ phone, place, gameSystem, onRoll, onOpenHead = (token) => useStatBlockCards.getState().open(token.id), hpOf = (token) => token.hp ?? null }: StatBlockCardsProps) {
+  const { cards, slots, close, togglePin, head, showHead } = useStatBlockCards();
   const tokens = useGameStore((s) => s.tokens);
   const [height, setHeight] = useState<SheetHeight>('half');
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
@@ -88,6 +96,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   useEffect(() => {
     for (const card of cards) if (!tokens[card.tokenId]?.statBlock) close(card.tokenId);
   }, [cards, tokens, close]);
+  useEffect(() => { if (head && !tokens[head]) showHead(null); }, [head, tokens, showHead]);
 
   const open = cards.flatMap((card) => {
     const token = tokens[card.tokenId];
@@ -104,11 +113,30 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
 
   const render = () => {
     if (phone) {
+      const pressed = head ? tokens[head] : undefined;
+      if (pressed) {
+        return headSlot && createPortal(
+          <BlockHead
+            className="w-full"
+            token={pressed}
+            hp={hpOf(pressed)}
+            ac={pressed.statBlock?.ac}
+            onOpen={() => {
+              showHead(null);
+              // Over waiting prompts a block would come up as its head again.
+              if (waiting) unfold(pressed.id);
+              onOpenHead(pressed);
+            }}
+            onClose={() => showHead(null)}
+          />,
+          headSlot,
+        );
+      }
       const first = open[0];
       if (!first) return null;
       if (folded(first.token.id)) {
         return headSlot && createPortal(
-          <BlockHead className="w-full" token={first.token} ac={first.statBlock.ac} onOpen={() => unfold(first.token.id)} onClose={() => close(first.token.id)} />,
+          <BlockHead className="w-full" token={first.token} hp={hpOf(first.token)} ac={first.statBlock.ac} onOpen={() => unfold(first.token.id)} onClose={() => close(first.token.id)} />,
           headSlot,
         );
       }
@@ -151,7 +179,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         style={{ ...place, top: place.top + toastRoom, ...(held && waiting > 0 && { bottom: Math.max(place.bottom, notices + 8) }) }}
       >
         {open.map(({ card, token, statBlock }) => folded(token.id) ? (
-          <BlockHead key={card.tokenId} token={token} ac={statBlock.ac} onOpen={() => unfold(token.id)} onClose={() => close(token.id)} />
+          <BlockHead key={card.tokenId} token={token} hp={hpOf(token)} ac={statBlock.ac} onOpen={() => unfold(token.id)} onClose={() => close(token.id)} />
         ) : (
           <StatCard
             key={card.tokenId}
@@ -180,15 +208,15 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
 
 const CARD_WIDTH = `${CARD_COLUMN.width} max-w-[calc(100vw-2rem)]`;
 
-/** A stat block while a prompt waits: its name, hit points, AC and X in one line. */
-function BlockHead({ token, ac, onOpen, onClose, className = CARD_WIDTH }: { token: Token; ac: number; onOpen: () => void; onClose: () => void; className?: string }) {
+/** A stat block while a prompt waits, or a token pressed on a phone: its name, hit points, AC and X in one line. */
+function BlockHead({ token, hp, ac, onOpen, onClose, className = CARD_WIDTH }: { token: Token; hp: CharacterHpInfo | null; ac?: number; onOpen: () => void; onClose: () => void; className?: string }) {
   const name = tokenDisplayName(token);
   return (
-    <section data-table-card="" data-stat-id={token.id} aria-label={`${name} stat block`} onClickCapture={holdPressAfterMove} className={cn('pointer-events-auto text-ink', className, TABLE_CARD)}>
+    <section data-table-card="" data-stat-id={token.id} aria-label={token.characterId ? name : `${name} stat block`} onClickCapture={holdPressAfterMove} className={cn('pointer-events-auto text-ink', className, TABLE_CARD)}>
       <HeadShrunk
         creature
         name={name}
-        hp={token.hp ?? undefined}
+        hp={hp ? { ...(hp.form ?? hp), temp: hp.temp } : undefined}
         ac={ac}
         onOpen={onOpen}
         end={<button type="button" onClick={onClose} aria-label="Close" title="Close" className="inline-flex h-11 w-8 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><X className="size-5" aria-hidden="true" /></button>}

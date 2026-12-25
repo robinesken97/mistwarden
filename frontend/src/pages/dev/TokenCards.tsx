@@ -111,7 +111,7 @@ function TokenCards() {
           <h2 className="text-sm text-ink-muted">Detail card, GM</h2>
           <div className="relative h-[56rem] rounded-xl bg-[#14161b]">
             <TokenDetailsCard token={TOKENS[2]} square={{ x: 3, y: 4 }} hp={{ current: 28, max: 59, temp: 0 }} mayMove gmView
-              onClose={noop} onEndEffect={noop} onAcceptEffect={noop} onHideEffect={noop} onStatBlock={noop} statBlockIconOnly={window.innerWidth < 820} />
+              onClose={noop} onEndEffect={noop} onAcceptEffect={noop} onHideEffect={noop} />
           </div>
         </section>
       </div>

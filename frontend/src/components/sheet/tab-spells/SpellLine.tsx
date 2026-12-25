@@ -21,6 +21,7 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
+import RuleText from '@/components/ui/RuleText';
 import { useAskTwice } from '@/hooks/useAskTwice';
 import api from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -174,10 +175,10 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
     <div className="flex flex-col gap-3">
       {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
       {linked && full.isLoading && <p className="text-ink-muted">Loading description...</p>}
-      {text && <div className={prose}><Markdown>{text}</Markdown></div>}
-      {linked && spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
+      {text && <div className={prose}><Markdown terms>{text}</Markdown></div>}
+      {linked && spell.description && <p className="whitespace-pre-wrap"><RuleText text={spell.description} /></p>}
       {linked && full.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
-      {higher && <div><h4 className="mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></div>}
+      {higher && <div><h4 className="mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown terms>{higher}</Markdown></div></div>}
       {linked?.attackType && (
         <RollEntry expression={d20} headline={formatFormula(d20)} label={`Roll spell attack for ${spell.name}, ${d20.slice(4)}`}
           onRoll={onRollAttack && (() => void onRollAttack(d20, attackPurpose(spell.name)))} dieAttrs={sheetRoll} className={ROLL}>Spell attack</RollEntry>

@@ -36,7 +36,7 @@ export interface HeadSave {
 }
 
 /** The bars of the Character Builder's ability step (CharacterBuilder STEPS). */
-const BARS = 'M4 20V10M10 20V4M16 20v-7M22 20H2';
+export const BARS = 'M4 20V10M10 20V4M16 20v-7M22 20H2';
 
 /** Line, a muted word with its symbol, line: smaller than a group head, only in the pinned head. */
 function LinedHead({ icon, children }: { icon: ReactNode; children: string }) {

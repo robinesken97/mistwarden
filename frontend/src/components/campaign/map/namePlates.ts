@@ -177,6 +177,10 @@ function fit(ctx: CanvasRenderingContext2D, name: string): { text: string; width
   return entry;
 }
 
+/** Said on the plate of a target too far away, `PART_GAP` either side of the line before it. */
+export const OUT_OF_REACH = 'Out of reach';
+const PART_GAP = 8;
+
 export interface NamePlateMarks {
   /** The GM keeps the name from the table: a dashed amber edge and a crossed eye, on the GM's screen only. */
   nameHidden?: boolean;
@@ -188,6 +192,8 @@ export interface NamePlateMarks {
   active?: boolean;
   /** A creature's disposition as a disc with a glyph at the plate's left end; a plate with no name is the disc alone. */
   disposition?: DispositionValue;
+  /** Too far for the action whose targets are chosen: said after the name, a short line between. */
+  outOfReach?: boolean;
 }
 
 /**
@@ -205,10 +211,13 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const height = flying ? String(marks.elevation) : '';
   const heightW = flying ? ctx.measureText(height).width : 0;
   const mark = marks.nameHidden ? MARK : 0;
+  const said = marks.outOfReach ? ctx.measureText(OUT_OF_REACH).width : 0;
+  /** No name to set it apart from. */
+  const saidAlone = said > 0 && text === '';
   const cue = marks.disposition ? CUE_INSET + CUE + CUE_GAP - PAD_X : 0;
   // No name: the disc alone, the plate's round end all round it.
-  const bare = !!marks.disposition && text === '';
-  const w = bare ? NAME_PLATE_HEIGHT : width + PAD_X * 2 + cue + mark + (flying ? WING_GAP * 2 + WING + heightW : 0);
+  const bare = !!marks.disposition && text === '' && !said;
+  const w = bare ? NAME_PLATE_HEIGHT : width + PAD_X * 2 + cue + mark + (flying ? WING_GAP * 2 + WING + heightW : 0) + said + (said > 0 && !saidAlone ? PART_GAP * 2 + 1 : 0);
   const left = -w / 2;
   const h = NAME_PLATE_HEIGHT;
   const cy = h / 2;
@@ -253,7 +262,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // low. The wings' ink box sits on the same cap band (Robin, 2026-12-13).
   ctx.textBaseline = 'alphabetic';
   const ink = marks.active ? mapRgb('bg-base', '9 9 8') : PLATE_INK;
-  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
+  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : marks.outOfReach ? mapRgb('ink-muted', '177 175 167') : PLATE_INK;
   const nameX = left + PAD_X + cue + mark;
   if (!bare) ctx.fillText(text, nameX, cy + capHeight / 2);
   if (flying) {
@@ -261,6 +270,15 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
     drawStateGlyph(ctx, 'wing', wingX, cy, WING, ink);
     ctx.fillStyle = marks.active ? ink : ELEVATION_INK;
     ctx.fillText(height, wingX + WING / 2 + WING_GAP, cy + capHeight / 2);
+  }
+  if (said > 0) {
+    const saidX = -left - PAD_X - said;
+    if (!saidAlone) {
+      ctx.fillStyle = marks.active ? 'rgba(0, 0, 0, 0.3)' : NAME_RIM;
+      ctx.fillRect(saidX - PART_GAP - 1, cy - 6, 1, 12);
+    }
+    ctx.fillStyle = marks.active ? ink : mapRgb('warning-ink', '232 156 24');
+    ctx.fillText(OUT_OF_REACH, saidX, cy + capHeight / 2);
   }
   ctx.restore();
 }

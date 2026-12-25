@@ -11,6 +11,7 @@ import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { RarityRing } from '@/components/campaign/LibraryRow';
 import { Row } from '@/components/ui/Row';
 import QuantitySelect from '@/components/ui/QuantitySelect';
+import RuleText from '@/components/ui/RuleText';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemDescription } from '@/components/campaign/ItemLibrary';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
@@ -104,7 +105,7 @@ export function SpellEntry({ campaignId, spell, onRemove }: { campaignId: string
           <Check className="size-5" aria-hidden="true" />
         </button>
       )}>
-      {spell.description ? <p className="whitespace-pre-wrap">{spell.description}</p> : row ? <SpellDetails campaignId={campaignId} spell={row} bare /> : <p>Not in the Spell Library.</p>}
+      {spell.description ? <p className="whitespace-pre-wrap"><RuleText text={spell.description} /></p> : row ? <SpellDetails campaignId={campaignId} spell={row} bare /> : <p>Not in the Spell Library.</p>}
     </Entry>
   );
 }

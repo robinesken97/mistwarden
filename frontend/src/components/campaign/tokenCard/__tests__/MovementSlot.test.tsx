@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-14 (p08 move-tele).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { TokenLayer, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { useSheetOf } from '@/hooks/useSheetOf';
@@ -21,7 +21,7 @@ const ogre = {
   type: TokenType.NPC, conditions: [], rotation: 0, controlledBy: null, characterId: null
 } as unknown as Token;
 
-const fight = (economy: { movementFt: number; budgetFt?: number | null; dashed?: boolean; action?: boolean; bonus?: boolean } | null) => useGameStore.setState({
+const fight = (economy: { movementFt: number; budgetFt?: number | null; dashed?: boolean; action?: boolean; bonus?: boolean; moving?: 'climb' } | null) => useGameStore.setState({
   combat: { active: economy !== null, round: 1, currentTokenId: ogre.id, combatants: economy ? [{ tokenId: ogre.id, mapId: 'm', initiative: 12, economy: { reaction: false, action: false, bonus: false, budgetFt: economy.dashed ? 80 : 40, ...economy } }] : [] },
 } as never);
 
@@ -117,10 +117,17 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     await waitFor(() => expect(socketMock.setEconomy).toHaveBeenCalledWith({ tokenId: 'tok-ogre', patch: { dashed: false } }));
   });
 
-  it('lets only someone who may move the token, in the card that stays open, switch Dash', () => {
-    fight({ movementFt: 0 });
-    render(<MovementSlot token={ogre} gmView={false} interactive docked={false} mayMove={false} />);
-    expect(screen.getByRole('button', { name: 'Use Dash' })).toBeDisabled();
+  it('offers nothing to press to someone who may not move the token, and says what it is doing', () => {
+    fight({ movementFt: 10 });
+    const card = <MovementSlot token={ogre} gmView={false} interactive docked={false} mayMove={false} />;
+    const { rerender } = render(card);
+    expect(screen.getByRole('meter', { name: 'Movement used' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.queryAllByRole('switch')).toEqual([]);
+    act(() => fight({ movementFt: 10, moving: 'climb' }));
+    rerender(card);
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(screen.getByRole('switch', { name: 'Climb' })).toBeDisabled();
   });
 
   it('says why Dash cannot be taken back, as the server answers', async () => {
@@ -164,7 +171,7 @@ describe('Fly and Burrow', () => {
   beforeEach(() => { socketMock.setEconomy.mockClear(); });
   afterEach(() => { cleanup(); fight(null); });
   const sheetOf = vi.mocked(useSheetOf);
-  const modes = () => screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label')).filter((l) => l !== 'Surprised');
+  const modes = () => screen.queryAllByRole('switch').map((s) => s.getAttribute('aria-label')).filter((l) => l !== 'Surprised');
 
   it('offers Fly and Burrow only to a creature with that speed, and sends the one chosen', async () => {
     fight({ movementFt: 0 });
@@ -195,7 +202,7 @@ describe('Fly and Burrow', () => {
   it('offers neither to a player whose token it is not', () => {
     fight({ movementFt: 0 });
     render(<MovementSlot token={{ ...ogre, statBlock: { speed: 'fly 80 ft.' } } as unknown as Token} gmView={false} interactive docked={false} />);
-    expect(modes()).toEqual(['Climb', 'Swim']);
+    expect(modes()).toEqual([]);
   });
 
   it('says a refusal of Fly', async () => {

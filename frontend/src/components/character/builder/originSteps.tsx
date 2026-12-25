@@ -30,8 +30,11 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { ChoiceList, ChoiceRow, DetailHead, Marks, OwnEntry, TwoUp } from './lists';
+import RuleText from '@/components/ui/RuleText';
 
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
+/** A rule text of the library with its terms' symbols, or no line at all. */
+const terms = (text: string) => text ? <RuleText text={text} /> : undefined;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
 const firstSentence = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
@@ -171,7 +174,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
       {facts}
       {pick}
       <Marks>{marks}</Marks>
-      {numbers.traits.map((t) => <p key={t} className={PROSE}><b className="font-semibold text-ink">{t}.</b> {traitText(t)}</p>)}
+      {numbers.traits.map((t) => <p key={t} className={PROSE}><b className="font-semibold text-ink">{t}.</b> <RuleText text={traitText(t)} /></p>)}
       {languages.length > 0 && <Marks>{languages}</Marks>}
     </>
   );
@@ -190,7 +193,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                 {numbers.traits.length > 0 && (
                   <RowGroup title="Traits" count={numbers.traits.length} as="div">
                     <BlockRows>
-                      {numbers.traits.map((t) => <Row key={t} lead={speciesDisc(row)} title={t} line={traitText(t) || undefined} />)}
+                      {numbers.traits.map((t) => <Row key={t} lead={speciesDisc(row)} title={t} line={terms(traitText(t))} />)}
                     </BlockRows>
                   </RowGroup>
                 )}
@@ -273,7 +276,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       {intro && <p className={PROSE}>{intro}</p>}
       {facts}
       {picks}
-      {features.flatMap((l) => l.names.map((f) => <p key={`${l.level}${f}`} className={PROSE}><b className="font-semibold text-ink">{f}.</b> {firstSentence(featureText(texts, f))}</p>))}
+      {features.flatMap((l) => l.names.map((f) => <p key={`${l.level}${f}`} className={PROSE}><b className="font-semibold text-ink">{f}.</b> <RuleText text={firstSentence(featureText(texts, f))} /></p>))}
       {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
     </>
   );
@@ -289,7 +292,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
             {features.map((l) => (
               <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
                 <BlockRows>
-                  {l.names.map((f) => <Row key={f} lead={<ClassRing name={state.cls!.name} plain />} title={f} line={firstSentence(featureText(texts, f)) || undefined} />)}
+                  {l.names.map((f) => <Row key={f} lead={<ClassRing name={state.cls!.name} plain />} title={f} line={terms(firstSentence(featureText(texts, f)))} />)}
                 </BlockRows>
               </RowGroup>
             ))}
@@ -355,7 +358,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
       {facts}
       {proficient && proficient.length > 0 && <Marks>{proficient}</Marks>}
       {selects}
-      {d.feature && <p className={PROSE}><b className="font-semibold text-ink">{d.feature}.</b> {featureLine}</p>}
+      {d.feature && <p className={PROSE}><b className="font-semibold text-ink">{d.feature}.</b> <RuleText text={featureLine} /></p>}
       {equipment && <p className={PROSE}><b className="font-semibold text-ink">Equipment:</b> {equipment}</p>}
     </>
   );
@@ -377,7 +380,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
                 )}
                 {d.feature && (
                   <RowGroup title="Feature" as="div">
-                    <BlockRows><Row lead={backgroundDisc()} title={d.feature} line={featureLine || undefined} /></BlockRows>
+                    <BlockRows><Row lead={backgroundDisc()} title={d.feature} line={terms(featureLine)} /></BlockRows>
                   </RowGroup>
                 )}
                 {equipment && <RowGroup title="Equipment" count={d.equipment.length} as="div"><p className={PROSE}>{equipment}</p></RowGroup>}

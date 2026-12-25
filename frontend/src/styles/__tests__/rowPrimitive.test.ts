@@ -41,7 +41,6 @@ const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/StepFrame.tsx': [1, 'the builder footer (step buttons), not a row'],
-  '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
 };
 
 /** Segmented controls and switches outside the shared ones, each with why. */

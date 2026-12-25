@@ -8,6 +8,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
@@ -83,11 +84,11 @@ export function EditorHead({ children }: { children: ReactNode }) {
   return <BlockHeader tone="sub" className="[--sub-above:1.5rem] [--sub-has:1.5rem]">{children}</BlockHeader>;
 }
 
-/** A label over its control, with an optional note under it. */
-export function EditorField({ label, htmlFor, hint, hintId, children }: { label: string; htmlFor?: string; hint?: ReactNode; hintId?: string; children: ReactNode }) {
+/** A label over its control, with an optional note under it. `icon`: the symbol of the game element the field holds, 14 px before the label. */
+export function EditorField({ label, icon, htmlFor, hint, hintId, children }: { label: string; icon?: ReactNode; htmlFor?: string; hint?: ReactNode; hintId?: string; children: ReactNode }) {
   return (
     <Block className="min-w-0">
-      <FieldLabel htmlFor={htmlFor} as={htmlFor ? 'label' : 'div'}>{label}</FieldLabel>
+      <FieldLabel htmlFor={htmlFor} as={htmlFor ? 'label' : 'div'}>{icon && <span aria-hidden="true" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{label}</FieldLabel>
       {children}
       {hint && <Hint id={hintId}>{hint}</Hint>}
     </Block>

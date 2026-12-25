@@ -7,6 +7,7 @@ import type { FC } from 'react';
 import { Eye, PawPrint, Shield } from 'lucide-react';
 import { formStatBlock } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { RowGroup } from '@/components/ui/Row';
+import RuleText from '@/components/ui/RuleText';
 import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
 
@@ -29,7 +30,7 @@ const FormTraits: FC<TabProps> = ({ core, openRow }) => {
       {traits.map(({ name, description }) => {
         const key = `trait:${name}`;
         const Symbol = /smell|sight|hearing|sense|vision/i.test(name) ? Eye : PawPrint;
-        return <SheetRow key={key} symbol={<Symbol aria-hidden="true" />} title={name} details={{ text: description }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />;
+        return <SheetRow key={key} symbol={<Symbol aria-hidden="true" />} title={name} details={{ text: <RuleText text={description} /> }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />;
       })}
     </RowGroup>
   );
