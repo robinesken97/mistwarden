@@ -93,10 +93,10 @@ export async function takeCurseOf(tx: Tx, campaignId: string, characterId: strin
   return curseOf(entries[0]);
 }
 
-/** The entries that would be taken for a row just given, for the DM's answer: left over from an item that is gone, or of one just like it. */
-export async function entriesTakenFor(campaignId: string, characterId: string, row: unknown, except?: string) {
+/** The entries that would be taken for one of the rows just given, for the DM's answer: left over from an item that is gone, or of one just like it. */
+export async function entriesTakenFor(campaignId: string, characterId: string, rows: readonly unknown[], except?: string) {
   const entries = await prisma.itemSecret.findMany({ where: { campaignId, characterId, ...(except && { id: { not: except } }) }, orderBy: { createdAt: 'asc' } });
-  return entries.filter((s) => means(s, rec(row))).map(({ id, kind, visibleName }) => ({ id, kind, visibleName }));
+  return entries.filter((s) => rows.some((row) => means(s, rec(row)))).map(({ id, kind, visibleName }) => ({ id, kind, visibleName }));
 }
 
 // ── Setting, changing, removing (the DM) ──

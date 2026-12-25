@@ -833,7 +833,7 @@ A campaign export carries the tables with all of this, and leaves the library's 
 | `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
-| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds }`; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
+| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds, matchingEntries? }`, the latter by character id as a single gift's, for the rows that are new; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
 ### Your own playlists
 

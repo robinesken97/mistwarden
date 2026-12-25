@@ -482,6 +482,35 @@ describe('a curse and an unidentified item', () => {
     expect((await plain()).body.matchingEntries).toEqual([{ id, kind: 'curse', visibleName: AXE }]);
   });
 
+  it('is named in the answer to shared loot too, by character, for the rows that are new and each once', async () => {
+    const other = await prisma.character.create({ data: { userId: gm.id, campaignId, name: 'Other', gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } });
+    try {
+      const loot = async (items: object[], requestId = randomUUID()) => gm.agent.post(`/api/campaigns/${campaignId}/loot/give`).send({ requestId, gives: [heroId, other.id].map((characterId) => ({ characterId, items })) });
+      const given = { status: 200, body: { message: 'Given', characterIds: [heroId, other.id] } };
+      await setSheet([axe({ libraryItemId: itemId })]);
+      const curse = await cursed(0);
+      // More of a row that is there says nothing, as with a single gift.
+      const more = await loot([{ itemId }]);
+      expect([more.status, more.body]).toEqual([given.status, given.body]);
+      await setSheet([]);
+      const { id } = await gift({ curse: false });
+      await setSheet([]);
+      const requestId = randomUUID();
+      const items = [{ itemId }, { itemId }, { name: NAME, quantity: 1 }, { name: NAME, quantity: 1 }, { name: 'Rope', quantity: 1 }];
+      const matchingEntries = { [heroId]: [{ id: curse, kind: 'curse', visibleName: AXE }, { id, kind: 'unidentified', visibleName: NAME }] };
+      expect((await loot(items, requestId)).body).toEqual({ ...given.body, matchingEntries });
+      expect((await loot(items, requestId)).body).toEqual({ ...given.body, matchingEntries });
+
+      await setSheet([]);
+      const find = jest.spyOn(prisma.itemSecret, 'findMany').mockRejectedValue(new Error('gone away'));
+      const res = await loot([{ itemId }]).finally(() => find.mockRestore());
+      expect([res.status, res.body]).toEqual([given.status, given.body]);
+      expect(await inventoryNow()).toHaveLength(1);
+    } finally {
+      await prisma.character.delete({ where: { id: other.id } });
+    }
+  });
+
   it('a gift with a curse alone is a row of its own, and a malformed curse gives nothing', async () => {
     const give = (curse: unknown) => gm.agent.post(`${base()}/inventory`).send({ itemId, curse });
     await gm.agent.post(`${base()}/inventory`).send({ itemId });

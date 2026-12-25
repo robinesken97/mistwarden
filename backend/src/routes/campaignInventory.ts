@@ -38,7 +38,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     if ('added' in given.body && given.body.added) {
       const { inventory } = given.character.data as { inventory: unknown[] };
       const own = 'secret' in given.body ? (given.body.secret as { id: string }).id : undefined;
-      await bestEffort('the entries a gift matches', async () => { entries = await entriesTakenFor(campaignId, characterId, inventory.at(-1), own); });
+      await bestEffort('the entries a gift matches', async () => { entries = await entriesTakenFor(campaignId, characterId, inventory.slice(-1), own); });
     }
     return res.status(200).json({ ...given.body, ...(entries.length > 0 && { matchingEntries: entries }), character: characterForReader(given.character, true) });
   } catch (error) {
