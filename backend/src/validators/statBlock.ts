@@ -20,6 +20,8 @@
 import { z } from 'zod';
 import { MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from './statBlockLimits';
+import { GROWTH_KEYS, type GrowthKey } from '../utils/companionGrowth';
+import { formulaSchema } from './effects';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 
 /**
@@ -231,6 +233,11 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
       .optional()
       .transform((named) => normaliseGameSystem(named) ?? named),
     notes: z.string().max(STAT_BLOCK_LIMITS.maxNotesLength).optional(),
+    // Mistwarden, 2026-12-25: numbers that grow with the owner of a companion (utils/companionGrowth.ts): formulas on the owner's sheet.
+    growth: z.object({
+      ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, formulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof formulaSchema>>),
+      owner: z.string().min(1).max(100).optional(),
+    }).strict().optional(),
     // Mistwarden, 2026-12-23: what the creature is, in Markdown; the DM's alone, like all of the stat block.
     description: z.string().max(STAT_BLOCK_LIMITS.maxCreatureDescriptionLength).optional(),
   };

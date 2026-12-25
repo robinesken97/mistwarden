@@ -70,6 +70,7 @@ import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls } from
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
+import { grownToken } from '../services/companions';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
@@ -2240,7 +2241,8 @@ async function addTokenLocked(
     ({ conditions, written: sheet } = through);
   }
   await writeSummonClock(tx, campaignId, null, marked.plan);
-  const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) };
+  // A companion's numbers are its owner's (services/companions.ts).
+  const token = await grownToken(tx, campaignId, { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
   return { done: { token, sheet, summoned: marked.plan } };
 }
 
@@ -2807,6 +2809,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         await writeSummonClock(tx, campaignId, current.summon, summoned);
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
+      // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
+      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t) : t)));
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
       return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true } };

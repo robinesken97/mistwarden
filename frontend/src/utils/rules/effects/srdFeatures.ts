@@ -27,6 +27,7 @@ import type { AbilityKey, FeatureBlocks, FeatureRecharge, StatMode } from '../fi
 import { NET } from '../gearRules';
 import type { ListSpell } from '../../featureEntries';
 import type { FeatureChoice } from './choices';
+import type { ImbueSpec } from './imbue';
 import type { Effect, Formula } from './model';
 import { SRD_CHOICE_FEATURES } from './srdFeatures.choices';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
@@ -114,6 +115,8 @@ export interface FeatureMapping extends FeatureBlocks {
   listSpells?: ListSpell[];
   /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
   choice?: FeatureChoice;
+  /** For an option of a choice with `imbue`: what an item gains that the option is put into (imbue.ts). */
+  imbue?: ImbueSpec;
   /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */
   note?: { text: string; amount?: Formula };
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */

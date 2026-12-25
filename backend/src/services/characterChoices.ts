@@ -22,13 +22,13 @@ import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import {
-  changeChoices, levelUpChoices, readChoicePicks, sheetChoices, withClassLevel,
+  changeChoices, imbueItem, levelUpChoices, readChoicePicks, sheetChoices, withClassLevel,
   type ChoiceStep, type ChoiceView, type LearnSpells, type LevelUpChoice,
 } from '../utils/rules/effects';
 import { castingClasses } from '../utils/rules/spellAbility';
 import { fifthEditionCharacterDataSchema } from '../validators/game-systems/fifthEdition.schema';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
-import type { ChoiceChange } from '../validators/characterChoices';
+import type { ChoiceChange, ImbueRequest } from '../validators/characterChoices';
 import { mappingRows } from './featureMappings';
 import { campaignLibrary } from './librarySources';
 import { visibleFrom } from './spellLibrary';
@@ -107,6 +107,22 @@ async function spellListsOf(tx: Prisma.TransactionClient, campaignId: string | n
 
 /** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
 type Changed = { ok: true; character: Character; view: ChoiceView; learn?: LearnSpells };
+
+/** A picked option put into an item, or taken out of it (rules/effects/choices.ts imbueItem), on the row under its lock. */
+export async function imbue(characterId: string, change: ImbueRequest): Promise<Changed | Refusal> {
+  const rows = await mappingRows();
+  return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const fresh = await tx.character.findUnique({ where: { id: characterId } });
+    if (!fresh) return notHere;
+    const result = imbueItem(fresh.data, rows, change);
+    if (!result.ok) return { ok: false, status: 400, error: result.error };
+    const checked = fifthEditionCharacterDataSchema.pick({ inventory: true }).safeParse({ inventory: result.sheet.inventory });
+    const refusal = checked.success ? writeRefusal(fresh.data, result.sheet) : checked.error.issues[0]?.message ?? 'The inventory does not check';
+    if (refusal) return { ok: false, status: 400, error: refusal };
+    return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(result.sheet) } }), view: result.view };
+  });
+}
 export async function changeChoice(characterId: string, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
   const rows = await mappingRows();
   return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {

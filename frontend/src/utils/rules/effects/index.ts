@@ -20,5 +20,6 @@ export * from './chargedItems';
 export * from './damageParts';
 export * from './aura';
 export * from './choices';
+export * from './imbue';
 export * from './innate';
 export * from './castingOptions';

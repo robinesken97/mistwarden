@@ -53,6 +53,7 @@ import { normalizeSkillKey, proficiencyBonusForCR, MAX_PROFICIENCY_BONUS } from 
 import { SIZE_MAP } from './creatureSeed';
 import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
 import { cutText } from '../utils/cutText';
+import { GROWTH_TRAIT, readGrowthText } from '../utils/companionGrowth';
 import { STAT_BLOCK_LIMITS } from '../validators/statBlockLimits';
 import { MAX_STAT_BLOCK_LENGTH } from '../validators/statBlock';
 
@@ -505,6 +506,13 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
         warnings.push(...clean.warnings.map((w) => `"${e.name}": ${w}`), ...finishedTextWarnings(clean.text, doc, e.name));
         return { name: e.name, description: clean.text };
       });
+    }
+    // A companion's numbers that grow with its owner (utils/companionGrowth.ts); the trait stays as the book has it.
+    const grows = (block.traits as Array<{ name: string; description: string }> | undefined)?.find((t) => GROWTH_TRAIT.test(t.name));
+    if (grows) {
+      const read = readGrowthText(grows.description);
+      if (read.growth) block.growth = read.growth;
+      warnings.push(...read.warnings.map((w) => `"${grows.name}": ${w}`));
     }
     // The lair was left out before it was kept: one too long for an entry is cut, never the creature refused for it.
     for (const key of LAIR_LISTS) {

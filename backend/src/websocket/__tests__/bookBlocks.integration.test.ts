@@ -2,17 +2,22 @@
 /**
  * Building blocks for features and items of a table's own books, end to end over real sockets: what a weapon does to its
  * holder on a natural 1 (services/hitFollowUps.ts onNaturalOne), and a feature that works once on a creature until it rests
- * (services/oncePerTarget.ts). Every feature and item is invented.
+ * (services/oncePerTarget.ts), and a companion whose
+ * numbers grow with its owner (services/companions.ts), and options put into items (services/characterChoices.ts imbue). Every feature and item is invented.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { createTestUser } from '../../__tests__/helpers/db';
-import { toJson } from '../../utils/prisma-json';
+import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
+import { changeCharacterHitPoints } from '../handlers/characters';
+import { emitCharacterUpdated, getSocketInstance } from '../utils';
 import type { Effect, Trigger } from '../../utils/rules/effects/model';
 
 jest.setTimeout(60000);
@@ -24,6 +29,8 @@ let server: WsTestServer;
 let campaignId: string, mapId: string, heroId: string;
 const ids = {} as Record<Who, string>;
 const sockets = {} as Record<Who, ClientSocket>;
+let gmAgent: ReturnType<typeof request.agent>;
+const app = createTestApp();
 const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [] };
 
 const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false, type: 'npc', disposition: 'hostile', controlledBy: null as string | null };
@@ -59,6 +66,8 @@ beforeAll(async () => {
   ]) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
+  gmAgent = request.agent(app);
+  await gmAgent.post('/api/auth/login').send({ email: `blocks-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD }).expect(200);
   for (const who of WHO) {
     sockets[who] = await server.connectAndAuth(await server.loginAs(ids[who]), campaignId);
     sockets[who].onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
@@ -235,5 +244,109 @@ describe('a feature that works once on a creature until it finishes a long rest'
       await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
       await prisma.character.delete({ where: { id: other } });
     }
+  });
+});
+
+describe('a companion whose numbers grow with its owner', () => {
+  const MOTH = {
+    ac: 11, hpMax: 10, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    growth: { ac: { sum: [11, { proficiency: true }] }, hpMax: { sum: [5, { totalLevel: true, times: 5 }] }, attack: { proficiency: true } },
+    actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +2 to hit, reach 5 ft., one target. Hit: 4 (1d8) piercing damage.' }],
+  };
+  const add = async (over: object = {}) => {
+    const res = await gmAgent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`)
+      .send({ name: 'Lamp Moth', imageUrl: '', position: { x: 5, y: 5 }, size: { width: 1, height: 1 }, type: 'npc', hp: { current: 10, max: 10, temp: 0 }, statBlock: MOTH, controlledBy: ids.alice, ...over });
+    expect([res.status, res.body.message]).toEqual([201, 'Token added successfully']);
+    return (res.body as { token: { id: string } }).token.id;
+  };
+  const read = async (id: string) => {
+    const token = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!;
+    const block = token.statBlock as typeof MOTH;
+    return { ac: block.ac, hp: [token.hp!.current, token.hp!.max], hit: /\S+ to hit/.exec(block.actions[0].description)![0] };
+  };
+  const levelled = async (level: number, proficiencyBonus: number) => {
+    const character = await sheet({ level, proficiencyBonus, classes: [{ name: 'Cleric', level }] });
+    await emitCharacterUpdated(campaignId, character, { characterId: heroId, tokensChanged: false });
+  };
+  const eventually = async (id: string, want: object) => {
+    for (let i = 0; i < 60 && JSON.stringify(await read(id)) !== JSON.stringify(want); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(await read(id)).toEqual(want);
+  };
+  let before: unknown;
+  beforeAll(async () => { before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens; });
+  afterEach(async () => { await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } }); });
+
+  it('is placed with its owner\'s numbers and follows a level gained, its wounds kept', async () => {
+    const id = await add({ hp: { current: 7, max: 10, temp: 0 } });
+    expect(await read(id)).toEqual({ ac: 14, hp: [27, 30], hit: '+3 to hit' });
+    await levelled(9, 4);
+    await eventually(id, { ac: 15, hp: [47, 50], hit: '+4 to hit' });
+  });
+
+  it('keeps its numbers where nobody owns it, and takes them as it is given an owner', async () => {
+    const id = await add({ controlledBy: null });
+    expect(await read(id)).toEqual({ ac: 11, hp: [10, 10], hit: '+2 to hit' });
+    const res = await gmAgent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send({ controlledBy: ids.alice });
+    expect(res.status).toBe(200);
+    expect(await read(id)).toEqual({ ac: 14, hp: [30, 30], hit: '+3 to hit' });
+  });
+
+  it('grows with the character it names, whoever controls it', async () => {
+    const id = await add({ controlledBy: ids.bob, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: heroId } } });
+    expect((await read(id)).ac).toBe(14);
+    const lost = await add({ controlledBy: ids.bob, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: randomUUID() } } });
+    expect((await read(lost)).ac).toBe(11);
+  });
+
+  it('that is hidden grows without a word to the players', async () => {
+    const id = await add({ visible: false, controlledBy: null, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: heroId } } });
+    await quiet();
+    for (const who of WHO) heard[who] = [];
+    await levelled(9, 4);
+    await eventually(id, { ac: 15, hp: [50, 50], hit: '+4 to hit' });
+    await quiet();
+    const maps = (who: Who) => heard[who].filter(([e]) => e === 'map.changed').length;
+    expect([maps('gm'), maps('alice'), maps('bob')]).toEqual([1, 0, 0]);
+  });
+});
+
+describe('an option of a feature put into an item', () => {
+  const OWNER = `wickwright ${runId}`;
+  const KEY = `class:${OWNER}:kindled craft`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const put = (who: Who, body: object) => agents[who].post(`/api/characters/${heroId}/choices`).send({ action: 'imbue', feature: KEY, option: 'Warm Ring', ...body });
+  const ring = { index: 0, name: 'Plain Ring' };
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      await agents[who].post('/api/auth/login').send({ email: `blocks-${who}-${runId}@test.mistwarden.local`, password: TEST_PASSWORD }).expect(200);
+    }
+    const effects = [{ name: 'Warm Ring', source: { kind: 'item', name: 'Warm Ring' }, modifiers: [{ kind: 'resist', damage: ['cold'], level: 'resistance' }] }];
+    await prisma.featureMapping.createMany({ data: [
+      { kind: 'class', owner: OWNER, name: 'kindled craft', mapping: toJson({ choice: { name: 'Kindled Craft', count: 1, options: [{ name: 'Warm Ring' }], imbue: { active: 1 } } }) },
+      { kind: 'class', owner: OWNER, name: 'warm ring', mapping: toJson({ imbue: { effects } }) },
+    ] });
+  });
+  afterAll(async () => { await prisma.featureMapping.deleteMany({ where: { owner: OWNER } }); });
+  beforeEach(async () => {
+    await sheet({ classes: [{ name: OWNER, level: 5 }], inventory: [{ name: 'Plain Ring', quantity: 1, equipped: true }], choices: [{ feature: KEY, option: 'warm ring', level: 2 }], featuresAndTraits: [{ name: 'Warm Ring', description: '' }] });
+  });
+
+  it('is put in by the character\'s player, taken out by the DM, and its effect counts at the table', async () => {
+    const res = await put('alice', { item: ring });
+    expect([res.status, res.body.choice?.imbue]).toEqual([200, { active: 1, items: [{ option: 'warm ring', name: 'Warm Ring', item: 'Plain Ring', index: 0 }] }]);
+    const hurt = await changeCharacterHitPoints(getSocketInstance(), campaignId, heroId, -10, { type: 'cold', magical: true });
+    expect(hurt).toMatchObject({ taken: 5 });
+    const out = await put('gm', {});
+    expect([out.status, out.body.choice?.imbue.items]).toEqual([200, []]);
+  });
+
+  it('is refused to another player as if the character were not there, and for what the item cannot take', async () => {
+    const other = await put('bob', { item: ring });
+    expect([other.status, other.body.message]).toEqual([404, 'Character not found']);
+    const gone = await put('alice', { item: { index: 0, name: 'Other Ring' } });
+    expect([gone.status, gone.body.message]).toEqual([400, 'The inventory changed meanwhile: Other Ring is no longer there.']);
+    expect((await agents.alice.post(`/api/characters/${heroId}/choices`).send({ changes: [{ action: 'imbue', feature: KEY, option: 'Warm Ring' }] })).status).toBe(400);
   });
 });
