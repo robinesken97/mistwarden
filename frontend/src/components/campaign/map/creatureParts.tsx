@@ -47,6 +47,8 @@ export interface CreatureView {
   /** `current` null: its true form. `unusable`: the entries it cannot use as it is now. */
   form: { current: string | null; options: Array<{ name: string; size: string | null }>; noActions: boolean; unusable: Array<{ list: EntryList; name: string }> } | null;
   spellcasting?: CreatureCasting[];
+  /** Spellcasting traits the server could not read. */
+  spellsUnread?: string[];
 }
 
 /** What the card's block draws for the GM. */
@@ -64,7 +66,9 @@ export interface CreatureParts {
   /** Its spells, and what spends or gives back a slot or a use; each answers whether the server took it. */
   casting: CreatureCasting[];
   stepSlot: (level: number, step: 1 | -1) => Promise<boolean>;
-  setSpellUses: (name: string, used: number) => Promise<boolean>;
+  stepSpell: (name: string, step: 1 | -1) => Promise<boolean>;
+  /** A spell list could not be read: the DM counts it by hand. */
+  unread?: boolean;
 }
 
 /** "Use" with what is left, muted. */
@@ -147,8 +151,9 @@ export function useCreatureParts(token: Token, gameSystem: GameSystem | null): C
 
   return {
     casting,
+    unread: !!view.spellsUnread?.length,
     stepSlot: (level, step) => send({ slot: { level, step } }),
-    setSpellUses: (name, used) => send({ spell: { key: name, used } }),
+    stepSpell: (name, step) => send({ spell: { key: name, step } }),
     entry: (list, item) => {
       const recharge = rechargeOf(list, item);
       const daily = view.daily.find((d) => d.list === list && d.name === item.name);

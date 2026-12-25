@@ -80,20 +80,20 @@ function vampireView() {
 }
 
 // The casters (SRD 5.1): slots per level (Mage) and "x/day" spells (Oni).
-type Dice = Partial<{ attackType: string; damage: string; higherLevel: string; saveAbility: string; concentration: boolean; castingTime: string }>;
+type Dice = Partial<{ attackType: string; damage: string; higherLevel: string; saveAbility: string; concentration: boolean; castingTime: string; projectiles: number; projectilesPerSlot: number; area: { shape: 'cone'; sizeFt: number } }>;
 const spell = (name: string, level: number, school: string, range: string, duration: string, over: Dice = {}) =>
   ({ id: name.toLowerCase(), name, level, school, range, duration, castingTime: '1 action', components: 'V, S', ...over });
 const SPELLS = [
   spell('Fire Bolt', 0, 'Evocation', '120 feet', 'Instantaneous', { attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' }),
   spell('Light', 0, 'Evocation', 'Touch', '1 hour'), spell('Mage Hand', 0, 'Conjuration', '30 feet', '1 minute'), spell('Prestidigitation', 0, 'Transmutation', '10 feet', 'Up to 1 hour'),
   spell('Detect Magic', 1, 'Divination', 'Self', 'Up to 10 minutes', { concentration: true }), spell('Mage Armor', 1, 'Abjuration', 'Touch', '8 hours'),
-  spell('Magic Missile', 1, 'Evocation', '120 feet', 'Instantaneous', { damage: '1d4+1 force' }), spell('Shield', 1, 'Abjuration', 'Self', '1 round', { castingTime: '1 reaction' }),
+  spell('Magic Missile', 1, 'Evocation', '120 feet', 'Instantaneous', { damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1 }), spell('Shield', 1, 'Abjuration', 'Self', '1 round', { castingTime: '1 reaction' }),
   spell('Misty Step', 2, 'Conjuration', 'Self', 'Instantaneous', { castingTime: '1 bonus action' }),
   spell('Suggestion', 2, 'Enchantment', '30 feet', 'Up to 8 hours', { saveAbility: 'wisdom', concentration: true }),
   spell('Counterspell', 3, 'Abjuration', '60 feet', 'Instantaneous', { castingTime: '1 reaction' }),
   spell('Fireball', 3, 'Evocation', '150 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '8d6 fire' }), spell('Fly', 3, 'Transmutation', 'Touch', 'Up to 10 minutes', { concentration: true }),
-  spell('Greater Invisibility', 4, 'Illusion', 'Touch', 'Up to 1 minute', { concentration: true }), spell('Ice Storm', 4, 'Evocation', '300 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '2d8 bludgeoning' }),
-  spell('Cone of Cold', 5, 'Evocation', 'Self', 'Instantaneous', { saveAbility: 'constitution', damage: '8d8 cold' }),
+  spell('Greater Invisibility', 4, 'Illusion', 'Touch', 'Up to 1 minute', { concentration: true }), spell('Ice Storm', 4, 'Evocation', '300 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '2d8 bludgeoning;4d6 cold' }),
+  spell('Cone of Cold', 5, 'Evocation', 'Self', 'Instantaneous', { saveAbility: 'constitution', damage: '8d8 cold', area: { shape: 'cone', sizeFt: 60 } }),
   spell('Darkness', 2, 'Evocation', '60 feet', 'Up to 10 minutes', { concentration: true }), spell('Invisibility', 2, 'Illusion', 'Touch', 'Up to 1 hour', { concentration: true }),
   spell('Charm Person', 1, 'Enchantment', '30 feet', '1 hour', { saveAbility: 'wisdom' }), spell('Gaseous Form', 3, 'Transmutation', 'Touch', 'Up to 1 hour', { concentration: true }),
   spell('Sleep', 1, 'Enchantment', '90 feet', '1 minute'),
@@ -194,9 +194,9 @@ export default function CreatureBlock() {
   return (
     <ToastProvider>
       <CampaignContext.Provider value={CAMPAIGN}>
-      <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, requestCombat: async () => ({ ok: true, eventId: 'e1' }), getCreature: async () => ({ ok: true, creature: dragonView() }), updateCreature: async (change: { slot?: { level: number; step: 1 | -1 }; spell?: { key: string; used: number } }) => {
+      <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, requestCombat: async () => ({ ok: true, eventId: 'e1' }), getCreature: async () => ({ ok: true, creature: dragonView() }), updateCreature: async (change: { slot?: { level: number; step: 1 | -1 }; spell?: { key: string; step: 1 | -1 } }) => {
         if (change.slot) used.slots[change.slot.level] = (used.slots[change.slot.level] ?? 0) + change.slot.step;
-        if (change.spell) used.spells[change.spell.key] = change.spell.used;
+        if (change.spell) used.spells[change.spell.key] = (used.spells[change.spell.key] ?? (QUERY.get('spent') && change.spell.key === 'cone of cold' ? 1 : 0)) + change.spell.step;
         return { ok: true, creature: dragonView() };
       } }, joinedEpoch: 0 } as never}>
         <div className="relative h-screen overflow-hidden bg-canvas">

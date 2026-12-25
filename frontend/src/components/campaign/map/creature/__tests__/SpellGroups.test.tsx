@@ -20,6 +20,11 @@ const library = vi.hoisted(() => [
   { id: 'sh', name: 'Shield', level: 1, school: 'Abjuration', castingTime: '1 reaction', range: 'Self' },
   { id: 'fi', name: 'Fireball', level: 3, school: 'Evocation', castingTime: '1 action', range: '150 feet', saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6 per slot level above 3rd' },
   { id: 'fo', name: 'Fog Cloud', level: 1, school: 'Conjuration', castingTime: '1 action', range: 'Self', concentration: true },
+  { id: 'mm', name: 'Magic Missile', level: 1, school: 'Evocation', castingTime: '1 action', range: '120 feet', damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1 },
+  { id: 'fs', name: 'Fire Shield', level: 4, school: 'Evocation', castingTime: '1 action', range: 'Self', damage: '2d8 fire' },
+  { id: 'is', name: 'Ice Storm', level: 4, school: 'Evocation', castingTime: '1 action', range: '300 feet', saveAbility: 'dexterity', damage: '2d8 bludgeoning;4d6 cold' },
+  { id: 'cc', name: 'Cone of Cold', level: 5, school: 'Evocation', castingTime: '1 action', range: 'Self', area: { shape: 'cone', sizeFt: 60 }, saveAbility: 'constitution', damage: '8d8 cold', concentration: true },
+  { id: 'li', name: 'Light', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', duration: '1 hour' },
 ]);
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
@@ -47,16 +52,21 @@ const token = (id: string, x: number): Token => ({
 
 /** 1st level alone: with a higher slot left, Cast asks which. */
 const first: Partial<CreatureCasting> = { levels: [casting.levels[0]!], perDay: [] };
-const stepSlot = vi.fn(async () => true);
-const setSpellUses = vi.fn(async () => true);
+const stepSlot = vi.fn(async (_level: number, _step: number) => true);
+const stepSpell = vi.fn(async (_name: string, _step: number) => true);
 const onRoll = vi.fn();
-function show(over: Partial<CreatureCasting> = {}) {
-  const creature = { casting: [{ ...casting, ...over }], stepSlot, setSpellUses } as unknown as CreatureParts;
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ToastProvider><SpellGroups tokenId="mage" statBlock={block} creature={creature} onRoll={onRoll} /></ToastProvider>
-    </QueryClientProvider>,
-  );
+function show(over: Partial<CreatureCasting> = {}, extra: Partial<CreatureParts> = {}) {
+  const client = new QueryClient();
+  const tree = (next: Partial<CreatureCasting>) => {
+    const creature = { casting: [{ ...casting, ...next }], stepSlot, stepSpell, ...extra } as unknown as CreatureParts;
+    return (
+      <QueryClientProvider client={client}>
+        <ToastProvider><SpellGroups tokenId="mage" statBlock={block} creature={creature} onRoll={onRoll} /></ToastProvider>
+      </QueryClientProvider>
+    );
+  };
+  const view = render(tree(over));
+  return { change: (next: Partial<CreatureCasting>) => view.rerender(tree(next)) };
 }
 const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); };
 
@@ -79,13 +89,37 @@ describe('a creature\'s spells in its block', () => {
     expect(stepSlot).toHaveBeenCalledWith(1, 1);
   });
 
-  it('counts "3/day" on the spell itself', async () => {
+  it('spends one use of "3/day" as a step, never a number from the view', async () => {
     show();
-    await press(/Fog Cloud: use 3 of 3/);
-    expect(setSpellUses).toHaveBeenCalledWith('fog cloud', 1);
     await press('Cast Fog Cloud');
-    await waitFor(() => expect(setSpellUses).toHaveBeenCalledTimes(2));
-    expect(setSpellUses).toHaveBeenLastCalledWith('fog cloud', 1);
+    await waitFor(() => expect(stepSpell).toHaveBeenCalledWith('fog cloud', 1));
+    expect(screen.queryByRole('button', { name: /Undo: Fog Cloud/ })).toBeNull();
+  });
+
+  const fog = (used: number, max = 3): Partial<CreatureCasting> => ({ levels: [], perDay: [{ name: 'fog cloud', max, used, left: max - used }] });
+
+  it('says how many are used and gives one back', async () => {
+    show(fog(1));
+    expect(screen.getByText('1 of 3 used')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cast Fog Cloud' })).toBeTruthy();
+    await press('Undo: Fog Cloud');
+    expect(stepSpell).toHaveBeenCalledWith('fog cloud', -1);
+  });
+
+  it('shows "Used" and only "Undo" once a spell of 1/day is spent', () => {
+    show(fog(1, 1));
+    expect(screen.getByText('Used')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cast Fog Cloud' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo: Fog Cloud' }).textContent).toContain('Undo');
+  });
+
+  it('keeps a hand mark for a use where the campaign counts by hand', async () => {
+    campaign.campaign.automation = { slotsOnCast: 'manual' };
+    show(fog(0));
+    await press('Cast Fog Cloud');
+    expect(stepSpell).not.toHaveBeenCalled();
+    await press('Mark Fog Cloud used');
+    expect(stepSpell).toHaveBeenCalledWith('fog cloud', 1);
   });
 
   it('spends the slot of a cast that needs no target', async () => {
@@ -98,7 +132,7 @@ describe('a creature\'s spells in its block', () => {
     show(first);
     await press('Cast Guiding Bolt');
     await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
-    expect(useTargets.getState().choice?.source.key).toBe('spell:guiding bolt');
+    expect(useTargets.getState().choice?.source.key).toBe('spell:Spellcasting:1st level:guiding bolt');
     expect(stepSlot).not.toHaveBeenCalled();
     await act(async () => pressTarget('orc'));
     await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(1, 1));
@@ -135,5 +169,68 @@ describe('a creature\'s spells in its block', () => {
     await press('Cast Shield');
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /3rd level/ })); });
     await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(3, 1));
+  });
+
+  it('casts once on a double click', async () => {
+    stepSlot.mockImplementationOnce(() => new Promise<boolean>(() => undefined));
+    show(first);
+    await press('Cast Shield');
+    await press('Cast Shield');
+    expect(stepSlot).toHaveBeenCalledTimes(1);
+  });
+
+  const list = (name: string, level = 1): Partial<CreatureCasting> => ({ levels: [], perDay: [], atWill: level ? [] : [{ name }], ...(level && { levels: [{ level, spells: [{ name }], slots: { max: 4, used: 0, left: 4 } }] }) });
+  const without = async () => { await waitFor(() => expect(useTargets.getState().choice).toBeTruthy()); await act(async () => { useTargets.getState().choice!.without!(); }); };
+
+  it('rolls each dart of Magic Missile, and says so on its line', async () => {
+    show(list('magic missile'));
+    expect(document.body.textContent).toContain('3 \u00d7');
+    await press('Cast Magic Missile');
+    await waitFor(() => expect(onRoll).toHaveBeenCalledTimes(3));
+    expect(onRoll).toHaveBeenLastCalledWith('1d4+1', 'Magic Missile Damage 3 of 3');
+  });
+
+  it('rolls no damage for a spell whose damage is no part of the cast', async () => {
+    show(list('fire shield', 4));
+    await press('Cast Fire Shield');
+    await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(4, 1));
+    expect(onRoll).not.toHaveBeenCalled();
+    expect(useTargets.getState().refusal?.text).toBe('Cast Fire Shield, nothing to roll.');
+  });
+
+  it('rolls every entry of damage that adds up', async () => {
+    show(list('ice storm', 4));
+    await press('Cast Ice Storm');
+    if (!onRoll.mock.calls.length) await without();
+    await waitFor(() => expect(onRoll.mock.calls.map((c) => c[0])).toEqual(['2d8', '4d6']));
+  });
+
+  it('says a cast that shows nothing', async () => {
+    show(list('light', 0));
+    await press('Cast Light');
+    await waitFor(() => expect(useTargets.getState().refusal?.text).toBe('Cast Light, nothing to roll.'));
+  });
+
+  it('sends nothing where the last slot went while the target was chosen', async () => {
+    const view = show(first);
+    await press('Cast Guiding Bolt');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    view.change({ ...first, levels: [{ level: 1, spells: [{ name: 'guiding bolt' }], slots: { max: 4, used: 4, left: 0 } }] });
+    await act(async () => pressTarget('orc'));
+    await waitFor(() => expect(useTargets.getState().refusal?.text).toBe('No spell slot left.'));
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(stepSlot).not.toHaveBeenCalled();
+  });
+
+  it('writes a self area with its size and shape, concentration before the DC', () => {
+    show(list('cone of cold', 5));
+    const text = document.body.textContent!;
+    expect(text).toContain('60 ft cone');
+    expect(text.indexOf('Concentration')).toBeLessThan(text.indexOf('DC 14'));
+  });
+
+  it('says that a spell list could not be read', () => {
+    show({}, { unread: true });
+    expect(screen.getByText('A spell list of this stat block could not be read. Count it by hand.')).toBeTruthy();
   });
 });

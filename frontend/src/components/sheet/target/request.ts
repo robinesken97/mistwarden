@@ -200,7 +200,7 @@ export interface SpellPressInput extends Omit<SpellCastInput, 'targets' | 'situa
 }
 
 /** Eldritch Blast counts its beams by the caster's level, which no library row holds (backend services/combatCosts.ts raysOf). */
-const withBeams = (linked: SpellSummary, level: number): SpellSummary =>
+export const withBeams = (linked: SpellSummary, level: number): SpellSummary =>
   (linked.projectiles || linked.name.trim().toLowerCase() !== 'eldritch blast' ? linked : { ...linked, projectiles: 1 + [5, 11, 17].filter((from) => level >= from).length });
 
 /** Whether this viewer is shown the creature at 0 hit points. */

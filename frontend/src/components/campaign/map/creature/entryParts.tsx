@@ -13,6 +13,8 @@ import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { ABILITY_OF, saveOf } from './model';
 
 /** The sketch's 18 px symbols within a line of parts: inline, so the part keeps its cap trim and stands 12 px under the name. */
+/** A row's button: 72 x 40 where it says w-18, 44 to press on touch. */
+export const BUTTON = 'relative z-10 inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-[.42]';
 export const INLINE = cn('mr-1 inline-block size-4.5 text-ink-secondary', ICON_ON_CAPS_18);
 /** The sketch's arrow is narrower than the icon's box: it starts on the text line and its word follows closer. */
 export const REACH = cn(INLINE, '-ml-[0.09375rem] mr-[0.21875rem]');

@@ -24,7 +24,7 @@ import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
-import { entrySymbol, INLINE, REACH, saveMark } from './entryParts';
+import { BUTTON, entrySymbol, INLINE, REACH, saveMark } from './entryParts';
 import type { CreatureAim } from './useCreatureAim';
 
 interface Entry { name: string; description: string }
@@ -45,7 +45,6 @@ interface Props {
 /** The attack rows' die buttons (sheet/tab-sheet/fight/AttackBlock). */
 const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-[1.125rem]!';
 const TEXT = 'min-w-0 text-base font-bold [text-box:trim-both_cap_alphabetic]';
-const BUTTON = 'relative z-10 inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-[.42]';
 const HAIR = 'relative before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline';
 
 const isCasting = (trait: Entry) => /^(?:(?:Innate|Shared)\s+)?Spellcasting\b/i.test(trait.name);
