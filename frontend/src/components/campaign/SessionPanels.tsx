@@ -94,8 +94,8 @@ export default function SessionPanels() {
         data-tour="panel-initiative"
         {...panel('initiative')}
         className={cn(
-          // scroll-py: a control focused at the edge scrolls in with its focus ring.
-          'absolute inset-0 p-4 overflow-y-auto scroll-py-u8',
+          // The tracker scrolls its own list: its foot stays at the panel's end.
+          'absolute inset-0 overflow-hidden',
           activeTab === 'initiative' ? 'animate-fade-in' : 'invisible'
         )}
       >

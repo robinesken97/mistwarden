@@ -804,6 +804,12 @@ describe('what each item does', () => {
     expect(closed).toBe(true);
   });
 
+  it('Save as Template keeps the true size of a creature in another form', async () => {
+    const form = { name: 'bear', size: { width: 1, height: 1 } };
+    await chooseOn({ ...goblin({ size: { width: 2, height: 2 } }), creatureState: { form } } as Token, 'Save as Template');
+    expect(h.api.saveTokenAsTemplate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ size: { width: 1, height: 1 } }));
+  });
+
   it('Save as Template saves the token and closes the menu', async () => {
     const { closed } = await chooseOn(goblin(), 'Save as Template');
     expect(h.api.saveTokenAsTemplate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ name: 'Goblin', type: 'npc' }));
@@ -1160,7 +1166,7 @@ describe('when a menu opens beside the map', () => {
     show(goblin());
     const row = await screen.findByText('Brannoc');
     fireEvent.contextMenu(row, point);
-    await choose('Roll...');
+    await choose('Roll');
     expect(screen.getByText('Loading rolls')).toBeInTheDocument();
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

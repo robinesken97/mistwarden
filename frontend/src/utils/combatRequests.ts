@@ -68,7 +68,7 @@ export interface AttackSituation {
   /**
    * A melee weapon thrown (its thrown property) at a target beyond its reach, as targetContext.ts attackSituation reads
    * `ranged`: the throw's range in feet (its normal range). The attack is then a ranged weapon attack: no melee weapon's
-   * critical dice, no grip, and the server reads this range, not the reach.
+   * critical dice, no grip, and the server reads this range, not the reach, and that it was thrown.
    */
   thrownRange?: number;
 }
@@ -224,7 +224,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
     ...(Object.keys(traits).length > 0 && { traits }),
     ...cover, ...situationFields(situation),
     ...(damage && typeof range === 'number' && {
-      weaponAttack: { range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }), ...(twoHandedMelee(attack, situation) && { twoHanded: true }) },
+      weaponAttack: { range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }), ...(twoHandedMelee(attack, situation) && { twoHanded: true }), ...(situation.thrownRange !== undefined && { thrown: true }) },
     }),
     ...(name && name.length <= NAME_MAX && { weapon: { name } }),
     ...(o.reaction && { reaction: true as const }),

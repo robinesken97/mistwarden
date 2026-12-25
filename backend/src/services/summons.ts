@@ -7,6 +7,7 @@
  *   token with its clock in one transaction. The caster is a character of the
  *   campaign; a summon that needs concentration is refused unless the caster's
  *   sheet holds that spell now, as an area is (areaConcentration.ts).
+ * - A cast (castSummons, POST .../summons): all of its creatures at once, their number, challenge rating and type checked.
  * - The clock: an effect row on the token, DM only, counted as every row is
  *   (effectClock.ts: on the caster's turn, on the round's wrap, or as time
  *   passes). Without `rounds` there is none and the GM ends it.
@@ -40,9 +41,10 @@ import logger from '../utils/logger';
 import { withMapsLocked } from '../utils/mapTokens';
 import { uncouple, untangleMounts } from '../utils/mounts';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { goneAtZero, hostileRounds, outlastsControl } from '../utils/rules/effects/summons';
+import { ANIMATE_DEAD_FORMS, animateDeadCount, conjureOptions, createUndeadOptions, goneAtZero, hostileRounds, outlastsControl, spellKey } from '../utils/rules/effects/summons';
+import { creatureTypeWord, parseChallengeRating } from '../utils/rules/fifthEdition';
 import { filterTokensByRole, getSpiritVisibilityBatch } from '../utils/spirit-layer';
-import type { SummonInput, TokenSummon } from '../validators/tokens';
+import type { SummonCast, SummonInput, TokenSummon } from '../validators/tokens';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { getState as getCombatState, removeCombatants } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
@@ -135,6 +137,65 @@ export async function afterSummonMarked(campaignId: string, plan: SummonPlan | n
     await sendEffectsState(io, campaignId, await gmSockets(io, campaignId));
   });
   if (plan?.summon.concentration) await summonsAfterCharacter(campaignId, plan.summon.casterCharacterId);
+}
+
+// ── A cast's creatures ──
+
+/** What a spell's creatures are, by creature type (SRD 5.1, each spell's text; Conjure Fey: "or a fey spirit that takes the form of a beast"). */
+const CONJURED_TYPES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['conjure animals', ['beast']], ['conjure celestial', ['celestial']], ['conjure elemental', ['elemental']], ['conjure fey', ['fey', 'beast']],
+  ['conjure minor elementals', ['elemental']], ['conjure woodland beings', ['fey']],
+]);
+/** How long they last, in rounds: a conjuring spell's hour, and the 24 hours a raised creature obeys. */
+const CONJURED_ROUNDS = 600;
+const RAISED_ROUNDS = 14400;
+
+/** One choice a cast offers: how many creatures at most, and which. */
+interface SummonOption { count: number; maxCr?: number; forms?: readonly string[] }
+
+/** The choices of a spell with a slot, in the order of the rules' lists; null for a spell without any, or a slot it cannot use. */
+function summonOptions(spell: string, slot: number): SummonOption[] | null {
+  const raised = spellKey(spell) === 'animate dead' ? animateDeadCount(slot) : null;
+  if (raised) return [{ count: raised.animate, forms: ANIMATE_DEAD_FORMS }];
+  return spellKey(spell) === 'create undead' ? createUndeadOptions(slot) : conjureOptions(spell, slot);
+}
+
+const crText = (cr: number): string => (cr > 0 && cr < 1 ? `1/${1 / cr}` : String(cr));
+
+/**
+ * The mark each creature of this cast gets, or why the spell does not bring these: judged by the library rows the tokens name,
+ * never by what a token says of itself. Whether the caster holds the spell is planSummon's to say, under the lock.
+ */
+export async function castSummons(campaignId: string, { casterCharacterId, casterTokenId, spell, slotLevel, option, tokens }: SummonCast): Promise<{ refused: string } | { summon: SummonInput }> {
+  const refuse = (refused: string) => ({ refused });
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { gameSystem: true } });
+  if (campaign?.gameSystem !== 'FIFTH_EDITION') return refuse('Only a 5E campaign has these spells');
+  const options = summonOptions(spell, slotLevel);
+  if (!options) return refuse(summonOptions(spell, 9) ? `${spell} cannot be cast with a slot of level ${slotLevel}` : `${spell} brings no creatures this route knows`);
+  const chosen = options[option];
+  if (!chosen) return refuse(`${spell} has ${options.length} ${options.length === 1 ? 'choice' : 'choices'} with that slot`);
+  if (tokens.length > chosen.count) return refuse(`${spell} brings at most ${chosen.count} with that slot and choice`);
+  const ids = tokens.map((t) => t.creatureTemplateId);
+  if (!ids.every((id): id is string => typeof id === 'string')) return refuse('Each creature must name its row of the library with creatureTemplateId');
+  const rows = await prisma.creatureTemplate.findMany({
+    where: { id: { in: ids }, OR: [{ campaignId: null }, { campaignId }] }, select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
+  });
+  if (rows.length < new Set(ids).size) return refuse('A creature is not in this campaign\'s library');
+  for (const row of rows) {
+    const block = (row.statBlock ?? {}) as { challengeRating?: unknown; creatureType?: unknown };
+    if (chosen.forms) {
+      if (!chosen.forms.includes(row.name.trim().toLowerCase())) return refuse(`${spell} does not make a ${row.name}: ${chosen.forms.join(' or ')} only`);
+      continue;
+    }
+    const types = CONJURED_TYPES.get(spellKey(spell))!;
+    const type = creatureTypeWord(row.creatureType ?? (typeof block.creatureType === 'string' ? block.creatureType : undefined));
+    if (!type || !types.includes(type)) return refuse(`${row.name} is no ${types.join(' or ')}`);
+    const cr = parseChallengeRating(row.challengeRating ?? (block.challengeRating as string | number | undefined));
+    if (cr === null) return refuse(`${row.name} has no challenge rating to read`);
+    if (cr > chosen.maxCr!) return refuse(`${row.name} is above challenge rating ${crText(chosen.maxCr!)}`);
+  }
+  const raised = outlastsControl(spell);
+  return { summon: { casterCharacterId, casterTokenId: casterTokenId ?? null, spell, slotLevel, concentration: !raised, rounds: raised ? RAISED_ROUNDS : CONJURED_ROUNDS } };
 }
 
 // ── Ending ──
@@ -268,7 +329,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   if (told) {
     for (const { characterId, controlledBy } of [...done.gone, ...done.freed]) {
       if (!characterId) continue;
-      await bestEffort('summon ended: sheet hit points', () => resendSheetHp(io, campaignId, characterId, readers.get(characterId)));
+      await bestEffort('summon ended: sheet hit points', () => resendSheetHp(io, campaignId, characterId, readers.get(characterId), done.gone));
       if (controlledBy) await bestEffort('summon ended: sheet readers', () => sheetControlChanged(io, campaignId, characterId, controlledBy));
     }
   }

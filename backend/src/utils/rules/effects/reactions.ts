@@ -13,11 +13,17 @@
  */
 
 import { fifthEditionPreparedMax, fifthEditionWornArmor, isPrepared } from '../fifthEdition';
-import { srdWeaponByName } from './attacks';
+import { rowWeaponStats, srdWeaponByName } from './attacks';
+import type { WeaponProperty } from './bonusAttacks';
+import { collectSheetFeatures } from '../../featureEntries';
+import { namedLeft } from './dice';
 import { collectModifiers, type SourcedModifier } from './evaluate';
 import { formulaValue } from './formula';
 import type { Effect, ReactionHook } from './model';
 import { spellEffectFor, type SpellMappingRow } from './srdSpells';
+
+export const D20_PICKS = ['higher', 'lower'] as const;
+export type D20Pick = (typeof D20_PICKS)[number];
 
 export interface ReactionOption {
   /** `feature:<name>`, `spell:<name>` or `statblock:<name>`, lower case: what `reaction.resolve` names as its `option`. */
@@ -25,6 +31,10 @@ export interface ReactionOption {
   name: string;
   source: 'feature' | 'spell' | 'statBlock';
   hook: ReactionHook;
+  /** Of an extra d20: which of the two dice counts. The feature's option stands twice, once for each. */
+  pick?: D20Pick;
+  /** With `pick`: the feature that pays a use of its own. */
+  payer?: string;
   /** A spell's: its own level. */
   level?: number;
   /** A spell's: the slot levels it can be cast with now, lowest first. */
@@ -58,15 +68,32 @@ export function slotLevelsLeft(sheet: unknown, min: number): number[] {
   return [...levels].sort((a, b) => a - b);
 }
 
+/** The weapons in use with this property, each with its reach in feet: 10 with the reach property, else 5; none for a ranged one. */
+export function wieldedWith(sheet: unknown, property: WeaponProperty): Array<{ name: string; reachFt: number | null }> {
+  const inventory = rec(sheet).inventory;
+  return (Array.isArray(inventory) ? inventory : []).flatMap((raw) => {
+    const row = rec(raw);
+    if (!row.equipped || (row.requiresAttunement && !row.attuned)) return [];
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    const stats = rowWeaponStats(row) ?? srdWeaponByName(name);
+    const has = (word: string) => stats?.properties.some((p) => p.trim().toLowerCase().startsWith(word)) === true;
+    return stats && has(property) ? [{ name, reachFt: stats.ranged ? null : has('reach') ? 10 : 5 }] : [];
+  });
+}
+
 /** The reactions the sheet can take when `on` happens to its holder, each once; `mods` are the modifiers it counts (the sheet's own by default). */
 export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: readonly SpellMappingRow[] = [], mods: readonly SourcedModifier[] = collectModifiers({ sheet })): ReactionOption[] {
   const out: ReactionOption[] = [];
   const add = (option: ReactionOption) => { if (!out.some((o) => o.key === option.key)) out.push(option); };
   // A spell's effect kept on the sheet (put on by hand) is no feature: its reaction is the spell's, below.
   for (const { source, modifier } of mods) {
-    if (modifier.kind === 'reaction' && modifier.reaction.on === on && source.kind !== 'spell' && (!modifier.reaction.shield || fifthEditionWornArmor(sheet).shield)) {
-      add({ key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature', hook: modifier.reaction });
-    }
+    if (modifier.kind !== 'reaction' || modifier.reaction.on !== on || source.kind === 'spell') continue;
+    const hook = modifier.reaction;
+    if ((hook.shield && !fifthEditionWornArmor(sheet).shield) || (hook.wields && wieldedWith(sheet, hook.wields).length === 0)) continue;
+    const option = { key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature' as const, hook };
+    if (hook.do !== 'd20') add(option);
+    // A feature that counts no uses, or has none left, offers none.
+    else if ((namedLeft(collectSheetFeatures(sheet), [source.name], sheet) ?? 0) >= 1) for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, payer: source.name });
   }
   const spells = rec(rec(sheet).spellcasting).spells;
   if (!Array.isArray(spells)) return out;

@@ -118,7 +118,7 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
     const { role, userId } = s as unknown as AuthenticatedFields;
     const reader = { userId, role };
     if (!rule.whole(reader, character)) {
-      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.hp(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
+      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.named(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
       continue;
     }
     const isGm = role === 'GM';

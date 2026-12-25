@@ -7,6 +7,7 @@
  * a fourth attunement) throws, with a message the player can be shown.
  */
 
+import { sameValue } from './reapplyEdits';
 import type {
   FifthEditionActiveEffect,
   FifthEditionCharacterData,
@@ -137,6 +138,8 @@ export function spendItemCharge(sheet: Sheet, index: number, n = 1): Sheet {
 
 /** `overrule`: the DM's own move, which no curse and no limit holds. `applied`: the table's effects on the creature, which may raise the attunement limit. */
 export interface OverruleOptions { overrule?: boolean; applied?: readonly Effect[] }
+/** `seen`: the row as the player had it before them (itemNamed). */
+export interface RowOptions extends OverruleOptions { seen?: RowSeen }
 
 /** Refuses a move that breaks free of a curse the sheet shows, as the server refuses its save (backend routes/characters.ts), unless the DM overrules. */
 function curseKept(before: Sheet, after: Sheet, overrule = false): Sheet {
@@ -184,8 +187,8 @@ export function withoutItem<T extends { inventory?: Sheet['inventory']; attacks?
 }
 
 /** A row taken off the sheet, checked by its name. */
-export function removeItem(sheet: Sheet, index: number, name: string, { overrule }: OverruleOptions = {}): Sheet {
-  itemNamed(sheet, index, name);
+export function removeItem(sheet: Sheet, index: number, name: string, { overrule, seen }: RowOptions = {}): Sheet {
+  itemNamed(sheet, index, name, seen);
   return curseKept(sheet, withoutItem(sheet, index), overrule);
 }
 
@@ -194,8 +197,8 @@ export function removeItem(sheet: Sheet, index: number, name: string, { overrule
  * stored now, so that someone else's change to another field stays (the same field: the last one wins). The row is found
  * by its place and old name; attuning and curses as every other move.
  */
-export function changeItem(sheet: Sheet, index: number, was: FifthEditionInventoryItem, edited: FifthEditionInventoryItem, options: OverruleOptions = {}): Sheet {
-  const next: Record<string, unknown> = { ...itemNamed(sheet, index, was.name) };
+export function changeItem(sheet: Sheet, index: number, was: FifthEditionInventoryItem, edited: FifthEditionInventoryItem, options: RowOptions = {}): Sheet {
+  const next: Record<string, unknown> = { ...itemNamed(sheet, index, was.name, options.seen ?? { row: was, twice: false }) };
   const before: Record<string, unknown> = { ...was };
   const after: Record<string, unknown> = { ...edited };
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
@@ -436,10 +439,26 @@ export function riderUsed(sheet: Pick<Sheet, 'riderUses'>, name: string, turn: s
 export const resetRiderUse = (sheet: Sheet, name: string, turn: string | null): Sheet =>
   ({ ...sheet, riderUses: (sheet.riderUses ?? []).filter((u) => u.name !== name || (u.turn ?? null) !== turn) });
 
-/** The item row at `index`, checked to be the one the player tapped; the inventory may have changed since. */
-function itemNamed(sheet: Sheet, index: number, name: string): FifthEditionInventoryItem {
+/** A row as it stood when its window, menu or select opened, and whether its name stood in the inventory more than once then. */
+export interface RowSeen { row: FifthEditionInventoryItem; twice: boolean }
+
+const heldTwice = (inventory: readonly FifthEditionInventoryItem[], name: string) => inventory.filter((row) => row.name === name).length > 1;
+
+/** The row at `index` as it stands in `inventory` now, to be found again later; undefined where there is none. */
+export const seenRow = (inventory: readonly FifthEditionInventoryItem[] | undefined, index: number): RowSeen | undefined =>
+  (inventory?.[index] ? { row: inventory[index], twice: heldTwice(inventory, inventory[index].name) } : undefined);
+
+/** `seen` as the last argument of a change, only where the row shown now is another than when the question was asked. */
+export const rowThen = (seen: RowSeen | undefined, now: FifthEditionInventoryItem): [RowSeen] | [] => (seen && seen.row !== now ? [seen] : []);
+
+/**
+ * The item row at `index`, checked to be the one the player tapped; the inventory may have changed since. A name held once,
+ * then and now, tells the row, whatever changed on it. One held more than once does not: with `seen` the row has to be as it was.
+ */
+function itemNamed(sheet: Sheet, index: number, name: string, seen?: RowSeen): FifthEditionInventoryItem {
   const row = item(sheet, index);
-  if (row.name !== name) throw new Error('The inventory changed meanwhile. Open the sheet again.');
+  const unsure = !!seen && (seen.twice || heldTwice(sheet.inventory!, name)) && !sameValue(row, seen.row);
+  if (row.name !== name || unsure) throw new Error('The inventory changed meanwhile. Open the sheet again.');
   return row;
 }
 
@@ -463,8 +482,8 @@ export const takeOffQuestion = (conflict: EquipConflict) => {
 
 // ── The equipment places (Mistwarden, 2026-12-15): what a pick in one of them does. Each sets, never flips: applied again after a 409 it changes nothing more. ──
 
-/** An inventory row as the player saw it; a pick checks both (itemNamed). */
-export interface ItemRef { index: number; name: string }
+/** An inventory row as the player saw it; a pick checks all of it (itemNamed). */
+export interface ItemRef { index: number; name: string; seen?: RowSeen }
 export type Hand = 'main' | 'off';
 /** The item picked for a hand; `grip` is the hands a versatile weapon is held in. */
 export type HandPick = ItemRef & { grip?: 1 | 2 };
@@ -476,8 +495,8 @@ const slotless = (row: FifthEditionInventoryItem) => { const use = equipSlotUse(
 
 /** An armor place: `pick` on and `from`, what was in it, off; null empties it. With room made, every other body armor comes off too. */
 export function pickArmor(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { makeRoom = false, overrule }: PickOptions = {}): Sheet {
-  if (from) itemNamed(sheet, from.index, from.name);
-  if (pick) itemNamed(sheet, pick.index, pick.name);
+  if (from) itemNamed(sheet, from.index, from.name, from.seen);
+  if (pick) itemNamed(sheet, pick.index, pick.name, pick.seen);
   const worn = equipPlaces(sheet.inventory ?? []).armor;
   return curseKept(sheet, {
     ...sheet,
@@ -530,12 +549,12 @@ function withHandsKept(inventory: readonly FifthEditionInventoryItem[]): FifthEd
  */
 export function pickHand(sheet: Sheet, hand: Hand, pick: HandPick | null, { from, makeRoom = false, overrule }: PickOptions & { from?: ItemRef | null } = {}): Sheet {
   const inventory = sheet.inventory ?? [];
-  if (from) itemNamed(sheet, from.index, from.name);
+  if (from) itemNamed(sheet, from.index, from.name, from.seen);
   if (!pick) {
     const at = equipPlaces(inventory)[hand];
     return at === null || (from && from.index !== at) ? sheet : curseKept(sheet, { ...sheet, inventory: withHandsKept(withHandPick(inventory, hand, null)) }, overrule);
   }
-  const row = itemNamed(sheet, pick.index, pick.name);
+  const row = itemNamed(sheet, pick.index, pick.name, pick.seen);
   if (equipSlotUse(row).hands === 0) throw new Error(`${row.name} is not held in a hand.`);
   const conflict = makeRoom ? handConflict(inventory, hand, pick) : null;
   const held = takeOffRows(withHandPick(inventory, hand, pick), conflict?.takeOff ?? []);
@@ -569,7 +588,7 @@ export function handConflict(inventory: readonly FifthEditionInventoryItem[], ha
 
 /** An item held past the two hands, taken off. */
 export function takeOffHeld(sheet: Sheet, held: ItemRef, { overrule }: OverruleOptions = {}): Sheet {
-  return curseKept(sheet, withItem(sheet, held.index, takenOffRow(itemNamed(sheet, held.index, held.name))), overrule);
+  return curseKept(sheet, withItem(sheet, held.index, takenOffRow(itemNamed(sheet, held.index, held.name, held.seen))), overrule);
 }
 
 /**
@@ -581,11 +600,11 @@ export function takeOffHeld(sheet: Sheet, held: ItemRef, { overrule }: OverruleO
 export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, options: OverruleOptions = {}): Sheet {
   let out = sheet;
   if (from) {
-    const row = itemNamed(sheet, from.index, from.name);
+    const row = itemNamed(sheet, from.index, from.name, from.seen);
     if (row.attuned && from.index !== pick?.index) out = withItem(out, from.index, { ...(slotless(row) ? takenOffRow(row) : row), attuned: false });
   }
   if (pick) {
-    const row = itemNamed(sheet, pick.index, pick.name);
+    const row = itemNamed(sheet, pick.index, pick.name, pick.seen);
     if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
     out = withItem(out, pick.index, { ...row, attuned: true, ...(slotless(row) && { equipped: true }) });
   }
@@ -596,10 +615,10 @@ export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | 
 export function pickWorn(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { overrule }: OverruleOptions = {}): Sheet {
   let out = sheet;
   if (from) {
-    const row = itemNamed(sheet, from.index, from.name);
+    const row = itemNamed(sheet, from.index, from.name, from.seen);
     if (from.index !== pick?.index && equipPlaces(sheet.inventory ?? []).worn.includes(from.index)) out = withItem(out, from.index, takenOffRow(row));
   }
-  return curseKept(sheet, pick ? withItem(out, pick.index, { ...itemNamed(sheet, pick.index, pick.name), equipped: true }) : out, overrule);
+  return curseKept(sheet, pick ? withItem(out, pick.index, { ...itemNamed(sheet, pick.index, pick.name, pick.seen), equipped: true }) : out, overrule);
 }
 
 /** One entry of a place's menu; `grip` on a versatile weapon in the main hand, which is there once for each. */
@@ -657,21 +676,21 @@ export function setPrepared(sheet: Sheet, index: number, name: string, on: boole
 }
 
 /** One of the item used up (a potion drunk), the row checked by its name. */
-export function consumeNamedItem(sheet: Sheet, index: number, name: string, options: OverruleOptions = {}): Sheet {
-  itemNamed(sheet, index, name);
+export function consumeNamedItem(sheet: Sheet, index: number, name: string, options: RowOptions = {}): Sheet {
+  itemNamed(sheet, index, name, options.seen);
   return consumeItem(sheet, index, options);
 }
 
 /** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked by its name. */
-export function setItemQuantity(sheet: Sheet, index: number, name: string, quantity: number): Sheet {
-  const row = itemNamed(sheet, index, name);
+export function setItemQuantity(sheet: Sheet, index: number, name: string, quantity: number, seen?: RowSeen): Sheet {
+  const row = itemNamed(sheet, index, name, seen);
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number of at least one.');
   return row.quantity === quantity ? sheet : withItem(sheet, index, { ...row, quantity });
 }
 
 /** One piece of ammunition fired by hand: one fewer in its row, one more to search for later (item.ammo.recover brings half back). The row stays at none. */
-export function fireAmmunition(sheet: Sheet, index: number, name: string, { overrule }: OverruleOptions = {}): Sheet {
-  const row = itemNamed(sheet, index, name);
+export function fireAmmunition(sheet: Sheet, index: number, name: string, { overrule, seen }: RowOptions = {}): Sheet {
+  const row = itemNamed(sheet, index, name, seen);
   const quantity = row.quantity ?? 1;
   if (quantity < 1) throw new Error(`No ${name} left.`);
   return curseKept(sheet, withItem(sheet, index, { ...row, quantity: quantity - 1, ammoSpent: (row.ammoSpent ?? 0) + 1 }), overrule);
@@ -749,8 +768,8 @@ export function chargesLine(row: Pick<FifthEditionInventoryItem, 'charges'>): st
 }
 
 /** The item's charges set to `used` spent (0 to its maximum), by hand; the row checked by its name. Throws for an item without charges. */
-export function setItemCharges(sheet: Sheet, index: number, name: string, used: number): Sheet {
-  const row = itemNamed(sheet, index, name);
+export function setItemCharges(sheet: Sheet, index: number, name: string, used: number, seen?: RowSeen): Sheet {
+  const row = itemNamed(sheet, index, name, seen);
   const uses = readFeatureUses(row.charges);
   if (!uses || !row.charges) throw new Error(`${row.name} has no charges.`);
   if (!Number.isInteger(used)) throw new Error('Charges spent is a whole number.');
@@ -763,8 +782,8 @@ export function itemChargesUsed(sheet: Sheet, index: number): number {
 }
 
 /** `n` charges (default one) of the item at `index` spent, the row checked by its name. */
-export function spendNamedItemCharge(sheet: Sheet, index: number, name: string, n = 1): Sheet {
-  itemNamed(sheet, index, name);
+export function spendNamedItemCharge(sheet: Sheet, index: number, name: string, n = 1, seen?: RowSeen): Sheet {
+  itemNamed(sheet, index, name, seen);
   return spendItemCharge(sheet, index, n);
 }
 

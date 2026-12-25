@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { giveOpportunityBack, opportunityOf } from '../../services/reactions';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
@@ -211,6 +212,20 @@ describe('a flask thrown', () => {
     expect(await inventory()).toEqual({ 'acid (vial)': 1 });
     expect(((await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { inventory: object[] }).inventory[0]).toMatchObject({ notes: 'from the cellar' });
     expect(economy()).toMatchObject({ action: false });
+  });
+
+  it('is never the opportunity attack a used card is still owed: that one stays, and a trigger of one does not act', async () => {
+    fight('troll');
+    const owed = { moverId: 'troll', turnId: getState(campaignId).turnId, spell: false };
+    giveOpportunityBack(campaignId, 'brann', owed);
+    shows(HITS);
+    const { eventId } = await lob('Acid (vial)');
+    expect((await stored(eventId!)).opportunity).toBeUndefined();
+    expect(opportunityOf(campaignId, 'brann')).toEqual(owed);
+    // The weapon's attack after it is the one.
+    const own = await swing({ roll: { expression: '1d1+99' } });
+    expect((await stored(own.eventId!)).opportunity).toBe(true);
+    expect(opportunityOf(campaignId, 'brann')).toBeNull();
   });
 
   it('is an ordinary attack where a stored attack row of the name stands', async () => {

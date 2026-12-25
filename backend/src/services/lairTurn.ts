@@ -14,7 +14,7 @@
  */
 
 import type { Server } from 'socket.io';
-import { creatureView, INCAPACITATING, readCreatureState } from '../utils/creatureState';
+import { creatureView, formOfToken, INCAPACITATING, readCreatureState } from '../utils/creatureState';
 import { lairOf, legendaryOf } from '../utils/creatureActions';
 import { getState, storeQuietly, turnIdNow, type CombatantEntry, type CombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
@@ -88,6 +88,8 @@ export const lairTokens = (campaignId: string, state: CombatState): Promise<Map<
 function canAct(entry: CombatantEntry, token: Token | undefined, endedId: string | null): token is Token {
   if (!isStatBlockCreature(token)) return false;
   if (token.hp && token.hp.current <= 0) return false;
+  // "Or otherwise unable to take actions": a vampire's mist.
+  if (formOfToken(token)?.noActions) return false;
   const held = (token.conditions ?? []).map((c) => c.trim().toLowerCase());
   return !INCAPACITATING.some((c) => held.includes(c)) && (!entry.surprised || entry.tokenId === endedId);
 }

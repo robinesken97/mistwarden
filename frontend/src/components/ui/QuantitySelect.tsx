@@ -20,11 +20,13 @@ export interface QuantitySelectProps {
   /** "Quantity of Arrows": what a screen reader hears. */
   'aria-label'?: string;
   disabled?: boolean;
+  /** The menu opens, before a number is picked or typed. */
+  onOpen?: () => void;
 }
 
 const MORE = 'more';
 
-export default function QuantitySelect({ value, onChange, max = 10, 'aria-label': label = 'Quantity', disabled }: QuantitySelectProps) {
+export default function QuantitySelect({ value, onChange, max = 10, 'aria-label': label = 'Quantity', disabled, onOpen }: QuantitySelectProps) {
   const [typing, setTyping] = useState(false);
   const boxRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -46,6 +48,7 @@ export default function QuantitySelect({ value, onChange, max = 10, 'aria-label'
       onChange={(e) => (e.target.value === MORE ? setTyping(true) : onChange(Number(e.target.value)))}
       aria-label={label}
       disabled={disabled}
+      onOpen={onOpen}
       className="min-h-11! w-auto min-w-16 gap-x-1! pl-2! text-right! whitespace-nowrap text-base [font-variant-numeric:lining-nums_tabular-nums]"
     >
       {numbers.map((n) => <option key={n} value={n}>{n}</option>)}

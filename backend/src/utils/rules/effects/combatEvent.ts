@@ -172,6 +172,8 @@ export interface CombatReaction {
   /** GMs only: the points `less` took off, before the target's defenses. */
   reduced?: number;
   disadvantage?: true;
+  /** One more d20 was rolled for the attack: which of the two counts. */
+  d20?: 'higher' | 'lower';
   cancels?: true;
   failed?: true;
   /** The reaction's own roll. Withheld where the reactor's rolls are not the viewer's to read. */
@@ -245,7 +247,8 @@ export interface CombatTarget {
   automatic?: CombatAutomatic[];
   /**
    * GMs only: the stat block traits (utils/rules/creatureTraits.ts) the server counted for this target: the attacker's in
-   * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude).
+   * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude; a character's
+   * Relentless Endurance), and what else gave the roll disadvantage (HEAVY_FOR_SMALL).
    */
   byTraits?: string[];
   /**
@@ -320,7 +323,7 @@ export interface CombatHit {
 }
 
 /** The windows an attack or a cast waits in before anything of it is rolled (model.ts ReactionMoment), in their order. */
-export const ANNOUNCED_MOMENTS = ['castSpell', 'allyAttacked'] as const;
+export const ANNOUNCED_MOMENTS = ['castSpell', 'allyAttacked', 'attacked'] as const;
 
 /**
  * Server only: an attack or a cast that waits for reactions before anything of it is rolled, with what it was asked with, so
@@ -403,6 +406,8 @@ export interface CombatEvent {
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */
   attackKind?: 'melee' | 'ranged';
+  /** Server only: the attack is an opportunity attack, for what follows the hit of one. */
+  opportunity?: true;
   /** Server only: it waits before its roll. */
   announced?: CombatAnnounced;
   /** Server only: its open reaction card is the GMs' alone (a stat block's), so no player is told that one is open. */
@@ -458,7 +463,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'announced' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'announced' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** GMs only. */
@@ -516,10 +521,10 @@ export interface CombatAttackRequest {
    * A weapon attack's range in feet (its reach for a melee weapon, up to 10 ft is melee), properties and ability
    * (rules/effects/attacks.ts OptionAttack), for the extra weapon dice a critical hit rolls (critDiceOf: Brutal Critical,
    * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `cover` is; without a range, no extra dice. A
-   * thrown melee weapon names its throw's range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
+   * thrown melee weapon names its throw's range and says `thrown`: it is no melee attack, whatever the range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
    * Fighting's rerolls, which touch the weapon's own dice (the first damage part) only, never a rider's (Divine Smite).
    */
-  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean };
+  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean; thrown?: boolean };
   /** The weapon's name, for the log; stored on the event as `weapon`. A stat block's action goes by its entry's name: what follows its hit is read there. */
   weapon?: { name: string };
   /**

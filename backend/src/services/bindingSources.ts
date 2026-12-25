@@ -189,6 +189,14 @@ export async function fearInSight(campaignId: string, creature: Creature, hidden
   return null;
 }
 
+const D20_TEST = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i;
+
+/** A d20 test with one disadvantage more: it cancels an advantage sent, or one `advantaged` says the server gave; any other expression as it is. */
+export function withDisadvantage(expression: string, advantaged: boolean): string {
+  const [, d20, rest] = D20_TEST.exec(expression) ?? [];
+  return d20 ? `${advantaged || /kh/i.test(d20) ? '1d20' : '2d20kl1'}${rest}` : expression;
+}
+
 /**
  * An attack's d20 with the disadvantage of a frightened attacker in it, where the source of its fear is in sight and the
  * campaign counts conditions on rolls. `advantaged`: the server gave it advantage already (combatEvents.ts traitAttack), so
@@ -196,10 +204,9 @@ export async function fearInSight(campaignId: string, creature: Creature, hidden
  */
 export async function attackInFear(member: EconomyActor, attacker: Token | null, secret: boolean, roll: { expression: string; settled?: true }, advantaged?: string): Promise<string> {
   const as = advantaged ?? roll.expression;
-  const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(roll.expression) ?? [];
-  if (!attacker || !d20 || roll.settled || (await modeFor(member.campaignId)) !== 'auto') return as;
+  if (!attacker || !D20_TEST.test(roll.expression) || roll.settled || (await modeFor(member.campaignId)) !== 'auto') return as;
   if (!(await fearInSight(member.campaignId, attacker, member.role === 'GM' && secret))) return as;
-  return `${advantaged || /kh/i.test(d20) ? '1d20' : '2d20kl1'}${rest}`;
+  return withDisadvantage(roll.expression, !!advantaged);
 }
 
 // ── Frightened: the move ──

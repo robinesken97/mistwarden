@@ -80,6 +80,7 @@ import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } fr
 import { applyEffect, endRows, seenBy, sendEffectsState, type EffectMember } from './effects';
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
+import { formOfToken } from '../utils/creatureState';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
@@ -147,9 +148,12 @@ export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: 
  * a condition that incapacitates says so itself): its token's and its sheet's conditions, or a sheet at 0 hit points or dead of exhaustion. A
  * player is refused (`refusal`), and not told a condition only the DM knows of (effectConditions.ts secretConditions);
  * the DM acts all the same and is only told (`warning`). An end of turn, a saving throw and a death save are no actions
- * and never ask here, nor does standing up: a speed of 0 decides that.
+ * and never ask here, nor does standing up: a speed of 0 decides that. A creature's form that takes no actions (mist:
+ * utils/creatureForms.ts) counts too, and is named to the DM alone.
  */
-export async function incapacitatedRefusal(campaignId: string, role: string | undefined, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>): Promise<{ refusal?: string; warning?: string }> {
+export async function incapacitatedRefusal(campaignId: string, role: string | undefined, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions' | 'statBlock' | 'creatureState'>): Promise<{ refusal?: string; warning?: string }> {
+  const form = formOfToken(token);
+  if (form?.noActions) return role === 'GM' ? { warning: `In ${form.name} form: no actions` } : { refusal: 'It cannot act now' };
   const sheet = await tokenSheet(campaignId, token);
   const conditions = [...(token.conditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])];
   const why = incapacitating(conditions);
@@ -573,8 +577,6 @@ const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' 
 const sendContest = (io: Server, held: HeldContest) => emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', held.contest);
 
 export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
-/** The species of SRD 5.1 that are Small; a sheet stores no size. */
-const SMALL_SPECIES = /\b(halfling|gnome)\b/i;
 
 /**
  * A creature's size: a form's creature, else Small for a sheet of a Small species, else the stat block's size word or the
@@ -587,9 +589,7 @@ export async function sizeOf(campaignId: string, token: Token, other: Token, map
     const line = form?.creatureType ?? (form?.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
     return targetContext(other, { ...token, statBlock: { creatureType: line } } as Token, map).size;
   }
-  const race = (sheet as { race?: unknown } | null)?.race;
-  if (typeof race === 'string' && SMALL_SPECIES.test(race)) return 'Small';
-  return targetContext(other, token, map).size;
+  return targetContext(other, { ...token, species: (sheet as { race?: unknown } | null)?.race } as Token, map).size;
 }
 
 /** Whether `target` is more than one size larger than `attacker` (SRD 5.1, Grappling and Shoving); false where a size is unknown. */

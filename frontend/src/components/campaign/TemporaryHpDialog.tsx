@@ -24,6 +24,8 @@ interface TemporaryHpDialogProps {
   /** Give them `temporary` temporary hit points in place of any they have. */
   onTake: (temporary: number) => void;
   onClose: () => void;
+  /** The number typed before it opened. */
+  start?: number;
 }
 
 /** A whole number of hit points a grant may give, or null. */
@@ -34,8 +36,8 @@ function grantedAmount(text: string): number | null {
   return amount >= 1 && amount <= MAX_TEMPORARY_HIT_POINTS ? amount : null;
 }
 
-export default function TemporaryHpDialog({ name, current, system, onTake, onClose }: TemporaryHpDialogProps) {
-  const [text, setText] = useState('');
+export default function TemporaryHpDialog({ name, current, system, onTake, onClose, start }: TemporaryHpDialogProps) {
+  const [text, setText] = useState(start ? String(start) : '');
   const [choice, setChoice] = useState<{ keep: number; take: number } | null>(null);
   const formId = useId();
   const questionId = useId();

@@ -53,8 +53,8 @@ async function openCreateUser() {
     </MemoryRouter>
   );
   await userEvent.click(screen.getByRole('tab', { name: /Users/ }));
-  await userEvent.click(await screen.findByRole('button', { name: /Create User/ }));
-  return waitForDialogFocus(await screen.findByRole('dialog', { name: 'Create User' }));
+  await userEvent.click(await screen.findByRole('button', { name: /Create user/ }));
+  return waitForDialogFocus(await screen.findByRole('dialog', { name: 'Create user' }));
 }
 
 describe('the Create User window', () => {
@@ -64,8 +64,8 @@ describe('the Create User window', () => {
 
     await userEvent.keyboard('{Escape}');
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create User' })).toBeNull());
-    expect(screen.getByRole('button', { name: /Create User/ })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create user' })).toBeNull());
+    expect(screen.getByRole('button', { name: /Create user/ })).toHaveFocus();
   });
 
   it('is a labelled modal dialog that Escape closes', async () => {
@@ -74,21 +74,21 @@ describe('the Create User window', () => {
 
     await userEvent.keyboard('{Escape}');
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create User' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create user' })).toBeNull());
   });
 
   it('cannot be closed with Escape while the temporary password is shown', async () => {
     await openCreateUser();
     await userEvent.type(screen.getByLabelText(/Email/), 'new@example.test');
-    const createButtons = screen.getAllByRole('button', { name: 'Create User' });
+    const createButtons = screen.getAllByRole('button', { name: 'Create user' });
     await userEvent.click(createButtons[createButtons.length - 1]);
     await screen.findByText('ABCD-EFGH-IJKL-MNOP');
 
     await userEvent.keyboard('{Escape}');
 
-    expect(screen.getByRole('dialog', { name: 'Create User' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Create user' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create User' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create user' })).toBeNull());
   });
 
   // Over plain HTTP, as on a home network, the browser has no
@@ -101,7 +101,7 @@ describe('the Create User window', () => {
     try {
       await openCreateUser();
       await userEvent.type(screen.getByLabelText(/Email/), 'new@example.test');
-      const createButtons = screen.getAllByRole('button', { name: 'Create User' });
+      const createButtons = screen.getAllByRole('button', { name: 'Create user' });
       await userEvent.click(createButtons[createButtons.length - 1]);
       await screen.findByText('ABCD-EFGH-IJKL-MNOP');
 
