@@ -4,6 +4,7 @@
  */
 
 import {
+  playerSource,
   AFFLICTIONS, DISEASES, MADNESS, POISONS, afflictionById, afflictionEffect, afterPoisonSave, afterRest, madnessRow, poisonLasts, readStateId,
   saveOwed, startState, stateId, type Disease, type Madness, type Poison,
 } from '../afflictions';
@@ -171,5 +172,12 @@ describe('the effect', () => {
     const long = madness('madness-long');
     expect(startState(long, { roll: 60, senseRoll: 1 }).sense).toBe('blinded');
     for (const senseRoll of [2, 3, 4]) expect(startState(long, { roll: 60, senseRoll }).sense).toBe('deafened');
+  });
+});
+
+describe('the source a player is sent', () => {
+  it('keeps an ordinary id and drops one that holds a state or names tokens', () => {
+    expect(playerSource({ kind: 'spell', id: 'spell-1' })).toEqual({ kind: 'spell', id: 'spell-1' });
+    for (const id of ['aff:cackle-fever;dc=9', 'named:token-a token-b', 'once:token-a']) expect(playerSource({ kind: 'feature', id })).toEqual({ kind: 'feature' });
   });
 });
