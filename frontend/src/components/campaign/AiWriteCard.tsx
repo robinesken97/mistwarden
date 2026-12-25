@@ -141,7 +141,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
       {status?.error && <p role="alert" className="hint text-sm text-danger-ink">{status.text}</p>}
       {preview && (
         <RowGroup title="Preview" className="shrink-0">
-          <h4 className="m-0 font-sans text-[1rem] font-bold leading-6 text-ink">{preview.title}</h4>
+          <h4 className="m-0 font-body text-[1rem] font-bold leading-6 text-ink">{preview.title}</h4>
           {/* The end of a long text fades out; the air under it lets the last line scroll clear of the fade. */}
           <div className="max-h-28 overflow-y-auto overscroll-contain pb-u24 [mask-image:linear-gradient(#000_70%,transparent)]">
             {/* A heading the title is made of is not said twice. */}

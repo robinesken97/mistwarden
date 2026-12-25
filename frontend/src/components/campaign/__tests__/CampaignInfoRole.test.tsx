@@ -7,6 +7,7 @@
 import { it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { CampaignRole } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 
 const context = vi.hoisted((): { userRole: CampaignRole | null } => ({ userRole: null }));
 
@@ -22,7 +23,7 @@ vi.mock('../InvitePlayerModal', () => ({ default: () => null }));
 import CampaignInfo from '../CampaignInfo';
 
 it.each([
-  [CampaignRole.GM, 'DM'],
+  [CampaignRole.GM, CAMPAIGN_ROLE_SHORT[CampaignRole.GM]],
   [CampaignRole.PLAYER, 'Player'],
   [CampaignRole.SPECTATOR, 'Spectator'],
 ])('names the role %s as %s', (role, label) => {
