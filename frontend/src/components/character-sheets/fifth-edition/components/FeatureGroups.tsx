@@ -205,6 +205,7 @@ export function SlotMenu({ view, spellcasting, actions }: { view: PoolView; spel
 }
 
 interface RowProps {
+  subtitle?: string | readonly string[];
   feature: FeatureEntry;
   index: number;
   group: FeatureGroup;
@@ -244,7 +245,7 @@ function ChooseButton({ name, open, onClick }: { name: string; open: boolean; on
 }
 const choiceButton = (c: ChoiceView, onChoose: (feature: string) => void) => <ChooseButton name={c.name} open={c.open > 0} onClick={() => onChoose(c.feature)} />;
 
-function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, gift, poolActions, pooledAbove, spellcasting, choice, learning, symbol, onChoose }: RowProps) {
+function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, gift, poolActions, pooledAbove, spellcasting, choice, learning, symbol, onChoose, subtitle }: RowProps) {
   const [open, setOpen] = useState(false);
   const [giving, setGiving] = useState(false);
   const [shaping, setShaping] = useState(false);
@@ -313,7 +314,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
     <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {giving && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={titleSymbol(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setGiving(false)} />}
-      {shaping && shape && <FormPicker title={feature.name} icon={titleSymbol(group)} shape={shape} onClose={() => setShaping(false)} />}
+      {shaping && shape && <FormPicker title={feature.name} subtitle={subtitle} icon={titleSymbol(group)} shape={shape} onClose={() => setShaping(false)} />}
       {open && (
         <BlockStack id={panelId} className={BODY}>
           {amount && poolActions && <PoolAmount view={points!} actions={poolActions} />}
@@ -374,6 +375,8 @@ interface GroupsProps {
   /** The sheet's choices (hooks/useCharacterChoices), for the owner and the GM: a feature that offers one gets its Choose button. */
   choices?: SheetChoices;
   onChoose?: (feature: string, option?: string) => void;
+  /** Under a picker's title: the character's name and classes (LibraryPicker pickerSubtitle). */
+  subtitle?: string | readonly string[];
 }
 
 /**
@@ -416,7 +419,7 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
   return own && own.count === 1 && own.picked.length === 1 && own.picked[0].name.toLowerCase() === named ? optionSymbol(own.feature, own.picked[0].option) : undefined;
 }
 
-export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], gifts, poolActions, spellcasting, choices, onChoose }: GroupsProps) {
+export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], gifts, poolActions, spellcasting, choices, onChoose, subtitle }: GroupsProps) {
   // Font of Magic and Sorcery Points are one pool: the first of them on the sheet counts and pays (rules/effects/dice.ts).
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   return (
@@ -431,7 +434,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
                 pool={pools.find((p) => p.index === index && p.name === feature.name)} gift={gifts?.find((g) => g.index === index)} poolActions={poolActions} pooledAbove={pooledAbove.includes(index)} spellcasting={spellcasting}
                 choice={choices && onChoose ? choiceOfFeature(choices.list, feature) : undefined}
                 learning={choices && onChoose ? learningOfFeature(choices.list, feature) : undefined}
-                symbol={choices ? optionSymbolOfFeature(choices.list, feature) : undefined} onChoose={onChoose} />
+                symbol={choices ? optionSymbolOfFeature(choices.list, feature) : undefined} onChoose={onChoose} subtitle={subtitle} />
             ))}
           </ul>
         </div>
@@ -444,7 +447,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
  * The sheet's Features & Traits section: its card title in the heading face (as "Spells" and "Actions" in the mock), the
  * ghost pen (HeadButton) at the right for whoever may edit, a hairline under it, then the groups.
  */
-export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<GroupsProps, 'onChoose'> & { onEdit?: () => void }) {
+export function FeaturesSection({ groups, onEdit, choices, subtitle, ...props }: Omit<GroupsProps, 'onChoose'> & { onEdit?: () => void }) {
   // The choice being picked from; with `option`, the spells that picked option lets the character pick.
   const [picking, setPicking] = useState<{ feature: string; option?: string } | null>(null);
   const picked = choices?.list.find((c) => c.feature === picking?.feature);
@@ -466,11 +469,11 @@ export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<Grou
         </div>
       )}
       {groups.length > 0
-        ? <FeatureGroups groups={groups} choices={choices} onChoose={choices ? choose : undefined} {...props} />
+        ? <FeatureGroups groups={groups} choices={choices} onChoose={choices ? choose : undefined} subtitle={subtitle} {...props} />
         : orphans.length === 0 && <p className="text-ink-muted">None recorded</p>}
       {picked && choices && (picking?.option
-        ? <LearnPicker choice={picked} option={picking.option} campaignId={props.campaignId} change={choices.change} onClose={() => setPicking(null)} />
-        : <ChoicePicker choice={picked} change={choices.change} campaignId={props.campaignId} onClose={() => setPicking(null)} />)}
+        ? <LearnPicker subtitle={subtitle} choice={picked} option={picking.option} campaignId={props.campaignId} change={choices.change} onClose={() => setPicking(null)} />
+        : <ChoicePicker subtitle={subtitle} choice={picked} change={choices.change} campaignId={props.campaignId} onClose={() => setPicking(null)} />)}
     </section>
   );
 }

@@ -54,6 +54,8 @@ interface TableChromeState {
   sheetUp: boolean;
   /** An open sheet that leaves the map tools' strip free: the cover from below in that strip (the tabs); else null. */
   toolbarFoot: number | null;
+  /** The DM looks at the map as a player (MapCanvas): what is told to the DM alone steps aside. */
+  playerPreview: boolean;
   /** The map rail's width while it stands (MapCanvas); 0: none. */
   rail: number;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
@@ -110,6 +112,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   noticeHeadSlot: null,
   sheetUp: false,
   toolbarFoot: null,
+  playerPreview: false,
   rail: 0,
   libraryClose: null,
   partyShown: true,

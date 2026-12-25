@@ -2,6 +2,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { TableRollResult } from '@/types/tableCards';
+import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
@@ -13,8 +14,9 @@ import type { CharacterOptions } from '@/types/characterOptions';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, StoredEncounterTable } from '@/types/libraryData';
 import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
+import type { EncounterRating, XpAwardRequest, XpAwarded, XpPreview } from '@/types/initiativeTools';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
-import type { ChoiceView, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
+import type { ChoiceView, ResyncResult, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type { AiDraftResult, AiDraftSummary, AiHelpStatus, BackstoryRequest } from '@/types/aiHelp';
@@ -92,6 +94,9 @@ import type {
 } from '@/types';
 import { withKnownCreatureChoices, withKnownTemplateChoices } from '@/utils/knownChoices';
 import { saveBlob } from '@/utils/download';
+
+/** The answer of POST /api/characters/:id/feature-sync (utils/rules/effects/resync.ts). */
+export type FeatureSync = Omit<ResyncResult, 'sheet'> & { dryRun: boolean; character?: Character };
 
 /** One change of POST /api/characters/:id/choices (backend validators/characterChoices.ts); the app sends a picker's whole draft as a list of them. */
 export type ChoiceChange =
@@ -1194,6 +1199,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Mistwarden: a 5E character's features brought up to the instance's and the SRD's mappings; a `dryRun` only says what would change. The owner's and the GM's. Answers the character where it changed. */
+  async syncFeatures(id: string, dryRun: boolean): Promise<FeatureSync> {
+    const response = await this.client.post<FeatureSync>(`/api/characters/${id}/feature-sync`, { dryRun });
+    return response.data;
+  }
+
   /** Spends one foretold d20 of a 5E character, taken out of its stored list by the server (a value it does not hold is refused). */
   async spendForetold(id: string, value: number): Promise<{ character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/foretold/spend`, { value });
@@ -1796,6 +1807,43 @@ class ApiClient {
     return response.data;
   }
 
+  /** GM: what is kept about a character's unidentified and cursed items. Never asked for by a player's page. */
+  async listItemSecrets(campaignId: string, characterId: string): Promise<ItemSecretEntry[]> {
+    const response = await this.client.get<{ secrets: ItemSecretEntry[] }>(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets`);
+    return response.data.secrets;
+  }
+
+  /** GM: the true item onto the sheet; the sheet comes again as `character.updated`. */
+  async identifyItem(campaignId: string, characterId: string, secretId: string, data: IdentifyRequest): Promise<IdentifyResult> {
+    const response = await this.client.post<IdentifyResult>(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets/${secretId}/identify`, data);
+    return response.data;
+  }
+
+  /** GM: forget what an item truly is; its row stays as the player knows it. */
+  async forgetItemSecret(campaignId: string, characterId: string, secretId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets/${secretId}`);
+  }
+
+  /** GM: set or change an item's curse. */
+  async setItemCurse(campaignId: string, characterId: string, ref: CurseRef, curse: ItemCurse): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses`, { ...ref, curse });
+  }
+
+  /** GM: take an item's curse away for good. */
+  async removeItemCurse(campaignId: string, characterId: string, ref: CurseRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/remove`, ref);
+  }
+
+  /** GM: the row shows its curse from now on. */
+  async revealItemCurse(campaignId: string, characterId: string, secretId: string, row: RowRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/reveal`, { secretId, ...row });
+  }
+
+  /** GM: Remove Curse on a row that shows one: the attunement ends, the curse stays with the item. */
+  async liftItemCurse(campaignId: string, characterId: string, row: RowRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/lift`, row);
+  }
+
   /** Every library source with its counts, and the names two sources share. Administrators only. */
   async getAdminLibrary(): Promise<AdminLibrary> {
     const response = await this.client.get('/api/admin/library');
@@ -1859,6 +1907,24 @@ class ApiClient {
   async putEventPrompts(campaignId: string, prompts: EventPromptInput[]): Promise<EventPrompt[]> {
     const response = await this.client.put<{ prompts: EventPrompt[] }>(`/api/campaigns/${campaignId}/event-prompts`, { prompts });
     return response.data.prompts;
+  }
+
+  /** What creature tokens are worth, and each named character's part. Writes nothing. The DM only. */
+  async previewXp(campaignId: string, tokenIds: string[], characterIds: string[]): Promise<XpPreview> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/xp/preview`, { tokenIds, characterIds });
+    return response.data;
+  }
+
+  /** Adds experience points to character sheets, once a `requestId`. The DM only. */
+  async awardXp(campaignId: string, award: XpAwardRequest): Promise<XpAwarded> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/xp/award`, award);
+    return response.data;
+  }
+
+  /** How hard these creatures are for the campaign's characters, by the administrator's encounter budget. The DM only. */
+  async rateEncounter(campaignId: string, tokenIds: string[]): Promise<EncounterRating> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/encounter/rate`, { tokens: tokenIds.map((tokenId) => ({ tokenId })) });
+    return response.data;
   }
 
   /** The campaign's random tables, oldest first. The DM only. */

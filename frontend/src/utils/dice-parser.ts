@@ -432,6 +432,7 @@ export function rollDice(expression: string, random: () => number = Math.random,
  * @returns true if valid; throws DiceParserError if not
  */
 export function parseDiceExpression(expression: string): boolean {
-  rollDice(expression);
+  // No chance in the trial: whether it can be rolled does not hang on it, and a test's set dice are left for the roll.
+  rollDice(expression, () => 0.5);
   return true;
 }

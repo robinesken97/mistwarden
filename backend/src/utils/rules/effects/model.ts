@@ -84,6 +84,8 @@ export const CONTEXT_TAGS = [
   'vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency', 'inSunlight',
   // A save against a spell, or against being given one of these conditions (a generic aura's `saveAdvantage`, aura.ts).
   'vsSpell', 'vsBlinded', 'vsDeafened', 'vsParalyzed', 'vsPetrified', 'vsPoisoned', 'vsRestrained', 'vsStunned',
+  // The attacker is on the side of the aura's holder (a generic aura's `attackedAdvantage`; targetContext.ts).
+  'fromAuraSide',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -126,8 +128,11 @@ export const MAGICAL_SLEEP = 'magical sleep';
 
 export type Modifier =
   | TempHitPointModifier
-  /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
-  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; onWeapon?: WeaponMark; when?: When }
+  /**
+   * `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20).
+   * `damageType`, on a `damage` target: only for an attack that deals that type (attacks.ts deriveAttacks).
+   */
+  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; onWeapon?: WeaponMark; damageType?: DamageType; when?: When }
   /** Dice taken off a roll (Bane: 1d4 off attack rolls and saving throws): rolled with it, never a number on the sheet (evaluate.ts rollDiceTerms). */
   | { kind: 'minusDice'; target: StatTarget; dice: DiceFormula; when?: StateTag[] }
   /** The Armor Class is at least `value`, whatever armor is worn (Barkskin: 16); the highest floor counts (evaluate.ts acFloor). */
@@ -152,8 +157,8 @@ export type Modifier =
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
-  /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; ofAncestry?: true; when?: Array<SheetTag | StateTag> }
+  /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall; `fromSpells`: only against a spell's damage. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; fromSpells?: true; ofAncestry?: true; when?: Array<SheetTag | StateTag> }
   | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
@@ -209,8 +214,9 @@ export type Modifier =
   /**
    * Extra weapon damage dice on a critical hit with a weapon attack `on` fits (Brutal Critical: 1 at 9th level, 2 at 13th, 3 at 17th;
    * Savage Attacks: 1). Every source adds its own; the dice are the weapon's first die (attacks.ts critDiceOf, critExpression).
+   * `damageType`: only for a weapon that deals that type.
    */
-  | { kind: 'critDice'; count: Formula; on: AttackOn; when?: StateTag[] }
+  | { kind: 'critDice'; count: Formula; on: AttackOn; damageType?: DamageType; when?: StateTag[] }
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
   | { kind: 'attackCount'; count: Formula; onWeapon?: WeaponMark; when?: StateTag[] }
   /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts); with `onWeapon` the weapon marked so in their place, and none without a mark. */
@@ -275,42 +281,56 @@ export type AuraSaveCondition = keyof typeof AURA_SAVE_CONDITIONS;
 export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
 /**
  * What a generic aura gives each creature it reaches, as data (aura.ts auraGrantEffect turns it into modifiers and hooks):
- * - `resist`: resistance to these damage types;
+ * - `resist`: resistance to these damage types, with `fromSpells` only where a spell deals them;
  * - `conditionImmunity`: it can't be given these conditions;
  * - `saveAdvantage`: advantage on every saving throw, on those against spells, or on those against the listed conditions;
  * - `healPrompt`: said to the holder as its turn starts: with an action or a bonus action, one creature in the aura regains `dice` hit points;
  * - `weaponDie`: `dice` of `type` more on each weapon hit;
  * - `zeroHpRegain`: a creature at 0 hit points that starts its turn in the aura regains this many;
  * - `hpMaxKept`: its hit point maximum cannot be reduced;
+ * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage;
+ * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities;
+ * - `initiative`: this much more (or less) on its initiative rolls;
+ * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
+ * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
  * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm).
  */
 export interface AuraGrants {
   resist?: DamageType[];
+  fromSpells?: true;
   conditionImmunity?: EffectCondition[];
   saveAdvantage?: 'all' | 'spells' | AuraSaveCondition[];
   healPrompt?: { dice: DiceFormula; action: 'action' | 'bonus' };
   weaponDie?: { dice: { count: number; sides: (typeof AURA_WEAPON_DIE_SIDES)[number] }; type: DamageType };
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
+  attackedAdvantage?: true;
+  saveDisadvantage?: 'all' | AbilityKey[];
+  initiative?: Formula;
+  speed?: 0 | { turnStart: Formula };
+  turns?: AuraTurnGrant[];
   heard?: true;
 }
+/** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
+export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: DiceFormula; type: DamageType });
 export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce'];
 
 /**
  * A spell modifier, by what it does:
- * - `damage`: `amount` is added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
+ * - `damage`: `amount`, `dice` or both are added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
  *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
  *   `spell`: only the spell of that name, lower case (Agonizing Blast: eldritch blast);
- * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
+ *   `once`: only on the first of the rolls one cast makes (one ray of several), where any other counts on each;
+ * - `heal`: hit points of `flat` (plus the spell's level, plus `amount`) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
- * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing);
+ * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing), with `atZeroHp` only on a creature at 0 hit points;
  * - `saveHalf`: a creature that makes its save against a cantrip still takes half its damage, and nothing else (Potent Cantrip).
  */
 export type SpellMod =
-  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
-  | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
-  | { do: 'maximize'; on: 'healing' }
+  | { do: 'damage'; amount?: Formula; dice?: DiceFormula; once?: true; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
+  | { do: 'heal'; flat: number; amount?: Formula; plusSpellLevel?: true; to: 'target' | 'caster' }
+  | { do: 'maximize'; on: 'healing'; atZeroHp?: true }
   | { do: 'saveHalf'; cantrip: true };
 
 /** Whom a feature heals: its holder, one creature, or several the points are shared out among. */
@@ -511,7 +531,9 @@ export type HookAction =
    */
   | { end: true }
   /** The effect is over where the creature and the effect's source are that far apart at that moment (services/effectClock.ts). */
-  | { endApart: Apart };
+  | { endApart: Apart }
+  /** That much more walking speed until the turn ends: a generic aura's alone (`speed.turnStart`), never written by hand. */
+  | { speed: number };
 /** `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
 

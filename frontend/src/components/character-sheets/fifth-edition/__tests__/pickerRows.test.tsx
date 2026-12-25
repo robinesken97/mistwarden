@@ -85,7 +85,7 @@ describe('the picker by class', () => {
   it('keeps an open row open when a filter removes a group above it, and never opens the spell in the other group', async () => {
     tome();
     // Light stands under Bard and Cleric (and more): open the Bard's.
-    const toggles = await screen.findAllByRole('button', { name: 'Light' });
+    const toggles = await screen.findAllByRole('button', { name: /^Light \(/ });
     fireEvent.click(toggles[0]);
     expect(await screen.findByText('A sample spell.')).toBeInTheDocument();
     chooseOption(screen.getByRole('combobox', { name: 'Class' }), 'Cleric');
@@ -99,7 +99,7 @@ describe('the picker by class', () => {
     await screen.findAllByRole('button', { name: /^Choose Guidance/ });
     expect(screen.getAllByRole('button', { name: /^Choose Guidance/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Choose Guidance (Cleric)', 'Choose Guidance (Druid)']);
     // The row's own title opens it, under its group's region.
-    expect(screen.getAllByRole('button', { name: 'Guidance' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Guidance \(/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Guidance (Cleric)', 'Guidance (Druid)']);
     expect(screen.getByRole('button', { name: 'Choose Sacred Flame' })).toBeInTheDocument();
   });
 

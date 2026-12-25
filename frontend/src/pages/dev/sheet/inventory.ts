@@ -1,14 +1,17 @@
 // Added for Mistwarden on 2026-12-23.
 /** Sample data of 5d S3 for /dev/sheet (./part.ts): the inventory sketch's Aldric. */
 
-import { createElement } from 'react';
+import { createElement, type ContextType } from 'react';
 import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import InventoryTab from '@/components/sheet/tab-inventory';
 import type { TabProps } from '@/components/sheet/types';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
+import type { ItemSecretEntry } from '@/types/itemSecrets';
 import { equipFootOf } from '@/utils/equipChange';
 import { EQUIP_RULE_DEFAULTS, type EquipChange } from '@/utils/rules/equipCosts';
 import { DEV_LIVE } from './live';
@@ -59,6 +62,33 @@ const aldric = {
   skills: {}, speed: 30, armorClass: 18, hp: { current: 38, maximum: 44, temporary: 0 },
 };
 
+// At a campaign's table (?only=items-owner, ?only=items-dm): gear for the server to use, an unidentified ring, a hidden and a shown curse.
+const CURSE = { text: 'You are unwilling to part with it, and you hear it hum at night.', bindsAttunement: true, bindsWearing: false };
+const tableItems = [
+  { name: "Healer's Kit", kind: 'gear', quantity: 1, weight: 3, charges: { max: 10, used: 1, recharge: 'none' } },
+  { name: 'Antitoxin (vial)', kind: 'gear', quantity: 2 },
+  { name: 'Basic poison (vial)', kind: 'gear', quantity: 1 },
+  { name: 'Longsword', kind: 'weapon', weight: 3, equippable: true, equipped: true },
+  { name: 'Club', kind: 'weapon', weight: 2, equippable: true },
+  { name: 'Odd Ring', kind: 'ring', requiresAttunement: true },
+  { name: 'Black Shield', kind: 'shield', weight: 6, equippable: true, equipped: true, attuned: true, curse: CURSE },
+  { name: 'Grey Shield', kind: 'shield', weight: 6, equippable: true, curse: { ...CURSE, lifted: true } },
+];
+const SECRETS: ItemSecretEntry[] = [
+  { id: 's1', kind: 'unidentified', visibleName: 'Odd Ring', rows: [{ inventoryIndex: 5, quantity: 1 }], trueName: 'Ring of Evasion, rare', notCounted: ['charges not counted'], trueRow: { name: 'Ring of Evasion', curse: { ...CURSE, revealOn: 'attune' } } },
+  { id: 's2', kind: 'curse', visibleName: 'Club', rows: [{ inventoryIndex: 4, quantity: 1 }], curse: { ...CURSE, revealOn: 'dm' } },
+  { id: 's3', kind: 'unidentified', visibleName: 'Old Cloak', rows: [], trueName: 'Cloak of Protection, uncommon', notCounted: [], trueRow: { name: 'Cloak of Protection' } },
+];
+const yes = async () => ({ ok: true, done: true, spent: true, left: 8 });
+Object.assign(api, {
+  listItemSecrets: async () => SECRETS, identifyItem: async () => ({ item: { name: 'Ring of Evasion' }, typedAttacks: [] }),
+  forgetItemSecret: async () => {}, setItemCurse: async () => {}, removeItemCurse: async () => {}, revealItemCurse: async () => {}, liftItemCurse: async () => {},
+});
+const TABLE_SOCKET = { socket: { on: () => {}, off: () => {}, onItemSecretsChanged: () => {}, applyItem: yes, askAboutItem: yes }, status: 'connected' } as unknown as ContextType<typeof WebSocketContext>;
+const atTable = (userRole: 'GM' | 'PLAYER') => (tab: TabProps) => createElement(WebSocketContext.Provider, { value: TABLE_SOCKET },
+  createElement(CampaignContext.Provider, { value: { campaign: { id: 'dev-table', automation: {}, characters: [] }, userRole } as unknown as ContextType<typeof CampaignContext> }, createElement(InventoryTab, tab)));
+const ownerTab = atTable('PLAYER'), dmTab = atTable('GM');
+
 const part: DevPart = {
   data: { inventory, attacks, currency },
   // Aldric has no campaign; the instance's library is what reads his links.
@@ -87,6 +117,18 @@ const part: DevPart = {
     id: 'campaign',
     title: 'Adding from the library',
     character: { id: 'c-campaign', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: 'dev-campaign', data: { ...aldric, inventory, currency } } as unknown as Character,
+    props: { live: DEV_LIVE },
+  }, {
+    id: 'items-owner',
+    title: 'The owner at a table',
+    character: { id: 'c-items-owner', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: 'dev-table', data: { ...aldric, inventory: tableItems, currency } } as unknown as Character,
+    content: { inventory: ownerTab },
+    props: { live: DEV_LIVE },
+  }, {
+    id: 'items-dm',
+    title: 'The DM at a table',
+    character: { id: 'c-items-dm', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: 'dev-table', data: { ...aldric, inventory: tableItems, currency } } as unknown as Character,
+    content: { inventory: dmTab },
     props: { live: DEV_LIVE },
   }, {
     id: 'pack',

@@ -147,6 +147,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { gmMode } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
@@ -465,7 +466,7 @@ describe('an Escape something else on the page used', () => {
     show(goblin());
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
     fireEvent.contextMenu(surface(), at(0, 19));
-    fireEvent.click(screen.getByText('Roll...'));
+    fireEvent.click(menuRow('Roll'));
     expect(screen.getByPlaceholderText('e.g. 2d6+3')).toBeInTheDocument();
 
     fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -912,8 +913,8 @@ describe('Enter', () => {
 
     await act(async () => { press('Enter'); });
 
-    const first = screen.getByText('Rotate Left');
-    const menu = first.parentElement as HTMLElement;
+    const first = menuRow('Roll');
+    const menu = first.closest<HTMLElement>('.fixed')!;
     // The token's centre: x 2.5 squares, and 1.5 squares down from the top.
     expect(menu.style.left).toBe('125px');
     expect(menu.style.top).toBe('75px');
@@ -925,7 +926,7 @@ describe('Enter', () => {
     show(token('tok-goblin', 'Goblin', 2, 18));
     select('tok-goblin');
     await act(async () => { press('Enter'); });
-    const first = screen.getByText('Rotate Left');
+    const first = menuRow('Roll');
 
     expect(pressOn(first, 'Enter', { repeat: true })).toBe(true);
     expect(pressOn(first, 'Enter')).toBe(false);
@@ -939,7 +940,7 @@ describe('Enter', () => {
 
     await act(async () => { press('Enter'); });
 
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 
   it('closes on Escape and hands the keys back to the map', async () => {
@@ -950,7 +951,7 @@ describe('Enter', () => {
 
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
 
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(theMap());
     expect(selected()).toBe('tok-goblin');
   });
@@ -983,7 +984,7 @@ describe('Enter on a token out of sight', () => {
   }
 
   const menuAt = () => {
-    const menu = screen.getByText('Rotate Left').parentElement as HTMLElement;
+    const menu = menuRow('Rotate').closest<HTMLElement>('.fixed')!;
     return { left: parseFloat(menu.style.left), top: parseFloat(menu.style.top) };
   };
 
@@ -1057,7 +1058,7 @@ describe('with part of the map covered', () => {
 
   const menuAt = async () => {
     await act(async () => { press('Enter'); });
-    const menu = screen.getByText('Rotate Left').parentElement as HTMLElement;
+    const menu = menuRow('Rotate').closest<HTMLElement>('.fixed')!;
     return [parseFloat(menu.style.left), parseFloat(menu.style.top)];
   };
   const zoomShown = () => screen.getByRole('button', { name: /^Zoom \d+%/ }).textContent;
@@ -1217,10 +1218,10 @@ describe('Escape', () => {
     mouse.move(surface(), at(6, 14), 1);
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
     await act(async () => { press('Enter'); });
-    expect(screen.getByText('Rotate Left')).toBeInTheDocument();
+    expect(menuRow('Rotate')).toBeInTheDocument();
 
     press('Escape');
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(sentOf('token.move')).toHaveLength(1); // the frame to (6, 14) only
 
     press('Escape');
@@ -1314,7 +1315,7 @@ describe('the token keys and the rest of the page', () => {
     pressOn(document.body, 'Enter');
 
     expect(sentOf('token.move.end')).toEqual([]);
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 
   it('leave an arrow to a scrolling panel that has the focus', () => {
@@ -1354,14 +1355,14 @@ describe('the token keys and the rest of the page', () => {
     select('tok-goblin');
 
     await act(async () => { press('Enter'); });
-    expect(document.activeElement).toBe(screen.getByText('Rotate Left'));
-    fireEvent.click(screen.getByText('Add to Initiative'));
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(menuRow('Roll'));
+    fireEvent.click(menuRow('Add to Initiative'));
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(theMap());
 
     await act(async () => { press('Enter'); });
     fireEvent.click(document.body);
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(theMap());
   });
 });
@@ -1473,7 +1474,7 @@ describe('a selection the screen does not draw', () => {
 
     expect(sentOf('token.move.end')).toEqual([]);
     expect(h.updateToken).not.toHaveBeenCalled();
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 });
 
@@ -1556,9 +1557,9 @@ describe('turning while the session is paused or ended', () => {
 
     // Neither token's menu offers a turn.
     fireEvent.contextMenu(surface(), at(2, 10));
-    expect(screen.queryByText('Rotate Right')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     fireEvent.contextMenu(surface(), at(6, 10));
-    expect(screen.queryByText('Rotate Right')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 
   it('lets the DM turn any token at any time', async () => {
@@ -1570,7 +1571,7 @@ describe('turning while the session is paused or ended', () => {
     await act(async () => { press(']'); });
     expect(h.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { rotation: 45 });
     fireEvent.contextMenu(surface(), at(0, 19));
-    expect(screen.getByText('Rotate Right')).toBeInTheDocument();
+    expect(menuRow('Rotate')).toBeInTheDocument();
   });
 });
 

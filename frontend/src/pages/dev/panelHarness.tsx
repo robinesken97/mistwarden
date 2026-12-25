@@ -9,7 +9,8 @@
 // Names are SRD 5.1 or invented.
 //
 // Query: ?state=empty|filled|long|error (default filled), ?player (a player
-// instead of the GM), ?c=<component> (one component alone), ?open=<dialog>.
+// instead of the GM), ?c=<component> (one component alone), ?open=<dialog>;
+// for the initiative panel's windows ?rate=step|below|refused (default: no encounter budget stored) and ?refuse (the server refuses each request).
 // ============================================
 
 import { useEffect, useState, type ReactNode } from 'react';
@@ -102,10 +103,14 @@ export const ACTIVE_MAP = MAPS.find((m) => !m.isTemplate) ?? null;
 const member = (userId: string, displayName: string, role: CampaignRole, characterIds: string[] = []) => ({
   id: `m-${userId}`, userId, campaignId: CAMPAIGN_ID, role, characterIds, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
 });
+const CHARACTERS = [{ id: 'char-aria', name: 'Aria', userId: 'p1' }, { id: 'char-borin', name: 'Borin', userId: 'p2' }, { id: 'char-cael', name: 'Cael', userId: 'p3' }, { id: 'char-smith', name: 'Smith', userId: 'p3' }];
+const RATE = query.get('rate');
+const REFUSE = query.has('refuse');
 const campaignOf = (status: CampaignStatus): Campaign => ({
   id: CAMPAIGN_ID, name: 'The Lantern Road', description: 'A practice campaign for the panels. The party holds a ruined keep against whatever the road sends.',
   ownerId: 'dm', gameSystem: 'FIFTH_EDITION', status, currentMapId: ACTIVE_MAP?.id ?? null, edition: '2014', requireLevelUpApproval: true, inspirationAsPoints: false,
   createdAt: '2026-11-20T00:00:00.000Z', rules: {}, automation: {},
+  ...(ONLY === 'initiative' && { advancement: 'xp', characters: CHARACTERS.slice(0, 3).map((c) => ({ ...c, gameSystem: 'FIFTH_EDITION' })) }),
   memberships: [member('dm', 'Arlo', CampaignRole.GM), member('p1', 'Ilse', CampaignRole.PLAYER, ['char-aria']), member('p2', 'Tomas', CampaignRole.PLAYER, ['char-borin']), member('p3', 'Mara', CampaignRole.PLAYER, ['char-cael'])],
   currentVibe: 'Dusk', vibeSettings: { enabled: true, periods: ['Dawn', 'Day', 'Dusk', 'Night'].map((name) => ({ name, hue: '#000000', filter: 'none', audio: null })) },
 }) as unknown as Campaign;
@@ -124,7 +129,7 @@ const client = (api as unknown as { client: AxiosInstance }).client;
 const adapter: AxiosAdapter = (config) => {
   const url = (config.url ?? '').replace(/\?.*$/, '');
   const answer = (data: unknown, status = 200) => Promise.resolve({ data, status, statusText: '', headers: {}, config } as AxiosResponse);
-  const fail = (status: number, message: string) => Promise.reject(Object.assign(new Error(message), { isAxiosError: true, config, response: { status, data: { error: message }, headers: {}, config, statusText: '' } }));
+  const fail = (status: number, message: string) => Promise.reject(Object.assign(new Error(message), { isAxiosError: true, config, response: { status, data: { error: message, message }, headers: {}, config, statusText: '' } }));
   const method = config.method ?? 'get';
   // /dev/themes-table: the theme in the query is the instance's, so ThemeProvider's own fetch paints it again, not Mistwarden.
   if (url === '/api/auth/appearance') return answer({ themeId: query.get('theme') ?? 'mistwarden', fontId: query.get('font') ?? 'mistwarden', customThemeColors: null, customLogoUrl: null, customMascotUrl: null, customFaviconUrl: null, instanceName: 'Mistwarden' });
@@ -134,6 +139,18 @@ const adapter: AxiosAdapter = (config) => {
   if (url === `/api/campaigns/${CAMPAIGN_ID}/sessions` && method === 'get') return STATE === 'error' ? fail(500, 'Could not load past sessions.') : answer({ sessions: SESSIONS });
   if (url.endsWith('/characters/overview') && method === 'get') return STATE === 'error' ? fail(500, 'Could not load the party overview') : answer({ characters: OVERVIEW() });
   if (url.startsWith('/api/assets') && method === 'get') return answer({ assets: [], total: 0, page: 1, pageSize: 20, hasMore: false });
+  if (method === 'post' && url.endsWith('/encounter/rate')) return RATE === null ? fail(400, 'No encounter table is stored') : RATE === 'refused' ? fail(400, 'No character of the party has a level to rate by.') : answer({
+    adjustedXp: RATE === 'below' ? 40 : 1350, thresholds: [{ name: 'Calm', xp: 300 }, { name: 'Tense', xp: 600 }, { name: 'Rough', xp: 1100 }, { name: 'Grim', xp: 1700 }], step: RATE === 'below' ? null : { index: 2, name: 'Rough' }, creatures: [{ name: 'Ogre' }], withoutXp: RATE === 'step' ? [{ name: 'Goblin' }] : [],
+  });
+  if (method === 'post' && url.endsWith('/xp/preview')) {
+    const asked = JSON.parse(config.data as string) as { tokenIds: string[]; characterIds: string[] };
+    const creatures = asked.tokenIds.map((tokenId) => ({ tokenId, name: TOKENS.find((t) => t.id === tokenId)?.name ?? tokenId, points: ({ ogre: 450, goblin: 200, goblin2: null } as Record<string, number | null>)[tokenId] ?? null }));
+    const sum = creatures.reduce((n, c) => n + (c.points ?? 0), 0);
+    const taking = asked.characterIds.filter((id) => id !== 'char-smith');
+    return answer({ creatures, unknownTokenIds: [], sum, unknown: 0, share: taking.length ? { each: Math.floor(sum / taking.length), rest: sum % taking.length, characterIds: taking } : null, skipped: asked.characterIds.includes('char-smith') ? [{ characterId: 'char-smith', name: 'Smith', reason: 'An NPC sheet' }] : [] });
+  }
+  if (method === 'post' && url.endsWith('/xp/award')) return REFUSE ? fail(409, 'That requestId was already used for another award.') : answer({ each: 216, rest: 2, awarded: [{ characterId: 'char-aria', name: 'Aria', experiencePoints: 6600, reachesLevel: 5 }], skipped: [] });
+  if (url === `/api/campaigns/${CAMPAIGN_ID}/characters` && method === 'get') return answer({ roster: CHARACTERS.map((c) => ({ userId: c.userId, userName: c.name, userAvatar: null, role: 'PLAYER', joinedAt: '', characters: [{ ...c, tokenImageUrl: null, gameSystem: 'FIFTH_EDITION', hp: null }] })) });
   if (method !== 'get') return answer({ message: 'ok' });
   unhandled.push(`${method} ${config.url}`);
   return answer({});
@@ -179,10 +196,25 @@ const OVERVIEW = () => STATE === 'empty' ? [] : [
 
 // ── The table ────────────────────────────────────────────
 
+const refused = { ok: false, error: 'No answer from the server.' };
+/** What the server answers the initiative panel's windows. */
+const ASKED: Record<string, object> = {
+  suggestSurprise: { ok: true, surprised: ['ogre'], unknown: ['goblin'], byHearingOnly: ['aria'], reasons: ['Heavy rain'] },
+  compareStealth: STATE === 'empty' ? { ok: true, hidden: [] } : {
+    ok: true, hints: ['Storm: disadvantage on Perception by hearing, not counted here'],
+    hidden: [
+      { tokenId: 'aria', name: 'Aria', total: 17, opponents: [{ tokenId: 'ogre', name: 'Ogre', passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'], notices: false }, { tokenId: 'goblin', name: 'Goblin Boss', passive: null, mode: 'normal', notices: null }] },
+      { tokenId: 'goblin2', name: 'Goblin', total: 9, opponents: [{ tokenId: 'aria', name: 'Aria', passive: 13, mode: 'normal', notices: true }, { tokenId: 'borin', name: 'Borin', passive: 11, mode: 'normal', byHearingOnly: true, notices: true }, { tokenId: 'cael', name: 'Cael', passive: 14, mode: 'normal', unaware: true, notices: false }] },
+    ],
+  },
+  clearStealth: { ok: true },
+  rollInitiativeGroup: { ok: true, rolls: [] },
+  requestCheck: { ok: true, request: { requestId: 'r1', label: 'Wisdom (Perception) Check', creatures: [{}, {}, {}] } },
+};
 /** A socket that is never connected: it answers every call and sends nothing. */
 const SOCKET = new Proxy({}, {
   // ?open=skip: the server refuses every pass because a reaction card of the turn is open, which opens the GM's Skip and pass dialog.
-  get: (_t, key) => (key === 'then' ? undefined : key === 'emitInitiativeNext' && OPEN === 'skip' ? () => Promise.resolve({ ok: false, error: TURN_CARDS_OPEN }) : () => undefined),
+  get: (_t, key) => (key === 'then' ? undefined : key === 'emitInitiativeNext' && OPEN === 'skip' ? () => Promise.resolve({ ok: false, error: TURN_CARDS_OPEN }) : key in ASKED ? () => Promise.resolve(REFUSE ? refused : ASKED[key as string]) : () => undefined),
 });
 
 export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, activeSession = null, tokens = TOKENS, mapOverrides = {}, socket = SOCKET }: {

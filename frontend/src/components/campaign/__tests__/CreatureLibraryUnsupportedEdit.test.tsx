@@ -52,7 +52,7 @@ async function editAndSave(stored: CreatureTemplate) {
   await userEvent.click(await screen.findByText(stored.name));
   await userEvent.click(screen.getByRole('button', { name: `More for ${stored.name}` }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   return api.updateCreature.mock.calls[0][2] as Record<string, unknown>;
 }

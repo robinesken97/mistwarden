@@ -29,6 +29,7 @@ import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type
 import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
+import { auraHolderOf } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
 import type { AttackReach } from './effects/attacks';
@@ -154,12 +155,25 @@ const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]
  * "Target <effect>". A modifier's `when` counts as on any roll (effects/evaluate.ts rollReasons): a tag `ctx` says does not
  * hold drops the reason, one it does not know makes it conditional, never counted. One that waits for a state counts while
  * another of these effects puts the token in it (effects/states.ts); a state only the sheet holds is not known here.
+ *
+ * An aura's counts for attackers on its holder's side, and only while its holder stands on the map openly: as with a DM-only
+ * condition, a public roll would tell the table of one that is hidden. Its reason names no aura.
  */
-function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], ctx: Partial<Record<ContextTag, boolean>>): RollModeReason[] {
+function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], ctx: Partial<Record<ContextTag, boolean>>, attacker: ContextToken, map: ContextMap): RollModeReason[] {
   const applied = effectsOn(token, effects);
   const states = statesOn({ sheet: { conditions: [...visibleConditions(token), ...(isDown(token) ? ['unconscious'] : [])] }, applied });
-  return applied.flatMap(({ name, source, modifiers }) => (modifiers ?? []).flatMap((m) => (m.kind === 'roll' && m.on.kind === 'attackAgainst'
-    ? rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), ctx).map((r) => ({ ...r, label: `Target ${name.toLowerCase()}` })) : [])));
+  return applied.flatMap(({ name, source, modifiers }) => (modifiers ?? []).flatMap((m) => {
+    if (m.kind !== 'roll' || m.on.kind !== 'attackAgainst') return [];
+    let label = `Target ${name.toLowerCase()}`;
+    let holds = ctx;
+    if (source.kind === 'area') {
+      const holder = map.tokens.find((t) => t.id === auraHolderOf({ source }));
+      if (!holder || holder.visible === false || holder.obscured || (holder.layer !== undefined && holder.layer !== 'token')) return [];
+      label = 'Target in an aura';
+      holds = { ...ctx, fromAuraSide: auraSide(holder) === auraSide(attacker) };
+    }
+    return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
+  }));
 }
 
 /** The first and last whole cell a token's side covers. */
@@ -200,7 +214,12 @@ function side(token: ContextToken): TargetDisposition | null {
   return token.type === 'player' ? 'friendly' : null;
 }
 
-function isDown(token: ContextToken): boolean {
+/** The side an aura tells friend from foe by, as services/areaZones.ts sideOf puts its rows on: the party (a player's, a friendly one, a character), else its disposition, hostile where it has none. */
+const auraSide = (token: ContextToken): TargetDisposition =>
+  (token.type === 'player' || token.disposition === 'friendly' || token.characterId ? 'friendly' : (token.disposition as TargetDisposition | null | undefined) ?? 'hostile');
+
+/** Whether a token is at 0 hit points, as far as whoever holds it is sent: its hit points, or `down` in their place (utils/tokenMask.ts). */
+export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {
   if (token.down === true) return true;
   const current = (token.hp as { current?: unknown } | null | undefined)?.current;
   return typeof current === 'number' && current <= 0;
@@ -266,7 +285,7 @@ export function targetContext(
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
-  const against = [...effectsAgainst(target, effects, holds), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
+  const against = [...effectsAgainst(target, effects, holds, attacker, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);
   return {

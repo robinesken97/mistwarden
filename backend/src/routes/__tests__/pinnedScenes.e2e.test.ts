@@ -35,7 +35,7 @@ async function signIn(email: string) {
 }
 
 const mapsUrl = (campaign = campaignId) => `/api/campaigns/${campaign}/maps`;
-const newMap = async (name: string, data: { isTemplate?: boolean; pinnedAt?: Date; campaignId?: string } = {}) =>
+const newMap = async (name: string, data: { isTemplate?: boolean; pinnedAt?: Date; createdAt?: Date; campaignId?: string } = {}) =>
   prisma.map.create({ data: { campaignId, name, imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [], ...data } });
 const pin = (id: string, pinned: unknown) => gm.put(`${mapsUrl()}/${id}`).send({ pinned });
 
@@ -178,7 +178,8 @@ describe('a campaign archive', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 11, 5, 12, minute));
     // Stored past the limits, as a hand-made archive could hold them.
     await newMap('Template', { campaignId: source.id, isTemplate: true, pinnedAt: at(0) });
-    for (let n = 1; n <= 7; n++) await newMap(`Pinned ${n}`, { campaignId: source.id, pinnedAt: at(n) });
+    // Made a minute apart: the archive lists maps by when they were made, and two of one millisecond in no set order.
+    for (let n = 1; n <= 7; n++) await newMap(`Pinned ${n}`, { campaignId: source.id, pinnedAt: at(n), createdAt: at(n) });
     await newMap('Loose', { campaignId: source.id });
 
     const res = await gm.get(`/api/campaigns/${source.id}/export`).buffer(true).parse((r, done) => {

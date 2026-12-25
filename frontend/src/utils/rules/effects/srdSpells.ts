@@ -589,15 +589,36 @@ export function effectIsWholeSpell(name: string): boolean {
 /** One instance mapping row, as services/featureMappings.ts mappingRows gives it (resync.ts MappingRow). */
 export interface SpellMappingRow { kind: string; owner: string; name: string; mapping: Pick<FeatureMapping, 'effects'> }
 
+const isSpellRow = (r: SpellMappingRow): boolean => r.kind === 'spell' && r.owner === '*';
+/** The effects the instance's own mapping gives a spell, or undefined where it has none. */
+const ownEffects = (name: string, rows: readonly SpellMappingRow[]): Effect[] | undefined => {
+  const key = baseFeatureName(name);
+  return rows.find((r) => isSpellRow(r) && r.name === key)?.mapping.effects;
+};
+const ownVariantKey = (spell: string, effect: Effect): string => spellKey(`${spell} (${effect.name})`);
+
+/**
+ * The effects a spell comes in where its caster picks one, as srdSpellVariants gives them: the instance's own mapping's, each by its
+ * effect's name, else the SRD table's. None where the spell has one effect or none.
+ */
+export function spellVariantsFor(name: string, rows: readonly SpellMappingRow[] = []): Array<{ key: string; label: string }> {
+  const own = ownEffects(name, rows);
+  if (!own) return srdSpellVariants(name);
+  return own.length > 1 ? own.map((effect) => ({ key: ownVariantKey(baseFeatureName(name), effect), label: effect.name })) : [];
+}
+
 /**
  * The effect a spell puts on its targets, as cast with a slot of `slotLevel`
  * (upcast.ts): the instance's own mapping first (kind `spell`, key
- * `spell:*:<name>`, its first effect), then the SRD table; undefined for
- * neither. A fresh copy.
+ * `spell:*:<name>`), then the SRD table; undefined for neither, and for a
+ * spell of several effects, whose caster picks one: `name` is then its key
+ * (spellVariantsFor). A fresh copy.
  */
 export function spellEffectFor(name: string, rows: readonly SpellMappingRow[] = [], slotLevel?: number): Effect | undefined {
-  const key = baseFeatureName(name);
-  const own = rows.find((r) => r.kind === 'spell' && r.owner === '*' && r.name === key)?.mapping.effects?.[0];
-  const effect = own ?? SRD_SPELL_EFFECTS[spellKey(name)];
+  const several = rows.filter(isSpellRow).flatMap((r) => ((r.mapping.effects?.length ?? 0) > 1 ? r.mapping.effects!.map((e) => ({ key: ownVariantKey(r.name, e), effect: e })) : []));
+  const picked = several.find((v) => v.key === spellKey(name))?.effect;
+  const own = picked ? undefined : ownEffects(name, rows);
+  if (own && own.length > 1) return undefined;
+  const effect = picked ?? own?.[0] ?? SRD_SPELL_EFFECTS[spellKey(name)];
   return effect ? castSpellEffect(effect, slotLevel) : undefined;
 }
