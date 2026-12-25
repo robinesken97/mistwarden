@@ -76,7 +76,7 @@ export function AuthField({ id, label, error, errorId = `${id}-error`, described
 export default function AuthPage({ icon, title, subtitle, foot, children }: { icon?: LucideIcon; title?: string; subtitle?: string; foot?: ReactNode; children: ReactNode }) {
   const Name = title ? 'div' : 'h1';
   return (
-    <div className="flex min-h-page flex-col items-center justify-center py-6 sm:px-4">
+    <div className="flex min-h-page flex-col items-center justify-center py-6 sm:px-4 max-sm:bg-canvas">
       <main id="main-content" className="flex w-full flex-col items-center sm:w-104">
         <div className="flex flex-col items-center gap-3">
           <Lantern className="-my-1.25 size-14" />
