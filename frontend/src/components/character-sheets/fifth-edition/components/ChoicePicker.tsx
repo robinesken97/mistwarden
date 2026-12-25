@@ -314,7 +314,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
         count: swap ? undefined : { picked: chosen.size, of: choice.count },
         noSearch: rows.length < SEARCH_FROM,
         // Pressed again it leaves the swap; the rest of the draft stays.
-        beside: (choice.swapOpen || swap) && <Button type="button" variant="ghost" aria-pressed={!!swap} className={cn('h-auto! min-h-0! px-1! text-base', swap && 'text-brand-ink!')} disabled={busy} onClick={() => edit({ swap: swap ? null : {} })}>Replace one</Button>,
+        beside: (choice.swapOpen || swap) && <Button type="button" variant="ghost" aria-pressed={!!swap} className={cn('touch-hit inline-flex h-auto! min-h-0! items-center px-0! py-0! text-base', swap && 'text-brand-ink!')} disabled={busy} onClick={() => edit({ swap: swap ? null : {} })}><span className="[text-box:trim-both_cap_alphabetic]">Replace one</span></Button>,
         groupNote: groupNote && { ...groupNote, id: countId },
         summary: (
           <>
