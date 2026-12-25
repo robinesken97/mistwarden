@@ -175,7 +175,7 @@ export default function AdminLibraryTab() {
                 <span role="cell" className="flex justify-end">{more(s)}</span>
               </div>
             ))}
-            <div role="row" className={`${gridRow} min-h-11!`} style={columns}>
+            <div role="row" className={`${gridRow} min-h-0! pb-0! [&>*]:[text-box:trim-both_cap_alphabetic]`} style={columns}>
               <span />
               <span role="rowheader" className="pl-3 text-base font-semibold text-ink">All books, after duplicates</span>
               {cells(total, true)}
@@ -208,7 +208,8 @@ export default function AdminLibraryTab() {
         ))}
       </RowGroup>
 
-      <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+      {/* Side by side both heads keep 28 px; stacked, the air of the row above counts towards them. */}
+      <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8 md:[&_.group-head]:mt-[var(--grp-head)]! max-md:[&>.row-group:first-child>.group-head]:[--sub-above:var(--row-air)]">
         <RowGroup title="Who reads book texts" icon={Eye} headAs="h2" note="Outside a campaign. In a campaign, its DM decides.">
           <Row title="Administrators" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Always</span>} />
           <Row
