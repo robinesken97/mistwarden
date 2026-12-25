@@ -70,8 +70,8 @@ function Column({ children }: { children: ReactNode }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   return (
     // A head or note that opens the column stands 28 px under the line above, the column's own 16 counted.
-    // A head after an add row (phone, stacked columns) has 16 px over it, as sketched: the row's own 12 are under its ring.
-    <div ref={ref} className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
+    // A head after an add row or a list of values (phone, stacked columns) counts the 12 px that row has under its ink.
+    <div ref={ref} className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child,>[data-row-air]:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
       {children}
     </div>
   );

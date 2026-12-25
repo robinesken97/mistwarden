@@ -166,10 +166,11 @@ interface Gain { key: string; icon: LabelIcon; label: ReactNode; was?: ReactNode
 /** What the level gives, a row each: symbol, name, the new figure in one column and the old one before it where it changes. */
 function Gains({ rows }: { rows: Gain[] }) {
   return (
-    <div className="flex flex-col divide-y divide-hairline [.group-head+&]:-mt-[0.8125rem]">
+    <div data-row-air="" className="flex flex-col divide-y divide-hairline [.group-head+&]:-mt-3">
       {rows.map(({ key, icon: Icon, label, was, now, lilac }) => (
-        <div key={key} className="flex min-h-11 items-center gap-3">
-          <Icon size={20} className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
+        <div key={key} className="flex items-center gap-3 py-3">
+          {/* A slot 18 px tall, about a symbol's ink, so every row has 12 px above and below what one sees. A die takes its size as `size`. */}
+          <span className="flex h-[1.125rem] w-5 shrink-0 items-center justify-center"><Icon size={18} className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" /></span>
           <div className={cn(TRIM, 'min-w-0 flex-1 text-base leading-6 text-ink')}>{label}</div>
           <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-base lining-nums">
             {was !== undefined && was !== now && <span className={cn(TRIM, 'text-ink-muted')}>{was} →</span>}
@@ -1065,26 +1066,27 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
   );
 }
 
-/** A name with its 18 px symbol, as one part of a row's 14 px second line. */
-const named = (symbol: ReactNode, name: string) => <span key={name} className="inline-flex items-center gap-1.5">{symbol}<span className={CAP}>{name}</span></span>;
+/** A name with its 18 px symbol, as one part of a row's 14 px second line. As tall as the word's capitals, the symbol
+ * hanging over it on both sides, so the air round a list is measured from the letters. */
+const named = (symbol: ReactNode, name: string) => <span key={name} className="inline-flex h-[1cap] items-center gap-1.5">{symbol}<span className={CAP}>{name}</span></span>;
 const lineSymbol = (Icon: LabelIcon) => <Icon size={18} className="size-[1.125rem] shrink-0" aria-hidden="true" />;
 /** A spell's own symbol, bare. */
 const spellName = (name: string) => {
   const { src, icon: Icon } = spellSymbol({ name });
   return named(Icon ? <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" /> : src ? <SymbolGlyph src={src} className="size-[1.125rem]" /> : null, name);
 };
-const parts = (items: ReactNode[]) => <span className="flex flex-wrap items-center gap-x-3 gap-y-2">{items}</span>;
+const parts = (items: ReactNode[]) => <span className="flex flex-wrap items-center gap-x-3 gap-y-4">{items}</span>;
 /** Entries under one another, in two columns where the width allows, so that their symbols stand on one x. */
 const list = (items: ReactNode[], label?: string) => (
-  <span key={label} className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] justify-items-start gap-x-3 gap-y-2 text-ink-secondary">
-    {label && <span className={cn(CAP, 'col-span-full text-ink-muted')}>{label}</span>}{items}
+  <span key={label} className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] justify-items-start gap-x-3 gap-y-4 text-ink-secondary">
+    {label && <span className={cn(CAP, 'col-span-full -mb-1 text-ink-muted')}>{label}</span>}{items}
   </span>
 );
 /** The spell given up and, under it, the one that takes its place, the arrow in its own slot so both symbols stand on one x. */
 const replaced = (from: string, to: string) => (
-  <span className="grid grid-cols-[1.25rem_1fr] justify-items-start gap-x-1 gap-y-2">
-    <span className="col-start-2">{spellName(from)}</span>
-    <span aria-label="becomes" className="self-center">→</span>{spellName(to)}
+  <span className="grid grid-cols-[1.25rem_1fr] justify-items-start gap-x-1 gap-y-4">
+    <span className="col-start-2 flex">{spellName(from)}</span>
+    <span aria-label="becomes" className={cn(CAP, 'self-center')}>→</span>{spellName(to)}
   </span>
 );
 const BOX_KIND: Record<'armor' | 'weapons' | 'tools' | 'languages', GrantWhat> = { armor: 'armor', weapons: 'weapon', tools: 'tool', languages: 'language' };
@@ -1144,7 +1146,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
     ...(added.length ? [{ title: 'Features', line: list(added.map((name) => named(<ClassGlyph name={className} className="size-[1.125rem]" />, name))) }] : []),
     ...(chosen.asi ? [{ title: ASI_FEATURE, line: parts(Object.entries(chosen.asi).map(([a, n]) => named(lineSymbol(ABILITY_ICONS[a as Ability]), `${SHORT[a as Ability]} +${n}`))), icon: ChartColumn }] : []),
     ...(chosen.feat ? [{ title: 'Feat', line: chosen.feat, icon: Award }] : []),
-    ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-3">{proficiencies}</span>, icon: CircleCheckBig }] : []),
+    ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-6">{proficiencies}</span>, icon: CircleCheckBig }] : []),
     ...(chosen.spells?.length ? [{ title: 'Spells', line: list(chosen.spells.map(spellName)), icon: Sparkles }] : []),
     ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: replaced(chosen.replacedSpell.from, chosen.replacedSpell.to), icon: ArrowLeftRight }] : []),
     { title: 'Hit points', line: `${chosen.hp === 'average' ? 'Average' : `Rolled ${entry.hpRoll}`}, ${signed(entry.hpGain)}.`, icon: Heart },
@@ -1153,7 +1155,9 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   return (
     <StepColumns halves aside={(
       <RowGroup title="New on the sheet" icon={ClipboardList}>
-        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10" /> : <ClassRing name={className} plain />} title={l.title} line={l.line} />)}</BlockRows>
+        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10" /> : <ClassRing name={className} plain />} title={l.title} line={l.line}
+          // A line that ends in entries: their symbols hang 4 px under the last capitals, so the 12 px to the hairline count from there.
+          className={typeof l.line === 'string' ? undefined : 'pb-4!'} />)}</BlockRows>
         <p className={cn(PROSE, 'mt-4')}>Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.</p>
       </RowGroup>
     )}>
