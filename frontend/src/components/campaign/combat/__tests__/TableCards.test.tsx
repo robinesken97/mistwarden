@@ -123,6 +123,14 @@ describe('the DM\'s running request', () => {
     expect(cards()).toHaveLength(0);
   });
 
+  it.each(['End', 'Withdraw', 'Roll for Ogre'])('%s takes the card away when the server has dropped the request', async (button) => {
+    store().requestArrived(REQUEST);
+    show(true);
+    for (const send of [socket.closeCheck, socket.answerCheck]) send.mockResolvedValue({ ok: false, error: 'That request is over' });
+    await press(button);
+    expect(cards()).toHaveLength(0);
+  });
+
   it('asks the DM for a bonus the server cannot read', async () => {
     store().requestArrived(REQUEST);
     show(true);
