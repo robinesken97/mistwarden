@@ -282,6 +282,15 @@ describe('what the token card did for an effect', () => {
     expect(dm.queryByRole('button', { name: 'Give back Dominate Person' })).toBeNull();
     expect(dm.getByRole('button', { name: /^(End|Remove) Dominate Person$/ })).toBeTruthy();
   });
+
+  it('lets a player end their own Dominate Person beside giving the creature back', async () => {
+    useGameStore.setState({ effects: [view('Dominate Person', { canEnd: true, canGiveBack: true } as never)] });
+    const panel = show(aldric, {}, null);
+    await open(panel, 'Dominate Person');
+    expect(panel.getByRole('button', { name: 'Give back Dominate Person' })).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: /^(End|Remove) Dominate Person$/ }));
+    expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-Dominate Person');
+  });
 });
 
 describe('Dispel Magic', () => {

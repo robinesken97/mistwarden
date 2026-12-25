@@ -207,9 +207,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
       </div>
     );
     const hide = hideButton(view);
+    // Its controller hands a charmed or dominated creature back; the DM ends the effect (tokenCard/ControlSlot.tsx).
+    const givesBack = !gm && view.canGiveBack && !view.pending;
+    // Where the row's button is another, ending it stands in the opened row.
+    const endInside = view.canEnd && (view.canAccept || givesBack);
     const extra = (
       <>
-        {view.canAccept && view.canEnd && <Button type="button" variant="soft" size="sm" loading={actions.pending('end', view.id)} aria-label={`${endLabel} ${effect.name}`} onClick={() => actions.end(view)}>{endLabel}</Button>}
+        {endInside && <Button type="button" variant="soft" size="sm" loading={actions.pending('end', view.id)} aria-label={`${endLabel} ${effect.name}`} onClick={() => actions.end(view)}>{endLabel}</Button>}
         {move && moveBlock(view)}
         {canDispel && view.canEnd && !picker && <div className="self-start">{dispelButton(true)}</div>}
         {canDispel && dispel.whyNot && <Hint>{dispel.whyNot}</Hint>}
@@ -218,14 +222,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
         {problemLine(view)}
       </>
     );
-    const hasExtra = (view.canAccept && view.canEnd) || move || canDispel || hide || actions.problem?.id === view.id;
+    const hasExtra = endInside || move || canDispel || hide || actions.problem?.id === view.id;
     const facts = [{ label: 'Duration', value: left }, ...(fromName ? [{ label: 'From', value: fromName }] : [])].filter((f) => f.value);
     const own = effect.source.kind === 'spell' ? spellDetails(effect.source.name, facts) : undefined;
     const first = step && <div className="flex flex-wrap gap-3"><AfflictionSteps id={view.id} name={effect.name} step={step} say={(said) => setAnswer(said && { ...said, characterId })} /></div>;
     const details = hasExtra || first ? { ...own, first, facts: own?.facts ?? facts, actions: hasExtra ? <div className="flex flex-col gap-3">{own?.actions}{extra}</div> : own?.actions } : own;
     const action = !connected ? idle
-      // Its controller hands a charmed or dominated creature back; the DM ends the effect (tokenCard/ControlSlot.tsx).
-      : !gm && view.canGiveBack && !view.pending ? trailing('Give back', effect.name, () => { if (!open) openRow.toggle(key); actions.giveBack(view); }, actions.pending('giveBack', view.id))
+      : givesBack ? trailing('Give back', effect.name, () => { if (!open) openRow.toggle(key); actions.giveBack(view); }, actions.pending('giveBack', view.id))
       : view.canAccept ? trailing('Accept', effect.name, () => actions.accept(view), actions.pending('accept', view.id))
         : view.canEnd ? trailing(endLabel, effect.name, () => actions.end(view), actions.pending('end', view.id))
           : canDispel && !(open && picker) ? dispelButton(false) : idle;
