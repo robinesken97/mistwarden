@@ -17,6 +17,11 @@ describe('scrollMore', () => {
     expect(scrollMore(box({ scrollTop: 300, clientHeight: 300, scrollHeight: 600 }), 'y')).toBe('start');
     expect(scrollMore(box({ scrollTop: 0, clientHeight: 300, scrollHeight: 300 }), 'y')).toBe('none');
   });
+
+  it('does not count what is hidden within the slack', () => {
+    expect(scrollMore(box({ scrollTop: 0, clientHeight: 586, scrollHeight: 592 }), 'y', 12)).toBe('none');
+    expect(scrollMore(box({ scrollTop: 0, clientHeight: 586, scrollHeight: 620 }), 'y', 12)).toBe('end');
+  });
 });
 
 describe('scrollFade', () => {

@@ -12,7 +12,7 @@ import {
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
 import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
-import { ABILITY_KEYS, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
+import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { isNumberless } from '../../utils/concentrationSaves';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
@@ -562,6 +562,14 @@ const classLevelSchema = z.object({
   name: shortText.min(1),
   level: z.number().int().min(1).max(20),
   subclass: shortText.optional(),
+  // How a class of the library casts where its name does not say it (rules/fifthEdition.ts ClassCasting), written by the level-up and the builder.
+  casting: z
+    .object({
+      casterKind: z.enum(CASTER_KINDS),
+      spellcastingAbility: z.enum(FIFTH_EDITION_ABILITY_NAMES).optional(),
+      preparedSpells: z.object({ ability: z.enum(FIFTH_EDITION_ABILITY_NAMES), level: z.enum(['full', 'half']) }).optional(),
+    })
+    .optional(),
 });
 
 /** One field a level-up changed: the value it replaced, or the entries it appended to a list. */

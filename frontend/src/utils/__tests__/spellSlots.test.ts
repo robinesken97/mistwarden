@@ -117,6 +117,25 @@ describe('every class split, levels 1 to 20, up to four classes', () => {
   });
 });
 
+describe('a half caster that rounds up (`half-up`)', () => {
+  // The slots of a full caster of level ceil(level / 2), by class level 1 to 20.
+  const TABLE = Array.from({ length: 20 }, (_, i) => nine(MC[Math.ceil((i + 1) / 2) - 1]));
+
+  it.each(EDITIONS)('has two 1st-level slots at class level 1 and its own table to level 20 (%s)', (edition) => {
+    expect(standardSpellSlots([{ kind: 'half-up', level: 1 }], edition)).toEqual(nine([2]));
+    expect(Array.from({ length: 20 }, (_, i) => singleClassSpellSlots({ kind: 'half-up', level: i + 1 }, edition))).toEqual(TABLE);
+    // 1st-level spells from level 1, 2nd from 5, 3rd from 9, 4th from 13, 5th from 17.
+    expect([1, 4, 5, 9, 13, 17, 20].map((level) => highestSpellLevelFor({ kind: 'half-up', level }, edition))).toEqual([1, 1, 2, 3, 4, 5, 5]);
+  });
+
+  it.each(EDITIONS)('counts half its levels, rounded up, beside another caster (%s)', (edition) => {
+    // 3 levels and 1 wizard level: 2 + 1, a 3rd-level caster, slots 4/2. One level and one wizard level: 1 + 1, slots 3.
+    expect(multiclassCasterLevel([{ kind: 'half-up', level: 3 }, { kind: 'full', level: 1 }], edition)).toBe(3);
+    expect(standardSpellSlots([{ kind: 'half-up', level: 3 }, { kind: 'full', level: 1 }], edition)).toEqual(nine([4, 2]));
+    expect(standardSpellSlots([{ kind: 'half-up', level: 1 }, { kind: 'full', level: 1 }], edition)).toEqual(nine([3]));
+  });
+});
+
 describe('quirks', () => {
   it('a paladin 1 has no slots under 2014 and two under 2024', () => {
     expect(standardSpellSlots([{ kind: 'half', level: 1 }], '2014')).toEqual(nine([]));

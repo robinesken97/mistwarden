@@ -778,9 +778,13 @@ const KNOWN_EFFECTS: Record<string, Pick<FifthEditionActiveEffect, 'acBase' | 'a
 /**
  * The sheet with the effect added. Throws on an empty name or a full list. A Rage put on a sheet not
  * raging yet takes the temporary hit points its features give as a rage starts (featureTempHp.ts), the
- * higher of those and what it holds.
+ * higher of those and what it holds, and ends the concentration held where `concentration` (the campaign's
+ * concentrationMode) is `auto`: "you can't cast [spells] or concentrate on them while raging" (SRD 5.1).
  */
-export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect, rollDie: (sides: number) => number = (sides) => 1 + Math.floor(Math.random() * sides)): Sheet {
+export function addEffect(
+  sheet: Sheet, effect: FifthEditionActiveEffect, rollDie: (sides: number) => number = (sides) => 1 + Math.floor(Math.random() * sides),
+  concentration: SlotAutomation = 'suggest',
+): Sheet {
   if (!effect.name.trim()) throw new Error('Give the effect a name.');
   const held = sheet.activeEffects ?? [];
   if (held.length >= FIFTH_EDITION_ACTIVE_EFFECTS_MAX) throw new Error(`A sheet keeps at most ${FIFTH_EDITION_ACTIVE_EFFECTS_MAX} effects.`);
@@ -790,7 +794,9 @@ export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect, rollDi
   const penalty = revival(name)?.penalty;
   const revived = penalty && !effect.modifiers ? { until: 'manual' as const, note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true as const } : null;
   const added: Sheet = { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
-  return !isRaging(sheet) && isRaging(added) ? withFeatureTempHp(added, 'rageStart', rollDie).sheet : added;
+  if (isRaging(sheet) || !isRaging(added)) return added;
+  const raging = withFeatureTempHp(added, 'rageStart', rollDie).sheet;
+  return concentration === 'auto' ? endConcentration(raging).sheet : raging;
 }
 
 /** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */

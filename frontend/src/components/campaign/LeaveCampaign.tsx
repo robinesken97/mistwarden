@@ -5,13 +5,14 @@
 // shown how to get out instead.
 // ============================================
 
-import { LogOut } from 'lucide-react';
+import { CircleDot, LogOut, NotebookPen, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useState } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
+import { ListGroup } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
@@ -54,16 +55,22 @@ export function LeaveCampaignDialog({ campaign, onClose, onLeft }: {
       title={`Leave ${campaign.name}?`}
       icon={LogOut}
       variant="quiet"
-      message={
-        'You stop seeing and playing in this campaign straight away. Your characters in it go back to My Characters, '
-        + 'and your personal notes and saved rolls stay on your dashboard, under Notes From Campaigns You Have Left. '
-        + 'Your tokens stay on the map for the DM. To come back, the DM has to invite you again.'
-      }
+      message="You stop seeing and playing in this campaign straight away. To come back, the DM has to invite you again."
       confirmLabel="Leave campaign"
       isLoading={leaving}
       onConfirm={() => void handleLeave()}
       onCancel={onClose}
-    />
+      list
+    >
+      <ListGroup
+        name="Goes with you"
+        rows={[
+          { id: 'characters', symbol: <Users aria-hidden="true" />, title: 'Your characters', parts: ['Back to My Characters'] },
+          { id: 'notes', symbol: <NotebookPen aria-hidden="true" />, title: 'Notes and saved rolls', parts: ['On your dashboard, under Notes From Campaigns You Have Left'] },
+        ]}
+      />
+      <ListGroup name="Stays here" rows={[{ id: 'tokens', symbol: <CircleDot aria-hidden="true" />, title: 'Your tokens', parts: ['On the map, for the DM'] }]} />
+    </ConfirmDialog>
   );
 }
 

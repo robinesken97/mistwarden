@@ -89,6 +89,11 @@ describe('writing a mapping', () => {
     expect(put.body.mapping).toMatchObject({ kind: 'feat', owner: `lampwatch ${run}`, name: 'lamp sense', source: `custom:${tag}` });
     const listed = await admin.agent.get('/api/admin/feature-mappings');
     expect(listed.body.mappings).toContainEqual(expect.objectContaining({ owner: `lampwatch ${run}`, name: 'lamp sense', mapping: usesMapping(1) }));
+    // A damage rider without a type is taken, and the writer is told whose type it gets.
+    expect(put.body).not.toHaveProperty('warnings');
+    const rider = async (type?: string) => (await admin.agent.put('/api/admin/feature-mappings').send({ ...key, mapping: { rider: { bonus: 2, ...(type && { type }) } } })).body as { mapping: object; warnings?: string[] };
+    expect(await rider()).toMatchObject({ mapping: { mapping: { rider: { bonus: 2 } } }, warnings: [expect.stringMatching(/no damage type/)] });
+    expect(await rider('fire')).not.toHaveProperty('warnings');
     expect((await admin.agent.put('/api/admin/feature-mappings').send({ ...key, mapping: null })).status).toBe(200);
     expect((await admin.agent.put('/api/admin/feature-mappings').send({ ...key, mapping: null })).status).toBe(404);
   });
