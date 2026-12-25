@@ -217,7 +217,7 @@ const MULTI: Array<[string, string, Identity, string?]> = [
   ['one', 'One class', { species: 'Human', classes: [c('Paladin', 5)] }],
   ['two', 'Two classes', { species: 'Lightfoot Halfling', classes: [c('Paladin', 7), c('Sorcerer', 5)] }],
   ['three', 'Three classes', { species: 'Half-Elf', classes: [c('Fighter', 5), c('Wizard', 3), c('Rogue', 2)] }],
-  ['thirteen', 'Thirteen classes', { species: 'Human', classes: [c('Paladin', 2), c('Ranger', 2), c('Fighter', 3), c('Rogue', 3), ...NINE.filter((n) => n !== 'Paladin').map((n) => c(n, 1)), c('Artificer', 1)] }],
+  ['thirteen', 'Thirteen classes', { species: 'Human', classes: [c('Paladin', 2), c('Ranger', 2), c('Fighter', 3), c('Rogue', 3), ...NINE.filter((n) => n !== 'Paladin').map((n) => c(n, 1)), c('Lamplighter', 1)] }],
   ['long', 'Long names', { species: 'Lightfoot Halfling of the Hills', classes: [c('Fighter', 5)] }, 'Seraphina Quillon Vanderbergen the Grey'],
   ['own', 'A class of the table', { species: 'Human', classes: [c('Gunsmith', 4), c('Cleric', 1)] }],
   ['nospecies', 'No species', { classes: [c('Paladin', 5)], alignment: 'Lawful Good' }],
