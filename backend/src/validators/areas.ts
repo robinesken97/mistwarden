@@ -55,6 +55,7 @@ export const TRAP_ON_SAVE_REFUSAL = `What a save leaves of a trap's damage is on
 export const TRAP_EXTRA_REFUSAL = 'A damage type and what a save leaves need the damage they are for';
 export const TRAP_ATTACK_REFUSAL = `A trap's attack has a bonus from ${AREA_LIMITS.minAttackBonus} to ${AREA_LIMITS.maxAttackBonus}, makes 1 to ${AREA_LIMITS.maxAttacks} rolls, and picks its targets as one of: ${TRAP_ATTACK_TARGETS.join(', ')}`;
 export const TRAP_ATTACK_RANGE_REFUSAL = 'An attack on random creatures names its range in feet, any other none, and a trigger has it in place of a burst';
+export const TRAP_ALWAYS_REFUSAL = 'A trap\'s condition that no save prevents is another than the one a failed save gives';
 export const TRAP_ESCAPE_REFUSAL = 'Getting free takes an ability and a DC, and a condition to get free from';
 export const TRIGGER_SHAPE_REFUSAL = 'A trigger neither follows a token, nor blocks sight or movement, nor acts as a zone';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
@@ -201,6 +202,7 @@ export const NewAreaSchema = z
   .refine((a) => a.kind === 'trigger' || a.damage === null || AREA_DICE.test(a.damage), { error: AREA_DAMAGE_REFUSAL })
   .refine((a) => (a.extraDamage !== null || (a.extraDamageType === null && a.extraDamageOnSave === null)) && (a.damage !== null || a.damageOnSave === null), { error: TRAP_EXTRA_REFUSAL })
   .refine((a) => a.attack?.targets !== 'random' || a.burstFt === null, { error: TRAP_ATTACK_RANGE_REFUSAL })
+  .refine((a) => a.conditionAlways === null || a.conditionAlways !== a.condition, { error: TRAP_ALWAYS_REFUSAL })
   .refine((a) => (a.escapeDc !== null) === (a.escapeAbility !== null) && (a.escapeDc === null || a.condition !== null || a.conditionAlways !== null), { error: TRAP_ESCAPE_REFUSAL })
   .refine((a) => a.dispelDc === null || a.magical === true, { error: TRAP_DISPEL_REFUSAL })
   .refine((a) => (a.triggerOn === 'door') === (a.triggerDoorId !== null), { error: TRIGGER_DOOR_REFUSAL })

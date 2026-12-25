@@ -189,7 +189,8 @@ describe('an attack roll', () => {
     await resolve(second);
     await until(() => dealt().length === 1, 'the critical hit');
     expect(attacks()![0]).toMatchObject({ total: 25, ac: 40, outcome: 'hit' });
-    expect(dealt()[0]).toMatchObject({ dice: '2d8+2+2d6', amount: 14, tokenId: 'wall' });
+    // Said to the DM who applies it by hand: at 0 hit points it is two failed death saves.
+    expect(dealt()[0]).toMatchObject({ dice: '2d8+2+2d6', amount: 14, tokenId: 'wall', critical: true });
   });
 
   it('makes its rolls at each creature of a burst', async () => {
@@ -225,6 +226,7 @@ describe('an attack roll', () => {
     await resolve(card);
     await until(() => dealt().length === 1, 'the proposal');
     expect(dealt()[0]).toMatchObject({ mode: 'suggest', amount: 9, applied: false, damageType: null, magical: false });
+    expect(dealt()[0]).not.toHaveProperty('critical');
     expect(await hpOf('goblin')).toBe(60);
     await setMode('manual');
     const rolls = await prisma.diceRoll.count({ where: { campaignId } });
@@ -327,6 +329,22 @@ describe('Falling Net', () => {
     expect(dealt()).toEqual([]);
   });
 
+  it.each([
+    ['whatever the save', { conditionAlways: 'restrained' }, [] as number[]],
+    ['on two failed saves', { condition: 'restrained', conditionLasts: 'removed', saveAbility: 'str', saveDc: 10 }, d(20, 2)],
+  ])('given twice by two hits, %s, is gone as its effect ends', async (_how, gives, save) => {
+    const card = await fire(await trap({ attack: { bonus: 20, count: 2, targets: 'trigger' }, label: 'Snare', ...gives }), 'goblin');
+    dice(pick(0, 1), d(20, 10), pick(0, 1), d(20, 10), save, save);
+    await resolve(card);
+    await until(() => said().filter((t) => t.includes('restrained')).length >= 2 || of('area.damage').length >= 2, 'both hits');
+    await sleep(300);
+    expect(await conditions()).toEqual(['restrained']);
+    const rows = await prisma.activeEffect.findMany({ where: { campaignId } });
+    expect(rows).toHaveLength(1);
+    expect(await call(gm, 'effect.end', { id: rows[0].id })).toMatchObject({ ok: true });
+    await until(async () => (await conditions()).length === 0, 'free');
+  });
+
   it('waits for the DM in suggest, and is only said in manual', async () => {
     const id = await trap({ conditionAlways: 'restrained', label: 'Net' });
     await setMode('suggest');
@@ -391,7 +409,7 @@ describe('a trap as area:add takes it', () => {
     for (const right of [{ attack }, { attack: { bonus: -5, count: 1, targets: 'trigger' }, burstFt: 10 }, { damage: '99' }, { extraDamage: '1' }, { condition: 'prone', saveAbility: 'str', escapeDc: 10, escapeAbility: 'str' }]) expect({ right, ok: ok(right) }).toEqual({ right, ok: true });
     for (const wrong of [
       { attack: { ...attack, bonus: 21 } }, { attack: { ...attack, count: 11 } }, { attack: { ...attack, rangeFt: undefined } }, { attack, burstFt: 10 }, { attack: { bonus: 1, count: 1, targets: 'trigger', rangeFt: 5 } }, { attack: { ...attack, other: 1 } },
-      { damage: '0' }, { damage: '100' }, { extraDamageType: 'fire' }, { extraDamageOnSave: 'full' }, { damageOnSave: 'full' }, { escapeDc: 10, conditionAlways: 'prone' }, { escapeDc: 10, escapeAbility: 'str' },
+      { damage: '0' }, { damage: '100' }, { extraDamageType: 'fire' }, { extraDamageOnSave: 'full' }, { damageOnSave: 'full' }, { escapeDc: 10, conditionAlways: 'prone' }, { conditionAlways: 'prone', condition: 'prone', saveAbility: 'str' }, { escapeDc: 10, escapeAbility: 'str' },
     ]) expect({ wrong, ok: ok(wrong) }).toEqual({ wrong, ok: false });
     for (const onArea of [{ attack }, { damage: '5' }, { extraDamage: '1d6' }, { conditionAlways: 'prone' }]) expect({ onArea, ok: ok(onArea, 'area') }).toEqual({ onArea, ok: false });
   });

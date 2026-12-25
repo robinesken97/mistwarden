@@ -542,7 +542,10 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
   }) : null;
   await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice, ...(struck && struck.attacks.length > 0 && { attacks: struck.attacks }) } satisfies TriggerResolvedEvent));
   if (strikes) {
-    for (const { token, critical } of struck?.hits ?? []) {
+    for (const { token: struckThen, critical } of struck?.hits ?? []) {
+      // Read again for each hit: the one before may have changed its conditions.
+      const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
+      const token = readTokens(map?.tokens).find((t) => t.id === struckThen.id) ?? struckThen;
       await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, area, rowOf(card, token), token, undefined, 'trigger', card.mode, undefined, critical));
     }
     return { ok: true, id };
