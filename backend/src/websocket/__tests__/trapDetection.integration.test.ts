@@ -15,9 +15,10 @@ import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import type { TriggerFiredEvent } from '../../services/areaTriggers';
 import { areaForArchive, areasFor } from '../../services/mapAreas';
-import { forgetReported, type TrapCharacter, type TrapNoticedEvent } from '../../services/trapDetection';
+import { forgetReported, trapsAfterMove, type TrapCharacter, type TrapNoticedEvent } from '../../services/trapDetection';
 import { NewAreaSchema } from '../../validators/areas';
 import * as shared from '../shared';
+import { getSocketInstance } from '../utils';
 
 jest.setTimeout(30000);
 
@@ -135,6 +136,32 @@ describe('who would notice a trap', () => {
     expect((await ask(await trap({ shape: 'sphere', sizeFt: 5, exact: true }))).mira.distanceFt).toBe(5);
   });
 
+  it('has a trap on a door in sight from either side of it, and one behind the wall not', async () => {
+    // The line x = 450 px runs between the squares 8 and 9; row 10 is its door.
+    await setMap({
+      wallSegments: toJson([{ id: 'n', x1: 450, y1: 0, x2: 450, y2: 450, type: 'wall' }, { id: 'd', x1: 450, y1: 450, x2: 450, y2: 500, type: 'door-closed' }, { id: 's', x1: 450, y1: 500, x2: 450, y2: 1000, type: 'wall' }]),
+      tokens: toJson([pc('west', 5, 10, 15), pc('east', 13, 10, 15), pc('aslant', 6, 14, 15)]),
+    });
+    for (const exact of [true, false]) {
+      const id = await trap({ anchorX: 450, exact });
+      const got = await ask(id);
+      expect([got.west.inSight, got.east.inSight, got.aslant.inSight]).toEqual([true, true, true]);
+      for (const tokenId of ['west', 'east']) expect((await call(gm, 'trap.sense', { tokenId })).traps!.map((t) => t.areaId)).toContain(id);
+      await call(gm, 'area:remove', { mapId, areaId: id });
+    }
+    const behind = await ask(await trap({}, [10, 10]));
+    expect([behind.west.inSight, behind.east.inSight]).toEqual([false, true]);
+  });
+
+  it('is dark to a blinded creature in bright light and on a map without lighting, but where its blindsight reaches', async () => {
+    for (const lightingEnabled of [true, false]) {
+      await setMap({ lightingEnabled, globalIllumination: true, tokens: toJson([pc('mira', 8, 10, 25, { conditions: ['blinded'] }), pc('bat', 8, 9, 16, { conditions: ['blinded'], blindsightRadius: 4 }), pc('tarn', 8, 11, 16)]) });
+      const got = await ask(await trap());
+      expect([got.mira.light, got.mira.notices]).toEqual(['dark', null]);
+      expect([got.bat.notices, got.tarn.notices]).toEqual([true, true]);
+    }
+  });
+
   it('answers a trap of another campaign, an area and no trap alike', async () => {
     const plain = await call(gm, 'area:add', { mapId, area: { shape: 'cube', sizeFt: 5, anchorX: 100, anchorY: 100 } });
     for (const areaId of [plain.id, randomUUID(), 'x']) expect(await call(gm, 'trap.notice', { areaId })).toEqual({ ok: false, error: 'That trap is not on this map' });
@@ -168,6 +195,53 @@ describe('the report as a character passes', () => {
     expect(told()).toEqual([]);
   });
 
+  it('stays to be told while no DM is there', async () => {
+    const id = await trap();
+    const cookie = await server.loginAs(gmId);
+    gm.disconnect();
+    await sleep(200);
+    player.emit('token.move.end', { tokenId: 'mira', mapId, x: 8, y: 11 });
+    await until(() => of('token.moved', heard).length > 0, 'the player\'s move');
+    await sleep(500);
+    gm = await server.connectAndAuth(cookie, campaignId);
+    gm.onAny((e: string, p: unknown) => { heardGm.push([e, p]); });
+    await move('mira', 8, 10);
+    await until(() => told().length === 1, 'the report');
+    expect(told()[0].areaId).toBe(id);
+  });
+
+  it('is told once more where nobody could say and now it notices', async () => {
+    await setMap({ lightingEnabled: true });
+    await trap();
+    await move('mira', 8, 11);
+    await until(() => told().length === 1, 'the report');
+    expect(told()[0].characters[0].notices).toBeNull();
+    await move('mira', 8, 10);
+    expect(told()).toHaveLength(1);
+    await setMap({ globalIllumination: true });
+    await move('mira', 8, 11);
+    await until(() => told().length === 2, 'the second report');
+    expect(told()[1].characters[0].notices).toBe(true);
+    await setMap({ globalIllumination: false });
+    await move('mira', 8, 10);
+    expect(told()).toHaveLength(2);
+  });
+
+  it('reads the map, its walls and the character once, however many traps it does not notice', async () => {
+    const reads = async () => {
+      const spies = [jest.spyOn(prisma.map, 'findFirst'), jest.spyOn(prisma.activeEffect, 'findMany'), jest.spyOn(prisma.mapArea, 'findMany')];
+      await trapsAfterMove(getSocketInstance(), { campaignId, mapId, tokenId: 'mira' });
+      const counts = spies.map((s) => s.mock.calls.length);
+      spies.forEach((s) => s.mockRestore());
+      return counts;
+    };
+    await trap({ detectDc: 30 });
+    const one = await reads();
+    for (let i = 0; i < 6; i++) await trap({ detectDc: 30 });
+    expect(await reads()).toEqual(one);
+    expect(one[0]).toBeGreaterThan(0);
+  });
+
   it('is told of one that may be noticed: a passive nobody can read', async () => {
     await setMap({ tokens: toJson([pc('owlbear', 2, 10, null)]) });
     await trap();
@@ -194,6 +268,37 @@ describe('found and hidden again', () => {
     await call(gm, 'trap.state', { areaId: id, hidden: true });
     await until(() => heard.length > 0, 'the trap gone');
     expect(heard).toEqual([['area:removed', { mapId, areaId: id }]]);
+  });
+
+  it('shown and hidden again many times at once, the players hear it in the order it was done and end with what is stored', async () => {
+    const id = await trap();
+    // Each send asks for the table's map first: that answer takes long for some, as a busy database's would.
+    const read = prisma.campaign.findUnique.bind(prisma.campaign);
+    let n = 0;
+    const slow = jest.spyOn(prisma.campaign, 'findUnique').mockImplementation((async (args: Parameters<typeof read>[0]) => {
+      if (args.select?.currentMapId && Object.keys(args.select).length === 1) await sleep(n++ % 3 === 1 ? 150 : 0);
+      return read(args);
+    }) as never);
+    try {
+      await Promise.all(Array.from({ length: 12 }, (_, i) => call(gm, 'trap.state', { areaId: id, hidden: i % 2 === 1 })));
+      await sleep(500);
+    } finally { slow.mockRestore(); }
+    const told = heard.map(([e]) => e).filter((e) => e === 'area:added' || e === 'area:removed');
+    expect(told.length).toBeGreaterThan(1);
+    // Each one other than the last, the first an adding: never gone before it came, never twice.
+    expect(told).toEqual(told.map((_, i) => (i % 2 ? 'area:removed' : 'area:added')));
+    expect(told.at(-1)).toBe((await stored(id))!.hiddenFromPlayers ? 'area:removed' : 'area:added');
+  });
+
+  it('leaves out the spell and the rounds, and keeps its rules from one who placed it as a DM and is none now', async () => {
+    const id = await trap({ spellId: 'fire-trap', remainingRounds: 9, hiddenFromPlayers: false, onceOnly: true });
+    await prisma.mapArea.update({ where: { id }, data: { authorId: playerId } });
+    const [area] = await areasFor(mapId, 'PLAYER', playerId);
+    expect(area).toMatchObject({ id, spellId: null, remainingRounds: null, damage: null });
+    // A glyph as a player places one keeps what they gave it.
+    await prisma.mapArea.update({ where: { id }, data: { detectDc: null, disableDc: null } });
+    expect((await areasFor(mapId, 'PLAYER', playerId))[0]).toMatchObject({ damage: '2d10', spellId: 'fire-trap' });
+    expect((await areasFor(mapId, 'PLAYER', gmId))[0]).toMatchObject({ damage: null, spellId: null });
   });
 
   it('shows one placed for the DM alone to the players too', async () => {

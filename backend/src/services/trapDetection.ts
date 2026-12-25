@@ -7,8 +7,8 @@
  *   as it sees it, whether it notices, how far it is and whether a wall lies between. Distance and walls decide nothing:
  *   they are told, and the DM decides.
  * - The same unasked (`trap.noticed`, to the DM alone): a character that ends a move within TRAP_REPORT_FT of an armed trap
- *   the players do not have, once for each trap and character, where it notices or nobody can say. It runs beside the move
- *   and never delays it. Kept in memory: after a restart it may be told once more.
+ *   the players do not have, once for each trap and character, where it notices or nobody can say; once more where nobody
+ *   could say and now it notices. Only what reached a DM counts as told. It runs beside the move and never delays it. Kept in memory: after a restart it may be told once more.
  * - Found or hidden, armed or disabled (`trap.state`): a trap is found while it is not `hiddenFromPlayers`.
  * - Disarmed or dispelled (`trap.disarm`): the total against the DC, a tie enough. A failure leaves it armed, or sets it off
  *   at the creature where the DM says so, under the one map lock the decision is made in (areaTriggers.ts setOff).
@@ -23,13 +23,13 @@ import type { Server } from 'socket.io';
 import type { MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { inBackground } from '../utils/backgroundWork';
-import { areaBounds, areaPath } from '../utils/areaGeometry';
+import { areaBounds, areaPath, hitCells } from '../utils/areaGeometry';
 import { withMapsLocked } from '../utils/mapTokens';
 import { readTokens } from '../utils/prisma-json';
-import { sightLineBlocked } from '../utils/raycasting';
+import { shortOf, sightLineBlocked } from '../utils/raycasting';
 import { tokenDistanceFt, type ContextMap, type ContextToken } from '../utils/rules/targetContext';
 import { meetsDc, noticesTrap, sensedLine, trapChecks, trapNature, type TrapLight } from '../utils/rules/traps';
-import { cellAt, tokenCentre } from '../utils/tokenCentre';
+import { cellAt, cellCentre, tokenCentre } from '../utils/tokenCentre';
 import type { WallSegment } from '../types/walls';
 import { TRAP_NOT_FOUND, type TrapDisarm, type TrapNotice, type TrapSense, type TrapState } from '../validators/traps';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -38,7 +38,7 @@ import { campaignSockets, getSocketInstance, stillInCampaign } from '../websocke
 import { frameOf, isBurningSide, withAreaWalls } from './areaZones';
 import { onTheGlyphsPlane, setOff } from './areaTriggers';
 import { areaSentTo, resendAreas, tellAreaShown } from './mapAreas';
-import { passivesAgainstPlace } from './stealth';
+import { passivesAgainstPlaces } from './stealth';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import type { EconomyActor, Outcome } from './turnEconomy';
 
@@ -102,23 +102,33 @@ function distanceTo(area: MapArea, token: Token, map: TrapMap): number {
   return tokenDistanceFt(token as unknown as ContextToken, square, { ...map, tokens: [], feetPerSquare: map.feetPerSquare || 5 } as unknown as ContextMap);
 }
 
-/** Whether a wall, a closed door or a wall area lies between a token and a trap. `map` with its wall areas (withAreaWalls). */
+/** The most squares of one trap a look at it tries, the nearest first. */
+// shortcut: a trap of more squares than this, all of the nearest behind a wall, counts as behind it; raise it if one ever is.
+const SQUARES_TRIED = 64;
+
+/** Whether a wall, a closed door or a wall area hides every square of a trap, and the point it is anchored on, from a token. `map` with its wall areas (withAreaWalls). */
 function wallBetween(area: MapArea, token: Token, map: TrapMap): boolean {
   const walls = (Array.isArray(map.wallSegments) ? map.wallSegments : []) as unknown as WallSegment[];
-  return sightLineBlocked(tokenCentre(token, map), { x: area.anchorX, y: area.anchorY }, walls);
+  if (walls.length === 0) return false;
+  const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
+  const eye = tokenCentre(token, map);
+  const away = (p: { x: number; y: number }) => Math.hypot(p.x - eye.x, p.y - eye.y);
+  const squares = hitCells(areaPath(area, frame).outline, frame, area.shape, 'touch').map((c) => cellCentre(c, frame))
+    .sort((a, b) => away(a) - away(b)).slice(0, SQUARES_TRIED);
+  return [{ x: area.anchorX, y: area.anchorY }, ...squares].every((p) => sightLineBlocked(eye, shortOf(eye, p), walls));
 }
 
-/** These characters against this trap. */
-async function against(campaignId: string, area: MapArea, characters: readonly Token[], map: TrapMap): Promise<TrapCharacter[]> {
-  const passives = await passivesAgainstPlace(campaignId, map.id, characters, { x: area.anchorX, y: area.anchorY });
+/** These characters against these traps, by trap. Everything is read once, however many there are. */
+async function against(campaignId: string, areas: readonly MapArea[], characters: readonly Token[], map: TrapMap): Promise<Map<string, TrapCharacter[]>> {
+  const passiveOf = await passivesAgainstPlaces(campaignId, map.id, characters, areas.map((a) => ({ id: a.id, x: a.anchorX, y: a.anchorY })));
   const walled = await withAreaWalls(map);
-  return characters.map((t) => {
-    const { score, light, unaware } = passives.get(t.id)!;
+  return new Map(areas.map((area) => [area.id, characters.map((t) => {
+    const { score, light, unaware } = passiveOf(t.id, area.id);
     return {
       tokenId: t.id, name: t.name, passive: score, light, notices: noticesTrap({ passive: score, light, unaware }, area.detectDc),
       distanceFt: distanceTo(area, t, map), inSight: !wallBetween(area, t, walled),
     };
-  });
+  })]));
 }
 
 /** `trap.notice`: who would notice this trap. */
@@ -129,14 +139,14 @@ export async function noticeTrap(actor: EconomyActor, data: TrapNotice): Promise
   if (!area || !map) return refuse(TRAP_NOT_FOUND);
   return {
     ok: true, areaId: area.id, mapId: area.mapId, detectDc: area.detectDc,
-    characters: await against(actor.campaignId, area, readTokens(map.tokens).filter(isCharacter), map), checks: trapChecks(area.magical),
+    characters: (await against(actor.campaignId, [area], readTokens(map.tokens).filter(isCharacter), map)).get(area.id)!, checks: trapChecks(area.magical),
   };
 }
 
 // ── The report as a character passes ──
 
-/** Trap id → the characters it was reported for (a sheet's id, else the token's). */
-const reported = new Map<string, Set<string>>();
+/** Trap id → the characters it was reported for (a sheet's id, else the token's), and what was said. */
+const reported = new Map<string, Map<string, 'notices' | 'unknown'>>();
 
 /** Forget what was reported of a trap, or of every one (tests). */
 export function forgetReported(areaId?: string): void {
@@ -154,18 +164,20 @@ export async function trapsAfterMove(io: Server, event: Pick<TokenMovedEvent, 'c
   if (!map || !token || !isCharacter(token)) return;
   const who = token.characterId ?? token.id;
   const near = (await prisma.mapArea.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
-    .filter((a) => !isBurningSide(a) && !reported.get(a.id)?.has(who) && distanceTo(a, token, map) <= TRAP_REPORT_FT);
+    .filter((a) => !isBurningSide(a) && reported.get(a.id)?.get(who) !== 'notices' && distanceTo(a, token, map) <= TRAP_REPORT_FT);
+  if (near.length === 0) return;
+  const found = await against(event.campaignId, near, [token], map);
+  const dms = stillInCampaign(await campaignSockets(io, event.campaignId), event.campaignId).filter((s) => (s as unknown as AuthenticatedFields).role === 'GM');
+  // With no DM there it is told to nobody, and stays to be told.
+  if (dms.length === 0) return;
   for (const area of near) {
-    const characters = await against(event.campaignId, area, [token], map);
-    if (characters[0].notices === false) continue;
-    const told = reported.get(area.id) ?? new Set<string>();
-    // Two moves in a row may both have got here.
-    if (told.has(who)) continue;
-    reported.set(area.id, told.add(who));
-    const noticed: TrapNoticedEvent = { areaId: area.id, mapId: area.mapId, characters };
-    for (const s of stillInCampaign(await campaignSockets(io, event.campaignId), event.campaignId)) {
-      if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('trap.noticed', noticed);
-    }
+    const characters = found.get(area.id)!;
+    const says = characters[0].notices === true ? 'notices' : characters[0].notices === null ? 'unknown' : null;
+    const told = reported.get(area.id) ?? new Map<string, 'notices' | 'unknown'>();
+    // Two moves in a row may both have got here: what was said already is not said again.
+    if (!says || told.get(who) === says || told.get(who) === 'notices') continue;
+    reported.set(area.id, told.set(who, says));
+    for (const s of dms) s.emit('trap.noticed', { areaId: area.id, mapId: area.mapId, characters } satisfies TrapNoticedEvent);
   }
 }
 
@@ -195,6 +207,7 @@ export async function setTrapState(actor: EconomyActor, data: TrapState): Promis
         ...(data.hidden !== undefined && { hiddenFromPlayers: data.hidden, ...(!data.hidden && { audience: 'ALL' as const }) }),
       },
     });
+    if (playersHave(before) !== playersHave(after)) await tellAreaShown(tx, actor.campaignId, after, playersHave(after));
     return { before, after };
   });
   if (!change) return refuse(TRAP_NOT_FOUND);
@@ -202,7 +215,6 @@ export async function setTrapState(actor: EconomyActor, data: TrapState): Promis
   // Hidden or armed again, it is new to whoever passes it next.
   if ((playersHave(before) && !playersHave(after)) || (before.disabled && !after.disabled)) forgetReported(after.id);
   await resendAreas(actor.campaignId, mapId, 'gm');
-  if (playersHave(before) !== playersHave(after)) await tellAreaShown(actor.campaignId, after, playersHave(after));
   return { ok: true, areaId: after.id, hidden: !playersHave(after), disabled: after.disabled };
 }
 

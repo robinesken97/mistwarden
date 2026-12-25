@@ -1521,6 +1521,8 @@ describe('a hidden trap a player passes, then found', () => {
   };
   const quiet = {} as Record<Who, Array<[string, unknown]>>;
   const passing = {} as Record<Who, Array<[string, unknown]>>;
+  /** What the one move beside the armed trap sent, and no more. */
+  const beside = {} as Record<Who, Array<[string, unknown]>>;
   const shown = {} as Record<Who, Array<[string, unknown]>>;
   const guesses: Array<[string, Reply, Reply]> = [];
   let trapId = '';
@@ -1547,7 +1549,7 @@ describe('a hidden trap a player passes, then found', () => {
     await move('pc', 2, 2);
     await until(() => of('gm', 'trap.noticed').length === 1, 'the GM\'s report');
     await barrier();
-    for (const who of WHO) passing[who] = [...heard[who]];
+    for (const who of WHO) { passing[who] = [...heard[who]]; beside[who] = [...heard[who]]; }
     const nowhere = randomUUID();
     const tries: Array<[string, (areaId: string) => object]> = [
       ['trap.notice', (areaId) => ({ areaId })], ['trap.state', (areaId) => ({ areaId, hidden: false })], ['trap.disarm', (areaId) => ({ areaId, tokenId: 'pc', total: 99, how: 'tools', setsOff: true })],
@@ -1587,8 +1589,7 @@ describe('a hidden trap a player passes, then found', () => {
   });
 
   it.each(MEMBERS)('%s hears the same events of a move past it as of one with nothing to notice', (who) => {
-    const events = (list: Array<[string, unknown]>) => list.map(([e]) => e).slice(0, quiet[who].length);
-    expect(events(passing[who])).toEqual(quiet[who].map(([e]) => e));
+    expect(beside[who].map(([e]) => e)).toEqual(quiet[who].map(([e]) => e));
   });
 
   it('answers Alice\'s guess at its id as it answers any other id', () => {

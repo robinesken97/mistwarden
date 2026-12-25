@@ -238,18 +238,20 @@ const GLYPH_UNSENT = {
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
 } as const satisfies Partial<AreaSent>;
 
-/** What a shown trap deals, its save, whom it waits for and how often, as anyone but the GM is sent them: as those of an area that has none. */
+/** What a shown trap deals, its save, whom it waits for and how often, its spell and its rounds, as anyone but the GM is sent them: as those of an area that has none. */
 const TRAP_UNSENT = {
-  damage: null, damageType: null, saveAbility: null, saveDc: null, triggerFiresOn: null, triggerCreatureType: null, onceOnly: true,
+  damage: null, damageType: null, saveAbility: null, saveDc: null, triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, spellId: null, remainingRounds: null,
 } as const satisfies Partial<AreaSent>;
 
 /**
  * A trigger as a member is sent it: its place, shape, label and look. What it does stays the GM's, and so does that it has a
- * condition or a DC at all, so those fields are left out. A member's own glyph keeps what they gave it.
+ * condition or a DC at all, so those fields are left out. A member's own glyph keeps what they gave it: once only and without a
+ * DC, as a player places one, so one who was the GM once is not sent the rules of the traps they placed then.
  */
 function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
   const { detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, ...kept } = area as Partial<AreaSent>;
-  if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId)) return kept as A;
+  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !_disabled;
+  if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
   const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
   return { ...shown, ...TRAP_UNSENT } as unknown as A;
 }
@@ -548,11 +550,12 @@ export async function dropAreas(campaignId: string, mapId: string, rows: Readonl
 
 /**
  * A trap came onto the players' map (`area:added`) or left it (`area:removed`): to the players and spectators alone, the
- * DMs being sent the change itself (services/trapDetection.ts).
+ * DMs being sent the change itself (services/trapDetection.ts). Called under the map's lock, in the transaction of the change,
+ * so that players hear of two changes in the order they were made.
  */
-export async function tellAreaShown(campaignId: string, row: MapArea, shown: boolean): Promise<void> {
-  const casters = await casterPlayers(prisma, [row]);
-  const seeNumbers = await playersSeeNumbers(prisma, campaignId);
+export async function tellAreaShown(tx: Prisma.TransactionClient, campaignId: string, row: MapArea, shown: boolean): Promise<void> {
+  const casters = await casterPlayers(tx, [row]);
+  const seeNumbers = await playersSeeNumbers(tx, campaignId);
   const sent = areaSent(row);
   const io = getSocketInstance();
   if (shown) {

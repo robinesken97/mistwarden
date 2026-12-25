@@ -64,6 +64,7 @@ import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
 import { clearRollRequests } from '../services/rollRequests';
+import { forgetReported } from '../services/trapDetection';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
@@ -1528,11 +1529,12 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // restore ends; ending any that got in regardless is a cheap safety net,
     // since such a socket would keep the identity and campaign role it cached
     // from the replaced database. The in-memory combat state, Stealth
-    // totals and roll requests belonged to the old data.
+    // totals, roll requests and reported traps belonged to the old data.
     await endEveryLiveSocket('The instance was restored from a backup. Sign in again.');
     clearAllCombatState();
     clearAllStealth();
     clearRollRequests();
+    forgetReported();
     // The restored database may be one that was never set up.
     forgetSetupComplete();
 
