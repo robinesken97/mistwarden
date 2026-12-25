@@ -4580,6 +4580,191 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/tables:
+    get:
+      tags:
+        - Campaigns
+      summary: List the campaign's random tables
+      description: |
+        GM only, oldest first. No player or spectator is sent a table.
+      operationId: listRandomTables
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The tables.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tables: { type: array, items: { $ref: '#/components/schemas/RandomTable' } }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Campaigns
+      summary: Make a random table
+      description: |
+        GM only. The rows cover every total of the die once. At most 100 tables a
+        campaign and 100 rows a table.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: createRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RandomTableInput' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  table: { $ref: '#/components/schemas/RandomTable' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/tables/{tableId}:
+    patch:
+      tags:
+        - Campaigns
+      summary: Change a random table
+      description: |
+        GM only. Any of name, die and rows; the die and rows are checked together.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: updateRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: tableId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RandomTableInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  table: { $ref: '#/components/schemas/RandomTable' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Campaigns
+      summary: Delete a random table
+      description: |
+        GM only. Rows of other tables that rolled on it keep their text.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: deleteRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: tableId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/tables/{tableId}/roll:
+    post:
+      tags:
+        - Campaigns
+      summary: Roll on a random table
+      description: |
+        GM only. A row that names another table rolls on it too, five tables in all.
+        Dice in a row's text are rolled. Without `share` the result is in this answer
+        alone: nothing is stored or sent over the socket. `share: true` sends the
+        rolled texts (no table name) as a chat message of the GM's, under the chat
+        cooldown.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: rollRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: tableId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                share: { type: boolean }
+      responses:
+        '200':
+          description: The roll.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RandomTableRoll' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/admin/all:
     get:
       tags:
@@ -19137,6 +19322,64 @@ components:
         hue: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
         effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
         playlistId: { type: string, format: uuid, nullable: true }
+    RandomTableRow:
+      type: object
+      required: [from, to, text]
+      properties:
+        from: { type: integer }
+        to: { type: integer }
+        text: { type: string }
+        tableId: { type: string, format: uuid, description: 'Another table of the campaign that this row rolls on.' }
+    RandomTable:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        die: { type: string, example: 2d6 }
+        min: { type: integer, description: 'The lowest total of the die.' }
+        max: { type: integer, description: 'The highest total of the die.' }
+        rows: { type: array, items: { $ref: '#/components/schemas/RandomTableRow' } }
+    RandomTableInput:
+      type: object
+      description: To make a table, name, die and rows are required; a change may send any of them.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        die: { type: string, maxLength: 50, description: 'Dice and whole numbers, added or subtracted.' }
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Every row has either from and to, or a weight; the weights add up to the number of totals.
+          items:
+            type: object
+            required: [text]
+            properties:
+              from: { type: integer }
+              to: { type: integer }
+              weight: { type: integer, minimum: 1 }
+              text: { type: string, minLength: 1, maxLength: 300 }
+              tableId: { type: string, format: uuid, nullable: true }
+    RandomTableRoll:
+      type: object
+      properties:
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              tableId: { type: string, format: uuid }
+              tableName: { type: string }
+              die: { type: string }
+              roll: { type: integer }
+              rolls: { type: array, items: { type: object } }
+              from: { type: integer }
+              to: { type: integer }
+              text: { type: string, description: 'As the row is written.' }
+              result: { type: string, description: 'With its dice rolled.' }
+              dice: { type: array, items: { type: object } }
+        truncated: { type: boolean, description: 'The depth limit left a further table unrolled.' }
+        shared: { type: boolean }
+        shareError: { type: string, description: 'Why the chat message was refused.' }
     InitiativeState:
       type: object
       description: The initiative order, as `initiative.state` sends it.

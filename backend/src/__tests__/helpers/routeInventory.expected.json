@@ -1335,6 +1335,60 @@
     },
     {
       "method": "GET",
+      "path": "/api/campaigns/:campaignId/tables",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/tables",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/campaigns/:campaignId/tables/:tableId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/campaigns/:campaignId/tables/:tableId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/tables/:tableId/roll",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/playlists",
       "handlers": [
         "requireAuth",
@@ -2903,6 +2957,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/xp",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns",
       "route": false
     },
     {

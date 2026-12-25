@@ -16,6 +16,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (summoned creatures)
 - A token can be marked as summoned: by which character and with which spell. It leaves the map and the turn order when the caster's concentration ends, its time is over or it drops to 0 hit points. A creature of Conjure Elemental or Conjure Fey stays and turns hostile when the concentration is broken, for the rest of its hour. The DM sets and clears the mark over the API; there is no screen for it yet.
 
+### Added (random tables, server side)
+- The server keeps the DM's random tables, rolls on them (also through a row that names another table, and with dice written in a row) and shows the result to the DM alone unless it is shared to the log; campaign archives carry them. There is no screen for them yet
+
 ### Added (rules of the world)
 - The SRD 5.1 rules for suffocating, fighting under water, high and long jumps, travel pace and objects are in the code. Nothing uses them yet.
 
