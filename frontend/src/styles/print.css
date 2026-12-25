@@ -622,9 +622,26 @@ p > strong + .pp-parts {
   height: 8pt !important;
   margin-right: 4px;
 }
+.pp-tiles .pp-tile {
+  display: flex;
+  flex-direction: column;
+}
+/* The row is as high as the hit points' fields: a figure, or a figure with its note, stands in the middle of the room under the label. */
+.pp-tile-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1mm;
+  /* The box's own air below, once more above. */
+  padding-top: 1.5mm;
+}
+/* As large as an ability's score. */
 .pp-tile-value {
-  font-size: 14pt;
+  font-size: 16pt;
   font-weight: 700;
+  line-height: 0.8;
+  text-box: trim-both cap alphabetic;
 }
 .pp-abilities {
   display: grid;
