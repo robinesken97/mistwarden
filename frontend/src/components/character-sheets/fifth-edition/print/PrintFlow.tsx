@@ -8,7 +8,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
-import { levelCut } from '@/utils/printSpells';
+import { levelCut, wordStart } from '@/utils/printSpells';
 import type { RuleFigures } from '@/utils/ruleTerms';
 
 /** Up to as many lines a text stays over the whole width. */
@@ -35,7 +35,7 @@ function linesOf(src: HTMLElement): Line[] {
         const line = lines[lines.length - 1];
         if (line && (r.top + r.bottom) / 2 < line.bottom) line.bottom = Math.max(line.bottom, r.bottom);
         // A word broken over two lines starts no line a column could start with.
-        else lines.push({ top: r.top, bottom: r.bottom, para, atom, start: n === 0 ? [node!, word.index] : null });
+        else lines.push({ top: r.top, bottom: r.bottom, para, atom, start: n === 0 ? wordStart(node!, word.index, para) : null });
       });
     }
   }
@@ -83,7 +83,8 @@ function lay(root: HTMLElement) {
   if (best && Math.abs(lines.length - 2 * best.at) <= 1) {
     const start = lines[best.at]!.start!;
     const first = part([src, 0], start);
-    if (lines[best.at - 1]!.para === lines[best.at]!.para) first.dataset.goesOn = '';
+    // Not where the paragraph has line breaks of its own: each of its short lines would be stretched.
+    if (lines[best.at - 1]!.para === lines[best.at]!.para && !first.lastElementChild?.querySelector('br')) first.dataset.goesOn = '';
     columns.append(first, part(start, [src, src.childNodes.length]));
     root.dataset.split = '';
   }
