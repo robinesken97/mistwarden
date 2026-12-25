@@ -498,10 +498,10 @@ export function isRangedWeapon(weapon: WeaponSide): boolean {
  * armour, potion or ring keeps its kind's symbol, and what no row knows keeps the sack.
  */
 const GEAR: ReadonlyArray<readonly [RegExp, string]> = ([
-  ['bedroll', 'sleeping-bag'], ['blanket', 'blanket'], ['torch(es)?', 'torch'], ['rope', 'rope-coil'],
-  ['waterskin|canteen', 'water-flask'], ['rations?|food', 'meal'], ['tinderbox|flint and steel', 'flint-spark'],
-  ['mess kit|cook[’\']s|pot', 'camp-cooking-pot'], ['thieves|lockpicks?', 'lockpicks'], ['backpack|pack', 'backpack'],
-  ['holy symbol|reliquary|emblem', 'holy-symbol'], ['herbalism|mistletoe|herbs?', 'herbs-bundle'], ['healer[’\']s', 'first-aid-kit'],
+  ['bedroll', 'rolled-cloth'], ['blanket', 'blanket'], ['torch(es)?', 'torch'], ['rope', 'knot'],
+  ['waterskin|canteen', 'water-flask'], ['rations?|food', 'meal'], ['tinderbox|flint and steel', 'campfire'],
+  ['mess kit|cook[’\']s|pot', 'camp-cooking-pot'], ['thieves|lockpicks?', 'lockpicks'], ['backpack|pack', 'school-bag'],
+  ['holy symbol|reliquary|emblem', 'holy-grail'], ['herbalism|mistletoe|herbs?', 'herbs-bundle'], ['healer[’\']s', 'first-aid-kit'],
   ['poisoner[’\']s|poison', 'poison-bottle'], ['calligrapher[’\']s|forgery|ink|quill', 'quill-ink'], ['(spell)?book|tome', 'book-cover'],
   ['parchment|paper|letter', 'item-scroll'], ['chest|case', 'chest'], ['candles?', 'candles'], ['lantern|lamp', 'lantern'],
   ['crowbar', 'crowbar'], ['hammer', 'claw-hammer'], ['pitons?|spikes?|nails?', 'nails'], ['grappling|climber[’\']s', 'grapple'],

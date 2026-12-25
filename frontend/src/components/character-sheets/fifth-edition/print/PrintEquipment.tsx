@@ -4,7 +4,7 @@
  * (worn and held, potions and scrolls, gear, treasure), the treasure text under Treasure (styles/print.css).
  */
 
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 import { FlameKindling } from 'lucide-react';
 import { UnitCoin } from '@/components/ui/Price';
 import { carriedGlyph, itemDisplayName } from '@/utils/libraryRowContent';
@@ -85,7 +85,10 @@ export function equipmentSection(character: Character, linked: ReadonlyArray<Ite
     return rows.map((row, i) => (i > 0 ? row : <div key={name} className="print-keep pp-flowroot"><h3 className="pp-sub print-heading">{name}</h3>{row}</div>));
   });
   const legend = entries.some((e) => e.item.equipped) && <p key="legend" className="pp-marks" aria-hidden="true"><span>{EQUIPPED}Equipped</span></p>;
-  const rows = entries.length > 0 || treasure ? [money, ...groups, legend] : [<p key="none" className="pp-muted">None recorded</p>, money];
+  // The legend belongs to the items, so it stands over Treasure.
+  const at = groups.findIndex((row) => isValidElement(row) && row.key === 'Treasure');
+  groups.splice(at < 0 ? groups.length : at, 0, ...(legend ? [legend] : []));
+  const rows = entries.length > 0 || treasure ? [money, ...groups] : [<p key="none" className="pp-muted">None recorded</p>, money];
   // A short list is never cut: a page break would leave one row of it alone on the next page.
   const whole = entries.length <= 8 && (treasure?.length ?? 0) < 300;
   return section('equipment', load ? <span>Equipment <span className="pp-muted pp-small">{load}</span></span> : 'Equipment', rows, undefined, whole ? rows.length : undefined);

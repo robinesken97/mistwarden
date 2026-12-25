@@ -439,6 +439,12 @@
 }
 .pp-field .pp-write {
   vertical-align: middle;
+  /* The box never makes its line taller: "of 35" stays on the baseline of the words beside it. */
+  margin-block: -1.2mm;
+}
+/* The box hangs under its baseline, so the sentence below keeps clear of it. */
+.pp-feats li:has(.pp-write) .pp-feat-line {
+  margin-top: 0.7mm;
 }
 .pp-flowroot {
   display: flow-root;
