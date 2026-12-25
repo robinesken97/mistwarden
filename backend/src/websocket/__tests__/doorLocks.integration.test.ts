@@ -338,6 +338,63 @@ describe('Arcane Lock', () => {
   });
 });
 
+describe('a secret or a stuck door', () => {
+  const secret = { secret: true, findDc: 17, lockDc: 15 } as const;
+
+  it('refuses a player as the wall beside it does, and lets a token across', async () => {
+    await setDoor(secret);
+    expect(await toggle(rogue, 'door-open')).toBe('Players may only toggle doors');
+    expect(await storedDoor()).toEqual(door(secret));
+    expect(await drop(rogue, rogueToken, 6, 5)).toBeNull();
+    expect(await positionOf(rogueToken)).toEqual({ x: 6, y: 5 });
+  });
+
+  it('open, is shut by a player and is a wall to them again: the page that shut it takes that too', async () => {
+    await setDoor({ ...secret, type: 'door-open' });
+    const sent = waitForEvent<{ segment: WallSegment; opId?: string }>(rogue, 'wall:updated');
+    rogue.emit('wall:update', { mapId, segment: door({ type: 'door-closed' }), opId: randomUUID() });
+    // Without the id its page would skip the event as its own, and keep the door it drew.
+    expect(await sent).toEqual({ mapId, segment: { ...door(), type: 'wall' } });
+    expect(await storedDoor()).toMatchObject({ ...secret, type: 'door-closed' });
+    expect(await toggle(rogue, 'door-open')).toBe('Players may only toggle doors');
+  });
+
+  it('stuck, opens for nobody an Arcane Lock names, and a player reads that it is locked', async () => {
+    await setDoor({ arcaneLock: true, lockPasses: [wizardChar], stuck: true });
+    expect(await toggle(wizard, 'door-open')).toBe('That door is locked');
+    expect(await call(gm, 'door.knock', { mapId, doorId: DOOR })).toEqual({ ok: true, suppressed: true });
+    expect(await storedDoor()).not.toHaveProperty('stuck');
+    expect(await toggle(wizard, 'door-open')).toBeNull();
+  });
+
+  it('is stuck no longer once stored as another type, by the socket and by REST', async () => {
+    await setDoor({ stuck: true });
+    const sent = waitForEvent<{ segment: WallSegment; opId?: string }>(gm, 'wall:updated');
+    gm.emit('wall:update', { mapId, segment: door({ type: 'door-closed', stuck: true }), opId: randomUUID() });
+    expect(await sent).toEqual({ mapId, segment: door({ type: 'door-closed' }) });
+    expect(await storedDoor()).toEqual(door({ type: 'door-closed' }));
+
+    await setDoor({ stuck: true, breakDc: 20 });
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `lock-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    expect((await agent.patch(`/api/campaigns/${campaignId}/maps/${mapId}/walls/${DOOR}`).send({ type: 'door-closed' })).status).toBe(200);
+    expect(await storedDoor()).toEqual(door({ type: 'door-closed', breakDc: 20 }));
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/walls`).send({ segments: [door({ type: 'door-open', stuck: true })] })).status).toBe(200);
+    expect(await storedDoor()).toEqual(door({ type: 'door-open' }));
+  });
+
+  it('secret, is freed by Knock without a word to the players', async () => {
+    await setDoor({ ...secret, stuck: true });
+    const heard: string[] = [];
+    rogue.onAny((e: string) => heard.push(e));
+    expect(await call(gm, 'door.knock', { mapId, doorId: DOOR })).toEqual({ ok: true, suppressed: false });
+    expect(await storedDoor()).toEqual(door({ ...secret, type: 'door-closed' }));
+    await expectNoEvent(rogue, 'never-sent', 300);
+    rogue.offAny();
+    expect(heard).toEqual([]);
+  });
+});
+
 describe('Knock', () => {
   it('unlocks a mundane lock, the door still shut', async () => {
     expect(await call(gm, 'door.knock', { mapId, doorId: DOOR })).toEqual({ ok: true, suppressed: false });

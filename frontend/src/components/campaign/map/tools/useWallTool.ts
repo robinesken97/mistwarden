@@ -87,6 +87,11 @@ function withEndpointsAt(
   });
 }
 
+/** The two halves of a wall split at a point. Each keeps what the wall holds: a door's lock, and that it is secret. */
+export function splitWall(wall: WallSegment, at: { x: number; y: number }): [WallSegment, WallSegment] {
+  return [{ ...wall, id: randomId(), x2: at.x, y2: at.y }, { ...wall, id: randomId(), x1: at.x, y1: at.y }];
+}
+
 export function useWallTool({
   isGM, currentMap, wallMode, setWallMode, wallSegments,
   pushWallHistory, replaceWallHistory, carryWallHistory, undoWalls, redoWalls, wallHistoryIndex, stepWallHistoryBack, canUndoWalls, canRedoWalls,
@@ -620,8 +625,7 @@ export function useWallTool({
           const dA = Math.hypot(cp.x - hit.x1, cp.y - hit.y1);
           const dB = Math.hypot(cp.x - hit.x2, cp.y - hit.y2);
           if (dA < 10 || dB < 10) return true;
-          const segA: WallSegment = { id: randomId(), x1: hit.x1, y1: hit.y1, x2: cp.x, y2: cp.y, type: hit.type };
-          const segB: WallSegment = { id: randomId(), x1: cp.x, y1: cp.y, x2: hit.x2, y2: hit.y2, type: hit.type };
+          const [segA, segB] = splitWall(hit, cp);
           const newSegs = wallSegments.filter((s) => s.id !== hit.id).concat(segA, segB);
           if (!roomFor(wallSegments.length, newSegs.length)) return true;
           pushWallHistory(newSegs);
