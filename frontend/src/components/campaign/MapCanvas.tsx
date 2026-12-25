@@ -119,7 +119,7 @@ import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
 import { areasAnimate, drawAreaMoveTarget, drawAreas, overlayTickMs, type DotToken } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaDifficultCells, areaHitFor, areaHitsToken, areaIsMagical, areaMovementCosts, areaPath, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaHitFor, areaHitsToken, areaIsMagical, areaMovementCosts, areaPath, goesRoundCorners, areaWalls, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { isLightPicture } from './map/mapLuma';
@@ -150,7 +150,7 @@ import { burningSideArea, isBurningSide } from './map/spellWalls';
 import { trapDoors } from './map/trapRules';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
-import { isPointVisible } from '@/utils/raycasting';
+import { blocksSight, isPointVisible } from '@/utils/raycasting';
 
 /** A player's revealed set before the server has answered: nothing revealed. */
 const EMPTY_REVEALED: ReadonlySet<number> & Set<number> = new Set<number>();
@@ -1031,11 +1031,24 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => useAreasOnScreen.setState({ areas: mapAreas.areas }), [mapAreas.areas]);
   const coneRule = campaign?.gameSystem === GameSystem.FANTASY_D20 ? 'quarter-circle' as const : 'width-equals-distance' as const;
   // Who is in an area, by the campaign's table rule (utils/rules/tableRules.ts areaHit), as the server reads it.
-  const { areaHit, lineHit } = tableRulesOf(campaign?.rules);
+  const { areaHit, lineHit, wallsStopAreas } = tableRulesOf(campaign?.rules);
   const areaFrame = useMemo<AreaFrame | null>(
     () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule, areaHit, lineHit } : null),
     [currentMap, coneRule, areaHit, lineHit]
   );
+  // The same frame for who a spell's area reaches: walls, closed doors and the walls spells raise that nothing passes stop it, as on the server (backend services/areaZones.ts
+  // coveredFrame). Not for the terrain the ruler counts, which the server counts through walls. A secret door is sent to players as a wall.
+  const reachFrame = useMemo<AreaFrame | null>(() => {
+    if (!areaFrame || !wallsStopAreas || campaign?.gameSystem !== GameSystem.FIFTH_EDITION) return areaFrame;
+    const walls = [...wallSegments.filter(blocksSight), ...areaWalls(mapAreas.areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers), areaFrame).filter((w) => w.blocksMovement)];
+    return walls.length > 0 ? { ...areaFrame, cover: { walls, round: (area) => goesRoundCorners(area.label) } } : areaFrame;
+  }, [areaFrame, wallsStopAreas, campaign?.gameSystem, wallSegments, mapAreas.areas]);
+  // The spell or feature whose area is aimed from a sheet: traced as the server traces it, a cube from its caster.
+  const aimedArea = useTargets((s) => (s.choice?.need.kind === 'area' && s.choice.mapId === currentMap?.id ? s.choice : null));
+  const castAimed = useMemo(() => {
+    const caster = aimedArea && tokens.find((t) => t.id === aimedArea.actorTokenId);
+    return caster && areaFrame ? { spellId: 'asked', label: aimedArea.source.name, from: tokenCentre(caster, areaFrame) } : null;
+  }, [aimedArea, tokens, areaFrame]);
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   // The fog no line of sight crosses (Fog Cloud), for the same rule. The GM holds areas a player is not sent, about a token hidden from them or on the other plane: those hide nothing in a preview.
@@ -2912,7 +2925,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             turnEnd: turnEndPlaced,
             follows: auraPlaced,
             avoid: aoeAvoidRef.current,
-            hits: areaShowRef.current.hits && areaFrame ? { areaHit: areaFrame.areaHit, lineHit: areaFrame.lineHit } : undefined,
+            hits: areaShowRef.current.hits && reachFrame ? { areaHit: reachFrame.areaHit, lineHit: reachFrame.lineHit, cover: reachFrame.cover } : undefined,
+            cast: castAimed ?? { spellId: areaChoices.spellId, label: areaChoices.label },
             lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current),
           }, viewport);
         }
@@ -2993,9 +3007,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // Paint's strokes on their way, until the lift paints them into the picture.
       for (const preview of paintStrokes()) drawPaintPreview(ctx, preview);
       // The spell areas, with the drawings: over the fog and the darkness.
-      if (areaFrame && mapAreas.areas.length > 0) {
+      if (reachFrame && mapAreas.areas.length > 0) {
         drawAreas(ctx, {
-          areas: mapAreas.areas, frame: areaFrame, showGmOnly: renderIsGM, visible,
+          areas: mapAreas.areas, frame: reachFrame, showGmOnly: renderIsGM, visible,
           now: areasMoving ? performance.now() : null,
           selectedId: selectedAreaId, highlighted: areaHighlightRef.current, cache: areaFxCache,
           show: areaShowRef.current, dotTokens: areaDotTokensRef.current,
@@ -3022,7 +3036,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, areaChoices.spellId, areaChoices.label, castAimed, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, reachFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -3160,10 +3174,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // the server sent that manual fog keeps off it (drawnTokens), so the list
   // gives away nothing the map does not show.
   const areaCovers = useMemo(
-    () => (selectedArea && areaFrame && currentMap
-      ? tokensInPlacedArea(drawnTokens, selectedArea, areaFrame)
+    () => (selectedArea && reachFrame && currentMap
+      ? tokensInPlacedArea(drawnTokens, selectedArea, reachFrame)
       : []),
-    [selectedArea, areaFrame, currentMap, drawnTokens]
+    [selectedArea, reachFrame, currentMap, drawnTokens]
   );
   const areaHighlightRef = useRef<Array<{ x: number; y: number; r: number }>>([]);
   areaHighlightRef.current = currentMap
@@ -3232,7 +3246,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
     if (burning) mapAreas.place(burning);
     // Faerie Fire's outline: a light following each token in the area, on the same clock (map/spellLights.ts).
-    if (isGM && !trigger && areaChoices.tokenLight && areaFrame) for (const light of tokenLightAreas(placed, areaFrame, tokens, areaChoices.tokenLight)) mapAreas.place(light);
+    if (isGM && !trigger && areaChoices.tokenLight && reachFrame) for (const light of tokenLightAreas(placed, reachFrame, tokens, areaChoices.tokenLight)) mapAreas.place(light);
   };
 
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */

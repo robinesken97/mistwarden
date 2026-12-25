@@ -444,6 +444,26 @@ describe('cover on a Dexterity save', () => {
     expect(roll?.expression).toBe('1d20+5');
   });
 
+  it('gives none in total cover to a creature that a spell reaches round the corner, and no save to one it does not reach', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
+    await dexGoblin();
+    await place(gm, zone());
+    const spell = (label: string) => prisma.mapArea.updateMany({ where: { mapId, damage: '2d6', damageType: 'fire' }, data: { spellId: 'spell', label } });
+    await spell('Flame Ring');
+    const rolls = () => prisma.diceRoll.count({ where: { campaignId } });
+    const before = await rolls();
+    await move(goblin, 11, 10);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await rolls()).toBe(before);
+    await move(goblin, 18, 18);
+    await spell('Fireball');
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 11, 10);
+    await told;
+    const roll = await prisma.diceRoll.findFirst({ where: { campaignId, purpose: { startsWith: 'Dexterity Save (Fireball)' } }, orderBy: { rolledAt: 'desc' } });
+    expect(roll).toMatchObject({ purpose: 'Dexterity Save (Fireball)', expression: '1d20+0' });
+  });
+
   it('adds nothing while the campaign plays without cover', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: false } } });
     await dexGoblin();

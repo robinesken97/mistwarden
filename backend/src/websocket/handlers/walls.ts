@@ -23,7 +23,7 @@ import { toJson } from '../../utils/prisma-json';
 import { canReadMap, canToggleDoor } from '../../services/permissions';
 import { wallOutsideMap, WALL_OUTSIDE_MAP_MESSAGE, GRID_FRAME_SELECT } from '../../validators/maps';
 import { withMapsLocked } from '../../utils/mapTokens';
-import { withMagicalDarkness } from '../../services/areaZones';
+import { withMagicalDarkness, zonesAfterWalls } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
 import { readTokens } from '../../utils/prisma-json';
@@ -164,6 +164,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       await emitToMapReadersAs(io, campaignId, mapId, 'wall:added', (role) => ({
         event: 'wall:added', data: { mapId, segment: wallSentTo(role, added), ...echoedOpId(data) },
       }));
+      void zonesAfterWalls(io, campaignId, mapId);
       resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('wall:add failed', { err: error });
@@ -205,6 +206,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       }
 
       await emitToMapReaders(io, campaignId, mapId, 'wall:removed', { mapId, segmentId, ...echoedOpId(data) });
+      void zonesAfterWalls(io, campaignId, mapId);
       resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('wall:remove failed', { err: error });
@@ -321,6 +323,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       await emitToMapReadersAs(io, campaignId, mapId, 'wall:updated', (role) =>
         wallChangeSentTo(role, mapId, before, after, asDrawn ? echoedOpId(data) : {})
       );
+      void zonesAfterWalls(io, campaignId, mapId);
       if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(io, campaignId, mapId);
       // A Glyph of Warding on the door goes off (services/areaTriggers.ts).
       await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors([before], [after]), role === 'GM' ? null : userId);
@@ -440,6 +443,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       await emitToMapReadersAs(io, campaignId, mapId, 'walls:replaced', (role) =>
         wallsReplacedSentTo(role, mapId, before, stored, asDrawn ? echoedOpId(data) : {})
       );
+      void zonesAfterWalls(io, campaignId, mapId);
       if (wallListChangeReachesPlayers(before, stored)) resendSightAfterChange(io, campaignId, mapId);
       await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors(storedWalls(before), stored), null);
     } catch (error) {

@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (rules at the table)
+- An attack, a grapple or a shove, hit or miss, ends hiding, and so does a spell spoken aloud. The DM alone is told. By **Standard actions**: on **Suggest** a spell only reminds the DM, by hand nothing happens.
+- A creature in an area of Silence, or marked as gagged or unable to speak, cannot cast a spell with a verbal component. By **Effects**: refused for players on **Auto**, a warning on **Suggest** and for the DM.
+- A weapon with the loading property shoots once an action, however many attacks its wielder has. Haste's action and Action Surge's each give another shot.
+- A lance has disadvantage against a target within 5 feet.
+- On a map with walls, a spell's area no longer reaches the squares wholly behind a wall, a closed door or a raised wall that nothing passes (Wall of Force), and the map shows it so. Spells that spread around corners still do. The Rules tab's **Walls stop spell areas** switches it off.
+
 ### Fixed (small points in the browser)
 - While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
 - The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.

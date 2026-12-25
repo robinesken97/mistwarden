@@ -36,6 +36,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { wallChangeReachesPlayers, wallChangeSentTo } from '../utils/spirit-layer';
 import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
 import { resendSightAfterChange } from '../websocket/shared';
+import { zonesAfterWalls } from './areaZones';
 import { BLOCKS_BODY, segmentCrosses } from './forcedMove';
 
 /** Rounds Knock suppresses an Arcane Lock: 10 minutes. */
@@ -167,6 +168,7 @@ export async function announceDoors(io: Server, campaignId: string, mapId: strin
   for (const { before, after } of changes) {
     await emitToMapReadersAs(io, campaignId, mapId, 'wall:updated', (role) => wallChangeSentTo(role, mapId, before, after));
   }
+  void zonesAfterWalls(io, campaignId, mapId);
   if (changes.some(({ before, after }) => wallChangeReachesPlayers(before, after))) resendSightAfterChange(io, campaignId, mapId);
 }
 
