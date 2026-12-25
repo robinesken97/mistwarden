@@ -396,7 +396,8 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
         <ChoiceList>
           {found.map((b) => (
             <ChoiceRow key={b.id} selected={b.id === row?.id} title={b.name} lead={backgroundDisc()}
-              line={parts([...b.data.skills.map(skillWord), skillChoiceText(b.data), b.data.feature])}
+              // Opened on a phone, the body says the skills and the feature.
+              line={phone && b.id === row?.id ? undefined : parts([...b.data.skills.map(skillWord), skillChoiceText(b.data), b.data.feature])}
               onClick={() => choose(b)} open={phone && b.id === row?.id ? opened : undefined} />
           ))}
         </ChoiceList>
