@@ -13,7 +13,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import type { FeatureUses } from '@/utils/featureEntries';
-import { chargedUseRoll, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
+import { chargedUseRoll, chargeSpendChoice, chargesHint, rowThen, type RowSeen } from '@/utils/sheetMechanics';
 import { formatFormula } from '@/utils/rollFormula';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -65,8 +65,10 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
   const n = Math.min(Number(chosen), Math.max(1, left));
   const expression = chargedUseRoll(item, n) ?? '';
   const mode = live.ammoCharges ?? 'auto';
-  const spendAndRoll = (spend: boolean) => { setAsking(false); live.useItem(index, item.name, n, spend); };
-  const roll = () => { const choice = chargeSpendChoice(mode); if (choice === 'ask') setAsking(true); else spendAndRoll(choice === 'spend'); };
+  // The row as it stood when the question opened; the press itself means the row now.
+  const asked = useRef<RowSeen | undefined>(undefined);
+  const spendAndRoll = (spend: boolean) => { setAsking(false); live.useItem(index, asked.current?.row.name ?? item.name, n, spend, ...rowThen(asked.current, item)); };
+  const roll = () => { const choice = chargeSpendChoice(mode); asked.current = choice === 'ask' ? live.rowSeen?.(index) : undefined; if (choice === 'ask') setAsking(true); else spendAndRoll(choice === 'spend'); };
   const type = item.useRollType;
   const hintId = `charge-spend-${index}`;
   // The die stands in the roll entry after the charges' block.

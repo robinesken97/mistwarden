@@ -67,6 +67,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   menuLook?: MenuLook;
   /** Closed, the app's soft button showing `display`, no chevron: a row's "Use" that opens a menu of its ways. */
   asButton?: boolean;
+  /** The menu opens: what a pick from it goes by is what stood here now. */
+  onOpen?: () => void;
 }
 
 interface Row {
@@ -120,7 +122,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, menuFooter, note, menuLook, onPick, asButton, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, menuFooter, note, menuLook, onPick, onOpen, asButton, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -164,8 +166,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     setActive(at === 'first' ? first : at === 'last' ? last : multiple ? -1 : startRow(select, list));
     // Safari does not focus a button on a click; the keys are heard on the button.
     buttonRef.current?.focus({ preventScroll: true });
+    onOpen?.();
     setOpen(true);
-  }, [disabled, multiple]);
+  }, [disabled, multiple, onOpen]);
 
   const close = useCallback(() => setOpen(false), []);
   /** An arrow key: the next row, or, while none is active (a `multiple` menu just opened), the start row. */
