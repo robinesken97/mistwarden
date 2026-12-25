@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (first the attack, then the target: creatures and the DM's cards)
+- A creature's attack, save action and breath in its stat block, and a summon's attack on its player's token card, ask for their target on the map like a character's weapon, with the bar at the foot of the block. A hidden creature's attack stays secret. Without a map or with damage by hand they roll as before.
+- A hit that waits for its damage has a card for the DM with **Resolve**, the result card says what a hit brings besides, **Damage** in the log works for creatures too, and a creature's opportunity attack goes at the one who left in one press.
+
 ### Added (first the attack, then the target: the bar at the foot of the sheet)
 - On a map with the character's token, a press on a weapon attack of the sheet asks for its target in a bar at the sheet's foot, with Disadvantage, Normal and Advantage and "Without target". The bar shows the result and, at a hit, asks about Divine Smite. Without a map or with damage by hand the row rolls as before.
 
