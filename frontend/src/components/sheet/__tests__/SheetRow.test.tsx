@@ -76,6 +76,26 @@ describe('SheetRow', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('Two suits of armor.\nNot proficient.');
   });
 
+  // jsdom lays nothing out: the classes are what hold the distances and the fills.
+  it('keeps 16 px from a group head, 28 to the next one, and lifts its buttons off the opened surface', () => {
+    const { container } = render(<SheetRow symbol="*" title="Potion" details={fireball} open onToggle={() => {}} trailing={<SheetRowButton>Use</SheetRowButton>} />);
+    const surface = container.querySelector('[data-row-item]')!;
+    expect(surface).toHaveClass('[.group-head+&]:mt-4', '[.group-head+[data-attack-entry]>&:first-child]:mt-3', '[.row-group>&:last-child]:mb-7');
+    expect(surface.className).toContain('color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))');
+    expect(surface.className).toContain('color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))');
+    // Every button in it, the die and damage buttons too, not only the ones that carry `bg-fill`.
+    expect(surface.className).toContain('[&_button]:[--color-fill:');
+  });
+
+  it('draws what is pressed first, before the facts, and ends the panel on the ink of its last line', () => {
+    render(<SheetRow symbol="*" title="Potion" open onToggle={() => {}} details={{ first: <button type="button">Drink</button>, facts: [{ label: 'Weight', value: '1 lb' }], source: 'SRD 5.1' }} />);
+    const drink = screen.getByRole('button', { name: 'Drink' });
+    expect(drink.compareDocumentPosition(screen.getByText('Weight')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Weight').closest('[class*="trim-end"]')).toBeTruthy();
+    // A panel of empty wrappers (a viewer's spell with no text) takes no room.
+    expect(screen.getByText('Weight').closest('[class*="trim-end"]')!.className).toContain('[&:not(:has(:not(div)))]:hidden');
+  });
+
   it('keeps what belongs to the row between it and its details, closed or opened', () => {
     const draw = (open: boolean) => <SheetRow symbol="*" title="Longsword" details={fireball} open={open} onToggle={() => {}}><button type="button">Roll</button></SheetRow>;
     const { container, rerender } = render(draw(false));

@@ -527,6 +527,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           {spellsBefore && campaignId && (
             <SpellPicker
               campaignId={campaignId}
+              phoneSheetHandle={false}
               maxLevel={spellLevelLimit}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
               classLists={spellLists}

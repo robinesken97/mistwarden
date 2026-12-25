@@ -81,7 +81,10 @@ const CASES: DevCase[] = [
     id: 'form', title: 'As a Brown Bear', props: { form: BEAR },
     character: { ...paladin(38, { hp: { current: 38, maximum: 44, temporary: 0, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind: 'own', ability: 'wis' } } }), campaignId: 'k1' },
   },
-  { id: 'view', title: 'As another player sees it', character: paladin(38), props: { onRoll: undefined, live: undefined } },
+  { id: 'view', title: 'As another player sees it', character: paladin(38, {
+    alignment: 'Lawful good', background: 'Soldier', playerName: 'Ines', appearance: { age: '29', height: '6\' 1"', eyes: 'Grey' },
+    personality: { traits: 'I count the exits of every room.', ideals: 'Nobody is left behind.' }, backstory: 'Raised by a small order on the coast, sworn at twenty.',
+  }), props: { onRoll: undefined, live: undefined } },
   {
     // bogen-zustaende/auswahl no. 5: the long name beside the rings, three classes, a wizard's spells.
     id: 'long', title: 'A long sheet', character: sheet('Seraphina Quillon Vanderbergen', 'Fighter', 5, [10, 16, 14, 16, 12, 8], [0, 2], {

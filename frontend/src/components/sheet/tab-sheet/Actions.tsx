@@ -6,7 +6,7 @@
  */
 
 import { useState, type FC, type ReactNode } from 'react';
-import { Ellipsis, LogOut, ShieldHalf } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -34,29 +34,29 @@ const isFront = (key: TurnRowKey) => (FRONT as readonly string[]).includes(key);
 /** The sketch's `.btn`: 44 px, radius 10, 600, a 20 px symbol 8 px before the word. */
 const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
 
-const face = (key: TurnRowKey, name: string) => (
+/** At 0 hit points the symbol steps back and the word is muted; the button's fill stays (sketch bogen-zustaende). */
+const face = (icon: ReactNode, name: string, dim: boolean) => (
   <span className="flex items-center gap-2">
-    {key === 'disengage' ? <LogOut aria-hidden="true" className="size-5 text-ink-secondary" />
-      : key === 'dodge' ? <ShieldHalf aria-hidden="true" className="size-5 text-ink-secondary" />
-      : <ActionIcon name={key as ActionIconName} size={20} className="text-ink-secondary" />}
-    <span className="[text-box:trim-both_cap_alphabetic]">{name}</span>
+    <span className={cn('flex text-ink-secondary', dim && 'opacity-[.42]')}>{icon}</span>
+    <span className={cn('[text-box:trim-both_cap_alphabetic]', dim && 'text-ink-muted')}>{name}</span>
   </span>
 );
 
-const Actions: FC<TabProps> = ({ props }) => {
+const Actions: FC<TabProps> = ({ props, core }) => {
   const characterId = props.character.id;
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === characterId) : undefined));
   const socket = useOptionalWebSocket()?.socket;
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
-        ? <Turn characterId={characterId} combatant={combatant} socket={socket} />
-        : <StandardActionParts />}
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} />
+        : <StandardActionParts dim={!!core.down} />}
     </RowGroup>
   );
 };
 
-function Turn({ characterId, combatant, socket }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient }) {
+/** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
+function Turn({ characterId, combatant, socket, dim }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim: boolean }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -133,11 +133,11 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
       <div className="grid grid-cols-2 gap-2">
         {FRONT.map((key) => {
           const name = TURN_ROWS.find((row) => row.key === key)!.name;
-          return <div key={key} data-turn-action={key}>{button(key, name, face(key, name))}</div>;
+          return <div key={key} data-turn-action={key}>{button(key, name, face(<ActionIcon name={key as ActionIconName} size={20} />, name, dim))}</div>;
         })}
         {/* Open, it wears the opened row's lighter surface and lilac edge. */}
         <Button variant="soft" aria-expanded={open} onClick={() => setMore(!open)} className={cn(BUTTON, open && 'bg-hover! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
-          <span className="flex items-center gap-2"><Ellipsis aria-hidden="true" className="size-5 text-ink-secondary" /><span className="[text-box:trim-both_cap_alphabetic]">More</span></span>
+          {face(<Ellipsis aria-hidden="true" className="size-5" />, 'More', dim)}
         </Button>
       </div>
       {open && rest.map(({ key, name, meta }) => {
@@ -145,7 +145,7 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
         return (
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
           <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0! [div:not([data-turn-action])+&]:mt-3">
-            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name}
+            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
               parts={[until ? <span className="text-brand-ink">{until}</span> : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
               <form className="flex gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim() }); }}>

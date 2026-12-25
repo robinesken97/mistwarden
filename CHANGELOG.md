@@ -83,6 +83,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The admin panel's questions (delete a book, restore a backup, give or take admin rights, clear a sign-in lock, delete an asset) and the book import's check show what happens as the same grouped rows, with the check's warnings as their own group above fixed buttons. The role questions now say that the person is signed out.
 - Behind a shown handout picture the map is darkened to 70 %; every other window stays at 50 %.
 
+### Fixed (sheet: attacks, actions and opened rows)
+- Hooves, horns and tails have their own symbol, also in the log; a carried weapon shows the Inventory's picture; Divine Smite is no longer offered under an Unarmed Strike; at 0 hit points the actions are dimmed like the attacks, out of a fight too; an opened row keeps one distance to its group heads, starts with its buttons, ends under its last line and its buttons stand out; an SRD weapon typed as an attack (Longsword, +1 Rapier) offers Divine Smite, Sneak Attack and Rage like a carried one; a longsword shows the plain sword, a potion says **Drink**, and Unattune or Attune keeps the focus on its row.
+
+### Fixed (new character sheet: lists, opened rows and viewers)
+- **Use**, **Unattune** and the quantity of the Inventory stand in the opened row; an effect from a spell that is not on the sheet opens with the library's text and its source; a feature says what the rules give ("Immune to disease", "2 attacks per action"); a viewer's sheet ends with the group **Notes**; the spell picker over a level-up shows one grab handle.
+
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
 - A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.

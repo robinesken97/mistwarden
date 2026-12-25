@@ -19,7 +19,7 @@ import { attackGlyph, attackOrder, weaponRoll } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
 
 const Reactions: FC<TabProps> = ({ core, props, roll, openRow }) => {
-  const { list, derived, inventory } = useSheetAttacks({ core, props });
+  const { list, derived, inventory, linked } = useSheetAttacks({ core, props });
   // Own attacks out of use in a form make no Opportunity Attack.
   const names = core.onOwnPage ? [] : attackOrder([...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)], (name) => name, list);
   const form = core.formView ? formStatBlock(core.formView).reactions ?? [] : [];
@@ -35,7 +35,7 @@ const Reactions: FC<TabProps> = ({ core, props, roll, openRow }) => {
   return (
     <RowGroup title="Reactions" data-sheet-reactions="">
       {attack && (
-        <SheetRow symbol={<SymbolGlyph src={attackGlyph('Longsword', undefined, [], [], [])} />} mark="reaction" title="Opportunity Attack"
+        <SheetRow symbol={<SymbolGlyph src={attackGlyph(attack.name, worked?.derivedFrom.inventoryIndex, inventory, linked, attack.properties)} />} mark="reaction" title="Opportunity Attack"
           parts={['A foe leaves your reach']} details={{ text: `Use ${orList(names)}.` }} open={openRow.key === 'reaction:opportunity'} onToggle={() => openRow.toggle('reaction:opportunity')} dim={!!core.down}
           trailing={props.onRoll && (
             <SheetRowButton aria-label={`Opportunity Attack with ${attack.name}`} {...rollTarget(expression!, purpose!, 'FIFTH_EDITION', undefined, weapon!.attrs, hints.length ? { terms: [], notes: [], hints } : undefined)}

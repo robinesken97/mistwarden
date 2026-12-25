@@ -15,13 +15,13 @@ import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import { UNARMED_STRIKE, attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
+import { UNARMED_STRIKE, attackFits, canSneakAttack, srdWeaponByName, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
 /** Dice an effect or a rider adds to a roll: no number, so no term ("Bless +1d4"). */
-export interface ExtraDice { label: string; dice: string }
+export interface ExtraDice { label: string; dice: string; type?: string | null }
 
 /** One value of the attack: what it starts with, the terms that add up to it, and the dice an effect adds on top. */
 export interface WorkGroup { terms: BreakdownTerm[]; dice: ExtraDice[]; /** Tooltips by part label: where a part comes from. */ tips?: Record<string, string> }
@@ -49,17 +49,18 @@ export function toHitTerms(a: Pick<DerivedAttack, 'toHit' | 'proficient'>, optio
 }
 
 /** The die of a damage roll ("1d8" of "1d8+3") as its first term. Empty where the roll has no die (an unarmed strike's flat 4). */
-function dieTerm(roll: string): BreakdownTerm[] {
+function dieTerm(roll: string, type?: string): BreakdownTerm[] {
   const dice = diceOf(roll);
-  return dice ? [{ label: dice, amount: 0, kind: 'die' }] : [];
+  return dice ? [{ label: dice, amount: 0, kind: 'die', key: type }] : [];
 }
 
 /**
  * A damage line's terms: the roll's die, then what the flat part is made of, then what the switched-on options add. A weapon with no die
  * (an unarmed strike) starts with its flat number, written without a plus; `symbol` is that weapon's (a blowgun's bow).
+ * `type`: the damage type whose symbol stands behind the die.
  */
-export function damageTerms(roll: string, flat: readonly BreakdownTerm[], options: readonly BreakdownTerm[] = [], symbol: ItemKindSymbol = 'weapon'): BreakdownTerm[] {
-  const die = dieTerm(roll);
+export function damageTerms(roll: string, flat: readonly BreakdownTerm[], options: readonly BreakdownTerm[] = [], symbol: ItemKindSymbol = 'weapon', type?: string): BreakdownTerm[] {
+  const die = dieTerm(roll, type);
   const base = die.length === 0 && flat[0] ? [{ kind: 'item' as const, key: symbol, ...flat[0], base: true as const }, ...flat.slice(1)] : flat;
   return [...die, ...base, ...options];
 }
@@ -69,8 +70,8 @@ export const termsTotal = (terms: readonly BreakdownTerm[]) => terms.reduce((sum
 
 /** The dice a rider that is switched on adds ("Hunter's Mark +1d6"), as the damage line writes them: after a critical hit every die twice. */
 export const riderDiceOf = (riders: ReadonlyArray<{ name: string; damage: unknown }>, critical = false): ExtraDice[] => riders.flatMap((r) => {
-  const expression = (r.damage as { expression?: string } | undefined)?.expression;
-  return expression ? [{ label: r.name, dice: critical ? `+${critExpression(expression.slice(1))}` : signed(expression) }] : [];
+  const { expression, type } = (r.damage as { expression?: string; type?: string } | undefined) ?? {};
+  return expression ? [{ label: r.name, dice: critical ? `+${critExpression(expression.slice(1))}` : signed(expression), type }] : [];
 });
 
 /** Where the weapon's die comes from where it is not the SRD table's, said in the die part's tooltip. */
@@ -93,6 +94,12 @@ export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'ra
   // A feature the sheet lists twice adds its dice once.
   return all.findIndex((x) => baseFeatureName(x.name) === name) === i && (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
 });
+
+/** A typed or stored attack named as an SRD weapon offers riders as that weapon does, by its properties and never by the typed range; any other name offers none. */
+export const typedWeaponAttack = (name: string) => {
+  const weapon = srdWeaponByName(name);
+  return weapon && { name, properties: weapon.properties, range: weapon.ranged ? weapon.range!.normal : 5, ability: 'str' as const, riders: [] };
+};
 
 /** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hunter's Mark) and is not running: the "Cast" row of the weapon's block. */
 export interface CastableExtra { name: string; /** The sheet's own row of it. */ spell: FifthEditionSpell; /** The dice it adds, without the sign. */ dice: string; type: DamageType | null }
@@ -127,7 +134,7 @@ function DicePart({ extra }: { extra: ExtraDice }) {
   return (
     <span className="whitespace-nowrap">
       <TermName term={elementTerm(extra.label)} />{' '}
-      <DiceFigure dice={extra.dice.replace(/^[+-]/, '')} sign={extra.dice.startsWith('-') ? '\u2212' : '+'} />
+      <DiceFigure dice={extra.dice.replace(/^[+-]/, '')} sign={extra.dice.startsWith('-') ? '\u2212' : '+'} type={extra.type} />
     </span>
   );
 }

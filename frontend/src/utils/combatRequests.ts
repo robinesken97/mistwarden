@@ -137,19 +137,29 @@ export interface WeaponAttackOptions {
 /** The label of a versatile weapon's two-handed line, as a worked-out row (attacks.ts build) and the sheet's templates write it. */
 export const TWO_HANDED_LINE = /^\s*two[-\s]?hand(?:ed|s)?\s*$/i;
 
+/** A damage typed with its type word ("1d8 + 3 slashing", as old sheets have it): the dice roll and the word is the symbol. A word that is not
+ *  the stored type, and a slash before dice ("1d8/1d10", two grips and no division), stay text: they would roll something else. */
+export function typedDamage(text: string, type: string | undefined): { roll: string; type?: string } {
+  const m = /^(.*?\S)\s+([a-z]+)(?:\s+damage)?$/i.exec(text.trim());
+  const word = m && readDamageType(m[2]);
+  const clear = word && (!type?.trim() || readDamageType(type) === word) && !/\/\s*\d*d\d/i.test(m[1]!);
+  return clear && diceExpressionProblem(m[1]!) === null ? { roll: m[1]!, type: type || word } : { roll: text.trim(), type };
+}
+
 /**
  * The damage line the roll uses, by the sheet's hand use: a versatile weapon held in both hands for a melee attack rolls
  * its "Two-handed" line where the row has one (a stored row keeps the one-handed dice first; a worked-out row in both
  * hands already rolls the two-handed dice and has none). Otherwise the first line, as AttacksList picks the one the
  * Attack and damage rule rolls after a hit, never the two-handed one. The grip is `hands` alone, never a property.
  */
-function damageLine(attack: WeaponAttackInput, s: AttackSituation): { roll: string; label: string | undefined; type: string | undefined } | undefined {
-  const extras = (attack.additionalDamage ?? []).flatMap((e) => (e.damageRoll?.trim() ? [{ roll: e.damageRoll.trim(), label: e.label?.trim() || 'Alternate', type: e.damageType }] : []))
+function damageLine(attack: WeaponAttackInput, s: AttackSituation): { roll: string; label: string | undefined; type?: string } | undefined {
+  const extras = (attack.additionalDamage ?? []).flatMap((e) => (e.damageRoll?.trim() ? [{ ...typedDamage(e.damageRoll, e.damageType), label: e.label?.trim() || 'Alternate' }] : []))
     .filter((e) => diceExpressionProblem(e.roll) === null);
   const bothHands = attack.hands === 2 && s.thrownRange === undefined;
   const twoHanded = extras.find((e) => TWO_HANDED_LINE.test(e.label));
   if (bothHands && twoHanded) return twoHanded;
-  if (attack.damageRoll && diceExpressionProblem(attack.damageRoll) === null) return { roll: attack.damageRoll, label: undefined, type: attack.damageType };
+  const main = attack.damageRoll ? typedDamage(attack.damageRoll, attack.damageType) : undefined;
+  if (main && diceExpressionProblem(main.roll) === null) return { roll: main.roll, label: undefined, type: main.type };
   return extras.find((e) => !TWO_HANDED_LINE.test(e.label));
 }
 

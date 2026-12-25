@@ -174,6 +174,8 @@ describe('the level-up wizard', () => {
     expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Fire Bolt' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Light' })).not.toBeInTheDocument();
+    // One grab handle, the level-up's: the picker over it shows none.
+    expect(document.querySelectorAll('span[class*="h-[0.3125rem]"]')).toHaveLength(1);
     // Done keeps what was added, Cancel takes back what was added since the picker opened.
     fireEvent.click(screen.getByRole('button', { name: 'Add Shillelagh' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
