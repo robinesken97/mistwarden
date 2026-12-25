@@ -7,6 +7,7 @@
 // Pure: no React, no DOM.
 // ============================================
 
+import { DoorClosed, DoorOpen, Eye, Lock, LockOpen, WandSparkles } from 'lucide-react';
 import { CampaignRole } from '@/types';
 import type { WallSegment, WallType } from '@/types/walls';
 import type { MenuItem } from '@/components/ui/menu';
@@ -30,18 +31,19 @@ export function doorMenuItems(door: WallSegment, ctx: DoorMenuContext): MenuItem
   const items: MenuItem[] = [{
     kind: 'heading',
     id: 'state',
-    label: door.type === 'door-closed' ? '🚪 Closed Door' : door.type === 'door-open' ? '🚪 Open Door' : '🔒 Locked Door',
+    label: door.type === 'door-closed' ? 'Closed Door' : door.type === 'door-open' ? 'Open Door' : 'Locked Door',
+    icon: door.type === 'door-closed' ? DoorClosed : door.type === 'door-open' ? DoorOpen : Lock,
   }];
 
-  if (door.type === 'door-closed') items.push({ kind: 'command', id: 'open', label: 'Open Door', tone: 'brand', run: set('door-open') });
-  if (door.type === 'door-open') items.push({ kind: 'command', id: 'close', label: 'Close Door', tone: 'brand', run: set('door-closed') });
-  if (isGM && door.type !== 'door-locked') items.push({ kind: 'command', id: 'lock', label: 'Lock Door', run: set('door-locked') });
-  if (isGM && door.type === 'door-locked') items.push({ kind: 'command', id: 'unlock', label: 'Unlock Door', tone: 'brand', run: set('door-closed') });
+  if (door.type === 'door-closed') items.push({ kind: 'command', id: 'open', label: 'Open Door', icon: DoorOpen, run: set('door-open') });
+  if (door.type === 'door-open') items.push({ kind: 'command', id: 'close', label: 'Close Door', icon: DoorClosed, run: set('door-closed') });
+  if (isGM && door.type !== 'door-locked') items.push({ kind: 'command', id: 'lock', label: 'Lock Door', icon: Lock, run: set('door-locked') });
+  if (isGM && door.type === 'door-locked') items.push({ kind: 'command', id: 'unlock', label: 'Unlock Door', icon: LockOpen, run: set('door-closed') });
   // Knock cast by hand: on a door that is locked, or shut and held by an Arcane Lock that is not suppressed (backend doorLocks.ts).
   if (isGM && (door.type === 'door-locked' || (door.type === 'door-closed' && door.arcaneLock && !door.lockSuppressedRounds))) {
-    items.push({ kind: 'command', id: 'knock', label: 'Knock', tone: 'brand', run: () => ctx.actions.knock(door) });
+    items.push({ kind: 'command', id: 'knock', label: 'Knock', icon: WandSparkles, run: () => ctx.actions.knock(door) });
   }
-  if (isGM && isUnfoundDoor(door)) items.push({ kind: 'command', id: 'notice', label: 'Who notices?', run: () => ctx.actions.notice?.(door) });
+  if (isGM && isUnfoundDoor(door)) items.push({ kind: 'command', id: 'notice', label: 'Who notices?', icon: Eye, run: () => ctx.actions.notice?.(door) });
   if (!isGM && door.type === 'door-locked') items.push({ kind: 'text', id: 'locked', label: 'This door is locked.' });
   return items;
 }

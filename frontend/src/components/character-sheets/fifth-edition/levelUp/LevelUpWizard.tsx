@@ -19,7 +19,7 @@ import { useMemo, useState, type ComponentType } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, Box, Check, ChevronsUp, Dices, Heart, HeartPlus, Library, Loader2,
-  Minus, PenLine, Plus, ShieldCheck, Sparkles, Target, WandSparkles, X,
+  Minus, PenLine, Plus, ShieldCheck, Sparkles, WandSparkles, X,
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
@@ -603,7 +603,7 @@ function pactTile(before: FifthEditionCharacterData | null, after: FifthEditionC
 function dcTile(before: FifthEditionCharacterData, after: FifthEditionCharacterData | null, className: string | undefined) {
   const was = before.spellcasting?.spellSaveDC;
   if (typeof was !== 'number') return [];
-  const tile = { key: 'dc', label: 'Spell save DC', icon: Target };
+  const tile = { key: 'dc', label: 'Spell save DC', icon: ShieldCheck };
   const cast = after && withSpellAbility(after, { class: className });
   if (!cast || cast === after) return [{ ...tile, was, now: after?.spellcasting?.spellSaveDC ?? '–' }];
   const held = castingClasses(before).some((c) => sameName(c.name, className ?? ''));

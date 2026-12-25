@@ -7,6 +7,7 @@
  */
 
 import { showsItemWeight } from '@/utils/encumbrance';
+import { ShieldCheck } from 'lucide-react';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import {
@@ -37,6 +38,9 @@ import { itemDisplayName } from '@/utils/libraryRowContent';
 import { otherCastingSheets } from '@/utils/printSpells';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { xpText } from '@/utils/sheetMechanics';
+
+/** The save's symbol before a save DC (rules §5), black like the text on paper. */
+const SAVE_SHIELD = <ShieldCheck aria-hidden="true" className="mr-1 inline-block size-3.5 align-[-0.125em]" />;
 
 const ABILITIES = [
   ['STR', 'strength'],
@@ -217,7 +221,7 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                   <p>
                     {data.spellcasting?.class && <><strong>{data.spellcasting.class}</strong>{' · '}</>}
                     Ability {data.spellcasting?.ability || '—'}
-                    {' · '}Save DC {fifthEditionSpellSaveDC(data)}
+                    {' · '}{SAVE_SHIELD}Save DC {fifthEditionSpellSaveDC(data)}
                     {' · '}Attack {formatModifier(fifthEditionSpellAttackBonus(data))}
                     {others.length === 0 && prepared && <>{' · '}{prepared}</>}
                   </p>
@@ -225,7 +229,7 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                     <p key={name}>
                       <strong>{name}</strong>
                       {' · '}Ability {ability}
-                      {' · '}Save DC {fifthEditionSpellSaveDC(sheet)}
+                      {' · '}{SAVE_SHIELD}Save DC {fifthEditionSpellSaveDC(sheet)}
                       {' · '}Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}
                     </p>
                   ))}
