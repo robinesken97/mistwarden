@@ -16,7 +16,7 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import * as dice from '../../services/dice';
 import { prisma } from '../../config/database';
-import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, emitPatiently, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
@@ -59,7 +59,7 @@ type Ack = { ok: boolean; error?: string; eventId?: string };
 // Spaced out: a socket may send 10 requests a second (websocket/shared.ts).
 const ask = async (payload: Record<string, unknown>) => {
   await new Promise((r) => setTimeout(r, 120));
-  return alice.timeout(10000).emitWithAck('combat.request', { kind: 'save', mapId, actorTokenId: 'pc', ability: 'dex', ...payload }) as Promise<Ack>;
+  return emitPatiently<Ack>(alice, 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', ability: 'dex', ...payload });
 };
 const fire = { expression: '4d6', parts: [{ expression: '4d6', type: 'fire' }] };
 // Thirty dice: at least five of them low, all but certainly (Empowered Spell's five).
@@ -197,7 +197,7 @@ describe('material components at a cast', () => {
     prisma.campaign.update({ where: { id: campaignId }, data: { rules: { materialComponents }, automation: effects ? { effects } : {} } });
   const left = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: casterId } })).data as { inventory: Array<{ name: string; quantity?: number }> }).inventory.map((r) => [r.name, r.quantity]);
   const cast = (over: object = {}) => ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 }, ...over });
-  const byGm = async (over: object = {}) => gm.timeout(10000).emitWithAck('combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 }, ...over }) as Promise<Ack>;
+  const byGm = (over: object = {}) => emitPatiently<Ack>(gm, 'combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 }, ...over });
 
   beforeAll(() => prisma.spellTemplate.createMany({ data: [
     { name: MEND, campaignId, level: 3, school: 'Necromancy', classes: ['Sorcerer', 'Wizard'], components: 'V, S, M (a blue opal worth 300 gp, which the spell consumes)' },
