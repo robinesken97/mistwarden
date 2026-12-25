@@ -47,7 +47,7 @@ export const MakeUnidentifiedSchema = z.object({
   inventoryIndex: place,
   expectedName: storedName,
   quantity: z.number().int().min(0).optional(),
-  unidentified: UnidentifiedSchema,
+  unidentified: UnidentifiedSchema.extend({ curse: giftCurse }).strict(),
 }).strict();
 
 export const IDENTIFY_WAYS = ['dm', 'spell', 'rest', 'attuned'] as const;
