@@ -233,7 +233,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           )}
         </div>
         {actions}
-        {sections('w-[24rem] max-w-[calc(100%+1.25rem)]')}
+        {sections('w-[24rem] min-w-[calc(100%+1.25rem)] max-w-[calc(100%+1.25rem)]')}
         {dialog}
       </div>
     );

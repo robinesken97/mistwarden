@@ -159,7 +159,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
           <i className="block h-full rounded-[5px] bg-ink/35" style={{ width: `${Math.min(100, (movedFt / budgetFt) * 100)}%` }} />
         </div>
       )}
-      <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>
+      {canDash && <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>}
       {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note above (index.css .hint + .row-list). */}
       {(canDash || dashed || surprisedRow || shownModes.length > 0) && (
         <BlockRows>
@@ -175,10 +175,12 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
           {surprisedRow}
         </BlockRows>
       )}
-      <div className={AFTER_ROWS}>
-        {problem}
-        <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
-      </div>
+      {canDash && (
+        <div className={AFTER_ROWS}>
+          {problem}
+          <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
+        </div>
+      )}
     </Block>
   );
 }
