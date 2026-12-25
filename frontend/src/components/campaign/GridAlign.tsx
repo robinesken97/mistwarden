@@ -332,7 +332,7 @@ export default function GridAlign({
         </div>
         {/* The live region keeps its place when the line is empty (a one-line Hint is 1cap of its 14 px high, as nothing is). */}
         <div className="mt-u12 flow-root min-h-[1cap] shrink-0 text-sm" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
-        <div className="shrink-0 py-u8">
+        <div className="shrink-0">
           <BlockRow label="Cells apart">
             <input
               type="number"

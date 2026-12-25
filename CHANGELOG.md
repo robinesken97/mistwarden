@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (map tools, Draw and Mapmaker)
+- The cards of DM tools, Draw, Mapmaker, Fit the grid, Display, Spirit Layer and the View menu have the approved look: tools as a grid of symbols, seldom used actions behind "...", Fit the grid as its own window.
+
 ### Changed (shared parts of the look)
 - A chosen segment is tinted in the accent colour, a main button that is off is grey, menu rows are lower with a mouse and a submenu stands in its menu's place, every question has its own symbol, window titles and buttons are in sentence case, and the walls' settings in DM tools are ruled rows.
 ### Added (a day of travel, roll tables and treasure)
