@@ -92,7 +92,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
       </SettingsField>
       <div className="flex gap-2 pt-4 *:flex-1">
         <Button type="button" onClick={onClose} disabled={submitting} variant="soft">Cancel</Button>
-        <Button type="submit" variant="soft" loading={submitting} disabled={!password || token.length !== 6} className="text-danger-ink!">
+        <Button type="submit" variant="soft" loading={submitting} disabled={!password || token.length !== 6} className={password && token.length === 6 ? 'text-danger-ink!' : ''}>
           {submitting ? 'Disabling' : 'Disable MFA'}
         </Button>
       </div>

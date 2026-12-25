@@ -154,7 +154,7 @@ export default function CharacterTemplatesPage() {
         <div className="flex gap-2 max-md:basis-full max-md:*:flex-1">
           {/* A character export is a sheet plus a game system, which is exactly what a template holds, one from another instance too. */}
           <Button variant="soft" icon={Upload} title="Publish a character JSON as a template." onClick={() => setShowImport(true)}>Import</Button>
-          <Button icon={Plus} onClick={() => setShowCreate(true)}>New template</Button>
+          <Button variant="soft-accent" icon={Plus} onClick={() => setShowCreate(true)}>New template</Button>
         </div>
       </div>
 
@@ -183,7 +183,7 @@ export default function CharacterTemplatesPage() {
           description={filtered
             ? 'Try clearing the search or filters.'
             : 'Publish a starter sheet so others can build a character from it. Useful for players who are new to the system, or who have not joined your campaign yet.'}
-          action={!filtered && <Button icon={Plus} onClick={() => setShowCreate(true)}>New template</Button>}
+          action={!filtered && <Button variant="soft-accent" icon={Plus} onClick={() => setShowCreate(true)}>New template</Button>}
         />
       ) : (
         groups.map((group) => (
@@ -212,8 +212,8 @@ export default function CharacterTemplatesPage() {
                         <Button variant="soft" className="touch-hit h-10!" loading={usingId === template.id} onClick={() => handleUse(template)}>Use</Button>
                       )}
                       {mayChange
-                        ? <EndMore name={template.name} menuKey={template.id} open={menu?.key === template.id} onPress={toggleMenu} />
-                        : <EndMore />}
+                        ? <EndMore tight name={template.name} menuKey={template.id} open={menu?.key === template.id} onPress={toggleMenu} />
+                        : <EndMore tight />}
                     </>
                   )}
                 />

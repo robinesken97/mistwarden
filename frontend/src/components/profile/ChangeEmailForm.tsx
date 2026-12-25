@@ -148,7 +148,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
         <Button type="button" variant="soft" onClick={close} disabled={saving}>
           Cancel
         </Button>
-        <Button type="submit" variant="soft-accent" loading={saving} disabled={!newEmail.trim() || !password}>
+        <Button type="submit" variant={newEmail.trim() && password ? 'soft-accent' : 'soft'} loading={saving} disabled={!newEmail.trim() || !password}>
           {saving ? 'Changing' : 'Change email'}
         </Button>
       </div>

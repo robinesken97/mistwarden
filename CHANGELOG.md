@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (Profile, My Characters and Character Templates in the new look)
 - The three pages stand on the shared page frame. Characters are grouped by campaign and templates by yours and others', each a row with its "..." menu. On the profile, editing the profile, the avatar actions and the two-factor actions stand behind "...", and the font is chosen in a menu.
+- Two-factor setup, a campaign's invitation, the notes from a left campaign, Create campaign, Import campaign and New character template use the dialogs' card, head and buttons.
 
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.

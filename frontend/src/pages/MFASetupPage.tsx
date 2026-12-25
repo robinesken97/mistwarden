@@ -151,7 +151,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
   }
 
   return (
-    <div className="min-h-page flex items-center justify-center px-4 py-8">
+    <div className="min-h-page flex items-center justify-center px-4 py-6">
       {/* The dialogs' own card and head (approved sketch anmelden-sicherheit 4 to 6). */}
       <div className={cn(DIALOG_CARD, 'w-full max-w-md border-float-edge bg-surface p-u16')}>
         <div data-modal-head-box="" className={DIALOG_HEAD_LINE}>
@@ -165,11 +165,12 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
         {/* ── Step 1: Confirm the password ── */}
         {step === 'password' && (
           <form onSubmit={handleStart} className="space-y-4 pt-4">
-            <p className="text-sm text-ink-muted">
+            <p className={cn('text-sm text-ink-muted', CAP)}>
               Enter your current password to begin. This stops anyone else who has your
               account open from setting up an authenticator of their own.
             </p>
-            <Block>
+            {/* 24 above a field's label, 16 everywhere else (the sketch). */}
+            <Block className="pt-2">
               <FieldLabel htmlFor="mfa-setup-password">Current password</FieldLabel>
               <input
                 id="mfa-setup-password"
@@ -193,7 +194,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
               <Button type="button" variant="soft" onClick={() => navigate('/profile')} disabled={starting}>
                 Cancel
               </Button>
-              <Button type="submit" variant="soft-accent" disabled={!password} loading={starting}>
+              <Button type="submit" variant={password ? 'soft-accent' : 'soft'} disabled={!password} loading={starting}>
                 Continue
               </Button>
             </div>
@@ -203,7 +204,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
         {/* ── Step 2: Scan QR code ── */}
         {step === 'scan' && (
           <div className="space-y-4 pt-4">
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-muted">
+            <ol className={cn('list-decimal space-y-1 pl-5 text-sm text-ink-muted', CAP)}>
               <li>Install an authenticator app (Google Authenticator, Authy, etc.).</li>
               <li>Scan the QR code below, or enter the secret key manually.</li>
               <li>Enter the 6-digit code from your app to verify.</li>
@@ -218,7 +219,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
             <Block>
               <FieldLabel as="div">Manual entry key</FieldLabel>
               <div className={cn('input-field flex items-center gap-2 py-0! pr-1!', FIELD)}>
-                <code className="min-w-0 flex-1 break-all py-2 font-mono text-base text-ink">{secret}</code>
+                <code className={cn('min-w-0 flex-1 break-all py-2 font-mono text-base text-ink', CAP)}>{secret}</code>
                 <Button
                   type="button"
                   variant="ghost"
@@ -236,7 +237,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
               )}
             </Block>
 
-            <form onSubmit={handleVerify} className="space-y-4">
+            <form onSubmit={handleVerify} className="space-y-4 pt-2">
               <Block>
                 <FieldLabel htmlFor="mfa-setup-code">Authentication code</FieldLabel>
                 <input
@@ -264,7 +265,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
                 <Button type="button" variant="soft" onClick={() => navigate('/profile')} disabled={verifying}>
                   Cancel
                 </Button>
-                <Button type="submit" variant="soft-accent" disabled={token.length !== 6} loading={verifying}>
+                <Button type="submit" variant={token.length === 6 ? 'soft-accent' : 'soft'} disabled={token.length !== 6} loading={verifying}>
                   Verify and enable
                 </Button>
               </div>
@@ -275,16 +276,16 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
         {/* ── Step 3: Backup codes ── */}
         {step === 'backup-codes' && (
           <div className="space-y-4 pt-4">
-            <p className="text-sm text-ink-muted">
+            <p className={cn('text-sm text-ink-muted', CAP)}>
               <span className="font-semibold text-ink">Save these backup codes now.</span> They will not
               be shown again. Each code can only be used once to access your account if you lose
               your authenticator device.
             </p>
 
             <RowGroup title="Backup codes" count="10 single-use">
-              <div className="grid grid-cols-2 gap-y-2 text-center">
+              <div className="grid grid-cols-2 gap-y-3 text-center">
                 {backupCodes.map((code, i) => (
-                  <code key={i} className="font-mono text-sm text-ink">{code}</code>
+                  <code key={i} className={cn('font-mono text-sm text-ink', CAP)}>{code}</code>
                 ))}
               </div>
             </RowGroup>
@@ -302,7 +303,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
               <OnOff label="I have saved my backup codes in a secure location" checked={codesAcknowledged} onChange={setCodesAcknowledged} />
             </SettingsRow>
 
-            <Button variant="soft-accent" onClick={handleDone} disabled={!codesAcknowledged} className="w-full">
+            <Button variant={codesAcknowledged ? 'soft-accent' : 'soft'} onClick={handleDone} disabled={!codesAcknowledged} className="w-full">
               Done, return to profile
             </Button>
           </div>

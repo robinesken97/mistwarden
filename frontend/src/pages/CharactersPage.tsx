@@ -253,7 +253,7 @@ export default function CharactersPage() {
       {!loading && (
         <div className="flex gap-2 pt-4 max-md:*:flex-1">
           <Button variant="soft" icon={Upload} onClick={() => setShowImportModal(true)}>Import</Button>
-          <Button icon={Plus} onClick={() => setShowChooser(true)}>Create character</Button>
+          <Button variant="soft-accent" icon={Plus} onClick={() => setShowChooser(true)}>Create character</Button>
         </div>
       )}
 
@@ -283,12 +283,13 @@ export default function CharactersPage() {
         <EmptyState
           title="No characters yet"
           description="Create your first character to get started. You can create characters for any of your campaigns or prepare them for future adventures."
-          action={<Button icon={Plus} onClick={() => setShowChooser(true)}>Create your first character</Button>}
+          action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowChooser(true)}>Create your first character</Button>}
         />
       )}
 
       {!loading && [...groups].map(([key, group]) => (
-        <RowGroup key={key} title={group.title} count={group.members.length} headAs="h2" {...handlers}>
+        // The count in the words, so it follows the last word of a campaign name that wraps.
+        <RowGroup key={key} title={<>{group.title}{'\u00a0'}<span className="ml-1 whitespace-nowrap font-normal text-ink-muted">{group.members.length}</span></>} headAs="h2" {...handlers}>
           {group.members.map((character) => {
             const classes = classFacts(character.classes);
             return (
@@ -305,7 +306,7 @@ export default function CharactersPage() {
                     {character.gameSystem === 'FIFTH_EDITION' && (
                       <Button variant="soft" className="touch-hit relative z-10 h-10!" aria-label={`Play ${character.name}`} onClick={() => handlePlay(character)}>Play</Button>
                     )}
-                    <EndMore name={character.name} menuKey={character.id} open={menu?.key === character.id} onPress={toggleMenu} />
+                    <EndMore tight name={character.name} menuKey={character.id} open={menu?.key === character.id} onPress={toggleMenu} />
                   </>
                 )}
               />

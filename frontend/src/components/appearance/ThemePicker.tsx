@@ -188,7 +188,8 @@ export default function ThemePicker({
                 const next = FONT_OPTIONS.find((f) => f.id === e.target.value);
                 if (next) handleFont(next);
               }}
-              className="w-auto!"
+              // The closed select is taller than the title; it must not set the row height.
+              className="w-auto! -my-3.5!"
             >
               {FONT_OPTIONS.map((f) => <option key={f.id} value={f.id} data-short={f.name.split(' (')[0]}>{f.name}</option>)}
             </Select>

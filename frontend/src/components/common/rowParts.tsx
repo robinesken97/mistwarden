@@ -24,11 +24,13 @@ export function since(what: string, date: string | Date, now: number = Date.now(
 
 // The row's "..." stands in a slot of its own, its 44 px reaching into the row's air, its symbol on the text line.
 const SLOT = 'relative z-10 -my-2 flex w-11 shrink-0 justify-end';
+// `tight` (the pages' sketches): the slot is only as wide as the dots need, their 44 px overhanging into the gap.
+const TIGHT = 'w-5.5!';
 
 /** A row's "...", or with nothing to offer its empty slot, so the control before it stays in one column. */
-export function EndMore(props: Partial<Parameters<typeof RowMore>[0]>) {
+export function EndMore({ tight = false, ...props }: Partial<Parameters<typeof RowMore>[0]> & { tight?: boolean }) {
   return (
-    <span className={SLOT}>
+    <span className={tight ? `${SLOT} ${TIGHT}` : SLOT}>
       {props.name !== undefined && <span className="-mr-3.5"><RowMore {...(props as Parameters<typeof RowMore>[0])} /></span>}
     </span>
   );

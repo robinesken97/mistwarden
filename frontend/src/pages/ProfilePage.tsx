@@ -681,13 +681,6 @@ export default function ProfilePage() {
       <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
         <div className="min-w-0">
           <RowGroup title="Profile information" icon={UserRound} headAs="h2" {...handlers}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleAvatarFileChange}
-              className="hidden"
-            />
             {editingProfile ? (
               <form onSubmit={(e) => { e.preventDefault(); void saveProfile(); }}>
                 <SettingsField label="Display name" htmlFor="profile-display-name">
@@ -758,7 +751,7 @@ export default function ProfilePage() {
                     onOpenChange={setEmailOpen}
                   />
                 )}
-                {!emailOpen && <Row title="Platform role" trailing={<span className="text-sm text-ink-muted">{role}</span>} />}
+                {!emailOpen && <Row title="Platform role" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{role}</span>} />}
               </>
             )}
             {avatarError && <p role="alert" className="pt-3 text-sm text-danger-ink">{avatarError}</p>}
@@ -930,7 +923,7 @@ export default function ProfilePage() {
                     variant="soft"
                     loading={deleting}
                     disabled={deleteConfirmText !== 'DELETE' || !deletePassword}
-                    className="text-danger-ink!"
+                    className={deleteConfirmText === 'DELETE' && deletePassword ? 'text-danger-ink!' : ''}
                   >
                     {deleting ? 'Deleting' : 'Delete my account'}
                   </Button>
@@ -961,6 +954,14 @@ export default function ProfilePage() {
           onClose={() => setMenu(null)}
         />
       )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={handleAvatarFileChange}
+        className="hidden"
+      />
 
       {/* Avatar crop modal (portal-like rendering — outside section flow) */}
       {cropSrc && (
