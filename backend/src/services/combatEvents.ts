@@ -721,7 +721,8 @@ type CastDice = Partial<Pick<Casting, 'empowered' | 'overchannel'>>;
 
 /**
  * Check who asks: the map they may read, an actor they control (the GM any), targets drawn for them: sent, and not under the
- * manual fog (the GM any, and anyone their own). `offered`: the server named the target on a reaction's card, fog or not.
+ * manual fog (the GM any, and anyone their own). A target the server named to them on a reaction's card stays one, though it
+ * walked into the fog: `offered` for the card's own attack, and the mover of an opportunity attack still to make.
  */
 async function checkAsker(member: CombatMember, request: CombatRequest, offered = false): Promise<CombatOutcomeOf<Asked & { named: Token[] }>> {
   const table = await tableMap(member.campaignId, request.mapId);
@@ -739,7 +740,8 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   if (!gm && request.kind === 'save' && (request.dc !== undefined || request.onSuccess !== undefined)) return refuse('Only the DM sets a DC or what a passed save does');
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
   const drawn = gm || offered ? () => true : await drawnFor(member, seen);
-  const named = ids.map((id) => (drawn(id) ? find(id) : undefined));
+  const mover = actorId === null ? undefined : opportunityOf(member.campaignId, actorId)?.moverId;
+  const named = ids.map((id) => (id === mover || drawn(id) ? find(id) : undefined));
   if (named.some((t) => !t)) return refuse(NOT_FOUND);
   return { ok: true, member, table, actor, named: named as Token[], seen };
 }
