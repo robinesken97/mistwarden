@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (more actions at the table)
+- A character's **opportunity attack** from the card is a full attack against the one that moves: hit against its Armor Class, damage and what follows. With several melee weapons the card asks which one.
+
 ### Added (class features up to 10th level)
 - **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
 - **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.

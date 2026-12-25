@@ -22,10 +22,10 @@ import { activeUntil, checkExpression, contestBonus } from '@/utils/turnActions'
 const ok = vi.fn(async () => ({ ok: true }));
 const socket = {
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
-  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, emitEffectEnd: vi.fn(), emitTokenMoveEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
+  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), emitEffectEnd: vi.fn(), emitTokenMoveEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
 };
-const table = vi.hoisted(() => ({ automation: {} as Record<string, string> }));
-vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => ({ campaign: { automation: table.automation }, userRole: 'PLAYER' }) }));
+const table = vi.hoisted(() => ({ automation: {} as Record<string, string>, map: undefined as { id: string; gridSize: number } | undefined }));
+vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => ({ campaign: { automation: table.automation }, userRole: 'PLAYER', viewedMap: table.map }) }));
 const heard: Record<string, (data: unknown) => void> = {};
 const listen = (event: string) => (cb: (data: never) => void) => { heard[event] = cb as (data: unknown) => void; };
 const listening = {
@@ -35,7 +35,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ s
 
 const SHEET = { level: 5, proficiencyBonus: 3, speed: 30, stats: { strength: { score: 16 } }, skills: { athletics: { proficient: true } },
   attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }] } as unknown as FifthEditionCharacterData;
-const token = (id: string, name: string, extra: Partial<Token> = {}) => ({ id, name, characterId: null, controlledBy: null, ...extra }) as unknown as Token;
+const token = (id: string, name: string, extra: Partial<Token> = {}) => ({ id, name, characterId: null, controlledBy: null, position: { x: 0, y: 0 }, ...extra }) as unknown as Token;
 
 function fight(economy: TurnEconomy) {
   useGameStore.setState({
@@ -43,9 +43,9 @@ function fight(economy: TurnEconomy) {
   });
 }
 
-const wrap = (ui: React.ReactNode) => {
+const wrap = (ui: React.ReactNode, sheet: FifthEditionCharacterData = SHEET) => {
   const client = new QueryClient();
-  client.setQueryData(turnSheetKey('char-brann'), SHEET);
+  client.setQueryData(turnSheetKey('char-brann'), sheet);
   return render(<QueryClientProvider client={client}><ToastProvider>{ui}</ToastProvider></QueryClientProvider>);
 };
 const sheetList = () => <AttacksList attacks={[]} turn={{ data: SHEET, characterId: 'char-brann', target: { tokenId: 'fanatic', name: 'Cult Fanatic' } }} />;
@@ -53,8 +53,9 @@ const sheetList = () => <AttacksList attacks={[]} turn={{ data: SHEET, character
 beforeEach(() => {
   cleanup();
   for (const f of Object.values(socket)) f.mockClear();
+  table.map = undefined;
   useGameStore.getState().clearGameState();
-  useGameStore.setState({ tokens: { brann: token('brann', 'Brann', { characterId: 'char-brann', controlledBy: 'u1' }), fanatic: token('fanatic', 'Cult Fanatic') } });
+  useGameStore.setState({ tokens: { brann: token('brann', 'Brann', { characterId: 'char-brann', controlledBy: 'u1' }), fanatic: token('fanatic', 'Cult Fanatic') }, tokenOrder: ['brann', 'fanatic'] });
 });
 
 describe('the turn card', () => {
@@ -155,6 +156,33 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     expect(socket.resolveReaction).toHaveBeenCalledWith('r1', 'use');
     expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword Attack', tokenId: 'brann', mapId: 'm1', characterId: 'char-brann' }));
+  });
+
+  // On the map the attack is a combat event, as a row of the sheet sends it: the server takes it for the opportunity attack.
+  const passing: ReactionOffer = { id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: '', mode: 'auto', expiresAt: null };
+
+  it('sends the weapon against the one that leaves, hit and damage, and rolls nothing of its own', async () => {
+    table.map = { id: 'm1', gridSize: 50 };
+    wrap(<ReactionCard offer={passing} isGm={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
+    expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'attack', mapId: 'm1', actorTokenId: 'brann', targetTokenId: 'fanatic', weapon: { name: 'Longsword' },
+      roll: expect.objectContaining({ expression: '1d20+5' }), damage: expect.objectContaining({ expression: '1d8+3' }),
+    }), true);
+    expect(socket.resolveReaction).toHaveBeenCalledWith('r1', 'use');
+    expect(ok).not.toHaveBeenCalled();
+  });
+
+  it('offers the melee weapons as the choice where there are several, never a bow', async () => {
+    table.map = { id: 'm1', gridSize: 50 };
+    wrap(<ReactionCard offer={passing} isGm={false} />, { ...SHEET, attacks: [...SHEET.attacks!,
+      { name: 'Dagger', attackBonus: 4, range: 5, damageRoll: '1d4+2', damageType: 'piercing' },
+      { name: 'Longbow', attackBonus: 6, range: 150, damageRoll: '1d8+2', damageType: 'piercing' }] } as FifthEditionCharacterData);
+    const choice = await screen.findByRole('radiogroup', { name: 'Weapon' });
+    expect(within(choice).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Longsword', 'Dagger']);
+    await userEvent.click(within(choice).getByRole('radio', { name: 'Dagger' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
+    expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ weapon: { name: 'Dagger' }, targetTokenId: 'fanatic' }), true);
   });
 
   it('asks about a hit in its own words, takes the one reaction offered on one tap and rolls nothing', async () => {

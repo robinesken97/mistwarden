@@ -37,17 +37,17 @@ import { useGameStore } from '@/stores/gameStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useSheetOf } from '@/hooks/useSheetOf';
+import { useReactionAttack } from '@/components/sheet/target/useReactionAttack';
+import { useSheetView } from '@/components/sheet/useSheetView';
 import type { NpcStatBlock, Token, TokenMovedEvent, TokenMoveRefusedEvent } from '@/types';
 import type { Contest, ContestSide, ContestSkill, ReactionOffer } from '@/types/economy';
 import type { CampaignAutomation } from '@/types/librarySources';
-import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { TableCards } from '@/components/campaign/combat/TableCards';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
-import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { Who, What } from '@/components/ui/FeedLine';
@@ -62,8 +62,6 @@ import StatusPill from '@/components/ui/StatusPill';
 import { extractAttackBonus } from '@/utils/npcRolls';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
-import { OFF_HAND } from '@/utils/rules/effects';
-import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { levelLabel } from '@/utils/combatEventRows';
 import { useCreatureAim } from '@/components/campaign/map/creature/useCreatureAim';
 import { pressTarget, useTargets } from '@/stores/targetStore';
@@ -78,21 +76,8 @@ const GREY_RING = spellSymbol(null).ring;
 /** A row's status slot (Rolled, Wins, Waiting). */
 const STATUS_SLOT = 80;
 
-/**
- * The melee weapon a reactor has to hand: the sheet's (stored attacks first, then its worked-out ones), else the stat block's first melee
- * weapon attack. `offered`: the attack as the card names it ("Attack with Glaive"), whose weapon goes first.
- */
-function meleeWeapon(sheet: FifthEditionCharacterData | undefined, statBlock: NpcStatBlock | null | undefined, offered = ''): { name: string; bonus: number | null; reach: number } | null {
-  if (sheet) {
-    const attacks = sheet.attacks ?? [];
-    const names = opportunityAttacks(attacks, sheet.inventory);
-    const named = (a: { name: string }) => offered.toLowerCase().includes(a.name.toLowerCase());
-    const able = attacks.filter((a) => names.includes(a.name));
-    const stored = able.find(named) ?? able[0];
-    if (stored) return { name: stored.name, bonus: stored.attackBonus, reach: stored.range ?? 5 };
-    const derived = sheetDerivedAttacks(sheet, (sheet.inventory ?? []).map(() => null)).find((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND);
-    return derived ? { name: derived.name, bonus: derived.attackBonus, reach: derived.range } : null;
-  }
+/** A creature's first melee weapon attack; a character's come from its sheet (useReactionAttack). */
+function creatureMelee(statBlock: NpcStatBlock | null | undefined): { name: string; bonus: number | null; reach: number } | null {
   const action = statBlock?.actions?.find((a) => /melee weapon attack/i.test(a.description));
   if (!action) return null;
   return { name: action.name, bonus: extractAttackBonus(action.description), reach: Number(/reach (\d+) ft/i.exec(action.description)?.[1] ?? 5) };
@@ -121,6 +106,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
   const sheet = useSheetOf(reactor?.characterId);
   const aim = useCreatureAim(offer.reactorTokenId);
+  const melee = useReactionAttack(reactor, sheet, offer.triggerTokenId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
+  const [weaponPicked, setWeaponPicked] = useState<string | null>(null);
   const left = useSecondsLeft(offer.expiresAt);
   // The one who answers sees it open in auto; in suggest, and for the DM where a player answers, it waits folded.
   const answersHere = !isGm || !reactor?.controlledBy;
@@ -152,7 +139,10 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
 
   // A spell in the attack's place is cast from the sheet.
   const attacks = opportunity && (!option || option.key === ATTACK_OPTION);
-  const weapon = attacks ? meleeWeapon(sheet, reactor?.statBlock, option?.name) : null;
+  const creature = reactor?.characterId ? null : creatureMelee(reactor?.statBlock);
+  const weapons = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
+  // The first stands picked, or the one the offer's own words name.
+  const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons.find((w) => option?.name.toLowerCase().includes(w.name.toLowerCase())) ?? weapons[0] ?? null;
   const answer = async (choice: 'use' | 'skip') => {
     if (!socket) return;
     setBusy(true);
@@ -168,8 +158,16 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
         expression, purpose: attackPurpose(weapon.name), characterName: offer.reactorName,
         ...tokenRollFields(offer.reactorTokenId, offer.mapId), ...(reactor?.characterId && { characterId: reactor.characterId }),
       });
+      // A character's goes to the mover as its sheet's row would send it: hit against its AC, damage and what follows.
+      const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId) : null;
+      if (struck) {
+        const sent = await struck;
+        if (!sent.ok && sent.plain) return roll();
+        const said = sent.ok ? sent.warning : sent.error;
+        if (said) showToast(said, sent.ok ? 'info' : 'error');
+        return;
+      }
       // A creature's attack goes through the target choice, the mover chosen already: the server takes it for the opportunity attack.
-      // shortcut: a character's stays a plain roll, its row (riders, picks) is put together in the sheet's Attacks block.
       const action = reactor?.characterId ? undefined : reactor?.statBlock?.actions?.find((a) => a.name === weapon.name);
       const key = `reaction:${offer.id}`;
       const entry = action && offer.triggerTokenId
@@ -226,6 +224,11 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
           {options.length > 1 && (
             <li className={cn('list-none pt-2.5', !shown && 'pb-2.5')}>
               <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />
+            </li>
+          )}
+          {weapons.length > 1 && (
+            <li className="list-none pt-2.5">
+              <ChoiceSegments label="Weapon" hideLabel value={weapon!.name} onChange={setWeaponPicked} disabled={busy} wraps className={TRACK_SEG} options={weapons.map((w) => [w.name, w.name] as const)} />
             </li>
           )}
           {shown}

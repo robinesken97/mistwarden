@@ -51,7 +51,8 @@ export const drawnTable = (table: RollTable): RollTable => {
 };
 
 /** Where the sheet's character stands at the table, for a press that chooses targets; `available` false where a row does as before. */
-export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore) {
+export function useAimPlace(props: { character: { id: string }; rollRules?: SheetProps['rollRules']; realDice?: boolean }, core: SheetCore | null) {
+  const { data, mods, heavy } = core ?? {};
   const table = useRollTable(props.character.id);
   const campaign = useOptionalCampaign();
   const socket = useOptionalWebSocket()?.socket;
@@ -61,10 +62,10 @@ export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore)
   const automation = campaign?.campaign?.automation;
   const { rules, secret } = props.rollRules ?? {};
   // With real dice nothing is sent for the server to roll.
-  const available = !props.realDice && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
+  const available = !props.realDice && !!core && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
 
   return useMemo(() => {
-    if (!available || !table || !mapId || !socket) return null;
+    if (!available || !data || !mods || !table || !mapId || !socket) return null;
     // Water and the attacker's own conditions count here as in the roll menu (SheetRollPopup.tsx).
     // Only from the creatures drawn for this viewer: one nobody sees must not show in the mode.
     const situationOf = (targetId: string, reach: AttackReach | null, picked?: RollMode, weaponName?: string) => judgeTarget(drawnTable(table), targetId, {
