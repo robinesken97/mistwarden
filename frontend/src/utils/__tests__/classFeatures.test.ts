@@ -45,7 +45,8 @@ describe('damage riders', () => {
   });
 
   it('a feature the sheet lists twice adds its dice once', () => {
-    const twice = { ...paladin, featuresAndTraits: [...paladin.featuresAndTraits!, { name: 'Improved Divine Smite', description: 'Typed again.' }] };
+    const again = { name: 'Improved Divine Smite', description: 'Typed again.', rider: { dice: { count: 1, sides: 8 }, type: 'radiant', always: true } };
+    const twice = { ...paladin, featuresAndTraits: [...paladin.featuresAndTraits!, again] } as unknown as Sheet;
     expect(addableRiders(attack('Longsword'), twice).filter((o) => o.name === 'Improved Divine Smite')).toHaveLength(1);
   });
 
