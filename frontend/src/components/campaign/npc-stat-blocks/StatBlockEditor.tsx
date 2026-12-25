@@ -91,7 +91,7 @@ export default function StatBlockEditor({
   );
 
   const updateActionList = useCallback(
-    (field: 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions', items: ActionEntry[]) => {
+    (field: 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'lairActions' | 'regionalEffects', items: ActionEntry[]) => {
       update({ [field]: items });
     },
     [update]
@@ -290,13 +290,15 @@ export default function StatBlockEditor({
       )}
 
       {/* ── Action Sections ── */}
-      {(['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).map((field) => {
+      {(['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions', 'lairActions', 'regionalEffects'] as const).map((field) => {
         const titles: Record<string, string> = {
           traits: 'Traits',
           actions: 'Actions',
           bonusActions: 'Bonus Actions',
           reactions: 'Reactions',
           legendaryActions: 'Legendary Actions',
+          lairActions: 'Lair Actions',
+          regionalEffects: 'Regional Effects',
         };
         const items = statBlock[field] || [];
         return (

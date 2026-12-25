@@ -61,8 +61,8 @@ describe('the turn card', () => {
   it('keeps the one line out of a fight', () => {
     wrap(sheetList());
     // Each action is an inline part: its symbol and name, the rows' gist in a tooltip.
-    for (const name of ['Dash', 'Disengage', 'Dodge', 'Help', 'Hide', 'Ready', 'Search', 'Use an Object']) expect(screen.getByText(name)).toBeTruthy();
-    expect(document.querySelectorAll('.parts-line .library-row-parts > * svg')).toHaveLength(8);
+    for (const name of ['Dash', 'Disengage', 'Dodge', 'Help', 'Hide', 'Ready', 'Search', 'Use an Object', 'Grapple', 'Shove']) expect(screen.getByText(name)).toBeTruthy();
+    expect(document.querySelectorAll('.parts-line .library-row-parts > * svg')).toHaveLength(10);
     expect(screen.queryByRole('list', { name: 'Standard actions' })).toBeNull();
   });
 

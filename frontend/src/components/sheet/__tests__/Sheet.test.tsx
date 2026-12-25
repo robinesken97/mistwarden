@@ -121,6 +121,24 @@ describe('Sheet', () => {
     expect(screen.getByRole('button', { name: /^Hit points/ })).toBeTruthy();
   });
 
+  // jsdom lays nothing out: the classes are what hold the first line off the portrait's edge and break a long word.
+  it('lines the first fact up with the portrait by its capitals and breaks a long word', () => {
+    render(<Sheet character={character({ ...aldric, alignment: 'Lawful good', backstory: 'Raised.' })} />);
+    expect(screen.getByText('Alignment').closest('dl')!.className).toContain('trim-start_cap_alphabetic');
+    expect(screen.getByText('Raised.').className).toContain('break-words');
+  });
+
+  it('gives a viewer the notes as the Sheet tab\'s last group, never the GM\'s', () => {
+    const own = { ...aldric, alignment: 'Lawful good', backstory: 'Raised by the order.', personality: { traits: 'Kind.' }, notes: 'SECRET notes', gmNotes: 'SECRET from the GM' };
+    const view = render(<Sheet character={character(own)} />);
+    const tab = screen.getByRole('tabpanel');
+    for (const text of ['Notes', 'Lawful good', 'Raised by the order.', 'Kind.']) expect(tab.textContent).toContain(text);
+    expect(document.body.textContent).not.toContain('SECRET');
+    // With the live controls the notes stay in the "..." window.
+    view.rerender(<Sheet character={character(own)} live={{} as never} />);
+    expect(screen.getByRole('tabpanel').textContent).not.toContain('Raised by the order.');
+  });
+
   it('hands the stubs what they need, the hit point panel under the hit points and the dying block', () => {
     const view = render(<Sheet character={character()} />);
     const head = view.container.querySelector('[data-sheet-head]')!;

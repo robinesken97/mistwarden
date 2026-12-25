@@ -27,6 +27,11 @@ describe('what is said of a trap', () => {
     expect([{ magical: true }, { storedSpellName: 'Hold Person' }, { spellId: 's' }].map(trapNature)).toEqual(['magic', 'magic', 'magic']);
     expect([{ damage: '1d6' }, {}].map(trapNature)).toEqual(['damage', 'danger']);
   });
+  it('a second kind of damage, a condition no save prevents and attack rolls are read too', () => {
+    expect(trapNature({ damage: '1', extraDamage: '2d10', extraDamageType: 'poison' })).toBe('poison damage');
+    expect(trapNature({ conditionAlways: 'restrained', condition: 'prone' })).toBe('restrained');
+    expect([{ attack: { bonus: 8 } }, { attack: { bonus: 8 }, extraDamage: '3' }].map(trapNature)).toEqual(['attack', 'damage']);
+  });
   it('the line names each nature once, and neither count nor place', () => {
     expect(sensedLine(['magic', 'fire damage', 'magic'])).toBe('You sense the presence of a trap: fire damage, magic.');
     expect(sensedLine([])).toBe('You sense no trap.');

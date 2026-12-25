@@ -22,9 +22,10 @@ async function signIn(page: Page): Promise<void> {
 
 test('signs in and out', async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'Your Campaigns' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your campaigns' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Log out of Mistwarden' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
 
   await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible();
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);
@@ -34,7 +35,7 @@ test('creates a campaign and opens its table, with a live connection through the
   const name = `Smoke ${testInfo.project.name} ${Date.now()}`;
   await signIn(page);
 
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await page.getByRole('button', { name: 'Create campaign', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Create Campaign' });
   await dialog.getByLabel('Campaign Name').fill(name);
   await dialog.getByRole('button', { name: 'Create Campaign' }).click();
@@ -42,8 +43,8 @@ test('creates a campaign and opens its table, with a live connection through the
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 
   const live = page.waitForEvent('websocket', (socket) => socket.url().includes('/socket.io/'));
-  // The card's title, not its Delete button, whose name holds the campaign's too.
-  await page.getByRole('heading', { name }).click();
+  // The row's own button, not its "...", whose name holds the campaign's too.
+  await page.getByRole('button', { name: `Open ${name}`, exact: true }).click();
 
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
@@ -81,6 +82,6 @@ test('fits the sign-in page and the dashboard on a phone without sideways scroll
   test.skip(!(await onPhone(page)), 'A phone-sized check.');
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'Your Campaigns' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your campaigns' })).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 });

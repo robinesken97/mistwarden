@@ -16,7 +16,7 @@ import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling } from '../shared';
 
 export function registerCheckHandlers(io: Server, socket: AuthenticatedSocket): void {
-  /** CHECK.ROLL — a skill check for a token, rolled on the server for its player or the DM; for Perception, `targetTokenId` counts the light on that token's square (CheckRollSchema); answered with `total`, `rollId`, `mode` and `reasons`. */
+  /** CHECK.ROLL — a skill check for a token, rolled on the server for its player or the DM; for Perception, `targetTokenId` counts the light on that token's square and the map's scene conditions on sight (CheckRollSchema); answered with `total`, `rollId`, `mode` and `reasons`. */
   socket.on('check.roll', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);

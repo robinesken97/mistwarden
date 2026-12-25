@@ -77,6 +77,13 @@ describe('a mapping that lets a character learn spells', () => {
     expect(featureMappingSchema.safeParse({ learn: { pick: { count: 0, level: 0 } } }).success).toBe(false);
     expect(featureMappingSchema.safeParse({ learn: { cantrips: [] } }).success).toBe(false);
   });
+
+  it('takes the ability the spells are cast with and classes to choose the list from', () => {
+    const learn = { pick: { count: 2, level: 0, lists: ['cleric', 'wizard'] }, ability: 'wis' };
+    expect(featureMappingSchema.parse({ learn })).toEqual({ learn });
+    expect(featureMappingSchema.safeParse({ learn: { ...learn, ability: 'luck' } }).success).toBe(false);
+    expect(featureMappingSchema.safeParse({ learn: { pick: { count: 1, level: 0, lists: [] } } }).success).toBe(false);
+  });
 });
 
 describe('a mapping that keeps spells always prepared', () => {

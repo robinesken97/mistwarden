@@ -805,6 +805,47 @@ describe('several windows of one event', () => {
     expect(offersTo('bob')).toEqual([]);
   });
 
+  it('goes on as if all had skipped once it is read again with its cards lost in a restart, once however many read it; one with a card waits on', async () => {
+    await setSheet(aliceId, counterMage());
+    const ray = (groupId?: string) => ask('gm', 'combat.request', {
+      kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'dog', roll: { expression: '1d1+29' }, damage: { expression: '1d1+9' }, spell: { name: 'Scorching Ray', slotLevel: 2 }, ...(groupId && { groupId }),
+    });
+    const first = await ray();
+    const second = await ray(first.groupId!);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    for (const who of WHO) sockets[who].emit('reactions.request_state');
+    await quiet();
+    for (const r of [first, second]) expect((await stored(r.eventId!))?.announced).toBeDefined();
+    clearOffers();
+    for (const who of WHO) sockets[who].emit('reactions.request_state');
+    await until(() => [first, second].every((r) => last('gm', r.eventId!)?.stage === 'applied'), 'both rays');
+    await quiet();
+    expect(await dogHp()).toBe(180);
+    expect((await slotsOf(aliceId))[3]!.expended).toBe(0);
+  });
+
+  it('rolls the damage of the bonus attack a feature opened once its window is over', async () => {
+    const npcId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Captain', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson(guard()) } })).id;
+    await setTokens((t) => (t.id === 'knight' ? { ...t, characterId: npcId, statBlock: null } : t));
+    await automation({ effects: 'auto', standardActions: 'auto' });
+    const hook = { on: 'attackAction', with: [{ names: ['glaive'] }], unlock: { do: 'attack', with: [{ names: ['glaive'] }], dice: { count: 1, sides: 4 } } };
+    await setSheet(bobId, { ...plain(), featuresAndTraits: [{ name: 'Test Feat', effects: [{ name: 'Test Feat', source: { kind: 'feature', name: 'Test Feat' }, modifiers: [{ kind: 'bonusAttack', hook }] }] }] });
+    fight('bob');
+    const swing = async (extra: object) => {
+      const asked = await ask('bob', 'combat.request', {
+        kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d10+4', parts: [{ expression: '1d10+4', type: 'slashing' }], weapon: true },
+        weapon: { name: 'Glaive' }, weaponAttack: { range: 10, properties: ['heavy', 'reach', 'two-handed'], twoHanded: true }, ...extra,
+      });
+      expect(asked).toMatchObject({ ok: true });
+      await until(() => offersTo('gm').some((o) => o.eventId === asked.eventId), 'the card');
+      expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm').find((o) => o.eventId === asked.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
+      await until(() => !!last('gm', asked.eventId!)?.damage, 'the damage');
+      return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: last('gm', asked.eventId!)!.damage!.rollId! } })).expression;
+    };
+    expect(await swing({})).toBe('1d10+4');
+    expect(await swing({ bonus: 'unlocked' })).toBe('1d4+4');
+  });
+
   it('lets the turn pass for the DM who skips the cards, the event resolved first', async () => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, guard());

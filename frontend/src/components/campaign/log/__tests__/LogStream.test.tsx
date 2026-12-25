@@ -8,6 +8,7 @@ import LogStream from '../LogStream';
 import { rollEntry } from '../rollEntry';
 import { rollDice } from '@/utils/dice-parser';
 import { statesBelow } from '../LogRow';
+import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
 import { Cut } from '../parts';
 import { EVENING, LONG, STATES, openable } from '@/pages/dev/logRows/samples';
 
@@ -270,5 +271,19 @@ describe('the log rows', () => {
     act(() => { vi.advanceTimersByTime(500); });
     expect(screen.getByRole('tooltip')).toHaveTextContent(String(new Date(block.at).getFullYear()));
     vi.useRealTimers();
+  });
+});
+
+describe('a creature\'s own attack in the log', () => {
+  it('has its own drawing in the ring and beside its name', () => {
+    const blocks = EVENING.map((block) => (block.kind !== 'group' ? block : {
+      ...block,
+      entries: block.entries.map((e) => ({ ...e, rows: e.rows.map((r) => ({ ...r, ring: { kind: 'symbol' as const, symbol: { kind: 'weapon' as const, name: 'Bite' }, tone: 'plain' as const }, second: [{ kind: 'weapon' as const, name: 'Bite' }] })) })),
+    }));
+    const { container } = render(<LogStream blocks={blocks} />);
+    const fangs = [...container.querySelectorAll<HTMLElement>('span')].filter((s) => s.style.maskImage.includes('fangs') || s.style.maskImage.includes(creatureGlyph('Bite')!));
+    // One in each row's ring and one in its second line.
+    expect(fangs.length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('.lucide-sword')).toHaveLength(0);
   });
 });

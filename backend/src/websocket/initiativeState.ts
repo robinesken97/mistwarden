@@ -17,6 +17,8 @@ import { prisma } from '../config/database';
 import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import logger from '../utils/logger';
 import type { MoveMode } from '../utils/movementCost';
+import type { BonusEvent, BonusUnlock, WeaponMatch } from '../utils/rules/effects/bonusAttacks';
+import { openBonuses } from '../services/turnCosts';
 
 export interface CombatantEntry {
   tokenId: string;
@@ -90,7 +92,30 @@ export interface TurnEconomy {
   surged?: true;
   /** Each attack and cast counted this turn, in order: what the rules of a later one ask for, and what taking one back gives back (economy.set `undo`). */
   counted?: CountedAct[];
+  /** What happened this turn that can open a bonus action attack, shove or grapple (rules/effects/bonusAttacks.ts), only for a creature with such a feature. Never sent: `open` says what is open. Gone as the turn passes. */
+  events?: TurnEvent[];
+  /** The last stretch walked in one direction. Never sent, and gone as the turn passes. */
+  straight?: StraightWalk;
+  /** Set only on a copy, never stored: the bonus action attacks, shoves and grapples open now (services/turnCosts.ts openBonuses), to the DM and the token's controller alone. */
+  open?: OpenBonus[];
 }
+
+/** An attack or a Dash of this turn. */
+export interface TurnEvent {
+  /** The attack's combat event, or 'dash'. */
+  id: string;
+  on: BonusEvent[];
+  /** Those of `on` its player is not to know of: they came of a creature they are not sent. */
+  hidden?: BonusEvent[];
+  /** The features whose hook the weapon fits. */
+  hooks: Array<{ feature: string; on: BonusEvent; unlock: BonusUnlock }>;
+}
+
+/** `at`: where it ended. `acts`: how many attacks and casts were counted before it, so one made since ends it. */
+export interface StraightWalk { step: { x: number; y: number }; feet: number; at: { x: number; y: number }; acts: number }
+
+/** A bonus action attack, shove or grapple that is open: the feature it comes from, the weapon it is made with and its damage dice where the feature names them, what the straight walk adds now (`damage`, `push` in feet). `hidden`, to the DM alone: the player is not told. */
+export interface OpenBonus { feature: string; do: BonusUnlock['do']; with?: WeaponMatch[]; dice?: { count: number; sides: number }; damage?: number; push?: 10; hidden?: true }
 
 /** One attack or cast counted on the turn. */
 export interface CountedAct {
@@ -113,6 +138,8 @@ export interface CountedAct {
   rays?: number;
   /** The effect Frenzy this attack put on (services/combatCosts.ts startFrenzy): taking the attack back takes it off. */
   frenzy?: string;
+  /** The feature that opened this bonus action attack, shove or grapple: once a turn. Sent to the DM alone (toldEconomy). */
+  unlocked?: string;
 }
 
 /** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
@@ -128,9 +155,18 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, open: _open, ...rest
   } = economy;
   return rest;
+}
+
+/** The economy as the DM (`all`) or the token's controller is sent it: what is open in place of what happened, on its own turn (`acting`) alone. `at`: where its token stands. */
+export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: boolean; acting: boolean; at?: { x: number; y: number } }): TurnEconomy {
+  const { events: _events, straight: _straight, ...rest } = economy;
+  // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent.
+  if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, ...act }) => act);
+  const open = acting ? openBonuses(economy, all, at) : [];
+  return { ...rest, ...(open.length > 0 && { open }) };
 }
 
 /**
@@ -139,6 +175,8 @@ function withoutTrigger(economy: TurnEconomy): TurnEconomy {
  */
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
+  // What the turn before opened is over with it.
+  for (const c of state.combatants) if (c.economy) { delete c.economy.events; delete c.economy.straight; }
   if (acting) {
     acting.economy = freshEconomy();
     state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
@@ -642,6 +680,7 @@ export interface CombatantSource {
   down?: boolean;
   /** Who controls it: their readied trigger is sent to them (projectCombatState). */
   controlledBy?: string | null;
+  position?: { x: number; y: number };
 }
 
 /**
@@ -672,8 +711,9 @@ export function projectCombatState(
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
     const token = tokens.get(entry.tokenId);
+    const told = () => toldEconomy(economyOf(entry), { all: isGM, acting: state.active && state.currentTokenId === entry.tokenId, at: token?.position });
     if (!token) {
-      if (isGM) combatants.push({ ...entry, economy: economyOf(entry) });
+      if (isGM) combatants.push({ ...entry, economy: told() });
       continue;
     }
     combatants.push({
@@ -685,7 +725,7 @@ export function projectCombatState(
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
       economy: isGM || (!!viewerId && token.controlledBy === viewerId)
-        ? { ...economyOf(entry), ...budgets?.get(entry.tokenId) }
+        ? { ...told(), ...budgets?.get(entry.tokenId) }
         : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),

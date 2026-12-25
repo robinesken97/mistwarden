@@ -45,12 +45,15 @@ const rolls = (who: Who) => heard[who].filter(([e, p]) => e.startsWith('dice.rol
 async function withDice<T>(faces: number[], work: () => Promise<T>): Promise<T> {
   const left = [...faces];
   const real = Math.random;
+  // With coverage a frame's name stands one frame deeper (dev's own runs), past the ten that are kept.
+  const depth = Error.stackTraceLimit;
+  Error.stackTraceLimit = 40;
   // The rolls alone: the check of an expression, the HTTP client and the sockets draw random numbers of their own.
   const random = jest.spyOn(Math, 'random').mockImplementation(() => {
     const from = new Error().stack ?? '';
     return from.includes('rollForMember') && !from.includes('parseDiceExpression') ? ((left.shift() ?? 10) - 0.5) / 20 : real();
   });
-  try { return await work(); } finally { random.mockRestore(); }
+  try { return await work(); } finally { random.mockRestore(); Error.stackTraceLimit = depth; }
 }
 /** Everything sent so far has arrived: a public roll made last reached every socket. */
 async function barrier(): Promise<void> {

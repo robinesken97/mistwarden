@@ -21,6 +21,11 @@ describe('ActionIcon', () => {
     }
   });
 
+  it('draws Disengage and Dodge as the sketch does: the way out and the halved shield', () => {
+    expect(ACTION_ICON_GLYPHS.disengage.parts.map((p) => p.d)).toContain('m16 17 5-5-5-5');
+    expect(ACTION_ICON_GLYPHS.dodge.parts.map((p) => p.d)).toContain('M12 22V2');
+  });
+
   it('is hidden from screen readers beside its own word and names itself alone', () => {
     const { container, rerender } = render(<ActionIcon name="dash" />);
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');

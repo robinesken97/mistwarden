@@ -29,7 +29,9 @@ export interface SheetDetails {
   text?: ReactNode;
   /** "At Higher Levels". */
   higher?: ReactNode;
-  /** Buttons and selects (an item's place, a use), above the source. */
+  /** What is pressed, with what it needs said: first under the row's lines, before the facts. */
+  first?: ReactNode;
+  /** What follows the facts (an item's place and text, a use), above the source. */
   actions?: ReactNode;
   source?: string;
   /** Fields of the row's own across the full width, in place of everything above (the period editor). */
@@ -102,7 +104,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
       className={cn(
         PLUS,
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
-        shown && '[&_[role=switch][aria-checked=false]>span]:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] mx-[-0.5rem] mt-1 mb-2 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
+        shown && '[&_[role=switch][aria-checked=false]>span]:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] mx-[-0.5rem] mt-1 mb-2 [.group-head+&]:mt-4 [.group-head+[data-attack-entry]>&:first-child]:mt-3 [.row-group>&:last-child]:mb-7 rounded-xl bg-fill-on px-2 pb-3 [&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
       )}
     >
       <Row
@@ -155,12 +157,14 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
   );
 }
 
-/** The opened facts in the text column: school, the calm list, text, source. */
-function Details({ id, details: { school, facts, text, higher, actions, source, body } }: { id: string; details: SheetDetails }) {
+/** The opened facts in the text column: school, buttons, the calm list, text, source. */
+function Details({ id, details: { school, first, facts, text, higher, actions, source, body } }: { id: string; details: SheetDetails }) {
   if (body) return <div id={id} className="px-1 pt-4">{body}</div>;
   return (
-    <div id={id} className="pt-3 pl-13 text-sm text-ink-secondary">
+    // The row's 12 px end under the last line's ink, whatever stands last (the surface brings them): no margin, no half leading.
+    <div id={id} className="pt-3 pl-13 text-sm text-ink-secondary [&:not(:has(:not(div)))]:hidden [&>:last-child]:mb-0 [&>dl:last-child]:mb-[calc((1cap-1.25rem)/2)] [text-box:trim-end_cap_alphabetic]">
       {school && <p className={cn(TRIM, 'mb-3 text-ink-muted')}>{school}</p>}
+      {first && <div className="mb-4">{first}</div>}
       {!!facts?.length && (
         <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           {facts.map((fact) => (

@@ -287,6 +287,23 @@ export function hexDistance(from: Point, to: Point, frame: GridFrame): number {
 }
 
 /**
+ * The direction of a move that keeps to one straight line of cells (along a row, a column or a diagonal; on hexes along
+ * one of their three axes), as one step of it; null for any other move and for none.
+ */
+export function straightDirection(from: Point, to: Point, frame: GridFrame): Point | null {
+  let [x, y] = [to.x - from.x, to.y - from.y];
+  if (isHexGrid(frame)) {
+    const a = hexAxes(frame);
+    const f = toLattice(a, from);
+    const t = toLattice(a, to);
+    const [af, at] = [axial(f.p, f.l), axial(t.p, t.l)];
+    [x, y] = [at.q - af.q, at.r - af.r];
+    if (x !== 0 && y !== 0 && x + y !== 0) return null;
+  } else if (x !== 0 && y !== 0 && Math.abs(x) !== Math.abs(y)) return null;
+  return x === 0 && y === 0 ? null : { x: Math.sign(x), y: Math.sign(y) };
+}
+
+/**
  * `cell` moved by the step that takes `from` to `to`. On squares that is the
  * difference of the positions; on hexes, whose stored positions shift every
  * other row, it is the same step on the lattice, so a rider keeps its place

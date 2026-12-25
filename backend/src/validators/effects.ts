@@ -40,6 +40,9 @@ import {
   ATTACK_IGNORES,
   HEAL_NOT_ON,
   HEAL_TARGETS,
+  SAVE_ATTACK_BY,
+  SAVE_ATTACK_SENSES,
+  SAVE_ATTACK_SHAPES,
   SHEET_TAGS,
   STATE_ENDS,
   STATE_KEY,
@@ -56,6 +59,7 @@ import {
   type StateTag,
   type StatTarget,
 } from '../utils/rules/effects/model';
+import { BONUS_ACTION_MOVES, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
@@ -95,6 +99,30 @@ export const formulaSchema = formulaAt(0);
 
 const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n) => (DICE_SIDES as readonly number[]).includes(n), { message: `sides must be one of ${DICE_SIDES.join(', ')}` }) });
 
+/** A hook that opens a bonus action attack, shove or grapple (effects/bonusAttacks.ts BonusAttackHook). */
+const weaponMatches = z.array(z.object({
+  kind: z.enum(['unarmed', 'improvised']).optional(),
+  names: z.array(shortText.min(1).max(60)).min(1).max(20).optional(),
+  properties: z.array(z.enum(WEAPON_PROPERTIES)).min(1).max(5).optional(),
+  hands: z.literal(1).optional(),
+  melee: z.literal(true).optional(),
+}).strict().refine((m) => Object.values(m).some((v) => v !== undefined), { message: 'A weapon is named by at least one field' })).min(1).max(4);
+const bonusAttackHook = z.object({
+  on: z.enum(BONUS_EVENTS),
+  with: weaponMatches.optional(),
+  unlock: z.discriminatedUnion('do', [
+    z.object({
+      do: z.literal('attack'), with: weaponMatches.optional(),
+      dice: z.object({ count: whole(1, 4), sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12)]) }).strict().optional(),
+      straight: z.object({ damage: whole(1, 20) }).strict().optional(),
+    }).strict(),
+    z.object({ do: z.literal('shove'), straight: z.object({ push: z.literal(10) }).strict().optional() }).strict(),
+    z.object({ do: z.literal('grapple') }).strict(),
+  ]),
+}).strict()
+  .refine((h) => h.on === 'dash' || !('straight' in h.unlock && h.unlock.straight), { message: 'Only what the Dash action opens counts a straight walk' })
+  .refine((h) => h.on !== 'dash' || !h.with, { message: 'The Dash action is taken with no weapon' });
+
 const ABILITY = ABILITY_KEYS.join('|');
 const STAT_TARGET = new RegExp(
   `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|proficiencyBonus|passive\\.(${PASSIVE_SKILLS.join('|')})`
@@ -112,6 +140,32 @@ const stateWhen = z.array(z.string().refine(isStateWhen, { message: 'This modifi
 const sheetOrStateWhen = z.array(z.string().refine((tag) => (SHEET_TAGS as readonly string[]).includes(tag) || isStateWhen(tag), { message: 'This modifier can only wait for the sheet or a state (state:<key>)' })).min(1).max(3).optional();
 const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
 const damageType = z.enum(DAMAGE_TYPES);
+
+/** Something that ends once two creatures are that far apart, or out of each other's sight (model.ts Apart). */
+const apart = z.object({ feet: whole(5, 1000).optional(), outOfSight: z.literal(true).optional() }).strict().refine((a) => a.feet !== undefined || a.outOfSight, { message: 'Name a distance, or out of sight' });
+/** A feature that asks others for a save (effects/saveAttack.ts, model.ts FeatureSaveAttack). */
+const creatureTypes = z.array(shortText.min(1).max(40)).min(1).max(14).optional();
+const saveAttack = z.object({
+  kind: z.literal('saveAttack'),
+  area: z.object({ shape: z.enum(SAVE_ATTACK_SHAPES), feet: whole(5, 500), widthFt: whole(5, 100).optional(), range: whole(5, 1000).optional() }).strict()
+    .refine((a) => a.widthFt === undefined || a.shape === 'line', { message: 'Only a line has a width' })
+    .refine((a) => a.range === undefined || a.shape === 'sphere', { message: 'Only a sphere is placed at a range' }).optional(),
+  ability: abilityKey.optional(), by: z.enum(SAVE_ATTACK_BY).optional(),
+  dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(60).optional(),
+  damage: z.object({ dice: diceFormula.strict(), type: damageType.optional() }).strict().optional(), half: z.literal(true).optional(),
+  condition: z.object({
+    gives: z.enum(EFFECT_CONDITIONS), rounds: whole(1, 14399), untilTurnEnd: z.literal(true).optional(), repeat: z.literal(true).optional(),
+    endsApart: apart.optional(), extend: z.literal(true).optional(),
+  }).strict().optional(),
+  allies: z.literal(true).optional(), only: creatureTypes, notOn: creatureTypes, senses: z.enum(SAVE_ATTACK_SENSES).optional(), notCharmImmune: z.literal(true).optional(),
+  immuneRounds: whole(1, 14400).optional(), action: z.enum(['action', 'bonus']), cost: fromReader(readFeatureCost, 'cost').optional(), atWill: z.literal(true).optional(),
+}).strict()
+  .refine((m) => (m.by === undefined) === (m.area !== undefined && m.ability !== undefined) && (m.by === undefined || (m.area === undefined && m.ability === undefined)), { message: 'A feature\'s save has an area and an ability, or what decides them' })
+  .refine((m) => m.damage !== undefined || m.condition !== undefined, { message: 'A feature\'s save deals damage or gives a condition' })
+  .refine((m) => m.half === undefined || m.damage !== undefined, { message: 'Half is of its damage' })
+  .refine((m) => m.class === undefined || m.dc === 'spellDC', { message: 'A class is named for its spell save DC' })
+  .refine((m) => !(m.atWill && m.cost), { message: 'A feature at will costs nothing' })
+  .refine((m) => !m.condition?.extend || m.area?.shape === 'one', { message: 'Only a feature against one creature is extended' });
 
 /** A generic aura's grants (model.ts AuraGrants): at least one. */
 const auraGrants = z.object({
@@ -191,6 +245,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   }).strict()
     .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
     .refine((m) => m.points !== undefined || (m.to !== 'several' && m.cure === undefined), { message: 'Only chosen points are shared out or end a disease' }),
+  saveAttack,
   // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
   z.object({
     kind: z.literal('rest'),
@@ -244,6 +299,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
   // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
   z.object({ kind: z.literal('attackIgnore'), on: z.enum(ATTACK_ONS), ignore: z.enum(ATTACK_IGNORES) }).strict(),
+  // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
+  z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook }).strict(),
+  z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length) }).strict(),
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('defensePierce'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), pierce: z.enum(DEFENSE_PIERCES), when: stateWhen }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
@@ -279,6 +337,7 @@ const hookAction = z.union([
   z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']) }).strict(),
   z.object({ prompt: shortText.min(1) }).strict(),
   z.object({ end: z.literal(true) }).strict(),
+  z.object({ endApart: apart }).strict(),
 ]);
 const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional() });
 const duration = z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);

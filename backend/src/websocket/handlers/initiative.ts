@@ -24,6 +24,7 @@ import {
   removeCombatant,
   setInitiative,
   rollInitiative,
+  rollInitiativeGroup,
   reorderCombatants,
   startCombat,
   nextTurn,
@@ -37,7 +38,7 @@ import {
 import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
-import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeStartSchema } from '../../validators/initiative';
+import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeRollGroupSchema, InitiativeStartSchema } from '../../validators/initiative';
 
 // Routes and tests import the senders from here.
 export { sendInitiativeState, resendInitiativeState, resendInitiative } from '../../services/initiative';
@@ -161,6 +162,26 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     } catch (error) {
       logger.error('initiative.roll failed', { err: error });
       socket.emit('error', { message: 'Failed to roll initiative.' });
+    }
+  });
+
+  /**
+   * INITIATIVE.ROLLGROUP — GM rolls for several tokens at once, one roll for identical creatures; the groups are in the GM's answer alone.
+   */
+  socket.on('initiative.rollGroup', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.rollGroup', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can roll initiative for a group'); return; }
+      const parsed = InitiativeRollGroupSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await rollInitiativeGroup(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.rollGroup failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to roll initiative.');
     }
   });
 

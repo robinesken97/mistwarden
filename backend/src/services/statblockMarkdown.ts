@@ -128,6 +128,8 @@ function headingOf(line: string): [string, string, string] | null {
   while (end > 0 && text[end - 1] === '#') end--;
   return [line, heading[1], text.slice(0, end).trimEnd()];
 }
+/** A section heading with its condition, "Actions (While the Test Lantern Burns)": read at a block's own `###` too. */
+const BRACKETED_SECTION = /^\**((?:bonus )?actions|reactions)\s*\(([^()]*)\)\**$/i;
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
 /** Optional rules in a box of their own, never a section of the stat block: "Variant: Moulting Gloomwings", "Sidebar: Variant: ...". */
@@ -245,6 +247,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
   const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [], lairActions: [], regionalEffects: [] };
+  let hpFormula = false;
   let section: { list: ListKey; label: string; prefix: string } = { list: 'traits', label: 'Traits', prefix: '' };
   /** The entry last written, and whether the section has one yet. */
   const at: { last: Entry | null; inSection: boolean } = { last: null, inSection: false };
@@ -335,7 +338,8 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     if (!raw) continue;
     const heading = headingOf(raw);
     if (heading) {
-      const known = heading[1].length === 4 && !VARIANT_HEADING.test(heading[2]) ? sectionOf(heading[2]) : null;
+      const here = heading[1].length === 4 || (heading[1].length === 3 && BRACKETED_SECTION.test(heading[2]));
+      const known = here && !VARIANT_HEADING.test(heading[2]) ? sectionOf(heading[2]) : null;
       if (!known) {
         endedAt = warnings.length;
         break;
@@ -412,7 +416,12 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       } else if (key === 'hit points') {
         const hp = /^(\d+)\s*(?:\(([^)]*)\))?/.exec(rest);
         if (!hp) errors.push(`Hit Points: no number in "${rest}"`);
-        else {
+        // "5 + five times your level": the first number alone is not the maximum, so the words are kept as they stand.
+        else if (/^\d+\s*(?:\+|plus\b|times\b|×|or\b)/i.test(rest.replace(/\([^()]*\)/g, ''))) {
+          hpFormula = true;
+          lists.traits.push({ name: 'Hit Points', parts: [rest], own: 1 });
+          warnings.push(`Hit Points: a formula, kept as a trait without a maximum: "${rest}"`);
+        } else {
           block.hpMax = Number(hp[1]);
           if (hp[2]?.trim()) block.hitDice = hp[2].trim();
         }
@@ -476,7 +485,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     for (const key of givenLair) lists[key].push(lore!.lair[key]!);
     if (boldArmorClass > 1) errors.push(`${boldArmorClass} Armor Class lines under one heading: one stat block each`);
     if (!block.abilities) errors.push('Ability scores: no STR … CHA table');
-    if (block.hpMax === undefined) errors.push('Hit Points: missing');
+    if (block.hpMax === undefined && !hpFormula) errors.push('Hit Points: missing');
     if (block.speed === undefined) errors.push('Speed: missing');
     if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
 
@@ -571,6 +580,9 @@ function sectionOf(label: string): { list: ListKey; label: string; prefix: strin
   const key = text.toLowerCase();
   if (SECTIONS[key]) return { list: SECTIONS[key], label: text, prefix: '' };
   if (LAIR_SECTIONS[key]) return { list: LAIR_SECTIONS[key], label: text, prefix: '' };
+  // The condition in the bracket goes before each of the section's names.
+  const bracketed = BRACKETED_SECTION.exec(text);
+  if (bracketed) return { list: SECTIONS[bracketed[1].toLowerCase()], label: bracketed[1], prefix: `${bracketed[2].trim()}: ` };
   const group = /^actions for (.+)$/i.exec(text);
   if (group) return { list: 'actions', label: text, prefix: `${group[1].trim()}: ` };
   // Any other "… Actions" but the lair's is taken in place of legendary actions.

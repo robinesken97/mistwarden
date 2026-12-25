@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
 import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/effects/srdFeatures';
 import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
+import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema, listSpellsSchema } from './effects';
@@ -69,8 +70,12 @@ export const featureMappingSchema = z.object({
   cost: featureCostSchema.optional(),
   effects: featureEffectFields.effects,
   learn: z.object({
-    pick: z.object({ count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), list: z.string().trim().min(1).max(60).optional() }).strict().optional(),
+    pick: z.object({
+      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), list: z.string().trim().min(1).max(60).optional(),
+      lists: z.array(z.string().trim().min(1).max(60)).min(1).max(12).optional(),
+    }).strict().optional(),
     cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
+    ability: z.enum(ABILITY_KEYS).optional(),
   }).strict().optional(),
   grants: z.array(profGrantSchema).min(1).max(PROF_GRANTS_MAX).optional(),
   level: z.number().int().min(1).max(20).optional(),

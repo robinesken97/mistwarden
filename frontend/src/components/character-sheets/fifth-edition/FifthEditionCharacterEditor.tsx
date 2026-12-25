@@ -66,6 +66,7 @@ import {
   fifthEditionBackfilledInitiativeBonus,
 } from '@/utils/rules/initiative';
 import { castingClasses, classSpellAbility } from '@/utils/rules/spellAbility';
+import { resolveMapping } from '@/utils/rules/effects';
 import { readProficiencyGroups, flattenProficiencyGroups } from '@/utils/proficiencies';
 import { toStoredHexColor, HEX_COLOUR_HINT } from '@/utils/themeColor';
 import {
@@ -2298,6 +2299,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       : (formData.spellcasting?.cantrips || []).join(', ');
 
   const casting = castingClasses(formData);
+  // The species' own ability for a spell it teaches (High Elf's cantrip: Intelligence), a choice beside the classes.
+  const speciesAbility = featureRows
+    .map((f) => (f.origin?.kind === 'species' ? resolveMapping(f.origin, f.name, [])?.mapping.learn?.ability : undefined)).find(Boolean);
   const renderSpellsTab = () => (
     <div className="space-y-4">
       {/* Spellcasting class and ability */}
@@ -2619,16 +2623,18 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
               <label className="-mb-1 flex items-center gap-2 text-sm">
                 <span className="font-semibold">Class</span>
                 <Select
-                  value={casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase())?.name ?? ''}
+                  value={casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase())?.name ?? (!spell.class && speciesAbility && spell.ability === speciesAbility ? ' species' : '')}
                   onChange={(e) => {
                     const picked = casting.find((c) => c.name === e.target.value);
                     // The row's own ability would win over its class; one the SRD does not name keeps it there.
-                    updateField(`spellcasting.spells.${index}`, { ...spell, class: picked?.name, ability: picked && !classSpellAbility(picked.name) ? picked.ability : undefined });
+                    const ability = e.target.value === ' species' ? speciesAbility : picked && !classSpellAbility(picked.name) ? picked.ability : undefined;
+                    updateField(`spellcasting.spells.${index}`, { ...spell, class: picked?.name, ability });
                   }}
                   aria-label={`Class of spell ${index + 1}`}
                   className="w-auto text-sm"
                 >
-                  <option value="">{spell.ability && !spell.class ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
+                  <option value="">{spell.ability && !spell.class && spell.ability !== speciesAbility ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
+                  {speciesAbility && <option value=" species">Species ({ABILITY_LABELS[speciesAbility]})</option>}
                   {casting.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                 </Select>
               </label>
