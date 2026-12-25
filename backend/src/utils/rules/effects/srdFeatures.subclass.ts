@@ -5,7 +5,9 @@
  * it by name (a subclass is not a class the sheet always names).
  */
 
+import type { Trigger } from './model';
 import type { FeatureMapping } from './srdFeatures';
+import { LANDS_STRIDE } from './srdFeatures.class';
 
 /** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
@@ -22,6 +24,13 @@ export const SRD_UNLISTED_FEATURES: Readonly<Record<string, { class: string; lev
 const FIEND_SPELLS: FeatureMapping = {
   listSpells: ['Burning Hands', 'Command', 'Blindness/Deafness', 'Scorching Ray', 'Fireball', 'Stinking Cloud', 'Fire Shield', 'Wall of Fire', 'Flame Strike', 'Hallow'],
 };
+
+/** The ki save DC: 8 + the proficiency bonus + the Wisdom modifier. */
+const KI_DC = { sum: [8, { proficiency: true as const }, { ability: 'wis' as const }] };
+/** One of Open Hand Technique's three, on a hit of Flurry of Blows. */
+const openHand = (option: string, does: Omit<Trigger, 'on' | 'bonus' | 'option'>) => ({
+  name: `Open Hand Technique: ${option}`, source: { kind: 'feature' as const, name: 'Open Hand Technique' }, modifiers: [], trigger: { on: 'hit' as const, bonus: 'flurry' as const, option, ...does },
+});
 
 export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:fiend:expanded spell list': FIEND_SPELLS,
@@ -156,6 +165,8 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'proficiency', what: 'skill', key: 'str', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'dex', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'con', level: 'halfUp' }],
     }],
   },
+  // Additional Magical Secrets (College of Lore, 6th level): two spells from any class, not counted against the bard spells known.
+  'subclass:college of lore:additional magical secrets': { learn: { pick: { count: 2, level: 9, castable: true } } },
   // Cutting Words (College of Lore, 3rd level): a Bardic Inspiration die taken off another creature's attack roll, ability check or damage roll, for a use of Bardic Inspiration.
   'subclass:college of lore:cutting words': {
     die: { do: 'reduce', on: ['attack', 'check', 'damage'], die: BARDIC_DIE, whose: 'other', from: 'Bardic Inspiration' },
@@ -189,6 +200,8 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       ],
     }],
   },
+  // Land's Stride (Circle of the Land, 6th level): the ranger's.
+  "subclass:circle of the land:land's stride": { effects: LANDS_STRIDE },
   // Nature's Ward (Circle of the Land, 10th level): "immune to poison and disease": poison damage, the poisoned condition and disease.
   // "You can't be charmed or frightened by elementals or fey" stays the table's to tell: no condition immunity names the source's creature type.
   "subclass:circle of the land:nature's ward": {
@@ -205,10 +218,24 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
   'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
+  // Open Hand Technique (Way of the Open Hand, 3rd level): "Whenever you hit a creature with one of the attacks granted by your Flurry of
+  // Blows, you can impose one of the following effects on that target": prone, a push of up to 15 feet, or no reactions until the end of the monk's next turn.
+  'subclass:way of the open hand:open hand technique': {
+    effects: [
+      openHand('Prone', { save: { ability: 'dex', dc: KI_DC }, action: { modifiers: [{ kind: 'condition', condition: 'prone' }] } }),
+      openHand('Push 15 ft', { save: { ability: 'str', dc: KI_DC }, action: { push: 15 } }),
+      openHand('No reactions', { action: { modifiers: [{ kind: 'noReactions' }] }, duration: { rounds: 2 }, hooks: [{ at: 'turnEnd', of: 'source', action: { end: true } }] }),
+    ],
+  },
   // Wholeness of Body (Way of the Open Hand, 6th level): an action, one use until a long rest: three times the monk level in hit points back (heal.ts).
   'subclass:way of the open hand:wholeness of body': {
     uses: { max: 1, recharge: 'long' },
     effects: [{ name: 'Wholeness of Body', source: { kind: 'feature', name: 'Wholeness of Body' }, modifiers: [{ kind: 'heal', amount: { class: 'monk', times: 3 }, to: 'self', action: 'action' }] }],
+  },
+  // Fast Hands (Thief, 3rd level): "You can use the bonus action granted by your Cunning Action to make a Dexterity (Sleight of Hand) check,
+  // use your thieves' tools to disarm a trap or open a lock, or take the Use an Object action."
+  'subclass:thief:fast hands': {
+    effects: [{ name: 'Fast Hands', source: { kind: 'feature', name: 'Fast Hands' }, modifiers: [{ kind: 'bonusAction', does: ['useObject', 'sleightOfHand', 'thievesTools'] }] }],
   },
   // Second-Story Work (Thief, 3rd level): "climbing no longer costs you extra movement", as a climbing speed equal to the walking speed.
   // The running jump's extra feet (the Dexterity modifier) are the player's to add.

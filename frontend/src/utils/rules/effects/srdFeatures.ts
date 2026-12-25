@@ -61,11 +61,12 @@ export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?:
  * spell step reads it): `pick` is the player's choice, `count` spells of at
  * most spell `level` (0 for cantrips) from the spell list of class `list`
  * where it names one; `lists`: the player first chooses one of these classes,
- * then from its list. `cantrips` are given outright, by name. `ability`: what
+ * then from its list. `castable`: of a level the class can cast at its level, `level` at most (Magical Secrets; frontend
+ * utils/levelUp.ts learnOffers works it out). `cantrips` are given outright, by name. `ability`: what
  * the spells are cast with, whatever the character's class (a species' cantrip).
  */
 export interface LearnSpells {
-  pick?: { count: number; level: number; list?: string; lists?: string[] };
+  pick?: { count: number; level: number; castable?: true; list?: string; lists?: string[] };
   cantrips?: string[];
   ability?: AbilityKey;
 }

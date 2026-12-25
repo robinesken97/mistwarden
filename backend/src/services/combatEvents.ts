@@ -924,6 +924,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(thrown && { flask: thrown.flask }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
     ...(attackKind && { attackKind }),
+    ...(request.kind === 'attack' && request.bonus && { bonusAttack: request.bonus }),
     ...turnOf(campaignId, table.tokens, mapId),
     ...(actor && now.active && { actorTurnsBegun: now.turnsBegun?.[actor.id] ?? 0 }),
     ...(request.kind === 'attack' && request.breakdown && { breakdown: request.breakdown }),

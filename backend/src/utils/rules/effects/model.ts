@@ -28,7 +28,7 @@
  */
 
 import type { FeatureAttack } from './attacks';
-import type { BonusActionMove, BonusAttackHook, WeaponProperty } from './bonusAttacks';
+import type { BonusActionMove, BonusAttackBy, BonusAttackHook, WeaponProperty } from './bonusAttacks';
 import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
 import type { CreatureSize } from '../targetContext';
 
@@ -84,6 +84,8 @@ export const CONTEXT_TAGS = [
   'vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency', 'inSunlight',
   // A save against a spell, or against being given one of these conditions (a generic aura's `saveAdvantage`, aura.ts).
   'vsSpell', 'vsBlinded', 'vsDeafened', 'vsParalyzed', 'vsPetrified', 'vsPoisoned', 'vsRestrained', 'vsStunned',
+  // A save against plants made or moved by magic to hinder movement (Entangle).
+  'vsPlants',
   // The attacker is on the side of the aura's holder (a generic aura's `attackedAdvantage`; targetContext.ts).
   'fromAuraSide',
 ] as const;
@@ -241,8 +243,12 @@ export type Modifier =
   | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] }
   /** A bonus action attack, shove or grapple that something its holder did this turn opens, once a turn (bonusAttacks.ts; the server counts it, services/turnCosts.ts). */
   | { kind: 'bonusAttack'; hook: BonusAttackHook }
-  /** Standard actions the holder may take as a bonus action (Dash, Disengage, Hide), at no other cost. */
+  /** What the holder may do as a bonus action (Dash, Disengage, Hide; Use an Object, a Sleight of Hand check, thieves' tools), at no other cost. */
   | { kind: 'bonusAction'; does: BonusActionMove[] }
+  /** Difficult terrain that costs the holder no extra movement (Land's Stride: the nonmagical; services/movement.ts). */
+  | { kind: 'terrain'; ignores: 'nonmagical' }
+  /** A percentile roll the feature's use makes (chance.ts; the server rolls it, services/featureChance.ts). */
+  | ({ kind: 'chance' } & FeatureChance)
   /**
    * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
    * is ignored, or an `immunity` counts as a resistance.
@@ -313,7 +319,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce'];
 
 /**
  * A spell modifier, by what it does:
@@ -362,6 +368,13 @@ export interface FeatureHeal {
   cost?: FeatureCost;
   cure?: number | CureCondition[];
 }
+
+/**
+ * A feature that works by chance: d100, and `atMost` or lower is a success (Divine Intervention: the cleric level), 100 or more
+ * without a roll. A use costs one of the feature's own uses; after a success it rests for `restDays` days besides. `action`: what
+ * it takes of the turn.
+ */
+export interface FeatureChance { atMost: Formula; restDays?: number; action: 'action' | 'bonus' }
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
 export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;
@@ -549,13 +562,16 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * `weapon`: only a hit with the weapon of that name, or for ammunition of that name with a weapon that fires it.
  * `cost`: what another feature pays for it (Stunning Strike: 1 of Ki). Such a trigger is offered to the attacker after the hit,
  * where that feature has enough left, and happens and costs only on a yes.
+ * `bonus`: only a hit of the bonus attack that kind gives (Flurry of Blows). `option`: the feature does one of several things, each a
+ * trigger with its own name here (Open Hand Technique): the attacker is offered them together after the hit, and at most the one picked happens.
  * `maxSize`: nothing for a larger creature; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
  */
 export interface Trigger {
   on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
   reaction?: boolean;
-  action: HookAction | { modifiers: Modifier[] };
+  /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
+  action: HookAction | { modifiers: Modifier[] } | { push: number };
   when?: StateTag[];
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;
@@ -563,6 +579,8 @@ export interface Trigger {
   melee?: true;
   weapon?: string;
   opportunity?: true;
+  bonus?: BonusAttackBy;
+  option?: string;
   cost?: FeatureCost;
   maxSize?: CreatureSize;
   needsForm?: true;

@@ -255,6 +255,7 @@ const followUp = z.object({
   // Read back through readEffects where it is put on.
   effect: storedEffect,
   clock: z.enum(['source', 'target']).optional(),
+  push: whole(5, 1000).optional(),
 }).strict();
 
 const target = z.object({
@@ -350,9 +351,10 @@ export const CombatEventSchema = z.object({
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),
+  bonusAttack: z.enum(BONUS_ATTACKS).optional(),
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
-  offered: z.array(z.object({ name, spent: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),
+  offered: z.array(z.object({ name, spent: z.boolean(), option: name.optional() }).strict()).max(FOLLOW_UPS_MAX).optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),

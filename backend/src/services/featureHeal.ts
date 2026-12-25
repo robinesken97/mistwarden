@@ -54,7 +54,7 @@ import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { sheetReadRule } from './sheetHp';
 import { formOf } from './transform';
-import { campaignSettings, incapacitatedRefusal, mapTokens, surpriseRefusal } from './turnEconomy';
+import { campaignSettings, incapacitatedRefusal, mapTokens, surpriseRefusal, type CampaignSettings } from './turnEconomy';
 
 export interface HealMember { campaignId: string; userId: string; role: string | undefined }
 /** What each creature named got, in the order named; `gained` only where the sender reads its hit points. */
@@ -89,6 +89,20 @@ export const healByFeature = (io: Server, member: HealMember, character: Charact
   return answer;
 });
 
+/** Who uses a feature, on the map (`own`, among all `placed`), and whether it can act: refused as an action is (turnEconomy.ts), the DM warned. */
+export async function featureUser({ campaignId, role }: HealMember, characterId: string): Promise<{ ok: true; placed: PlacedToken[]; own: PlacedToken | undefined; settings: CampaignSettings; warnings: string[] } | { ok: false; error: string }> {
+  const placed = await placedTokens(campaignId);
+  const fight = getState(campaignId);
+  const combatant = fight.active ? fight.combatants.find((c) => placed.some((p) => p.token.id === c.tokenId && p.token.characterId === characterId)) : undefined;
+  const own = placed.find((p) => (combatant ? p.token.id === combatant.tokenId : p.token.characterId === characterId));
+  const settings = await campaignSettings(campaignId);
+  const surprised = surpriseRefusal(combatant, settings.rules, 'act');
+  if (surprised && role !== 'GM') return refuse(surprised);
+  const { refusal, warning: unable } = await incapacitatedRefusal(campaignId, role, own?.token ?? { id: '', characterId, conditions: [] });
+  if (refusal) return refuse(refusal);
+  return { ok: true, placed, own, settings, warnings: [surprised, unable].filter((w): w is string => !!w) };
+}
+
 /** What a creature got; `reached`: its healing was written, or there was none to write. */
 interface Healed { gained: number; told: number; reached: boolean; dead?: boolean }
 
@@ -108,17 +122,9 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (!feature) return refuse(`${entry.name} heals nobody`);
   if (formOf(sheet)?.mind === 'form') return refuse('A creature in that form does not have its own features');
 
-  // Who heals, on the map, and whether it can act: refused as an action is (turnEconomy.ts).
-  const placed = await placedTokens(campaignId);
-  const fight = getState(campaignId);
-  const combatant = fight.active ? fight.combatants.find((c) => placed.some((p) => p.token.id === c.tokenId && p.token.characterId === healerId)) : undefined;
-  const own = placed.find((p) => (combatant ? p.token.id === combatant.tokenId : p.token.characterId === healerId));
-  const settings = await campaignSettings(campaignId);
-  const surprised = surpriseRefusal(combatant, settings.rules, 'act');
-  if (surprised && !gm) return refuse(surprised);
-  const { refusal, warning: unable } = await incapacitatedRefusal(campaignId, member.role, own?.token ?? { id: '', characterId: healerId, conditions: [] });
-  if (refusal) return refuse(refusal);
-  const warnings = [surprised, unable].filter((w): w is string => !!w);
+  const user = await featureUser(member, healerId);
+  if (!user.ok) return user;
+  const { placed, own, settings, warnings } = user;
 
   const found = await patientsOf(member, healerId, feature, data, placed);
   if (!found.ok) return found;

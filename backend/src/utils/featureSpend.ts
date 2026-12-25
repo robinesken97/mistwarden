@@ -104,7 +104,7 @@ function withFeature(sheet: Record<string, unknown>, index: number, name: string
 }
 
 /** One use of `entry` ticked off, or why not: it has no count of uses, or none is left. */
-function oneUseSpent(entry: FeatureEntry): FeatureEntry | string {
+export function oneUseSpent(entry: FeatureEntry): FeatureEntry | string {
   const uses = readFeatureUses(entry.uses);
   if (!uses) return `${entry.name} has no count of uses`;
   if (uses.used >= uses.max) return `No uses of ${entry.name} left`;
