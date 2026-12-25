@@ -1006,6 +1006,10 @@ p.pp-marks-grid {
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
 }
+/* The line between two parts, as strong as the paper's other rules. */
+.print-root [data-rule-figure] .bg-hairline {
+  background: var(--pp-rule);
+}
 .print-root [data-rule-figure] .sr-only {
   display: none;
 }
