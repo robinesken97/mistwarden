@@ -24,7 +24,6 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { AddRow, ChoiceRow, DetailHead, grantIcon, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
-import { EXPERTISE_ICON, PROFICIENCY_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
 import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, FACTS, firstSentence } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
@@ -40,7 +39,7 @@ import Button from '@/components/ui/Button';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import RaiseTiles from '@/components/character/RaiseTiles';
-import { Input, Select } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
@@ -55,8 +54,11 @@ import { ORDINAL } from '@/utils/featureUses';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
-import { offerHead, offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import type { GrantWhat } from '@/utils/rules/effects';
+import { type GrantOffer, type GrantPicks } from '@/utils/profGrants';
+import { levelUpChoices, sheetChoices, type ChoiceStep, type ChoiceView, type GrantWhat, type MappingRow } from '@/utils/rules/effects';
+import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
+import type { ChoiceChange } from '@/services/api';
+import { ChoicePart, GrantPicker, HEAD_UNDER_LIST, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import {
@@ -248,6 +250,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // The class list chosen for a lesson that offers several, by the feature's name.
   const [listOf, setListOf] = useState<Record<string, string>>({});
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
+  // Picks of the features this level brings, saved with it (utils/featureChoices).
+  const [featurePicks, setFeaturePicks] = useState<FeaturePicks>({});
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
   const [stepIndex, setStepIndex] = useState(0);
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
@@ -290,6 +294,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const abilityOpen = !!feat && (feats.find((f) => f.id === feat.id)?.data.abilityBonus?.from.length ?? 0) > 1 && !featBonus(feat, feats);
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
   const mappings = useFeatureMappingsQuery().data;
+  const rows = mappings ?? [];
   // The campaign's spells, for the always-prepared spells a feature gives (Domain Spells): their level, ritual and concentration. The level-up works without them.
   const spellLibrary = useCampaignSpellsQuery(campaignId ?? null, !!campaignId).data;
   const base: LevelUpChoices | null = cls ? {
@@ -327,9 +332,14 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     if (!choices) return null;
     try {
       const { entry, offers } = prepareLevelUpWithOffers(sheet, choices);
-      return { entry, offers, after: applyLevelUp(sheet, entry), error: null };
+      const levelled = applyLevelUp(sheet, entry);
+      const { sheet: after, changes } = withPicks(levelled, rows, featurePicks);
+      // What the level opens is read without the picks; how it stands, with them.
+      const views = sheetChoices(after, rows);
+      const opened = levelUpChoices(sheet, levelled, rows).flatMap((o) => views.filter((v) => v.feature === o.feature).map((v) => ({ ...v, swapOffered: o.swapOffered })));
+      return { entry, offers, after, choiceChanges: changes, opened, error: null };
     } catch (err) {
-      return { entry: null, offers: [] as GrantOffer[], after: null, error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
+      return { entry: null, offers: [] as GrantOffer[], after: null, choiceChanges: [] as ChoiceChange[], opened: [] as OpenedChoice[], error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
     }
   })();
 
@@ -387,7 +397,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         setProblem(err instanceof Error ? err.message : 'This level-up cannot be worked out.');
         return;
       }
-      const { character: saved } = await api.updateCharacter(character.id, { data, updatedAt: fresh.updatedAt });
+      const picks = prepared?.choiceChanges ?? [];
+      const { character: saved } = await api.updateCharacter(character.id, { data, ...(picks.length && { choiceChanges: picks }), updatedAt: fresh.updatedAt });
       onApplied(saved);
     } catch (err) {
       setProblem(
@@ -481,7 +492,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         )}
         {step === 'features' && cls && preview && (
           <FeaturesStep cls={detailQuery.data ?? cls} name={classRow?.name ?? ''} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
-            offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))} />
+            offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))}
+            choices={prepared?.opened ?? []} sheet={prepared?.after} rows={rows} campaignId={campaignId ?? null} onSteps={(feature, steps) => setFeaturePicks((p) => addPicks(p, feature, steps))} />
         )}
         {notNeeded && <StepColumns><p className={PROSE}>{notNeeded}</p></StepColumns>}
         {step === 'asi' && !notNeeded && (
@@ -806,9 +818,11 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, r
   );
 }
 
+type OpenedChoice = ChoiceView & { swapOffered: boolean };
+
 interface FeatureCard { key: string; name: string; text?: string | null; /** Its choice is the next step's. */ next?: boolean }
 
-function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, loading, offers, onPick }: {
+function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, loading, offers, onPick, choices, sheet, rows, campaignId, onSteps }: {
   cls: LibraryClass;
   name: string;
   subclass: (LibraryClass & { name: string }) | undefined | { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null };
@@ -819,6 +833,12 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
   /** Proficiencies and expertise the new features let the player choose. */
   offers: GrantOffer[];
   onPick: (id: string, names: string[]) => void;
+  /** The sheet's choices this level opens, on the sheet with the picks so far. */
+  choices: Array<ChoiceView & { swapOffered?: boolean }>;
+  sheet: unknown;
+  rows: readonly MappingRow[];
+  campaignId: string | null;
+  onSteps: (feature: string, steps: ChoiceStep[]) => void;
 }) {
   const sub = subclass && 'features' in subclass.progression ? subclass as { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null } : undefined;
   const subFeatures = sub ? sub.progression.features.filter((f) => (existingSubclass ? f.level === preview.classLevel : f.level <= preview.classLevel)) : [];
@@ -833,16 +853,25 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
   const served = new Set<string>();
   const offersOf = new Map([...own, ...fromSub, ...fromFeat].map((c) => [c.key, offers.filter((o) => !served.has(o.id) && lowered(o.feature) === lowered(c.name) && (served.add(o.id), true))]));
   const loose = offers.filter((o) => !served.has(o.id));
+  const choicesOf = new Map([...own, ...fromSub, ...fromFeat].map((c) => [c.key, choices.filter((v) => !served.has(v.feature) && lowered(v.name) === lowered(c.name) && (served.add(v.feature), true))]));
+  const looseChoices = choices.filter((v) => !served.has(v.feature));
   if (loading) return <StepColumns><p className={PROSE}>Loading the feature texts...</p></StepColumns>;
-  if (own.length + fromSub.length + fromFeat.length === 0 && offers.length === 0) {
+  if (own.length + fromSub.length + fromFeat.length === 0 && offers.length === 0 && choices.length === 0) {
     return <StepColumns><p className={PROSE}>No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p></StepColumns>;
   }
   // Under a feature's row the row's own air is part of the 28 above the head, under an earlier pick's list nothing is.
-  const picker = (o: GrantOffer, i: number) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={i ? HEAD_UNDER_LIST : HEAD_UNDER_ROW} />;
+  const under = (i: number) => (i ? HEAD_UNDER_LIST : HEAD_UNDER_ROW);
+  const picker = (o: GrantOffer, i: number) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={under(i)} />;
+  const part = (v: (typeof choices)[number], i: number) => <ChoicePart key={v.feature} choice={v} swapOffered={v.swapOffered} sheet={sheet} rows={rows} campaignId={campaignId} onSteps={onSteps} className={under(i)} />;
+  const belowOf = (c: FeatureCard) => {
+    const grants = offersOf.get(c.key)!;
+    const all = [...grants.map(picker), ...choicesOf.get(c.key)!.map((v, i) => part(v, grants.length + i))];
+    return all.length ? all : undefined;
+  };
   const row = (c: FeatureCard) => (
     // Open5e texts are Markdown (bold, tables), shown as the notes show it.
     <Entry key={c.key} peek title={c.name} lead={<ClassRing name={name} plain />} line={firstSentence(c.text?.replace(/[*_#]/g, '')) || undefined}
-      below={offersOf.get(c.key)!.length ? offersOf.get(c.key)!.map(picker) : undefined}>
+      below={belowOf(c)}>
       <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown></div>
       {c.next && <span className="text-brand-ink">Chosen in the next step.</span>}
     </Entry>
@@ -859,49 +888,14 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
         <BlockRows>
           {own.map(row)}
           {loose.map((o) => <Entry key={o.id} title={o.feature} lead={<ClassRing name={name} plain />} below={picker(o, 0)} />)}
+          {looseChoices.map((v) => <Entry key={v.feature} title={v.name} lead={<ClassRing name={name} plain />} below={part(v, 0)} />)}
         </BlockRows>
       </RowGroup>
     </StepColumns>
   );
 }
 
-// What already stands above a picker's head, so that 28 is what one sees (index.css, .group-head).
-const HEAD_UNDER_ROW = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:var(--row-air)]!';
-const HEAD_UNDER_LIST = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:0rem]!';
 const HEAD_IN_GAP = '[&>.group-head]:[--sub-above:1rem]! [&>.group-head]:[--sub-air:0rem]!';
-
-/** A choice of proficiencies a feature gives, under the feature: pills up to five, else checked rows (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. */
-function GrantPicker({ offer, onPick, className }: { offer: GrantOffer; onPick: (names: string[]) => void; className: string }) {
-  const full = offer.chosen.length >= offer.count;
-  const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
-  const label = `${offer.feature}: choose ${offerLabel(offer)}`;
-  const Mark = offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON;
-  return (
-    <RowGroup as="div" headAs="h4" title={offerHead(offer)} icon={Mark} count={`${offer.chosen.length} of ${offer.count}`} note="Optional, you can also enter it on the sheet." className={className}>
-      {!offer.from ? (
-        <Input aria-label={label} className="h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
-          defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
-      ) : offer.from.length > 5 ? (
-        <div role="group" aria-label={label}>
-          <TwoUp items={offer.from} render={(name) => <ChoiceRow key={name} bare={grantIcon(offer.what, name)} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />} />
-        </div>
-      ) : (
-        <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-          {offer.from.map((name) => {
-            const on = offer.chosen.includes(name);
-            const Icon = grantIcon(offer.what, name);
-            return (
-              <button key={name} type="button" aria-pressed={on} onClick={() => toggle(name)}
-                className={cn('inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-brand-ink' : 'border-hairline text-ink-muted hover:text-ink')}>
-                <Icon size={14} className="size-3.5 shrink-0" aria-hidden="true" /><span className={CAP}>{name}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </RowGroup>
-  );
-}
 
 type ImprovementMode = 'two' | 'one' | 'feat';
 
@@ -1110,7 +1104,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   /** The class taken: its mark and its hit die. */
   className: string;
   die: number;
-  prepared: { entry: ReturnType<typeof prepareLevelUp> | null; offers: GrantOffer[]; after: FifthEditionCharacterData | null; error: string | null } | null;
+  prepared: { entry: ReturnType<typeof prepareLevelUp> | null; offers: GrantOffer[]; after: FifthEditionCharacterData | null; opened: OpenedChoice[]; error: string | null } | null;
   skipped: ReadonlySet<StepId>;
   spellsKnown?: { was: number; now: number };
 }) {
@@ -1140,6 +1134,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
     { key: 'pb', label: 'Proficiency', icon: CircleCheckBig, was: signed(sheet.proficiencyBonus), now: signed(after.proficiencyBonus) },
   ];
   const proficiencies = proficiencyLines(sheet, after, prepared.offers);
+  const open = prepared.opened.filter((v) => v.open > 0).map((v) => v.name);
   /** No symbol: the class's mark. */
   const lines: Array<{ title: string; line: ReactNode; icon?: typeof Star }> = [
     ...(chosen.subclass ? [{ title: 'Subclass', line: chosen.subclass }] : []),
@@ -1149,6 +1144,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
     ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-6">{proficiencies}</span>, icon: CircleCheckBig }] : []),
     ...(chosen.spells?.length ? [{ title: 'Spells', line: list(chosen.spells.map(spellName)), icon: Sparkles }] : []),
     ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: replaced(chosen.replacedSpell.from, chosen.replacedSpell.to), icon: ArrowLeftRight }] : []),
+    ...(open.length ? [{ title: 'Still open', line: `${open.join(', ')}. Choose it on the sheet.`, icon: ClipboardList }] : []),
     { title: 'Hit points', line: `${chosen.hp === 'average' ? 'Average' : `Rolled ${entry.hpRoll}`}, ${signed(entry.hpGain)}.`, icon: Heart },
     ...(skipped.size ? [{ title: 'Skipped', line: `${[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}.`, icon: ClipboardList }] : []),
   ];

@@ -2,7 +2,7 @@
 /** The builder's ability scores and skills steps (sketch nacht/skizzen/bauen): tiles, ruled rows and group heads. */
 
 import { useState } from 'react';
-import { Check, Dices, Lock, Minus, Plus, X } from 'lucide-react';
+import { Check, Dices, Lock, Minus, Plus, Star, X } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
@@ -15,7 +15,7 @@ import { moveFocus } from '@/components/ui/menu';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { EXPERTISE_ICON, PROFICIENCY_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { StepColumns } from '@/components/character/StepFrame';
 import { CHOICE_RING } from '@/utils/optionIcons';
@@ -26,11 +26,15 @@ import {
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
-import { offerLabel, type GrantOffer } from '@/utils/profGrants';
+import type { GrantOffer } from '@/utils/profGrants';
+import type { ChoiceView, MappingRow } from '@/utils/rules/effects';
+import { addPicks } from '@/utils/featureChoices';
+import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
+import { Entry } from './libraryEntries';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
-import { SHORT } from './originSteps';
+import { ClassRing, SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
-import { AddRow, BARE_ROW, bareSymbol, ChoiceList, ChoiceRow, grantIcon, Marks, PROSE, BUTTON_ROW } from './lists';
+import { AddRow, BARE_ROW, bareSymbol, Marks, PROSE, BUTTON_ROW } from './lists';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -236,32 +240,15 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 }
 
-/** One choice a feature gives (expertise, a subclass's skills): its options as rows with a check, or a free line where the feature lists none. */
-function GrantOfferRows({ offer, onPick }: { offer: GrantOffer; onPick: (names: string[]) => void }) {
-  const full = offer.chosen.length >= offer.count;
-  const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
-  const label = `${offer.feature}: choose ${offerLabel(offer)}`;
-  return (
-    <RowGroup title={offer.feature} icon={offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON} count={`${offer.chosen.length} of ${offer.count}`} note={`Choose ${offerLabel(offer)}.`}>
-      {!offer.from ? (
-        <Input aria-label={label} maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'} className={FIELD_BOX}
-          defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
-      ) : (
-        <div role="group" aria-label={label}>
-          <ChoiceList>
-            {offer.from.map((name) => <ChoiceRow key={name} bare={grantIcon(offer.what, name)} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />)}
-          </ChoiceList>
-        </div>
-      )}
-    </RowGroup>
-  );
-}
-
 const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
 const ORIGIN_WORD: Record<Origin, string> = { background: 'Background', class: 'Class', species: 'Species', extra: 'Extra' };
 const SKILL_GROUPS = ABILITIES.map((a) => [a, FIFTH_EDITION_SKILLS.filter((d) => d.ability === SHORT[a].toLowerCase())] as const).filter(([, defs]) => defs.length);
 
-export function SkillsStep({ state, set, numbers, speciesName, background, prog, offers }: StepProps & { background: BackgroundRow | undefined; prog: ClassProgression | undefined; offers: GrantOffer[] }) {
+export function SkillsStep({ state, set, numbers, speciesName, background, prog, offers, choices, sheet, rows, campaignId }: StepProps & {
+  background: BackgroundRow | undefined; prog: ClassProgression | undefined; offers: GrantOffer[];
+  /** The sheet's choices the features bring (a Fighting Style), on `sheet`: the builder's sheet with the picks so far. */
+  choices: ChoiceView[]; sheet: unknown; rows: readonly MappingRow[]; campaignId: string | null;
+}) {
   const origins = skillOrigins(state, numbers, background);
   const choice = prog?.skillChoices;
   const pickable = (label: string) => !!choice && (choice.from.length === 0 || choice.from.includes(label));
@@ -341,7 +328,17 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
       <RowGroup title="Tools and weapons">
         <p className={PROSE}>{tools.length ? tools.join(', ') : 'None yet.'}</p>
       </RowGroup>
-      {offers.map((o) => <GrantOfferRows key={o.id} offer={o} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />)}
+      {(offers.length > 0 || choices.length > 0) && (
+        <RowGroup title="Features" icon={Star}>
+          <BlockRows>
+            {offers.map((o) => <Entry key={o.id} title={o.feature} lead={<ClassRing name={state.cls?.name ?? ''} plain />}
+              below={<GrantPicker offer={o} className={HEAD_UNDER_ROW} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />} />)}
+            {choices.map((v) => <Entry key={v.feature} title={v.name} lead={<ClassRing name={state.cls?.name ?? ''} plain />}
+              below={<ChoicePart choice={v} sheet={sheet} rows={rows} campaignId={campaignId} className={HEAD_UNDER_ROW}
+                onSteps={(feature, steps) => set({ choicePicks: addPicks(state.choicePicks ?? {}, feature, steps) })} />} />)}
+          </BlockRows>
+        </RowGroup>
+      )}
       <RowGroup title="Extras">
         <BlockRows>
           {state.extras.map((e, i) => (

@@ -11,6 +11,7 @@
 // Rules: SRD 5.1 ("Ability Scores", "Beyond 1st Level").
 // ============================================
 
+import type { FeaturePicks } from '@/utils/featureChoices';
 import type { FifthEditionAppearance, FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionPersonality } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, FeatRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import {
@@ -95,6 +96,8 @@ export interface BuilderState {
   lessons?: Record<string, { list?: string; spells: NonNullable<LevelUpChoices['spells']> }>;
   /** Picks for the proficiencies and expertise the features give, by offer id (grantOffersForBuild, utils/profGrants.ts). */
   grantPicks?: GrantPicks;
+  /** Picks of the features' choices, sent with the new character (utils/featureChoices). */
+  choicePicks?: FeaturePicks;
   /** Optional features of the class, by name, each taken at its level (utils/levelUp.ts optionalFeatureOffers). */
   optionalFeatures?: string[];
   /** Per starting-equipment line, the option taken; a missing entry is the first. */

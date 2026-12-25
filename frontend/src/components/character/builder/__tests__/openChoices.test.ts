@@ -17,4 +17,8 @@ describe('openChoices', () => {
     const offers = [{ id: 'x', feature: 'Expertise', what: 'skills' as never, expertise: true, count: 2, chosen: ['Arcana'] }];
     expect(openChoices(state, numbers, prog, offers, 2)).toEqual({ skills: 3, spells: 4 });
   });
+
+  it('counts the open picks of the features\' choices with the skills', () => {
+    expect(openChoices(emptyBuilderState(), numbers, undefined, [], 0, [{ open: 1 }, { open: 2 }])).toEqual({ skills: 3, spells: 0 });
+  });
 });

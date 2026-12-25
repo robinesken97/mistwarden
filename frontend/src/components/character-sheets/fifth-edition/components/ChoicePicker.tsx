@@ -179,7 +179,7 @@ export function LearnPicker({ choice, option, campaignId, change, onClose, subti
 /** Options going out and coming in (ids), and the swap being made (null: none; `out` first, then `in`). An option both out and in is a picked one whose text is written anew. */
 interface Draft { out: ReadonlySet<string>; in: ReadonlySet<string>; swap: { out?: string; in?: string } | null }
 
-export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, replacing = false }: {
+export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, replacing = false, onSpell }: {
   subtitle?: string | readonly string[];
   choice: ChoiceView;
   change: Change;
@@ -188,6 +188,8 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
   onClose: () => void;
   /** Opens with Replace one on, where the choice offers a swap (the dev page's picture of it). */
   replacing?: boolean;
+  /** Hands on a spell picked for an option (a level-up keeps its facts until the save). */
+  onSpell?: (spell: SpellSummary) => void;
 }) {
   const countId = useId();
   const textId = useId();
@@ -241,7 +243,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
   if (lesson) {
     return (
       <SpellStep key={lesson.id} subtitle={subtitle} choice={choice} option={lesson.id} name={nameOf(lesson.id)} learn={lesson.learn} saved={[]} draft={spells[lesson.id] ?? NO_SPELLS}
-        onDraft={(d) => { clear(); setSpells((all) => ({ ...all, [lesson.id]: d })); }} campaignId={campaignId} busy={busy} problem={problem} onClose={onClose} onDone={done} />
+        onDraft={(d) => { clear(); setSpells((all) => ({ ...all, [lesson.id]: d })); }} campaignId={campaignId} busy={busy} problem={problem} onClose={onClose} onDone={done} onSpell={onSpell} />
     );
   }
 

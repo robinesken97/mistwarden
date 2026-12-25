@@ -39,6 +39,7 @@ import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
+import { equal, isObject, sheetChanges } from '@/utils/rules/sheetChanges';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
@@ -403,11 +404,10 @@ export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass
 }
 
 // ---------------------------------------------------------------------------
-// Paths and the diff
+// Paths
 // ---------------------------------------------------------------------------
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export { sheetChanges };
 
 function getPath(root: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>((at, key) => (isObject(at) || Array.isArray(at) ? (at as Record<string, unknown>)[key] : undefined), root);
@@ -427,24 +427,6 @@ function setPath<T>(root: T, path: string, value: unknown): T | null {
   if (child === null) return null;
   copy[key] = child;
   return copy as T;
-}
-
-/** The fields from `before` to `after`, by leaf; a list that only grew is recorded as what was appended. */
-export function sheetChanges(before: unknown, after: unknown, path = ''): LevelUpChange[] {
-  if (equal(before, after)) return [];
-  const at = (k: string | number) => (path ? `${path}.${k}` : String(k));
-  // A spell row as a whole: the list may change meanwhile, and a field alone would then be written, or undone, on another spell's row.
-  const inPlace = (v: unknown, i: number, to: readonly unknown[]): LevelUpChange[] =>
-    (path === 'spellcasting.spells' ? (equal(v, to[i]) ? [] : [{ path: at(i), before: v, after: to[i] }]) : sheetChanges(v, to[i], at(i)));
-  if (Array.isArray(before) && Array.isArray(after)) {
-    if (after.length > before.length && before.every((v, i) => equal(v, after[i]))) return [{ path, added: after.slice(before.length) }];
-    if (after.length === before.length) return before.flatMap((v, i) => inPlace(v, i, after));
-    // Entries changed in place and more added (a feature's count raised beside new features): each change, then the added.
-    if (after.length > before.length) return [...before.flatMap((v, i) => inPlace(v, i, after)), { path, added: after.slice(before.length) }];
-  } else if (isObject(before) && isObject(after)) {
-    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((k) => sheetChanges(before[k], after[k], at(k)));
-  }
-  return [{ path, before, after }];
 }
 
 // ---------------------------------------------------------------------------
