@@ -24,7 +24,7 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import {
-  ABILITY_LABELS, abilityModifier, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionPassiveBreakdown, fifthEditionSkillBreakdown,
+  ABILITY_LABELS, abilityModifier, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
   findSkill, formatModifier, passiveScore, rollModeFor, type FifthEditionAbilityName,
 } from '../utils/rules/fifthEdition';
 import { collectModifiers, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
@@ -162,7 +162,8 @@ export async function passivePerception({ token, character, applied }: Creature,
     const view = await formViewOf(sheet);
     score = view?.abilities.wis.from === 'own' ? passiveScore(view.skills.perception.bonus) + bonus() : null;
   } else if (character && !form) {
-    score = sheetHas(sheet, 'wisdom', 'perception') ? fifthEditionPassiveBreakdown(sheet, 'perception', num(rec(sheet).passivePerceptionBonus) ?? 0, mods).total : null;
+    // As fifthEditionPassiveBreakdown, without the ±5 it counts itself: that is worked out below, with the DM's word in it.
+    score = sheetHas(sheet, 'wisdom', 'perception') ? passiveScore(fifthEditionSkillBreakdown(sheet, 'perception', mods).total) + (num(rec(sheet).passivePerceptionBonus) ?? 0) + total(['passive.perception'], mods, sheet) : null;
   } else {
     const printed = blockPassive(form ? (await formCreatureOf(sheet))?.statBlock : token.statBlock);
     score = printed === null ? null : printed + bonus();
