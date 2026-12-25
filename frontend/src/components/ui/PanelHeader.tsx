@@ -59,6 +59,7 @@ export interface PanelHeaderProps {
 }
 
 export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle, rule = true, page = false }: PanelHeaderProps) {
+  const Heading = page ? 'h1' : 'h2';
   if (Icon) {
     return (
       // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
@@ -69,7 +70,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
         {/* 2 px into the gap before the buttons, whose glyphs stand 12 px inside their boxes: as the phone sketch, the DM's line under "Handouts" (181 px) stays one line at 390. */}
         <div className={cn('-mr-0.5 flex min-h-10 max-[374px]:-mr-1 min-w-0 flex-1 flex-col justify-center gap-3', !page && '[-webkit-font-smoothing:auto] [-moz-osx-font-smoothing:auto]')}>
           <div className="flex items-center gap-2.5">
-            <h2 id={titleId} className={cn(CARD_TITLE_CLASS, 'min-w-0 break-words leading-6', CAP)}>{title}</h2>
+            <Heading id={titleId} className={cn(CARD_TITLE_CLASS, 'min-w-0 break-words leading-6', CAP)}>{title}</Heading>
             {/* A fixed 20 px pill, centred on the title's capitals; it overhangs them, so it adds no height. */}
             {count !== undefined && <span className={cn(COUNT_PILL, '-my-1 h-5 shrink-0 leading-5')} aria-label={countLabel}>{count}</span>}
           </div>

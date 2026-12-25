@@ -318,38 +318,37 @@ export default function DashboardPage() {
 
         {/* In one column the first head here follows the left column's last row, whose air counts into the gap. */}
         <div className="max-md:[&>:first-child>.group-head]:[--sub-air:var(--row-air)]">
-          {charactersQuery.data && (
-            <RowGroup title="Your characters" icon={UserRound} headAs="h2">
-              {characters.slice(0, 2).map((character) => (
-                <OpenRow
-                  key={character.id}
-                  lead={character.tokenImageUrl
-                    ? <img src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
-                    : <RingSymbol><span className="font-bold uppercase [text-box:trim-both_cap_alphabetic]">{character.name[0]}</span></RingSymbol>}
-                  title={character.name}
-                  line={gameSystemName(character.gameSystem)}
-                  label={`Open ${character.name}`}
-                  onOpen={() => navigate('/characters')}
-                  trailing={ROW_CHEVRON}
-                />
-              ))}
-              {characters.length > 0 ? (
-                <OpenRow
-                  lead={<RingSymbol><Users /></RingSymbol>}
-                  title="All characters"
-                  line={characters.length > 2 ? `And ${characters.length - 2} more.` : undefined}
-                  label="All characters"
-                  onOpen={() => navigate('/characters')}
-                  trailing={ROW_CHEVRON}
-                />
-              ) : (
-                <>
-                  <Row lead={<RingSymbol><UserRound /></RingSymbol>} title="No characters yet." line="Create one and bring it to any campaign." />
-                  <OpenRow lead={<RingSymbol><Plus /></RingSymbol>} title="Create character" label="Create character" onOpen={() => navigate('/characters')} />
-                </>
-              )}
-            </RowGroup>
-          )}
+          {/* Also while the list is loading or could not be read: the way to My Characters stays. */}
+          <RowGroup title="Your characters" icon={UserRound} headAs="h2">
+            {characters.slice(0, 2).map((character) => (
+              <OpenRow
+                key={character.id}
+                lead={character.tokenImageUrl
+                  ? <img src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
+                  : <RingSymbol><span className="font-bold uppercase [text-box:trim-both_cap_alphabetic]">{character.name[0]}</span></RingSymbol>}
+                title={character.name}
+                line={gameSystemName(character.gameSystem)}
+                label={`Open ${character.name}`}
+                onOpen={() => navigate('/characters')}
+                trailing={ROW_CHEVRON}
+              />
+            ))}
+            {characters.length > 0 || !charactersQuery.data ? (
+              <OpenRow
+                lead={<RingSymbol><Users /></RingSymbol>}
+                title="All characters"
+                line={characters.length > 2 ? `And ${characters.length - 2} more.` : undefined}
+                label="All characters"
+                onOpen={() => navigate('/characters')}
+                trailing={ROW_CHEVRON}
+              />
+            ) : (
+              <>
+                <Row lead={<RingSymbol><UserRound /></RingSymbol>} title="No characters yet." line="Create one and bring it to any campaign." />
+                <OpenRow lead={<RingSymbol><Plus /></RingSymbol>} title="Create character" label="Create character" onOpen={() => navigate('/characters')} />
+              </>
+            )}
+          </RowGroup>
           {/* Kept here, played from the Atmosphere panel of any campaign you run */}
           <OwnPlaylists userId={user?.id} />
           {/* Notes and saved rolls from campaigns the user was removed from */}
