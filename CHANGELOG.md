@@ -11,6 +11,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (areas and traps that give a condition)
 - An area with a saving throw can give a condition, with or without damage: Entangle restrains, Web restrains, Grease and Sleet Storm knock prone, Black Tentacles restrain and deal their damage, and a trap can poison. It follows the campaign's effects setting (a trap's: attack and damage), and the DM can end it when a creature breaks free. The trap editor's fields for it come later.
 
+### Added (light on Perception, on the server)
+- On a map with dynamic lighting, dim light gives disadvantage on Perception against what stands in it, worked out for each creature that looks, with its own darkvision, blindsight and truesight: in the passive scores the DM compares with a hiding creature's Stealth, in who would be surprised, and in the new server event `check.roll`, which rolls any skill check with its bonus worked out by the server. For a creature hiding in darkness the DM is told that it could only be heard. No screen uses the event yet.
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
 

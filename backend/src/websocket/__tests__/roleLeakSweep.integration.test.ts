@@ -2726,6 +2726,67 @@ describe('the Stealth of a hidden creature near the players', () => {
 });
 
 /**
+ * Alice's Perception check that looks at a creature (services/stealth.ts rollCheck), on a dim map: she is told of the light only where
+ * she is sent the creature and makes out its square. One hidden, one behind a wall and none at all get the same answer, and nobody
+ * else is told what was looked at or why the roll had disadvantage.
+ */
+describe('a Perception check that looks at what a player is and is not sent', () => {
+  const answers = {} as Record<string, Reply & { rollId?: string; reasons?: unknown[]; mode?: string }>;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const UNSENT = [HIDDEN_TOKEN, 'warden', `nobody-${runId}`];
+  beforeAll(async () => {
+    // Alice (1, 1) and the orc (3, 6) stand in dim light west of the wall; the warden (9, 1) east of it, in dim light too.
+    const dim = (id: string, x: number) => ({ id, x, y: 350, brightRadius: 0, dimRadius: 12, color: '#ffffff', enabled: true });
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson(tokens()), lightingEnabled: true, globalIllumination: false, lights: toJson([dim('west', 130), dim('east', 470)]),
+      wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+    } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const target of ['orc', ...UNSENT]) answers[target] = await ask('alice', 'check.roll', { tokenId: 'pc', skill: 'perception', targetTokenId: target });
+    answers.none = await ask('alice', 'check.roll', { tokenId: 'pc', skill: 'perception' });
+    answers.secret = await ask('gm', 'check.roll', { tokenId: 'orc', skill: 'perception', targetTokenId: HIDDEN_TOKEN, secret: true });
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, lights: toJson([]), wallSegments: toJson([]) } });
+  });
+  const rollIn = (who: Who, id?: string) => live[who].find(([e, p]) => e.startsWith('dice.rolled') && (p as { id: string }).id === id)?.[1] as { expression: string; purpose: string; label: string | null } | undefined;
+
+  it('tells her of the light on the orc, so its absence below is meaningful', () => {
+    expect(answers.orc).toMatchObject({ ok: true, mode: 'disadvantage', reasons: [{ label: 'Dim light', effect: 'dis' }] });
+    expect(rollIn('alice', answers.orc.rollId)).toMatchObject({ expression: '2d20kl1+1' });
+    expect(rollIn('gm', answers.secret.rollId)).toBeDefined();
+  });
+
+  it.each(UNSENT)('answers for %s as for no target', (target) => {
+    const told = ({ total: _t, rollId: _r, ...rest }: Record<string, unknown>) => rest;
+    expect(told(answers[target])).toEqual(told(answers.none));
+    expect(Object.keys(answers[target])).toEqual(Object.keys(answers.none));
+    expect(answers.none).toMatchObject({ ok: true, mode: 'normal', reasons: [] });
+    expect(rollIn('alice', answers[target].rollId)).toMatchObject({ expression: '1d20+1', purpose: 'Perception' });
+  });
+
+  it.each(MEMBERS)('%s reads no reason, no target and no secret check in the rolls', (who) => {
+    const rolls = live[who].filter(([e]) => e !== 'ack:check.roll');
+    // Which of two d20s is kept: the dice of any roll with disadvantage.
+    const kept20 = { 'dice.rolled': ['breakdown.rolls[].modifier', 'breakdown.rolls[].modifierCount'] };
+    expect(outsideAllowlist(rolls, merged(SHARED, kept20, ...(who === 'alice' || who === 'bob' ? [OWN_SHEET] : [])))).toEqual([]);
+    const text = JSON.stringify(rolls);
+    for (const kept of ['Dim light', 'Darkness', 'orc', 'warden', HIDDEN_TOKEN, HIDDEN_NAME]) expect(text).not.toContain(kept);
+    expect(rollIn(who, answers.secret.rollId)).toBeUndefined();
+    if (who !== 'alice') expect(live[who].filter(([e]) => e.startsWith('ack:'))).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s asking for a creature not theirs is refused in the same words whether it is there or not', async (who) => {
+    const there = await ask(who, 'check.roll', { tokenId: HIDDEN_TOKEN, skill: 'perception' });
+    expect(there.ok).toBe(false);
+    expect(await ask(who, 'check.roll', { tokenId: `nobody-${runId}`, skill: 'perception' })).toEqual(there);
+  });
+});
+
+/**
  * The mode arrow (`roll.mode`, #470): an attack rolled as 2d20kh1. It is part of the roll, so it goes only where the roll
  * goes: the GM, and each member who is sent the event (the actor masked for those sent the target only); a secret event
  * (the GM's and the actor's controller's alone) reaches no member. A copy with a `mode` but no roll total is a leak.
