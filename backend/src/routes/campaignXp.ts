@@ -26,6 +26,7 @@ const router = Router({ mergeParams: true });
 
 type Db = Prisma.TransactionClient | typeof prisma;
 interface Skipped { characterId: string; name?: string; reason: string }
+const NOT_HERE = 'Not a character of this campaign';
 interface Answer { status: number; body: Record<string, unknown> }
 const refusal = (status: number, message: string) => ({ status, body: { error: status === 409 ? 'Conflict' : 'Validation Error', message } });
 
@@ -38,32 +39,52 @@ async function whyNoXp(campaignId: string): Promise<string | null> {
 }
 
 /**
- * Of `ids`, the sheets that take points, and the others with the reason. A
- * character of another campaign is named by its id alone. NPC or PC as
- * services/sheetHp.ts reads it: a PC is the sheet every member may read.
+ * Of `ids`, the sheets that may be awarded points, and the others with the
+ * reason. A character of another campaign is named by its id alone. NPC or PC
+ * as services/sheetHp.ts reads it: a PC is the sheet every member may read.
  */
-async function recipients(db: Db, campaignId: string, ids: readonly string[]) {
-  const rows = await db.character.findMany({
+async function recipients(campaignId: string, ids: readonly string[]) {
+  const rows = await prisma.character.findMany({
     where: { id: { in: [...ids] }, campaignId },
-    select: { id: true, userId: true, npc: true, name: true, gameSystem: true, data: true },
+    select: { id: true, userId: true, npc: true, name: true, gameSystem: true },
   });
   const rule = await sheetReadRule(campaignId, rows, []);
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const taking: Array<{ id: string; name: string; data: Record<string, unknown>; before: number }> = [];
+  const eligible: string[] = [];
   const skipped: Skipped[] = [];
   for (const characterId of ids) {
     const row = byId.get(characterId);
-    if (!row) { skipped.push({ characterId, reason: 'Not a character of this campaign' }); continue; }
+    if (!row) { skipped.push({ characterId, reason: NOT_HERE }); continue; }
     const skip = (reason: string) => skipped.push({ characterId, name: row.name, reason });
-    if (!rule.whole({}, row)) { skip('An NPC sheet'); continue; }
-    if (row.gameSystem !== 'FIFTH_EDITION') { skip('Not a 5E character'); continue; }
-    if (!(await ownerStillIn(row.userId, campaignId))) { skip('Its player is no longer in this campaign'); continue; }
+    if (!rule.whole({}, row)) skip('An NPC sheet');
+    else if (row.gameSystem !== 'FIFTH_EDITION') skip('Not a 5E character');
+    else if (!(await ownerStillIn(row.userId, campaignId))) skip('Its player is no longer in this campaign');
+    else eligible.push(characterId);
+  }
+  return { eligible, skipped };
+}
+
+/**
+ * The eligible sheets as they are stored now, in the caller's transaction when
+ * they are to be written. One that has left the campaign or holds no readable
+ * points is added to `skipped`.
+ */
+async function sheetsOf(db: Db, campaignId: string, ids: readonly string[], skipped: Skipped[]) {
+  const rows = await db.character.findMany({ where: { id: { in: [...ids] }, campaignId }, select: { id: true, name: true, data: true } });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const taking: Array<{ id: string; name: string; data: Record<string, unknown>; before: number }> = [];
+  for (const characterId of ids) {
+    const row = byId.get(characterId);
+    if (!row) { skipped.push({ characterId, reason: NOT_HERE }); continue; }
     const data = row.data && typeof row.data === 'object' && !Array.isArray(row.data) ? row.data as Record<string, unknown> : null;
     const before = data ? data.experiencePoints ?? 0 : null;
-    if (!data || typeof before !== 'number' || !Number.isInteger(before) || before < 0) { skip('Its sheet holds no readable experience points'); continue; }
+    if (!data || typeof before !== 'number' || !Number.isInteger(before) || before < 0) {
+      skipped.push({ characterId, name: row.name, reason: 'Its sheet holds no readable experience points' });
+      continue;
+    }
     taking.push({ id: row.id, name: row.name, data, before });
   }
-  return { taking, skipped };
+  return taking;
 }
 
 /** The points of each named token of the campaign's maps. */
@@ -98,9 +119,10 @@ router.post('/preview', campaignGM, async (req: AuthenticatedRequest, res: Respo
     let share: { each: number; rest: number; characterIds: string[] } | null = null;
     let skipped: Skipped[] = [];
     if (parsed.data.characterIds) {
-      const sorted = await recipients(prisma, campaignId, [...new Set(parsed.data.characterIds)]);
+      const sorted = await recipients(campaignId, [...new Set(parsed.data.characterIds)]);
       skipped = sorted.skipped;
-      if (sorted.taking.length > 0) share = { ...splitXp(sum, sorted.taking.length), characterIds: sorted.taking.map((c) => c.id) };
+      const taking = await sheetsOf(prisma, campaignId, sorted.eligible, skipped);
+      if (taking.length > 0) share = { ...splitXp(sum, taking.length), characterIds: taking.map((c) => c.id) };
     }
     return res.status(200).json({ creatures, unknownTokenIds, sum, unknown, share, skipped });
   } catch (error) {
@@ -113,12 +135,14 @@ router.post('/preview', campaignGM, async (req: AuthenticatedRequest, res: Respo
 async function award(campaignId: string, userId: string, request: XpAward): Promise<Answer> {
   // One order for every award, so two at once wait for each other rather than deadlock.
   const ids = [...new Set(request.characterIds)].sort();
+  // Judged before the transaction, which then needs no second connection while it holds the sheets.
+  const { eligible, skipped } = await recipients(campaignId, ids);
   const done = await prisma.$transaction(async (tx) => {
-    for (const id of ids) await holdCharacter(tx, id);
-    const { taking, skipped } = await recipients(tx, campaignId, ids);
-    if (taking.length === 0) return { ...refusal(400, 'None of those characters takes experience points.'), skipped };
+    for (const id of eligible) await holdCharacter(tx, id);
+    const taking = await sheetsOf(tx, campaignId, eligible, skipped);
+    if (taking.length === 0) return refusal(400, 'None of those characters takes experience points.');
     const { each, rest } = request.total !== undefined ? splitXp(request.total, taking.length) : { each: request.pointsEach!, rest: 0 };
-    if (each < 1) return { ...refusal(400, 'The total is too small to give each character 1 XP.'), skipped };
+    if (each < 1) return refusal(400, 'The total is too small to give each character 1 XP.');
     const updated = [];
     const awarded = [];
     for (const c of taking) {
@@ -132,7 +156,7 @@ async function award(campaignId: string, userId: string, request: XpAward): Prom
     }
     return { status: 200, updated, body: { each, rest, awarded, skipped } };
   });
-  if (!done.updated) return { status: done.status, body: { ...done.body, skipped: done.skipped } };
+  if (!('updated' in done)) return { status: done.status, body: { ...done.body, skipped } };
   for (const character of done.updated) {
     try {
       await emitCharacterUpdated(campaignId, character, { characterId: character.id, userId, tokensChanged: false });
