@@ -368,7 +368,7 @@ export default function AssetUploadModal({
   ] as const;
 
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
       title={isDocument ? 'Upload a document' : 'Upload asset'}

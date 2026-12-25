@@ -3,6 +3,7 @@
  * Modal dialog for creating a new character with game system templates
  */
 
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
 import { Block, BlockHeader, BlockStack, Hint, Modal, Select } from '@/components/ui';
@@ -319,7 +320,7 @@ export default function NewCharacterModal({
         value={selectedCampaignId || ''}
         onChange={(e) => chooseCampaign(e.target.value || null)}
         disabled={loading || loadingCampaigns}
-        className="w-full"
+        className={SELECT_BOX}
       >
         <option value="">Unassigned Character</option>
         {availableCampaigns.map((c) => (
@@ -346,7 +347,7 @@ export default function NewCharacterModal({
           setSelectedTemplate('blank'); // Reset template when game system changes
         }}
         disabled={loading || isGameSystemLocked()}
-        className="w-full"
+        className={SELECT_BOX}
       >
         <option value="">Flexible (No System)</option>
         {GAME_SYSTEM_OPTIONS.map((option) => (
@@ -387,7 +388,7 @@ export default function NewCharacterModal({
   );
 
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
       title="Create New Character"

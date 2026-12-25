@@ -95,7 +95,7 @@ export default function CreateCampaignModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
       title="Create campaign"
@@ -211,7 +211,7 @@ export default function CreateCampaignModal({
             </Field>
           </BlockStack>
 
-          <p className="text-sm text-ink-muted">You will be the DM of this campaign. You can invite players from the campaign settings.</p>
+          <p className="text-center text-sm text-ink-muted">You will be the DM of this campaign. You can invite players from the campaign settings.</p>
         </form>
       </div>
     </Modal>

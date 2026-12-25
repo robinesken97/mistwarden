@@ -11,6 +11,7 @@
 // A refusal is said in the window, which stays open. DM only.
 // ============================================
 
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useId, useState } from 'react';
 import { ShieldCheck, Skull } from 'lucide-react';
 import type { Token } from '@/types';
@@ -32,7 +33,6 @@ import StateIcon from '@/components/ui/StateIcon';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import EffectTargets, { TARGETS_MAX, targetRefs } from './EffectTargets';
 import { SymbolDisc, TokenSymbolAvatar } from './TokenSymbol';
-import { GHOST_IN_BLOCK } from './map/SpellAreaCard';
 
 const KINDS = [['disease', 'Disease'], ['poison', 'Poison'], ['madness', 'Madness']] as const;
 const ofKind = (kind: AfflictionKind) => AFFLICTION_LIST.filter((a) => a.kind === kind);
@@ -111,7 +111,7 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
 
   const ring = spellSymbol(null).ring;
   return (
-    <Modal
+    <Modal mid
       open
       icon={Skull}
       onClose={onClose}
@@ -129,7 +129,7 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
         <ChoiceSegments label="Kind" value={entry.kind} options={KINDS} onChange={(kind) => pick(ofKind(kind)[0])} />
         <Block>
           <FieldLabel htmlFor={ids.name}>Affliction</FieldLabel>
-          <Select id={ids.name} aria-label="Affliction" aria-describedby={ids.note} value={entry.id} onChange={(e) => pick(AFFLICTION_LIST.find((a) => a.id === e.target.value))} className={GHOST_IN_BLOCK}>
+          <Select id={ids.name} aria-label="Affliction" aria-describedby={ids.note} value={entry.id} onChange={(e) => pick(AFFLICTION_LIST.find((a) => a.id === e.target.value))} className={SELECT_BOX}>
             {ofKind(entry.kind).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
           <Hint id={ids.note}>

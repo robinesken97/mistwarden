@@ -7,6 +7,7 @@
 // The weather row sets the weather on its own (atmosphere.effect.set).
 // ============================================
 
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Ban, Cloud, CloudFog, CloudRain, Leaf, Music, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -229,7 +230,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
   };
 
   return (
-      <Modal
+      <Modal mid
         open
         onClose={onClose}
         title={mood ? 'Edit mood' : 'New mood'}
@@ -260,14 +261,14 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           </Field>
           <Field label="Weather">
             {(props) => (
-              <Select {...props} value={effect ?? ''} onChange={(e) => setEffect((e.target.value || null) as AtmosphereEffect | null)}>
+              <Select {...props} className={SELECT_BOX} value={effect ?? ''} onChange={(e) => setEffect((e.target.value || null) as AtmosphereEffect | null)}>
                 {WEATHER_OPTIONS}
               </Select>
             )}
           </Field>
           <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track. One already playing goes on.'}>
             {(props) => (
-              <Select {...props} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
+              <Select {...props} className={SELECT_BOX} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
                 <option value="">None: the music stays as it is</option>
                 {othersPlaylist && <option value={mood!.playlistId!}>Another DM&apos;s own (plays only for them)</option>}
                 {own.length === 0

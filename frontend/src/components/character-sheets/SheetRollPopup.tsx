@@ -171,7 +171,7 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
         role="dialog"
         aria-label={panel.purpose}
         aria-describedby={panel.breakdown ? breakdownId : undefined}
-        className="fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-float-edge rounded-lg shadow-xl overflow-y-auto overscroll-contain"
+        className="fields-mid fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-float-edge rounded-lg shadow-xl overflow-y-auto overscroll-contain"
         style={{ left: place?.left ?? at.clientX, top: place?.top ?? at.clientY, visibility: place ? 'visible' : 'hidden' }}
       >
         <SheetRollTable {...panel} breakdownId={breakdownId} onDone={onClose} />
@@ -454,7 +454,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
       {foretold && foretold.length > 0 && onForetold && (
         <Block data-roll-foretold className={SECTION}>
           <BlockHeader tone="sub" as="div">Foretold</BlockHeader>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {foretold.map((value, i) => (
               <button key={`${i}-${value}`} type="button" aria-label={`Use foretold ${value} as the d20`} title={`Use ${value} as the d20`}
                 onClick={() => { onForetold(value); onDone(); }}

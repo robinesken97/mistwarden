@@ -164,7 +164,7 @@ export default function ImportCharacterModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
       title={isTemplate ? 'Import Template' : 'Import Character'}

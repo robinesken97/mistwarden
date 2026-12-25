@@ -8,7 +8,6 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
@@ -88,7 +87,7 @@ export function EditorHead({ children }: { children: ReactNode }) {
 export function EditorField({ label, icon, htmlFor, hint, hintId, children }: { label: ReactNode; icon?: ReactNode; htmlFor?: string; hint?: ReactNode; hintId?: string; children: ReactNode }) {
   return (
     <Block className="min-w-0">
-      <FieldLabel htmlFor={htmlFor} as={htmlFor ? 'label' : 'div'}>{icon && <span aria-hidden="true" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{label}</FieldLabel>
+      <FieldLabel htmlFor={htmlFor} as={htmlFor ? 'label' : 'div'} icon={icon}>{label}</FieldLabel>
       {children}
       {hint && <Hint id={hintId}>{hint}</Hint>}
     </Block>

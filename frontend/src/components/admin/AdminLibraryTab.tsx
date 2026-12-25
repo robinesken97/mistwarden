@@ -355,7 +355,7 @@ function EditBookDialog({ source, onClose, onSaved }: { source: LibrarySource; o
   };
 
   return (
-    <Modal
+    <Modal mid
       icon={Pencil}
       open
       onClose={onClose}

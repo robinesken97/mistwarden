@@ -4,7 +4,11 @@
  * (components/sheet/tab-inventory). `set` writes one field by its path within the row; '' is the whole row.
  */
 
+import { Weight, Shield } from 'lucide-react';
 import { Select } from '@/components/ui/Input';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { CoinIcon } from '@/components/ui/Price';
+import { EditorField } from '@/components/campaign/EditorWindow';
 import CheckChip from '@/components/ui/CheckChip';
 import NumberField from '@/components/ui/NumberField';
 import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -25,51 +29,34 @@ interface Props {
   id: string;
   campaignId?: string | null;
   set: (path: string, value: unknown) => void;
-  /** In the new sheet's window: the app's field look, 24 px between the fields' rows (the window's gap), nothing wider than two or three boxes. */
-  inWindow?: boolean;
-  /** In a row of the sheet editor: the window's layout in the editor's boxes, everything in the middle. */
-  inEditor?: boolean;
 }
 
-const LABEL = 'block text-xs font-semibold text-ink-secondary mb-1';
-const BOX = 'w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand';
-/** A label 12 px of ink over its box (design rules §1). */
-const WINDOW_LABEL = 'mb-3 block text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]';
-const WINDOW_BOX = 'input-field w-full';
+const BOX = cn(FIELD_BOX, 'w-full');
+const NUMBER = cn(NUMBER_BOX, 'w-full');
 
-export default function ItemFields({ item, id, campaignId, set, inWindow: asWindow, inEditor }: Props) {
-  const inWindow = asWindow || inEditor;
-  const label = cn(inWindow ? WINDOW_LABEL : LABEL, inEditor && 'text-center');
-  const box = inEditor ? cn(FIELD_BOX, 'w-full') : inWindow ? WINDOW_BOX : BOX;
-  const number = inEditor ? cn(NUMBER_BOX, 'w-full') : `${box} text-center`;
-  const tall = inWindow ? number : `${box} h-10 text-center`;
+export default function ItemFields({ item, id, campaignId, set }: Props) {
   return (
     <>
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <label htmlFor={`${id}-quantity`} className={label}>Quantity</label>
-          <NumberField id={`${id}-quantity`} min={0} value={item.quantity} onChange={(v) => set('quantity', v)} className={number} fallback={1} placeholder="1" />
-        </div>
-        <div>
-          <label htmlFor={`${id}-weight`} className={label}>Weight (lb)</label>
+      <div className="field-row grid grid-cols-3 gap-2">
+        <EditorField label="Quantity" htmlFor={`${id}-quantity`}>
+          <NumberField id={`${id}-quantity`} min={0} value={item.quantity} onChange={(v) => set('quantity', v)} className={NUMBER} fallback={1} placeholder="1" />
+        </EditorField>
+        <EditorField label="Weight (lb)" icon={<Weight />} htmlFor={`${id}-weight`}>
           {/* The one genuinely fractional field on the sheet: half a pound of rations is a real weight. */}
-          <NumberField id={`${id}-weight`} min={0} step="0.1" integer={false} value={item.weight} onChange={(v) => set('weight', v)} className={number} fallback={0} />
-        </div>
-        <div>
-          <label htmlFor={`${id}-value`} className={label}>Value (gp)</label>
+          <NumberField id={`${id}-weight`} min={0} step="0.1" integer={false} value={item.weight} onChange={(v) => set('weight', v)} className={NUMBER} fallback={0} />
+        </EditorField>
+        <EditorField label="Value (gp)" icon={<CoinIcon coin="gp" />} htmlFor={`${id}-value`}>
           {/* Prices run to silver and copper: 5 sp is 0.5 gp. */}
-          <NumberField id={`${id}-value`} min={0} step="0.01" integer={false} value={item.value} onChange={(v) => set('value', v)} className={number} fallback={0} />
-        </div>
+          <NumberField id={`${id}-value`} min={0} step="0.01" integer={false} value={item.value} onChange={(v) => set('value', v)} className={NUMBER} fallback={0} />
+        </EditorField>
       </div>
-      <div>
-        <label htmlFor={`${id}-notes`} className={label}>Notes</label>
+      <EditorField label="Notes" htmlFor={`${id}-notes`}>
         <input id={`${id}-notes`} type="text" value={item.notes || ''} onChange={(e) => set('notes', e.target.value)}
-          placeholder="Item description or notes" className={box} />
-      </div>
+          placeholder="Item description or notes" className={cn(BOX, 'text-left!')} />
+      </EditorField>
       {/* What the sheet works out Armor Class and speed from: the weight class, what it gives, a magic bonus, the Strength it asks for. */}
-      <div className={inWindow ? 'grid grid-cols-2 gap-x-2 gap-y-6' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
-        <div>
-          <label htmlFor={`${id}-armor-kind`} className={label}>Armor</label>
+      <div className="grid grid-cols-2 gap-x-2 gap-y-6">
+        <EditorField label="Armor" htmlFor={`${id}-armor-kind`}>
           <Select
             id={`${id}-armor-kind`}
             value={item.armor?.kind ?? ''}
@@ -83,7 +70,7 @@ export default function ItemFields({ item, id, campaignId, set, inWindow: asWind
                 set('acBonus', undefined);
               }
             }}
-            className={inEditor ? SELECT_BOX : 'w-full'}
+            className={SELECT_BOX}
           >
             <option value="">None</option>
             <option value="light">Light</option>
@@ -91,41 +78,37 @@ export default function ItemFields({ item, id, campaignId, set, inWindow: asWind
             <option value="heavy">Heavy</option>
             <option value="shield">Shield</option>
           </Select>
-        </div>
+        </EditorField>
         {/* A flat Armor Class bonus from a row that is not armor (a ring, a cloak): counted while equipped, and attuned where it asks. */}
         {!item.armor && (
-          <div>
-            <label htmlFor={`${id}-ac-bonus`} className={label}>AC bonus</label>
+          <EditorField label="AC bonus" icon={<Shield />} htmlFor={`${id}-ac-bonus`}>
             <NumberField id={`${id}-ac-bonus`} min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} value={item.acBonus ?? 0}
               onChange={(v) => {
                 set('acBonus', v === 0 ? undefined : v);
                 if (v !== 0) set('equippable', true);
               }}
-              className={tall} fallback={0} />
-          </div>
+              className={NUMBER} fallback={0} />
+          </EditorField>
         )}
         {item.armor && (
           <>
-            <div>
-              <label htmlFor={`${id}-armor-base`} className={label}>{item.armor.kind === 'shield' ? 'Adds' : 'Base AC'}</label>
-              <NumberField id={`${id}-armor-base`} min={0} max={30} value={item.armor.base} onChange={(v) => set('armor.base', v)} className={tall} fallback={0} />
-            </div>
-            <div>
-              <label htmlFor={`${id}-armor-bonus`} className={label}>Magic bonus</label>
+            <EditorField label={item.armor.kind === 'shield' ? 'Adds' : 'Base AC'} icon={<Shield />} htmlFor={`${id}-armor-base`}>
+              <NumberField id={`${id}-armor-base`} min={0} max={30} value={item.armor.base} onChange={(v) => set('armor.base', v)} className={NUMBER} fallback={0} />
+            </EditorField>
+            <EditorField label="Magic bonus" htmlFor={`${id}-armor-bonus`}>
               <NumberField id={`${id}-armor-bonus`} min={-5} max={10} value={item.armor.bonus ?? 0}
-                onChange={(v) => set('armor.bonus', v === 0 ? undefined : v)} className={tall} fallback={0} />
-            </div>
+                onChange={(v) => set('armor.bonus', v === 0 ? undefined : v)} className={NUMBER} fallback={0} />
+            </EditorField>
             {item.armor.kind !== 'shield' && (
-              <div>
-                <label htmlFor={`${id}-armor-str`} className={label}>Strength needed</label>
+              <EditorField label="Strength needed" icon={<AbilityIcon ability="strength" />} htmlFor={`${id}-armor-str`}>
                 <NumberField id={`${id}-armor-str`} min={0} max={30} value={item.armor.strengthReq ?? 0}
-                  onChange={(v) => set('armor.strengthReq', v === 0 ? undefined : v)} className={tall} fallback={0} />
-              </div>
+                  onChange={(v) => set('armor.strengthReq', v === 0 ? undefined : v)} className={NUMBER} fallback={0} />
+              </EditorField>
             )}
           </>
         )}
       </div>
-      <div className={inWindow ? cn('flex flex-wrap items-center gap-2 text-sm', inEditor && 'justify-center') : 'flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap'}>
+      <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
         <CheckChip checked={item.equipped || false} onChange={(e) => set('', { ...takenOffRow(item), equipped: e.target.checked })}>
           Equipped
         </CheckChip>

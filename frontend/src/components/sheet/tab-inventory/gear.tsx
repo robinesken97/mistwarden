@@ -112,9 +112,9 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
     onUse({ ...(poison ? { weapon: value } : value !== SELF && { targetTokenId: value }), ...(spend === false && { spend }) }, onWhom);
   };
   return (
-    <div role="group" aria-label={poison ? `Coat a weapon with ${name}` : `Use ${name} on`} className="@container flex flex-col gap-3"
+    <div role="group" aria-label={poison ? `Coat a weapon with ${name}` : `Use ${name} on`} className="fields-mid @container flex flex-col gap-3"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
-      {choices.length === 0 ? <Hint>No slashing or piercing weapon and no ammunition to coat.</Hint> : (
+      {choices.length === 0 ? <Hint className="text-center">No slashing or piercing weapon and no ammunition to coat.</Hint> : (
         <EditorField label={label} hint={gear === 'healersKit' && own && !marked ? 'Select the creature on the map first.' : undefined}>
           <Select aria-label={label} className={SELECT_BOX} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus>
             {choices.map(([v, words]) => <option key={v} value={v}>{words}</option>)}

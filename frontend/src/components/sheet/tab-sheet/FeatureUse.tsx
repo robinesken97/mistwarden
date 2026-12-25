@@ -223,8 +223,8 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
         if (answer.warning) told(answer.warning);
         return { ok: true, eventIds: [] };
       },
-    // Other points for a choice that is open start it anew; pressed again from the row it would end it.
-    }, true);
+    // Other points for a choice that is open start it anew; pressed again from the row it ends.
+    }, Object.keys(given).length > 0);
   };
   const send = (targets?: FeatureHealTarget[], anyway?: true) => once(async () => {
     setProblem(null);
@@ -311,7 +311,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
     wrong && <span key="wrong" role="alert" className="block text-danger-ink">{wrong}</span>,
   ].filter(Boolean);
   return (
-    <Modal open onClose={question && choosing ? onBack : onClose} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
+    <Modal mid open onClose={question && choosing ? onBack : onClose} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
       footer={question ? (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={choosing ? onBack : onClose}>{choosing ? 'Back' : 'Cancel'}</Button>
