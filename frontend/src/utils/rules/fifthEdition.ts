@@ -2099,6 +2099,9 @@ function preparedRule(c: Pick<ClassLevel, 'name' | 'casting'>): (PreparedRule & 
 /** SRD 5.1: these classes know their spells ("Spells Known") and prepare none; the Ranger's SRD text is the same. */
 const KNOWN_CASTERS = ['bard', 'sorcerer', 'warlock', 'ranger'];
 
+/** Whether a class is known to cast: it prepares its spells, knows them, or the sheet keeps how it casts. */
+const casts = (c: Pick<ClassLevel, 'name' | 'casting'>): boolean => !!preparedRule(c) || KNOWN_CASTERS.includes(c.name.toLowerCase()) || (!!c.casting && c.casting.casterKind !== 'none');
+
 /** The maximum of prepared spells as the sheet shows it. */
 export interface PreparedMax {
   /** The character prepares spells: a prepare control and a count are in order. False for a caster who knows its spells. */
@@ -2165,14 +2168,15 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
 
 /**
  * Whether a spell of the sheet is one to prepare: by the class its row names, else by the character's classes whose spell list has it
- * (`lists`, the library's), else by all of them, those without spells yet aside. Unclear (one of those knows its spells, or prepares none) is no. In 2024 all prepare.
+ * (`lists`, the library's), else by all of them, those without spells yet aside. Without lists a class that casts nothing is aside too:
+ * a row beside fighter levels is the wizard's. Unclear (one of those knows its spells, or the lists name none of them) is no. In 2024 all prepare.
  */
 export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
   if (edition === '2024') return true;
   const own = rowClass?.trim().toLowerCase();
   const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data).filter((c) => !castsNotYet(c));
   const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c.name.toLowerCase()));
-  const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : classes;
+  const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : lists?.length ? classes : classes.filter(casts);
   return from.length > 0 && from.every((c) => !!preparedRule(c));
 }
 
