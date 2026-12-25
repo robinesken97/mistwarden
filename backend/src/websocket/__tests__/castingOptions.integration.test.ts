@@ -197,6 +197,8 @@ describe('material components at a cast', () => {
     prisma.campaign.update({ where: { id: campaignId }, data: { rules: { materialComponents }, automation: effects ? { effects } : {} } });
   const left = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: casterId } })).data as { inventory: Array<{ name: string; quantity?: number }> }).inventory.map((r) => [r.name, r.quantity]);
   const cast = (over: object = {}) => ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 }, ...over });
+  /** Under the server's ceiling of ten attacks a second, as `ask` keeps. */
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const byGm = async (over: object = {}) => gm.timeout(10000).emitWithAck('combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 }, ...over }) as Promise<Ack>;
 
   beforeAll(() => prisma.spellTemplate.createMany({ data: [
@@ -256,6 +258,8 @@ describe('material components at a cast', () => {
     await table('costly', 'auto');
     await carries([{ ...opal, quantity: 1 }]);
     const payload = { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 } };
+    // Two beside each other: the second before them counts no more against the server's ceiling.
+    await pause(1000);
     const answers = await Promise.all([1, 2].map(() => alice.timeout(10000).emitWithAck('combat.request', payload) as Promise<Ack>));
     expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
     expect(await left()).toEqual([]);
@@ -266,6 +270,7 @@ describe('material components at a cast', () => {
       await table('costly', 'auto');
       const request = { mapId, actorTokenId: 'pc', spell: { name: MEND, slotLevel: 3 }, ...over };
       for (const quantity of [1, 2]) {
+        await pause(120);
         await carries([{ ...opal, quantity }, { name: 'Rope' }]);
         const roll = jest.spyOn(dice, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'no dice' });
         try {
