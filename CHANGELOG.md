@@ -30,6 +30,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (the new character sheet)
 - In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
 
+### Added (artwork on the printed sheet)
+- Every page of the printed sheet has a frame, a lantern and five symbols, the first one a night scene behind the content and later ones pale hills; group heads are lilac and damage symbols coloured. The switch **Artwork** on the print page turns it off for the plain black and white sheet.
+- Page one of the printed sheet has the class features, feats and traits with what is filled in by hand: empty circles for uses, boxes for point pools and foretold rolls, and the dice and save DCs. Each of them is a row with its short sentence underneath. Where page one has no room for all of them, feats and traits start under the attacks, class features run on under them, and the rest opens page two, and the text of an imported book's feature is read from the library. Hit points, hit dice, death saves, exhaustion, inspiration and spell slots are empty fields. The print page has a choice of A4 or Letter.
+- What follows page one runs on in one flow: each block starts under the one before, a group that runs on says "continued" over its rows on the next page, and printed together with the sheet the spells stand in it under heads by level with their slots.
+- Spells print as cards with all facts and the whole text, under "Spellcasting" and a head per level with its slots. Prepared is a circle to tick by hand. Spells a feature gives without a slot print too, and with more than one source of spells every card says what it is cast with. The list layout of the print page is gone.
+- Equipment prints grouped (worn and held, potions and scrolls, gear, treasure) with coins and load, personality in four boxes, the backstory framed. A long card text stands in two level columns, and a sheet of many classes keeps its head line, hit dice and Spellcasting in order.
+- On page one Class features and Feats and traits run across the whole width in two columns that end level, and Proficiencies and languages stand under Attacks where there is room. Classes are parted by a line, the player's name stands beside the character's, and a single item no longer says x 1.
+- Common gear, packs, tools and instruments have a symbol of their own on the printed sheet, in the Inventory and in the Item Library.
+
 ### Fixed (asked once, told only what changed)
 - A use sent again after a lost answer says that the earlier one counted ("Your earlier use counted: 9 left."), and the next press is a new use.
 - With Action Surge's action still free, a net thrown after another weapon takes that action and is no longer refused.
@@ -78,6 +87,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the character builder)
 - The builder and New character have the look of the rest of the app: a rail of steps with the choices still open, what is chosen in the head, rows instead of cards, and closing with something chosen asks whether to save a draft first.
+
+### Added (one line per feature)
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. The printed sheet shows it under each feature on page one.
+- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
 - An ability score improvement is chosen on six tiles that are pressed, each with the score before and after, in place of a select. On a phone on its side head and foot are one line high, so the six scores stand whole.
 
 ### Added (symbols for species and feats)
