@@ -13,6 +13,7 @@ import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/eff
 import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { mappingName } from '../utils/rules/effects/resync';
+import { spellKey } from '../utils/rules/effects/srdSpells';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema, listSpellsSchema } from './effects';
 import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
@@ -114,12 +115,14 @@ export function riderWarnings(mapping: Pick<FeatureMapping, 'rider' | 'effects'>
 
 const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
 
-/** The only block a spell's mapping holds: the one effect the spell puts on its targets (srdSpells.ts spellEffectFor). */
+/** The only block a spell's mapping holds: the effect the spell puts on its targets (srdSpells.ts spellEffectFor), or several its caster picks one of (spellVariantsFor). */
 const SPELL_MAPPING_KEYS = ['effects'];
+/** The most effects one spell may be cast with, as many as the SRD's own (Bestow Curse: one per ability). */
+export const SPELL_EFFECTS_MAX = 6;
 
 /**
  * Writing one mapping: its key, lower cased (the name without its parenthesis), and the mapping, or null to delete it.
- * A spell (`spell:<name>`) has no owner: it is stored as `*`, and its mapping is one effect and nothing else.
+ * A spell (`spell:<name>`) has no owner: it is stored as `*`, and its mapping is 1 to 6 effects of distinct names and nothing else.
  */
 export const FeatureMappingWriteSchema = z.object({
   kind: z.enum(FEATURE_KINDS),
@@ -134,13 +137,16 @@ export const FeatureMappingWriteSchema = z.object({
   }
   if (w.owner !== undefined && w.owner !== '*') ctx.addIssue({ code: 'custom', path: ['owner'], message: 'A spell has no owner: leave it out, or send *' });
   if (w.mapping === null) return;
-  if (Object.keys(w.mapping).some((k) => !SPELL_MAPPING_KEYS.includes(k)) || w.mapping.effects?.length !== 1) {
-    ctx.addIssue({ code: 'custom', path: ['mapping'], message: 'A spell maps to effects: [one effect] and nothing else' });
-  } else if (w.mapping.effects[0].source.kind !== 'spell') {
-    ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', 0, 'source', 'kind'], message: 'A spell\'s effect has source kind spell' });
-  } else if (w.mapping.effects[0].state) {
-    ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', 0, 'state'], message: 'Only a feature names a state it can switch on: a spell\'s effect puts its target in one with inState' });
+  if (Object.keys(w.mapping).some((k) => !SPELL_MAPPING_KEYS.includes(k)) || !w.mapping.effects?.length || w.mapping.effects.length > SPELL_EFFECTS_MAX) {
+    ctx.addIssue({ code: 'custom', path: ['mapping'], message: `A spell maps to effects: [1 to ${SPELL_EFFECTS_MAX} effects] and nothing else` });
+    return;
   }
+  const { effects } = w.mapping;
+  effects.forEach((effect, i) => {
+    if (effect.source.kind !== 'spell') ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', i, 'source', 'kind'], message: 'A spell\'s effect has source kind spell' });
+    if (effect.state) ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', i, 'state'], message: 'Only a feature names a state it can switch on: a spell\'s effect puts its target in one with inState' });
+    if (effects.findIndex((e) => spellKey(e.name) === spellKey(effect.name)) < i) ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', i, 'name'], message: 'Each of a spell\'s effects has a name of its own: the caster picks by it' });
+  });
 }).transform((w) => ({ ...w, owner: w.kind === 'spell' ? '*' : (w.owner as string) }));
 export type FeatureMappingWrite = z.infer<typeof FeatureMappingWriteSchema>;
 

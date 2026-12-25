@@ -134,3 +134,22 @@ it('a damage reroll for fire rolls again the fire dice of a roll alone', async (
   expect(await roll([{ expression: '2d6', type: 'cold' }, { expression: '2d6', type: 'fire' }])).toEqual([0, 2]);
   expect(await roll()).toEqual([0, 0]);
 });
+
+it('a DM\'s spell of several effects leaves which one to the DM, and one of one effect is proposed as before', async () => {
+  const name = `test ${runId} hex`;
+  const effect = (n: string) => ({ name: n, source: { kind: 'spell', name }, modifiers: [{ kind: 'condition', condition: 'poisoned' }], tone: 'harmful', duration: { rounds: 10 } });
+  const map = (effects: unknown[]) => prisma.featureMapping.upsert({
+    where: { kind_owner_name: { kind: 'spell', owner: '*', name } }, create: { kind: 'spell', owner: '*', name, mapping: toJson({ effects }) }, update: { mapping: toJson({ effects }) },
+  });
+  const failed = async () => {
+    const asked = await call('combat.request', { kind: 'save', mapId, actorTokenId: 'mage', targetTokenIds: ['hero'], ability: 'con', dc: 40, spell: { name, slotLevel: 1 } });
+    expect(asked).toMatchObject({ ok: true });
+    const done = await eventually(() => events.filter((e) => e.id === asked.eventId).at(-1), (e) => e?.stage === 'applied');
+    expect(done!.targets[0].outcome).toBe('fail');
+    return done!.targets[0].consequences?.map((c) => c.kind) ?? [];
+  };
+  await map([effect('Hex A'), effect('Hex B')]);
+  expect(await failed()).toEqual([]);
+  await map([effect('Hex A')]);
+  expect(await failed()).toEqual(['condition']);
+});

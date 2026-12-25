@@ -9,6 +9,7 @@ import { auraGrantEffect, auraHolderOf } from '../effects/aura';
 import { defendedDamage, sheetRollReasons, speedFactor, statTerms } from '../effects/evaluate';
 import { typesOfDice } from '../effects/damageParts';
 import { defensesAgainst } from '../effects/res';
+import { spellEffectFor, spellVariantsFor, srdSpellVariants, type SpellMappingRow } from '../effects/srdSpells';
 import { readRerollRule, rerollReason, rerollsFor } from '../fifthEdition';
 import { rerollRuleSchema } from '../../../validators/game-systems/featureEntry.schema';
 import { maximizesHealing, spellHealTerms, spellTermText, withSpellDamageMods } from '../effects/spellMods';
@@ -189,5 +190,29 @@ describe('for one damage type', () => {
     expect(rerollReason(rerollsFor([{ name: 'Any', reroll: { type: 'reroll', on: ['damage'], atMost: 1 } }], 'damage'), 6, 1)).toBe('Any');
     expect(typesOfDice([{ expression: '1d8+1d4+3', type: 'slashing' }, { expression: '2d6', type: 'fire' }], '1d8+1d4+3+2d6')).toEqual(['slashing', 'slashing', 'fire']);
     expect(typesOfDice([{ expression: '1d8', type: 'fire' }], '2d6')).toEqual([]);
+  });
+});
+
+describe('a spell of several effects', () => {
+  const effect = (name: string): Effect => ({ name, source: { kind: 'spell', name: 'Test Hex' }, modifiers: [] });
+  const row = (name: string, ...names: string[]): SpellMappingRow => ({ kind: 'spell', owner: '*', name, mapping: { effects: names.map(effect) } });
+
+  it('gives a choice by each effect\'s own name, and no effect until one is picked', () => {
+    const rows = [row('test hex', 'Slow Hex (test)', 'Blind Hex')];
+    const variants = spellVariantsFor('Test Hex', rows);
+    expect(variants).toEqual([{ key: 'test hex (slow hex (test))', label: 'Slow Hex (test)' }, { key: 'test hex (blind hex)', label: 'Blind Hex' }]);
+    expect(spellEffectFor('Test Hex', rows)).toBeUndefined();
+    expect(variants.map((v) => spellEffectFor(v.key, rows)?.name)).toEqual(['Slow Hex (test)', 'Blind Hex']);
+  });
+
+  it('is as it was with one effect, with none of the instance\'s, and for the SRD\'s own choices', () => {
+    const one = [row('bestow curse', 'Test Curse')];
+    expect([spellVariantsFor('Bestow Curse', one), spellEffectFor('Bestow Curse', one)?.name]).toEqual([[], 'Test Curse']);
+    expect(spellVariantsFor('Bestow Curse')).toEqual(srdSpellVariants('Bestow Curse'));
+    expect(srdSpellVariants('Bestow Curse')).toHaveLength(6);
+    expect([spellVariantsFor('Bless'), spellEffectFor('Bless')?.name]).toEqual([[], 'Bless']);
+    // Several of the instance's take the SRD's place.
+    const several = [row('bestow curse', 'Test A', 'Test B')];
+    expect(spellVariantsFor('Bestow Curse', several).map((v) => v.label)).toEqual(['Test A', 'Test B']);
   });
 });

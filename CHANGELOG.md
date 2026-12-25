@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (what a DM's own features and spells can say, server and rules)
+- **Resistances** can hold against damage from spells alone, on a creature or from an aura.
+- **Spell modifiers** can add dice, count once a cast (the first ray of several), heal by a formula, and put healing dice at their highest on a creature shown as down alone.
+- **Auras** can give advantage on attacks against who is in them, hinder saves, change initiative, stop a creature or speed it up for the turn it starts there, and deal damage or give temporary hit points as a turn starts or ends. Damage reaches creatures without a sheet too. While its holder is hidden, players are told nothing of such an aura; its number on an initiative roll makes that roll a secret one.
+- **Crit dice, damage rerolls and a bonus to weapon damage** can be for one damage type.
+- **A spell of the DM's own** can hold up to six effects; the Apply effect dialog offers them by name. No SRD feature changes, and nothing here has a form to fill in yet.
+
 ### Added (objects with a substance, on the server)
 - The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.
 

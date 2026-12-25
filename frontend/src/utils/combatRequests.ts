@@ -33,7 +33,7 @@ import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { extractAttackBonus } from '@/utils/npcRolls';
-import { srdSpellVariants } from '@/utils/rules/effects/srdSpells';
+import { spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -435,6 +435,8 @@ export interface SpellCastInput {
   area?: CombatArea;
   /** A spell a feature gives: a player's DC is their sheet's, which may not be its own. */
   innate?: boolean;
+  /** The instance's own mappings: one may give the spell several effects, or one in place of the SRD's several. */
+  mappings?: readonly SpellMappingRow[];
   /** The GM's DC; ignored for a player (the server reads the sheet's). */
   dc?: number;
 }
@@ -449,7 +451,7 @@ const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_K
 export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany {
   const { linked } = i;
   if (!linked) return refused('The spell has no library row to read its mechanics from');
-  if (srdSpellVariants(i.spell.name).length > 0) return refused(`${i.spell.name} comes in several effects and the request carries no choice`);
+  if (spellVariantsFor(i.spell.name, i.mappings).length > 0) return refused(`${i.spell.name} comes in several effects and the request carries no choice`);
   if (linked.projectiles && !linked.attackType) return refused('Darts that hit by themselves are not a request yet');
   if (linked.missEffect) return refused('What a missed spell attack still deals is not carried');
   if (linked.delayedDamage) return refused('Damage at the end of the next turn is not carried');
