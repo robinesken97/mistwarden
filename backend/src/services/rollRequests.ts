@@ -125,10 +125,8 @@ export function blockCheckBonus(statBlock: unknown, ability: AbilityKey, skill?:
   const block = fifthBlock(statBlock);
   if (!block) return null;
   const modifier = (key: AbilityKey) => { const score = num(rec(block.abilities)[key]); return score === null ? null : abilityModifier(score); };
-  const known = skill ? findSkill(skill) : null;
-  const own = known?.ability;
-  // Skills kept as one text are read by the printed name ("Sleight of Hand +5"), a record by its key.
-  const listed = known ? listedSkill(block, typeof block.skills === 'string' ? known.label : known.key) : null;
+  const own = skill ? findSkill(skill)?.ability : undefined;
+  const listed = skill && own ? listedSkill(block, skill) : null;
   if (listed === null || own === ability) return listed ?? modifier(ability);
   const [from, to] = [modifier(own!), modifier(ability)];
   return from === null || to === null ? null : listed - from + to;

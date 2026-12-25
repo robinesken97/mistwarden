@@ -6,10 +6,11 @@
  * The descriptions are short excerpts of the SRD 5.1 as api.open5e.com serves its `wotc-srd` document (CC BY 4.0,
  * GAME_CONTENT_NOTICES.md). Dwarven Resilience stands in no SRD stat block: its excerpt is the dwarf's species trait, written from memory.
  */
-import { CREATURE_TRAITS, creatureTraits, fortitudeDc, traitModifiers, traitReasons } from '../creatureTraits';
+import { CREATURE_TRAITS, creatureTraits, fortitudeDc, traitModifiers, traitReasons, turningTrait, weaknessOf } from '../creatureTraits';
 import { targetContext, type ContextToken } from '../targetContext';
 import type { ContextTag, RollSelector } from '../effects/model';
 import { ADULT_RED_DRAGON, TROLL } from '../../../__tests__/helpers/srdCreatures';
+import { SRD_UNDEAD } from '../../../__tests__/helpers/srdUndead';
 
 const HEADS = 'advantage on saving throws against being blinded, charmed, deafened, frightened, stunned, and knocked unconscious';
 const HEAD_TAGS: ContextTag[] = ['vsBlinded', 'vsCharmed', 'vsDeafened', 'vsFrightened', 'vsStunned'];
@@ -44,8 +45,9 @@ describe('the table of traits', () => {
     expect(traitReasons(statBlock, save('wis'), Object.fromEntries(ALL_TAGS.map((t) => [t, true])))).toEqual([{ label: name, effect: 'adv' }]);
   });
 
-  it('holds no trait the cases above and Pack Tactics and Undead Fortitude do not name', () => {
-    expect(CREATURE_TRAITS.map((t) => t.name).sort()).toEqual([...SAVES.map(([n]) => n), 'Pack Tactics', 'Undead Fortitude'].sort());
+  it('holds no trait the tests of this file do not name', () => {
+    const others = ['Pack Tactics', 'Undead Fortitude', 'Sunlight Sensitivity', 'Sunlight Weakness', 'Turn Defiance', 'Turn Resistance', 'Vampire Weaknesses'];
+    expect(CREATURE_TRAITS.map((t) => t.name).sort()).toEqual([...SAVES.map(([n]) => n), ...others].sort());
   });
 
   it('finds a trait whatever its case and its note in brackets, once however often it is listed', () => {
@@ -83,6 +85,38 @@ describe('Undead Fortitude', () => {
   ])('%s', (_name, taken, critical, dc) => {
     expect(fortitudeDc(zombie, taken, critical)).toBe(dc);
     expect(fortitudeDc(block('Brave'), taken, critical)).toBeNull();
+  });
+});
+
+describe('the weaknesses of SRD undead', () => {
+  const dis = (on: object) => ({ kind: 'roll', on, mode: 'dis' });
+  const inSun = [dis({ kind: 'attack' }), dis({ kind: 'check' })];
+  const sight = dis({ kind: 'check', ability: 'wis', skill: 'perception' });
+
+  it.each([
+    ['Vampire', { damage: { amount: 20, type: 'radiant' }, modifiers: inSun }, { damage: { amount: 20, type: 'acid' } }, { modifiers: [{ kind: 'condition', condition: 'paralyzed' }] }],
+    ['Vampire Spawn', { damage: { amount: 20, type: 'radiant' }, modifiers: inSun }, { damage: { amount: 20, type: 'acid' } }, { destroys: true }],
+    ['Shadow', { modifiers: [...inSun, dis({ kind: 'save' })] }, null, null],
+    ['Specter', { modifiers: [dis({ kind: 'attack' }), sight] }, null, null],
+    ['Wight', { modifiers: [dis({ kind: 'attack' }), sight] }, null, null],
+    ['Skeleton', null, null, null],
+    ['Lich', null, null, null],
+  ] as const)('%s', (name, sunlight, runningWater, stake) => {
+    const statBlock = SRD_UNDEAD[name];
+    expect([weaknessOf(statBlock, 'sunlight'), weaknessOf(statBlock, 'runningWater'), weaknessOf(statBlock, 'stake')]).toEqual([sunlight, runningWater, stake]);
+  });
+
+  it('count for no roll while nobody says it stands in sunlight', () => {
+    for (const name of ['Vampire', 'Shadow', 'Specter'] as const) {
+      expect(traitReasons(SRD_UNDEAD[name], { kind: 'attack' }, {})).toEqual([]);
+      expect(traitReasons(SRD_UNDEAD[name], { kind: 'attack' }, { inSunlight: true })).toHaveLength(1);
+    }
+  });
+
+  it('knows who has advantage against being turned', () => {
+    expect(turningTrait(SRD_UNDEAD.Lich)).toMatchObject({ name: 'Turn Resistance', turning: {} });
+    expect(turningTrait(SRD_UNDEAD.Ghast)).toMatchObject({ name: 'Turn Defiance', turning: { kin: { name: 'Ghoul', feet: 30 } } });
+    expect(turningTrait(SRD_UNDEAD.Ghoul)).toBeUndefined();
   });
 });
 

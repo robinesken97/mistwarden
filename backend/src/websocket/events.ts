@@ -35,17 +35,20 @@ import { registerAfflictionHandlers } from './handlers/afflictions';
 import { registerEconomyHandlers } from './handlers/economy';
 import { registerStealthHandlers } from './handlers/stealth';
 import { registerRollRequestHandlers } from './handlers/rollRequests';
+import { registerCheckHandlers } from './handlers/checks';
 import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
 import { registerCombatHandlers } from './handlers/combat';
+import { registerTurnUndeadHandlers } from './handlers/turnUndead';
 import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerSummonHooks } from '../services/summons';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
+import { registerBindingHooks } from '../services/bindingConditions';
 import { registerFormHooks } from '../services/transform';
 
 /**
@@ -77,6 +80,8 @@ export function registerEventHandlers(io: Server): void {
   registerMovementHooks();
   // A Wild Shape ends as its druid falls unconscious (services/transform.ts).
   registerFormHooks();
+  // An incapacitated creature concentrates on nothing and grapples nobody (services/bindingConditions.ts).
+  registerBindingHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });
@@ -378,11 +383,13 @@ export function registerEventHandlers(io: Server): void {
     registerEconomyHandlers(io, socket);
     registerStealthHandlers(io, socket);
     registerRollRequestHandlers(io, socket);
+    registerCheckHandlers(io, socket);
     registerItemUseHandlers(io, socket);
     registerDamageHandlers(io, socket);
     // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
     registerCreatureCombatHandlers(io, socket);
     registerCombatHandlers(io, socket);
+    registerTurnUndeadHandlers(io, socket);
     registerTransformHandlers(io, socket);
 
     // ============================================

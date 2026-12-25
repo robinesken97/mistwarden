@@ -99,7 +99,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
               icon={<StateDisc icon={state.icon} kind={ring} />}
               ring={KIND_RING[ring]}
               name={view.effect.name}
-              parts={zone
+              parts={zone && !view.pending
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
                 : [view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}

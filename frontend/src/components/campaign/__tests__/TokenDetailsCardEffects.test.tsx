@@ -76,6 +76,14 @@ describe('what the card lists', () => {
     expect(within(row).getByRole('button', { name: 'Decline Bane' })).toBeTruthy();
   });
 
+  it('says a condition an area\'s save proposes waits for the DM, as any other proposal', () => {
+    useGameStore.setState({ effects: [effect('e1', 'Web', { pending: true, canAccept: true, effect: { name: 'Web', source: { kind: 'area', name: 'Web', id: 'cond:inside:a1' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] } })] });
+    show(token(), { onClose: vi.fn() });
+    const row = screen.getByText('Web').closest('li')!;
+    expect(row.textContent).toContain('Waiting for the DM');
+    expect(within(row).getByRole('button', { name: 'Accept Web' })).toBeTruthy();
+  });
+
   it('caps the list and counts the rest', () => {
     useGameStore.setState({ effects: Array.from({ length: 9 }, (_, i) => effect(`e${i}`, `Effect ${i}`)) });
     show(token(), { onClose: vi.fn() });

@@ -41,7 +41,7 @@ export function itemAreaAoE(name: string, spells: readonly SpellSummary[], symbo
     const aoe = spell ? spellAoE(spell) : null;
     if (!spell || !aoe) return null;
     return {
-      aoe: { ...aoe, fromItem: { name, parts: ['1 charge', spell.name, `DC ${area.dc}`], symbol, hint: "The wand's spell fills shape, size, label, duration and what the area does." } },
+      aoe: { ...aoe, ...(aoe.zone && { zone: { ...aoe.zone, saveDc: area.dc } }), fromItem: { name, parts: ['1 charge', spell.name, `DC ${area.dc}`], symbol, hint: "The wand's spell fills shape, size, label, duration and what the area does." } },
       hint: `1 charge casts ${spell.name}, save DC ${area.dc}. Opens Spell area with ${spell.name} filled in`,
     };
   }

@@ -55,10 +55,12 @@ const combatant = (tokenId: string): CombatantEntry => ({
 async function viaUpdate(start: Sheet, delta: number, mode: 'manual' | null): Promise<Sheet> {
   await setMode(mode);
   await put(start);
-  const updated = waitForEvent(gm, 'character.hp.updated');
-  gm.emit('character.hp.update', { characterId: charId, delta });
-  await updated;
-  return storedData();
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  // Answered once everything that follows is written. At 0 hit points the setting decides the conditions too, which
+  // is bindingConditions.integration.test.ts's to check: left out here.
+  await new Promise<void>((resolve) => { gm.emit('character.hp.update', { characterId: charId, delta }, () => resolve()); });
+  const { conditions: _set, ...stored } = await storedData() as Sheet & { conditions?: unknown };
+  return stored as Sheet;
 }
 
 /** A turn hook on the character's turn start, under a setting: the stored sheet afterwards. */

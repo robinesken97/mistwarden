@@ -61,7 +61,7 @@ export interface AttackSituation {
   settled?: boolean;
   cover?: CoverLevel;
   ignoresCover?: boolean;
-  /** A melee hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
+  /** A hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
   autoCrit?: boolean;
   /** A melee hit that drops the target to 0 hit points knocks it out. */
   knockOut?: boolean;
@@ -384,6 +384,8 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
     request: {
       kind: 'save', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...targetTokenIds], ability: abilityOf(save[2]), dc: Number(save[1]),
       ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed }, onSuccess }),
+      // What else a failed save does, the server reads in the entry of this name.
+      ...(action.name?.trim() && action.name.trim().length <= NAME_MAX && { action: { name: action.name.trim() } }),
       ...secretOf(ctx),
     },
   };

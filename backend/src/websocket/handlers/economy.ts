@@ -22,6 +22,7 @@ import { fireReady, openFor, resolveReaction, skipEventCardsOf } from '../../ser
 import { teleportToken } from '../../services/teleport';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { openRollRequests } from '../../services/rollRequests';
+import { openTurnCards } from '../../services/turnUndead';
 import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
 import { asSentence, forceMove } from '../../services/forcedMove';
 import { moveArea } from '../../services/areaMove';
@@ -91,7 +92,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere 30 ft as a bonus action, rams; Moonbeam 60 ft as an action, passes over creatures) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped, whom it rammed and `reach` (`feet`, `cost`). In a fight a player moves it only on its caster's combatant's turn (the concentrating character's token, else a token of its author's); with neither in the fight, only the GM. Every refusal ends with a period. */
   socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d), true));
 
-  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, save prompts, roll requests (services/rollRequests.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
+  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, the DM's Turn Undead cards, save prompts, roll requests (services/rollRequests.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
   socket.on('reactions.request_state', async () => {
     try {
       const { campaignId, role, userId } = socket;
@@ -99,6 +100,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
       const open = openFor(campaignId, role, userId);
       for (const offer of open.offers) socket.emit('reaction.offer', offer);
       for (const contest of open.contests) socket.emit('contest.state', contest);
+      for (const card of openTurnCards(campaignId, role)) socket.emit('undead.turn.card', card);
       // Prompts first (quick, what a player acts on), then the events. Read after an await: a socket that joined another
       // campaign meanwhile is sent nothing of this one (as stillInCampaign does for the live sends).
       const prompts = await openSavePrompts(campaignId, role, userId);
