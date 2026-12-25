@@ -198,11 +198,10 @@
   row-gap: 0.5mm;
 }
 
-/* Trained at a glance: an empty ring, a dot for proficiency, two for expertise, and the whole row bold. Borders, as a browser leaves backgrounds out. */
+/* Trained at a glance: an empty ring, a full dot for proficiency, a full square for expertise, and the whole row bold. Borders, as a browser leaves backgrounds out. */
 .pp-mark {
   display: inline-flex;
   align-items: center;
-  gap: 0.6mm;
 }
 .pp-mark i {
   width: 2.6mm;
@@ -215,8 +214,11 @@
   height: 0;
   border-width: 1.3mm;
 }
+.pp-mark i[data-on='expert'] {
+  border-radius: 0;
+}
 .pp-checklist .pp-mark {
-  flex: 0 0 5.8mm;
+  flex: 0 0 2.6mm;
 }
 .pp-checklist li[data-trained] {
   font-weight: 700;
@@ -362,9 +364,22 @@ p > strong + .pp-parts {
   gap: 1mm;
 }
 
-/* The attacks' values stand on their column's middle, under their heads; the names stay left. */
-.pp-values :is(th, td):not(:first-child) {
+/* The attacks' values stand on their column's middle, under their heads. */
+.pp-values :is(th, td) {
   text-align: center;
+}
+/* The symbols under each other at the left, the names on the column's middle, wide enough for "Unarmed Strike" on one line. */
+.pp-table .pp-weapon {
+  position: relative;
+  width: 42%;
+  padding-inline: 5.5mm;
+  text-wrap: balance;
+}
+.pp-weapon > .pp-ico {
+  position: absolute;
+  left: 1mm;
+  top: 50%;
+  translate: 0 -50%;
 }
 .pp-table.pp-values td {
   vertical-align: middle;

@@ -253,10 +253,10 @@ describe('the print view’s Form PDF', () => {
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });
 
-  it('marks a proficient skill with one dot and an expert one with two, each row bold', () => {
+  it('marks a proficient skill with a dot and an expert one with a square, each row bold', () => {
     const c = wizard();
     const { container } = render(<PrintSheet character={{ ...c, data: { ...c.data, skills: { arcana: { proficient: true, expertise: true }, history: { proficient: true } } } as never }} />);
     const row = (name: string) => [...container.querySelectorAll('.pp-checklist li')].find((li) => li.textContent!.startsWith(name))!;
-    expect(['Arcana', 'History', 'Stealth'].map((name) => [row(name).querySelectorAll('[data-on]').length, row(name).hasAttribute('data-trained')])).toEqual([[2, true], [1, true], [0, false]]);
+    expect(['Arcana', 'History', 'Stealth'].map((name) => [row(name).querySelector('.pp-mark i')!.getAttribute('data-on'), row(name).hasAttribute('data-trained')])).toEqual([['expert', true], ['on', true], [null, false]]);
   });
 });

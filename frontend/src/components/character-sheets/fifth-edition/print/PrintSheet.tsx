@@ -106,7 +106,7 @@ function FeatureSymbol({ name, group }: { name: string; group: FeatureGroup | un
 }
 
 function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
-  return <span className="pp-mark" role={on || expert ? 'img' : undefined} aria-label={expert ? 'expertise' : on ? 'proficient' : undefined}><i data-on={on || expert || undefined} />{expert && <i data-on />}</span>;
+  return <span className="pp-mark" role={on || expert ? 'img' : undefined} aria-label={expert ? 'expertise' : on ? 'proficient' : undefined}><i data-on={expert ? 'expert' : on ? 'on' : undefined} /></span>;
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. */
@@ -265,7 +265,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                     const { distance, properties } = attackFacts(attack.range, attack.properties);
                     return (
                     <tr key={idx}>
-                      <td>
+                      <td className="pp-weapon">
                         <PrintPicture src={attackGlyph(attack.name, undefined, data.inventory ?? [], linked, attack.properties)} />
                         {itemDisplayName(attack.name)}
                         {properties.length > 0 && <div className="pp-muted">{properties.join(', ')}</div>}
@@ -275,7 +275,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                       <td>
                         {attack.damageRoll || attack.damageType ? <Damage roll={attack.damageRoll} type={attack.damageType} /> : '—'}
                         {(attack.additionalDamage ?? []).map((extra, i) => (
-                          <div key={i} className="pp-muted">+ <Damage roll={extra.damageRoll} type={extra.damageType} />{extra.label && ` (${extra.label})`}</div>
+                          <div key={i} className="pp-muted">+ <Damage roll={extra.damageRoll} type={extra.damageType} />{extra.label && <>{' '}<span className="block">{extra.label}</span></>}</div>
                         ))}
                       </td>
                       <td>{distance ?? '—'}</td>
