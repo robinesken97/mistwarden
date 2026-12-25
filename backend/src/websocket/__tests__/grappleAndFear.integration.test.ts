@@ -352,6 +352,8 @@ describe('dragging a grappled creature', () => {
 });
 
 describe('charmed: not against the charmer', () => {
+  // Past the ceiling on requests a second.
+  beforeEach(() => sleep(1000));
   const attack = (socket: ClientSocket, targetTokenId: string, extra: object = {}) =>
     call(socket, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'brann', targetTokenId, roll: { expression: '1d20+5' }, ...extra });
   const NO = 'You are charmed: you cannot attack your charmer or target it with anything harmful';
@@ -383,6 +385,16 @@ describe('charmed: not against the charmer', () => {
     expect(notices('gm').filter((t) => /charmed by/.test(t))).toEqual([]);
   });
 
+  it('a raging caster is told of the charm and of the rage', async () => {
+    await table();
+    const rage = [{ name: 'Rage', source: { kind: 'feature', name: 'Rage', id: 'Barbarian:rage' }, modifiers: [], state: 'rage' }];
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(sheet({ conditions: ['Charmed'], activeEffects: rage })) } });
+    await spell('Charm Person', 'charmed', 'brann', 'goblin');
+    await automation({ conditionsOnRolls: 'suggest' });
+    const { warning } = await call(player, 'combat.request', { kind: 'effect', mapId, actorTokenId: 'brann', targetTokenIds: ['goblin'], spell: { name: 'Hold Person' } });
+    expect(warning).toMatch(/^You are charmed: .*harmful\. Raging: /);
+  });
+
   it('without a source, or once the source is gone, all stays as it was', async () => {
     await table();
     expect(await attack(player, 'goblin')).toMatchObject({ ok: true });
@@ -392,8 +404,6 @@ describe('charmed: not against the charmer', () => {
   });
 
   it('a charm only the DM knows of is told to the DM alone', async () => {
-    // Past the ceiling on requests a second.
-    await sleep(1000);
     await table();
     await spell('Charm Person', 'charmed', 'brann', 'goblin', { hidden: true });
     const answer = await attack(player, 'goblin');
