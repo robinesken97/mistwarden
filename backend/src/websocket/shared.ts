@@ -459,6 +459,10 @@ export const SOCKET_CEILINGS = {
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
+  // The DM's roll requests (services/rollRequests.ts).
+  'check.request': gmEvent('checks asked for'),
+  'check.answer': gmEvent('checks rolled'),
+  'check.close': gmEvent('requests closed'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
   // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read.

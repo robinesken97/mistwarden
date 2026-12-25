@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the DM asks for a check, on the server)
+- The DM can ask several creatures at once for an ability check, a skill check (also with another ability, such as Strength (Intimidation)) or a saving throw. Each player answers with one roll, and with a DC the server says whether the group succeeded. There is no screen for it yet.
+
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
 

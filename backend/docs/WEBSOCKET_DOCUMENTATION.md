@@ -831,6 +831,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.giveBack` | 20 a second | `error` once; through the acknowledgement when there is one |
+| `check.request`, `check.answer`, `check.close` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `affliction.apply`, `affliction.advance` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `token.damage` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `token.creature.get` | 30 a second | `error` once; through the acknowledgement when there is one |
@@ -922,6 +923,8 @@ An `initiative.request_state` while nothing is in the order is answered from mem
 
 **Dispel Magic.** `effect.dispel { id, slotLevel, casterCharacterId?, spellLevel?, checkBonus?, slotSpent? }` ends one spell effect in force (services/effectDispel.ts). `slotLevel` is 3 to 9. A spell whose level (the effect's `spellLevel`, set from the slot it was cast with, else `spellLevel` sent) is at most the slot's ends at once; a higher one takes an ability check with the caster's spellcasting ability, DC 10 + its level, rolled on the server from the caster's sheet and posted as a roll (secret for a hidden effect). The DC goes to the GM alone, as a system line; the roll names none. The GM may leave the caster out and send `checkBonus`; a player casts only from a character they own, on an effect they are sent. A feature's or an area's effect is refused. `slotSpent: true` says the caster's sheet already spent the slot (Dispel Magic cast from its spell list): nothing more is spent. Answered `{ ok: true, ended, check?: { total, bonus, dc? } }` (`dc` for the GM and for a player `effects.state` tells the effect's level) or `{ ok: false, error }`; the row ends as `effect.end` ends one (its conditions, control and end hook).
 
+
+**The DM asks for a check (SRD 5.1, Using Ability Scores).** `check.request { targets, check, dc?, showDc? }` (DM only) asks up to 20 creatures for one roll each. `targets` are as `effect.apply`'s; a character named twice, or by its sheet and its token, is asked once. `check` is `{ kind: 'ability', ability }`, `{ kind: 'skill', skill, ability? }` (`ability` in place of the skill's own: Strength (Intimidation)) or `{ kind: 'save', ability }`. The GMs are sent the whole request as `check.state { requestId, check, label, dc, showDc, status, creatures, successes, missing, verdict }` at every change, with `status` `open`, `done`, `closed` or `withdrawn`. Each creature's player (its sheet's owner, and who controls the token named) is sent `check.prompt { requestId, creatureId, characterId, tokenId, name, check, label, dc? }`, one a creature and nothing of the others asked. `check.answer { requestId, creatureId, face?, mode?, bonus? }`, by that player or the DM, is one roll on the server; `face` is a d20 rolled at the table, only where the campaign's `automation.dice` is `table`; `bonus` is the DM's, for a creature whose bonus cannot be read. A second answer is refused. Answered `{ ok: true, creatureId, total, rollId?, success? }`; the creature's players are sent `check.answered` with the same but the `rollId`. `total` is null, and `automatic` true, where a condition decides a save without a roll. The request ends when all have rolled, or with `check.close { requestId, withdraw? }` (DM only). With a DC, an ability or skill check has a verdict then: `success` where at least half of those asked succeeded, whoever has not rolled being no success. Players are told the DC, `success` and the verdict only with `showDc`. `check.over { requestId, verdict, withdrawn? }` goes to the players told a verdict and to those whose prompt was still open. Open requests are kept in memory for 30 minutes, at most 20 a campaign, and sent again on `reactions.request_state`; a server restart loses them.
 
 **Diseases, poisons and madness (SRD 5.1).** The DM puts one on creatures with `affliction.apply { affliction, targets, hidden?, incubating?, failedByFive?, roll? }`. `affliction` is `cackle-fever`, `sewer-plague`, `sight-rot`, a sample poison (`assassins-blood`, `burnt-othur-fumes`, `crawler-mucus`, `drow-poison`, `essence-of-ether`, `malice`, `midnight-tears`, `oil-of-taggit`, `pale-tincture`, `purple-worm-poison`, `serpent-venom`, `torpor`, `truth-serum`, `wyvern-poison`) or `madness-short`, `madness-long`, `madness-indefinite`; `targets` are as `effect.apply`'s (up to 20). Applying a poison means the creature failed its save. A disease and Midnight Tears are hidden unless `hidden: false`; the rest are shown unless `hidden: true`. `incubating` holds a disease back until its first `affliction.advance`, `failedByFive` adds drow poison's unconsciousness, and `roll` is a madness d100 rolled at the table. Answered `{ ok: true, targets: [{ target, id?, immune?, text }] }`: `id` is the effect row (none where nothing lasts or the creature is immune), and `text` is what the DM applies by hand. Immunity to disease, to being poisoned or to poison damage counts, a petrified creature is immune to both, and a gnome to Cackle Fever. Each is a row of the effects above, so `effects.state`, `effect.end` and `effect.hide` work on it; its state is in `effect.source.id`, which players are not sent. `affliction.advance { id, result?, d6?, ointment? }` (DM only) takes one step: a disease after a long rest, or a poison after its repeated save (Burnt Othur Fumes, Crawler Mucus, Pale Tincture). Without `result` the server rolls the save, secret for a hidden row. The row ends and, unless the creature recovered, a new one with a new id takes its place, in one transaction. Sight Rot cured once it has blinded answers `recovered: true` with the id of a row that keeps the creature blinded until the DM ends it. Answered `{ ok: true, recovered, id?, save?, text }`. Nothing advances by itself.
 
@@ -1441,7 +1444,6 @@ Payload shapes are not generated. For those, read the handler named in the
 right-hand column.
 
 <!-- BEGIN GENERATED EVENTS -->
-
 _Who may send it is read from the shared permission predicates each handler calls; the handler itself is authoritative._
 
 ### Client → server
@@ -1472,6 +1474,9 @@ _Who may send it is read from the shared permission predicates each handler call
 | `character.hp.temporary` | GM, or the character's owner, never a spectator | CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit points in place of any it has. |
 | `character.hp.update` | GM, or the character's owner, never a spectator | — |
 | `chat.message` | Any member | User sends chat message. |
+| `check.answer` | GM and players | a creature's one roll for a request, made on the server or with the d20 rolled at the table (`face`), by its player or the DM (CheckAnswerSchema); answered with `total` and `rollId`, and `success` where the DM shows the DC. |
+| `check.close` | GM only | the DM ends a request with what was rolled, or withdraws it (CheckCloseSchema); answered with the `request` as it ended. |
+| `check.request` | GM only | the DM asks characters or tokens for an ability check, a skill check (with another ability if named) or a saving throw, with or without a DC (CheckRequestSchema); answered with the `request` as `check.state` sends it. |
 | `combat.apply` | GM only | the GM accepts a resolved event: its damage goes on (CombatEventIdSchema). |
 | `combat.damage` | GM and players | the damage of a hit that stopped before it (`stopAfterHit`), with what is added to it, by the actor's player or the GM; answered once (CombatDamageAnswerSchema). |
 | `combat.request` | GM and players | an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); answered `{ ok, eventId, groupId }`. |
@@ -1535,7 +1540,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `map.ping` | Any member | user points at a location. |
 | `presence.request` | Any member | — |
 | `reaction.resolve` | GM and players | the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). |
-| `reactions.request_state` | Any member | the open reaction cards, contests, save prompts and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. |
+| `reactions.request_state` | Any member | the open reaction cards, contests, save prompts, roll requests (services/rollRequests.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. |
 | `ready.fire` | GM only | the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). |
 | `spirit_layer.style_change` | GM only | GM changes the realm atmosphere style. |
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |
@@ -1590,6 +1595,10 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `character.updated` | Members the handler picks | `utils.ts` |
 | `chat.message` | Members the handler picks | `chat.ts` |
 | `chat.system` | Members the handler picks; the campaign | `utils.ts` |
+| `check.answered` | Members the handler picks | `rollRequests.ts` |
+| `check.over` | Members the handler picks | `rollRequests.ts` |
+| `check.prompt` | Members the handler picks; the sender | `economy.ts` |
+| `check.state` | Members the handler picks; the sender | `economy.ts` |
 | `combat.event` | Members the handler picks; the sender | `economy.ts` |
 | `combat.save.prompt` | The GM and the tokens' players; the sender | `economy.ts` |
 | `concentration.result` | Members the handler picks | `characters.ts` |
@@ -1656,7 +1665,6 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `wall:removed` | Map readers | `walls.ts` |
 | `wall:updated` | Map readers, as their role sees it; the sender | `walls.ts` |
 | `walls:replaced` | Map readers, as their role sees it; the sender | `walls.ts` |
-
 <!-- END GENERATED EVENTS -->
 
 ---
