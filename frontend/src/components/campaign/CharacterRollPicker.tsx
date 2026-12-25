@@ -23,7 +23,8 @@
 
 import type { HitDieRoll } from '@/utils/hitDice';
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Dices, X, ChevronDown } from 'lucide-react';
+import { Dices, X, ChevronDown, Zap } from 'lucide-react';
+import RollRowSymbol from '@/components/campaign/RollRowSymbol';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -111,6 +112,8 @@ interface CharacterRollPickerProps {
 interface SectionProps {
   title: string;
   rolls: RollOption[];
+  /** For an attack's symbol: what the character carries. */
+  inventory?: FifthEditionCharacterData['inventory'];
   mode: RollMode | 'rules';
   onRoll: (option: RollOption) => void;
   /** Rows a finger can press, in the compact layout's sheet. */
@@ -126,7 +129,7 @@ const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`
 /** The choice that rolls in the mode the character's conditions give. */
 const RULES_LABEL = 'As the rules say';
 
-const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, compact = false, failsFor }) => {
+const Section: React.FC<SectionProps> = ({ title, rolls, inventory, mode: _mode, onRoll, compact = false, failsFor }) => {
   if (rolls.length === 0) return null;
 
   return (
@@ -142,7 +145,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
             className={rollRow(compact)}
             title={fails && !fails.fail ? `Automatic failure: ${fails.reason}` : undefined}
           >
-            <Dices className="w-3 h-3 text-brand-ink shrink-0" />
+            <RollRowSymbol option={opt} inventory={inventory} />
             <span className="flex-1">{opt.label}</span>
             {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-xs font-semibold text-danger-ink">fails: {fails.reason}</span>}
           </button>
@@ -385,12 +388,12 @@ export default function CharacterRollPicker({
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
           <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
-            <BlockHeader tone="sub" as="h4" className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>Initiative</BlockHeader>
+            <BlockHeader tone="sub" as="h4" icon={Zap} className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>Initiative</BlockHeader>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
               className={rollRow(compact)}
             >
-              <Dices className="w-3 h-3 text-brand-ink shrink-0" />
+              <span aria-hidden="true" className="grid size-4.5 shrink-0 place-items-center text-brand-ink"><Zap className="size-4" strokeWidth={1.6} /></span>
               {/* The wording follows the system. Horror d100 ranks
                   combatants by Dexterity with no die involved, so offering to
                   "roll" would promise something that does not happen. */}
@@ -420,7 +423,7 @@ export default function CharacterRollPicker({
             {rolls.savingThrows.length > 0 && (
               <Section title="Saving throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
             )}
-            <Section title="Combat" rolls={rolls.combat} mode={mode} onRoll={handleRollOption} compact={compact} />
+            <Section title="Combat" rolls={rolls.combat} inventory={fifth?.inventory} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Hit dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
           </div>
         )}

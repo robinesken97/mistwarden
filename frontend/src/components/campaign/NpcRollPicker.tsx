@@ -23,6 +23,7 @@ import { BottomSheet } from '@/components/campaign/compact/BottomSheet';
 import { tokenPublicName } from '@/utils/tokenDisplayName';
 import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
 import { BlockHeader } from '@/components/ui/Block';
+import RollRowSymbol from '@/components/campaign/RollRowSymbol';
 import { cn } from '@/utils/cn';
 
 // ---------------------------------------------------------------------------
@@ -72,7 +73,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false
           onClick={() => onRoll(opt)}
           className={rollRow(compact)}
         >
-          <Dices className="w-3 h-3 text-brand-ink shrink-0" />
+          <RollRowSymbol option={opt} />
           <span className="flex-1">{opt.label}</span>
         </button>
       ))}
