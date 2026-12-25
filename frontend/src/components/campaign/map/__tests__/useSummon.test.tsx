@@ -180,6 +180,8 @@ describe('placing summoned creatures', () => {
     expect(api.placeSummons).toHaveBeenCalledTimes(1);
     expect(say).toHaveBeenCalledWith(expect.stringMatching(/already\. Nothing new was placed\.$/), 'success');
     expect(h.result.current.cast).toBeNull();
+    // The log's line offers the creatures no more, wherever this was opened from.
+    expect(usePlacedSummons.getState().placed).toContain('line');
     // Settled: a cast after it is one of its own.
     reopen(h, {}, zombie);
     await act(() => h.result.current.send());

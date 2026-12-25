@@ -178,6 +178,8 @@ export function useSummon({ campaign, map, isGM, shown, walls, say }: {
         if (mine !== round.current) return;
         if (came) {
           tries.delete(which);
+          // The line of the lost try is answered too, from wherever it was opened again.
+          if (earlier.logKey) markSummonPlaced(earlier.logKey);
           // Squares chosen anew are not sent: say why.
           if (earlier.round !== mine) say(ALREADY, 'success');
           await done();
