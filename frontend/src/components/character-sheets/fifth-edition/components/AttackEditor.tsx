@@ -89,8 +89,9 @@ function TypeSymbol({ value }: { value: string | undefined }) {
 function NumberBox({ value, shown, suffix, label, signed, min, onChange }: {
   value: number; shown: string; suffix: string; label: string; signed?: boolean; min?: number; onChange: (value: number) => void;
 }) {
+  // Too narrow for both (two-digit bonus beside a long type on a 360 phone): the word goes under the number, nothing is cut.
   return (
-    <label className={BOX}>
+    <label className={cn(BOX, 'flex-wrap content-center gap-y-0')}>
       <span className="relative min-w-[1ch] font-bold">
         <span aria-hidden="true" className="invisible block whitespace-pre">{shown}</span>
         <NumberField aria-label={label} value={value} min={min} signed={signed} fallback={0} onChange={onChange} className={NUMBER} />
@@ -181,9 +182,11 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
   const number = index + 1;
   const extra = attack.additionalDamage ?? [];
   const extraFull = listIsFull(extra, FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX);
+  // A long type beside its X squeezes the number fields of a phone under 440 px: the card then takes its narrowest layout there.
+  const tight = extra.some((entry) => (entry.damageType?.length ?? 0) > 6);
   const symbol = attackSymbol(attack.name || '', attack.derivedFrom?.inventoryIndex, data.inventory ?? [], undefined, attack.properties);
   return (
-    <div className="-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] gap-x-3 gap-y-2 rounded-xl max-[389px]:gap-x-1 bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]">
+    <div className={cn('-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] gap-x-3 gap-y-2 rounded-xl max-[389px]:gap-x-1 bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]', tight && 'max-[440px]:gap-x-1 max-[440px]:[&_label]:px-2')}>
       <Symbol><Tooltip content="Weapon." tap><span className="flex"><SymbolDisc ring={symbol.ring} className="size-10"><SymbolGlyph src={symbol.src} className="size-6" /></SymbolDisc></span></Tooltip></Symbol>
       <label className={cn(BOX, SPAN)}>
         <input type="text" value={attack.name || ''} onChange={(e) => onChange(at('name'), e.target.value)} placeholder="Attack Name"
@@ -217,10 +220,10 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
                 aria-label={`Damage roll ${i + 1}`} maxLength={FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX} className={cn(INPUT, 'w-full font-bold')} />
             </label>
             <TypeSymbol value={entry.damageType} />
-            <div className="flex gap-2 max-[389px]:gap-0">
+            <div className={cn('flex gap-2 max-[389px]:gap-0', tight && 'max-[440px]:gap-0')}>
               <DamageTypeField aria-label={`Damage type of roll ${i + 1}`} value={entry.damageType ?? ''} maxLength={FIFTH_EDITION_DAMAGE_TYPE_MAX}
                 onChange={(v) => onChange(of('damageType'), v)} className="min-[390px]:flex-1 min-[390px]:gap-1.5! min-[390px]:pr-1.5! min-[440px]:gap-2! min-[440px]:pr-3!" />
-              <button type="button" aria-label={`Remove damage roll ${i + 1}`} title="Remove this damage roll." className={ICON_BUTTON}
+              <button type="button" aria-label={`Remove damage roll ${i + 1}`} title="Remove this damage roll." className={cn(ICON_BUTTON, tight && 'max-[440px]:w-6')}
                 onClick={() => onChange(at('additionalDamage'), extra.filter((_, j) => j !== i))}>
                 <X aria-hidden="true" className="size-5" />
               </button>

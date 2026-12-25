@@ -161,4 +161,9 @@ describe('an attack in the editor', () => {
     fireEvent.keyDown(screen.getByLabelText('Damage Type'), { key: 'Enter' });
     expect(screen.getByRole('combobox', { name: 'Damage Type' })).toHaveFocus();
   });
+
+  it.each([['cold', false], ['bludgeoning', true]])('takes its narrow phone layout only for a long type beside an X (%s)', (damageType, narrow) => {
+    open([{ ...full, additionalDamage: [{ label: '', damageRoll: '1d6', damageType }] }]);
+    expect(screen.getByRole('button', { name: 'Remove damage roll 1' }).classList.contains('max-[440px]:w-6')).toBe(narrow);
+  });
 });

@@ -208,7 +208,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               onPointerMove={() => !it.disabled && i !== active && onActive(i)}
               onClick={() => !it.disabled && onChoose(i)}
               className={cn(
-                'flex min-h-8 pointer-coarse:min-h-11 min-w-0 cursor-pointer select-none items-center gap-2 rounded-md px-3 py-1 outline-none',
+                'flex min-h-8 pointer-coarse:min-h-11 min-w-0 cursor-pointer select-none items-center gap-2 rounded-md px-3 py-1.5 outline-none',
                 (i === active || it.selected) && 'bg-fill',
                 it.disabled && 'cursor-not-allowed opacity-50'
               )}
