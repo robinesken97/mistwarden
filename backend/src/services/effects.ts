@@ -175,6 +175,16 @@ export function sentTokenHp(seen: Seen | undefined, tokenId: string): boolean {
   return tokenSentTo({ ...raw, hp: raw.hp ?? HP_PROBE }, seen.controlled.has(tokenId), false, true).hp != null;
 }
 
+/** Whether this token's name is hidden from the player `seen` is of (tokenSentTo `nameHidden`): then no payload names its sheet beside it either. */
+export const nameKept = (seen: Seen | null | undefined, tokenId: string): boolean =>
+  !!seen && seen.raw.get(tokenId)?.nameHidden === true && !seen.controlled.has(tokenId);
+
+/** Whether every token bound to this sheet that they are sent keeps its name from them, so the sheet goes as such a token. */
+const sheetNameKept = (seen: Seen | null, characterId: string): boolean => {
+  const bound = seen ? [...seen.tokenIds].filter((id) => seen.raw.get(id)?.characterId === characterId) : [];
+  return bound.length > 0 && bound.every((id) => nameKept(seen, id));
+};
+
 export interface Viewer {
   isGm: boolean;
   userId: string | undefined;
@@ -237,7 +247,9 @@ export function levelTold(row: SourceIds, viewer: Viewer, seen: Seen | null, own
  *   them (`namesSheet`, services/sheetHp.ts sheetIdsSentTo); anyone else gets
  *   the bound token they are sent in its place, as their map has the
  *   creature, so the badge, the link and the mark still find it (Mistwarden,
- *   2026-12-18). Left out, no sheet is named.
+ *   2026-12-18). Left out, no sheet is named. The same where every such
+ *   token they are sent has its name hidden, but for the sheet's owner, who
+ *   keeps it by its id and is not told the token beside it (2026-12-25).
  * - the level it was cast at (`spellLevel`) as a combat event's slot goes
  *   (combatEventView.ts): only where the source is one they are sent and its
  *   sheet is theirs to read whole (a PC's is everyone's), or they control its
@@ -252,7 +264,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
   const out: EffectView[] = [];
   const player = viewer.role === 'PLAYER' && viewer.userId !== undefined;
   const owns = ownedBy(viewer, owners);
-  const named = (characterId: string) => owns(characterId) || namesSheet(characterId);
+  const named = (characterId: string) => owns(characterId) || (namesSheet(characterId) && !sheetNameKept(seen, characterId));
   // The token bound to the sheet that they are sent, standing in for a sheet they are not named.
   const boundTokenOf = (characterId: string) => (seen ? [...seen.tokenIds].find((id) => seen.raw.get(id)?.characterId === characterId) : undefined);
   const outweighed = viewer.isGm ? null : outweighedRows(rows);
@@ -304,7 +316,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const markShown = markKnown && (seen.tokenIds.has(markTargetId) || named(markTargetId) ? markTargetId : boundTokenOf(markTargetId));
     // A source sheet they are not named goes as its token they are sent, unless the row names its token already.
     const sourceSheet = sourceKnown && row.sourceCharacterId ? row.sourceCharacterId : null;
-    const sourceToken = sourceKnown ? row.sourceTokenId ?? (sourceSheet && !named(sourceSheet) ? boundTokenOf(sourceSheet) : undefined) : undefined;
+    const besideName = !!sourceSheet && !!row.sourceTokenId && named(sourceSheet) && nameKept(seen, row.sourceTokenId);
+    const sourceToken = sourceKnown && !besideName ? row.sourceTokenId ?? (sourceSheet && !named(sourceSheet) ? boundTokenOf(sourceSheet) : undefined) : undefined;
     // A target sheet they are not named goes as its token they are sent.
     const target = row.targetCharacterId && !named(row.targetCharacterId) ? { targetTokenId: boundTokenOf(row.targetCharacterId) ?? '' } : stored;
     out.push({
@@ -799,7 +812,8 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
   await resendEffects(member.campaignId, io);
   // Answered as the row is sent to them (projectEffects): a sheet a token does not name to them goes as the token they picked.
   if (member.role === 'GM' || !('tokenId' in target)) return { ok: true, markTargetId };
-  const named = (await sheetIdsSentTo(member.campaignId, [member], [markTargetId]))(member)(markTargetId);
+  const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId);
+  const named = !nameKept(seen, target.tokenId) && (await sheetIdsSentTo(member.campaignId, [member], [markTargetId]))(member)(markTargetId);
   return { ok: true, markTargetId: markTargetId === target.tokenId || named ? markTargetId : target.tokenId };
 }
 

@@ -36,7 +36,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import { FACE_REFUSAL } from './combatEvents';
 import { rollForMember } from './dice';
 import { effectsOn, saveRoller, skillCheck } from './effectClock';
-import { seenBy, type Seen } from './effects';
+import { nameKept, seenBy, type Seen } from './effects';
 import { playersAmong } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 import { fifthBlock, listedSkill, sheetHas } from './stealth';
@@ -198,10 +198,10 @@ const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
 });
 
-/** The prompts a player has still to answer, kept as sent to them; each names its token only where they are sent it. */
+/** The prompts a player has still to answer, kept as sent to them; each names its token only where they are sent it, and not beside its sheet where that token keeps its name from them. */
 const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map(({ creatureId, characterId, tokenId, name }) => {
   r.prompted.set(creatureId, (r.prompted.get(creatureId) ?? new Set()).add(userId));
-  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: r.check, label: r.label, ...(r.showDc && { dc: r.dc! }) };
+  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) && !(characterId && nameKept(seen.get(userId), tokenId)) ? tokenId : null, name, check: r.check, label: r.label, ...(r.showDc && { dc: r.dc! }) };
 });
 
 /** Whether a creature's prompt is this member's to see end: they are its player now, or were sent it. */

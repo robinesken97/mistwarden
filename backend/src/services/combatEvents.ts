@@ -137,7 +137,7 @@ import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
-import { applyEffect, campaignEffectsMode, endRows, seenBy, sentTokenHp, type Seen } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sentTokenHp, type Seen } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -646,8 +646,9 @@ async function audiences(campaignId: string, event: CombatEvent): Promise<{ even
   const gets = new Set(members.filter((m) => projectCombatEvent(event, viewerOf(m)) !== null).map((m) => m.userId));
   // Who is sent a creature by name, read off the same sight, so a roll does not read it again (services/dice.ts namedToOf).
   const players = members.filter((m) => m.role !== 'GM');
+  // A token whose name is hidden is named to its controller alone, though the others are sent it: the event ties the roll to it.
   const namedTo = (tokenId: string) => {
-    const list = players.filter((m) => viewerOf(m).seen?.tokenIds.has(tokenId) === true).map((m) => m.userId);
+    const list = players.filter((m) => { const { seen } = viewerOf(m); return seen?.tokenIds.has(tokenId) === true && !nameKept(seen, tokenId); }).map((m) => m.userId);
     return { list, all: list.length === players.length };
   };
   return {
@@ -1302,7 +1303,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, undefined, {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }),
     ...(target.disadvantage && { disadvantage: target.disadvantage }),
-    combat: { combatEventId: event.id, audience }, tags,
+    combat: { combatEventId: event.id, audience, ...(token.nameHidden && { tokenId: token.id }) }, tags,
   });
   delete target.pending;
   if (saved?.traits?.length) target.byTraits = saved.traits;

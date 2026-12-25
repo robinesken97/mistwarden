@@ -261,13 +261,17 @@ export const PLAYER_TOKEN_FIELDS = [
  * controller; to anyone else it goes as null, so a token bound to an NPC
  * sheet does not hand its id to the table. Left out, it is false: a caller
  * that forgets it can only hide too much.
+ *
+ * Mistwarden, 2026-12-25: a token whose name is hidden names its sheet to
+ * nobody but the controller either, whatever `sheetNamed` says: the link
+ * would tell the name.
  */
 export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false, sheetNamed = false): T {
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
   if (!mountSent) delete sent.mountedOn;
-  if (!own && !sheetNamed && sent.characterId) sent.characterId = null;
+  if (!own && (!sheetNamed || token.nameHidden === true) && sent.characterId) sent.characterId = null;
   if (!(own || token.showHpBar === true)) {
     delete sent.hp;
     const hp = token.hp as { current?: unknown } | null | undefined;

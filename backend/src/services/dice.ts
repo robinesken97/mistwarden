@@ -145,6 +145,8 @@ export interface CombatRoll {
     /** Who the event's own read of the map sends a creature by name (namedToOf), so the roll does not read the map again. */
     namedTo?: (tokenId: string) => NamedTo;
   };
+  /** The token rolled for, where its name is hidden and the roll itself names only its sheet (a character's save): its name goes by that token too. */
+  tokenId?: string;
   /** Words that tell who the creature is (its weapon's name, services/combatEvents.ts): taken out where its name is (withoutNames). */
   alsoNames?: string[];
   /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
@@ -418,7 +420,7 @@ export async function rollForMember(
   // that is no combat roll goes out as the GM made it, but one from a sheet some member may not read.
   // A player character every member reads keeps its name where its token may be named in public (its sheet's name goes out).
   const pcByAll = !!token && !!sheetRow && !sheet && token.characterId === sheetRow.id && tokenPublicName(token) !== UNKNOWN_CREATURE;
-  const namedRead = token && !secret && !pcByAll && (combat || sheet || roller.role !== 'GM')
+  const namedRead = !token && combat?.tokenId && !secret ? combat.audience.namedTo?.(combat.tokenId) ?? null : token && !secret && !pcByAll && (combat || sheet || roller.role !== 'GM')
     ? combat?.audience.namedTo?.(token.id) ?? (told ? namedIn(told) : await namedToOf(roller.campaignId, token.id))
     : null;
   // Stored even where every member is on it, for who joins later; sent to the room then.
