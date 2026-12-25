@@ -10,6 +10,7 @@
 //   ?c=split  a sheet that records no levels per class
 //   ?c=pal    Paladin 2 / Sorcerer 1, a Sorcerer level (a spell can be replaced); ?c=third takes Fighter as a third class
 //   ?c=plain  Fighter 1 to 2: a level without any choice
+//   ?cls=Warlock&lv=3  that class up to that level, with the choices its features bring (also Fighter, Ranger, Sorcerer)
 //   ?c=half   ?lv=4 with "A feat instead": a feat that raises one of two scores
 //   ?c=saving / ?c=fail  the last button pressed: the save hangs / fails
 // The page marks <html data-ready> once it stands on its step.
@@ -19,6 +20,7 @@
 import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/services/api';
+import { CHOICE_FEATURES, CHOICE_SUBCLASSES } from './choiceClasses';
 import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import type { Ability } from '@/utils/levelUp';
 import type { Character } from '@/types';
@@ -29,6 +31,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems';
 const q = new URLSearchParams(window.location.search);
 const pal = q.get('c') === 'pal' || q.get('c') === 'third';
 const plain = q.get('c') === 'plain';
+const asked = q.get('cls') ?? '';
+const sub = CHOICE_SUBCLASSES[asked];
 const from = pal || plain ? 1 : Number(q.get('lv') ?? 3) - 1;
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
@@ -66,6 +70,10 @@ const OTHER = pal ? {
 } : plain ? {
   class: 'Fighter', level: 1, stats: { ...STATS, strength: score(16) }, hp: { maximum: 11, current: 11, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 1, remaining: 1 }],
   classes: [{ name: 'Fighter', level: 1 }], spellcasting: undefined,
+} : sub ? {
+  class: asked, level: from, hitDice: [{ class: asked, die: 'd8', maximum: from, remaining: from }],
+  classes: [{ name: asked, level: from, ...(from >= sub.at ? { subclass: sub.name } : {}) }],
+  spellcasting: asked === 'Fighter' ? undefined : { class: asked, ability: 'charisma', spellSaveDC: 13, spellAttackBonus: 5, slots: { '1': { total: 2, used: 0 } }, cantrips: [], spells: [] },
 } : {};
 
 const CHARACTER = {
@@ -78,7 +86,9 @@ const levels = (at: Record<number, string[]>) => Array.from({ length: 20 }, (_, 
 const BARD_KNOWN = [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22];
 const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
   id: `cl-${name.toLowerCase()}`, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z',
-  progression: name === 'Bard'
+  progression: name === asked && CHOICE_FEATURES[name]
+    ? { hitDie, savingThrows: ['strength', 'constitution'], casterKind: name === 'Fighter' ? 'none' : name === 'Ranger' ? 'half' : name === 'Warlock' ? 'pact' : 'full', spellcastingAbility: name === 'Fighter' ? undefined : 'charisma', subclassLevel: CHOICE_SUBCLASSES[name].at, levels: levels(CHOICE_FEATURES[name]) }
+    : name === 'Bard'
     ? {
       hitDie, savingThrows: ['dexterity', 'charisma'], casterKind: 'full', spellcastingAbility: 'charisma', subclassTitle: 'Bard College', subclassLevel: 3,
       levels: levels({ 1: ['Spellcasting', 'Bardic Inspiration'], 2: ['Jack of All Trades', 'Song of Rest'], 3: ['Bard College', 'Expertise'], 4: ['Ability Score Improvement'] })
@@ -116,10 +126,10 @@ const SPELLS = [spell('Burning Hands', 1, 'Evocation', 'Self'), spell('Shatter',
 
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 Object.assign(api, {
-  listCampaignClasses: async () => ({ classes: CLASSES, subclasses: [LORE] }),
+  listCampaignClasses: async () => ({ classes: CLASSES, subclasses: [LORE, ...(sub ? [{ ...LORE, id: 'sc-asked', name: sub.name, className: asked, progression: { features: sub.features }, featureTexts: {} }] : [])] }),
   getCampaignClass: async (_c: string, id: string) => {
     const cls = CLASSES.find((c) => c.id === id)!;
-    return Object.assign({ description: '', featureTexts: {} }, cls, ABOUT[cls.name], { subclasses: cls.name === 'Bard' ? [LORE] : [] });
+    return Object.assign({ description: '', featureTexts: {} }, cls, ABOUT[cls.name], { subclasses: cls.name === 'Bard' ? [LORE] : cls.name === asked && sub ? [{ ...LORE, id: 'sc-asked', name: sub.name, className: asked, progression: { features: sub.features }, featureTexts: {} }] : [] });
   },
   getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: q.get('c') === 'half' ? [{ id: 'f-stance', name: 'Steady Stance', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { abilityBonus: { value: 1, from: ['strength', 'dexterity'] } }, description: 'You stand your ground.', featureTexts: null }] : [] }),
@@ -182,7 +192,7 @@ async function drive(alive: () => boolean) {
     if (title === TITLES.class) {
       if (q.get('c') === 'multi' || q.get('c') === 'third') await press('Fighter');
       if (q.get('c') === 'pal') await press('Sorcerer');
-      if (from === 2) { await until(() => document.querySelector('[role="dialog"] select')); choose('College of Lore'); }
+      if (from === 2) { await until(() => document.querySelector('[role="dialog"] select')); choose(sub?.name ?? 'College of Lore'); }
     } else if (title === TITLES.hp) {
       const random = Math.random;
       Math.random = () => 6.5 / 8;

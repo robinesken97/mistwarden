@@ -56,6 +56,7 @@ import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { levelUpChoices, sheetChoices, type ChoiceStep, type ChoiceView, type GrantWhat, type MappingRow } from '@/utils/rules/effects';
+import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
 import type { ChoiceChange } from '@/services/api';
 import { ChoicePart, GrantPicker, HEAD_UNDER_LIST, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
@@ -852,7 +853,8 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
   const fromSub: FeatureCard[] = subFeatures.map((f) => ({ key: `s-${f.name}`, name: f.name, text: featureDescription(sub!, f.name) }));
   const fromFeat: FeatureCard[] = feat ? [{ key: 'feat', name: feat.name, text: feat.description }] : [];
   // An offer sits under the feature that gives it (the first of that name not served yet); one with no feature (a class's multiclass proficiencies) gets a row of its own.
-  const lowered = (n: string) => n.trim().toLowerCase();
+  // A library may write the name with a curly apostrophe, the choice with a straight one.
+  const lowered = baseFeatureName;
   const served = new Set<string>();
   const offersOf = new Map([...own, ...fromSub, ...fromFeat].map((c) => [c.key, offers.filter((o) => !served.has(o.id) && lowered(o.feature) === lowered(c.name) && (served.add(o.id), true))]));
   const loose = offers.filter((o) => !served.has(o.id));

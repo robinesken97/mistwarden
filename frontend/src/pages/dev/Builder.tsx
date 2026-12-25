@@ -13,6 +13,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/services/api';
+import { CHOICE_FEATURES } from './choiceClasses';
 import CharacterBuilder from '@/components/character/builder/CharacterBuilder';
 import NewCharacterChooser from '@/components/character/builder/NewCharacterChooser';
 import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
@@ -91,7 +92,7 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
       proficiencies: { weapons: 'Daggers, darts, slings, quarterstaffs and light crossbows' },
       startingEquipment: [['Quarterstaff', 'Dagger'], ['Component pouch', 'Arcane focus'], ['Scholar’s pack', 'Explorer’s pack'], ['Spellbook']],
     }
-    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, levels: levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : {}) },
+    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, levels: levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : name === q.get('cls') ? CHOICE_FEATURES[name] ?? {} : {}) },
 }));
 const EVOCATION = {
   id: 'sc-evocation', name: 'School of Evocation', className: 'Wizard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
@@ -127,6 +128,9 @@ const CHOSEN: BuilderState = {
 
 // ?c=grants: a rogue dwarf, so that the skills step has choices that features give.
 if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
+// ?cls=Fighter&lv=1: a human of that class, for the choices its features bring.
+const asked = q.get('cls');
+if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked] }, classSkills: [], improvements: {}, languages: [], spells: [] });
 const step = Number(q.get('step') ?? 0);
 const INITIAL = q.has('empty') ? { step } : {
   step,

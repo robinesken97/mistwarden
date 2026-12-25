@@ -157,6 +157,21 @@ describe('the level-up wizard', () => {
     expect(saved.proficiencies).toMatchObject({ armor: expect.stringContaining('Heavy armor') });
   });
 
+  it('puts a choice under its feature, a curly apostrophe in the library\'s name included', async () => {
+    const ranger = row('c-ranger', 'Ranger', 'srd', {});
+    const hunter = { id: 'sc-hunter', name: 'Hunter', className: 'Ranger', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '', progression: { features: [{ level: 3, name: 'Hunter’s Prey' }] }, featureTexts: {} };
+    api.listCampaignClasses.mockResolvedValue({ classes: [ranger], subclasses: [hunter] });
+    api.getCampaignClass.mockResolvedValue({ ...detail(ranger, {}), subclasses: [hunter] });
+    const c = character({ class: 'Ranger', level: 2, classes: [{ name: 'Ranger', level: 2 }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    open(c);
+    chooseOption(await screen.findByLabelText('Subclass'), 'Hunter');
+    await nextUntil('New features');
+    await screen.findByText('Colossus Slayer');
+    expect(screen.getByText('From the subclass').closest('.row-group')).toHaveTextContent('Colossus Slayer');
+    expect(screen.getAllByText(/^Hunter.s Prey$/)).toHaveLength(1);
+  });
+
   it("offers only the druid list's cantrips for Bonus Cantrip, in the spell library picker", async () => {
     const druid: ClassListRow = { ...row('c-druid', 'Druid', 'srd', { 2: ['Druid Circle'] }), progression: { ...row('c-druid', 'Druid', 'srd', {}).progression, hitDie: 8, casterKind: 'full', subclassLevel: 2, levels: levels({ 2: ['Druid Circle'] }) } };
     const land = { id: 's-land', name: 'Circle of the Land', className: 'Druid', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z', description: null, progression: { features: [{ level: 2, name: 'Bonus Cantrip' }] } };
