@@ -15,11 +15,33 @@ import { AuthenticatedRequest } from '../middleware/rbac';
 import { adminOnly, authenticated } from '../middleware/compose';
 import { readsInstanceText } from '../services/libraryText';
 import logger from '../utils/logger';
+import { prisma } from '../config/database';
+import { SpeciesIconSchema, FeatIconSchema } from '../validators/characterOptions';
 import { characterOptions } from './campaignCharacterOptions';
 import { importOptionMarkdown, deleteImportedOptions } from '../services/optionImport';
 import { sendSpellOutcome as sendOutcome } from './spells';
 
 const router = Router();
+
+/** The symbol an administrator picks for one row, as routes/classes.ts does a class's. */
+function setIcon(kind: 'species' | 'feat', schema: typeof SpeciesIconSchema | typeof FeatIconSchema) {
+  return async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Bad Request', message: `Unknown ${kind} icon` });
+    const args = { where: { id: req.params.id }, data: { icon: parsed.data.icon } };
+    try {
+      const updated = await (kind === 'species' ? prisma.speciesTemplate.updateMany(args) : prisma.featTemplate.updateMany(args));
+      if (updated.count === 0) return res.status(404).json({ error: 'Not Found', message: `No such ${kind}` });
+      return res.json({ id: req.params.id, icon: parsed.data.icon });
+    } catch (error) {
+      logger.error(`Error setting a ${kind} icon:`, error);
+      return res.status(500).json({ error: 'Internal Server Error', message: `Failed to set the ${kind} icon.` });
+    }
+  };
+}
+
+router.patch('/species/:id/icon', adminOnly, setIcon('species', SpeciesIconSchema));
+router.patch('/feats/:id/icon', adminOnly, setIcon('feat', FeatIconSchema));
 
 router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {

@@ -1799,6 +1799,8 @@ model SpeciesTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// A key of the species symbol an administrator picked (validators/characterOptions.ts, SPECIES_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
+  icon         String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1851,6 +1853,8 @@ model FeatTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// A key of the feat symbol an administrator picked (validators/characterOptions.ts, FEAT_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
+  icon         String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 

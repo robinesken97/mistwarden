@@ -718,6 +718,8 @@ A description holds the words on the group first, then the kind, the creature it
 
 ### Tables and rules of your own books
 
+**Administration › Library** also lists the classes, species and feats with their symbols; choose a row to pick another one. A feat without a pick shows its kind, read from the English words of its text.
+
 **Administration › Library › Tables and rules** takes what your own books bring beside their entries. Each is a JSON file:
 
 - **Encounter budget**: the XP thresholds by level and the factors by number of creatures that encounters are rated by. Mistwarden brings none. **Import** stores the file in place of the one there, **Remove** in its **...** menu deletes it after a question.

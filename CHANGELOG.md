@@ -51,6 +51,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
 - **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
 
+### Added (symbols for species and feats)
+- Every SRD species has a symbol of its own, and a feat shows what kind it is (weapon, armor, magic, skill, body, mind, luck, movement), in the Library, the builder, the feat picker and on sheets. An administrator can change either in Administration, Library.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 
