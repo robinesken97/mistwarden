@@ -2,7 +2,7 @@
 /** A door's lock as the Walls panel reads and sets it (utils/doorLocks.ts). */
 
 import { describe, it, expect } from 'vitest';
-import { doorLockOf, lockDcOf, withDoorLock } from '../doorLocks';
+import { doorLockOf, isUnfoundDoor, lockDcOf, wallForPlayers, withDoorLock, withWallType } from '../doorLocks';
 import type { WallSegment } from '@/types/walls';
 
 const door = (over: Partial<WallSegment> = {}): WallSegment => ({ id: 'd', x1: 0, y1: 0, x2: 0, y2: 50, type: 'door-locked', ...over });
@@ -38,5 +38,31 @@ describe('a door\'s lock', () => {
   it('putting Arcane Lock on locks a shut door; an open one stays open', () => {
     expect(withDoorLock(door({ type: 'door-closed' }), { arcaneLock: true }).type).toBe('door-locked');
     expect(withDoorLock(door({ type: 'door-open' }), { arcaneLock: true }).type).toBe('door-open');
+  });
+});
+
+describe('a secret or stuck door', () => {
+  it('sets and takes off its DCs and marks, never storing false', () => {
+    const set = withDoorLock(door({ type: 'door-closed' }), { secret: true, findDc: 15, breakDc: 20 });
+    expect(set).toEqual(door({ type: 'door-closed', secret: true, findDc: 15, breakDc: 20 }));
+    expect(doorLockOf(set)).toMatchObject({ secret: true, findDc: 15, breakDc: 20 });
+    expect(withDoorLock(set, { secret: false, findDc: null, breakDc: null })).toEqual(door({ type: 'door-closed' }));
+  });
+
+  it('stuck locks the door, and goes as the door is no longer locked', () => {
+    const stuck = withDoorLock(door({ type: 'door-open' }), { stuck: true });
+    expect(stuck).toEqual(door({ stuck: true }));
+    expect(withWallType(stuck, 'door-closed')).toEqual(door({ type: 'door-closed' }));
+    expect(withWallType(stuck, 'door-locked').stuck).toBe(true);
+    expect(withDoorLock(stuck, { stuck: false })).toEqual(door());
+  });
+
+  it('is a plain wall to the players while it is shut, and an open one a door, with nothing of either', () => {
+    const all = { secret: true, findDc: 15, breakDc: 20, lockDc: 12, arcaneLock: true, lockPasses: ['c'], lockSuppressedRounds: 3 } as const;
+    expect(wallForPlayers(door({ ...all, lockPasses: ['c'], stuck: true }))).toEqual(door({ type: 'wall' }));
+    expect(wallForPlayers(door({ ...all, lockPasses: ['c'], type: 'door-closed' }))).toEqual(door({ type: 'wall' }));
+    expect(wallForPlayers(door({ ...all, lockPasses: ['c'], type: 'door-open' }))).toEqual(door({ type: 'door-open' }));
+    expect(wallForPlayers(door({ lockDc: 12 }))).toEqual(door({ type: 'door-closed' }));
+    expect(isUnfoundDoor(door({ secret: true, type: 'door-open' }))).toBe(false);
   });
 });

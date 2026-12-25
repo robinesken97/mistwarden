@@ -516,6 +516,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsPoisoned: 'against being poisoned',
   vsRestrained: 'against being restrained',
   vsStunned: 'against being stunned',
+  fromAuraSide: 'from the side of the aura\'s holder',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

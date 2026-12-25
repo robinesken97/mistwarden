@@ -561,6 +561,13 @@ describe('spellRequests', () => {
     expect(spellRequests(ctx, ray({ targets: ['a', 'a', 'b', 'b'], slotLevel: 3 })).ok).toBe(true);
   });
 
+  it('what a feature adds once a cast rides on the first ray alone, anything else on each', () => {
+    const own = (once?: true) => ({ source: { kind: 'feature' as const, name: 'Test Spark' }, effectName: 'Test Spark', modifier: { kind: 'spellMod' as const, mod: { do: 'damage' as const, dice: { count: 1, sides: 8 as const }, ...(once && { once }) } } });
+    const dice = (once?: true) => { const built = spellRequests(ctx, ray({ mods: [own(once)] })); return built.ok && built.requests.map((r) => r.kind === 'attack' && r.damage?.expression); };
+    expect(dice(true)).toEqual(['2d6+1d8', '2d6', '2d6']);
+    expect(dice()).toEqual(['2d6+1d8', '2d6+1d8', '2d6+1d8']);
+  });
+
   it('a cantrip sends no slot level, and its dice grow with the character', () => {
     const bolt: SpellSummary = { id: 'fb', name: 'Fire Bolt', level: 0, school: 'Evocation', attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' } as SpellSummary;
     const built = spellRequests(ctx, { spell: { name: 'Fire Bolt', level: 0 }, linked: bolt, slotLevel: null, characterLevel: 11, mods: [], attackBonus: 7, targets: ['a'] });

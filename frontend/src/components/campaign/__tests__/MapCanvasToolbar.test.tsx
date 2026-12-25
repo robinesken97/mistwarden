@@ -179,8 +179,8 @@ const classesOf = (el: Element) => el.className.split(/\s+/);
 
 /** The buttons of the menu open now. */
 const menuButtons = () => {
-  const first = screen.getByText(/^(Edit Token|Open Door)$/);
-  return Array.from(first.parentElement!.querySelectorAll('button'));
+  const first = screen.getByText(/^(Edit|Open Door)$/);
+  return Array.from(first.closest('.fixed')!.querySelectorAll('button'));
 };
 
 beforeAll(() => {
@@ -394,7 +394,7 @@ describe('the menus on a touch screen', () => {
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 19)]); });
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Move to Map…'));
+    fireEvent.click(screen.getByText('Move to Map'));
 
     const items = menuButtons();
     expect(items.map((b) => b.textContent)).toContain('Map B');
@@ -414,27 +414,27 @@ describe('the menus on a touch screen', () => {
     const capped = ['pointer-coarse:max-h-[calc(100dvh-1rem)]', 'pointer-coarse:overflow-y-auto', 'pointer-coarse:overscroll-contain'];
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    expect(classesOf(screen.getByText('Edit Token').parentElement!)).toEqual(expect.arrayContaining(capped));
+    expect(classesOf(screen.getByText('Edit').closest('.fixed')!)).toEqual(expect.arrayContaining(capped));
 
     fireEvent.click(document.body);
     fireEvent.contextMenu(surface(), px(150, 104));
-    expect(classesOf(screen.getByText('Open Door').parentElement!)).toEqual(expect.arrayContaining(capped));
+    expect(classesOf(screen.getByText('Open Door').closest('.fixed')!)).toEqual(expect.arrayContaining(capped));
   });
 
-  // Opening Move to Map… made the menu taller where it already stood, so its
+  // Opening Move to Map made the menu taller where it already stood, so its
   // foot could pass the bottom of the screen.
-  it('places the token menu again when Move to Map… opens, so it stays on the screen', () => {
+  it('places the token menu again when Move to Map opens, so it stays on the screen', () => {
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 9)]); });
 
     // Opened at y 525 on a window 768 tall, where it fits below the point.
     fireEvent.contextMenu(surface(), square(0, 9));
-    const menu = screen.getByText('Edit Token').parentElement!;
+    const menu = screen.getByText('Edit').closest<HTMLElement>('.fixed')!;
     expect(menu.style.top).toBe('525px');
 
     // With the maps listed it is 400 tall, so it opens upward from the point.
     menu.getBoundingClientRect = () => ({ left: 25, top: 525, width: 200, height: 400, right: 225, bottom: 925, x: 25, y: 525, toJSON: () => ({}) }) as DOMRect;
-    fireEvent.click(screen.getByText('Move to Map…'));
+    fireEvent.click(screen.getByText('Move to Map'));
     expect(menu.style.top).toBe('125px');
   });
 

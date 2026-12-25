@@ -8,6 +8,7 @@
 //
 // Query:
 //   ?as=gm|player|spectator   who looks (player: Ilse, spectator: Kai); default gm
+//   the DM's menus: right-click a character, or "..." on Jonas (a player with no character) and Kai (a spectator), then "Make DM" for its question
 //   ?open=0,2                 the rows whose stepper starts open (by their place in the list)
 //   ?state=empty|error|loading   the roster's other states
 //   ?extra                    a long name, a character with no hit points, one of another system, three-digit hit points

@@ -66,7 +66,7 @@ import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawi
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
-import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
+import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -2836,6 +2836,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
     // Hidden or shown, its name decides whether the effects on its sheet go by the sheet or by the token (services/effects.ts projectEffects).
     if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
+
+    if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
+      await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, tokenId));
+    }
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
     const reach = (t: Token) => JSON.stringify([t.nameHidden === true, t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);

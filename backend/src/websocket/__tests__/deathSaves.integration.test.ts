@@ -215,8 +215,8 @@ describe('deathSave.roll', () => {
     await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet(0), featuresAndTraits: [{ name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } }] }) } });
     const owner = await connect('owner');
     const result = waitForEvent<{ d20: number }>(owner, 'deathSave.result');
-    // The check of the expression, the 1, the die rolled again.
-    const shown = [0.3, 0, 0.5];
+    // The 1, the die rolled again.
+    const shown = [0, 0.5];
     const real = Math.random;
     const random = jest.spyOn(Math, 'random').mockImplementation(() => (shown.length ? shown.shift()! : real()));
     owner.emit('deathSave.roll', { characterId });

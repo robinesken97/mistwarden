@@ -77,6 +77,7 @@ import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import SceneLine from '@/components/campaign/SceneLine';
 import Tooltip from '@/components/ui/Tooltip';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
@@ -227,7 +228,7 @@ export default function DesktopTable({
   onLeft,
 }: DesktopTableProps) {
   const leavePage = useLeavePage();
-  const { userRole } = useCampaign();
+  const { userRole, viewedMap } = useCampaign();
   const { status } = useWebSocket();
   const isGM = userRole === 'GM';
   const { data: serverConfig } = useServerConfigQuery();
@@ -927,6 +928,7 @@ export default function DesktopTable({
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
+          <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
           {campaign.currentVibe && (
             <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
               {/* The DM's card is the narrowest: below 15.5rem the symbol would wrap the name, and the DM has the time in Session. */}

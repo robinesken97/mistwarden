@@ -1,0 +1,17 @@
+// /dev/play/aldric: the real play page (/characters/:id/play) with the sample character, no login and no backend.
+import CharacterPlayPage from '@/pages/CharacterPlayPage';
+import { AuthContext } from '@/contexts/AuthContext';
+import { api } from '@/services/api';
+import { paladin } from './sheet/aldric';
+
+// The sample's stored data as the sheet's own page finds it: its owner's, in no campaign.
+const ALDRIC = { ...paladin(38), id: 'aldric', userId: 'dev', updatedAt: '2026-12-25T00:00:00.000Z' };
+api.getCharacter = async () => ({ character: ALDRIC });
+
+export default function PlayDev() {
+  return (
+    <AuthContext.Provider value={{ user: { id: 'dev', displayName: 'Robin' } } as never}>
+      <CharacterPlayPage />
+    </AuthContext.Provider>
+  );
+}

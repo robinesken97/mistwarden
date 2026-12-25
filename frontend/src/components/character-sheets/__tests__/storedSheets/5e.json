@@ -458,7 +458,8 @@
           "save"
         ],
         "atMost": 1,
-        "weaponOnly": true
+        "weaponOnly": true,
+        "damageType": "fire"
       },
       "rider": {
         "dice": {

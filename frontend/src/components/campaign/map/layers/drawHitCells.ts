@@ -14,7 +14,7 @@
 import type { MapArea } from '@/types/areas';
 import { areaCellSetting, hitCells, type AreaFrame, type AreaHitSetting, type AreaOutline, type Pt } from '@/utils/areaGeometry';
 import { cellCentre, isHexGrid, type GridFrame } from '@/utils/tokenCentre';
-import { themeRgb } from '../themeRgb';
+import { mapRgb } from '../themeRgb';
 
 /** One closed boundary of the lit squares, corners in map pixels. */
 export type Loop = ReadonlyArray<readonly [number, number]>;
@@ -159,7 +159,7 @@ export function drawHitLoops(ctx: CanvasRenderingContext2D, loops: readonly Loop
   ctx.lineJoin = 'round';
   ctx.fillStyle = light ? `rgba(${darkLine(stroke).join(', ')}, 0.3)` : lighten(stroke, 0.6, 0.26);
   ctx.fill('nonzero');
-  ctx.strokeStyle = light ? 'rgba(255, 255, 255, 0.55)' : themeRgb('bg-base', '20 20 19', 0.6);
+  ctx.strokeStyle = light ? 'rgba(255, 255, 255, 0.55)' : mapRgb('bg-base', '20 20 19', 0.6);
   ctx.lineWidth = 4.5 / zoom;
   ctx.stroke();
   ctx.strokeStyle = light ? `rgb(${darkLine(stroke).join(', ')})` : lighten(stroke, 0.7, 1);

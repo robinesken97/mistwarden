@@ -6,7 +6,10 @@
 // Spell area card with Place: Trigger, filled from Glyph of Warding; the
 // DM's trigger card as it comes, and resolved (the log line); the sheet's
 // inventory with the Wand of Magic Missiles opened on Spend charges. Sample
-// names are SRD 5.1 or invented.
+// names are SRD 5.1 or invented. The trap states (2026-12-26): the editor's
+// fold "Detection and disarming" opened, a hidden and a found trap's card,
+// who notices it, Find Traps, and fired traps with several attacks and with a
+// condition. The buttons ask the server, so nothing answers them here.
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
@@ -14,13 +17,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Zap } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
-import type { AreaDamageEvent, MapArea, TriggerFiredEvent } from '@/types/areas';
+import type { AreaDamageEvent, MapArea, TrapCharacter, TriggerFiredEvent } from '@/types/areas';
+import type { Token } from '@/types';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { RailCard } from '@/components/campaign/map/cardParts';
 import SpellAreaCard, { useAreaChoices } from '@/components/campaign/map/SpellAreaCard';
 import type { MapAreas } from '@/components/campaign/map/useMapAreas';
-import { TriggerCard } from '@/components/campaign/map/TriggerPrompts';
+import { TriggerCard, type TriggerCardState } from '@/components/campaign/map/TriggerPrompts';
+import AreaCard from '@/components/campaign/map/AreaCard';
+import { TrapNoticeCard, TrapSenseCard } from '@/components/campaign/map/TrapNotices';
 import { drawAreas } from '@/components/campaign/map/layers/drawAreas';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
@@ -71,6 +77,33 @@ const DEALT: AreaDamageEvent = {
   areaId: 'glyph', mapId: 'm1', tokenId: 'brann', characterId: 'char-brann', name: 'Glyph of Warding', when: 'trigger', mode: 'auto',
   dice: '5d8', damageType: 'fire', rolled: 26, save: { ability: 'dex', dc: 14, total: 9, passed: false }, amount: 26, applied: true,
 };
+
+// ── Traps ──
+const PIT: MapArea = { ...GLYPH, id: 'pit', label: 'Hidden Pit', spellId: null, damage: null, damageType: null, saveAbility: null, saveDc: null, sizeFt: 10, detectDc: 15, disableDc: 12, dispelDc: null, magical: false, fallFt: 20, disabled: false };
+const WARD: MapArea = { ...PIT, id: 'ward', label: 'Rune of Flame', magical: true, dispelDc: 14, fallFt: null, hiddenFromPlayers: false };
+const TRAP_TOKENS = [{ id: 'ilse', name: 'Ilse', type: 'player' }, { id: 'brann', name: 'Brann', type: 'player' }] as unknown as Token[];
+const STILL = { reach: null, armed: false, refused: false, words: null, ready: true, busy: false, go: async () => undefined };
+const NOTICERS: TrapCharacter[] = [
+  { tokenId: 'ilse', name: 'Ilse', passive: 16, light: 'clear', notices: true, distanceFt: 10, inSight: true },
+  { tokenId: 'brann', name: 'Brann', passive: 11, light: 'dim', notices: false, distanceFt: 5, inSight: true },
+  { tokenId: 'odo', name: 'Odo', passive: null, light: 'clear', notices: null, distanceFt: 30, inSight: false },
+];
+const DARTS: TriggerFiredEvent = {
+  id: 'c3', areaId: 'darts', mapId: 'm1', tokenId: 'goblin', tokenName: 'Goblin', name: 'Dart Trap', spellId: null, dice: '1d4', damageType: 'piercing',
+  extra: { dice: '1d6', damageType: 'poison' }, attack: { bonus: 8, count: 3, targets: 'trigger' }, hidden: true, onceOnly: false, mode: 'suggest', triggerOn: 'enter',
+};
+const dart = (face: number, outcome: 'hit' | 'miss') => ({ tokenId: 'goblin', name: 'Goblin', face, total: face + 8, ac: 15, outcome });
+const dartHit = (piercing: number, poison: number, critical?: true): AreaDamageEvent => ({
+  areaId: 'darts', mapId: 'm1', tokenId: 'goblin', name: 'Dart Trap', when: 'trigger', mode: 'suggest', dice: '1d4', damageType: 'piercing', rolled: piercing + poison, amount: piercing + poison, applied: false,
+  magical: false, ...(critical && { critical }), parts: [{ type: 'piercing', dice: '1d4', amount: piercing }, { type: 'poison', dice: '1d6', amount: poison }],
+});
+const NET: TriggerFiredEvent = { ...DARTS, id: 'c4', areaId: 'net', name: 'Falling Net', dice: null, damageType: null, extra: undefined, attack: undefined, conditionAlways: 'restrained', escape: { ability: 'str', dc: 10 } };
+const TRAP_CARDS: Array<[string, TriggerCardState]> = [
+  ['Dart trap (DM), when it fires', { fired: DARTS, resolved: false, outcomes: [] }],
+  ['Dart trap, after Resolve: hit, miss, critical hit', { fired: DARTS, resolved: true, attacks: [dart(12, 'hit'), dart(2, 'miss'), dart(20, 'hit')], outcomes: [dartHit(3, 4), dartHit(5, 6, true)] }],
+  ['Dart trap in Manual, after Resolve', { fired: { ...DARTS, mode: 'manual' }, resolved: true, outcomes: [] }],
+  ['Falling net, after Resolve: a condition that always applies', { fired: NET, resolved: true, outcomes: [] }],
+];
 
 const INVENTORY: FifthEditionInventoryItem[] = [
   { name: 'Wand of Magic Missiles', quantity: 1, rarity: 'uncommon', charges: { max: 7, used: 2, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' },
@@ -146,6 +179,14 @@ function useOpenWand() {
   }, []);
 }
 
+/** Opens the editor's fold, as a tap would, so its fields can be seen. */
+function useOpenFold() {
+  useEffect(() => {
+    const head = [...document.querySelectorAll<HTMLElement>('button[aria-expanded="false"]')].find((b) => b.textContent?.startsWith('Detection and disarming'));
+    head?.click();
+  }, []);
+}
+
 export default function TrigItem() {
   const queryClient = useQueryClient();
   useState(() => {
@@ -160,9 +201,14 @@ export default function TrigItem() {
     choices.applySpell(GLYPH_SPELL);
     choices.setKind('trigger');
     choices.setSaveDc(14);
+    choices.setDetectDc(15);
+    choices.setDisableDc(15);
+    choices.setMagical(true);
+    choices.setDispelDc(13);
     return null;
   });
   useOpenWand();
+  useOpenFold();
   return (
     <CampaignContext.Provider value={CONTEXT}>
       <main className="min-h-page bg-canvas p-4 text-ink">
@@ -188,21 +234,51 @@ export default function TrigItem() {
           <div className="contents">
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">Trigger card (DM), when it fires</h2>
-              <TriggerCard card={{ fired: FIRED, resolved: false, outcome: null }} onClose={noop} />
+              <TriggerCard card={{ fired: FIRED, resolved: false, outcomes: [] }} onClose={noop} />
             </section>
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">After Resolve</h2>
-              <TriggerCard card={{ fired: FIRED, resolved: true, outcome: DEALT }} onClose={noop} />
+              <TriggerCard card={{ fired: FIRED, resolved: true, outcomes: [DEALT] }} onClose={noop} />
             </section>
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">Crossing card (DM), a drag across a zone</h2>
-              <TriggerCard card={{ fired: CROSSED, resolved: false, outcome: null }} onClose={noop} />
+              <TriggerCard card={{ fired: CROSSED, resolved: false, outcomes: [] }} onClose={noop} />
             </section>
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">Crossing, after Resolve</h2>
-              <TriggerCard card={{ fired: CROSSED, resolved: true, outcome: CROSSED_DEALT }} onClose={noop} />
+              <TriggerCard card={{ fired: CROSSED, resolved: true, outcomes: [CROSSED_DEALT] }} onClose={noop} />
             </section>
           </div>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">A trap's card (DM), hidden and mechanical</h2>
+            <AreaCard area={PIT} covers={[]} move={STILL} onClose={noop} onDelete={noop} trap={{ area: PIT, tokens: TRAP_TOKENS }} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">A trap's card (DM), found and magical</h2>
+            <AreaCard area={WARD} covers={[]} move={STILL} onClose={noop} onDelete={noop} trap={{ area: WARD, tokens: TRAP_TOKENS }} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">A trap's card (DM), disabled</h2>
+            <AreaCard area={WARD} covers={[]} move={STILL} onClose={noop} onDelete={noop} trap={{ area: { ...WARD, disabled: true }, tokens: TRAP_TOKENS }} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">Who notices (DM)</h2>
+            <TrapNoticeCard name="Hidden Pit" detectDc={15} magical={false} characters={NOTICERS} onClose={noop} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">A creature near a trap (DM), unasked</h2>
+            <TrapNoticeCard name="Hidden Pit" detectDc={15} magical={false} characters={NOTICERS.slice(0, 1)} unasked onClose={noop} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">Sense traps (DM)</h2>
+            <TrapSenseCard casterName="Ilse" sensed={{ ok: true, line: 'You sense the presence of a trap: bludgeoning damage, magic.', traps: [{ areaId: 'pit', nature: 'bludgeoning damage', distanceFt: 25 }, { areaId: 'ward', nature: 'magic', distanceFt: 60 }] }} areas={[PIT, WARD]} onClose={noop} />
+          </section>
+          {TRAP_CARDS.map(([title, card]) => (
+            <section key={title} className="flex flex-col gap-2">
+              <h2 className="text-sm text-ink-muted">{title}</h2>
+              <TriggerCard card={card} onClose={noop} />
+            </section>
+          ))}
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Dice log (DiceResult as is)</h2>
             <div className="flex flex-col gap-2">

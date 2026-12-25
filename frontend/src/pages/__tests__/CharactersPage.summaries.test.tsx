@@ -14,7 +14,7 @@ import type { Character, CharacterSummary } from '@/types';
 import CharactersPage from '../CharactersPage';
 
 const summary = {
-  id: 'char-1', userId: 'u1', name: 'Sheet A', gameSystem: 'FIFTH_EDITION', campaignId: null, campaign: null,
+  id: 'char-1', userId: 'u1', name: 'Sheet A', gameSystem: 'FANTASY_D20', campaignId: null, campaign: null,
   tokenImageUrl: null, updatedAt: '2026-01-01T00:00:00.000Z', createdAt: '2026-01-01T00:00:00.000Z',
 } as unknown as CharacterSummary;
 const full = { ...summary, data: { background: 'Acolyte' } } as unknown as Character;

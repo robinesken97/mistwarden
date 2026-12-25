@@ -24,6 +24,8 @@ import { useStatBlockCards } from '../map/statCardSlots';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER', gameSystem: 'FIFTH_EDITION' as string | null }));
 
+// It reads the server (EncounterLine.test.tsx).
+vi.mock('../EncounterLine', () => ({ default: () => null }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     userRole: seat.role,
