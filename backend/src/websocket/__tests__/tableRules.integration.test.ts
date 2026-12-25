@@ -14,6 +14,8 @@ import { createWsTestServer, emitPatiently, WsTestServer } from '../../__tests__
 import { toJson } from '../../utils/prisma-json';
 import { clearStealth, type HiddenAgainst } from '../../services/stealth';
 import * as dice from '../../services/dice';
+import { clearState, setState } from '../initiativeState';
+import { syncZones, zonesAfterWalls } from '../../services/areaZones';
 
 jest.setTimeout(30000);
 
@@ -215,6 +217,98 @@ describe('a caster that cannot speak', () => {
       expect(told('player')).toEqual([]);
       expect(told('gm')).toEqual([expect.stringMatching(/^mirel cast Shout .* aloud where it cannot speak/)]);
     });
+});
+
+describe('a reaction spell of a creature that cannot speak', () => {
+  const offers: Array<{ id: string; options?: Array<{ name: string }> }> = [];
+  beforeAll(async () => {
+    await prisma.spellTemplate.create({ data: { campaignId, name: 'Shield', level: 1, castingTime: '1 reaction', classes: ['Sorcerer'], components: 'V, S' } });
+    player.on('reaction.offer', (offer) => { offers.push(offer); });
+  });
+  beforeEach(async () => {
+    offers.length = 0;
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(sheet({ armorClass: 12, spellcasting: { ability: 'charisma', slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true }] } })) } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'goblin', turnId: randomUUID(), combatants: ['goblin', 'mirel'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: null })) });
+  });
+  afterEach(() => clearState(campaignId));
+  const hit = async () => {
+    expect(await swing(gm, { actorTokenId: 'goblin', targetTokenId: 'mirel', roll: { expression: '1d1+30' }, damage: { expression: '1d4' } })).toMatchObject({ ok: true });
+    await settle();
+    return offers.flatMap((o) => o.options?.map((x) => x.name) ?? []);
+  };
+
+  it('is offered while it can, not in silence, and refused on a card from before', async () => {
+    expect(await hit()).toEqual(['Shield']);
+    await silence();
+    expect(await call(player, 'reaction.resolve', { id: offers[0].id, choice: 'use', slotLevel: 1 })).toMatchObject({ ok: false, error: 'That reaction cannot be taken now' });
+    offers.length = 0;
+    expect(await hit()).toEqual([]);
+  });
+
+  it('is left to its player in suggest', async () => {
+    await automation({ effects: 'suggest' });
+    await silence();
+    expect(await hit()).toEqual(['Shield']);
+  });
+});
+
+describe('areas and walls', () => {
+  // A wall between the squares x 2 and 3, over the whole height; the caster at 2, the goblin at 3, the ogre at 4.
+  const WALL = { id: 'w1', x1: 150, y1: 0, x2: 150, y2: 500, type: 'wall' };
+  const walls = (list: object[]) => prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson(list) } });
+  const rules = (value: Extra) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson(value) } });
+  const blast = async (name: string, socket = player, extra: Extra = {}) => {
+    const answer = await call(socket, 'combat.request', { kind: 'save', mapId, actorTokenId: 'mirel', targetTokenIds: [], ability: 'dex', spell: { name: `${name} ${runId}`, slotLevel: 1 }, damage: { expression: '1d6' }, area: { shape: 'sphere', anchorX: 75, anchorY: 425, sizeFt: 20, exact: true }, ...extra });
+    if (!answer.ok) return answer;
+    const row = await prisma.combatEvent.findUnique({ where: { id: answer.eventId } });
+    return (row?.data as { targets: Array<{ creature: { tokenId: string } }> } | undefined)?.targets.map((t) => t.creature.tokenId).sort() ?? [];
+  };
+  beforeAll(() => prisma.spellTemplate.create({ data: { campaignId, name: `Rolling Flame ${runId}`, level: 1, castingTime: '1 action', classes: ['Sorcerer'], components: 'S', description: 'The fire spreads around corners.' } }));
+  afterEach(async () => { await walls([]); await rules({}); });
+
+  it('stop a spell\'s area at a wall or a closed door, not at an open one or a window; one that spreads goes round', async () => {
+    expect(await blast('Gesture')).toEqual(['goblin', 'mirel', 'ogre']);
+    for (const type of ['wall', 'door-closed', 'door-locked']) {
+      await walls([{ ...WALL, type }]);
+      expect(await blast('Gesture')).toEqual(['mirel']);
+    }
+    expect(await blast('Rolling Flame')).toEqual(['goblin', 'mirel', 'ogre']);
+    for (const type of ['door-open', 'window']) {
+      await walls([{ ...WALL, type }]);
+      expect(await blast('Gesture')).toEqual(['goblin', 'mirel', 'ogre']);
+    }
+  });
+
+  it('do not where the campaign switched it off', async () => {
+    await walls([WALL]);
+    await rules({ wallsStopAreas: false });
+    expect(await blast('Gesture')).toEqual(['goblin', 'mirel', 'ogre']);
+  });
+
+  it('leave out a creature a player names behind one, with the answer of any cast; the DM may name it', async () => {
+    await walls([WALL]);
+    expect(await blast('Gesture', player, { targetTokenIds: ['goblin'] })).toEqual(['mirel']);
+    expect(await call(player, 'combat.request', { kind: 'save', mapId, actorTokenId: 'mirel', targetTokenIds: ['goblin'], ability: 'dex', spell: { name: `Gesture ${runId}`, slotLevel: 1 }, area: { shape: 'sphere', anchorX: 225, anchorY: 425, sizeFt: 5, exact: true } }))
+      .toEqual({ ok: true, eventId: expect.any(String), groupId: null });
+    expect(await blast('Gesture', gm, { targetTokenIds: ['goblin'] })).toEqual(['goblin', 'mirel']);
+  });
+
+  it('a zone holds who stands on its side, and is worked out again as the door opens; one drawn by hand goes through', async () => {
+    const spellId = (await prisma.spellTemplate.findFirstOrThrow({ where: { name: `Gesture ${runId}` } })).id;
+    const zone = (extra: Extra) => silence({ effect: 'slowed', anchorX: 75, label: 'Mire', ...extra });
+    const held = async () => (await prisma.activeEffect.findMany({ where: { campaignId } })).map((r) => r.targetTokenId ?? 'mirel').sort();
+    await walls([{ ...WALL, type: 'door-closed' }]);
+    await zone({ spellId });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await held()).toEqual(['mirel']);
+    await walls([{ ...WALL, type: 'door-open' }]);
+    await zonesAfterWalls(server.io, campaignId, mapId);
+    expect(await held()).toEqual(['goblin', 'mirel', 'ogre']);
+    await walls([WALL]);
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { spellId: null } });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await held()).toEqual(['goblin', 'mirel', 'ogre']);
+  });
 });
 
 describe('a lance', () => {

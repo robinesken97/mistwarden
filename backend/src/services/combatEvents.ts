@@ -107,7 +107,7 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
-import { areaHitFor, areaPath, tokensInArea } from '../utils/areaGeometry';
+import { areaHitFor, areaHitsToken, areaPath, goesRoundCorners, tokensInArea } from '../utils/areaGeometry';
 import type { GridType } from '../utils/tokenCentre';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { collectSheetFeatures } from '../utils/featureEntries';
@@ -155,7 +155,7 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
-import { frameOf } from './areaZones';
+import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce } from './answeredOnce';
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
@@ -238,7 +238,7 @@ async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveReque
     select: {
       id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
       level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true, components: true,
-      ritual: true, projectiles: true, projectilesPerSlot: true,
+      ritual: true, projectiles: true, projectilesPerSlot: true, description: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
@@ -371,7 +371,7 @@ export function makesDeathSaves(_token: Token): boolean {
 // ── Reading the table ──
 
 const MAP_SELECT = {
-  id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true,
+  id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, wallSegments: true,
   campaign: { select: { gameSystem: true, currentMapId: true, playersSeeDefenses: true, playersSeeTargetNumbers: true, automation: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 type TableMap = Prisma.MapGetPayload<{ select: typeof MAP_SELECT }>;
@@ -879,11 +879,19 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   }
 
   // The targets: those named, then for a save every creature the area hits (the campaign's rule, utils/areaGeometry.ts areaHitFor).
-  const targets: Array<{ token: Token; added: boolean }> = (ask?.named ?? checked.named).map((token) => ({ token, added: false }));
+  let targets: Array<{ token: Token; added: boolean }> = (ask?.named ?? checked.named).map((token) => ({ token, added: false }));
   if (request.kind === 'save' && request.area) {
     const a = request.area;
-    const frame = frameOf(table.map, table.map.campaign.gameSystem, table.map.campaign.rules);
-    const { outline } = areaPath({ shape: a.shape, anchorX: a.anchorX, anchorY: a.anchorY, angle: a.angle ?? 0, sizeFt: a.sizeFt, widthFt: a.widthFt ?? null, exact: a.exact ?? false }, frame);
+    // Walls stop it as they stop a placed one, a breath's too; not a spell that spreads around corners.
+    const spell = request.spell ? await spellRowOf(campaignId, request.spell) : null;
+    const { cover, ...plain } = await coveredFrame(prisma, table.map);
+    const frame = { ...plain, ...(cover && !goesRoundCorners(request.spell?.name, spell?.description) && { cover }) };
+    const { outline } = areaPath({ shape: a.shape, anchorX: a.anchorX, anchorY: a.anchorY, angle: a.angle ?? 0, sizeFt: a.sizeFt, widthFt: a.widthFt ?? null, exact: a.exact ?? false, spellId: request.spell?.id ?? 'asked' }, frame);
+    // A creature a player named behind a wall is left out without a word: the wall may be one they are not shown. The DM's word stands.
+    if (outline.cover && member.role !== 'GM') {
+      const { cover: _cover, ...open } = outline;
+      targets = targets.filter(({ token }) => !areaHitsToken(open, frame, token, 'touch') || areaHitsToken(outline, frame, token, 'touch'));
+    }
     const creatures = table.tokens.filter((t) => t.type !== 'object' && (t.layer ?? 'token') === 'token' && t.id !== ask?.notOn);
     for (const token of tokensInArea(creatures, outline, frame, areaHitFor(a, frame))) {
       if (!targets.some((t) => t.token.id === token.id)) targets.push({ token, added: true });
@@ -966,7 +974,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const newCast = !!request.spell && !request.goesOn && !(request.kind === 'attack' && request.groupId);
   // SRD 5.1, Verbal: spoken aloud, but not with Subtle Spell nor from an item ("requires no components"); a scroll is read out.
   const verbal = newCast && !!actor && request.castFrom !== 'item' && !request.casting?.metamagic?.includes('Subtle Spell') && await isSpoken(campaignId, request.spell!, actorSheet?.data);
-  const voice = verbal ? await voiceOf(campaignId, mapId, actor, actorSheet?.data, frameOf(table.map, table.map.campaign.gameSystem, table.map.campaign.rules)) : null;
+  const voice = verbal ? await voiceOf(campaignId, mapId, actor, actorSheet?.data, await coveredFrame(prisma, table.map)) : null;
   const unspoken = voice ? spokenProblem(request.spell!.name, voice, { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }) : {};
   if (unspoken.refusal) return refuse(unspoken.refusal);
   // The materials of a new cast; one made as a reaction has its card's answer (Shield, Hellish Rebuke: none in SRD 5.1).
@@ -1042,10 +1050,11 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   };
   const isCast = newCast && !request.casting?.metamagic?.includes('Subtle Spell');
   /** The cast is made: a voice that was there to be heard gives the position away, countered or not. */
-  const spoken = async () => {
+  const spoken = async (attacked = false) => {
     if (!actor || !verbal) return;
     if (unspoken.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name} aloud where it cannot speak, by something its player does not know of.`, actor.id);
-    if (!voice!.shown && !voice!.kept) await bestEffort('stealth.spell', () => endHiding(campaignId, actor, 'spell'));
+    // `attacked`: an attack made at once ends it by itself (afterAttack).
+    if (!voice!.shown && !voice!.kept && !attacked) await bestEffort('stealth.spell', () => endHiding(campaignId, actor, 'spell'));
   };
   if (empty) {
     // Told to nobody, and offered as any other cast is: that no window opens would say that nobody was there.
@@ -1096,7 +1105,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     stands = answer.ok;
     if (!answer.ok) return answer;
     const done = { ok: true as const, eventId: event.id, groupId: groupOf };
-    await spoken();
+    await spoken(!waits && request.kind === 'attack');
     if (!waits && request.kind === 'attack' && actor) {
       const helps = await afterAttack(io, asked, event, targets[0].token, unseen, claim?.frenzy === true);
       if (helps) return { ...done, warning: [...warnings, helps].join('. ') };
@@ -1977,7 +1986,7 @@ async function sayable(campaignId: string, mapId: string, token: Token, sheet: A
   if (!options.some((o) => o.source === 'spell') || !(await playerController(campaignId, token.controlledBy ?? null))) return options;
   const [effects, table] = [await campaignEffectsMode(campaignId), await tableMap(campaignId, mapId)];
   if (effects !== 'auto' || !table) return options;
-  const voice = await voiceOf(campaignId, mapId, token, sheet?.data, frameOf(table.map, table.map.campaign.gameSystem, table.map.campaign.rules));
+  const voice = await voiceOf(campaignId, mapId, token, sheet?.data, await coveredFrame(prisma, table.map));
   if (!voice.shown) return options;
   const silent = await Promise.all(options.map(async (o) => o.source !== 'spell' || !(await isSpoken(campaignId, { name: o.name }, sheet?.data))));
   return options.filter((_, i) => silent[i]);

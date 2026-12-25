@@ -4,9 +4,10 @@
  * shortcut: the server tells nobody that a total is gone or still kept, so a reload or a second device shows Hide again
  * while it stands, and one the DM cleared reads on here until Stop hiding. Read it from an event once there is one.
  */
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { socketClient } from '@/services/socket';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { RollMode } from '@/utils/rollModes';
 
@@ -21,11 +22,15 @@ const forget = (tokenId: string) => {
   useHidden.setState(rest, true);
 };
 
-export function useHiding({ tokenId, mapId, socket, rollMode = 'normal', say }: {
-  tokenId: string; mapId: string; socket: Pick<typeof socketClient, 'rollStealth' | 'clearStealth'>; rollMode?: RollMode; say: (problem: string) => void;
+/** `attackEnds`: the campaign's standard actions are not by hand, so the server forgets the total once this token's attack is rolled (backend services/stealth.ts endHiding). */
+export function useHiding({ tokenId, mapId, socket, rollMode = 'normal', attackEnds, say }: {
+  tokenId: string; mapId: string; attackEnds: boolean; socket: Pick<typeof socketClient, 'rollStealth' | 'clearStealth'>; rollMode?: RollMode; say: (problem: string) => void;
 }) {
   const kept = useHidden((s) => s[tokenId]);
   const busy = useRef(false);
+  useEffect(() => (attackEnds ? useCombatEvents.subscribe(({ events }, { events: before }) => {
+    if (tokenId in useHidden.getState() && Object.values(events).some((e) => e.roll && !before[e.id]?.roll && e.actor && 'tokenId' in e.actor && e.actor.tokenId === tokenId)) forget(tokenId);
+  }) : undefined), [tokenId, attackEnds]);
   /** False where the server refused; one that did not answer may have done it. */
   const once = async (job: () => Promise<{ ok: boolean; error?: string; local?: boolean }>): Promise<boolean> => {
     if (busy.current) return true;

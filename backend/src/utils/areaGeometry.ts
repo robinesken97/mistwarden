@@ -167,6 +167,29 @@ export interface AreaSpec {
   sizeFt: number;
   widthFt: number | null;
   exact: boolean;
+  /** The spell it was cast from; an area without one (drawn by hand) reaches through walls. */
+  spellId?: string | null;
+  label?: string | null;
+}
+
+/** A wall as cover reads it, in map pixels. */
+export interface CoverWall { x1: number; y1: number; x2: number; y2: number }
+
+/**
+ * SRD 5.1, Areas of Effect: "If no unblocked straight line extends from the point of origin to a location within the area of
+ * effect, that location isn't included". `walls`: what stops sight (raycasting.ts blocksSight); `round`: the areas they do not stop.
+ */
+export interface AreaCover { walls: readonly CoverWall[]; round: (area: Pick<AreaSpec, 'spellId' | 'label'>) => boolean }
+
+/** SRD 5.1's spells whose text says that the area spreads around corners, for a reader that has no text at hand. */
+const ROUND_CORNERS = new Set([
+  'circle of death', 'cloudkill', 'darkness', 'delayed blast fireball', 'fireball', 'fog cloud', 'glyph of warding', 'incendiary cloud', 'insect plague', 'meteor swarm',
+  'stinking cloud', 'sunburst',
+]);
+/** Whether a spell's area reaches round corners: its text or its name says so; a wall stands where it was put, whatever lies across it. */
+export function goesRoundCorners(name: string | null | undefined, text?: string | null): boolean {
+  const key = (name ?? '').trim().toLowerCase();
+  return ROUND_CORNERS.has(key) || /^(?:wall of |wind wall$|blade barrier$)/.test(key) || /\bspreads? around corners\b/i.test(text ?? '');
 }
 
 /** The map's grid, its feet per square, its game system's cone and its campaign's rule for who is in an area. */
@@ -175,14 +198,20 @@ export interface AreaFrame extends GridFrame {
   coneRule: ConeRule;
   /** The campaign setting (utils/rules/tableRules.ts areaHit); left out, `centre`, the rule before squares counted (areaHitFor). */
   areaHit?: AreaHitSetting;
+  /** The walls an area does not reach past (tableRules.ts wallsStopAreas); left out where who is in an area is not asked, or no wall stops one. */
+  cover?: AreaCover;
   /** The campaign's rule for lines under `areaHit: 'touch'` (tableRules.ts lineHit); left out, AREA_HIT_BY_SHAPE's. */
   lineHit?: LineHitSetting;
 }
 
-export type AreaOutline =
+export type AreaOutline = (
   | { kind: 'circle'; centre: Pt; radius: number }
   | { kind: 'polygon'; points: Pt[] }
-  | { kind: 'sector'; centre: Pt; radius: number; from: number; to: number };
+  | { kind: 'sector'; centre: Pt; radius: number; from: number; to: number }
+) & {
+  /** Its point of origin and the walls near it, where walls stop it (AreaFrame `cover`): a square behind them is not in it. */
+  cover?: { from: Pt; walls: readonly CoverWall[] };
+};
 
 /** Where an area lies, in map pixels from the top-left corner, and the point its label sits over. */
 export interface AreaPath {
@@ -217,6 +246,45 @@ export function aimAngle(anchor: Pt, exact: boolean, aim: Pt, frame: GridFrame):
  * to, so an area on a hex map sits exactly where it was placed.
  */
 export function areaPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
+  const path = plainPath(spec, frame);
+  if (!frame.cover || !spec.spellId || frame.cover.round(spec)) return path;
+  // A cone or a line is traced from the middle of the square it starts in: its own first point lies on that square's edge, as a wall may.
+  const from = areaPivot({ x: spec.anchorX, y: spec.anchorY }, spec.exact, frame);
+  const box = areaBounds(path.outline);
+  const [g, minX, minY, maxX, maxY] = [frame.gridSize, Math.min(box.minX, from.x), Math.min(box.minY, from.y), Math.max(box.maxX, from.x), Math.max(box.maxY, from.y)];
+  const walls = frame.cover.walls.filter((w) => Math.max(w.x1, w.x2) >= minX - g && Math.min(w.x1, w.x2) <= maxX + g && Math.max(w.y1, w.y2) >= minY - g && Math.min(w.y1, w.y2) <= maxY + g);
+  return walls.length > 0 ? { ...path, outline: { ...path.outline, cover: { from, walls } } } : path;
+}
+
+/** Whether wall `w` crosses the line from `a` to `b`, its ends included. One that `a` lies on does not: an area placed on a wall's own line reaches both sides. */
+function wallCrosses(a: Pt, b: Pt, w: CoverWall): boolean {
+  const [rx, ry, sx, sy] = [b.x - a.x, b.y - a.y, w.x2 - w.x1, w.y2 - w.y1];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return false;
+  const t = ((w.x1 - a.x) * sy - (w.y1 - a.y) * sx) / den;
+  const u = ((w.x1 - a.x) * ry - (w.y1 - a.y) * rx) / den;
+  return t > 1e-9 && t < 1 && u >= -1e-9 && u <= 1 + 1e-9;
+}
+
+/** How far a corner is moved towards its square's middle, so that a line to it does not run along a wall on the grid line (as optionalRules.ts INSET). */
+const CORNER_INSET = 0.02;
+
+/** Whether a square (a hex) has total cover from an area's point of origin: walls cross the line to every one of its corners, as optionalRules.ts coverFrom reads cover on a grid. */
+function behindWalls(outline: AreaOutline, square: readonly Pt[]): boolean {
+  if (!outline.cover) return false;
+  const { from, walls } = outline.cover;
+  const mid = { x: square.reduce((n, p) => n + p.x, 0) / square.length, y: square.reduce((n, p) => n + p.y, 0) / square.length };
+  return square.every((p) => {
+    const corner = { x: p.x + (mid.x - p.x) * CORNER_INSET, y: p.y + (mid.y - p.y) * CORNER_INSET };
+    return walls.some((w) => wallCrosses(from, corner, w));
+  });
+}
+
+/** Whether a creature whose middle passes `p` is in the area there (areaTriggers.ts movedInto by `footprint`). */
+export const pointReached = (outline: AreaOutline, frame: GridFrame, p: Pt): boolean =>
+  pointInArea(outline, p) && !(outline.cover && behindWalls(outline, squareAt(p, frame)));
+
+function plainPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
   const hex = isHexGrid(frame);
   const o = hex ? { x: 0, y: 0 } : squareOrigin(frame);
   const gs = frame.gridSize;
@@ -472,8 +540,10 @@ const CIRCLE_STEPS = 128;
 const SHARE_TOLERANCE = 1e-6;
 
 /** A cell's corners, in map pixels: a square's four, a hex's six (its corner radius gridSize/√3, a point at the top on `hexPointy`). */
-function cellPolygon(cell: Pt, frame: GridFrame): Pt[] {
-  const c = cellCentre(cell, frame);
+const cellPolygon = (cell: Pt, frame: GridFrame): Pt[] => squareAt(cellCentre(cell, frame), frame);
+
+/** The same shape about any point. */
+function squareAt(c: Pt, frame: GridFrame): Pt[] {
   const g = frame.gridSize;
   if (!isHexGrid(frame)) {
     const h = g / 2;
@@ -583,6 +653,11 @@ function segmentDistance(p: Pt, a: Pt, b: Pt): number {
  * outline covers at least that part of it.
  */
 export function cellTouched(outline: AreaOutline, frame: GridFrame, cell: Pt, hit: AreaHit): boolean {
+  return cellCovered(outline, frame, cell, hit) && !(outline.cover && behindWalls(outline, cellPolygon(cell, frame)));
+}
+
+/** cellTouched by the outline alone, whatever walls stand between. */
+function cellCovered(outline: AreaOutline, frame: GridFrame, cell: Pt, hit: AreaHit): boolean {
   if (hit === 'centre') return pointInArea(outline, cellCentre(cell, frame));
   const square = cellPolygon(cell, frame);
   if (hit !== 'touch') return coveredShare(outline, square) >= hit.share - SHARE_TOLERANCE;
@@ -604,10 +679,13 @@ export function cellTouched(outline: AreaOutline, frame: GridFrame, cell: Pt, hi
  * squares where it is: (x + i, y + j) for its size, the fraction kept.
  */
 export function areaHitsToken(outline: AreaOutline, frame: GridFrame, token: CentredToken, hit: CreatureHit): boolean {
-  if (hit === 'footprint') return pointInArea(outline, tokenCentre(token, frame));
-  if (isHexGrid(frame)) return cellTouched(outline, frame, token.position, hit);
+  const hex = isHexGrid(frame);
+  if (hit === 'footprint' && (!outline.cover || hex)) return pointReached(outline, frame, tokenCentre(token, frame));
+  if (hit !== 'footprint' && hex) return cellTouched(outline, frame, token.position, hit);
   const { x, y } = token.position;
   const ys = sideCells(y, token.size?.height);
+  // By its middle, a creature is in where any square it stands on is reached.
+  if (hit === 'footprint') return pointInArea(outline, tokenCentre(token, frame)) && sideCells(x, token.size?.width).some((cx) => ys.some((cy) => !behindWalls(outline, cellPolygon({ x: cx, y: cy }, frame))));
   return sideCells(x, token.size?.width).some((cx) => ys.some((cy) => cellTouched(outline, frame, { x: cx, y: cy }, hit)));
 }
 

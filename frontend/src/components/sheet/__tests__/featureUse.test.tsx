@@ -8,6 +8,8 @@ import { turnSheetKey } from '@/hooks/useSheetOf';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { useGameStore } from '@/stores/gameStore';
 import type { TurnEconomy } from '@/types/economy';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { useHidden } from '../tab-sheet/hiding';
 import Sheet from '../Sheet';
 import type { SheetProps } from '../types';
@@ -287,6 +289,18 @@ describe('actions', () => {
     expect(screen.getByText('Stealth 12')).toBeTruthy();
     act(() => useGameStore.setState((s) => ({ combat: { ...s.combat, active: false } })));
     expect(useHidden.getState()).toEqual({});
+  });
+
+  it.each([['suggest', false], ['manual', true]])('an attack of its own ends hiding under %s: still there %s', (standardActions, stays) => {
+    table.automation = { standardActions };
+    fight();
+    show(fighter);
+    act(() => useHidden.setState({ t: { mapId: 'm1', total: 12 } }));
+    const swing = (id: string, tokenId: string) => ({ id, kind: 'attack', stage: 'rolled', actor: { tokenId }, targets: [], createdAt: '', roll: { total: 9 } }) as unknown as CombatEventSent;
+    act(() => useCombatEvents.getState().eventArrived(swing('e1', 'other')));
+    expect(useHidden.getState()).toHaveProperty('t');
+    act(() => useCombatEvents.getState().eventArrived(swing('e2', 't')));
+    expect('t' in useHidden.getState()).toBe(stays);
   });
 
   it('forgets the total as the fight ends with the sheet closed, so the next fight offers Hide', async () => {
