@@ -13,7 +13,8 @@
  * - Under the table's encumbrance variant (rules/tableRules.ts), the feet the carried
  *   weight takes off every speed of a 5E character, typed or worked out.
  * - On top of each, the table's effects in force on it (Haste, Slow,
- *   Longstrider), and 0 for every speed while grappled or restrained.
+ *   Longstrider), and 0 for every speed under a condition that stops
+ *   movement (rules/fifthEdition.ts SPEED_ZERO_CONDITIONS).
  *
  * null is a speed nobody entered: an empty or 0 typed on a sheet is no
  * speed of 0, which would pin the token of a sheet nobody filled in.

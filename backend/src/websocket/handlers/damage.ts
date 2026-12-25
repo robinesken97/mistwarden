@@ -25,6 +25,8 @@ import { fortitudeDc } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects';
+import { secretSources } from '../../services/effectConditions';
+import { settleIncapacitated } from '../../services/bindingConditions';
 import { controlSavesOnDamage } from '../../services/effectControl';
 // A cycle (effectClock.ts heals through healToken), used at call time only.
 import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
@@ -143,7 +145,7 @@ export async function damageToken(
     const hp = token.hp;
     if (!hp) return { error: 'That token keeps no hit points' } as const;
     const held = await heldEffectsOn(tx, campaignId, { tokenId });
-    const hitBy = defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits);
+    const hitBy = defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits, token.conditions);
     const sent = parts.reduce((sum, p) => sum + p.amount, 0);
     const amount = acts ? hitBy.amount : sent;
     const after = applyHitPointChange(hp, -amount);
@@ -158,7 +160,7 @@ export async function damageToken(
     tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     // A DM-only effect among the sources is never told to the table.
-    const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
+    const hidden = secretSources(held, token.hiddenConditions);
     const secret = hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
     await within?.(tx, amount, kept ? UNDEAD_FORTITUDE : null);
@@ -186,6 +188,7 @@ export async function damageToken(
     if (mode === 'suggest') saved = await rollFortitude(io, campaignId, tokenId, written.dc);
     await tellFortitude(io, campaignId, tokenId, written.dc, saved, written.kept);
   }
+  if (written.hp.current <= 0) await settleIncapacitated(campaignId, { tokenId });
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });

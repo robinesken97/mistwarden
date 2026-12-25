@@ -45,6 +45,7 @@ import { registerSummonHooks } from '../services/summons';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
+import { registerBindingHooks } from '../services/bindingConditions';
 import { registerFormHooks } from '../services/transform';
 
 /**
@@ -76,6 +77,8 @@ export function registerEventHandlers(io: Server): void {
   registerMovementHooks();
   // A Wild Shape ends as its druid falls unconscious (services/transform.ts).
   registerFormHooks();
+  // An incapacitated creature concentrates on nothing and grapples nobody (services/bindingConditions.ts).
+  registerBindingHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });

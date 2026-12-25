@@ -32,7 +32,7 @@ import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
-import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
+import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { isRageName, stateEffect, statesOn, unconscious, whileInState } from './states';
@@ -226,7 +226,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  return whileInState([...out.filter(counts), ...sourced(applied)], statesOn({ sheet: data, applied, defined: features }));
+  return whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], statesOn({ sheet: data, applied, defined: features }));
 }
 
 /**
@@ -242,11 +242,12 @@ export function defendedDamage(sheet: unknown, applied: readonly Effect[] | unde
  * A hit of one or more typed parts on a creature with a stat block and no
  * sheet (an NPC token): the stat block's defenses (res.ts statBlockDefenses)
  * and the table's effects on it. `unread` is the stat block's defense text
- * the rules could not read, for the GM to weigh by hand.
+ * the rules could not read, for the GM to weigh by hand. `conditions` are the
+ * token's: a petrified one resists all damage.
  */
-export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | undefined, parts: readonly HitPart[], hit?: boolean | HitTraits): { amount: number; parts: PartDefense[]; unread: string[] } {
+export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | undefined, parts: readonly HitPart[], hit?: boolean | HitTraits, conditions?: unknown): { amount: number; parts: PartDefense[]; unread: string[] } {
   const own = statBlockDefenses(statBlock);
-  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...collectModifiers({ applied })]), unread: own.unread };
+  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied })]), unread: own.unread };
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */

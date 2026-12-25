@@ -52,6 +52,7 @@ import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
+import { settleHitPoints } from '../services/bindingConditions';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { tableRulesOf } from '../utils/rules/tableRules';
@@ -1043,6 +1044,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const before = await areasOfRecast(campaignId, id, character.data, sheetData);
         if (before.length) await endAreas(getSocketInstance(), campaignId, before);
       });
+    }
+
+    // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId
+      && await settleHitPoints(updatedCharacter.campaignId, id, extractCharacterHp(sheetSystem, readJsonObject(character.data))?.current ?? null)) {
+      updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
     }
 
     // A map token stores its own COPY of the character's image, taken when it

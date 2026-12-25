@@ -47,6 +47,7 @@ import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
+import { INCAPACITATING } from '../utils/creatureState';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { readEffects } from '../utils/rules/effects/model';
 import { canControlToken } from './permissions';
@@ -302,7 +303,7 @@ export function sideOf(token: Pick<Token, 'type' | 'disposition'>): 'party' | 'f
   return null;
 }
 
-const OUT_OF_ACTION = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+const OUT_OF_ACTION = INCAPACITATING;
 
 /**
  * The creatures among `tokens` that an effect in force keeps from reacting (a `noReactions` modifier: Confusion, Slow),

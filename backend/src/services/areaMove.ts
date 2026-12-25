@@ -45,7 +45,7 @@ import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } fr
 import { frameOf, ramDamage, syncZones } from './areaZones';
 import { resendAreas } from './mapAreas';
 import { asSentence, bodyWalls, memberSees, segmentCrosses } from './forcedMove';
-import { campaignSettings, changeEconomy, modeOf, spendsSlot, surpriseRefusal, type EconomyActor } from './turnEconomy';
+import { campaignSettings, changeEconomy, incapacitatedRefusal, modeOf, spendsSlot, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
@@ -203,6 +203,8 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     const { automation, rules } = await campaignSettings(actor.campaignId);
     const surprised = surpriseRefusal(fight.combatants.find((c) => c.tokenId === caster.id), rules, 'act');
     if (surprised) return refuse(surprised);
+    const { refusal } = await incapacitatedRefusal(actor.campaignId, actor.role, caster);
+    if (refusal) return refuse(refusal);
     if (spendsSlot(modeOf(automation, 'standardActions'), undefined)) {
       const spent = changeEconomy(actor.campaignId, caster.id, (e) => (e[spell.cost] ? `The ${spell.cost === 'bonus' ? 'bonus action' : 'action'} is already used this turn` : { ...e, [spell.cost]: true }));
       if (!spent.ok) return refuse(spent.error);
