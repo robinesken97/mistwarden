@@ -497,7 +497,9 @@ and water. **DM only**, in a 5E campaign; otherwise `400`.
 `preview` takes `{ characterIds, pace, hours, perCharacter }` and optionally
 `difficultTerrain`, `hotWeather`, `slowedByExhaustion` and `check`. `pace` is `fast`, `normal` or
 `slow`, `hours` 0 to 24, and `perCharacter` is `{ pounds, gallons }` for everyone
-or an object of these by character id. It answers `miles`, `pace` (its side
+or an object of these by character id. Without `hotWeather` the scene conditions
+of the map the table is on decide, those hidden from players too; the answer
+says in `hotWeather` what counted. It answers `miles`, `pace` (its side
 rules, with `reasons`) and `characters`: for each the `saves` (`for`, `hour`,
 `dc`), `food`, `water`, `waterIfMarchFails`, the numbers `before`, `best` (every
 save succeeds) and `worst` (every save fails), `reasons`, and `rations`, the
