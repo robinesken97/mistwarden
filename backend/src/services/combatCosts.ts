@@ -100,7 +100,7 @@ function weaponFacts(request: CombatAttackRequest): AttackFacts & { light: boole
     improvised: !srd && !unarmed && /\bimprovised\b/i.test(name), twoHanded: has('two-handed') || request.weaponAttack?.twoHanded === true,
     // SRD 5.1, Monk: "shortswords and any simple melee weapons that don't have the two-handed or heavy property".
     monk: unarmed || (!!srd && !ranged && (/\bshortsword\b/i.test(name) || (srd.category === 'simple' && !has('two-handed') && !has('heavy')))),
-    melee: !ranged && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
+    melee: !ranged && !request.weaponAttack?.thrown && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
   };
 }
 

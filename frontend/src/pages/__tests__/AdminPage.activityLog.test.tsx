@@ -1,10 +1,10 @@
 /**
- * The Activity tab's Recent Admin Actions say who acted and what changed.
+ * The Activity tab's Recent admin actions say who acted and what changed.
  *
- * The table showed only the time, the level and the message, and the messages
+ * The list showed only the time, the level and the message, and the messages
  * do not name the administrator, so the log could not tell who had promoted
- * whom. Each line now names the administrator, or says the account is gone,
- * and lists the values before and after.
+ * whom. Each line names the administrator, or says the account is gone, and
+ * opens to the values before and after.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
@@ -59,9 +59,15 @@ async function openActivity(recentLogs: AdminSystemLog[]) {
     </MemoryRouter>
   );
   await userEvent.click(screen.getByRole('tab', { name: /Activity/ }));
-  const heading = await screen.findByRole('heading', { name: 'Recent Admin Actions' });
+  const heading = await screen.findByRole('heading', { name: 'Recent admin actions' });
   return heading.closest('section') as HTMLElement;
 }
+
+/** The row a log line's button belongs to. */
+const rowOf = (section: HTMLElement, message: string | RegExp) =>
+  within(section).getByRole('button', { name: message }).closest('.row') as HTMLElement;
+const open = (section: HTMLElement, message: string | RegExp) =>
+  userEvent.click(within(section).getByRole('button', { name: message }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -69,13 +75,13 @@ beforeEach(() => {
   adminService.getHealth.mockResolvedValue({ status: 'healthy', services: { api: 'ok', database: 'ok', websocket: 'ok' }, connections: 0 });
 });
 
-describe('Recent Admin Actions', () => {
+describe('Recent admin actions', () => {
   it('names the administrator who acted', async () => {
     const section = await openActivity([line({})]);
 
-    expect(within(section).getByRole('columnheader', { name: 'By' })).toBeInTheDocument();
-    const row = within(section).getByText(/Changed the account of sam@example.com/).closest('tr') as HTMLElement;
+    const row = rowOf(section, /Changed the account of sam@example.com/);
     expect(within(row).getByText('Morgan')).toBeInTheDocument();
+    await open(section, /Changed the account of sam@example.com/);
     expect(within(row).getByText('morgan@example.com')).toBeInTheDocument();
   });
 
@@ -85,10 +91,8 @@ describe('Recent Admin Actions', () => {
       line({ id: 'instance', message: 'Sign-ins to kit@example.com locked', userId: null, actor: null }),
     ]);
 
-    const gone = within(section).getByText('Deleted the account of kit@example.com').closest('tr') as HTMLElement;
-    expect(within(gone).getByText('Deleted account')).toBeInTheDocument();
-    const instance = within(section).getByText('Sign-ins to kit@example.com locked').closest('tr') as HTMLElement;
-    expect(within(instance).getByText('The instance')).toBeInTheDocument();
+    expect(within(rowOf(section, 'Deleted the account of kit@example.com')).getByText('Deleted account')).toBeInTheDocument();
+    expect(within(rowOf(section, 'Sign-ins to kit@example.com locked')).getByText('The instance')).toBeInTheDocument();
   });
 
   it('lists each value before and after', async () => {
@@ -105,9 +109,11 @@ describe('Recent Admin Actions', () => {
       }),
     ]);
 
-    await userEvent.click(within(section).getByText('What changed'));
+    const line1 = within(section).getByRole('button', { name: /Changed the account of sam@example.com/ });
+    expect(line1).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(line1);
 
-    expect(within(section).getByText('What changed').closest('details')).toHaveAttribute('open');
+    expect(line1).toHaveAttribute('aria-expanded', 'true');
     // A line written by an earlier version keeps the bio text it stored.
     expect(within(section).getByText('Bio: was "Likes dragons", now "Likes owlbears"')).toBeVisible();
     expect(within(section).getByText('Global Assets: was no, now yes')).toBeVisible();
@@ -128,7 +134,7 @@ describe('Recent Admin Actions', () => {
       }),
     ]);
 
-    await userEvent.click(within(section).getByText('What changed'));
+    await open(section, /Changed the account of sam@example.com/);
 
     expect(within(section).getByText('Bio: changed')).toBeVisible();
     expect(within(section).getByText('Email: was "sam@example.com", now "sam@new.example.com"')).toBeVisible();
@@ -147,7 +153,7 @@ describe('Recent Admin Actions', () => {
       }),
     ]);
 
-    await userEvent.click(within(section).getByText('What changed'));
+    await open(section, /Updated system settings/);
 
     expect(within(section).getByText('Instance Name: was "Thursday Table", now "Friday Night Table"')).toBeVisible();
     expect(within(section).getByText('Allow Public Registration: was yes, now no')).toBeVisible();
@@ -161,15 +167,17 @@ describe('Recent Admin Actions', () => {
       }),
     ]);
 
-    await userEvent.click(within(section).getByText('What changed'));
+    await open(section, /Updated system settings/);
 
     expect(within(section).getByText('Instance Name: now "Friday Night Table"')).toBeVisible();
     expect(within(section).getByText('Allow Public Registration: now no')).toBeVisible();
   });
 
-  it('has nothing to open for a line with no changes', async () => {
+  it('opens to the level and no changes for a line that lists none', async () => {
     const section = await openActivity([line({ message: 'Sent a password reset link to sam@example.com', context: { targetUserId: 'user-3' } })]);
+    await open(section, 'Sent a password reset link to sam@example.com');
 
-    expect(within(section).queryByText('What changed')).toBeNull();
+    expect(within(section).getByText('Level: Info')).toBeVisible();
+    expect(within(section).queryByText(/: (was|now|changed)/)).toBeNull();
   });
 });

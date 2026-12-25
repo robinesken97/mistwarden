@@ -133,7 +133,7 @@ export default function Ctrl() {
           </Table>
           <h2 className="text-sm text-ink-muted">Initiative, GM</h2>
           <Table gm>
-            <div className="rounded-xl bg-surface p-4">
+            <div className="rounded-xl bg-surface">
               <InitiativeTracker />
             </div>
           </Table>

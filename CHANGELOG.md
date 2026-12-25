@@ -10,6 +10,22 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (more reactions, on the server)
 - In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
 
+### Fixed (five rules of SRD 5.1)
+- Lucky rolls a 1 on an initiative roll again. A melee weapon that is thrown no longer rolls Savage Attacks' or Brutal Critical's die. A Small character or creature has disadvantage with a heavy weapon, where conditions on rolls are automatic. The Sleep spell sets no condition on a creature with Fey Ancestry, and the DM is told. Relentless Endurance leaves 1 hit point in place of 0 once per long rest where death saves are automatic, and is only said otherwise.
+
+### Changed (Party and Initiative in the new look)
+- The Party panel stands in its groups under lined heads, hit points at the row's end with the bar under the name. A press on the figure opens one row: number, Damage, Heal and "..." (half damage, temporary hit points, set). The one-point steppers are gone.
+- The overview is a button in the panel's head, the invitation the last row under Players, and Leave campaign stays at the foot.
+- The Initiative panel has the new look: rows with the ring, the hit points and up to three state symbols behind the name, a ring in the turn's gold, a row of its own for a lair's turn, and whose turn it is large over the button at the panel's foot, which stays in place while the list scrolls.
+- A press on a row opens its hit points for the DM (number, Damage, Heal and "..."). "..." and a right click or long press offer the stat block or sheet, rolls, Move up, Move down, Roll initiative and Remove.
+- Next round, Pass time and End combat stand behind "..." at the foot, and Pass time is a window of its own.
+
+### Changed (the Admin page in the new look)
+- Admin stands on the shared page frame with a raised tab bar (four tabs to a line on a phone). Lists are rows in groups, a row's rare commands sit behind "...", Refresh is in the head. The Library's books are a table of counts from 1024 px and a row per book below; the activity log's lines open in place.
+
+### Added (a summoning spell's creatures in one step, server only)
+- The DM can place all creatures of a conjuring spell, Animate Dead or Create Undead at once. The server checks their number, challenge rating and type or form for the slot, and they leave with the spell. No screen uses it yet.
+
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.

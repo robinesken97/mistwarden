@@ -38,12 +38,11 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 
 /** Hand-built rows that stay for now, each with why (Waves 2 and 3 of the row unification take them). */
 const HAND_ROWS: Record<string, [number, string]> = {
-  '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
   '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
+  '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
   '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
-  '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 3'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
   '/src/pages/ProfilePage.tsx': [1, 'the profile form footer: Wave 3 (profile and MFA)'],
   '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
@@ -319,8 +318,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-(?:hairline|ink\/10)|mt-2\.5/);
     expect(src('InitiativeTracker.tsx')).not.toMatch(/border-moss-green\/10|space-y-1"|text-xs text-stone-gray text-center|text-xs mt-1/);
     // The combatant row: no override of the row (a trailing `!`), no rounded or filled row box, no break inside a word.
-    // The one `!` allowed is the name button's `min-h-0!`: it keeps its drawn size where the phone's panel gives every button 44 px (.finger-controls, unlayered).
-    expect(src('InitiativeTracker.tsx').replace(/touch-hit min-h-0!/g, 'touch-hit')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
+    // The `!` allowed are the name button's `min-h-0! min-w-0!`: it keeps its drawn size where the phone's panel gives every button 44 px (.finger-controls, unlayered).
+    expect(src('InitiativeTracker.tsx').replace(/touch-hit min-h-0! min-w-0!/g, 'touch-hit')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
     expect(src('GmToolPanelContainer.tsx')).not.toMatch(/uppercase tracking-wider/);
     for (const file of ['VibeTracker.tsx', 'SessionControls.tsx']) {
       expect(src(file)).not.toMatch(/text-sm font-semibold text-brand-ink|text-xs text-warm-gray|italic|bg-parchment\/60/);

@@ -5,7 +5,7 @@
  * screen, so a combatant on another map had no menu at all: one on a map the
  * GM is preparing, or one on the table's map while the GM prepares another.
  * The order now names each combatant's character as the server lets this
- * viewer know it, and View Character Sheet opens it from there. Roll... still
+ * viewer know it, and View character sheet opens it from there. Roll... still
  * needs the token itself, so it stays with the map on screen.
  */
 
@@ -87,8 +87,8 @@ describe("a combatant whose token is on the table's map, while the DM prepares a
     render(<InitiativeTracker />);
 
     fireEvent.contextMenu(screen.getByText('Aldra'));
-    expect(menuItem('Roll...')).not.toBeInTheDocument();
-    fireEvent.click(menuItem('View Character Sheet')!);
+    expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
+    fireEvent.click(menuItem('View character sheet')!);
 
     expect(await screen.findByRole('dialog', { name: 'Sheet of char-aldra' })).toHaveTextContent('named by the sheet, to the table');
     expect(getCharacter).toHaveBeenCalledWith('char-aldra');
@@ -113,8 +113,8 @@ describe('a combatant whose token is on a map the table is not on', () => {
     render(<InitiativeTracker />);
 
     fireEvent.contextMenu(screen.getByText('Mira'));
-    expect(menuItem('Roll...')).not.toBeInTheDocument();
-    fireEvent.click(menuItem('View Character Sheet')!);
+    expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
+    fireEvent.click(menuItem('View character sheet')!);
 
     expect(await screen.findByRole('dialog', { name: 'Sheet of char-mira' })).toHaveTextContent('to the DM alone');
   });
@@ -124,14 +124,15 @@ describe('a combatant on another map with no sheet to open', () => {
   it.each([
     ['a creature', null],
     ['a character that has left the campaign', 'char-gone'],
-  ])('offers nothing for %s', (_what, characterId) => {
+  ])("offers only the order's actions for %s", (_what, characterId) => {
     fight(entry('far', 'Far Away', 'map-table', characterId));
     render(<InitiativeTracker />);
 
-    const unhandled = fireEvent.contextMenu(screen.getByText('Far Away'));
+    fireEvent.contextMenu(screen.getByText('Far Away'));
 
-    expect(unhandled).toBe(true);
-    expect(menuItem('View Character Sheet')).not.toBeInTheDocument();
+    expect(menuItem('Remove from initiative')).toBeInTheDocument();
+    expect(menuItem('View character sheet')).not.toBeInTheDocument();
+    expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
   });
 });
 
@@ -149,7 +150,7 @@ describe('a player', () => {
     const unhandled = fireEvent.contextMenu(screen.getByText('Mira'));
 
     expect(unhandled).toBe(true);
-    expect(menuItem('View Character Sheet')).not.toBeInTheDocument();
+    expect(menuItem('View character sheet')).not.toBeInTheDocument();
   });
 
   it('opens the sheet of a combatant the order names, with no rolls', async () => {
@@ -160,8 +161,8 @@ describe('a player', () => {
     render(<InitiativeTracker />);
 
     fireEvent.contextMenu(screen.getByText('Mira'));
-    expect(menuItem('Roll...')).not.toBeInTheDocument();
-    fireEvent.click(menuItem('View Character Sheet')!);
+    expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
+    fireEvent.click(menuItem('View character sheet')!);
 
     expect(await screen.findByRole('dialog', { name: 'Sheet of char-mira' })).toBeInTheDocument();
   });

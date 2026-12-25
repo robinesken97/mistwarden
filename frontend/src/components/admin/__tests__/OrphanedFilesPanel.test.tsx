@@ -41,7 +41,7 @@ describe('OrphanedFilesPanel', () => {
   it('lists nothing and deletes nothing until asked to check', async () => {
     render(<OrphanedFilesPanel />);
     expect(listOrphanedFiles).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Check for Leftover Files' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check for leftover files' }));
     expect(await screen.findByText('documents/global/a.md')).toBeInTheDocument();
     expect(screen.getByText('maps/global/thumb_b.png')).toBeInTheDocument();
     expect(screen.getByText(/2 leftover files, 2\.5 KB in all/)).toBeInTheDocument();
@@ -52,7 +52,7 @@ describe('OrphanedFilesPanel', () => {
   it('says so when there are none', async () => {
     listOrphanedFiles.mockResolvedValue({ files: [], total: 0, totalBytes: 0, recent: 0, minimumAgeMinutes: 60 });
     render(<OrphanedFilesPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'Check for Leftover Files' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check for leftover files' }));
     expect(await screen.findByText('No leftover files. Every file in the uploads folder belongs to an asset.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument();
   });
@@ -60,8 +60,9 @@ describe('OrphanedFilesPanel', () => {
   it('asks before deleting, sends the listed files, and reports the result', async () => {
     deleteOrphanedFiles.mockResolvedValue({ deleted: ['documents/global/a.md'], skipped: ['maps/global/thumb_b.png'], failed: [] });
     render(<OrphanedFilesPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'Check for Leftover Files' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 Files' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check for leftover files' }));
+    expect(await screen.findByRole('button', { name: 'Check again' })).toBeEnabled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 files' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete Leftover Files' });
     expect(within(dialog).getByText(/cannot be brought back/)).toBeInTheDocument();
@@ -75,8 +76,8 @@ describe('OrphanedFilesPanel', () => {
 
   it('cancelling the question deletes nothing', async () => {
     render(<OrphanedFilesPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'Check for Leftover Files' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 Files' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check for leftover files' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 files' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(deleteOrphanedFiles).not.toHaveBeenCalled();
@@ -86,7 +87,7 @@ describe('OrphanedFilesPanel', () => {
   it('shows why a check failed', async () => {
     listOrphanedFiles.mockRejectedValue({ response: { status: 500, data: { message: 'Failed to check the uploads folder.' } } });
     render(<OrphanedFilesPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'Check for Leftover Files' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check for leftover files' }));
     expect(await screen.findByText('Failed to check the uploads folder.')).toBeInTheDocument();
   });
 });

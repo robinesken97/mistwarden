@@ -1,13 +1,10 @@
 /**
  * The initiative tracker on a touch screen.
  *
- * A combatant's die and bin were 22 pixels square, at the end of a row that
- * also holds the grip, the picture, the name, the disposition and the value.
- * At the 44 a finger needs they leave a name 70 px beside all that, so on a
- * touch screen the GM's row has one ... button at its end instead, which
- * opens the row's menu (the die and bin there, and Move up and down); a
- * player keeps the die. jsdom evaluates no media query, so the classes are
- * what is checked.
+ * A combatant's row has no buttons of its own beside its value: what was a
+ * die and a bin there is in the row's menu (and the die stands where a missing
+ * value would). jsdom evaluates no media query, so the classes are what is
+ * checked.
  *
  * A combatant's menu opened by a right-click only, and the GM's drag to
  * reorder began anywhere on the row, which on an iPad starts the system's
@@ -67,22 +64,11 @@ beforeEach(() => {
 
 const classesOf = (el: Element | null) => (el as HTMLElement).className.split(/\s+/);
 
-it("makes a combatant's die and bin big enough for a finger, with their icons in the middle", () => {
+it("makes the die that stands for a missing value big enough for a finger", () => {
+  useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [{ ...goblin, initiative: null }] });
   render(<InitiativeTracker />);
 
-  for (const title of ['Roll initiative for this token', 'Remove from initiative']) {
-    expect(classesOf(screen.getByTitle(title)))
-      .toEqual(expect.arrayContaining(['touch-target', 'inline-flex', 'items-center', 'justify-center']));
-  }
-});
-
-// The slot's line of its own under a finger is the row's (index.css .row-acts; rowPrimitive.test.ts).
-it("puts the die and bin in the row's actions slot", () => {
-  render(<InitiativeTracker />);
-
-  const actions = screen.getByTitle('Remove from initiative').parentElement;
-  expect(classesOf(actions)).toEqual(['row-acts']);
-  expect(screen.getByTitle('Roll initiative for this token').parentElement).toBe(actions);
+  expect(classesOf(screen.getByRole('button', { name: 'Roll initiative for Goblin' }))).toContain('touch-target');
 });
 
 // The name, which opens the combatant's menu, was a line of text. Its 44 px overhang the line (touch-hit), so they do not push the hit points down.
@@ -93,22 +79,21 @@ it("makes a combatant's name tall enough for a finger", () => {
 });
 
 // The finger-controls rule of the phone's panel (index.css) gives every button 44 px of height, which would stand the name 44 px
-// tall and push the hit points away from it, and the value's 44 px would make a one-line row 4 px taller than the ring's: the name
-// and the value keep their drawn height (min-h-0!), their 44 px are touch-hit's.
-it("keeps the name's and the value's drawn height where the phone's panel gives every button 44 px", () => {
+// tall and push the hit points away from it: the name keeps its drawn height (min-h-0!), its 44 px are touch-hit's.
+it("keeps the name's drawn height where the phone's panel gives every button 44 px", () => {
   render(<InitiativeTracker />);
 
   expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('min-h-0!');
-  expect(classesOf(screen.getByRole('button', { name: /^Initiative for Goblin/ }))).toEqual(expect.arrayContaining(['touch-hit', 'min-h-0!']));
 });
 
-// The grip's 44 px reach 15 px past the row's left line and, on the right, over the gap and 11 px of the picture (drawn over it), so
-// the dots stand 8.7 px from the picture, as a mouse's do, and the name column is 15 px wider than with the box beside the picture.
-it("draws the grip's hit area over the gap and the picture's edge, its dots as far from the picture as a mouse's", () => {
+it('gives the grip 44 px under a finger, and shows it to a mouse only while it has the keyboard', () => {
+  const { unmount } = render(<InitiativeTracker />);
+  expect(classesOf(screen.getByRole('button', { name: 'Move Goblin' }))).toEqual(expect.arrayContaining(['opacity-0', 'focus-visible:opacity-100']));
+  unmount();
+  onATouchScreen();
   render(<InitiativeTracker />);
-
-  expect(classesOf(screen.getByRole('button', { name: 'Move Goblin' })))
-    .toEqual(expect.arrayContaining(['pointer-coarse:-ml-[0.9375rem]', 'pointer-coarse:-mr-[0.9375rem]', 'pointer-coarse:z-10', 'touch-target']));
+  expect(classesOf(screen.getByRole('button', { name: 'Move Goblin' }))).toContain('size-11');
+  vi.unstubAllGlobals();
 });
 
 /** A primary pointer that is a finger, as on a phone or a tablet. */
@@ -118,6 +103,9 @@ function onATouchScreen() {
     addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
   }));
 }
+
+/** The DM's menu on a creature that is alone in the order. */
+const ALONE = ['Roll attack, check or save', 'Move up', 'Move down', 'Roll initiative', 'Remove from initiative'];
 
 const menuLabels = () => [...document.querySelectorAll<HTMLElement>('div.fixed.z-50 button')].map((b) => b.textContent);
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
@@ -144,7 +132,7 @@ describe("a combatant's row, pressed and held by a finger", () => {
     wait(500);
     finger.up(rowOf('Goblin'), at(40, 40));
 
-    expect(byRightClick).toEqual(['Roll...']);
+    expect(byRightClick).toEqual(ALONE);
     expect(menuLabels()).toEqual(byRightClick);
   });
 
@@ -158,7 +146,7 @@ describe("a combatant's row, pressed and held by a finger", () => {
     fireEvent.mouseDown(rowOf('Goblin'));
     fireEvent.click(rowOf('Goblin'), { detail: 1 });
 
-    expect(menuLabels()).toEqual(['Roll...']);
+    expect(menuLabels()).toEqual(ALONE);
   });
 
   // A finger's long-press brings no mousedown, which is what closed the
@@ -180,7 +168,7 @@ describe("a combatant's row, pressed and held by a finger", () => {
     const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50');
     expect(menus).toHaveLength(1);
     expect({ left: menus[0]!.style.left, top: menus[0]!.style.top }).toEqual({ left: '120px', top: '200px' });
-    fireEvent.click(screen.getByText('Roll...'));
+    fireEvent.click(screen.getByText('Roll attack, check or save'));
     expect(screen.getByTestId('creature-rolls')).toHaveTextContent('ogre');
   });
 
@@ -227,7 +215,7 @@ describe("a combatant's row, pressed and held by a finger", () => {
     finger.up(name, at(40, 40));
     fireEvent.click(name, { detail: 1 });
 
-    expect(menuLabels()).toEqual(['Roll...']);
+    expect(menuLabels()).toEqual(ALONE);
   });
 
   it('keeps the menu where a finger held the name, through the click the lift brings', () => {
@@ -267,7 +255,7 @@ describe("the DM's drag to reorder", () => {
 
     expect(rowOf('Goblin')).toHaveAttribute('draggable', 'false');
     expect(gripOf('Goblin')).toHaveAttribute('draggable', 'true');
-    expect(classesOf(gripOf('Goblin'))).toEqual(expect.arrayContaining(['touch-target', 'inline-flex', 'items-center', 'justify-center']));
+    expect(classesOf(gripOf('Goblin'))).toEqual(expect.arrayContaining(['size-11', 'inline-flex', 'items-center', 'justify-center']));
   });
 
   it('keeps the picture from starting a drag of its own on a touch screen only', () => {
@@ -373,22 +361,8 @@ describe("the GM's row actions on a touch screen", () => {
 
     openMenu('Ogre');
 
-    expect(menuLabels()).toEqual(['Roll...', 'Move up', 'Move down', 'Roll initiative', 'Remove from initiative']);
+    expect(menuLabels()).toEqual(['Roll attack, check or save', 'Move up', 'Move down', 'Roll initiative', 'Remove from initiative']);
     expect(classesOf(item('Remove from initiative'))).toContain('text-danger-ink');
-  });
-
-  it('are one ... button at the row end, in place of the die and the bin', () => {
-    onATouchScreen();
-    render(<InitiativeTracker />);
-
-    expect(screen.queryByRole('button', { name: 'Roll initiative for Ogre' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove Ogre from initiative' })).toBeNull();
-    const more = screen.getByRole('button', { name: 'Actions for Ogre' });
-    expect(more.parentElement).toHaveClass('row-acts');
-    expect(classesOf(more)).toEqual(expect.arrayContaining(['size-11', '-my-2']));
-
-    fireEvent.click(more, { detail: 1 });
-    expect(menuLabels()).toEqual(['Roll...', 'Move up', 'Move down', 'Roll initiative', 'Remove from initiative']);
   });
 
   it('send the roll and the removal the die and the bin send', () => {
@@ -404,41 +378,11 @@ describe("the GM's row actions on a touch screen", () => {
     expect(emitInitiativeRemove).toHaveBeenCalledWith({ tokenId: 'ogre' });
   });
 
-  it("keep the die and the bin beside the value with phoneActions 'row'", () => {
-    onATouchScreen();
-    render(<InitiativeTracker phoneActions="row" />);
-
-    const bin = screen.getByRole('button', { name: 'Remove Ogre from initiative' });
-    expect(bin.parentElement).toBe(screen.getByRole('button', { name: 'Roll initiative for Ogre' }).parentElement);
-    expect(classesOf(bin)).toEqual(expect.arrayContaining(['touch-target', 'pointer-coarse:-my-0.5']));
-    expect(screen.queryByRole('button', { name: 'Actions for Ogre' })).toBeNull();
-  });
-
-  it("name the ... button, not the die, in the GM's hint before the fight", () => {
-    onATouchScreen();
-    const { container, unmount } = render(<InitiativeTracker />);
-    expect(container.textContent).toContain('Actions on a row: move, roll or remove');
-    expect(container.textContent).not.toContain('to roll');
-    unmount();
-    const row = render(<InitiativeTracker phoneActions="row" />);
-    expect(row.container.textContent).toContain('to roll');
-  });
-
-  it('are not there with a mouse, whose menu holds what it did', () => {
-    render(<InitiativeTracker />);
-
-    expect(screen.queryByRole('button', { name: 'Actions for Ogre' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove Ogre from initiative' })).toBeInTheDocument();
-    openMenu('Ogre');
-    expect(menuLabels()).toEqual(['Roll...']);
-  });
-
-  it('are not there for a player: no ... button, no arrows, no menu', () => {
+  it('are not there for a player: no grip, no arrows, no menu', () => {
     onATouchScreen();
     seat.role = 'PLAYER';
     render(<InitiativeTracker />);
 
-    expect(screen.queryByRole('button', { name: 'Actions for Ogre' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
     expect(document.querySelector('.row-acts')).toBeNull();
     openMenu('Ogre');

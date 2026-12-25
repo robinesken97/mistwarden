@@ -248,7 +248,7 @@ describe('the Admin Panel status card, in the deployment guide', () => {
   // /api/admin/health cannot see that proxy: its `websocket` is `ok` whenever
   // the backend runs, and the card once showed WS from it.
   const guide = section('docs/DEPLOYMENT.md', '### Health Check Endpoint', '\n### ');
-  const card = read('frontend/src/pages/AdminPage.tsx');
+  const card = read('frontend/src/components/admin/DashboardTab.tsx');
 
   it('says WS is a connection the browser opens of its own', () => {
     expect(guide).toContain('your browser opens a live connection of its own');
