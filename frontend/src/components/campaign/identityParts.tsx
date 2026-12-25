@@ -31,20 +31,23 @@ function Species({ name, campaignId }: { name: string; campaignId: string | null
   return <OriginGlyph kind="species" name={name} symbol={origin('species', name)}>{name}</OriginGlyph>;
 }
 
-/** Many classes: symbol and level only, the highest first. A hover or a press says the names. */
+/** Many classes: symbol and level only, the highest first. A hover or a press says the names; lifted over a row's covering control. */
 function ManyClasses({ classes }: { classes: Array<{ name: string; level?: number }> }) {
   const sorted = [...classes].sort((a, b) => (b.level ?? 0) - (a.level ?? 0));
   return (
+    // In a row's label the press must not choose the row.
+    <span onClick={(e) => e.preventDefault()} className="contents">
     <Tooltip
       tap
       float
       side="bottom"
-      className="flex! flex-wrap gap-x-3 gap-y-2.5"
+      className="relative z-10 flex! cursor-pointer flex-wrap gap-x-3 gap-y-2.5 pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-[1.0625rem] pointer-coarse:before:content-['']"
       content={sorted.map((c) => <span key={c.name} className="block py-0.5 leading-5"><ClassMark name={c.name}>{[c.name, c.level].filter(Boolean).join(' ')}</ClassMark></span>)}
     >
       <span className="sr-only">{sorted.map((c) => [c.name, c.level].filter(Boolean).join(' ')).join(', ')}</span>
       {sorted.map((c) => <span key={c.name} aria-hidden="true" className="[text-box:trim-both_cap_alphabetic]"><ClassMark name={c.name}>{String(c.level ?? '')}</ClassMark></span>)}
     </Tooltip>
+    </span>
   );
 }
 

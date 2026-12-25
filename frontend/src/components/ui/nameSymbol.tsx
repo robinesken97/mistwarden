@@ -4,7 +4,7 @@
 // a calculation, which carry their kind.
 
 import type { ReactNode } from 'react';
-import { Gauge, Trophy, Virus, type LucideIcon } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Gauge, Trophy, Virus, type LucideIcon } from 'lucide-react';
 import meal from '@/assets/library-icons/option-meal.svg?url';
 import waterFlask from '@/assets/library-icons/option-water-flask.svg?url';
 import { EXPERTISE_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -58,6 +58,7 @@ export function nameSymbol(name: string, { what, size = 14, className }: { what?
   const word = name.trim();
   if (!word) return null;
   if (what === 'save') return lucide(SAVE_ICON);
+  if (!what && (word === 'Advantage' || word === 'Disadvantage')) return lucide(word === 'Advantage' ? ArrowBigUp : ArrowBigDown);
   const skill = !what || what === 'skill' || what === 'expertise' ? skillKey(word) : undefined;
   if (skill) return lucide(what === 'expertise' ? EXPERTISE_ICON : SKILL_ICONS[skill]);
   const ability = !what || what === 'ability' ? abilityOf(word) : undefined;

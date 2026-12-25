@@ -9,6 +9,7 @@
 // countdown, a save's advantage and its parts, Edit amounts, Undo.
 // ============================================
 
+import { withSymbol } from '@/components/ui/nameSymbol';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Dices, ShieldCheck, Sparkles, Sword, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
@@ -133,7 +134,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, realDic
         <>
           {abilities && (
             <ChoiceSegments label="Save with" value={choice} onChange={setPicked} disabled={busy} className={TRACK_SEG}
-              options={known.map(([a, b]) => [a, b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`] as const)} />
+              options={known.map(([a, b]) => [a, withSymbol(abilityOf(a), b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`, 'ability')] as const)} />
           )}
           {atTable && (
             <HandRollField value={typed} onChange={setTyped} onEnter={() => { if (valid && !busy) roll(); }}
