@@ -23,9 +23,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (the new character sheet)
 - In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
 
-### Fixed (characters of several classes)
-- The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
-
 ### Fixed (asked once, told only what changed)
 - A use sent again after a lost answer says that the earlier one counted ("Your earlier use counted: 9 left."), and the next press is a new use.
 - With Action Surge's action still free, a net thrown after another weapon takes that action and is no longer refused.
@@ -180,9 +177,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Hide** rolls Stealth in secret and keeps the total until **Stop hiding**, in a fight and out of one. Fast Hands offers Use an Object as a bonus action, Patient Defense offers Dodge for 1 ki.
 - Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
 - **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
-
-### Added (symbols for species and feats)
-- Every SRD species has a symbol of its own, and a feat shows what kind it is (weapon, armor, magic, skill, body, mind, luck, movement), in the Library, the builder, the feat picker and on sheets. An administrator can change either in Administration, Library.
 
 ### Fixed (small server and rules leftovers)
 - A refused gift of a cursed item names the item the DM chose, not the library item it was copied from.
