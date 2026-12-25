@@ -8,11 +8,20 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On a map with the character's token, **Cast** on the sheet's Spells tab asks for its targets in the bar at the sheet's foot: a spell attack, each ray, a save, healing, an effect such as Bless, or the place of an area. Where a higher slot only takes more creatures, the bar holds the slot level. The slot, the components and the concentration count once, after the server has taken the cast, and a refused cast costs nothing. "Without target" casts as before.
 - The Metamagic options Careful, Empowered, Heightened and Twinned Spell are offered where the cast goes to targets. Careful and Heightened Spell ask first whom they are for.
 
-### Added (first the attack, then the target: the bar at the foot of the sheet)
-- On a map with the character's token, a press on a weapon attack of the sheet asks for its target in a bar at the sheet's foot, with Disadvantage, Normal and Advantage and "Without target". The bar shows the result and, at a hit, asks about Divine Smite. Without a map or with damage by hand the row rolls as before.
+### Changed (the stat block editor)
+- The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
 
-### Added (choosing targets on the map)
-- When an action asks for its target, a press on a creature on the map, on its row in Initiative, or `,` / `.` with Enter or Space chooses it: one creature, several, several rays, or a place for an area. What is out of reach is dimmed and can still be chosen. Escape takes back the last step, and on a phone or an upright tablet the panel folds away until the result is closed.
+### Added (small things at the table)
+- **Previous turn** in the initiative panel's "..." menu moves the marker one combatant back. It undoes nothing, and Next turn then starts and ends no turn a second time.
+- A note, and a Markdown document, has a formatting bar under its text field: heading, bold, italic, list, quote and link.
+- A character with ordinary and pact slots sees the pact slots as a row of their own where a spell or Divine Smite asks for the slot, and the kind chosen is the one spent.
+
+### Changed (small things at the table)
+- Damage of three or more types shows its sum with "total" under it, in the log and in the DM's result card. The types stand in the opened row and in the card's second line.
+- The menu of saved rolls shows each roll's symbol and its dice, and the window that assigns a character to a campaign looks like the import window.
+
+### Added (symbols in rule texts)
+- The opened text of a spell, feature, item, feat, condition or 5E stat block shows a small symbol before each clear rule term (damage type, distance, saving throw, action, condition, hit points, rest and others) and its dice as dice terms. The words stay as written. Notes, chat, handouts and the print sheet are unchanged.
 
 ### Added (a day of travel, roll tables and treasure)
 - **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
@@ -20,7 +29,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - What a roll finds is given out in its window: coins shared evenly among those you choose, each item to one character. It is given once, however often **Give** is pressed.
 
 ### Changed (shared parts of the look)
-- In the windows for items, spells, creatures and token templates every field has its name and its value in the middle, and fields beside each other fill the width in equal parts.
+- In the windows for items, spells, creatures and token templates every field has its name and its value in the middle, and fields beside each other fill the width in equal parts. Game values such as coins, AC and casting time carry their symbol.
 - A chosen segment is tinted in the accent colour, a main button that is off is grey, menu rows are lower with a mouse and a submenu stands in its menu's place, every question has its own symbol, window titles and buttons are in sentence case, and the walls' settings in DM tools are ruled rows.
 
 ### Added (an item's effects in the item editor)
@@ -32,6 +41,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (more trap rules, and breaking free)
 - **More trap rules** on the trigger card opens a window for what a trap does beyond one save and one damage: attack rolls, extra damage, what a made save leaves, a condition with how long it lasts and the check to get free, a door or the DM's hand that sets it off, a burst, and a stored spell.
 - **Escape** on an effect that holds a creature (a net, a grapple) spends its action on the check to get free. The server rolls it, against the DC or against the creature that holds it, and a success ends the effect. The button stands on the effect and, in a fight, over the Actions.
+
+### Added (first the attack, then the target: the bar at the foot of the sheet)
+- On a map with the character's token, a press on a weapon attack of the sheet asks for its target in a bar at the sheet's foot, with Disadvantage, Normal and Advantage and "Without target". The bar shows the result and, at a hit, asks about Divine Smite. Without a map or with damage by hand the row rolls as before.
+
+### Added (choosing targets on the map)
+- When an action asks for its target, a press on a creature on the map, on its row in Initiative, or `,` / `.` with Enter or Space chooses it: one creature, several, several rays, or a place for an area. What is out of reach is dimmed and can still be chosen. Escape takes back the last step, and on a phone or an upright tablet the panel folds away until the result is closed.
+
+### Changed (the printed sheet and spellbook)
+- The paper has the app's type, heads and boxes in black, with the app's symbols beside abilities, saves, skills, attacks, damage, features, items, conditions and spells. The same things are printed as before.
+- The print page has one row of choices, one **Print** button, and **Form PDF** behind "...". On a narrow screen the spell cards scroll inside the paper.
 
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.

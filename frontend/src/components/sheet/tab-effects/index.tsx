@@ -29,6 +29,7 @@ import Button from '@/components/ui/Button';
 import StateIcon from '@/components/ui/StateIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
+import RuleText from '@/components/ui/RuleText';
 import Markdown from '@/components/common/Markdown';
 import { SpellSymbols, useLinkedSpells, type SpellLinkRow } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { classSymbol, spellSource, spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
@@ -135,7 +136,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const spellDetails = (name: string, facts: SheetDetails['facts']): SheetDetails | undefined => {
     const library = linkedOf(name);
     const own = sheetSpell(name)?.description;
-    if (!library) return own ? { facts, text: own, source: SOURCE } : undefined;
+    if (!library) return own ? { facts, text: <RuleText text={own} />, source: SOURCE } : undefined;
     const read = name === openName ? full : undefined;
     const source = spellSource(library).label;
     return {
@@ -145,8 +146,8 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
       actions: (
         <div className="flex flex-col gap-3">
           {read?.isLoading && <p className="text-ink-muted">Loading description...</p>}
-          {read?.data?.description && <div className="prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0 last:[text-box:trim-end_cap_alphabetic]"><Markdown>{read.data.description}</Markdown></div>}
-          {own && <p className="whitespace-pre-wrap">{own}</p>}
+          {read?.data?.description && <div className="prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0 last:[text-box:trim-end_cap_alphabetic]"><Markdown terms>{read.data.description}</Markdown></div>}
+          {own && <p className="whitespace-pre-wrap"><RuleText text={own} /></p>}
           {read?.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
         </div>
       ),
@@ -384,12 +385,12 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
                   parts={[...condition.facts, up && (up.refused ?? up.refusal ?? (up.cost && `${up.cost} to stand up`)), !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
                   trailing={up ? <SheetRowButton className={slot} loading={up.pending} disabled={!!up.refusal} onClick={up.stand}>Stand up</SheetRowButton>
                     : live && condition.removable && !prone?.counted ? trailing('Remove', condition.name, () => live.toggleCondition(condition.name)) : idle}
-                  {...opening(`cond:${condition.name}`, condition.text ? { first: sourced && <ConditionSource token={token!} condition={sourced} />, actions: <div className="prose-notes text-ink-secondary! leading-5!"><Markdown>{condition.text}</Markdown></div>, source: SOURCE } : undefined)} />;
+                  {...opening(`cond:${condition.name}`, condition.text ? { first: sourced && <ConditionSource token={token!} condition={sourced} />, actions: <div className="prose-notes text-ink-secondary! leading-5!"><Markdown terms>{condition.text}</Markdown></div>, source: SOURCE } : undefined)} />;
               })}
               {showExhaustion && (
                 <SheetRow tone={level > 0 ? 'harms' : undefined} title="Exhaustion" symbol={<StateIcon name={conditionState('Exhaustion').icon} />}
                   parts={[...(level > 0 ? exhaustionFacts(level, core.exhaustionRule) : ['None']), ...(tokenExhausted ? ['From your token'] : [])]}
-                  {...opening('exhaustion', level > 0 && core.exhaustionRule === '2014-levels' ? { text: exhaustionEffects(level).map((line) => `${line}.`).join(' '), source: SOURCE } : undefined)}
+                  {...opening('exhaustion', level > 0 && core.exhaustionRule === '2014-levels' ? { text: <RuleText text={exhaustionEffects(level).map((line) => `${line}.`).join(' ')} />, source: SOURCE } : undefined)}
                   trailing={live ? (
                     // In a button's 44 px, so the row is as tall as its neighbours.
                     <span className="flex h-11 items-center">

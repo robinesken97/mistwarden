@@ -36,6 +36,7 @@ import { CREATED_SLOT_COST, type GrantOption, type PoolView } from '@/utils/feat
 import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { Select } from '@/components/ui/Select';
+import RuleText from '@/components/ui/RuleText';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import { SORCERY_POINTS } from '@/utils/rules/effects';
@@ -323,7 +324,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
           {(feature.description || recharges) && <Block>
           {feature.description && <div className={descriptionTrim}>{pointer
             ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
-            : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>}</div>}
+            : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown terms>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap"><RuleText text={feature.description} /></p>}</div>}
           {recharges && <div className="flex flex-wrap items-center gap-2"><RechargeTag recharge={recharge!} /></div>}
           </Block>}
           {feature.foretold && (

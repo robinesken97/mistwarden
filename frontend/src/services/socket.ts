@@ -1162,6 +1162,11 @@ class SocketClient {
     return this.askTurnPass('initiative.next', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
   }
 
+  /** The GM's Previous turn: the marker goes one combatant back and nothing is undone. Guarded and refused as Next is; the fight's first turn has none before it. */
+  emitInitiativePrevious(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
+    return this.askTurnPass('initiative.previous', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
+  }
+
   /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. Refused as Next is. */
   emitInitiativeNextRound(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
     return this.askTurnPass('initiative.nextRound', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });

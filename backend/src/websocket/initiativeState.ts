@@ -171,11 +171,71 @@ export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: bo
   return { ...rest, ...(open.length > 0 && { open }) };
 }
 
+/** A turn of this fight that has begun. `ended`: its end has come once, with what comes of it. */
+export interface BegunTurn { turnId: string; tokenId: string; round: number; ended?: true }
+
+/** How many begun turns a fight keeps: as far back as Previous turn finds a turn under its own id. */
+const TURNS_KEPT = 100;
+
+/** The begun turns, the one now among them (a fight stored before they were kept has none). */
+function turnsOf(state: CombatState): BegunTurn[] {
+  const turns = state.turns ?? [];
+  if (!state.turnId || !state.currentTokenId || turns.some((t) => t.turnId === state.turnId)) return turns;
+  return [...turns, { turnId: state.turnId, tokenId: state.currentTokenId, round: state.round }];
+}
+
+/**
+ * The marker one combatant back, over the start of a round into the round before (services/initiative.ts previousTurn).
+ * Nothing is undone and nothing begins: the turn has its own id again, so what is counted by it (a use once a turn, a card,
+ * a request sent twice) reads as it did, and everything spent stays spent. A combatant that had no turn there (it joined
+ * later) gets one that counts as ended. Changes `state` in place; false on the fight's first turn, which has none before it.
+ */
+export function stepBack(state: CombatState): boolean {
+  const at = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
+  const wraps = at <= 0;
+  if (state.combatants.length === 0 || (wraps && state.round <= 1)) return false;
+  const turns = turnsOf(state);
+  const here = turns.findIndex((t) => t.turnId === state.turnId);
+  const { tokenId } = state.combatants[wraps ? state.combatants.length - 1 : at - 1];
+  const round = wraps ? state.round - 1 : state.round;
+  const begun = turns.slice(0, Math.max(here, 0)).reverse().find((t) => t.tokenId === tokenId && t.round === round);
+  const turn: BegunTurn = begun ?? { turnId: randomUUID(), tokenId, round, ended: true };
+  state.turns = begun ? turns : [...turns.slice(0, Math.max(here, 0)), turn, ...turns.slice(Math.max(here, 0))];
+  state.currentTokenId = tokenId;
+  state.round = round;
+  state.turnId = turn.turnId;
+  return true;
+}
+
+/**
+ * What the pass from the turn of `before` to the one now is, for what runs at a turn's end and start: without the end of a
+ * turn that ended before, the start of one that had begun, or a round that had started. `before` is read before the pass.
+ */
+export function turnChange(before: CombatState, now: CombatState): { prev: string | null; next: string | null; roundWrapped: boolean } {
+  const turns = before.turns ?? [];
+  return {
+    prev: turns.some((t) => t.turnId === before.turnId && t.ended) ? null : before.currentTokenId,
+    next: turns.some((t) => t.turnId === now.turnId) ? null : now.currentTokenId,
+    roundWrapped: now.round > Math.max(before.round, ...turns.map((t) => t.round)),
+  };
+}
+
 /**
  * The acting combatant's turn begins: its economy is cleared, the turn gets a new id (`turnId`), and a stop at count 20
- * is over. Changes `state` in place, and returns it.
+ * is over. A turn that had begun before Previous turn went back over it goes on instead: its id and all it has spent.
+ * The turn before it (`turnId` as it comes in) has ended. Changes `state` in place, and returns it.
  */
 export function startTurn(state: CombatState): CombatState {
+  const { turnId: left } = state;
+  const turns = (state.turns ?? []).map((t): BegunTurn => (t.turnId === left ? { ...t, ended: true } : t));
+  const here = left === undefined ? -1 : turns.findIndex((t) => t.turnId === left);
+  const ahead = here < 0 ? undefined : turns.slice(here + 1).find((t) => t.tokenId === state.currentTokenId && t.round === state.round);
+  delete state.lairStop;
+  if (ahead) {
+    state.turns = turns;
+    state.turnId = ahead.turnId;
+    return state;
+  }
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
   // What the turn before opened is over with it.
   for (const c of state.combatants) if (c.economy) { delete c.economy.events; delete c.economy.straight; delete c.economy.struck; }
@@ -184,7 +244,11 @@ export function startTurn(state: CombatState): CombatState {
     state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
   }
   state.turnId = randomUUID();
-  delete state.lairStop;
+  if (state.currentTokenId) {
+    // Right after the turn before it: those begun already stay ahead.
+    const place = here < 0 ? turns.length : here + 1;
+    state.turns = [...turns.slice(0, place), { turnId: state.turnId, tokenId: state.currentTokenId, round: state.round }, ...turns.slice(place)].slice(-TURNS_KEPT);
+  }
   return state;
 }
 
@@ -214,6 +278,8 @@ export interface CombatState {
    * stored fight without it reads as 0.
    */
   turnsBegun?: Record<string, number>;
+  /** The turns begun in this fight, in their order: those after the turn now are what Previous turn went back over. Server only, as `turnsBegun`. */
+  turns?: BegunTurn[];
   /**
    * The creatures the DM says are in their lair, by tokenId (services/lairTurn.ts), each with the lair actions marked as
    * used, of the last round and the one before. Here and not on the combatant, whose fields are copied into every
@@ -300,18 +366,20 @@ export function setState(campaignId: string, state: CombatState): void {
 }
 
 /**
- * The turns ("round/tokenId") of each campaign's round whose character made its death save: the prompt is not offered
+ * The turns ("round/tokenId") of each campaign's fight whose character made its death save: the prompt is not offered
  * again in them, also where the order brings one back in the same round. Keys rather than flags, as the turn moves by
  * changing the state in place. Never sent: a client is told of the acting combatant's alone (projectCombatState).
  */
 const deathSaveTurns = new Map<string, Set<string>>();
 const turnKey = (state: CombatState, tokenId = state.currentTokenId) => `${state.round}/${tokenId}`;
 
-/** Forget the marks of another round, and those of tokens no longer in the order. */
+/** Forget the marks of another round, and those of tokens no longer in the order. One of a turn still kept (`turns`) stays: Previous turn may come back to it. */
 function keepDeathSaveTurns(campaignId: string, state: CombatState): void {
   const turns = deathSaveTurns.get(campaignId);
   if (!turns) return;
-  const now = new Set(state.combatants.map((c) => turnKey(state, c.tokenId)));
+  const inOrder = new Set(state.combatants.map((c) => c.tokenId));
+  const now = new Set([...inOrder].map((tokenId) => turnKey(state, tokenId)));
+  for (const t of state.turns ?? []) if (inOrder.has(t.tokenId)) now.add(`${t.round}/${t.tokenId}`);
   for (const key of turns) if (!now.has(key)) turns.delete(key);
   if (turns.size === 0) deathSaveTurns.delete(campaignId);
 }
@@ -542,6 +610,7 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string')
     && (v.deathSavesOwed === undefined || (Array.isArray(v.deathSavesOwed) && v.deathSavesOwed.every((id) => typeof id === 'string')))
     && (v.turnId === undefined || typeof v.turnId === 'string')
+    && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
     && (v.lairRound === undefined || typeof v.lairRound === 'number')
     && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
     && (v.lairs === undefined || (typeof v.lairs === 'object' && v.lairs !== null && Object.values(v.lairs).every((l) => typeof l === 'object' && l !== null

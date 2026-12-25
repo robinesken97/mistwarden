@@ -101,7 +101,7 @@ import { releaseCanvas } from './map/paint/blankPicture';
 import { draftTime, dropDrafts, paintDraftStore } from './map/paint/paintDrafts';
 import { mapInputOwner } from './map/inputOwner';
 import { useChoiceOn, useTargetTool, type TargetDrawn } from './map/useTargetTool';
-import { escapeTargets, placeTargetArea, useTargets } from '@/stores/targetStore';
+import { escapeTargets, placeTargetArea, useTargets, cancelTargets } from '@/stores/targetStore';
 import { usePaintStore } from '@/stores/paintStore';
 import { buttonBit, clickRoom, createClickCounter, fromMouseEvent, fromPointerEvent, CLICK_COUNT_PX, DOUBLE_TAP_PX, PEN_ERASER_BUTTON, type MapPointer, type PointerKind } from './map/mapPointer';
 import { createGestureRecognizer, TAP_SLOP_PX, type Gesture } from './map/gestures';
@@ -1209,7 +1209,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Who takes the map's presses (and with Paint its keys) from the token
   // tool and the rest (map/inputOwner.ts), read at every place that keeps
   // them out.
-  const inputOwner = mapInputOwner({ painting: paint.on, drawing: drawKind !== null, gmTool: gmTool !== null && isGM, choosing: choosing !== null, summoning: summon.active, selecting: selecting && !!currentMap });
+  const inputOwner = mapInputOwner({ painting: paint.on, drawing: drawKind !== null, gmTool: gmTool !== null && isGM, summoning: summon.active, choosing: choosing !== null, selecting: selecting && !!currentMap });
   // Paint, Draw or a GM tool: the owners that take every left press. Select takes only the empty ground's.
   const pressOwner = inputOwner !== null && inputOwner !== 'select';
 
@@ -3818,6 +3818,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       closeTokenMenu();
       setDoorContextMenu(null);
       putRailCardsAway(need.kind === 'area' ? 'aoe' : 'target');
+      summon.close();
       if (paint.on) paint.close();
       setSelectedAreaId(null);
       if (need.kind !== 'area') return;
@@ -6832,7 +6833,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Place creatures: how many and which, then the squares on the map, with the keys on it. */}
       {summon.choosing && summon.cast && campaign && (
         <SummonWindow campaignId={campaign.id} cast={summon.cast} onClose={summon.close}
-          onPlace={(pick) => { putRailCardsAway('summon'); summon.choose(pick); requestAnimationFrame(focusMap); }} />
+          onPlace={(pick) => { cancelTargets(); putRailCardsAway('summon'); summon.choose(pick); requestAnimationFrame(focusMap); }} />
       )}
 
       {/* Push or pull..., from the token menu (D2). It goes with the token. */}

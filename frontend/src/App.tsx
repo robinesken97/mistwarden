@@ -69,6 +69,7 @@ const SpellsTab        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Sp
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
+const PrintDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PrintDev')) : null;
 const DashboardDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DashboardDev')) : null;
 const AdminDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AdminDev')) : null;
 const PeopleDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PeopleDev')) : null;
@@ -279,6 +280,7 @@ function App() {
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
+          {PrintDev && <Route path="/dev/print/:id" element={<PrintDev />} />}
           {DashboardDev && <Route path="/dev/dashboard" element={<DashboardDev />} />}
           {AdminDev && <Route path="/dev/admin" element={<AdminDev />} />}
           {PeopleDev && <Route path="/dev/characters" element={<PeopleDev />} />}

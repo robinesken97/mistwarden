@@ -67,6 +67,20 @@ describe('the log rows', () => {
     expect(row(container, 'not-healed').querySelector('[data-log-second]')).toHaveTextContent('Undead');
   });
 
+  it('shows three damage types and more as their sum, two each with its own figure', () => {
+    const split = (types: Array<{ type: 'slashing' | 'fire' | 'radiant'; amount: number }>) => {
+      const group = STATES.find((block) => block.kind === 'group')!;
+      if (group.kind !== 'group') throw new Error('no group');
+      const base = group.entries[0].rows[0];
+      const { container } = render(<LogStream blocks={[{ ...group, head: null, entries: [{ ...group.entries[0], rows: [{ ...base, key: 'typed', result: { kind: 'figure', value: 20, of: 'damage', basis: 'taken', applied: true, types } }] }] }]} />);
+      return row(container, 'typed').querySelector('[data-log-result]')!;
+    };
+    const three = split([{ type: 'slashing', amount: 8 }, { type: 'fire', amount: 7 }, { type: 'radiant', amount: 5 }]);
+    expect(three).toHaveTextContent(/^, 20 total damage$/);
+    expect(three.querySelector('[data-log-split], svg')).toBeNull();
+    expect(split([{ type: 'slashing', amount: 12 }, { type: 'fire', amount: 8 }]).querySelector('[data-log-split]')).toHaveTextContent(/12 Slashing, 8 Fire damage/);
+  });
+
   it('says the states the sketch lacks', () => {
     const { container } = render(<LogStream blocks={STATES} />);
     expect(container).toHaveTextContent('Not applied yet.');

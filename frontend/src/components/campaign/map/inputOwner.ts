@@ -18,7 +18,7 @@
 // pans, so it selects, opens and moves nothing.
 // ============================================
 
-export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'target' | 'summon' | 'select' | null;
+export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'summon' | 'target' | 'select' | null;
 
 export interface MapInputState {
   /** Paint is on. */
@@ -27,10 +27,10 @@ export interface MapInputState {
   drawing: boolean;
   /** The GM has a wall, fog or light tool armed. */
   gmTool: boolean;
-  /** Targets are chosen on this map. */
-  choosing?: boolean;
   /** The DM is choosing squares for summoned creatures. */
   summoning?: boolean;
+  /** Targets are chosen on this map. */
+  choosing?: boolean;
   /** The Select tool is on. */
   selecting?: boolean;
 }

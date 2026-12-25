@@ -47,10 +47,11 @@ const show = (data: object, over: Partial<SheetProps> = {}) => {
   );
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
-// The dialog takes the focus a frame after it opens; typing before that loses the keys.
+/** The dialog takes the focus a frame after it opens; what is typed before that is lost. */
+const dialogReady = () => waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
 const openWindow = async (name: string) => {
   await userEvent.click(button(name));
-  await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true));
+  await dialogReady();
 };
 const noButton = (name: string | RegExp) => expect(screen.queryByRole('button', { name })).toBeNull();
 const onMap = (...more: object[]) => useGameStore.setState({ tokens: Object.fromEntries([{ id: 't', name: 'Aldric', characterId: 'c1', layer: 'token', conditions: [] }, ...more].map((t) => [(t as { id: string }).id, t])) } as never);

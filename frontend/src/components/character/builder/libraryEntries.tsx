@@ -12,6 +12,7 @@ import { ChevronDown, Minus, Plus, Trash2 } from 'lucide-react';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import LibraryRow, { RarityRing, useLibraryColumns } from '@/components/campaign/LibraryRow';
 import { Row } from '@/components/ui/Row';
+import RuleText from '@/components/ui/RuleText';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemDescription } from '@/components/campaign/ItemLibrary';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
@@ -125,7 +126,7 @@ export function SpellEntry({ campaignId, spell, onRemove }: { campaignId: string
         trailing={<ChevronDown className={cn('size-5 text-ink-muted transition-transform', open && 'rotate-180')} aria-hidden="true" />} />
       {open && (
         <div className="space-y-2 pb-3 pl-[calc(var(--row-ring)+var(--row-lead-gap))] text-[13px] text-ink-muted">
-          {spell.description ? <p className="whitespace-pre-wrap">{spell.description}</p> : row ? <SpellDetails campaignId={campaignId} spell={row} bare /> : <p>Not in the Spell Library.</p>}
+          {spell.description ? <p className="whitespace-pre-wrap"><RuleText text={spell.description} /></p> : row ? <SpellDetails campaignId={campaignId} spell={row} bare /> : <p>Not in the Spell Library.</p>}
           <button type="button" onClick={onRemove} aria-label={`Remove ${spell.name}`} className="touch-target inline-flex items-center text-xs text-brand-ink hover:underline">Remove</button>
         </div>
       )}

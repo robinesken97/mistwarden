@@ -10,8 +10,10 @@
 // (utils/rules/effects/itemFields.ts).
 // ============================================
 
-import { useId, useState, type ReactNode } from 'react';
-import { Package } from 'lucide-react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
+import { Package, Ruler, Shield, Weight } from 'lucide-react';
+import { WeaponFact } from '@/components/ui/TermParts';
+import { CoinIcon } from '@/components/ui/Price';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsOf, costFromCoins, type Coins } from '@/utils/itemCost';
 import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon';
@@ -260,8 +262,8 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
   );
   const materialField = material && (materialHint ? <Block>{material}<Hint id={`${id}-material`}>{materialHint}</Hint></Block> : material);
   // `name` is what a screen reader hears where the label alone says too little ("gp").
-  const coinBox = (key: string, label: string, name: string, value: string, onChange: (v: string) => void, mode: 'numeric' | 'decimal' = 'numeric') => (
-    <EditorField key={key} label={label} htmlFor={`${id}-${key}`}>
+  const coinBox = (key: string, label: string, name: string, value: string, onChange: (v: string) => void, icon?: ReactNode, mode: 'numeric' | 'decimal' = 'numeric') => (
+    <EditorField key={key} label={label} icon={icon} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} aria-label={name} type="number" inputMode={mode} min={0} step={mode === 'decimal' ? 'any' : 1} value={value} placeholder="0"
         onChange={(e) => onChange(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
     </EditorField>
@@ -343,15 +345,15 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         )}
         <EditorField label="Properties">
           <Select multiple menuColumns={2} aria-label="Properties" value={WEAPON_PILLS.filter(hasPill)} className={SELECT_BOX}
-            display={WEAPON_PILLS.filter(hasPill).map((p) => PILL_WORDS[p]).join(', ') || 'None'} optionLine={(v) => PILL_HELP[v as WeaponPill]}
+            display={WEAPON_PILLS.some(hasPill) ? WEAPON_PILLS.filter(hasPill).map((p, i) => <Fragment key={p}>{i > 0 && ', '}<WeaponFact word={PILL_WORDS[p]} /></Fragment>) : 'None'} optionLine={(v) => PILL_HELP[v as WeaponPill]}
             onChange={(e) => pickPills(Array.from(e.target.selectedOptions, (o) => o.value as WeaponPill))}>
             {WEAPON_PILLS.map((pill) => <option key={pill} value={pill}>{PILL_WORDS[pill]}</option>)}
           </Select>
         </EditorField>
         {(hasPill('thrown') || hasPill('ammunition')) && (
           <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
-            {coinBox('range', 'Range (ft)', 'Normal range in feet', draft.rangeNormal, (v) => set('rangeNormal', v))}
-            {coinBox('long', 'Long (ft)', 'Long range in feet', draft.rangeLong, (v) => set('rangeLong', v))}
+            {coinBox('range', 'Range (ft)', 'Normal range in feet', draft.rangeNormal, (v) => set('rangeNormal', v), <Ruler />)}
+            {coinBox('long', 'Long (ft)', 'Long range in feet', draft.rangeLong, (v) => set('rangeLong', v), <Ruler />)}
           </div>
         )}
         {materialField}
@@ -363,7 +365,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
           options={[['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]} />
         <Block>
           <div className="field-row grid grid-cols-[5.5rem_1fr] items-start gap-x-2">
-            {coinBox('ac', 'Base AC', 'Base AC', draft.baseAc, (v) => set('baseAc', v))}
+            {coinBox('ac', 'Base AC', 'Base AC', draft.baseAc, (v) => set('baseAc', v), <Shield />)}
             <ChoiceSegments label="Strength requirement" value={String(draft.strengthReq ?? '')} disabled={mithral} className={SCENE_SEG}
               onChange={(v) => set('strengthReq', v ? Number(v) : null)}
               options={[['', 'None'], ...[...new Set([13, 15, ...(draft.strengthReq ? [draft.strengthReq] : [])])].sort((a, b) => a - b).map((n) => [String(n), String(n)] as [string, string])]} />
@@ -385,8 +387,8 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
 
       <EditorHead>{showWeight ? 'Value and weight' : 'Value'}</EditorHead>
       <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
-        {(['gp', 'sp', 'cp'] as const).map((coin) => coinBox(coin, coin, `Value, ${coin}`, draft.coins[coin], (v) => setCoin(coin, v)))}
-        {showWeight && coinBox('weight', 'Weight (lb)', 'Weight in pounds', draft.weight, (v) => set('weight', v), 'decimal')}
+        {(['gp', 'sp', 'cp'] as const).map((coin) => coinBox(coin, coin, `Value, ${coin}`, draft.coins[coin], (v) => setCoin(coin, v), <CoinIcon coin={coin} />))}
+        {showWeight && coinBox('weight', 'lb', 'Weight in pounds', draft.weight, (v) => set('weight', v), <Weight />, 'decimal')}
       </div>
 
       <EditorHead>Description</EditorHead>
