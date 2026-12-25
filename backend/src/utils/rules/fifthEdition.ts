@@ -2165,7 +2165,7 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
 
 /**
  * Whether a spell of the sheet is one to prepare: by the class its row names, else by the character's classes whose spell list has it
- * (`lists`, the library's), else by all of them. Unclear (one of those knows its spells, or prepares none) is no. In 2024 all prepare.
+ * (`lists`, the library's), else by all of them, those without spells yet aside. Unclear (one of those knows its spells, or prepares none) is no. In 2024 all prepare.
  */
 export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
   if (edition === '2024') return true;
@@ -2182,6 +2182,14 @@ export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alw
 
 /** A spell that is prepared, whether chosen or always. */
 export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean }): boolean => spell.prepared === true || spell.alwaysPrepared === true;
+
+/**
+ * Whether a spell row waits to be prepared before it can be cast: a levelled one, not prepared, of a class that prepares its spells.
+ * One of a class that knows its spells is ready beside a class that prepares (SRD 5.1, "Multiclassing": "for each class individually").
+ */
+export const awaitsPreparing = (
+  data: unknown, spell: { level?: number; class?: string; prepared?: boolean; alwaysPrepared?: boolean }, lists?: readonly string[], edition?: string,
+): boolean => (spell.level ?? 0) > 0 && !isPrepared(spell) && fifthEditionPreparedMax(data, edition).prepares && spellIsToPrepare(data, spell.class, lists, edition);
 
 // ---------------------------------------------------------------------------
 // Spell slots (Mistwarden, 2026-12-12)
