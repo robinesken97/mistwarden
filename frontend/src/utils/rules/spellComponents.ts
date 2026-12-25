@@ -137,7 +137,7 @@ export function componentCheck(
     }).sort((a, b) => a.worth - b.worth);
     const used: string[] = [];
     let short = 0;
-    // Dearest price first, each paid by the cheapest piece that is worth it.
+    // Dearest price first, each covered by the cheapest piece that is worth it.
     for (const price of [...material.pricesCp].sort((a, b) => b - a)) {
       const at = pieces.findIndex((piece) => piece.worth >= price);
       if (at < 0) short += price;
