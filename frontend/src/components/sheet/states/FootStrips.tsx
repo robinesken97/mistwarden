@@ -70,8 +70,8 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
 export default FootStrips;
 
 /** One question: its ring, what it is, and up to two buttons side by side. */
-function Ask({ ring, symbol, title, parts, line, onClose, children }: {
-  ring: string; symbol: ReactNode; title: string; parts?: ReactNode[]; line?: string; onClose?: () => void; children: ReactNode;
+export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'Dismiss', children }: {
+  ring: string; symbol: ReactNode; title: string; parts?: ReactNode[]; line?: string; onClose?: () => void; closeLabel?: string; children?: ReactNode;
 }) {
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
@@ -84,7 +84,7 @@ function Ask({ ring, symbol, title, parts, line, onClose, children }: {
           {line && <p className={cn('text-sm text-ink-muted', INK)}>{line}</p>}
         </div>
         {/* Beside the whole text, so its hover fill lies on no line. The wrapper takes the margins: the button's tooltip wraps it. */}
-        {onClose && <span className="-mt-[7.5px] -mr-3 flex self-start"><IconButton icon={X} label="Dismiss" size="hit" ghost onClick={onClose} /></span>}
+        {onClose && <span className="-mt-[7.5px] -mr-3 flex self-start"><IconButton icon={X} label={closeLabel} size="hit" ghost onClick={onClose} /></span>}
       </div>
       <div className="grid grid-flow-col gap-2 [grid-auto-columns:minmax(0,1fr)] empty:hidden">{children}</div>
     </div>

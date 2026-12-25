@@ -9,6 +9,7 @@
 
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
+import type { HitAsk } from '@/components/sheet/target/request';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import type { RollMode } from '@/utils/rollModes';
 import type { SpellArea } from '@/types/spells';
@@ -27,7 +28,8 @@ export interface TargetChoice {
   actorTokenId: string;
   secret: boolean;
   /** `key` marks the pressed row. */
-  source: { key: string; name: string; symbol: ReactNode };
+  /** `ask`: what is still to be asked once it has hit (Divine Smite). */
+  source: { key: string; name: string; symbol: ReactNode; ask?: HitAsk };
   need: TargetNeed;
   /** Null: no reach is judged. */
   reachFt: { near: number; far?: number } | null;
@@ -160,6 +162,8 @@ export async function sendTargets(anyway?: true): Promise<void> {
   }
   // Nobody else says it: also where the choice has ended meanwhile, unless another stands in the bar.
   if (open || !now) set({ sending: false, refusal: { text: sent.error, anyway: open && sent.anyway === true && get().marks.length === marks.length } });
+  // Another row was pressed meanwhile: the first one's refusal is still said, under its name, and nothing of it can be cast anyway.
+  else set({ refusal: { text: `${choice.source.name}: ${sent.error}`, anyway: false } });
 }
 
 /** "Without target": today's plain roll, and the choice is over. */

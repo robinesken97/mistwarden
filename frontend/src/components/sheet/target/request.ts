@@ -293,6 +293,13 @@ export function withTurn(request: CombatRequest, turn: CombatTurnFields): Combat
   return { ...request, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) } as CombatRequest & CombatTurnFields;
 }
 
+/** The hit's question, kept from the press: the rider that takes a slot at the hit, and whether the player had switched it on. */
+export interface HitAsk {
+  option: RiderOption;
+  /** Already switched on: only the kind of creature is left to ask. */
+  picked?: { id: string; level: number };
+}
+
 /** Said in the bar. */
 export const TOTAL_COVER = 'Total cover. It cannot be targeted.';
 export const SLOT_BY_HAND = 'The cast stands. Take the slot off by hand.';
@@ -313,8 +320,10 @@ export interface PressSend {
  * The `send` of one press, for TargetChoice. One id for it: sent again after no answer came, with the same targets, the
  * server gives its first answer and nothing counts twice. Anything else (another target, `anyway`) is a new request.
  */
+/** The last request that got no answer, over every bar: the same press again, after a new one too, goes with its id and counts once. */
+let unanswered: { what: string; id: string } | null = null;
+
 export function sendPress({ pressed, ask, turn, cast, after }: PressSend) {
-  let unanswered: { what: string; id: string } | null = null;
   return async (targets: string[], area?: AreaSpec, how: SendHow = {}): Promise<Sent> => {
     const built = pressed.build(targets, area, how.mode);
     if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER } : { ok: false, error: built.reason, plain: true };

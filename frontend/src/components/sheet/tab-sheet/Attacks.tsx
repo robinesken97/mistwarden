@@ -12,7 +12,9 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { castTurnKey } from '@/utils/spellTurn';
 import { riderTurn } from '@/utils/sheetMechanics';
 import { sheetAttackModifiers, sheetRiders } from '@/utils/sheetAttacks';
-import { RECKLESS, recklessEffect } from '@/utils/rules/effects';
+import { RECKLESS, recklessEffect, type AttackRider } from '@/utils/rules/effects';
+import { attackTargetOf } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { useWeaponAim } from '../target/useWeaponAim';
 import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
 import { castableExtras } from '@/components/character-sheets/fifth-edition/components/attackParts';
@@ -33,6 +35,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const turnKey = riderTurn(combat, characterId);
   const othersTurn = turnKey !== null && castTurnKey(combat, characterId) === null;
   const socket = useOptionalWebSocket()?.socket;
+  const aim = useWeaponAim(props, core, live?.recordRiders);
   const mods = sheetAttackModifiers(data, applied);
   // Why the last switch-on was refused (a full effect list), said on the row until the next try.
   const [recklessRefused, setRecklessRefused] = useState<string | null>(null);
@@ -55,6 +58,15 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   // Every weapon attack carries the same riders (they ride on the character): a stored row takes the sheet's.
   const riders = sheetRiders(data, { applied, target });
   const heldRiders = heldBack.length ? sheetRiders(data, { applied: heldBack, target }).filter((r) => r.effectId && !riders.some((own) => own.effectId && own.name === r.name)) : [];
+  // The press names its own target: the marks' riders are read against it, not against the token selected on the map.
+  const against = (ringed: readonly AttackRider[]) => (targetId: string | null) => {
+    const there = attackTargetOf(targetId ? useGameStore.getState().tokens[targetId] : null, characterId);
+    const fresh = sheetRiders(data, { applied, target: there });
+    return {
+      targetType: there?.masked ? undefined : there?.creatureType,
+      riders: ringed.map((r) => ({ ...r, on: fresh.find((f) => f.effectId === r.effectId && f.name === r.name)?.on ?? r.on })),
+    };
+  };
   const riderContext: RiderContext = {
     mark: socket && target?.tokenId && !target.masked ? {
       name: target.name, busy: marking.pending('mark'), refused: markRefused,
@@ -103,6 +115,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
             onRollAttack={props.onRoll ? roll.rollAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
+            aim={worked?.spellAttack ? null : aim} against={against(ringed ?? [])} item={index === undefined ? undefined : linked[index] ?? undefined}
             dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} casting={casting} />
         );
       })}
