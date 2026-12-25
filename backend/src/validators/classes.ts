@@ -51,7 +51,8 @@ const minimumAbilities = z.array(ability).min(1).max(6).refine((list) => new Set
 /** What multiclassing asks and gives, in place of what the SRD tables say for the class's name. A part left out goes by the name. */
 const multiclassSchema = z.object({
   /** Every ability of `all` and one of `any`, at `score` or higher (13 where absent); `{}` asks for nothing. */
-  minimums: z.object({ all: minimumAbilities.optional(), any: minimumAbilities.optional(), score: z.number().int().min(1).max(30).optional() }).strict().optional(),
+  minimums: z.object({ all: minimumAbilities.optional(), any: minimumAbilities.optional(), score: z.number().int().min(1).max(30).optional() }).strict()
+    .refine((m) => m.score === undefined || !!(m.all ?? m.any), { message: 'A score needs the abilities it is for (all or any)' }).optional(),
   /** What a first level in the class gives after another class; an empty list gives nothing. */
   proficiencies: z.array(profGrantSchema).max(PROF_GRANTS_MAX).optional(),
 }).strict();

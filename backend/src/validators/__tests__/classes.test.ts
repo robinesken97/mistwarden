@@ -34,6 +34,7 @@ describe('a class that casts by its own row', () => {
     expect(ok({ preparedSpells: { level: 'full' }, spellcastingAbility: undefined })).toBe(false);
     expect(ok({ preparedSpells: { level: 'third' } })).toBe(false);
     expect(ok({ multiclass: { minimums: {}, proficiencies: [] } })).toBe(true);
+    expect(ok({ multiclass: { minimums: { score: 15 } } })).toBe(false);
     expect(ok({ multiclass: { minimums: { all: [] } } })).toBe(false);
     expect(ok({ multiclass: { minimums: { all: ['wisdom', 'wisdom'] } } })).toBe(false);
     expect(ok({ multiclass: { minimums: { all: ['luck'] } } })).toBe(false);
