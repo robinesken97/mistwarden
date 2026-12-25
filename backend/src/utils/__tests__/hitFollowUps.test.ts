@@ -53,6 +53,22 @@ describe('the follow-ups of a stat block entry', () => {
     expect(missingPlainDamage(plans, undefined)).toEqual([]);
   });
 
+  it('are notes alone where no rider is read, but none for text about the attack itself', () => {
+    const only = (description: string) => actionFollowUps({ actions: [{ name: 'Hit', description }] }, 'Hit', 'hit');
+    // SRD 5.1: Shadow, Vampire, Purple Worm (shortened); then Swarm of Rats, Druid, Bugbear, Elk.
+    expect(only('Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s Strength score is reduced by 1d4. The target dies if this reduces its Strength to 0. Otherwise, the reduction lasts until the target finishes a short or long rest.')).toEqual([
+      { name: 'Hit', from: 'action', effect: null, clock: 'source', damage: [], plain: [], does: '', notes: ['the target\'s Strength score is reduced by 1d4.', 'The target dies if this reduces its Strength to 0.', 'Otherwise, the reduction lasts until the target finishes a short or long rest.'] },
+    ]);
+    expect(only('Melee Weapon Attack: +9 to hit, reach 5 ft., one creature. Hit: 8 (1d8 + 4) bludgeoning damage. Instead of dealing damage, the vampire can grapple the target (escape DC 18).')[0].notes).toEqual(['Instead of dealing damage, the vampire can grapple the target (escape DC 18).']);
+    expect(only('Melee Weapon Attack: +14 to hit, reach 10 ft., one target. Hit: 22 (3d8 + 9) piercing damage. If the target is a Large or smaller creature, it must succeed on a DC 19 Dexterity saving throw or be swallowed by the worm.')[0].notes).toHaveLength(1);
+    for (const plain of [
+      'Melee Weapon Attack: +2 to hit, reach 0 ft., one target in the swarm\'s space. Hit: 7 (2d6) piercing damage, or 3 (1d6) piercing damage if the swarm has half of its hit points or fewer.',
+      'Melee Weapon Attack: +2 to hit (+4 to hit with shillelagh), reach 5 ft., one target. Hit: 3 (1d6) bludgeoning damage, or 6 (1d8 + 2) bludgeoning damage with shillelagh or if wielded with two hands.',
+      'Melee or Ranged Weapon Attack: +4 to hit, reach 5 ft. or range 30/120 ft., one target. Hit: 9 (2d6 + 2) piercing damage in melee or 5 (1d6 + 2) piercing damage at range.',
+      'Melee Weapon Attack: +5 to hit, reach 5 ft., one prone creature. Hit: 8 (2d4 + 3) bludgeoning damage.',
+    ]) expect(only(plain)).toEqual([]);
+  });
+
   it('of a failed save are those of that save, without its damage', () => {
     const BREATH = { actions: [{ name: 'Breath', description: '**Fire Breath.** The dragon exhales fire in a 60-foot line that is 5 feet wide. Each creature in that line must make a DC 18 Dexterity saving throw, taking 49 (14d6) fire damage on a failed save, or half as much damage on a successful one. **Sleep Breath.** The dragon exhales sleep gas in a 60-foot cone. Each creature in that area must succeed on a DC 18 Constitution saving throw or fall unconscious for 10 minutes.' }] };
     expect(actionFollowUps(BREATH, 'Breath', { ability: 'con', dc: 18 })).toMatchObject([{ name: 'Sleep Breath', effect: { name: 'Unconscious', duration: { rounds: 100 } } }]);

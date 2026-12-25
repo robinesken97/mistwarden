@@ -23,6 +23,8 @@ export interface PlannedFollowUp {
   save?: { ability: AbilityKey; dc: number; half: boolean };
   maxSize?: CreatureRider['maxSize'];
   targetFilter?: CreatureRider['targetFilter'];
+  /** The condition everything it leaves hangs on: nothing of it for a creature immune to that one (creatureRiders.ts). */
+  hangsOn?: CreatureRider['hangsOn'];
   /** What it leaves on the creature. */
   effect: Effect | null;
   /** Whose turns count the effect down. */
@@ -87,6 +89,9 @@ function entryNamed(statBlock: unknown, name: string) {
   return found.length === 1 ? found[0] : null;
 }
 
+/** Unread text that is about the attack itself, not about what follows: whom it may be made on, and the damage of another grip, size, range or a halved swarm. */
+const SAYS_NOTHING = /^(?:(?:Melee|Ranged|Melee or Ranged) (?:Weapon|Spell) Attack:|(?:in melee )?or \d+ (?:\([^)]*\) )?[a-z]+ damage\b)/i;
+
 const MAX_WORDS = { longRest: ' until it finishes a long rest', manual: ' until magic ends that' } as const;
 
 function hpMaxNote({ hpMaxReduction: r }: CreatureRider): string[] {
@@ -97,7 +102,7 @@ function hpMaxNote({ hpMaxReduction: r }: CreatureRider): string[] {
 /**
  * The follow-ups of the entry `name` of a stat block. `after`: a hit, or a failed save with this ability and DC, which stands
  * for the rider's own; where several differ, only those of that DC. The entry's text no rider holds goes with the last
- * one, or alone. Empty for an entry with no rider.
+ * one, or alone, as a follow-up of notes. Empty for an entry with neither.
  */
 export function actionFollowUps(statBlock: unknown, name: string | undefined, after: 'hit' | { ability: AbilityKey; dc: number }): PlannedFollowUp[] {
   const entry = name ? entryNamed(statBlock, name) : null;
@@ -105,7 +110,10 @@ export function actionFollowUps(statBlock: unknown, name: string | undefined, af
   const { riders, unread } = ridersOf(entry);
   const own = riders.filter((r) => (after === 'hit' ? r.trigger === 'hit' : r.trigger === 'failedSave' && r.save?.ability === after.ability));
   const fits = after === 'hit' || new Set(own.map((r) => r.save!.dc)).size <= 1 ? own : own.filter((r) => r.save!.dc === after.dc);
-  if (!fits.length) return [];
+  const left = unread.filter((text) => !SAYS_NOTHING.test(text)).map(cut);
+  if (!fits.length) {
+    return left.length ? [{ name: baseEntryName(entry.name), from: 'action', effect: null, clock: 'source', damage: [], plain: [], does: '', notes: left.slice(0, FOLLOW_UP_NOTES_MAX) }] : [];
+  }
   const plans = fits.map((rider): PlannedFollowUp => {
     const damage = rider.damage.map((d): DamageRollPart => ({ expression: d.dice ?? String(d.average), type: d.type }));
     const effect = riderEffect(rider);
@@ -113,6 +121,7 @@ export function actionFollowUps(statBlock: unknown, name: string | undefined, af
       name: rider.name, from: 'action' as const,
       ...(after === 'hit' && rider.save && { save: rider.save }),
       ...(rider.maxSize && { maxSize: rider.maxSize }), ...(rider.targetFilter && { targetFilter: rider.targetFilter }),
+      ...(rider.hangsOn && { hangsOn: rider.hangsOn }),
       effect, clock: riderClock(rider),
       // A failed save's damage is the request's own.
       damage: after === 'hit' && rider.save ? damage : [], plain: after === 'hit' && !rider.save ? damage : [],
@@ -121,7 +130,7 @@ export function actionFollowUps(statBlock: unknown, name: string | undefined, af
     return { ...plan, does: wordsOf(plan) };
   });
   const last = plans[plans.length - 1];
-  last.notes = [...last.notes, ...unread.map(cut)].slice(0, FOLLOW_UP_NOTES_MAX);
+  last.notes = [...last.notes, ...left].slice(0, FOLLOW_UP_NOTES_MAX);
   return plans.slice(0, FOLLOW_UPS_MAX);
 }
 

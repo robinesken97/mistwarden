@@ -122,10 +122,10 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
       'The wight can have no more than twelve zombies under its control at one time.',
     ]],
   ["a roper's Tendril", TENDRIL,
-    [rider('Tendril', 'hit', { conditions: ['grappled', 'restrained'], escapeDc: 15, duration: { until: 'grappleEnds' } })],
+    [rider('Tendril', 'hit', { conditions: ['grappled', 'restrained'], hangsOn: 'grappled', escapeDc: 15, duration: { until: 'grappleEnds' } })],
     ["has disadvantage on Strength checks and Strength saving throws, and the roper can't use the same tendril on another target"]],
   ["a constrictor snake's Constrict", CONSTRICT,
-    [rider('Constrict', 'hit', { conditions: ['grappled', 'restrained'], escapeDc: 14, duration: { until: 'grappleEnds' } })],
+    [rider('Constrict', 'hit', { conditions: ['grappled', 'restrained'], hangsOn: 'grappled', escapeDc: 14, duration: { until: 'grappleEnds' } })],
     ["the snake can't constrict another target"]],
   ["an ankheg's Bite (size limit)", ANKHEG_BITE,
     [

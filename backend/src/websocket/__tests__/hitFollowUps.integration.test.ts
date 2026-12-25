@@ -175,6 +175,29 @@ describe('a stat block action that hits', () => {
     expect(await saveRolls()).toEqual([]);
   });
 
+  it('leaves out what hangs on a condition the target is immune to (couatl against a skeleton)', async () => {
+    const bite = 'Melee Weapon Attack: +8 to hit, reach 5 ft., one creature. Hit: 8 (1d6 + 5) piercing damage, and the target must succeed on a DC 13 Constitution saving throw or be poisoned for 24 hours. Until this poison ends, the target is unconscious. Another creature can use an action to shake the target awake.';
+    const couatl = { ghoul: { statBlock: { ac: 19, creatureType: 'Medium celestial', actions: [action('Bite', bite)] } } };
+    await place({ ...couatl, guard: { statBlock: { ...WEAK, creatureType: 'Medium undead', conditionImmunities: 'exhaustion, poisoned' } } });
+    const event = await eventAt(await strike('ghoul', 'Bite'), 'applied');
+    expect([followUps(event)[0].result, event.targets[0].consequences, await rows(), await saveRolls()]).toEqual(['immune', undefined, [], []]);
+    await place(couatl);
+    await eventAt(await strike('ghoul', 'Bite'), 'applied');
+    expect((await tokenNow('guard')).conditions).toEqual(['Poisoned', 'Unconscious']);
+    // Immune to the hanging one alone: still poisoned.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await place({ ...couatl, guard: { statBlock: { ...WEAK, conditionImmunities: 'unconscious' } } });
+    await eventAt(await strike('ghoul', 'Bite'), 'applied');
+    expect((await tokenNow('guard')).conditions).toEqual(['Poisoned']);
+  });
+
+  it('says to the DM what no rider holds', async () => {
+    await place({ ghoul: { statBlock: { ac: 12, actions: [action('Strength Drain', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s Strength score is reduced by 1d4.')] } } });
+    const event = await eventAt(await strike('ghoul', 'Strength Drain'), 'applied');
+    expect(followUps(event)).toEqual([{ name: 'Strength Drain', from: 'action', result: 'byHand', does: '', notes: ['the target\'s Strength score is reduced by 1d4.'] }]);
+    expect(event.targets[0].consequences).toBeUndefined();
+  });
+
   it('spares an elf by the sheet\'s race, and no half-elf', async () => {
     await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: ids.gm, effect: toJson({ name: 'Weak', source: { kind: 'manual', name: 'Weak' }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: -50 }] }) } });
     for (const [race, result] of [['High Elf', 'notFor'], ['Half-Elf', 'takes']]) {
@@ -458,6 +481,16 @@ describe('a follow-up that costs a use of another feature (Stunning Strike)', ()
     expect(await used()).toBe(4);
   });
 
+  it.each(['auto', 'suggest'])('outside a fight is said to the DM, not offered, and costs nothing (%s)', async (effects) => {
+    clearState(campaignId);
+    await automation({ effects });
+    const id = await fist();
+    expect(followUps(await eventAt(id, 'resolved'))).toMatchObject([{ name: 'Stunning Strike', result: 'byHand', notes: ['Not offered: no fight is running. Ask the attacker, and spend 1 Ki by hand', 'Costs 1 Ki'] }]);
+    expect([cards('alice', id), await used(), await saveRolls()]).toEqual([[], 4, []]);
+    await sheet(monk(5));
+    expect((await eventAt(await fist(), 'resolved')).targets[0].followUps).toBeUndefined();
+  });
+
   it('is offered on a melee weapon hit alone, and only said where effects are kept by hand', async () => {
     const shot = await fist({ weaponAttack: { range: 80 } });
     expect((await eventAt(shot, 'resolved')).targets[0].followUps).toBeUndefined();
@@ -504,6 +537,14 @@ describe('a rage whose bearer drops to 0 hit points', () => {
     expect(await heroNow()).toMatchObject({ hp: { current: 5 }, activeEffects: [{ id: 'b', name: 'Bless' }] });
     expect(said('alice')).toHaveLength(1);
     expect(said('bob')).toEqual([]);
+  });
+
+  it('that the player wrote with modifiers of its own stays on the sheet, and they are told to take it off', async () => {
+    const own = { id: 'r', name: 'Rage', modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] };
+    await sheet({ activeEffects: [own] });
+    await change(-60);
+    await until(() => said('alice').some((t) => /^Rage: is over.*take it off by hand$/.test(t)), 'the notice');
+    expect((await heroNow()).activeEffects).toEqual([own]);
   });
 
   it('ends by a hit as well, and says nothing of one the DM hides', async () => {

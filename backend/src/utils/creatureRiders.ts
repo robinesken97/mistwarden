@@ -47,6 +47,8 @@ export interface CreatureRider {
   /** "If the target is a creature other than an elf or undead": `is` creature, `not` elf and undead. */
   targetFilter?: { is?: 'creature' | 'humanoid'; not?: string[] };
   conditions: EffectCondition[];
+  /** The one of `conditions` the others last with ("Until this poison ends, the target is unconscious"): without it there are none. */
+  hangsOn?: 'grappled' | 'poisoned';
   duration?: RiderDuration;
   /** The same save again, as a turn starts or ends. `once`: at the next one only; `onFail`: what failing it gives. */
   repeatSave?: { at: 'turnStart' | 'turnEnd'; once?: true; onFail?: EffectCondition };
@@ -266,7 +268,7 @@ function readPart(name: string, text: string): RidersRead {
     if (sight) return false;
     m = re(`^${SUBJECT} is (?:also )?grappled \\(escape DC (\\d+)\\)( and restrained until the grapple ends)?$`).exec(rest);
     if (m) {
-      draft(sentence, { ...who, conditions: m[2] ? ['grappled', 'restrained'] : ['grappled'], escapeDc: Number(m[1]), duration: { until: 'grappleEnds' } });
+      draft(sentence, { ...who, conditions: m[2] ? ['grappled', 'restrained'] : ['grappled'], ...(m[2] && { hangsOn: 'grappled' as const }), escapeDc: Number(m[1]), duration: { until: 'grappleEnds' } });
       return true;
     }
     if (re(`^${SUBJECT} is restrained by webbing$`).test(rest)) {
@@ -288,6 +290,7 @@ function readPart(name: string, text: string): RidersRead {
       const ongoing = re(`^ and takes (${PART}) at the start of each of its turns$`).exec(m[3] ?? '');
       extend(held, sentence, {
         conditions: [...new Set([...held.rider.conditions, ...conditionsIn(m[2])])],
+        hangsOn: m[1].toLowerCase() === 'grapple' ? 'grappled' : 'poisoned',
         ...(ongoing && { ongoingDamage: damageIn(ongoing[1]).map((d) => ({ ...d, of: 'target' as const })) }),
       });
       if (!ongoing) leftOver(m[3]);

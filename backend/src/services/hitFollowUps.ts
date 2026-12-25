@@ -14,7 +14,8 @@
  * One that costs a use of another feature (Stunning Strike) is offered to the attacker first, in a fight: a card of the
  * event (services/reactions.ts), one feature after the other, while the event waits as in its reaction window
  * (`offerFollowUps`). A yes pays, in the transaction that writes it into the event, and it then follows as the others do; a no,
- * the card's timeout or the DM's `combat.resolve` leaves it out. Too little left: no card. `manual`: no card, it is said.
+ * the card's timeout or the DM's `combat.resolve` leaves it out. Too little left: no card. Outside a fight, where no card is
+ * offered, and in `manual` it is said to the DMs.
  *
  * Names and text of a follow-up are the DMs' alone (`followUps`): its save is labelled "Save", its effect is named after the
  * condition, and a secret event's save and effect are hidden, as its spell's are. None for a target that is dead, killed by
@@ -182,7 +183,8 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   const immune = new Set(immuneConditions(conditions, { sheet, statBlock: token.statBlock, applied: await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }) }).map((i) => i.condition));
   const left = conditions.filter((c) => !immune.has(c));
   // Immune to every condition: none of the effect goes on, as none of a spell's does (proposeSpellEffect).
-  const effect = conditions.length > 0 && left.length === 0 ? null : plan.effect;
+  // Nor any of it where it all hangs on one the creature is immune to ("until this poison ends, the target is unconscious").
+  const effect = (conditions.length > 0 && left.length === 0) || (plan.hangsOn && immune.has(plan.hangsOn)) ? null : plan.effect;
   if (plan.effect && !effect && plan.damage.length === 0) return nothing('immune');
 
   let passed = false;
@@ -285,20 +287,22 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor!.tokenId);
   if (!actor) return;
+  // What it could pay for and was not asked about: no card is offered outside a fight.
+  const unasked = hit && mode !== 'manual' && !getCombatState(campaignId).active ? await payable(campaignId, event, actor, event.offered?.map((o) => o.name)) : null;
   const plans = (await plansOf(campaignId, actor, {
     hit, melee: event.melee, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell,
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
-  })).filter((p) => p.effect || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
+  })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker, and spend ${unasked.price} by hand`, ...p.notes] } : p)).filter((p) => p.effect || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
     // What costs something follows only once it is paid; by hand, it is said.
-    .filter((p) => !p.cost || mode === 'manual' || event.offered?.some((o) => o.paid && o.name === p.name));
+    .filter((p) => !p.cost || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.paid && o.name === p.name));
   if (plans.length === 0) return;
   const rollsDamage = hit && attackDamageMode((await campaignSettings(campaignId)).automation) !== 'manual';
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || (await isDead(campaignId, token))) continue;
     const done = [];
-    for (const plan of plans) done.push(await run(io, campaignId, event, actor, token, plan, mode, rollsDamage, target.critical === true));
+    for (const plan of plans) done.push(await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
     target.followUps = done.map((d) => d.said);
     await addDamage(campaignId, event, target, token, done.flatMap((d) => d.dealt));
     if (target.consequences?.some((c) => c.kind === 'killed')) {
