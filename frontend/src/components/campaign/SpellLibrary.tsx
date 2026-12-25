@@ -452,13 +452,13 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
   const [saving, setSaving] = useState(false);
   const id = useId();
   const set = <K extends keyof SpellDraft>(key: K, value: SpellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string) => (
-    <EditorField label={label} htmlFor={`${id}-${key}`}>
+  const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string, Icon: LucideIcon) => (
+    <EditorField label={label} icon={<Icon />} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
     </EditorField>
   );
   const feet = (key: 'sizeFt' | 'widthFt', label: string, min: number, max: number) => (
-    <EditorField label={label} htmlFor={`${id}-${key}`}>
+    <EditorField label={label} icon={<Ruler />} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} type="number" inputMode="numeric" min={min} max={max} step={5} value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
     </EditorField>
   );
@@ -509,8 +509,8 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
           </Select>
         </EditorField>
       </div>
-      <div className="field-row grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time')}{text('range', 'Range')}</div>
-      <div className="field-row grid grid-cols-2 gap-x-2">{text('components', 'Components')}{text('duration', 'Duration')}</div>
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time', Clock)}{text('range', 'Range', Ruler)}</div>
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('components', 'Components', Hand)}{text('duration', 'Duration', Hourglass)}</div>
       <div className="flex flex-wrap justify-center gap-2">
         {pill('concentration', 'Concentration', <StateIcon name="concentrating" size={16} />)}
         {pill('ritual', 'Ritual', <CircleStar aria-hidden="true" className="size-4" strokeWidth={1.8} />)}
