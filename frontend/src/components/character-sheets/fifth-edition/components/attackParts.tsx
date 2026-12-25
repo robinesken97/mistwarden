@@ -88,9 +88,10 @@ export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damage
  * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon (a thrown one's row is its melee attack; an unarmed strike is no weapon),
  * Rage a melee weapon attack made with Strength. By the base name, so "Sneak Attack (2d6)" is Sneak Attack.
  */
-export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'range' | 'riders' | 'ability'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) => {
+export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'range' | 'riders' | 'ability'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o, i, all) => {
   const name = baseFeatureName(o.name);
-  return (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
+  // A feature the sheet lists twice adds its dice once.
+  return all.findIndex((x) => baseFeatureName(x.name) === name) === i && (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
 });
 
 /** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hunter's Mark) and is not running: the "Cast" row of the weapon's block. */

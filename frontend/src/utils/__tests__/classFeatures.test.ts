@@ -44,6 +44,11 @@ describe('damage riders', () => {
     expect(addableRiders(attack('Unarmed Strike'), paladin).map((o) => o.name)).toEqual(['Lifedrinker', 'Rage']);
   });
 
+  it('a feature the sheet lists twice adds its dice once', () => {
+    const twice = { ...paladin, featuresAndTraits: [...paladin.featuresAndTraits!, { name: 'Improved Divine Smite', description: 'Typed again.' }] };
+    expect(addableRiders(attack('Longsword'), twice).filter((o) => o.name === 'Improved Divine Smite')).toHaveLength(1);
+  });
+
   it('a pick by hand stands: one taken off stays off, one added is not doubled', () => {
     const options = addableRiders(attack('Longsword'), paladin);
     const off = [{ name: 'Improved Divine Smite', id: 'a', undone: true }];
