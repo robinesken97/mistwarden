@@ -2032,7 +2032,10 @@ describe('two characters with the same axe, one cursed', () => {
         answers[owner].push(refused.map((r) => [r.status, r.body as unknown]));
       }
       await barrier();
-      answers[owner].push(['heard', sentSince(owner, start)]);
+      // The initiative order follows a save in its own time: as many of them, after the rest.
+      const sent = sentSince(owner, start) as Array<[string, ...unknown[]]>;
+      const order = ([event]: [string, ...unknown[]]) => event === 'initiative.state';
+      answers[owner].push(['heard', [...sent.filter((e) => !order(e)), ...sent.filter(order)]]);
     }
     for (const who of WHO) told[who] = [...heard[who]];
   });

@@ -1899,19 +1899,19 @@ export async function answerDamage(io: Server, member: CombatMember, answer: Com
 
 /**
  * A missed attack becomes a hit, never a critical one (SRD 5.1, Stroke of Luck), with the damage it was asked with. Asked for
- * by `dice.roll` with the feature's `hit` (services/dice.ts): `pay` spends the use and logs it, and runs only where the event is
+ * by `dice.roll` with the feature's `hit` (services/dice.ts): `spend` takes the use and logs it, and runs only where the event is
  * a miss of this character; an answer other than ok changes nothing. The hit goes on as any does: its reaction window that
  * halves damage, the GM's `combat.apply` for a player's. The Armor Class stays as it was told.
  */
-export async function missToHit<T extends { ok: boolean }>(io: Server, member: CombatMember, eventId: string, characterId: string, pay: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+export async function missToHit<T extends { ok: boolean }>(io: Server, member: CombatMember, eventId: string, characterId: string, spend: () => Promise<T>): Promise<T | { ok: false; error: string }> {
   const { campaignId } = member;
   return oneAtATime(eventId, async () => {
     const event = await readEvent(campaignId, eventId);
     const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
     if (!event || actor?.characterId !== characterId || event.kind !== 'attack') return refuse('That attack is not this character\'s');
     if (event.targets[0]?.outcome !== 'miss' || (event.stage !== 'resolved' && event.stage !== 'applied')) return refuse(NOT_MISSED);
-    const paid = await pay();
-    if (!paid.ok) return paid;
+    const spent = await spend();
+    if (!spent.ok) return spent;
     const { missed } = event;
     event.targets[0].outcome = 'hit';
     delete event.missed;
@@ -1920,10 +1920,10 @@ export async function missToHit<T extends { ok: boolean }>(io: Server, member: C
       event.hit = missed;
       const problem = await damageWaitingHit(io, member, event);
       if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId, problem });
-      if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'halve'))) return paid;
+      if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'halve'))) return spent;
     }
     await settleHit(io, campaignId, event);
-    return paid;
+    return spent;
   });
 }
 export const NOT_MISSED = 'That attack did not miss';

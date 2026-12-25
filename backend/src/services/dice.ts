@@ -337,7 +337,7 @@ export async function rollForMember(
   audience?: RollAudience,
   /** The least the d20 counts as (services/effectClock.ts skillCheck). */
   floor?: D20Floor,
-  /** Called back by services/combatEvents.ts missToHit, which holds the attack's event: pay and log, and change nothing else. */
+  /** Called back by services/combatEvents.ts missToHit, which holds the attack's event: spend the use and log it, and change nothing else. */
   turned = false,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
