@@ -47,6 +47,7 @@ import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend'
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, inForce } from '../../services/effects';
 import { endConcentrationOf } from '../../services/concentration';
+import { concentrationMode } from '../../services/creatureConcentration';
 import { secretSources } from '../../services/effectConditions';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { tellDeath } from '../../services/deathNotice';
@@ -693,9 +694,7 @@ async function campaignBuffersMode(campaignId: string, gameSystem: string | null
 
 /** The campaign's `concentration` automation mode; `suggest` where it never set one (sheetMechanics concentrationMode). */
 export async function campaignConcentrationMode(campaignId: string | null): Promise<AutomationMode> {
-  const campaign = campaignId ? await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } }) : null;
-  const mode = (campaign?.automation as { concentration?: unknown } | null | undefined)?.concentration;
-  return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
+  return campaignId ? concentrationMode(campaignId) : 'suggest';
 }
 
 type ConcentrationSheet = { concentration?: { spell?: string; pendingSaves?: PendingConcentrationSave[] } | null; [key: string]: unknown };

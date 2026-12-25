@@ -42,6 +42,7 @@ import { tell } from './effectClock';
 import { campaignEffectsMode, endRows, inForce, resendEffects } from './effects';
 import { clearEffectConditions, onCharacter, type EndedRow } from './effectConditions';
 import { endConcentrationOf } from './concentration';
+import { concentrationMode } from './creatureConcentration';
 import { endStates, endStatesOfUnconscious } from './unconsciousStates';
 
 /** The row that keeps a character unconscious at 0 hit points. Not named after the condition, which the sheet lists on its own. */
@@ -254,12 +255,6 @@ async function settleToken(campaignId: string, tokenId: string): Promise<void> {
   told.set(tokenId, said);
   const spell = concentration?.spell ?? readEffects([held!.effect])?.[0]?.name ?? 'its spell';
   await tell(getSocketInstance(), campaignId, noticeRow(null, tokenId), notice(spell), `${why}: an incapacitated creature can't concentrate. End ${spell} by hand.`, null);
-}
-
-/** The campaign's `concentration` mode, as handlers/characters.ts campaignConcentrationMode reads it (which imports this file). */
-async function concentrationMode(campaignId: string): Promise<'auto' | 'ask'> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
-  return (campaign?.automation as { concentration?: unknown } | null | undefined)?.concentration === 'auto' ? 'auto' : 'ask';
 }
 
 /** SRD 5.1, Grappled: "The condition ends if the grappler is incapacitated". A won contest's row (services/turnEconomy.ts decide). */

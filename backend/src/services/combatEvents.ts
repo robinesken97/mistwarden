@@ -97,6 +97,9 @@
  *   A creature acts on it as on a hit; of a spell nobody but the GMs is told the name or level on a card, unless the campaign
  *   shows its players the target numbers.
  *
+ * - A stat block creature's new cast of a concentration spell begins its concentration once the request is accepted, and ends the
+ *   one it held (services/creatureConcentration.ts, by `automation.concentration`); a countered one ends it again.
+ *
  * Not wired yet (seams): the "makes death saves" mark on a creature (`makesDeathSaves`), slot spending on a cast.
  */
 

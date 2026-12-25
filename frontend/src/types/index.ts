@@ -1159,6 +1159,8 @@ export interface Token {
   mountedOn?: string | null;
   /** Mistwarden, 2026-12-25: the spell that summoned it (backend services/summons.ts). Whole for the DM, without the caster for its controller, absent for anyone else. */
   summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
+  /** The GM's alone: the form a stat block creature is in, what it concentrates on and the saves it owes (backend utils/creatureState.ts, the part read here). */
+  creatureState?: { form?: { name: string; size: { width: number; height: number } }; concentration?: CreatureConcentration } | null;
   /**
    * False: the token gives its controller no sight (a familiar, a mount,
    * someone unconscious); it is still drawn. Absent is true. Sent only to the
@@ -2224,6 +2226,23 @@ export interface DeathSaveResultEvent extends DeathSaveChange {
 export interface DeathSaveProposalsEvent {
   characterId: string;
   proposals: Array<{ id: string; characterId: string; d20?: number; change: DeathSaveChange; expiresAt: string }>;
+}
+
+/** What a stat block creature concentrates on, as its token has it for the GM. */
+export interface CreatureConcentration {
+  spell: string;
+  /** The round of the fight it began in. */
+  round?: number;
+  /** Constitution saves owed for damage, oldest first. */
+  pendingSaves?: Array<{ dc: number; damage: number }>;
+}
+
+/** The same for a stat block creature, to the GM alone. `total` null: its save failed or held without a roll. */
+export interface CreatureConcentrationResultEvent extends Omit<ConcentrationResultEvent, 'characterId' | 'total'> {
+  characterId?: undefined;
+  tokenId: string;
+  mapId: string;
+  total: number | null;
 }
 
 /** `concentration.result`: a concentration save owed was rolled; to the owner and the GM only. `ended`: the campaign's auto mode ended it. No `dc` and `damage` to the owner of a hidden save. */

@@ -108,6 +108,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const aim = useCreatureAim(token.id);
   const effects = useEffectsOfToken(token);
   const socket = useOptionalWebSocket()?.socket;
+  const mapId = useGameStore((s) => s.tokensMapId);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === token.id) : undefined));
   const { ref: panel, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
@@ -218,8 +219,9 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
               onEnd={(effectId) => socket?.emitEffectEnd(effectId)}
               onAccept={(effectId) => socket?.emitEffectAccept(effectId)}
               onHide={(effectId, hidden) => socket?.emitEffectHide(effectId, hidden)}
+              onEndConcentration={mapId ? () => socket?.updateCreature({ mapId, tokenId: token.id, concentration: { end: true } }) : undefined}
             />
-            {badge === 0 && <p className="pt-6 text-center text-sm text-ink-muted">No effects or conditions.</p>}
+            {badge === 0 && !token.creatureState?.concentration && <p className="pt-6 text-center text-sm text-ink-muted">No effects or conditions.</p>}
             <Button variant="secondary" className="mt-4 w-full" onClick={onApply}>Apply effect</Button>
           </>
         )}

@@ -2869,9 +2869,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Judged against the hit points as they were under the lock, not as this route first read them.
     const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current + (updatedToken.hp.temp || 0) : null;
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
-    if (owes) void creatureHurt(getSocketInstance(), campaignId, mapId, tokenId);
+    if (owes) void bestEffort('concentration save', () => creatureHurt(getSocketInstance(), campaignId, mapId, tokenId));
     // Without a stat block it is no creature that concentrates.
-    if (updatedToken.creatureState?.concentration && !isStatBlockCreature(updatedToken)) await endConcentrationOf(campaignId, { tokenId }, () => true);
+    if (updatedToken.creatureState?.concentration && !isStatBlockCreature(updatedToken)) {
+      await bestEffort('concentration without a stat block', async () => { await endConcentrationOf(campaignId, { tokenId }, () => true); });
+    }
     // Conditions or hit points that leave it incapacitated end its concentration and its grapples (services/bindingConditions.ts); a character's token goes through its sheet above.
     if (shapes.value.conditions || (hpAfter !== null && hpAfter <= 0 && hpAfter !== hpBefore)) await settleIncapacitated(campaignId, { tokenId });
 

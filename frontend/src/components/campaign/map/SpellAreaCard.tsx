@@ -111,7 +111,7 @@ export function useAreaChoices() {
   const [movementCost, setMovementCost] = useState<number | null>(null);
   // D2: when its dice are dealt (Spike Growth per 5 ft moved, Flaming Sphere at a turn's end), from its spell.
   const [damageWhen, setDamageWhen] = useState<AreaDamageWhen>('enter');
-  // D2: the spell needs concentration, and whose holds the area (a character id): it ends with that concentration.
+  // D2: the spell needs concentration, and whose holds the area (a character id, or a creature's token id): it ends with that concentration.
   const [concentration, setConcentration] = useState(false);
   const [concentrationOf, setConcentrationOf] = useState<string | null>(null);
   // Faerie Fire's outline (utils/spellAreaPresets.ts): a light on each token in the area, which the DM's placement adds (map/spellLights.ts).
@@ -304,8 +304,9 @@ export default function SpellAreaCard({
   // A player may have an area follow only a token they control (the server's rule); an object is never followed.
   const followable = tokens.filter((t) => t.type !== 'object' && (isGM || t.controlledBy === userId));
   const followed = followable.find((t) => t.id === choices.followTokenId);
-  // Whose concentration may hold it: a character's token, a player's own only (the server's rule, services/areaConcentration.ts).
-  const casters = followable.filter((t, i, all) => !!t.characterId && all.findIndex((o) => o.characterId === t.characterId) === i);
+  // Whose concentration may hold it: a character's token, a player's own only, or for the DM a creature with a stat block (the server's rule, services/areaConcentration.ts).
+  const holderId = (t: Token) => t.characterId ?? t.id;
+  const casters = followable.filter((t, i, all) => (!!t.characterId || (isGM && !!t.statBlock)) && all.findIndex((o) => holderId(o) === holderId(t)) === i);
   // Whose DC an empty box stands for: the followed creature's, else for a condition its caster's (areaZones areaSaveDc).
   const caster = followed ?? (choices.conditionSave ? tokens.find((t) => !!t.characterId && t.characterId === choices.concentrationOf) : undefined);
   const casterDc = useCasterDc(caster, campaignId, { name: choices.label, id: choices.spellId });
@@ -470,7 +471,7 @@ export default function SpellAreaCard({
               <BlockRow label="Concentration" hint="Ends when this caster's concentration ends.">
                 <Select aria-label="Concentration" value={choices.concentrationOf ?? ''} onChange={(e) => choices.setConcentrationOf(e.target.value || null)} className={GHOST_IN_ROW}>
                   <option value="" data-hint="Ends by hand or its clock">Nobody</option>
-                  {casters.map((t) => <option key={t.characterId} value={t.characterId!}>{tokenDisplayName(t)}</option>)}
+                  {casters.map((t) => <option key={holderId(t)} value={holderId(t)}>{tokenDisplayName(t)}</option>)}
                 </Select>
               </BlockRow>
             )}

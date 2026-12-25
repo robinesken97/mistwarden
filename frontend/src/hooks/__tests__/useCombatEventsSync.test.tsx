@@ -226,6 +226,20 @@ describe('the table\'s other cards', () => {
     expect(cards().lair).toBeNull();
   });
 
+  it('puts a creature\'s concentration on its token, and takes it off again', () => {
+    useGameStore.setState({ tokensMapId: 'm1', tokens: { mage: { id: 'mage', creatureState: { form: { name: 'bat', size: { width: 1, height: 1 } } } } as never } });
+    renderHook(() => useCombatEventsSync('c1'));
+    const state = () => useGameStore.getState().tokens.mage.creatureState;
+    push('token.creature.state', { mapId: 'm1', tokenId: 'mage', creature: { legendary: null, concentration: { spell: 'Bless' } } });
+    expect(state()).toMatchObject({ form: { name: 'bat' }, concentration: { spell: 'Bless' } });
+    // One of another map is not this token's.
+    push('token.creature.state', { mapId: 'm2', tokenId: 'mage', creature: { legendary: null, concentration: null } });
+    expect(state()?.concentration).toBeDefined();
+    push('token.creature.state', { mapId: 'm1', tokenId: 'mage', creature: { legendary: null, concentration: null } });
+    expect(state()?.concentration).toBeUndefined();
+    useGameStore.setState({ tokens: {}, tokensMapId: null });
+  });
+
   it('empties everything on a campaign switch', () => {
     const { rerender } = renderHook(({ id }) => useCombatEventsSync(id), { initialProps: { id: 'c1' } });
     push('undead.turned', { mapId: 'm1', clericTokenId: 'cl', results: [] });

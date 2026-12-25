@@ -99,7 +99,7 @@ beforeAll(async () => {
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
   player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
-  gm.onAny((event: string, payload: never) => toGm.push({ event, payload }));
+  gm.onAny((event: string, payload: (typeof toGm)[number]['payload']) => toGm.push({ event, payload }));
   player.onAny((event: string, payload: unknown) => heard.push({ event, payload }));
 });
 
@@ -111,6 +111,8 @@ beforeEach(async () => {
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await setTokens();
   await automation({ concentration: 'auto' });
+  // Ten requests a second at most (websocket/shared.ts), and what the test before left to run is over.
+  await sleep(450);
   heard.length = 0;
   toGm.length = 0;
 });
@@ -272,7 +274,7 @@ describe('an area placed for it', () => {
 
 describe('its end', () => {
   const begin = async () => { await cast('Bless'); await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Bless', concentrationOf: 'mage' } }); };
-  const gone = async () => { expect([await rowsHeld(), await areasHeld()]).toEqual([[], []]); };
+  const gone = async () => { await until(async () => !(await areasHeld()).length); expect([await rowsHeld(), await areasHeld()]).toEqual([[], []]); };
 
   it('by hand ends the effects and areas it holds up, and nothing else', async () => {
     await begin();
@@ -408,11 +410,18 @@ describe('damage', () => {
     await automation({ concentration: 'suggest' });
     await setTokens(5);
     await say('Bless');
-    const mod = (kind: string, more: object) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'mage', effect: toJson({ name: kind, source: { kind: 'manual', name: kind }, modifiers: [{ kind, ...more }] }) } });
-    await mod('advantage', { on: { kind: 'save', ability: 'con' } });
+    const on = (mode: 'adv' | 'dis') => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'mage', effect: toJson({ name: mode, source: { kind: 'manual', name: mode }, modifiers: [{ kind: 'roll', on: { kind: 'save', ability: 'con' }, mode }] }) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'mage', effect: toJson(srdSpellEffect('bane')) } });
+    await on('adv');
     await hurt(8);
     await change({ save: 'roll' });
-    expect(await prisma.diceRoll.findFirstOrThrow({ where: { campaignId } })).toMatchObject({ expression: '2d20kh1+5', purpose: expect.stringContaining('Advantage') });
+    expect(await prisma.diceRoll.findFirstOrThrow({ where: { campaignId } })).toMatchObject({ expression: '2d20kh1-1d4+5', purpose: expect.stringContaining('Advantage') });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    await on('dis');
+    await hurt(8);
+    await change({ save: 'roll' });
+    expect(await prisma.diceRoll.findFirstOrThrow({ where: { campaignId } })).toMatchObject({ expression: '2d20kl1+5' });
   });
 
   it('is what the GM lowers by hand too, temporary hit points counted; a lower maximum and healing are not', async () => {
