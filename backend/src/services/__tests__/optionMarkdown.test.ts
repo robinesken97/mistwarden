@@ -457,6 +457,12 @@ describe('choices, penalties and variants, as printed', () => {
     expect(half.data.subspecies).toEqual([expect.objectContaining({ name: 'Mark of the Test', replacesAbilityBonuses: true, traits: ['Test Sense'] })]);
     expect(human.data.subspecies.map((s) => s.name)).toEqual(['Mark of the Trial', 'Mark of the Proof']);
     expect([...half.warnings, ...human.warnings]).toEqual([]);
+    // Below its species' heading or below the traits, one is read once.
+    for (const level of ['###', '####']) {
+      const [own, ...rest] = species(`## Test Elf\n\n${block('### Test Elf Traits', ...MEDIUM)}\n\n${variant(`${level} Variant Test Elf: Mark of the Test`, 'the mark')}`);
+      expect(rest).toEqual([]);
+      expect(own.data.subspecies).toHaveLength(1);
+    }
   });
 
   it('says of a "Traits" section with nothing of a species that it looks like none', () => {

@@ -386,7 +386,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     return headings.slice(i + 1, parentEnds < 0 ? undefined : parentEnds)
       .find((o) => o.level >= h.level && o.level <= h.level + 1 && names(o));
   };
-  const found: Array<{ h: Heading; stop: number; parts: Species }> = [];
+  const found: Array<{ h: Heading; t?: Heading; stop: number; parts: Species }> = [];
   for (const first of headings) {
     if (lone.has(first) || found.some((e) => first.at < e.stop)) continue;
     const t = traitsOf(first);
@@ -394,12 +394,12 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     // Several headings can lead to one traits heading ("Deep Testkin", "Testkin"): the one with its name wins, else the first.
     const h = headings.find((o) => o.at >= first.at && o.at < t.at && !lone.has(o) && core(o.text) === core(t.text) && traitsOf(o) === t) ?? first;
     const stop = Math.max(end(h), end(t));
-    found.push({ h, stop, parts: speciesParts(lines, h, t, stop, headings, end, ownEnd, doc) });
+    found.push({ h, t, stop, parts: speciesParts(lines, h, t, stop, headings, end, ownEnd, doc) });
   }
   // A lone subrace joins the species of its name in this file, else one entry holds all of that species' subraces.
   for (const [h, { of, sub, notes }] of lone) {
-    // One below a species' own heading is read with that species.
-    if (found.some((e) => h.at > e.h.at && h.at < e.stop)) continue;
+    // One below a traits heading is read there.
+    if (found.some((e) => e.t && h.at > e.t.at && h.at < end(e.t))) continue;
     for (const name of of) {
       let entry = found.find((e) => e.parts.name.toLowerCase() === name.toLowerCase());
       if (!entry) {
