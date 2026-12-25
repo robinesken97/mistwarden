@@ -11,7 +11,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 
 const getCampaignCharacters = vi.fn();
-const socket = { on: vi.fn(), off: vi.fn(), emitCharacterHpUpdate: vi.fn() };
+const socket = { on: vi.fn(), off: vi.fn(), emitCharacterHpUpdate: vi.fn(), emitCharacterTemporaryHp: vi.fn() };
 const room = vi.hoisted(() => ({ gameSystem: 'FIFTH_EDITION' as string | null }));
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
@@ -47,6 +47,7 @@ beforeEach(() => {
   room.gameSystem = 'FIFTH_EDITION';
   getCampaignCharacters.mockReset().mockResolvedValue({ roster: ROSTER });
   socket.emitCharacterHpUpdate.mockReset();
+  socket.emitCharacterTemporaryHp.mockReset();
   useGameStore.getState().clearGameState();
 });
 
@@ -120,6 +121,23 @@ describe('damage and healing in the field of a row', () => {
     fireEvent.click(button(word));
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta });
     expect(input.value).toBe('');
+  });
+
+  it('gives typed temporary hit points at once, and asks first where some are held', async () => {
+    const input = await field();
+    fireEvent.change(input, { target: { value: '4' } });
+    menu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Temporary hit points' }));
+    expect(socket.emitCharacterTemporaryHp).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', temporary: 4 });
+
+    fireEvent.click(within(rowOf('Aria')).getByRole('button', { name: /close hit points of Aria/i }));
+    fireEvent.click(within(rowOf('Borin')).getByRole('button', { name: /change hit points of Borin/i }));
+    fireEvent.change(screen.getByLabelText('Hit points of Borin'), { target: { value: '4' } });
+    menu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Temporary hit points' }));
+    expect(socket.emitCharacterTemporaryHp).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Grant' }));
+    expect(screen.getByRole('button', { name: 'Take 4' })).toBeInTheDocument();
   });
 
   it('takes digits only, Enter is damage, and "..." halves it or sets the hit points', async () => {

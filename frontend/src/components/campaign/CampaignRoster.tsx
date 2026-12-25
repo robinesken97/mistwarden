@@ -85,6 +85,7 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
   const [rollPicker, setRollPicker] = useState<{ x: number; y: number; characterId: string } | null>(null);
   // The character whose Temporary HP... dialog is open.
   const [temporaryHpFor, setTemporaryHpFor] = useState<string | null>(null);
+  const [temporaryHpStart, setTemporaryHpStart] = useState<number>();
   // The character Remove from Campaign asks about. Kept apart from the menu,
   // which closes as soon as the item is chosen.
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
@@ -379,10 +380,14 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
     onHpDelta: handleHpDelta,
     onHpSet: handleHpSet,
     mayTemporary: (characterId) => Boolean(user && userMembership && temporaryHpOf(characterId, user, userMembership)),
-    // With no number typed, the dialog asks for it and shows what is there.
+    // The dialog asks for a missing number, and whether to keep the ones already there.
     onTemporary: (characterId, temporary) => {
-      if (temporary) socket?.emitCharacterTemporaryHp({ characterId, temporary });
-      else setTemporaryHpFor(characterId);
+      const held = user && userMembership ? temporaryHpOf(characterId, user, userMembership)?.current : 0;
+      if (temporary && !held) socket?.emitCharacterTemporaryHp({ characterId, temporary });
+      else {
+        setTemporaryHpStart(temporary || undefined);
+        setTemporaryHpFor(characterId);
+      }
     },
   };
 
@@ -501,8 +506,9 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
             name={name}
             current={target.current}
             system={target.system}
+            start={temporaryHpStart}
             onTake={(temporary) => socket?.emitCharacterTemporaryHp({ characterId: target.characterId, temporary })}
-            onClose={() => setTemporaryHpFor(null)}
+            onClose={() => { setTemporaryHpFor(null); setTemporaryHpStart(undefined); }}
           />
         );
       })()}

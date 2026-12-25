@@ -49,6 +49,18 @@ describe('hit points in the initiative list', () => {
     expect(screen.queryByRole('button', { name: 'More for the hit points' })).not.toBeInTheDocument();
   });
 
+  it('says that new temporary hit points replace the ones held, before it does', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setTokens([{ ...goblin, hp: { current: 7, max: 7, temp: 10 } }], 'map-1');
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'Goblin' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Hit points of Goblin' }), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Temporary hit points' }));
+    expect(screen.getByText(/Replaces the 10/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('4')).toBeInTheDocument();
+  });
+
   it('opens nothing for a player, who reads the figures', () => {
     seat.role = 'PLAYER';
     render(<InitiativeTracker />);

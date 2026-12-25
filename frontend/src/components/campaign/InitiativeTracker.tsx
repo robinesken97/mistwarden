@@ -211,7 +211,7 @@ function CombatantHp({ token, mapId, more }: { token: Token; mapId: string; more
             const half = Math.floor((value ?? 0) / 2);
             return [
               { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => openDamage(half) },
-              { kind: 'command', id: 'temp', label: 'Temporary hit points', disabled: value === null, run: () => { void change({ temp: value ?? 0 }); clear(); } },
+              { kind: 'command', id: 'temp', label: 'Temporary hit points', disabled: value === null, run: () => { if (hp && hpInPlay(hp).temp > 0) { setMode('temp'); setDamage({ amount: value ?? undefined }); } else { void change({ temp: value ?? 0 }); clear(); } } },
               { kind: 'command', id: 'set', label: 'Set hit points', disabled: value === null || !hp, run: () => { if (hp) void change({ current: Math.min(value ?? 0, hpInPlay(hp).max) }); clear(); } },
               { kind: 'separator', id: 'hp-sep' },
               ...more,
@@ -357,7 +357,7 @@ function CombatantRow({
       }}
       className={cn(
         'shrink-0 inline-flex items-center justify-center rounded-sm text-ink-muted cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50',
-        coarsePointer ? '-my-0.5 -ml-4 -mr-5 size-11' : 'absolute inset-y-0 -left-4 w-4 opacity-0 focus-visible:opacity-100',
+        coarsePointer ? 'relative z-10 -my-0.5 -ml-4 -mr-5 size-11' : 'absolute inset-y-0 -left-4 w-4 opacity-0 focus-visible:opacity-100',
       )}
     >
       <GripVertical className="size-4" aria-hidden="true" />
