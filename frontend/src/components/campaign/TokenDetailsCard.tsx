@@ -18,7 +18,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { ScrollText, Sparkles, X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { bloodiedShown } from '@/utils/rules/hitPoints';
@@ -33,6 +33,7 @@ import { TABLE_CARD } from '@/constants/layout';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import ApplyEffectDialog from './ApplyEffectDialog';
 import { BlockStack } from '@/components/ui/Block';
+import ActionsSlot from './tokenCard/ActionsSlot';
 import ConditionsSection from './tokenCard/ConditionsSection';
 import EffectsSection from './tokenCard/EffectsSection';
 import HpDamageSlot from './tokenCard/HpDamageSlot';
@@ -87,16 +88,8 @@ interface TokenDetailsCardProps {
   formSpeeds?: TokenCardSlotProps['formSpeeds'];
   /** Where the token stands on difficult terrain, what makes it so: "In Spike Growth, difficult terrain" (terrain mock 7). */
   terrain?: string | null;
-  /**
-   * The GM's way to the token's stat block (or its character's sheet): a
-   * soft button under the head, named `statBlockLabel`, sharing its row with
-   * Apply effect (ctrl mock 1). `statBlockIconOnly` no longer applies: the
-   * row has room for the words at every width.
-   */
-  onStatBlock?: () => void;
-  statBlockLabel?: string;
-  /** shortcut: kept because MapCanvas still passes it (p08 owns MapCanvas this wave); drop it with that line. */
-  statBlockIconOnly?: boolean;
+  /** Rolls the actions of a creature the viewer controls (ActionsSlot). */
+  onRoll?: TokenCardSlotProps['onRoll'];
   /**
    * What the buttons of the effects list do (the card that stays open only):
    * end or decline an effect, and the GM's accept of a proposal. Without them
@@ -132,12 +125,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * with nothing to show.
  */
 function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCardSlotProps; className: string; onEnd?: (id: string) => void; onAccept?: (id: string) => void; onHide?: (id: string, hidden: boolean) => void }) {
-  const effects = useEffectsOfToken(slot.token);
+  const all = useEffectsOfToken(slot.token);
+  // In Player Preview the GM's store still holds the DM-only effects a player is not sent.
+  const effects = slot.gmView ? all : all.filter((e) => !e.hidden);
   return (
-    // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card lets them through to the map).
+    // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card, and all of the hover card, lets them through to the map: that one may come up over the token under the pointer).
     // 4 px of room on every side, so the scroller does not clip the discs' rings, the buttons' focus rings or the ink over and under the trimmed lines (an i's dot, a comma).
     // 16 px stand over the stack already (mt-3 and py-1): a first head adds the rest of its 28.
-    <BlockStack className={`mt-3 -ml-1 -mb-1 [&>:first-child>.group-head:first-child]:[--sub-above:1rem] min-h-0 overflow-y-auto overscroll-contain py-1 pl-1 ${SCROLL_TO_EDGE_CARD} pointer-events-auto empty:hidden ${className}`}>
+    <BlockStack className={`mt-3 -ml-1 -mb-1 [&>:first-child>.group-head:first-child]:[--sub-above:1rem] min-h-0 overflow-y-auto overscroll-contain py-1 pl-1 ${SCROLL_TO_EDGE_CARD} empty:hidden ${className}`}>
+      <ActionsSlot {...slot} />
       <ConditionsSection {...slot} />
       <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
       <HpDamageSlot {...slot} />
@@ -149,7 +145,7 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onRoll, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -159,18 +155,16 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const atTable = !!tableCampaign;
   const mayApply = gmView && !!onClose && atTable;
   const [applying, setApplying] = useState(false);
-  // Stat block and Apply effect share one row under the head, in equal halves (ctrl mock 1).
-  const actions = (onStatBlock || mayApply) && (
-    <div className="pointer-events-auto mt-4 grid auto-cols-fr grid-flow-col gap-3">
-      {onStatBlock && <Button type="button" variant="soft" icon={ScrollText} onClick={onStatBlock} aria-label={statBlockLabel}>{statBlockLabel}</Button>}
-      {mayApply && <Button type="button" variant="soft" icon={Sparkles} onClick={() => setApplying(true)} aria-haspopup="dialog">Apply effect</Button>}
+  const actions = mayApply && (
+    <div className="pointer-events-auto mt-4 grid">
+      <Button type="button" variant="soft" icon={Sparkles} onClick={() => setApplying(true)} aria-haspopup="dialog">Apply effect</Button>
     </div>
   );
   const dialog = applying && <ApplyEffectDialog source={token} onClose={() => setApplying(false)} />;
   const sections = (className: string) => (
     <Sections
-      className={className}
-      slot={{ token, gmView, interactive: !!onClose, docked, mayMove, formSpeeds }}
+      className={`${onClose ? 'pointer-events-auto ' : ''}${className}`}
+      slot={{ token, gmView, interactive: !!onClose, docked, mayMove, formSpeeds, onRoll }}
       onEnd={onEndEffect}
       onAccept={onAcceptEffect}
       onHide={onHideEffect}
@@ -206,12 +200,12 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD}${onClose ? ' pointer-events-none' : ''}`}>
+      <div data-token-card={onClose ? '' : undefined} className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
         <div className="flex items-center gap-3">
           {symbol('w-11 h-11')}
           <div className="min-w-0 flex-1">
-            <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
-            <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
+            <div className="truncate text-base leading-5 font-semibold text-ink">{tokenDisplayName(token)}</div>
+            <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
               {hp && (
                 <span className="whitespace-nowrap">
                   HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
@@ -239,7 +233,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           )}
         </div>
         {actions}
-        {sections('w-[24rem] max-w-[calc(100%+1.25rem)]')}
+        {sections('w-[24rem] min-w-[calc(100%+1.25rem)] max-w-[calc(100%+1.25rem)]')}
         {dialog}
       </div>
     );
@@ -248,7 +242,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   return (
     <>
       {above && <div className="self-start">{above}</div>}
-      <div className={`${DOCKED_BOX}${onClose ? ' pointer-events-none' : ''}`}>
+      <div className={`${DOCKED_BOX} pointer-events-none`}>
         <div className="flex items-start gap-3">
           {/* Large enough to actually recognise the art. On the map a token
               is often only a few dozen pixels at play zoom, which is what
@@ -258,7 +252,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           <div className="min-w-0 flex-1">
             {/* The square under the name, so it does not stand apart in the row. */}
             <div className="mb-1.5">
-              <span className="block text-sm font-semibold text-brand-ink truncate">
+              <span className="block text-sm font-semibold text-ink truncate">
                 {tokenDisplayName(token)}
               </span>
               <span className="block text-xs text-stone-gray font-mono">

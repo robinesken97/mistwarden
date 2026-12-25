@@ -72,6 +72,7 @@ import EncounterLine from '@/components/campaign/EncounterLine';
 import StealthWindow from '@/components/campaign/StealthWindow';
 import TurnLine from '@/components/campaign/TurnLine';
 import { openSheet } from '@/stores/openSheetStore';
+import { pressTarget, takesCreatures, useTargets } from '@/stores/targetStore';
 
 import type { CombatantEntry, Token, TokenHpChange } from '@/types';
 import type { SurpriseSuggestAck } from '@/types/initiativeTools';
@@ -264,11 +265,10 @@ interface CombatantRowProps {
   onMove: (tokenId: string, step: -1 | 1, from: MoveControl) => void;
   /** Right-clicking the row, or a finger's long-press on it, offers this viewer something: the sheet, rolls, or the GM's actions. */
   hasMenu: boolean;
-  /** Double-clicking the row opens the combatant's character sheet. */
+  /** The menu offers the combatant's character sheet. */
   hasSheet: boolean;
   /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
   onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
-  onOpenSheet: (tokenId: string) => void;
   /** Who controls the creature now through an effect (Dominate Person). */
   controller?: string;
   states: TokenState[];
@@ -298,7 +298,7 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
-  hasMenu, hasSheet, onOpenMenu, onOpenSheet, controller, states, open, onToggle, more, editRequested, onEditStarted,
+  hasMenu, hasSheet, onOpenMenu, controller, states, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -375,6 +375,10 @@ function CombatantRow({
     </button>
   );
 
+  // While an action's targets are chosen, a press on the row takes this creature and does nothing else (targetStore.ts).
+  const taking = useTargets(takesCreatures);
+  const take = () => pressTarget(entry.tokenId);
+
   const nameButton = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button
       type="button"
@@ -405,9 +409,9 @@ function CombatantRow({
       onPointerMove={hasMenu ? longPress.onPointerMove : undefined}
       onPointerUp={hasMenu ? longPress.onPointerUp : undefined}
       onPointerCancel={hasMenu ? longPress.onPointerCancel : undefined}
-      onClick={onToggle ? (e) => {
+      onClick={taking || onToggle ? (e) => {
         // The value, the die, the grip, a symbol's tooltip and the name keep their own press.
-        if (!(e.target as Element).closest('input, button, [role="img"]')) onToggle();
+        if (!(e.target as Element).closest('input, button, [role="img"]')) (taking ? take : onToggle)?.();
       } : undefined}
       // With nothing to offer, the browser keeps its own menu, as it does in
       // a value being typed. Android's own long-press is the hook's.
@@ -417,11 +421,6 @@ function CombatantRow({
         e.preventDefault();
         const at = menuPoint(e);
         onOpenMenu(entry.tokenId, at.x, at.y, at.byKeyboard);
-      } : undefined}
-      // The value, the die and the grip keep their own clicks.
-      onDoubleClick={hasSheet ? (e) => {
-        if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
-        onOpenSheet(entry.tokenId);
       } : undefined}
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
@@ -449,13 +448,13 @@ function CombatantRow({
       // The name; a long name wraps, never cut off. Behind it: Down, then the state symbols.
       title={(
         <span className={cn('flex flex-wrap items-center gap-x-2 gap-y-3', hidden && 'text-ink-muted')}>
-          {onToggle
+          {taking ? nameButton({ title: undefined, onClick: take }) : onToggle
             ? nameButton({ 'aria-expanded': open, onClick: onToggle })
             : hasMenu
               // From the keyboard (a click with no mouse button count) the cursor goes into the menu. The second click of a
-              // double-click opens nothing: the double-click opens the sheet.
+              // double-click does nothing more.
               ? nameButton({
-                title: hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet.' : 'Click for rolls.',
+                title: hasSheet ? 'Click for the sheet and rolls.' : 'Click for rolls.',
                 onClick: (e) => {
                   if (e.detail > 1) return;
                   const rect = e.currentTarget.getBoundingClientRect();
@@ -556,6 +555,7 @@ export default function InitiativeTracker() {
   // Initiative reads token names/ids, not coordinates — skip move re-renders.
   const tokens = useTokenListIgnoringMovement();
   const { socket } = useWebSocket();
+  const { showToast } = useToast();
   const tableRoll = useTableRoll(socket);
   // Combat state is mirrored into the game store by useInitiativeSync(), which
   // CampaignPage owns — the map's active-token ring reads the same snapshot,
@@ -577,7 +577,6 @@ export default function InitiativeTracker() {
   const [xpFor, setXpFor] = useState<XpCreature[] | null>(null);
   // The creatures of the fight this page has asked to end: once it is over, their XP is offered, here and once.
   const [endedFight, setEndedFight] = useState<XpCreature[] | null>(null);
-  const { showToast } = useToast();
   const rollingGroups = usePending();
   // Start combat (5E 2014 surprise): the dialog, what the server suggests, and what the GM switched by hand, which no later
   // suggestion changes: `mark` is the combatant's mark as it was then, so one set on the token card since counts again.
@@ -591,7 +590,7 @@ export default function InitiativeTracker() {
   const [showNextRoundConfirm, setShowNextRoundConfirm] = useState(false);
   // A pass the server refused while a reaction card of the turn is open (TURN_CARDS_OPEN): which one, and the turn it named, to
   // send again with skipCards once the GM confirms. The refused turn, so a turn that passed meanwhile is not the one ended.
-  const [skipCardsFor, setSkipCardsFor] = useState<{ pass: 'next' | 'nextRound'; turnId?: string } | null>(null);
+  const [skipCardsFor, setSkipCardsFor] = useState<{ pass: 'next' | 'previous' | 'nextRound'; turnId?: string } | null>(null);
 
   // Drag-to-reorder state (GM only)
   const dragTokenId = useRef<string | null>(null);
@@ -687,6 +686,12 @@ export default function InitiativeTracker() {
     }
     if (canRollFor(entry.tokenId)) items.push({ kind: 'command', id: 'roll-initiative', label: 'Roll initiative', run: () => handleRollForToken(entry.tokenId) });
     if (isGM) {
+      // Who the DM forgot at the start of the fight, or marked by mistake.
+      if (combatState.active) items.push({
+        kind: 'command', id: 'surprised', label: entry.surprised ? 'Not surprised' : 'Surprised',
+        run: () => void socket?.setEconomy({ tokenId: entry.tokenId, patch: { surprised: !entry.surprised } })
+          .then((answer) => { if (!answer.ok) showToast(answer.error, 'error'); }),
+      });
       // The die stands where the value would be: typing one by hand is a row of the menu.
       if (entry.initiative === null) items.push({ kind: 'command', id: 'set-initiative', label: 'Set initiative', run: () => setTypeValueFor(entry.tokenId) });
       items.push(
@@ -851,13 +856,19 @@ export default function InitiativeTracker() {
   }
 
   /** Ask the GM to skip the turn's open reaction cards where the server refused the pass for them. */
-  const askToSkipCards = useCallback((pass: 'next' | 'nextRound', turnId: string | undefined) => (answer: TurnPassAnswer | undefined) => {
+  const askToSkipCards = useCallback((pass: 'next' | 'previous' | 'nextRound', turnId: string | undefined) => (answer: TurnPassAnswer | undefined) => {
     if (answer && !answer.ok && answer.error === TURN_CARDS_OPEN) setSkipCardsFor({ pass, turnId });
   }, []);
 
   const handleNext = useCallback(() => {
     if (!socket) return;
     void socket.emitInitiativeNext(combatState.turnId)?.then(askToSkipCards('next', combatState.turnId));
+  }, [socket, combatState.turnId, askToSkipCards]);
+
+  // One combatant back, nothing undone (the server refuses the fight's first turn).
+  const handlePrevious = useCallback(() => {
+    if (!socket) return;
+    void socket.emitInitiativePrevious(combatState.turnId)?.then(askToSkipCards('previous', combatState.turnId));
   }, [socket, combatState.turnId, askToSkipCards]);
 
   // Next round passes the turns left in this round (their hooks and clocks run): how many, for the confirmation.
@@ -881,6 +892,7 @@ export default function InitiativeTracker() {
     setSkipCardsFor(null);
     if (!socket || !refused) return;
     if (refused.pass === 'next') void socket.emitInitiativeNext(refused.turnId, true);
+    else if (refused.pass === 'previous') void socket.emitInitiativePrevious(refused.turnId, true);
     else void socket.emitInitiativeNextRound(refused.turnId, true);
   }, [socket, skipCardsFor]);
 
@@ -969,6 +981,8 @@ export default function InitiativeTracker() {
   // A player's own turn: the token whose turn it is is theirs (the server checks the same, canControlToken).
   const currentToken = currentCombatant ? tokenOf(currentCombatant.tokenId) : undefined;
   const ownTurn = !isGM && combatState.active && !!combatState.turnId && !!currentToken && controlsToken(currentToken, user?.id, userRole);
+  // The DM's Previous turn brings a turn back under its own id: it can be ended again.
+  useEffect(() => { setEndingTurnId((ending) => (ending === combatState.turnId ? ending : null)); }, [combatState.turnId]);
   const handleEndTurn = () => {
     if (!socket || !currentCombatant || !combatState.turnId) return;
     const turnId = combatState.turnId;
@@ -1032,11 +1046,6 @@ export default function InitiativeTracker() {
           setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
         }}
         controller={controllerOf(entry)}
-        onOpenSheet={(tokenId) => {
-          // A double-click on the name: its first click opened the menu.
-          setMenu(null);
-          viewSheet(tokenId);
-        }}
         states={token ? tokenStates(token, effects) : []}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
@@ -1049,6 +1058,7 @@ export default function InitiativeTracker() {
   if (lairRow) rows.splice(lairAt, 0, lairRow);
 
   const fightItems: MenuItem[] = [
+    ...(combatState.active ? [{ kind: 'command', id: 'previous-turn', label: 'Previous turn', disabled: !lairStop && combatState.round <= 1 && currentIndex <= 0, run: handlePrevious } as const] : []),
     ...(combatState.active ? [{ kind: 'command', id: 'next-round', label: 'Next round', run: handleNextRound } as const] : []),
     ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', label: 'Roll for all as groups', note: 'Players’ characters are left out.', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
     ...(is5e ? [

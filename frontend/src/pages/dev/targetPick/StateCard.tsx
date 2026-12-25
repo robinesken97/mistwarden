@@ -3,7 +3,8 @@
 // Steps 3 to 5 of /dev/target-pick: the table's own cards (components/campaign/combat/CombatCards.tsx) fed with the fixture's event, in the
 // states the pictures and the checker need (?card=):
 //   step 3  table (dice at the table), choice (a save with a choice of ability), heightened, trap (nobody casts), nodc (a DC that is not sent)
-//   step 5  player (Effects on auto: a player's event still waits), notset, attack, miss, effect (no condition: Levitate), open (the DM's call), crowd (12 targets)
+//   step 5  player (Effects on auto: a player's event still waits), notset, attack, miss, effect (no condition: Levitate), open (the DM's call), crowd (12 targets),
+//           types2, types3 (two and three damage types on a target, one of them resisted)
 // ============================================
 
 import { ResultCard, SavePromptCard, SavesCard } from '@/components/campaign/combat/CombatCards';
@@ -23,6 +24,13 @@ function stateOf(event: CombatEvent, card: string | null): CombatEvent {
     case 'attack': return { ...attack, damage: { rollId: null, total: 9, parts: [{ amount: 9, type: 'slashing' }] }, targets: [only('goblin', { ac: 15, outcome: 'hit', damage: { amount: 9, applied: false, defenses: [] } })] };
     case 'miss': return { ...attack, roll: { rollId: null, total: 8, face: 3 }, targets: [only('goblin', { ac: 15, outcome: 'miss' })] };
     case 'effect': return { ...event, spell: { id: null, name: 'Levitate', slotLevel: 2 }, against: { kind: 'dc', dc: 15, ability: 'con' }, onSuccess: undefined, damage: undefined, targets: [only('fanatic', { roll: { rollId: null, total: 9, face: 7 }, outcome: 'fail', consequences: [{ kind: 'effect', name: 'Levitate', status: 'proposed' }] })] };
+    case 'types2': case 'types3': {
+      const parts = ([[12, 'slashing'], [10, 'fire'], [7, 'radiant']] as const).slice(0, card === 'types2' ? 2 : 3).map(([amount, type]) => ({ amount, type }));
+      const taken = (halved: boolean) => parts.map((p, i) => ({ ...p, amount: halved && i === 0 ? 6 : p.amount }));
+      const sum = (list: ReadonlyArray<{ amount: number }>) => list.reduce((n, p) => n + p.amount, 0);
+      const hit = (id: string, halved: boolean) => only(id, { roll: { rollId: null, total: 9, face: 7 }, outcome: 'fail', damage: { amount: sum(taken(halved)), applied: false, defenses: halved ? ['resistance'] : [], parts: taken(halved) as never } });
+      return { ...event, damage: { rollId: null, total: sum(parts), parts }, targets: [hit('goblin', false), hit('fanatic', true)] };
+    }
     case 'open': return { ...event, targets: event.targets.map((t, i) => (i === 1 ? { creature: t.creature, outcome: null } : t)) };
     case 'crowd': return { ...event, targets: Array.from({ length: 12 }, (_, i) => { const t = event.targets[i % event.targets.length]; return { ...t, creature: { ...t.creature, tokenId: `${t.creature.tokenId}-${i}` } }; }) };
     default: return event;

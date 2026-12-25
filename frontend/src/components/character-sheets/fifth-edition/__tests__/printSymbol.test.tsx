@@ -1,0 +1,21 @@
+// Added for Mistwarden on 2026-12-25.
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { Parts, PrintPicture } from '../print/PrintSymbol';
+import { classPicture } from '@/utils/libraryRowContent';
+
+describe('the printed sheet’s symbols', () => {
+  it('draws a library picture inline in the ink, without text, and nothing for a picture it does not have', () => {
+    const { container } = render(<PrintPicture src={classPicture({ name: 'Wizard' })} />);
+    const path = container.querySelector('.pp-ico svg path')!;
+    expect(path.getAttribute('fill')).toBe('currentColor');
+    expect(container.textContent).toBe('');
+    expect(render(<PrintPicture src="/nowhere.svg" />).container.firstChild).toBeNull();
+    expect(render(<PrintPicture src={undefined} />).container.firstChild).toBeNull();
+  });
+
+  it('sets parts apart and leaves the empty ones out', () => {
+    const { container } = render(<Parts parts={['a', false, '', undefined, 'b']} />);
+    expect([...container.querySelectorAll('.pp-parts > span')].map((s) => s.textContent)).toEqual(['a', 'b']);
+  });
+});

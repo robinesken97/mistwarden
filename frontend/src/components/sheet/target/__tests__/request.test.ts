@@ -9,6 +9,7 @@ import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { CombatRequestAck } from '@/services/socket';
+import { useGameStore } from '@/stores/gameStore';
 import type { SpellSummary } from '@/types/spells';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import type { AttackSituation, RequestContext } from '@/utils/combatRequests';
@@ -209,6 +210,21 @@ describe('sending', () => {
     const [a, b, c, d, e, f] = idsOf(ask);
     expect(b).toBe(a);
     expect(new Set([a, c, d, e, f]).size).toBe(5);
+  });
+
+  it('a lost answer\'s id is not used for the same press on a later turn', async () => {
+    const lost: CombatRequestAck = { ok: false, error: 'No answer from the server.', local: true };
+    const answers = [lost, ok()];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const send = sendPress({ pressed: club1(), ask });
+    const { combat } = useGameStore.getState();
+    useGameStore.setState({ combat: { ...combat, active: true, round: 1 } });
+    await send(['orc']);
+    useGameStore.setState({ combat: { ...combat, active: true, round: 2 } });
+    await send(['orc']);
+    useGameStore.setState({ combat });
+    const [a, b] = idsOf(ask);
+    expect(b).not.toBe(a);
   });
 
   it('`anyway` sends the same again with it, under a new id', async () => {

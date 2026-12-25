@@ -71,12 +71,12 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
 export default FootStrips;
 
 /** One question: its ring, what it is, and up to two buttons side by side. */
-function Ask({ ring, symbol, title, parts, line, onClose, children }: {
-  ring: string; symbol: ReactNode; title: string; parts?: ReactNode[]; line?: string; onClose?: () => void; children: ReactNode;
+export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'Dismiss', children }: {
+  ring: string; symbol: ReactNode; title: string; parts?: ReactNode[]; line?: string; onClose?: () => void; closeLabel?: string; children?: ReactNode;
 }) {
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
-      <div className="flex items-center gap-3">
+      <div className={cn('flex items-center gap-3', onClose && 'min-h-11')}>
         <span className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px]', ring)}>{symbol}</span>
         {/* Two lines 12 px of ink apart, the block centred on the ring. */}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
@@ -84,8 +84,8 @@ function Ask({ ring, symbol, title, parts, line, onClose, children }: {
           {parts && <PartsLine spoken parts={parts} className="text-ink-muted" />}
           {line && <p className={cn('text-sm text-ink-muted', INK)}>{line}</p>}
         </div>
-        {/* Beside the whole text, so its hover fill lies on no line. The wrapper takes the margins: the button's tooltip wraps it. */}
-        {onClose && <span className="-mt-[7.5px] -mr-3 flex self-start"><IconButton icon={X} label="Dismiss" size="hit" ghost onClick={onClose} /></span>}
+        {/* The sketch's `.ask .hd`: a 44 px line, the glyph 20 px, 4 px from the card's edge. The wrapper takes the margin: the button's tooltip wraps it. */}
+        {onClose && <span className="-mr-3 flex w-11 justify-center"><IconButton icon={X} label={closeLabel} size="hit" ghost className="[&>svg]:size-5" onClick={onClose} /></span>}
       </div>
       <div className="grid grid-flow-col gap-2 [grid-auto-columns:minmax(0,1fr)] empty:hidden">{children}</div>
     </div>

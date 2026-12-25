@@ -6,6 +6,7 @@
 
 import type { FC } from 'react';
 import { RowGroup } from '@/components/ui/Row';
+import RuleText from '@/components/ui/RuleText';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { opportunityAttacks, orList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { formStatBlock } from '@/components/character-sheets/fifth-edition/sheetForm';
@@ -46,7 +47,7 @@ const Reactions: FC<TabProps> = ({ core, props, roll, openRow }) => {
         const key = `reaction:${reaction.name}`;
         return (
           <SheetRow key={key} symbol={<SymbolGlyph src={attackGlyph(reaction.name, undefined, [], [], [])} />} title={reaction.name}
-            details={{ text: reaction.description }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />
+            details={{ text: <RuleText text={reaction.description} /> }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />
         );
       })}
     </RowGroup>

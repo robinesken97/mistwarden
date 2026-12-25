@@ -70,6 +70,8 @@ interface TableChromeState {
   sheetShown: boolean;
   /** The sheet's place for the panel's fold button, in its head; null: no sheet drawn, so the panel has a head of its own. */
   sheetFoldSlot: HTMLElement | null;
+  /** The place for the sheet's target bar where the sheet itself does not show (TargetFoot); null: it stands in the sheet's foot. */
+  targetFootSlot: HTMLElement | null;
   /** Counts the presses on a phone's bottom tabs: the token editor, which lies over them, closes on one. */
   tabPresses: number;
 }
@@ -118,6 +120,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   partyShown: true,
   sheetShown: false,
   sheetFoldSlot: null,
+  targetFootSlot: null,
   tabPresses: 0,
   ...storedLibrary(),
 }));

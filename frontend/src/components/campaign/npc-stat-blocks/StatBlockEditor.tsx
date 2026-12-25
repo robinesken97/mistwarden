@@ -76,7 +76,7 @@ const LISTS = [
 ] as const;
 
 const DAMAGE_WORDS: CheckWord[] = DAMAGE_TYPES.map((type) => ({ word: damageTypeName(type), label: damageTypeName(type), icon: <DamageTypeIcon type={type} /> }));
-const CONDITION_WORDS: CheckWord[] = FIFTH_EDITION_CONDITIONS.map((name) => ({ word: name, label: name, icon: <StateIcon name={conditionState(name).icon} size={16} /> }));
+const CONDITION_WORDS: CheckWord[] = FIFTH_EDITION_CONDITIONS.map((name) => ({ word: name === 'Exhausted' ? 'Exhaustion' : name, label: name, icon: <StateIcon name={conditionState(name).icon} size={16} /> }));
 const SENSE_WORDS: CheckWord[] = SENSES.map((sense) => ({ word: sense, label: sense.replace(/^./, (letter) => letter.toUpperCase()) }));
 
 /** A whole number typed into a box of its own; emptied, the field is gone. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barFits, barPlace } from '../TokenActionBar';
+import { barAtToken, barFits, barPlace, boundsBeside } from '../TokenActionBar';
 
 describe('where the token bar stands', () => {
   const bar = { width: 200, height: 44 };
@@ -33,5 +33,33 @@ describe('where the token bar stands', () => {
     expect(barFits(200, { left: 400, width: 392, height: 500 })).toBe(false);
     // Cards from the top and a sheet from the foot can leave no height for it.
     expect(barFits(200, { top: 130, width: 390, height: 136 }, 54)).toBe(false);
+  });
+});
+
+describe('the bar beside the token card', () => {
+  const bar = { width: 200, height: 44 };
+  const bounds = { width: 800, height: 600 };
+  const card = { left: 8, top: 200, right: 400, bottom: 592 };
+
+  it('stands right of the card where it would lie on it', () => {
+    const at = { x: 300, top: 400, bottom: 440 };
+    expect(barPlace(at, bar, boundsBeside(card, at, bar, bounds)).left).toBe(408);
+  });
+
+  it('stays over its token clear of the card, and without one', () => {
+    const above = { x: 300, top: 190, bottom: 230 };
+    expect(boundsBeside(card, above, bar, bounds)).toBe(bounds);
+    expect(boundsBeside(null, above, bar, bounds)).toBe(bounds);
+  });
+
+  it('has no room where the card takes the map', () => {
+    const at = { x: 300, top: 400, bottom: 440 };
+    expect(barFits(bar.width, boundsBeside({ ...card, right: 640 }, at, bar, bounds), bar.height)).toBe(false);
+  });
+
+  it('is gone where its token lies under the block, and stays for one half under the rail', () => {
+    expect(barAtToken(700, 300, 200)).toBe(false);
+    expect(barAtToken(200, 300, 200)).toBe(false);
+    expect(barAtToken(540, 300, 200)).toBe(true);
   });
 });

@@ -11,6 +11,7 @@
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
+//   ?block=1         the ogre has its stat block, none is open: a press on it opens it
 //   ?video=1         the YouTube player as a member sees it, without YouTube: no script and no video is loaded
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
 //   ?sketch          the Notes, Sessions and time-of-day content of the leiste-neu sketches
@@ -19,6 +20,8 @@
 //   ?press=a,b       presses those buttons, tabs or rows one after another (sessionSample.pressThrough)
 //   ?tab=sheet       the character sheet: Aldric, and Maren and Odo in the DM's chooser. &sheet=empty nobody's, =two a player with two,
 //                    =reader another player's, =spectator what a spectator opened from a menu, =down Aldric at 0
+//   ?target=one|several|rays|area   an action of Aria's whose targets are being chosen. &tab=sheet: with the bar, the action is Aldric's.
+//                    &marks=ogre,goblin the creatures pressed then
 //   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
@@ -31,6 +34,9 @@ import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
+import { chooseTargets, pressTarget, type TargetNeed } from '@/stores/targetStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { SpellAreaCampaign } from '@/utils/spells';
 import type { ReactionOffer } from '@/types/economy';
@@ -137,7 +143,12 @@ const fogState = () => ({
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
   off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
-  emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => fire('fog:updated', { mapId: 'keep', fogState: fogState() }), 50); },
+  emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => {
+    const state = fogState();
+    // As the server sends it: the DM the whole grid, a player the cells they may see.
+    if (PLAYER) fire('fog:cells', { mapId: 'keep', revealedCells: state.revealed.flatMap((open, i) => (open ? [i] : [])) });
+    else fire('fog:updated', { mapId: 'keep', fogState: state });
+  }, 50); },
   connected: true,
 };
 const SOCKET = new Proxy({}, {
@@ -260,7 +271,7 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = SHEET ? [] : [
+const AREAS: MapArea[] = SHEET || Q.has('target') ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
@@ -291,7 +302,7 @@ const seed = () => {
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
-  useGameStore.getState().setTokens(CROWD ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
+  useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   useGameStore.setState({
     selectedTokenId: 'aria', selectedTokenIds: ['aria'],
     combat: {
@@ -304,6 +315,20 @@ const seed = () => {
     ...(SHEET && { effects: [...new Map(EFFECTS.map((e) => [e.id, e])).values()] }),
   } as never);
   useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
+};
+
+/** ?target=: what the sheet hands over when an action is pressed, answered as sent. */
+const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number | null]> = {
+  one: ['Glaive', { kind: 'one' }, 10],
+  several: ['Bless', { kind: 'several', max: 3 }, 30],
+  rays: ['Scorching Ray', { kind: 'rays', count: 3 }, 120],
+  area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }, null],
+};
+const chooseSample = () => {
+  const [name, need, near] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
+  if (!name || !need) return;
+  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' ? 'normal' : undefined, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: noop });
+  for (const id of Q.get('marks')?.split(',') ?? []) pressTarget(id);
 };
 
 function Inner() {
@@ -352,8 +377,9 @@ function Inner() {
       [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label') === names[RAIL])?.click();
     }, 900);
     // The selected token keeps its ring; its details card would cover the map.
+    const choose = window.setTimeout(chooseSample, 1800);
     const close = window.setTimeout(() => document.querySelector<HTMLElement>('button[aria-label="Close details"]')?.click(), 1500);
-    return () => { pressed(); window.clearTimeout(crowd); window.clearTimeout(id); window.clearTimeout(press); window.clearTimeout(rail); window.clearTimeout(close); };
+    return () => { pressed(); window.clearTimeout(crowd); window.clearTimeout(id); window.clearTimeout(press); window.clearTimeout(rail); window.clearTimeout(close); window.clearTimeout(choose); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the sample table is set up once
   }, []);
   const parts: TableParts = useMemo(() => ({

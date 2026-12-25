@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import { BlockHeader } from '@/components/ui/Block';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
+import RuleText from '@/components/ui/RuleText';
 import { choiceDisc, optionIcon, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { useOriginSymbol } from '@/hooks/useOriginSymbol';
 import { CHOICE_RING } from '@/utils/optionIcons';
@@ -137,7 +138,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   ];
   const description = feature.description && (pointer
     ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
-    : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>);
+    : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown terms>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap"><RuleText text={feature.description} /></p>);
   const spentSome = count.left < count.max;
   // Where the row's control is something else, spending stays here; giving one back always does.
   const spendHere = control && spend;

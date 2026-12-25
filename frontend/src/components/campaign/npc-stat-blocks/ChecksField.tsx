@@ -30,7 +30,7 @@ export default function ChecksField({ label, value, onChange, words, maxLength, 
 }) {
   // 'entered': Enter closed the text box, and the menu's button takes the focus back.
   const [mode, setMode] = useState<'menu' | 'typing' | 'entered'>('menu');
-  const entries = readChecks(value);
+  const entries = readChecks(value, distance);
   const known = words.map((w) => ({ ...w, value: entries.find((entry) => holds(entry, w.word, distance)) ?? w.word }));
   const own = entries.filter((entry) => !known.some((w) => w.value === entry));
   const wordOf = (entry: string) => known.find((w) => w.value === entry);

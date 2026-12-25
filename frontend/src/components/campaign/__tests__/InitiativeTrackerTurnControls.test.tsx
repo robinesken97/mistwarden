@@ -17,6 +17,7 @@ const seat = vi.hoisted(() => ({ role: 'PLAYER', surprise: undefined as string |
 const emits = vi.hoisted(() => ({
   emitInitiativeStart: vi.fn(),
   emitInitiativeNext: vi.fn(() => Promise.resolve({ ok: true })),
+  emitInitiativePrevious: vi.fn(() => Promise.resolve({ ok: true })),
   emitInitiativeNextRound: vi.fn(() => Promise.resolve({ ok: true })),
   emitInitiativeEndTurn: vi.fn(),
 }));
@@ -147,6 +148,40 @@ describe("the GM's turn controls", () => {
     expect(emits.emitInitiativeNext).toHaveBeenLastCalledWith('turn-7', true);
   });
 
+  it('Previous turn names the turn it leaves, and asks about an open reaction card as Next does', async () => {
+    seat.role = 'GM';
+    fight('g', 'turn-8');
+    emits.emitInitiativePrevious.mockResolvedValueOnce({ ok: false, error: TURN_CARDS_OPEN } as never);
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Previous turn' }));
+    expect(emits.emitInitiativePrevious).toHaveBeenCalledWith('turn-8');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Skip and pass' }));
+    expect(emits.emitInitiativePrevious).toHaveBeenLastCalledWith('turn-8', true);
+    expect(emits.emitInitiativeNext).not.toHaveBeenCalled();
+  });
+
+  it('has Previous turn off on the first turn of round 1, on over the start of a later round, and none for a player', () => {
+    seat.role = 'GM';
+    fight('h');
+    const view = render(<InitiativeTracker />);
+    const previous = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+      return screen.getByRole('menuitem', { name: 'Previous turn' });
+    };
+    fireEvent.click(previous());
+    expect(emits.emitInitiativePrevious).not.toHaveBeenCalled();
+    view.unmount();
+    act(() => { fight('h', 'turn-3'); useGameStore.getState().setCombatState({ ...useGameStore.getState().combat, round: 2 }); });
+    const later = render(<InitiativeTracker />);
+    fireEvent.click(previous());
+    expect(emits.emitInitiativePrevious).toHaveBeenCalledWith('turn-3');
+    later.unmount();
+    seat.role = 'PLAYER';
+    render(<InitiativeTracker />);
+    expect(screen.queryByRole('button', { name: 'More for the fight' })).toBeNull();
+  });
+
   it('Next round on the last turn passes no other turn and asks nothing', () => {
     seat.role = 'GM';
     fight('g', 'turn-8');
@@ -166,7 +201,7 @@ describe("the GM's turn controls", () => {
     expect(next.parentElement?.children).toHaveLength(2);
     expect(screen.getByText('Hero’s turn').closest('[data-turn-line]')?.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Next round', 'Pass time', 'End combat']);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Previous turn', 'Next round', 'Pass time', 'End combat']);
   });
 
   it('says "Your turn" to the player whose turn it is', () => {
