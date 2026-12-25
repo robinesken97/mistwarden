@@ -14,7 +14,8 @@ import IconButton from '@/components/ui/IconButton';
 import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { EditorSwitch } from '@/components/campaign/EditorWindow';
+import { AREA_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import { api } from '@/services/api';
@@ -166,12 +167,12 @@ export function IdentifyWindow({ entry, row, campaignId, characterId, refetch, o
       <div className="flex flex-col gap-6">
         <p className="text-base text-ink">{`${itemDisplayName(entry.visibleName)} becomes ${entryName(entry)}.${row ? '' : ' It is no longer on the sheet, so it comes as a new row.'}`}</p>
         <Field label="How" hint="The chat line says it.">
-          {(props) => <Select {...props} value={how} onChange={(e) => setHow(e.target.value as IdentifyWay)}>{WAYS.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select>}
+          {(props) => <Select {...props} className={SELECT_BOX} value={how} onChange={(e) => setHow(e.target.value as IdentifyWay)}>{WAYS.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select>}
         </Field>
         {cursed && (
           <Field label="Its curse" hint="Most ways of identifying do not reveal a curse.">
             {(props) => (
-              <Select {...props} value={told} onChange={(e) => setTold(e.target.value as typeof told)}>
+              <Select {...props} className={SELECT_BOX} value={told} onChange={(e) => setTold(e.target.value as typeof told)}>
                 <option value="item">By the item's rules</option>
                 <option value="tell">Tell the player</option>
                 <option value="keep">Keep it hidden</option>
@@ -202,16 +203,14 @@ export function CurseWindow({ name, target, start, shown, campaignId, characterI
       footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="soft-accent" loading={busy} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-6">
         <Field label="What it does" error={problem ?? undefined} hint={shown ? 'The player reads this.' : 'The player reads this once the curse shows itself.'}>
-          {(props) => <Textarea {...props} rows={4} maxLength={CURSE_TEXT_MAX} value={curse.text} onChange={(e) => { setProblem(null); setCurse({ ...curse, text: e.target.value }); }} />}
+          {(props) => <Textarea {...props} className={AREA_BOX} rows={4} maxLength={CURSE_TEXT_MAX} value={curse.text} onChange={(e) => { setProblem(null); setCurse({ ...curse, text: e.target.value }); }} />}
         </Field>
-        <div>
-          <SettingsRow label="Holds the attunement"><OnOff label="Holds the attunement" checked={curse.bindsAttunement} onChange={(bindsAttunement) => setCurse({ ...curse, bindsAttunement })} /></SettingsRow>
-          <SettingsRow label="Cannot be taken off"><OnOff label="Cannot be taken off" checked={curse.bindsWearing} onChange={(bindsWearing) => setCurse({ ...curse, bindsWearing })} /></SettingsRow>
-        </div>
+        <EditorSwitch label="Holds the attunement" hint="The attunement cannot be ended." checked={curse.bindsAttunement} onChange={(bindsAttunement) => setCurse({ ...curse, bindsAttunement })} />
+        <EditorSwitch label="Cannot be taken off" hint="Once worn or held, it stays on." checked={curse.bindsWearing} onChange={(bindsWearing) => setCurse({ ...curse, bindsWearing })} />
         {!shown && (
           <Field label="Shows itself">
             {(props) => (
-              <Select {...props} value={curse.revealOn} onChange={(e) => setCurse({ ...curse, revealOn: e.target.value as ItemCurse['revealOn'] })}>
+              <Select {...props} className={SELECT_BOX} value={curse.revealOn} onChange={(e) => setCurse({ ...curse, revealOn: e.target.value as ItemCurse['revealOn'] })}>
                 <option value="attune">When attuned</option>
                 <option value="equip">When worn or held</option>
                 <option value="dm">{`When the ${DM} reveals it`}</option>

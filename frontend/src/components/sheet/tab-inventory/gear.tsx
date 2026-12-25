@@ -7,7 +7,8 @@
 
 import { useRef, useState } from 'react';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { EditorField } from '@/components/campaign/EditorWindow';
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
@@ -109,16 +110,14 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
     <div role="group" aria-label={poison ? `Coat a weapon with ${name}` : `Use ${name} on`} className="@container flex flex-col gap-3"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
       {choices.length === 0 ? <Hint>No slashing or piercing weapon and no ammunition to coat.</Hint> : (
-        <div className="flex flex-col gap-2">
-          <FieldLabel as="div">{label}</FieldLabel>
-          <Select aria-label={label} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus>
+        <EditorField label={label} hint={gear === 'healersKit' && own && !marked ? 'Select the creature on the map first.' : undefined}>
+          <Select aria-label={label} className={SELECT_BOX} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus>
             {choices.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
           </Select>
-          {gear === 'healersKit' && own && !marked && <Hint>Select the creature on the map first.</Hint>}
-        </div>
+        </EditorField>
       )}
       <div className={WINDOW_ACTIONS}>
-        <Button variant="soft" onClick={onBack}>Back</Button>
+        <Button variant="soft" onClick={onBack}>Cancel</Button>
         {suggest && choices.length > 0 && <Button variant="soft" disabled={busy} onClick={() => use(false)}>Do not count</Button>}
         {choices.length > 0 && <Button variant="soft-accent" loading={busy} onClick={() => use()}>{poison ? 'Coat' : 'Use'}</Button>}
       </div>

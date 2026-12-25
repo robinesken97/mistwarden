@@ -15,6 +15,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (an item's effects in the item editor)
 - The Library's item window has a group **Effects**: a bonus, a set value, advantage or disadvantage, damage resistance, condition immunity or a sense, each a row in words, written in a window of its own. They belong to the library item and come along when it is given, added to a sheet, changed for a campaign, exported and imported. An item whose rules the app knows by its name shows them as built in.
 
+### Changed (one field style in the newer windows)
+- Ask for a check, Identify item, Curse, the weapon and target choice of an item in the inventory, and healing by a feature use the same framed fields and switches. Compare Stealth lists who notices whom as rows under each hiding creature.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
