@@ -10,6 +10,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - What follows page one runs on in one flow: each block starts under the one before, a group that runs on says "continued" over its rows on the next page, and printed together with the sheet the spells stand in it under heads by level with their slots.
 - Spells print as cards with all facts and the whole text, under "Spellcasting" and a head per level with its slots. Prepared is a circle to tick by hand. Spells a feature gives without a slot print too, and with more than one source of spells every card says what it is cast with. The list layout of the print page is gone.
 
+### Fixed (asked once, told only what changed)
+- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After ten minutes, when the server no longer knows the first use, it counts as a new one.
+- A net thrown after another weapon in the same Attack action is no longer taken silently: a player is asked, the DM is told.
+- A healer's kit can be used on any creature the player is sent, also one shown as unknown.
+- The turn order is sent to a player only when their own view of it changed.
+- Two classes' hit dice stand apart in the level-up summary, in "Undo level-up?" and in what a screen reader hears of the character overview.
+
+### Changed (fields in the middle)
+- Windows with fields show labels, boxes, values and notes in the middle, and their selects and numbers stand in the same boxes as in the editors. Lists, switch rows, search and long text stay left. The labels of game values (coins, weight, AC, hit points, speed, duration, radius and the like) carry their symbol.
+
 ### Added (first the action, then the target)
 - On a map with the character's token, a feature that asks for a saving throw (Breath Weapon, Intimidating Presence), a flask or an equipped net (also **Throw** on its Inventory row), Lay on Hands, a healer's kit and an antitoxin choose their target or area on the map. The server takes the use once, a flask past its throw is refused before anything is sent, and "Without target" is as before.
 

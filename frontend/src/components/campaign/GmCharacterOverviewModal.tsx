@@ -99,7 +99,7 @@ function Glyph({ name, filled = false }: { name: keyof typeof GLYPHS; filled?: b
 }
 
 /** The hit dice left and at full, and each kind of die once (the class's: d6 for a wizard), as the sheet's Hit Dice tile reads them. */
-function readHitDice(data: FifthEditionCharacterData): { remaining: number; maximum: number; faces: DieFace[] } | null {
+function readHitDice(data: FifthEditionCharacterData): { remaining: number; maximum: number; faces: DieFace[]; pools: string[] } | null {
   const pools = Array.isArray(data.hitDice) ? data.hitDice : [];
   if (pools.length === 0) return null;
 
@@ -117,7 +117,9 @@ function readHitDice(data: FifthEditionCharacterData): { remaining: number; maxi
     if (face && !faces.includes(face)) faces.push(face);
   }
 
-  return { remaining, maximum, faces };
+  // Read out a pool each, as two classes' dice are not one another's.
+  const each = pools.map((pool) => [`${pool.remaining ?? 0} of ${hitDiceMaximum(pool) ?? 0}`, hitDieExpression(pool, 0)?.replace(/^1(?=d\d+$)/i, ''), pool.class].filter(Boolean).join(' '));
+  return { remaining, maximum, faces, pools: each };
 }
 
 /** One figure with its symbol and word under it; `name` and `nameNote` are its tooltip, `said` what a screen reader hears. */
@@ -429,7 +431,7 @@ export default function GmCharacterOverviewModal({
                           ? <span data-hit-die className="flex items-center -space-x-1">{hitDice.faces.map((face) => <DieIcon key={face} face={face} size={16} className="text-ink-muted" />)}</span>
                           : <Dices />}
                         label={hitDice?.faces.length ? `${hitDice.faces.map((f) => `d${f}`).join('/')} dice` : 'Hit dice'}
-                        said={hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
+                        said={hitDice && hitDice.pools.length > 1 ? `Hit dice ${hitDice.pools.join(' and ')}` : hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
                       >
                         {hitDice ? <HitPointsLine compact current={hitDice.remaining} max={hitDice.maximum} restClassName="text-sm!" /> : <span className={CAP}>—</span>}
                       </Stat>

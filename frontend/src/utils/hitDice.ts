@@ -86,6 +86,13 @@ export function hitDiceMaximum(hd: FifthEditionHitDice): number | null {
   return recorded < (hd.remaining ?? 0) ? null : recorded;
 }
 
+/** What a list calls each pool: "Hit dice", and with a second class's beside it "Hit dice (Wizard, d6)", as two classes may have the same die. */
+export const hitDicePoolName = (pools: readonly FifthEditionHitDice[], at: number, word = 'Hit dice'): string => {
+  const { class: name, ...pool } = pools[at] ?? {};
+  const die = hitDieExpression(pool as FifthEditionHitDice, 0)?.replace(/^1(?=d\d+$)/i, '');
+  return pools.length > 1 && (name || die) ? `${word} (${[name, die].filter(Boolean).join(', ')})` : word;
+};
+
 /** Spending a hit die: the die itself, plus Constitution. */
 export function spendRoll(expression: string, conModifier: number): string {
   return `${expression}${conModifier >= 0 ? '+' : ''}${conModifier}`;

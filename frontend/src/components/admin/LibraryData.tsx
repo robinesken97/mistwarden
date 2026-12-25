@@ -83,9 +83,9 @@ function FileField({ id, file, disabled, onPick }: { id: string; file: File | nu
   return (
     <Block>
       <FieldLabel htmlFor={id}>File</FieldLabel>
-      <span className="relative flex min-h-11 items-center justify-between gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3 text-sm text-ink focus-within:ring-2 focus-within:ring-brand">
-        <span className="truncate">{file?.name ?? 'No file chosen'}</span>
-        <span className="shrink-0 text-brand-ink">Choose</span>
+      <span className="relative grid min-h-11 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3 text-sm text-ink focus-within:ring-2 focus-within:ring-brand">
+        <span className="col-start-2 truncate">{file?.name ?? 'No file chosen'}</span>
+        <span className="justify-self-end text-brand-ink">Choose</span>
         <input id={id} type="file" accept=".json,application/json" disabled={disabled} onChange={(e) => onPick(e.target.files?.[0] ?? null)} className="absolute inset-0 cursor-pointer opacity-0" />
       </span>
     </Block>
@@ -118,6 +118,7 @@ function EncounterDialog({ stored, onClose, onDone }: { stored: boolean; onClose
   };
   return (
     <Modal
+      mid
       icon={Swords}
       open
       onClose={onClose}
@@ -178,6 +179,7 @@ function TablesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   return (
     <>
     <Modal
+      mid
       icon={Dices}
       open
       onClose={onClose}
@@ -293,6 +295,7 @@ function MappingsDialog({ onClose, onDone }: { onClose: () => void; onDone: () =
   }));
   return (
     <Modal
+      mid
       icon={ScrollText}
       open
       onClose={onClose}

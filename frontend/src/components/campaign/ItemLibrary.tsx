@@ -615,7 +615,7 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
   };
 
   return (
-    <Modal
+    <Modal mid
       icon={Gift}
       open
       onClose={onClose}
