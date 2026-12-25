@@ -187,7 +187,7 @@ function DiceFields({ value, onChange, of = '', type }: {
   const [count, die] = splitDice(value);
   const countId = useId();
   return (
-    <div className="field-row grid grid-cols-[4.5rem_5rem_1fr] items-start gap-x-2">
+    <div className="field-row grid grid-cols-[1fr_1.2fr_2.4fr] items-start gap-x-2">
       <EditorField label="Dice" htmlFor={countId}>
         <input id={countId} aria-label={`Dice${of}`} inputMode="numeric" maxLength={2} value={count} onChange={(e) => onChange(`${e.target.value.replace(/\D/g, '')}${die}`)} className={cn(NUMBER_BOX, 'w-full!')} />
       </EditorField>
@@ -263,7 +263,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
   const coinBox = (key: string, label: string, name: string, value: string, onChange: (v: string) => void, mode: 'numeric' | 'decimal' = 'numeric') => (
     <EditorField key={key} label={label} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} aria-label={name} type="number" inputMode={mode} min={0} step={mode === 'decimal' ? 'any' : 1} value={value} placeholder="0"
-        onChange={(e) => onChange(e.target.value)} className={cn(NUMBER_BOX, 'w-18!')} />
+        onChange={(e) => onChange(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
     </EditorField>
   );
 
@@ -349,7 +349,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
           </Select>
         </EditorField>
         {(hasPill('thrown') || hasPill('ammunition')) && (
-          <div className="field-row flex gap-x-2">
+          <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
             {coinBox('range', 'Range (ft)', 'Normal range in feet', draft.rangeNormal, (v) => set('rangeNormal', v))}
             {coinBox('long', 'Long (ft)', 'Long range in feet', draft.rangeLong, (v) => set('rangeLong', v))}
           </div>
@@ -379,12 +379,12 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         <EditorHead>Shield</EditorHead>
         <EditorField label="AC bonus" htmlFor={`${id}-shield`} hint="Added to AC while carried in a hand." hintId={`${id}-shield-hint`}>
           <input id={`${id}-shield`} inputMode="numeric" value={draft.shieldAc === '' ? '' : `+${draft.shieldAc.replace(/^\+/, '')}`} onChange={(e) => set('shieldAc', e.target.value.replace(/^\+/, ''))}
-            maxLength={3} aria-describedby={`${id}-shield-hint`} className={cn(NUMBER_BOX, 'w-18!')} />
+            maxLength={3} aria-describedby={`${id}-shield-hint`} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
       </>)}
 
       <EditorHead>{showWeight ? 'Value and weight' : 'Value'}</EditorHead>
-      <div className="field-row flex gap-x-2">
+      <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
         {(['gp', 'sp', 'cp'] as const).map((coin) => coinBox(coin, coin, `Value, ${coin}`, draft.coins[coin], (v) => setCoin(coin, v)))}
         {showWeight && coinBox('weight', 'Weight (lb)', 'Weight in pounds', draft.weight, (v) => set('weight', v), 'decimal')}
       </div>

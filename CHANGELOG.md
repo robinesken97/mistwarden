@@ -16,7 +16,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - What a roll finds is given out in its window: coins shared evenly among those you choose, each item to one character. It is given once, however often **Give** is pressed.
 
 ### Changed (shared parts of the look)
-- Fields beside each other in a window have their name in the middle over their own box. A field with a line to itself keeps it at the left.
+- In the windows for items, spells, creatures and token templates every field has its name and its value in the middle, and fields beside each other fill the width in equal parts.
 - A chosen segment is tinted in the accent colour, a main button that is off is grey, menu rows are lower with a mouse and a submenu stands in its menu's place, every question has its own symbol, window titles and buttons are in sentence case, and the walls' settings in DM tools are ruled rows.
 
 ### Added (an item's effects in the item editor)

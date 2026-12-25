@@ -941,12 +941,12 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
         {text('type', 'Creature type', creatureType, setCreatureType, 'Small humanoid', STAT_BLOCK_LIMITS.maxCreatureTypeLength)}
         {text('alignment', 'Alignment', alignment, setAlignment, 'neutral evil', STAT_BLOCK_LIMITS.maxAlignmentLength)}
       </div>
-      <div className="field-row flex gap-x-2">
+      <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
         <EditorField label="AC" htmlFor={`${id}-ac`}>
-          <NumberField id={`${id}-ac`} value={ac} onChange={setAc} className={cn(NUMBER_BOX, 'w-18')} />
+          <NumberField id={`${id}-ac`} value={ac} onChange={setAc} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         <EditorField label="HP max" htmlFor={`${id}-hp`}>
-          <NumberField id={`${id}-hp`} value={hpMax} onChange={setHpMax} min={1} className={cn(NUMBER_BOX, 'w-18')} />
+          <NumberField id={`${id}-hp`} value={hpMax} onChange={setHpMax} min={1} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         {isFantasyD20 ? (
           <EditorField label="Level" htmlFor="creature-level">
@@ -961,7 +961,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
                 setLevel(Number.isFinite(parsed) ? parsed : undefined);
               }}
               placeholder="5"
-              className={cn(NUMBER_BOX, 'w-18')}
+              className={cn(NUMBER_BOX, 'w-full')}
             />
           </EditorField>
         ) : model === 'derived' ? (
@@ -975,7 +975,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
                 setCr(e.target.value);
                 changeNumbers({ challengeRating: e.target.value || undefined });
               }}
-              className={cn(SELECT_BOX, 'w-20')}
+              className={SELECT_BOX}
             >
               <option value="">—</option>
               {CR_OPTIONS.map((option) => (

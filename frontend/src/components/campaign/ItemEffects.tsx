@@ -134,7 +134,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
       {draft.what === 'bonus' && (<>
         <Pick label="To" list={BONUS_TARGETS} value={draft.stat} other={targetLabel} onChange={(stat) => set({ stat, ...(!takesDice(stat) && { dice: '', die: '' }) })} />
         <Block>
-          <div className="field-row grid grid-cols-[4.5rem_4.5rem_1fr] items-start gap-x-2">
+          <div className="field-row grid grid-cols-3 items-start gap-x-2">
             {box('Amount', 'amount', -100, 100)}
             {dice && (<>
               <EditorField label="Dice" htmlFor={`${id}-dice`}>
@@ -154,7 +154,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
       </>)}
       {draft.what === 'set' && (<>
         <Pick label="To" list={SET_TARGETS} value={draft.setStat} other={targetLabel} onChange={(setStat) => set({ setStat, value: Math.min(SET_LIMITS(setStat)[1], Math.max(SET_LIMITS(setStat)[0], draft.value)) })} />
-        <div className="grid grid-cols-[4.5rem]">{box(draft.setStat.startsWith('speed.') ? 'Feet' : 'Value', 'value', ...SET_LIMITS(draft.setStat))}</div>
+        <div>{box(draft.setStat.startsWith('speed.') ? 'Feet' : 'Value', 'value', ...SET_LIMITS(draft.setStat))}</div>
         <EditorSwitch label="Only if higher" hint="Nothing changes where the number is higher already." checked={draft.ifHigher} onChange={(ifHigher) => set({ ifHigher })} />
       </>)}
       {draft.what === 'roll' && (<>
@@ -175,7 +175,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
         </EditorField>
       )}
       {draft.what === 'sense' && (
-        <div className="field-row grid grid-cols-[1fr_4.5rem] items-start gap-x-2">
+        <div className="field-row grid grid-cols-2 items-start gap-x-2">
           <Pick label="Sense" list={SENSES.map((s) => [s, capital(s)] as Option)} value={draft.sense} onChange={(v) => set({ sense: v as EffectDraft['sense'] })} />
           {box('Feet', 'feet', 5, 300)}
         </div>
