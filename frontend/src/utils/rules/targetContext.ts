@@ -25,7 +25,7 @@
  */
 
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
-import { areaHitFor, areaHitsToken, areaPath, darknessOutlines, darknessTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
+import { areaHitFor, areaHitsToken, areaPath, areaSightTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
 import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
@@ -399,9 +399,9 @@ function waterReason(attacker: ContextToken, frame: AreaFrame | null, attack: At
   return reason && { label: reason, effect: autoMiss ? 'fail' : 'dis' };
 }
 
-/** Whether one creature sees another past the magical darkness the whole table is sent, by the map's own rule (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is sent them. */
+/** Whether one creature sees another past the magical darkness and the fog the whole table is sent, by the map's own rule (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is sent them. */
 function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[]): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
-  const dark = frame && darknessTest(darknessOutlines(shownAreas(areas), frame));
+  const dark = frame && areaSightTest(shownAreas(areas), frame);
   if (!frame || !dark) return null;
   return (viewer, other) => {
     const at = tokenCentre(viewer, frame);
@@ -415,8 +415,8 @@ const shownConditions = (token: ContextToken, effects: readonly ContextEffect[],
   new Set([...visibleConditions(token), ...effectConditions(token, effects), ...lower(more)]);
 
 /**
- * What sight gives (SRD 5.1, Unseen Attackers and Targets) where one of the two stands in magical darkness the whole table
- * is sent: disadvantage on a target the attacker does not see, advantage where the target does not see the attacker. Only for an attacker a player holds: the reason stands in a public roll, and
+ * What sight gives (SRD 5.1, Unseen Attackers and Targets) where magical darkness or fog the whole table is sent hides
+ * one of the two: disadvantage on a target the attacker does not see, advantage where the target does not see the attacker. Only for an attacker a player holds: the reason stands in a public roll, and
  * for the DM's creature it would tell the players what it sees and that it is there. What a condition says already (Blinded, Invisible) is not said again.
  */
 function sightReasons(attacker: ContextToken, target: ContextToken, sees: ReturnType<typeof sightPast>, own: ReadonlySet<string>, theirs: ReadonlySet<string>): RollModeReason[] {

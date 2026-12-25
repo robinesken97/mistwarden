@@ -93,6 +93,9 @@
  *   is darkness for what players are sent: darkvision and light do not work
  *   in it (withMagicalDarkness, utils/visibilityRule.ts). A GM-only one is
  *   not: the page is never sent it, so the two could not agree.
+ * - Fog: an area with effect `heavilyObscured` and audience ALL (Fog Cloud,
+ *   Cloudkill) stops every line of sight through it, whatever the light. It
+ *   comes with the darkness (withMagicalDarkness).
  */
 
 import { randomUUID } from 'crypto';
@@ -101,7 +104,7 @@ import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { currentHpInPlay } from '../utils/characterHp';
-import { areaHitFor, areaHitsToken, areaLights, areaPath, areaWalls, darknessOutlines, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline, type CreatureHit } from '../utils/areaGeometry';
+import { areaHitFor, areaHitsToken, areaLights, areaPath, areaWalls, darknessOutlines, fogAreas, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline, type FogArea, type CreatureHit } from '../utils/areaGeometry';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
@@ -425,21 +428,24 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
 
 /** Move the areas that follow this token onto its centre; true where one moved (they are sent again). */
 async function followToken(campaignId: string, mapId: string, tokenId: string): Promise<boolean> {
-  let darkness = false;
+  let sight = false;
+  let unseen = false;
   const moved = await withMapsLocked([mapId], async (tx) => {
-    const following = await tx.mapArea.findMany({ where: { mapId, followTokenId: tokenId }, select: { id: true, effect: true } });
+    const following = await tx.mapArea.findMany({ where: { mapId, followTokenId: tokenId }, select: { id: true, effect: true, audience: true } });
     if (following.length === 0) return false;
-    darkness = following.some((a) => a.effect === 'magicalDarkness');
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
     const token = map && readTokens(map.tokens).find((t) => t.id === tokenId);
     if (!map || !token) return false;
+    // Nothing of it reaches a player: neither the area again nor their sight, which would tell them that something moved.
+    unseen = token.visible === false || following.every((a) => a.audience === 'GM');
+    sight = following.some((a) => a.effect === 'magicalDarkness' || (a.effect === 'heavilyObscured' && a.audience === 'ALL' && token.visible !== false));
     const centre = tokenCentre(token, frameOf(map, map.campaign.gameSystem, map.campaign.rules));
     await tx.mapArea.updateMany({ where: { id: { in: following.map((a) => a.id) } }, data: { anchorX: centre.x, anchorY: centre.y, exact: true } });
     return true;
   });
-  if (moved) await resendAreas(campaignId, mapId);
-  // Darkness that moves changes who sees whom (a wall that follows does not resend; unchanged).
-  if (moved && darkness) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
+  if (moved) await resendAreas(campaignId, mapId, unseen);
+  // Darkness or fog that moves changes who sees whom (a wall that follows does not resend; unchanged).
+  if (moved && sight) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
   return moved;
 }
 
@@ -916,15 +922,15 @@ export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { 
   return { ...lit, wallSegments: [...stored, ...walls] as unknown as Prisma.JsonValue };
 }
 
-/** A map with the magical darkness and the area lights players are sent on it (utils/spirit-layer.ts SightFrame). */
-export interface MagicalDarkness { magicalDarkness?: AreaOutline[]; areaLights?: AreaLight[] }
+/** A map with the magical darkness, the fog and the area lights players are sent on it (utils/spirit-layer.ts SightFrame). */
+export interface MagicalDarkness { magicalDarkness?: AreaOutline[]; heavilyObscured?: FogArea[]; areaLights?: AreaLight[] }
 
-/** The area effects sight reads off the map: magical darkness, and the light a Light or Daylight sheds. */
-export const SIGHT_EFFECTS = ['magicalDarkness', 'light', 'dimLight'] as const;
+/** The area effects sight reads off the map: magical darkness, fog, and the light a Light or Daylight sheds. */
+export const SIGHT_EFFECTS = ['magicalDarkness', 'heavilyObscured', 'light', 'dimLight'] as const;
 
 /**
  * The map with the outlines of its magical darkness (effect `magicalDarkness`,
- * audience ALL) and the lights its areas shed (effect `light` or `dimLight`),
+ * audience ALL), its fog (effect `heavilyObscured`) and the lights its areas shed (effect `light` or `dimLight`),
  * for the sight a player's tokens have on it: the same areas their page draws
  * darkness and light from. A no-op for a map without any. Read afresh
  * wherever a map is read to decide who sees a token.
@@ -938,7 +944,8 @@ export async function withMagicalDarkness<M extends Parameters<typeof frameOf>[0
     : undefined;
   const frame = frameOf(map, gameSystem);
   const lights = areaLights(areas, frame);
-  return { ...map, magicalDarkness: darknessOutlines(areas, frame), ...(lights.length > 0 && { areaLights: lights }) };
+  const fog = fogAreas(areas, frame);
+  return { ...map, magicalDarkness: darknessOutlines(areas, frame), ...(fog.length > 0 && { heavilyObscured: fog }), ...(lights.length > 0 && { areaLights: lights }) };
 }
 
 /** Whether a feature aura may be on the map: a row of one there, an effect in force that gives one on a token there, or a bound character whose sheet gives one. */

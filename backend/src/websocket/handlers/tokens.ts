@@ -814,6 +814,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(socket.campaignId, playerIds);
         const sightMap = await withMagicalDarkness({ ...stored, id: mapId });
+        // On a map with fog, only who had a token is told that it has gone, or a move inside the cloud would tell that
+        // something is there. Without fog every token out of sight is named, as before.
+        const quiet = (sightMap.heavilyObscured?.length ?? 0) > 0;
+        const dragged = new Map(await Promise.all(moved.map(async (t) => [t.id, (await sawTheDrags.get(t.id)?.catch(() => null))?.holding] as const)));
+        let bearerSeen = false;
         // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
         const sheetIdsOf = await tokenSheetIdsSentTo(socket.campaignId, members.map((s) => s as unknown as AuthenticatedSocket), updatedTokens);
         for (const s of stillInCampaign(members, socket.campaignId)) {
@@ -833,8 +838,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             authedSocket.userId,
             sheetIdsOf(authedSocket)
           );
-          const visible = filterTokensByLighting(
-            forRole,
+          const inSight = (list: Token[]) => filterTokensByLighting(
+            list,
             viewer,
             stored.wallSegments as unknown as WallSegment[],
             sightMap,
@@ -842,6 +847,14 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             stored.lights,
             effectiveGlobalIllumination(stored.globalIllumination, stored.campaign)
           );
+          const visible = inSight(forRole);
+          let hadBefore: Set<string> | undefined;
+          /** Whether their page may hold this token: it was sent before the drop, or a frame of the drag gave it. */
+          const had = (id: string): boolean => {
+            if (!quiet || dragged.get(id)?.has(s.id)) return true;
+            hadBefore ??= new Set(inSight(filterTokensByRole(before, authedSocket.role ?? 'PLAYER', spiritVisibility.get(authedSocket.userId!) ?? false, authedSocket.userId)).map((t) => t.id));
+            return hadBefore.has(id);
+          };
           const visibleById = new Map(visible.map((t) => [t.id, t]));
           // Only a token this player may have at all is ever named to them:
           // hidden and off-plane tokens are not in forRole, so no
@@ -857,7 +870,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
               // in case this player did not have it yet.
               s.emit('token.moved', { tokenId: t.id, mapId, x: t.position.x, y: t.position.y, movedBy: moverShownTo(t, authedSocket) });
               s.emit('token:appeared', { token: shown, mapId });
-            } else if (mayHave.has(t.id)) {
+              bearerSeen ||= t.light?.enabled === true;
+            } else if (mayHave.has(t.id) && had(t.id)) {
+              bearerSeen ||= t.light?.enabled === true;
               s.emit('token:disappeared', { tokenId: t.id, mapId });
             }
           }
@@ -873,7 +888,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
               const other = visibleById.get(otherToken.id);
               if (other) {
                 s.emit('token:appeared', { token: other, mapId });
-              } else {
+              } else if (had(otherToken.id)) {
                 s.emit('token:disappeared', { tokenId: otherToken.id, mapId });
               }
             }
@@ -882,7 +897,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // A light the token carries moved with it, which changes what every
         // player sees, not just its controller. A hidden bearer's light counts
         // for no player, and re-sending them the map would tell them it moved.
-        if (moved.some((t) => t.light?.enabled === true && t.visible !== false)) {
+        // Nor does one that fog kept from every player before and after.
+        if (moved.some((t) => t.light?.enabled === true && t.visible !== false) && (!quiet || bearerSeen)) {
           resendSightAfterChange(io, socket.campaignId!, mapId);
         }
       } else {

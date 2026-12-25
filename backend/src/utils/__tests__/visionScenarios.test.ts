@@ -13,11 +13,11 @@ import { filterTokensByLighting, filterTokensByRole } from '../spirit-layer';
 import type { Token } from '../../websocket/shared';
 import type { CarriedLight } from '../../types/walls';
 import type { GridFrame } from '../tokenCentre';
-import { areaLights, darknessOutlines, type AreaFrame } from '../areaGeometry';
+import { areaLights, darknessOutlines, fogAreas, type AreaFrame } from '../areaGeometry';
 
 interface ScenarioToken {
   id: string; x: number; y: number; controlledBy?: string; sightRadius?: number;
-  blindsightRadius?: number; truesightRadius?: number; seesInvisible?: boolean; conditions?: string[];
+  blindsightRadius?: number; truesightRadius?: number; seesInvisible?: boolean; ignoresMagicalDarkness?: boolean; conditions?: string[];
   disposition?: string; type?: string;
   size?: { width: number; height: number }; visible?: boolean; light?: CarriedLight;
 }
@@ -30,7 +30,7 @@ interface Scenario {
   expectVisible: string[];
   /** The grid type and offset this scenario's map has instead of the fixture's. */
   grid?: Partial<GridFrame>;
-  /** Spell areas on the map: magical darkness, and the lights areas shed (areaGeometry.ts). */
+  /** Spell areas on the map: magical darkness, fog, and the lights areas shed (areaGeometry.ts). */
   areas?: Array<{ id: string; shape: string; anchorX: number; anchorY: number; angle: number; sizeFt: number; widthFt: number | null; exact: boolean; effect: string; audience: string; kind: string }>;
 }
 interface Fixture { map: GridFrame; viewer: string; scenarios: Scenario[] }
@@ -43,7 +43,7 @@ function toToken(t: ScenarioToken): Token {
     size: t.size ?? { width: 1, height: 1 }, layer: 'token', visible: t.visible ?? true,
     controlledBy: t.controlledBy ?? null, rotation: 0, conditions: t.conditions ?? [], metadata: {},
     sightRadius: t.sightRadius ?? 0, light: t.light ?? null,
-    blindsightRadius: t.blindsightRadius, truesightRadius: t.truesightRadius, seesInvisible: t.seesInvisible,
+    blindsightRadius: t.blindsightRadius, truesightRadius: t.truesightRadius, seesInvisible: t.seesInvisible, ignoresMagicalDarkness: t.ignoresMagicalDarkness,
     disposition: t.disposition ?? null, type: t.type ?? 'npc',
   } as unknown as Token;
 }
@@ -55,7 +55,7 @@ describe('vision scenarios (server: which tokens are sent)', () => {
     const forRole = filterTokensByRole(s.tokens.map(toToken), 'PLAYER', false, fixture.viewer);
     // The areas as services/areaZones.ts withMagicalDarkness reads them off the map.
     const frame: AreaFrame = { ...map, feetPerSquare: 5, coneRule: 'width-equals-distance' };
-    const sight = s.areas ? { ...map, magicalDarkness: darknessOutlines(s.areas, frame), areaLights: areaLights(s.areas, frame) } : map;
+    const sight = s.areas ? { ...map, magicalDarkness: darknessOutlines(s.areas, frame), heavilyObscured: fogAreas(s.areas, frame), areaLights: areaLights(s.areas, frame) } : map;
     const sent = filterTokensByLighting(
       forRole, fixture.viewer, s.walls, sight, true, s.lights, s.globalIllumination
     );

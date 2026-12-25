@@ -470,7 +470,7 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean; held: MapArea[] }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const forEveryone = await tx.mapArea.count({ where: { ...where, audience: 'ALL', hiddenFromPlayers: false } });
-    const walls = (await tx.mapArea.count({ where: { ...where, OR: [{ blocksSight: true }, { effect: { in: [...SIGHT_EFFECTS] } }] } })) > 0;
+    const walls = (await tx.mapArea.count({ where: { ...where, audience: 'ALL', OR: [{ blocksSight: true }, { effect: { in: [...SIGHT_EFFECTS] } }] } })) > 0;
     const held = await tx.mapArea.findMany({ where: { ...where, concentrationOf: { not: null } } });
     const { count } = await tx.mapArea.deleteMany({ where });
     return { done: { all: count, forEveryone, walls, held } };
@@ -487,8 +487,12 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   return { ok: true };
 }
 
-/** Whether placing or ending this area changes what players see: a wall, magical darkness or a light it sheds (utils/visibilityRule.ts). */
-const changesSight = (row: Pick<MapArea, 'blocksSight' | 'effect'>): boolean => row.blocksSight || (SIGHT_EFFECTS as readonly string[]).includes(row.effect);
+/**
+ * Whether placing, moving or ending this area changes what players see: a wall, magical darkness, fog or a light it sheds
+ * (utils/visibilityRule.ts). One for the DM alone never does, and players sent the map again for it would learn of it.
+ */
+export const changesSight = (row: Pick<MapArea, 'blocksSight' | 'effect' | 'audience'>): boolean =>
+  row.audience === 'ALL' && (row.blocksSight || (SIGHT_EFFECTS as readonly string[]).includes(row.effect));
 
 /** After areas were placed or ended: the zones are worked out again, and players' sight where a wall or darkness came or went. Never fails the change. */
 async function afterAreasChanged(campaignId: string, mapId: string, wall: boolean): Promise<void> {
@@ -567,9 +571,10 @@ export async function resendFollowingAreas(campaignId: string, mapId: string): P
  * them, as `areas:state`: after Edit Map has moved them, and after a role
  * change that alters which a member may have. Read and sent under the map's
  * lock; the caller must not hold it. Best-effort: the change is saved by
- * then, so a failure is logged and nothing else.
+ * then, so a failure is logged and nothing else. `gmOnly`: the change is in
+ * areas no player has, so only the DM is sent them.
  */
-export async function resendAreas(campaignId: string, mapId: string): Promise<void> {
+export async function resendAreas(campaignId: string, mapId: string, gmOnly = false): Promise<void> {
   try {
     await withMapsLocked([mapId], async (tx) => {
       const all = await areasFor(mapId, 'GM', undefined, tx);
@@ -578,7 +583,7 @@ export async function resendAreas(campaignId: string, mapId: string): Promise<vo
       const io = getSocketInstance();
       // Sent again as a followed token moves (areaZones.ts followToken): one that left a player's sight leaves their list.
       const sight = await followSight(campaignId, all);
-      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ({
+      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => (gmOnly && role !== 'GM' ? null : {
         event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) } satisfies AreasStateBroadcast,
       }));
     });
