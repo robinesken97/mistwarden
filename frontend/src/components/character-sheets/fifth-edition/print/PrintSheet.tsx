@@ -7,11 +7,17 @@
  * black. Styles: styles/print.css.
  */
 
-import { Fragment, createElement } from 'react';
-import { Circle, CircleCheckBig, Coins, Crosshair, Eye, Feather, Footprints, Heart, Shield, ShieldCheck, Star, Zap } from 'lucide-react';
+import { Fragment, createElement, type CSSProperties } from 'react';
+import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Smile, Star, Trophy, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
+import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
-import { Ico, Parts, PrintPicture } from './PrintSymbol';
+import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
+import { paperText, type Found } from '../components/FeaturePointer';
+import { joinSections, PrintPages, section } from './PrintPages';
+import { equipmentSection } from './PrintEquipment';
+import { Flow } from './PrintFlow';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
@@ -23,43 +29,39 @@ import ElementIcon from '@/components/ui/ElementIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { conditionState } from '@/utils/tokenStates';
 import { diceExpressionProblem } from '@/utils/diceExpression';
-import { groupFeatures, type FeatureGroup } from '@/utils/featureGroups';
+import { groupFeatures } from '@/utils/featureGroups';
 import { hitDieSize } from '@/utils/hitDice';
-import { carriedGlyph, classPicture, itemSymbol, smiteIcon } from '@/utils/libraryRowContent';
+import { classPicture, classSymbol, itemSymbol } from '@/utils/libraryRowContent';
 import { readDamageType } from '@/utils/rules/effects/res';
 import type { ItemSummary } from '@/types/items';
-import { showsItemWeight } from '@/utils/encumbrance';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import {
   FIFTH_EDITION_SKILLS,
-  exhaustionLevel,
   fifthEditionCustomSkillBonus,
   fifthEditionSaveBonus,
   fifthEditionSkillBonus,
-  fifthEditionSpellAttackBonus,
-  fifthEditionSpellSaveDC,
   formatModifier,
-  hasSpellcasting,
   passiveScore,
   readCustomSkills,
-  countsAsPrepared,
   fifthEditionArmorClass,
-  fifthEditionPreparedMax,
-  slotChips,
+  sheetClassLevels,
   fifthEditionSpeed,
+  fifthEditionOtherSpeeds,
   sheetAbilityModifier,
   sheetAbilityScore,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
+import { printFeatures, standingModifiers, toldBySpellcasting } from '@/utils/printFeatures';
+import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
+import { conditionImmunities } from '@/utils/rules/effects/res';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { ORDINAL } from '@/utils/featureUses';
-import { inspirationCount } from '@/utils/inspiration';
 import { attackFacts, listedAttacks, sheetDerivedAttacks, type AttackRow } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
-import { otherCastingSheets } from '@/utils/printSpells';
+import type { PaperSize } from '@/utils/printSpells';
+import { spellPart, type PrintSpell } from './PrintSpellbook';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { xpText } from '@/utils/sheetMechanics';
 
@@ -71,16 +73,6 @@ const ABILITIES = [
   ['WIS', 'wisdom'],
   ['CHA', 'charisma'],
 ] as const;
-
-const SHORT: Record<string, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
-const BY_SHORT = Object.fromEntries(ABILITIES.map(([label, key]) => [label.toLowerCase(), key]));
-
-/** An ability as the app writes it: its symbol and three letters; a word that names none stays as it is. */
-function Ability({ name }: { name: string }) {
-  const short = name.trim().slice(0, 3).toLowerCase();
-  const key = BY_SHORT[short];
-  return key ? <><Ico><AbilityIcon ability={key} /></Ico>{SHORT[short]}</> : <>{name || '—'}</>;
-}
 
 /** The dice as the app writes them, the damage type's symbol behind them; on paper its word stays, a tooltip does not print. */
 /** The type whose symbol says it all behind the dice; undefined where the word has to stand: a damage typed as words, or a type of the table's own. */
@@ -95,19 +87,6 @@ function Damage({ roll, type }: { roll?: string; type?: string }) {
       {type && !symbolType(roll, type) && <>{roll && ' '}{type}</>}
     </span>
   );
-}
-
-/** A feature's symbol as its row in the Features tab has it: a smite's sword, its class's picture, else its origin's icon. */
-function FeatureSymbol({ name, group }: { name: string; group: FeatureGroup | undefined }) {
-  const Smite = smiteIcon(name);
-  if (Smite) return <Ico>{createElement(Smite)}</Ico>;
-  if (!group || group.kind === 'Other') return <Ico><Feather /></Ico>;
-  if (group.kind === 'Class' || group.kind === 'Subclass') {
-    const picture = classPicture({ name: group.kind === 'Class' ? group.name : group.ofClass ?? '' });
-    if (picture) return <PrintPicture src={picture} />;
-  }
-  const kind = group.kind === 'Subclass' || group.kind === 'Class' ? 'class' : group.kind === 'Species' ? 'species' : group.kind === 'Background' ? 'background' : 'feat';
-  return <Ico>{createElement(optionIcon(kind, group.name))}</Ico>;
 }
 
 /** A weapon property's symbol, the app's own (ui/TermParts WEAPON_FACTS). */
@@ -131,11 +110,33 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
   return <span className="pp-mark" role={on || expert ? 'img' : undefined} aria-label={expert ? 'expertise' : on ? 'proficient' : undefined}><i data-on={expert ? 'expert' : on ? 'on' : undefined} /></span>;
 }
 
-/** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. */
-export function PrintSheet({ character, derived, linked }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null> }) {
+/** Seven tiles (darkvision) are too narrow for these words. */
+const SHORT_LABELS: Record<string, string> = { 'Armor Class': 'AC', Proficiency: 'Prof.' };
+
+const TRAITS = [['traits', 'Traits', Smile], ['ideals', 'Ideals', Scale], ['bonds', 'Bonds', Link], ['flaws', 'Flaws', HeartCrack]] as const;
+
+/** Whole paragraphs gathered up to about a third of a page each. */
+function chunks(text: string): string[] {
+  return text.trim().split(/\n{2,}/).reduce<string[]>((done, part) => {
+    const last = done[done.length - 1];
+    if (last !== undefined && last.length + part.length < 2500) done[done.length - 1] = `${last}\n\n${part}`;
+    else done.push(part);
+    return done;
+  }, []);
+}
+
+/** One row per class's hit dice, from three classes on one per die size, the largest first. */
+function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ die: string; max: number; of?: string }> {
+  const rows = (data.hitDice ?? []).map((hd) => ({ die: hd.die ?? hd.total ?? '', max: hitDiceMaximum(hd) ?? hd.remaining, of: hd.class }));
+  if (classes < 3) return rows;
+  const sizes = new Map<string, number>();
+  for (const { die, max } of rows) sizes.set(die, (sizes.get(die) ?? 0) + max);
+  return [...sizes].map(([die, max]) => ({ die, max })).sort((a, b) => hitDieSize(b.die)! - hitDieSize(a.die)!);
+}
+
+/** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
+export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4', spells }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
   const data = character.data as FifthEditionCharacterData;
-  // Weight only where the character's campaign tracks encumbrance (p12).
-  const weighs = showsItemWeight(character.campaign);
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
   const features = collectSheetFeatures(data);
@@ -153,54 +154,96 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
   });
   const types = [...new Set(attacks.flatMap((row) => [symbolType(row.damageRoll, row.damageType), ...(row.additionalDamage ?? []).map((extra) => symbolType(extra.damageRoll, extra.damageType))]).filter((type) => type !== undefined))];
   const named = [...new Set(printed.flatMap((row) => row.symbols))];
-  const inventory = (data.inventory ?? []).flatMap((item, at) => (item && item.name ? [{ item, linked: linked?.[at] }] : []));
-  const currency = data.currency;
-  const caster = hasSpellcasting(data);
-  const preparedLimit = fifthEditionPreparedMax(data);
-  const prepared = preparedLimit.prepares && `Prepared ${(data.spellcasting?.spells ?? []).filter(countsAsPrepared).length}${preparedLimit.max !== undefined ? ` / ${preparedLimit.max}` : ''}`;
-  const others = otherCastingSheets(data);
-  const slots = slotChips(data).map((chip) => [chip.label === 'Pact' ? `Pact (${chip.level})` : ORDINAL[Number(chip.label) - 1] ?? chip.label, chip.total] as const);
+  const casting = spellPart(data, spells ?? []);
   const looks = (['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const)
     .filter((key) => data.appearance?.[key] != null && String(data.appearance[key]).trim() !== '')
     .map((key) => `${key.charAt(0).toUpperCase()}${key.slice(1)}: ${data.appearance![key]}`);
-  const traits = (['traits', 'ideals', 'bonds', 'flaws'] as const).filter((key) => data.personality?.[key]?.trim());
+  const traits = TRAITS.filter(([key]) => data.personality?.[key]?.trim());
   const allies = data.alliesAndOrganizations?.name?.trim() || data.alliesAndOrganizations?.description?.trim();
-  const bio = looks.length > 0 || traits.length > 0 || data.backstory?.trim() || allies || data.treasure?.trim();
 
-  const tiles: Array<[string, typeof Shield, string, string?]> = [];
+  const mods = standingModifiers(data);
+  const immune = conditionImmunities(mods).map((c) => c.condition.replace(/^./, (letter) => letter.toUpperCase()));
+  // Damage resistances and immunities with their symbols, the immunity to conditions in the same "Immune" part.
+  const defences = ([['Resistant', 'resistance'], ['Immune', 'immunity'], ['Vulnerable', 'vulnerability']] as const).flatMap(([word, level]) => {
+    const damage = [...new Set(mods.flatMap(({ modifier: m }) => (m.kind === 'resist' && m.level === level ? m.damage : [])))];
+    const names = [
+      ...damage.map((type) => <span key={type} className="pp-one" data-damage={type}><Ico><DamageTypeIcon type={type} size={12} /></Ico>{type.replace(/^./, (letter) => letter.toUpperCase())}</span>),
+      // A condition the app has no symbol for (magical sleep) stands as words.
+      ...(level === 'immunity' ? immune : []).map((name) => <span key={name} className="pp-one">{conditionState(name).icon !== conditionState('').icon && <Ico><StateIcon name={conditionState(name).icon} /></Ico>}{name}</span>),
+    ];
+    return names.length ? [<><strong>{word} </strong>{names.map((name, i) => <Fragment key={i}>{i > 0 && ', '}{name}</Fragment>)}</>] : [];
+  });
+  const perAction = attacksPerActionOf(mods, data)?.count ?? 1;
+  const speeds = fifthEditionOtherSpeeds(data, undefined, mods).map(({ kind, feet }) => `${kind} ${feet}`).join(', ');
+  const feats = printFeatures(data, texts);
+  const said = (value: string) => !/^(none)?$/i.test(value.trim());
+  // Armor, weapons, tools and languages in one line, on page one only.
+  const trained = [
+    ...([['Armor', 'shield', proficiencies.armor], ['Weapons', 'weapon', proficiencies.weapons], ['Tools', 'tool', proficiencies.tools]] as const)
+      .filter(([, , value]) => said(value))
+      .map(([label, kind, value]) => <><PrintPicture src={itemSymbol(kind).src} /><strong>{label} </strong>{value}</>),
+    ...(said(proficiencies.languages) ? [<><Ico><ElementIcon name="languages" /></Ico><strong>Languages </strong>{proficiencies.languages}</>] : []),
+  ];
+  const trainedBlock = trained.length > 0 ? (
+    <>
+      <h2 className="pp-h print-heading">{said(proficiencies.languages) ? 'Proficiencies and languages' : 'Proficiencies'}</h2>
+      <div className="pp-center"><Parts parts={trained} /></div>
+    </>
+  ) : null;
+
+  // [label, symbol, value, note]; no value: the field is written in by hand.
+  const tiles: Array<[string, typeof Shield, string | null, string?]> = [];
   if (data.armorClass !== undefined) tiles.push(['Armor Class', Shield, String(fifthEditionArmorClass(data).value ?? data.armorClass)]);
-  if (data.hp) tiles.push(['Hit Points', Heart, `${data.hp.current} / ${data.hp.maximum}`, data.hp.temporary > 0 ? `+${data.hp.temporary} temporary` : undefined]);
-  if (data.speed !== undefined) tiles.push(['Speed', Footprints, `${fifthEditionSpeed(data).value ?? data.speed} ft`]);
+  if (data.hp) tiles.push(['Hit Points', Heart, null, `of ${data.hp.maximum}`]);
+  if (data.speed !== undefined) tiles.push(['Speed', Footprints, `${fifthEditionSpeed(data).value ?? data.speed} ft`, speeds || undefined]);
   if (stats?.dexterity) tiles.push(['Initiative', Zap, formatModifier(fifthEditionInitiativeModifier(data))]);
   tiles.push(['Proficiency', CircleCheckBig, formatModifier(data.proficiencyBonus)]);
   tiles.push(['Passive Perc.', SKILL_ICONS.perception!, String(passive)]);
   if ((data.darkvisionFeet ?? 0) > 0) tiles.push(['Darkvision', Eye, `${data.darkvisionFeet} ft`]);
 
   const identity = [
-    data.background && <><Ico>{createElement(optionIcon('background', data.background))}</Ico>Background: {data.background}</>,
+    <>Level {data.level}</>,
+    data.race && <><PrintPicture src={originSymbol('species', { name: data.race }).src} />{data.race}</>,
+    ...(!data.class ? [] : classNames.length > 1
+      // Each class is a part of its own: a line breaks between parts only.
+      ? sheetClassLevels(data).map((c) => <><PrintPicture src={classSymbol({ name: c.name }).src} />{c.name} {c.level}</>)
+      : [<><PrintPicture src={classSymbol({ name: classNames[0]! }).src} />{data.class}</>]),
+    data.background && <><Ico>{createElement(optionIcon('background', data.background))}</Ico>{data.background}</>,
     data.alignment,
-    data.playerName && `Player: ${data.playerName}`,
-    data.experiencePoints !== undefined && `XP ${xpText(data.experiencePoints)}`,
-  ].filter(Boolean);
+    data.experiencePoints !== undefined && <><Ico><Trophy /></Ico>XP {xpText(data.experiencePoints)}</>,
+  ];
+  // The player stands beside the name and wraps with its last word only.
+  const name = data.characterName || character.name || 'Unnamed Character';
+  const lastWord = name.lastIndexOf(' ') + 1;
 
-  return (
-    <>
-      <section className="print-page print-paper" data-print-part="sheet">
-        <header className="print-keep">
-          <div className="pp-title">{data.characterName || character.name || 'Unnamed Character'}</div>
-          <div className="pp-subtitle">Level {data.level} {data.race} <PrintPicture src={classPicture({ name: classNames[0]! })} />{data.class}</div>
-          {identity.length > 0 && <div className="pp-muted"><Parts parts={identity} /></div>}
-          <div className="pp-tiles">
+  const headBlock = (
+        <header key="head" className="print-keep pp-head">
+          <div className="pp-title">
+            {data.playerName?.trim() ? (
+              <>{name.slice(0, lastWord)}<span className="pp-last"><span>{name.slice(lastWord)}</span><span className="pp-player"><span>{data.playerName}</span></span></span></>
+            ) : name}
+          </div>
+          <div className="pp-subtitle"><Parts parts={identity} /></div>
+          {/* The hit points' tile holds two fields and takes the room of almost two; the longest label a little more than one. */}
+          <div className="pp-tiles" data-tight={tiles.length >= 6 || undefined} style={{ '--pp-cols': tiles.map(([label]) => (label === 'Hit Points' ? '1.6fr' : label === 'Passive Perc.' ? '1.2fr' : label === 'Darkvision' ? '1.12fr' : '1fr')).join(' ') } as CSSProperties}>
             {tiles.map(([label, Glyph, value, note]) => (
               <div key={label} className="pp-tile pp-box">
-                <div className="pp-label"><Glyph aria-hidden="true" />{label}</div>
-                <div className="pp-tile-value">{value}</div>
-                {note && <div className="pp-muted pp-small">{note}</div>}
+                <div className="pp-label"><Glyph aria-hidden="true" />{tiles.length >= 7 ? SHORT_LABELS[label] ?? label : label}</div>
+                {value === null ? (
+                  <div className="pp-fields pp-muted pp-small"><span>{note}</span><span>Temp</span></div>
+                ) : (
+                  <>
+                    <div className="pp-tile-value">{value}</div>
+                    {note && <div className="pp-muted pp-small">{note}</div>}
+                  </>
+                )}
               </div>
             ))}
           </div>
         </header>
-
+  );
+  const abilitiesBlock = (
+        <Fragment key="abilities">
         {stats && (
           <>
             <h2 className="pp-h print-heading">
@@ -227,11 +270,12 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             </div>
           </>
         )}
-
-        <div className="pp-columns">
-          <div>
+        </Fragment>
+  );
+  const skillsColumn = (
+    <>
             <h2 className="pp-h print-heading">Skills</h2>
-            <ul className="pp-checklist print-keep" style={{ columns: 1 }}>
+            <ul className="pp-checklist print-keep">
               {FIFTH_EDITION_SKILLS.map((skill) => {
                 const own = data.skills?.[skill.key as keyof NonNullable<typeof data.skills>];
                 const Glyph = SKILL_ICONS[skill.key] ?? Circle;
@@ -253,41 +297,27 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
               ))}
             </ul>
             <p className="pp-marks" aria-hidden="true"><span><Mark on />Proficient</span><span><Mark on expert />Expertise</span></p>
-          </div>
-          <div>
+    </>
+  );
+  const combatColumn = (
+    <>
             <h2 className="pp-h print-heading">Combat</h2>
             <div className="print-keep pp-mid">
-              {(data.hitDice ?? []).length > 0 && (
-                <p>
-                  <strong>Hit dice </strong>
-                  <Parts parts={data.hitDice!.map((hd) => {
-                    const max = hitDiceMaximum(hd);
-                    const size = hitDieSize(hd.die ?? hd.total ?? '');
+              <p className="pp-castline">
+                  {hitDiceRows(data, classNames.length).map(({ die, max, of }, i, rows) => {
+                    const size = hitDieSize(die);
                     const face = ([4, 6, 8, 10, 12, 20] as const).find((n) => n === size);
-                    return <>{face && <Ico><DieIcon face={face} /></Ico>}{hd.remaining}{max === null ? '' : `/${max}`} {hd.die ?? hd.total ?? ''}{hd.class ? ` (${hd.class})` : ''}</>;
-                  })} />
-                </p>
-              )}
-              <p>
-                <strong>Death saves </strong>
-                <Parts parts={([['successes', data.deathSaves?.successes], ['failures', data.deathSaves?.failures]] as const).map(([word, count]) => (
-                  <><Ico><DieIcon face={20} /></Ico>{word} {'○○○'.split('').map((c, i) => (i < (count ?? 0) ? '●' : c)).join('')}</>
-                ))} />
+                    return <span key={i}>{i === 0 && <strong>Hit dice </strong>}{face && <Ico><DieIcon face={face} /></Ico>}{die} <Circles count={max} label="hit dice" />{(rows.length > 1 && of) ? ` ${of}` : ''}</span>;
+                  })}
+                  <span><strong>Death saves </strong><Ico><Check /></Ico><Circles count={3} label="successes" /> <Ico><X /></Ico><Circles count={3} label="failures" /></span>
               </p>
-              <p>
-                <strong>Conditions </strong>
-                    {(data.conditions ?? []).length > 0
-                      ? data.conditions!.map((name, i) => <Fragment key={name}>{i > 0 && ' '}<span className="pp-one"><Ico><StateIcon name={conditionState(name).icon} /></Ico>{name}{i < data.conditions!.length - 1 && ','}</span></Fragment>)
-                      : 'none'}
+              <p className="pp-castline">
+                  <span><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><strong>Exhaustion </strong><Circles count={6} label="levels of exhaustion" /></span>
+                  <span><Ico><Star /></Ico><strong>Inspiration </strong><Circles count={1} label="inspiration" /></span>
               </p>
-              <p>
-                <Parts parts={[
-                  <><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><strong>Exhaustion </strong>{exhaustionLevel(data.exhaustionLevel)}</>,
-                  data.inspiration !== undefined && <><Ico><Star /></Ico><strong>Inspiration </strong>{inspirationCount(data.inspiration)}</>,
-                ]} />
-              </p>
+              {defences.length > 0 && <p><Parts parts={defences} /></p>}
             </div>
-            <h2 className="pp-h print-heading">Attacks</h2>
+            <h2 className="pp-h print-heading">{perAction > 1 ? <span>Attacks <span className="pp-muted pp-small">{perAction} per action</span></span> : 'Attacks'}</h2>
             {attacks.length > 0 ? (
               <>
               <table className="pp-table pp-values">
@@ -306,7 +336,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                       <td>
                         {attack.damageRoll || attack.damageType ? <Damage roll={attack.damageRoll} type={attack.damageType} /> : '—'}
                         {(attack.additionalDamage ?? []).map((extra, i) => (
-                          <div key={i} className="pp-muted"><span className="whitespace-nowrap">+ <Damage roll={extra.damageRoll} type={extra.damageType} /></span>{extra.label && <>{' '}<span className="block whitespace-nowrap">{extra.label}</span></>}</div>
+                          <div key={i} className="pp-muted whitespace-nowrap">+ <Damage roll={extra.damageRoll} type={extra.damageType} />{extra.label && ` ${extra.label}`}</div>
                         ))}
                       </td>
                       <td className="whitespace-nowrap">{distance ?? '—'}</td>
@@ -316,7 +346,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
               </table>
               {types.length + named.length > 0 && (
                 <p className="pp-marks pp-marks-grid" aria-hidden="true">
-                  {types.map((type) => <span key={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
+                  {types.map((type) => <span key={type} data-damage={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
                   {named.map((word) => <span key={word}><FactIcon word={word} />{word}</span>)}
                 </p>
               )}
@@ -324,114 +354,57 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             ) : (
               <p className="pp-muted">None recorded</p>
             )}
-          </div>
-        </div>
-        {caster && (
-          <>
-            <h2 className="pp-h print-heading">Spellcasting</h2>
-            <div className="print-keep pp-mid">
-              {[
-                { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data, extra: others.length === 0 && prepared },
-                ...others.map((other) => ({ ...other, extra: false as const })),
-              ].map(({ name, ability, sheet, extra }) => (
-                <p key={name ?? ''}>
-                  {name && <strong className="block"><PrintPicture src={classPicture({ name })} />{name}</strong>}{' '}
-                  <Parts parts={[
-                    <>Ability <Ability name={ability} /></>,
-                    <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
-                    <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
-                    extra,
-                  ]} />
-                </p>
-              ))}
-              {/* The count is of all classes together. */}
-              {others.length > 0 && prepared && <p>{prepared}</p>}
-              {slots.length > 0 && (
-                <p className="pp-slots"><strong className="block">Slots</strong><Parts parts={slots.map(([level, total]) => `${level}: ${'○'.repeat(Math.min(total, 9))}`)} /></p>
-              )}
-            </div>
-          </>
-        )}
-      </section>
-
-      <section className="print-page print-paper" data-print-part="sheet">
-        <h2 className="pp-h print-heading">Proficiencies &amp; Languages</h2>
-        <dl className="pp-dl print-keep">
-          {([['Armor', proficiencies.armor], ['Weapons', proficiencies.weapons], ['Tools', proficiencies.tools], ['Languages', proficiencies.languages]] as const).map(([label, value]) => (
-            <div key={label} style={{ display: 'contents' }}>
-              <dt>{label === 'Languages' ? <Ico><ElementIcon name="languages" /></Ico> : <PrintPicture src={itemSymbol(label === 'Armor' ? 'shield' : label === 'Weapons' ? 'weapon' : 'tool').src} />}{label}</dt>
-              <dd>{value.trim() || '—'}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <h2 className="pp-h print-heading">Features &amp; Traits</h2>
-        {features.length > 0 ? features.map((feature, idx) => (
-          <p key={idx} className="print-keep pp-text">
-            <FeatureSymbol name={feature.name} group={featureGroup.get(idx)} />
-            <strong><em>{feature.name}{feature.description ? '.' : ''}</em></strong>
-            {feature.description && <> {feature.description}</>}
-          </p>
-        )) : <p className="pp-muted">None recorded</p>}
-        {data.additionalFeaturesAndTraits && <p className="pp-text">{data.additionalFeaturesAndTraits}</p>}
-
-        <h2 className="pp-h print-heading">Equipment</h2>
-        {inventory.length > 0 ? (
-          <table className="pp-table">
-            <thead><tr><th>Qty</th><th>Item</th>{weighs && <th>Weight</th>}<th>Notes</th></tr></thead>
-            <tbody>
-              {inventory.map(({ item, linked: entry }, idx) => (
-                <tr key={idx}>
-                  <td>{item.quantity ?? 1}</td>
-                  <td>
-                    <PrintPicture src={carriedGlyph(item, entry)} />
-                    {itemDisplayName(item.name)}
-                    {item.equipped && <span className="pp-tag">equipped</span>}
-                    {item.requiresAttunement && <span className="pp-tag">{item.attuned ? 'attuned' : 'attunement'}</span>}
-                  </td>
-                  {weighs && <td>{item.weight != null ? `${item.weight} lb` : ''}</td>}
-                  <td className="pp-text">{item.notes ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : <p className="pp-muted">None recorded</p>}
-        {currency && (
-          <p className="print-keep" style={{ marginTop: '2mm' }}>
-            <Ico><Coins /></Ico><strong>Coins </strong>
-            <Parts parts={(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => `${currency[coin] ?? 0} ${coin}`)} />
-          </p>
-        )}
-      </section>
-
-      {bio && (
-        <section className="print-page print-paper" data-print-part="sheet">
-          {looks.length > 0 && (
-            <>
-              <h2 className="pp-h print-heading">Appearance</h2>
-              <p className="print-keep"><Parts parts={looks} /></p>
-            </>
-          )}
-          {traits.length > 0 && (
-            <>
-              <h2 className="pp-h print-heading">Personality</h2>
-              <dl className="pp-dl print-keep">
-                {traits.map((key) => (
-                  <div key={key} style={{ display: 'contents' }}><dt>{key.charAt(0).toUpperCase() + key.slice(1)}</dt><dd className="pp-text">{data.personality![key]}</dd></div>
-                ))}
-              </dl>
-            </>
-          )}
-          {data.backstory?.trim() && (<><h2 className="pp-h print-heading">Backstory</h2><p className="pp-text">{data.backstory}</p></>)}
-          {allies && (
-            <>
-              <h2 className="pp-h print-heading">Allies &amp; Organizations</h2>
-              <p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p>
-            </>
-          )}
-          {data.treasure?.trim() && (<><h2 className="pp-h print-heading">Treasure</h2><p className="pp-text">{data.treasure}</p></>)}
-        </section>
-      )}
     </>
   );
+  const { probe, beside } = useBeside({ skills: skillsColumn, combat: combatColumn, extra: trainedBlock });
+  const first = [
+        headBlock,
+        abilitiesBlock,
+        <div key="columns" className="pp-columns pp-fight">
+          <div>{skillsColumn}</div>
+          <div><div className="pp-flowroot">{combatColumn}</div>{beside && trainedBlock && <div className="pp-flowroot">{trainedBlock}</div>}</div>
+        </div>,
+        !beside && trainedBlock && <Fragment key="trained">{trainedBlock}</Fragment>,
+        featureLists(feats, classNames.length === 1 ? classNames[0] : undefined),
+  ];
+  // One block per feature, so that a long list runs on a next page between two of them. A bare name says nothing a
+  // second time: it has its row on page one or is counted in a number there.
+  const onPageOne = new Map([...feats.own, ...feats.other].map((f) => [f.index, f]));
+  const toldOnPageOne = (idx: number, text: string) => {
+    const row = onPageOne.get(idx);
+    // A short line that only writes the feet short says it all.
+    const bare = (words: string) => words.toLowerCase().replace(/\b(feet|foot)\b/g, 'ft').replace(/[^a-z0-9]+/g, ' ').trim();
+    return !!row && bare(text) === bare(row.line ?? '');
+  };
+  const featureText = features.flatMap((feature, idx) => {
+    const text = paperText(texts[idx], feature.description ?? '');
+    return !text.trim() || toldBySpellcasting(data, feature.name) || toldOnPageOne(idx, text) ? [] : [
+      <div key={idx} className="print-keep pp-text pp-md">
+        <Flow text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />
+      </div>,
+    ];
+  });
+  if (data.additionalFeaturesAndTraits) featureText.push(<p key="more" className="pp-text">{data.additionalFeaturesAndTraits}</p>);
+  if (featureText.length === 0 && features.length === 0) featureText.push(<p key="none" className="pp-muted">None recorded</p>);
+  // A long backstory in pieces of whole paragraphs, so that each holds on a page.
+  const framed = (story: string) => chunks(story).map((chunk, i) => <div key={i} className="pp-box print-keep pp-md"><Flow text={chunk} always={story.length >= 600} /></div>);
+  const later = joinSections([
+    section('features', 'Features & Traits', featureText),
+    equipmentSection(character, linked),
+    section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
+    section('traits', 'Personality', traits.length > 0 ? [
+      <div key="traits" className="pp-quad print-keep">
+        {traits.map(([key, label, Glyph]) => (
+          <div key={key} className="pp-box pp-tile"><div className="pp-label"><Glyph aria-hidden="true" />{label}</div><div className="pp-text">{data.personality![key]}</div></div>
+        ))}
+      </div>,
+    ] : []),
+    section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : []),
+    section('allies', 'Allies & Organizations', allies ? [<div key="allies" className="pp-box print-keep"><p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p></div>] : []),
+    // Spellcasting stands directly over the spells, never on page one.
+    casting,
+  ]);
+
+  // One flow: every block right under the one before, a new page only where the old one is full.
+  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={probe} offFirst={casting.blocks[0]} />;
 }
