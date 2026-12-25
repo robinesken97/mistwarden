@@ -36,10 +36,14 @@ export function coatable(inventory: readonly InventoryItem[]): Choice[] {
   return [...new Set(names)].map((name) => [name, itemDisplayName(name)] as const);
 }
 
-/** Whom the gear may be used on: the character first, then the creatures on the map this member is sent. A player's antitoxin only their own characters drink. */
-export function gearTargets(gear: UsedGear, self: { id: string; name: string }, tokens: readonly Token[], own: ReadonlySet<string> | null): Choice[] {
+/**
+ * Whom the gear may be used on, the character first. The DM: every creature on the map. A player (`own`, their characters): those, and for a
+ * healer's kit the creature they selected on the map (`marked`) alone, as a contest takes it. The store also holds tokens the map does not
+ * draw for them (under fog), so no other is ever named here.
+ */
+export function gearTargets(gear: UsedGear, self: { id: string; name: string }, tokens: readonly Token[], own: ReadonlySet<string> | null, marked?: string | null): Choice[] {
   const others = tokens.filter((t) => t.type !== 'object' && t.characterId !== self.id
-    && (gear !== 'antitoxin' || own === null || (!!t.characterId && own.has(t.characterId))));
+    && (own === null || (!!t.characterId && own.has(t.characterId)) || (gear === 'healersKit' && t.id === marked)));
   return [[SELF, self.name], ...others.map((t) => [t.id, tokenDisplayName(t)] as const)];
 }
 
@@ -91,7 +95,7 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
   const poison = gear === 'basicPoison';
   const tokens = useGameStore((s) => s.tokens);
   const marked = useAttackTarget(character.id)?.tokenId;
-  const choices = poison ? coatable(inventory) : gearTargets(gear, character, Object.values(tokens), own);
+  const choices = poison ? coatable(inventory) : gearTargets(gear, character, Object.values(tokens), own, marked);
   const [picked, setPicked] = useState<string | null>(null);
   // The creature selected on the map, as a contest takes it; what left the list is nobody's any more.
   const value = [picked, marked, choices[0]?.[0]].find((v) => v != null && choices.some(([c]) => c === v)) ?? '';
@@ -110,6 +114,7 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
           <Select aria-label={label} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus>
             {choices.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
           </Select>
+          {gear === 'healersKit' && own && !marked && <Hint>Select the creature on the map first.</Hint>}
         </div>
       )}
       <div className={WINDOW_ACTIONS}>

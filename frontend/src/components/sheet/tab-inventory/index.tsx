@@ -90,13 +90,13 @@ const INK_END = 'last:mb-[calc((1cap-2.75rem)/2)] pointer-fine:last:[&_[role=com
 /** The buttons an opened row shows; the others stand behind its "...". */
 const BUTTONS_SHOWN = 3;
 /** One thing to do with a row: a button of its own, or a line of its menu. */
-interface RowAct { id: string; word: string; /** The whole of it, for a screen reader and the menu. */ label: string; run: () => void; disabled?: boolean; loading?: boolean; /** A mark that is on or off. */ on?: boolean }
+interface RowAct { id: string; word: string; /** The whole of it, for a screen reader and the menu. */ label: string; run: () => void; disabled?: boolean; loading?: boolean; /** A mark that is on or off. */ on?: boolean; /** It asks something in the opened row. */ asks?: boolean }
 
 /** What the DM is asked before it is done. */
 interface SecretQuestion { title: string; message: string; confirm: string; work: () => Promise<void>; said: string }
 
 /** What "Use" does on a row. `off`: no charge left. */
-interface Press { label: string; verb: 'Drink' | 'Use'; off?: boolean; press: () => void }
+interface Press { label: string; verb: 'Drink' | 'Use'; off?: boolean; asks?: boolean; press: () => void }
 
 /** A healing item's dice carry the sketch's green heart (rules §5 "Dice terms"). */
 function partNodes(row: InventoryItem, parts: MetaPart[]): ReactNode[] {
@@ -328,6 +328,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if ((row.useRoll && row.useRollPerCharge) || (live.items?.table && itemSpellsOf(row)?.spells.length && !row.useRoll)) return presses;
     return [...presses, {
       ...use,
+      asks: chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask',
       press: () => {
         // The ammunition and charges rule, as the Spend charges die follows it: auto spends, suggest asks, by hand only rolls.
         const choice = chargeSpendChoice(live.ammoCharges ?? 'auto');
@@ -364,9 +365,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         title: 'Lift the curse', message: `The attunement to ${shownName} ends and it can be given up. The curse stays with the item.`, confirm: 'Lift', said: `The curse of ${shownName} is lifted.`,
         work: () => api.liftItemCurse(dm.campaignId, props.character.id, at) }) });
     }
-    for (const p of pressesOf(index)) acts.push({ id: p.label, word: p.verb, label: p.label, disabled: p.off, run: p.press });
+    for (const p of pressesOf(index)) acts.push({ id: p.label, word: p.verb, label: p.label, disabled: p.off, asks: p.asks, run: p.press });
     const used = kit && quantity >= 1 ? usedGearOf(row) : null;
-    if (used) acts.push({ id: 'use-on', word: used === 'basicPoison' ? 'Coat a weapon' : 'Use on', label: used === 'basicPoison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, run: () => {
+    if (used) acts.push({ id: 'use-on', word: used === 'basicPoison' ? 'Coat a weapon' : 'Use on', label: used === 'basicPoison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
       setAskingGear({ index, was: JSON.stringify(row) });
     } });
     if (quantity >= 1 && scrollSpellOf(row) && table) acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
@@ -619,7 +620,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const menuRow = menuList.rows[menuIndex];
   // Only while the row is the one the menu was opened on: what they do goes by the list as it is now.
   const menuActs = menu && menuRow && inventory[menuIndex]?.name === menuRow.name ? [
-    ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: a.run })),
+    ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
     ...menuActsOf(menuIndex),
   ] : [];
   const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';

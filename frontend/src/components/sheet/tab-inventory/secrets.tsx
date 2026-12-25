@@ -35,6 +35,9 @@ export const entryName = (entry: ItemSecretEntry) => (entry.kind === 'unidentifi
 
 const SHOWS: Record<ItemCurse['revealOn'], string> = { attune: 'Shows itself when attuned.', equip: 'Shows itself when worn or held.', dm: `Shows itself when the ${DM} reveals it.` };
 
+/** A name as the server compares it (backend rules/itemUse.ts itemKey): the player may have changed its capitals. */
+const nameKey = (name: string | undefined) => name?.trim().toLowerCase();
+
 /** The DM's list of a character's entries. `scope` null: a player's page, or no table. Nothing is asked then and nothing kept. */
 export function useItemSecrets(scope: { campaignId: string; characterId: string } | null, socket: typeof socketClient | undefined, inventory: readonly InventoryItem[]) {
   const { data, refetch, isError } = useQuery({
@@ -63,7 +66,7 @@ export function useItemSecrets(scope: { campaignId: string; characterId: string 
     failed: !!scope && isError,
     refetch,
     /** The entries that may be about the row there: by its place and its name, so a list read before a change names no other row. */
-    of: (index: number) => entries.filter((e) => e.visibleName === inventory[index]?.name && e.rows.some((r) => r.inventoryIndex === index)),
+    of: (index: number) => entries.filter((e) => nameKey(e.visibleName) === nameKey(inventory[index]?.name) && e.rows.some((r) => r.inventoryIndex === index)),
     lost: entries.filter((e) => e.rows.length === 0),
   };
 }

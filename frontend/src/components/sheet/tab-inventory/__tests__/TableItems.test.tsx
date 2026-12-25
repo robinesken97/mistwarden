@@ -79,14 +79,32 @@ beforeEach(() => {
 });
 
 describe('gear used on somebody', () => {
+  it('names a player no creature they have not selected, as the map may not draw it, and the DM every one', () => {
+    const { unmount } = show();
+    open("Healer's Kit");
+    press("Use Healer's Kit on someone");
+    expect(screen.getByText('Select the creature on the map first.')).toBeInTheDocument();
+    expect(options('Target')).toEqual(['Aldric', 'Odo']);
+    expect(document.body.textContent).not.toContain('Vex');
+    act(() => useGameStore.setState({ selectedTokenId: 't3' }));
+    expect(screen.queryByText('Select the creature on the map first.')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Target' })).toHaveTextContent('Vex');
+    unmount();
+    useGameStore.setState({ selectedTokenId: null });
+    show({ role: 'GM' });
+    open("Healer's Kit");
+    press("Use Healer's Kit on someone");
+    expect(screen.queryByText('Select the creature on the map first.')).toBeNull();
+    expect(options('Target')).toEqual(['Aldric', 'Odo', 'Vex']);
+  });
+
   it('sends the target, once for a double press, and leaves the count to the server', async () => {
     const live = fake();
     show({ live });
     open("Healer's Kit");
     expect(screen.queryByRole('button', { name: "Use Healer's Kit" })).toBeNull();
     press("Use Healer's Kit on someone");
-    expect(options('Target')).toEqual(['Aldric', 'Odo', 'Vex']);
-    fireEvent.click(screen.getByRole('option', { name: 'Odo' }));
+    choose('Target', 'Odo');
     const use = screen.getByRole('button', { name: 'Use' });
     fireEvent.click(use);
     fireEvent.click(use);
@@ -211,6 +229,12 @@ describe('what the DM alone knows', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('is found by the name whatever its capitals, as the server finds it', async () => {
+    show({ role: 'GM', rows: inventory.map((row) => (row.name === 'Club' ? { ...row, name: ' club' } : row)) });
+    fireEvent.click(await screen.findByRole('button', { name: /^\s?club$/i }));
+    expect(await screen.findByRole('button', { name: 'Reveal the curse of Club' })).toBeInTheDocument();
+  });
+
   it('gives an item whose row is gone back as a new row, or forgets it after a question', async () => {
     const identify = vi.spyOn(api, 'identifyItem').mockResolvedValue({ item: { name: 'Cloak of Protection' }, typedAttacks: [{ name: 'X', note: '' }], chatError: 'Slow down' });
     const forget = vi.spyOn(api, 'forgetItemSecret').mockResolvedValue();
@@ -296,5 +320,17 @@ describe('a row', () => {
     expect(menu('Greatsword')).toEqual(['Unattune', 'Edit', 'Remove']);
     item('Unattune');
     expect(live.pickEquipment).toHaveBeenCalledWith('attuned', { index: 0, name: 'Greatsword' }, null);
+  });
+
+  it('opens for what its menu asks in it', async () => {
+    // The kit's own button stands fourth: the DM has two entries of this name and a hidden curse before it.
+    list.mockResolvedValue([1, 2].map((n) => ({ ...SECRETS[0], id: `k${n}`, visibleName: "Healer's Kit", rows: [{ inventoryIndex: 0, quantity: 1 }] }) as ItemSecretEntry));
+    show({ role: 'GM' });
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.contextMenu(screen.getByRole('button', { name: "Healer's Kit" }));
+    item('Use on');
+    expect(screen.getByRole('button', { name: "Healer's Kit" })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('combobox', { name: 'Target' })).toBeInTheDocument();
   });
 });
