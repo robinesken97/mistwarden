@@ -14,6 +14,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { useGameStore } from '@/stores/gameStore';
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { EffectView } from '@/types/effects';
 import { CampaignRole, type Token } from '@/types';
@@ -78,6 +79,7 @@ export interface EffectsSectionProps extends TokenCardSlotProps {
 export default function EffectsSection({ token, gmView, effects, interactive, onEnd, onAccept, onHide, escapes = false }: EffectsSectionProps) {
   // End, Decline and Accept wait for their answer, so a double click sends once.
   const inFlight = usePending();
+  const previewing = useTableChrome((s) => s.playerPreview);
   const tokens = useGameStore((s) => s.tokens);
   const areas = useAreasOnScreen((s) => s.areas);
   const memberships = useOptionalCampaign()?.campaign?.memberships;
@@ -90,16 +92,19 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
   const shown = effects.slice(0, EFFECTS_SHOWN);
   // The hover card has no buttons; the open card one fixed slot per kind, so each lines up across the rows.
   const end = interactive && !!onEnd && shown.some((v) => v.canEnd);
-  const first = interactive && ((!!onAccept && shown.some((v) => v.canAccept)) || !!onHide);
+  // Accepting a proposal is the DM's alone, so the player preview has no Accept.
+  const accept = previewing ? undefined : onAccept;
+  const off = previewing ? { reason: PREVIEW_OFF } : {};
+  const first = interactive && ((!!accept && shown.some((v) => v.canAccept)) || !!onHide);
   const proposal = shown.some((v) => v.pending);
-  const widths = [...(first ? [slotFor(proposal && !!onAccept)] : []), ...(end ? [slotFor(proposal)] : [])];
+  const widths = [...(first ? [slotFor(proposal && !!accept)] : []), ...(end ? [slotFor(proposal)] : [])];
   const actionsOf = (view: EffectView): Array<EffectRowAction | null> => [
     ...(first ? [
       view.pending
-        ? (view.canAccept && onAccept ? { label: 'Accept', disabled: inFlight.pending(`accept:${view.id}`), onClick: () => void inFlight.run(`accept:${view.id}`, () => onAccept(view.id)) } : null)
+        ? (view.canAccept && accept ? { label: 'Accept', disabled: inFlight.pending(`accept:${view.id}`), onClick: () => void inFlight.run(`accept:${view.id}`, () => accept(view.id)) } : null)
         : (onHide ? { label: 'Hide', pressed: view.hidden === true, onClick: () => onHide(view.id, !view.hidden) } : null),
     ] : []),
-    ...(end ? [view.canEnd && onEnd ? { label: view.pending ? 'Decline' : 'End', disabled: inFlight.pending(`end:${view.id}`), onClick: () => void inFlight.run(`end:${view.id}`, () => onEnd(view.id)) } : null] : []),
+    ...(end ? [view.canEnd && onEnd ? { label: view.pending ? 'Decline' : 'End', disabled: inFlight.pending(`end:${view.id}`), ...off, onClick: () => void inFlight.run(`end:${view.id}`, () => onEnd(view.id)) } : null] : []),
   ];
   return (
     <Block>

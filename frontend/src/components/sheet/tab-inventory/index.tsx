@@ -8,6 +8,7 @@
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
  */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -858,12 +859,13 @@ const InventoryTab: FC<TabProps> = (tab) => {
   const { campaign, userRole } = useOptionalCampaign() ?? {};
   const socket = useOptionalWebSocket()?.socket;
   const { character } = tab.props;
+  const previewing = useTableChrome((s) => s.playerPreview);
   // The DM's, or the owner's, whose controls the sheet has (`live`): a reader and a spectator get the rows alone.
   const atTable = !!tab.live && !!socket && !!campaign && campaign.id === character.campaignId && (userRole === CampaignRole.GM || userRole === CampaignRole.PLAYER);
   return (
     <WithLinkedItems campaignId={tab.props.character.campaignId ?? null} rows={inventory}>
       {(linked) => (atTable
-        ? <AtTable {...tab} inventory={inventory} linked={linked} campaign={campaign} isDm={userRole === CampaignRole.GM} socket={socket} />
+        ? <AtTable {...tab} inventory={inventory} linked={linked} campaign={campaign} isDm={userRole === CampaignRole.GM && !previewing} socket={socket} />
         : <Inventory {...tab} inventory={inventory} linked={linked} />)}
     </WithLinkedItems>
   );

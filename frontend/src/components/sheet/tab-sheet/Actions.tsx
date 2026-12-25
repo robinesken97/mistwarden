@@ -6,6 +6,7 @@
  * waits in ambush.
  */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useState, type FC, type ReactNode } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
@@ -89,7 +90,8 @@ function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; m
 function Turn({ characterId, combatant, socket, dim = false, rollMode }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
-  const isGm = campaign?.userRole === 'GM';
+  const previewing = useTableChrome((s) => s.playerPreview);
+  const isGm = campaign?.userRole === 'GM' && !previewing;
   // A creature has no character (''): its effects and its Dodging stand on its token.
   const effects = useEffectsOfToken({ id: combatant.tokenId, characterId });
   const dodging = effects.find((e) => e.effect.name === 'Dodging' && !e.pending);

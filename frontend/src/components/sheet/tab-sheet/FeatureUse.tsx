@@ -8,6 +8,7 @@
  * once and only on an answer that says it was used.
  */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -87,9 +88,10 @@ export function useFeatureTable(characterId: string, campaignId: string | null, 
   const socket = useOptionalWebSocket()?.socket;
   const campaign = useOptionalCampaign();
   const own = useOwnToken(characterId);
+  const previewing = useTableChrome((s) => s.playerPreview);
   const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === characterId));
   if (!socket || !campaignId || !may) return null;
-  return { characterId, campaignId, socket, isGm: campaign?.userRole === 'GM', own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
+  return { characterId, campaignId, socket, isGm: campaign?.userRole === 'GM' && !previewing, own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
 }
 
 interface UseProps {

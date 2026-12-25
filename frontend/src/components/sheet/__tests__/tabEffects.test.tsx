@@ -6,9 +6,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import type { EffectView } from '@/types/effects';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { CampaignRole } from '@/types';
@@ -611,5 +612,24 @@ describe('a spell that is not on the sheet', () => {
     const panel = show(aldric, { character: character(aldric, { campaignId: 'k1' }) });
     await userEvent.click(await panel.findByRole('button', { name: /^Shield of Faith/, expanded: false }));
     expect(await panel.findByText('Description available to the DM.')).toBeTruthy();
+  });
+});
+
+describe('the DM looking through a player\'s eyes', () => {
+  beforeEach(() => useTableChrome.setState({ playerPreview: true }));
+  afterEach(() => useTableChrome.setState({ playerPreview: false }));
+
+  it('lists no effect kept from the players', () => {
+    useGameStore.setState({ effects: [{ ...shield, hidden: true }, view('Bless')] });
+    const panel = show();
+    expect(panel.queryByText('Shield of Faith')).toBeNull();
+  });
+
+  it('gives nothing back', async () => {
+    useGameStore.setState({ effects: [view('Dominate Person', { canEnd: false, canGiveBack: true } as never)] });
+    const panel = show(aldric, {}, null);
+    expect(row(panel, 'Dominate Person').textContent).toContain(PREVIEW_OFF);
+    await press(panel, 'Dominate Person', 'Give back Dominate Person');
+    expect(socket.emitEffectGiveBack).not.toHaveBeenCalled();
   });
 });
