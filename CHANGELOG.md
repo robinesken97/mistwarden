@@ -13,6 +13,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (Lucky on the sheet's initiative)
 - A click on Initiative on the sheet rolls a 1 again with Lucky, as the server's own initiative roll does. What the app says of a cast (a second spell in a turn, a missing material) no longer disappears as the cast is saved.
 
+### Added (flasks thrown and basic poison)
+- **Acid, alchemist's fire, holy water and oil** a character carries stand among its attacks: Dexterity without proficiency, up to 20 feet, the action and one flask on a hit or a miss. Holy water hurts only fiends and undead, alchemist's fire burns until a check puts it out, and the next fire that hits a creature covered in oil deals 5 more. A stored attack row of the same name stays as it is.
+- **Basic poison** coats a slashing or piercing weapon or three pieces of ammunition for a minute, on the server: a hit asks for a DC 10 Constitution save or deals 1d4 poison damage. No screen offers it yet.
+
 ### Added (creatures' traits that act by themselves)
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 

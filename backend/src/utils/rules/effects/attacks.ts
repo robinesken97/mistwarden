@@ -17,6 +17,7 @@
  * Style of that name (the modifier is added).
  */
 
+import { GEAR_VIALS, thrownFlaskOf, type ThrownFlask } from '../gearRules';
 import {
   abilityTermOf,
   breakdown,
@@ -758,9 +759,42 @@ function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders:
   };
 }
 
+const holdsSome = (row: Record<string, unknown>): boolean => typeof row.quantity !== 'number' || row.quantity >= 1;
+
+/**
+ * A carried flask as an attack (SRD 5.1, Adventuring Gear: a ranged attack, up to 20 feet, treating it as an improvised
+ * weapon): Dexterity without proficiency, no modifier on its damage and no weapon's riders; bonuses to every attack roll
+ * count, those of ranged weapons do not. No damage line for one whose hit deals none at once.
+ */
+function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mods: readonly SourcedModifier[], data: unknown): DerivedAttack {
+  const toHit = breakdown([abilityTerm(data, 'dex'), ...statTerms(['attack.all'], mods, data)]);
+  const crit = critRangeOf(mods);
+  const hurts = flask === 'acid' || flask === 'holyWater' ? GEAR_VIALS[flask].damage : null;
+  return {
+    name, derivedFrom: origin, mode: 'computed', source: 'srd',
+    attackBonus: toHit.total, toHit, toHitDice: bonusDice(['attack.all'], mods, data),
+    damageRoll: hurts?.dice ?? '', damageType: hurts?.type ?? '', damage: breakdown([]),
+    range: GEAR_VIALS[flask].throwFt, properties: ['improvised'], ability: 'dex', proficient: false, riders: [],
+    ...(crit && { critRange: crit }),
+  };
+}
+
+/**
+ * The flask a sheet's attack of this name throws: the first row of the name that holds one, `index` null where none does.
+ * Null for any other attack, and where a stored attack row stands in the place of the worked-out one: that one is the table's own.
+ */
+export function carriedFlask(sheet: unknown, attack: string): { flask: ThrownFlask; index: number | null } | null {
+  const flask = thrownFlaskOf(attack);
+  if (!flask) return null;
+  const data = rec(sheet);
+  const stored = list(data.attacks).map(rec) as StoredAttackRow[];
+  const index = list(data.inventory).map(rec).findIndex((row) => sameName(named(row.name), attack) && holdsSome(row));
+  return storedFor(stored, attack, index < 0 ? {} : { inventoryIndex: index }) ? null : { flask, index: index < 0 ? null : index };
+}
+
 /**
  * The attacks the sheet works out: one per equipped weapon (attuned where it
- * asks), then one per feature attack, in that order. A weapon's dice and
+ * asks), one per flask carried, equipped or not (flaskAttack; two rows of one name are one), then one per feature attack, in that order. A weapon's dice and
  * properties come from its library item (`library[i]` for inventory row i,
  * as the sheet reads its links), else from the SRD table by name; a row of
  * neither is no weapon. A weapon or feature already standing as a stored
@@ -857,6 +891,15 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     if (storedFor(stored, offName, offOrigin)) return;
     const off = of(offName, offOrigin, { offHand: { ability: twoWeapon }, versatile: undefined });
     out.push(build({ ...off, properties: [...off.properties, 'bonus action'] }, mods, sheet, riders));
+  });
+
+  list(data.inventory).forEach((raw, index) => {
+    const row = rec(raw);
+    const name = named(row.name);
+    const flask = name && holdsSome(row) ? thrownFlaskOf(name) : null;
+    if (!flask || out.some((o) => sameName(o.name, name)) || carriedFlask(sheet, name)?.index !== index) return;
+    const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
+    out.push(flaskAttack(name, flask, { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) }, mods, sheet));
   });
 
   for (const { source, modifier: m } of mods) {
