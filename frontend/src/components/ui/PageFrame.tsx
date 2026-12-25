@@ -36,24 +36,32 @@ export interface PageFrameProps {
   children: ReactNode;
 }
 
+/** The frame's two top cards: the way back and the page's name, and what stands at the right. `className` sets the row's width. */
+export function FrameTop({ name, logo, back, end, className }: Pick<PageFrameProps, 'name' | 'logo' | 'back'> & { end?: ReactNode; className?: string }) {
+  return (
+    <header className={cn('mx-auto flex w-[calc(100%_-_1rem)] shrink-0 items-start justify-between gap-2 pt-2 md:pb-2', className)}>
+      {/* Without a name (the play page on a phone) the card is its back button alone. */}
+      <div className={cn(CARD, name ? 'min-w-0 gap-2 pr-4 max-md:pr-2.75' : 'shrink-0')}>
+        {back && (
+          <button type="button" onClick={back.onClick} aria-label={`Back to ${back.label}`} title={`Back to ${back.label}.`} className={FRAME_BUTTON}>
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </button>
+        )}
+        {logo && <span className="ml-2.25 flex shrink-0">{logo}</span>}
+        {name && <span className={cn('mr-1 min-w-0 truncate text-base font-bold leading-5 text-ink md:ml-1', !logo && !back && 'ml-3')}>{name}</span>}
+      </div>
+      {end}
+    </header>
+  );
+}
+
 export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, children }: PageFrameProps) {
   // A phone scrolls the whole board, a wider screen only what stands under its head.
   const board = useScrollMore<HTMLElement>(undefined, 'y');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y');
   return (
     <div data-page-frame="" className="flex min-h-0 flex-1 flex-col bg-canvas">
-      <header className="mx-auto flex w-[calc(100%_-_1rem)] max-w-[65rem] shrink-0 items-start justify-between gap-2 pt-2 md:pb-2">
-        <div className={cn(CARD, 'min-w-0 gap-2 pr-4 max-md:pr-2.75')}>
-          {back && (
-            <button type="button" onClick={back.onClick} aria-label={`Back to ${back.label}`} title={`Back to ${back.label}.`} className={FRAME_BUTTON}>
-              <ChevronLeft className="size-5" aria-hidden="true" />
-            </button>
-          )}
-          {logo && <span className="ml-2.25 flex shrink-0">{logo}</span>}
-          <span className={cn('mr-1 min-w-0 truncate text-base font-bold leading-5 text-ink md:ml-1', !logo && !back && 'ml-3')}>{name}</span>
-        </div>
-        {actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>}
-      </header>
+      <FrameTop name={name} logo={logo} back={back} className="max-w-[65rem]" end={actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>} />
       <main
         id="main-content"
         ref={board.ref}

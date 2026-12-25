@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * The new character sheet: the shared head (components/sheet-head), four tabs and their bodies. It takes the old view's
- * props. The table mounts it in its panel (SheetHost).
+ * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1100 px (SheetWide).
  */
 
 import { useId, useState, type FC, type MouseEvent, type ReactNode } from 'react';
@@ -31,6 +31,7 @@ import FormSwitch from './states/FormSwitch';
 import HeadDown from './states/HeadDown';
 import HitPointPanel from './HitPointPanel';
 import SheetMenu from './SheetMenu';
+import SheetWide from './SheetWide';
 import SheetWindows, { type SheetWindow } from './SheetWindows';
 import EffectsTab from './tab-effects';
 import InventoryTab from './tab-inventory';
@@ -58,9 +59,11 @@ interface Props extends SheetProps {
   switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
   /** After the menu, in the full head and the shrunk one: the panel's fold button. */
   end?: ReactNode;
+  /** The sheet's own page on a wide screen: the head's block beside the tabs' blocks, in place of the tab bar. */
+  wide?: boolean;
 }
 
-export default function Sheet({ content, onOpenLarge, switchTo, end, ...props }: Props) {
+export default function Sheet({ content, onOpenLarge, switchTo, end, wide = false, ...props }: Props) {
   // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
   const held = heldForm(props.character);
   const formKey = held ? held.effectId ?? held.creatureId : null;
@@ -97,59 +100,66 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, ...props }:
     : core.onOwnPage ? `Damage goes to ${core.held.name} first. Change hit points ${props.form ? 'there' : 'at the table'}.`
     : `Damage past 0 goes to ${core.data.characterName || props.character.name}, and the form ends.`;
 
+  const showEffects = () => (wide ? root.current?.querySelector('[data-sheet-column="effects"]')?.scrollIntoView({ block: 'nearest' }) : setTab('effects'));
+  // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
+  const fullHead = (
+    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 pt-3 outline-hidden', wide && 'pb-4')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
+      <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={showEffects} />} buttons={menu}
+        {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
+      <FormSwitch props={props} core={core} onPage={showPage} />
+      {head.hp && (
+        <Hinted hint={hpHint}>
+          <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(!hpOpen), buttonProps: { 'aria-expanded': hpOpen } })}
+            {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
+        </Hinted>
+      )}
+      {/* Under the dying block, whose hand row it takes the place of. */}
+      <HeadDown props={props} core={core} roll={sheetRoll} hpOpen={hpOpen} />
+      <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
+      <HeadFacts facts={head.facts.map((f) => {
+        const Icon = f.id === 'climb' ? null : FACT_ICON[f.id];
+        return {
+          id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />,
+          ...(f.note && { label: `${f.word} ${f.figure}, ${f.note}` }), ...((f.mark || f.faster) && { mark: <FactMarks {...f} /> }),
+          ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }),
+        };
+      })} />
+      <HeadAbilities quiet={!props.onRoll}
+        abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && { buttonProps: press(sheetRoll, a.check, props) }) }))}
+        saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && { buttonProps: press(sheetRoll, save, props) }) }))}
+      />
+      {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
+    </div>
+  );
+  const foot = <FootStrips props={props} core={core} roll={sheetRoll} />;
+  const bodyOf = (tabId: SheetTabId) => {
+    const Body = content?.[tabId] ?? TABS[tabId];
+    return (
+      <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={props}
+        openRow={{ key: openRows[tabId] ?? null, toggle: (key) => setOpenRows((rows) => ({ ...rows, [tabId]: rows[tabId] === key ? null : key })) }} />
+    );
+  };
+
   return (
     <div ref={root} data-sheet="" style={sheetAccentVariables(core.data.themeColor)}
-      className={cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
+      className={wide ? 'flex h-full min-h-0 items-start justify-center gap-2' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
       {sheetRoll.menu}
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
-      {collapsed ? (
-        <div onContextMenu={openMenu}>
-          <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} {...(mode && { mode })} />
-        </div>
-      ) : (
-        // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
-        <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden" onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
-          <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu}
-            {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
-          <FormSwitch props={props} core={core} onPage={showPage} />
-          {head.hp && (
-            <Hinted hint={hpHint}>
-              <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(!hpOpen), buttonProps: { 'aria-expanded': hpOpen } })}
-                {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
-            </Hinted>
-          )}
-          {/* Under the dying block, whose hand row it takes the place of. */}
-          <HeadDown props={props} core={core} roll={sheetRoll} hpOpen={hpOpen} />
-          <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
-          <HeadFacts facts={head.facts.map((f) => {
-            const Icon = f.id === 'climb' ? null : FACT_ICON[f.id];
-            return {
-              id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />,
-              ...(f.note && { label: `${f.word} ${f.figure}, ${f.note}` }), ...((f.mark || f.faster) && { mark: <FactMarks {...f} /> }),
-              ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }),
-            };
-          })} />
-          <HeadAbilities quiet={!props.onRoll}
-            abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && { buttonProps: press(sheetRoll, a.check, props) }) }))}
-            saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && { buttonProps: press(sheetRoll, save, props) }) }))}
-          />
-          {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
-        </div>
-      )}
-      <HeadTabs id={id} tabs={headTabs} active={tab} onSelect={setTab} flush={collapsed} />
-      <div ref={fadeRef} onScroll={onScroll} {...sheetTabPanel(id, tab)} className={cn(!whole ? 'min-h-0' : pinned ? 'min-h-48' : 'min-h-12', 'flex-1 overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' }))}>
-        {/* A tab once shown stays, so what it holds (a search, a folded group) is still there. */}
-        {tabs.filter((t) => seen.has(t.id)).map((t) => {
-          const Body = content?.[t.id] ?? TABS[t.id];
-          return (
-            <div key={t.id} hidden={t.id !== tab}>
-              <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={props}
-                openRow={{ key: openRows[t.id] ?? null, toggle: (key) => setOpenRows((rows) => ({ ...rows, [t.id]: rows[t.id] === key ? null : key })) }} />
+      {wide ? <SheetWide head={fullHead} foot={foot} tabs={headTabs} body={bodyOf} /> : (
+        <>
+          {collapsed ? (
+            <div onContextMenu={openMenu}>
+              <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} {...(mode && { mode })} />
             </div>
-          );
-        })}
-      </div>
-      <FootStrips props={props} core={core} roll={sheetRoll} />
+          ) : fullHead}
+          <HeadTabs id={id} tabs={headTabs} active={tab} onSelect={setTab} flush={collapsed} />
+          <div ref={fadeRef} onScroll={onScroll} {...sheetTabPanel(id, tab)} className={cn(!whole ? 'min-h-0' : pinned ? 'min-h-48' : 'min-h-12', 'flex-1 overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' }))}>
+            {/* A tab once shown stays, so what it holds (a search, a folded group) is still there. */}
+            {tabs.filter((t) => seen.has(t.id)).map((t) => <div key={t.id} hidden={t.id !== tab}>{bodyOf(t.id)}</div>)}
+          </div>
+          {foot}
+        </>
+      )}
     </div>
   );
 }

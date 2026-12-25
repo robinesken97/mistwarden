@@ -91,6 +91,7 @@ const FeatsDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/F
 const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ThemesTable')) : null;
 const SheetHeadDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetHeadDev')) : null;
 const SheetDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetDev')) : null;
+const PlayDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PlayDev')) : null;
 const AttackEditorDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AttackEditorDev')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
 const StatSkillsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StatSkills')) : null;
@@ -296,6 +297,7 @@ function App() {
           {ThemesTable && <Route path="/dev/themes-table" element={<ThemesTable />} />}
           {SheetHeadDev && <Route path="/dev/sheet-head" element={<SheetHeadDev />} />}
           {SheetDev && <Route path="/dev/sheet" element={<SheetDev />} />}
+          {PlayDev && <Route path="/dev/play/:id" element={<PlayDev />} />}
           {AttackEditorDev && <Route path="/dev/attack-editor" element={<AttackEditorDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
           {StatSkillsDev && <Route path="/dev/stat-skills" element={<StatSkillsDev />} />}
