@@ -440,6 +440,13 @@ describe('replacing a known spell', () => {
     expect(undoLastLevelUp(up().sheet)!.sheet.spellcasting!.spells).toEqual(known);
   });
 
+  it('offers no Mystic Arcanum of a warlock, and a sorcerer row without a class beside another class', () => {
+    const arcanum = sheet({ classes: [{ name: 'Warlock', level: 11 }], spellcasting: { ...sheet().spellcasting!, spells: [row('Fireball', 3, { class: 'Warlock' }), row('Eyebite', 6, { class: 'Warlock' })] } });
+    expect(replaceableSpells(arcanum, 'Warlock').map((r) => r.spell.name)).toEqual(['Fireball']);
+    const two = sheet({ classes: [{ name: 'Fighter', level: 1 }, { name: 'Sorcerer', level: 1 }], spellcasting: { ...sheet().spellcasting!, class: 'Sorcerer', spells: [row('Sleep', 1), row('Faerie Fire', 1, { ability: 'cha' })] } });
+    expect(replaceableSpells(two, 'Sorcerer').map((r) => r.spell.name)).toEqual(['Sleep']);
+  });
+
   it('refuses a spell the class may not give up', () => {
     expect(() => up(warlock(), { ...swap, index: 2, name: 'Burning Hands' })).toThrow('cannot be replaced');
     expect(() => up(warlock(), { ...swap, name: 'Hex' })).toThrow('cannot be replaced');

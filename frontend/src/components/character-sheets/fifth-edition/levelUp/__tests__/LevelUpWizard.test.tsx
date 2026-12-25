@@ -645,3 +645,55 @@ describe('what the level gives, as figures', () => {
     expect(screen.getByText('Spells known').parentElement).toHaveTextContent('5 →6');
   });
 });
+
+describe('replacing a spell at the level', () => {
+  const warlock = () => {
+    const cls = row('c-warlock', 'Warlock', 'srd', {});
+    cls.progression = { ...cls.progression, hitDie: 8, casterKind: 'pact', subclassLevel: 1 };
+    api.listCampaignClasses.mockResolvedValue({ classes: [cls, FIGHTER], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(cls, {}));
+    const spell = (id: string, name: string, level: number, classes: string[]) => ({ id, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+    api.listCampaignSpells.mockResolvedValue([
+      spell('w-1', 'Hex', 1, ['Warlock']), spell('w-2', 'Fireball', 3, ['Wizard']), spell('w-3', 'Counterspell', 3, ['Warlock']), spell('w-4', 'Fly', 3, ['Warlock']), spell('w-5', 'Grave Whisper', 1, []), spell('w-6', 'Shield', 1, ['Wizard']),
+    ]);
+    const known = (name: string, level: number, over = {}) => ({ name, level, prepared: false, ritual: false, concentration: false, ...over });
+    return character({
+      class: 'Warlock / Wizard', level: 6, classes: [{ name: 'Warlock', level: 5, subclass: 'The Fiend' }, { name: 'Wizard', level: 1 }],
+      featuresAndTraits: [{ name: 'Expanded Spell List', description: '' }],
+      spellcasting: { class: 'Warlock', ability: 'Charisma', spellSaveDC: 14, spellAttackBonus: 6, cantrips: [], slots: {} as never, spells: [known('Hex', 1, { class: 'Warlock' }), known('Counterspell', 3, { class: 'Wizard' })] },
+    });
+  };
+
+  async function toSpells(c: Character) {
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    fireEvent.click(screen.getByRole('button', { name: /^Warlock/ }));
+    await nextUntil('Spells');
+    fireEvent.click(screen.getByRole('button', { name: /Replace a spell you know/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hex/ }));
+  }
+
+  it("offers the class's list with what the subclass adds to it, and a spell held through another class", async () => {
+    await toSpells(warlock());
+    expect(await screen.findByRole('button', { name: 'Add Fireball' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Grave Whisper' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Shield' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Counterspell' }));
+    expect(screen.getByText('Hex → Counterspell')).toBeInTheDocument();
+  });
+
+  it('writes in no spell chosen as the replacement, and names the reason when the old one is gone at apply', async () => {
+    const c = warlock();
+    await toSpells(c);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Fly' }));
+    fireEvent.click(screen.getByRole('button', { name: /Write one in/ }));
+    fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'fly' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
+    await nextUntil('Summary');
+    api.getCharacter.mockResolvedValue({ character: { ...c, data: { ...c.data, spellcasting: { ...(c.data as FifthEditionCharacterData).spellcasting!, spells: [] } } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    expect(await screen.findByText('Hex cannot be replaced at this level.')).toBeInTheDocument();
+    expect(api.updateCharacter).not.toHaveBeenCalled();
+  });
+});

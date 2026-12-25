@@ -34,7 +34,7 @@ import {
   type CasterKind,
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
-import { classSpellAbility, sheetSpellAbility } from '@/utils/rules/spellAbility';
+import { classSpellAbility, isSpellOfClass, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
@@ -357,16 +357,18 @@ const REPLACERS: ReadonlySet<string> = new Set(['bard', 'ranger', 'sorcerer', 'w
 
 /**
  * The spells a level of the class may give up, each with its place in the list: the known ones, never a cantrip,
- * an always prepared one or a feature's. A row without a class counts where the character has one class only.
+ * an always prepared one, a feature's or a warlock's Mystic Arcanum (above 5th level). A row without a class is the
+ * class's where the rest of the app says so (rules/spellAbility.ts isSpellOfClass).
  */
 export function replaceableSpells(sheet: FifthEditionCharacterData, className: string, classes?: FifthEditionClassLevel[]): Array<{ index: number; spell: FifthEditionSpell }> {
   if (!REPLACERS.has(className.trim().toLowerCase())) return [];
   const held = classes ?? sheet.classes ?? [];
   // A class taken now knows nothing yet: a row without a class is another's.
   if (held.length && !held.some((c) => sameName(c.name, className))) return [];
-  const lone = held.length < 2;
+  const data = classes ? { ...sheet, classes } : sheet;
+  const top = sameName(className, 'warlock') ? 5 : 9;
   return (sheet.spellcasting?.spells ?? []).flatMap((spell, index) => (
-    spell.level > 0 && !spell.alwaysPrepared && (spell.class ? sameName(spell.class, className) : lone && !spell.ability) ? [{ index, spell }] : []));
+    spell.level > 0 && spell.level <= top && !spell.alwaysPrepared && isSpellOfClass(data, spell, className) ? [{ index, spell }] : []));
 }
 
 /** What the level about to be gained brings, for the assistant's steps; `classes` as LevelUpChoices.classes. */

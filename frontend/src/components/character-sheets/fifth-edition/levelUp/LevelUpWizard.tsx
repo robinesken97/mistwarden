@@ -49,11 +49,11 @@ import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import { levelInWords } from '@/utils/spells';
+import { classListSpells, levelInWords } from '@/utils/spells';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { ORDINAL } from '@/utils/featureUses';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
-import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
+import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import type { GrantWhat } from '@/utils/rules/effects';
@@ -61,9 +61,7 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import {
   ASI_FEATURE,
-  ClassSplitError,
   MAX_LEVEL,
-  StaleLevelUpError,
   applyLevelUp,
   averageHitDie,
   featureDescription,
@@ -376,15 +374,21 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       // Prepared again from the character as stored now, and saved with the version it was read at.
       const { character: fresh } = await api.getCharacter(character.id);
       const freshSheet = fresh.data as FifthEditionCharacterData;
-      const entry = prepareLevelUp(freshSheet, needsSplit && freshSheet.classes?.length ? { ...choices, classes: undefined } : choices);
-      const data = settleDerivedStats(applyLevelUp(freshSheet, entry));
+      let data: FifthEditionCharacterData;
+      try {
+        const entry = prepareLevelUp(freshSheet, needsSplit && freshSheet.classes?.length ? { ...choices, classes: undefined } : choices);
+        data = settleDerivedStats(applyLevelUp(freshSheet, entry));
+      } catch (err) {
+        // The engine's own reason: the sheet changed under the choices ("Hex cannot be replaced at this level.").
+        setProblem(err instanceof Error ? err.message : 'This level-up cannot be worked out.');
+        return;
+      }
       const { character: saved } = await api.updateCharacter(character.id, { data, updatedAt: fresh.updatedAt });
       onApplied(saved);
     } catch (err) {
       setProblem(
         apiErrorStatus(err) === 409 ? 'The character was changed while you applied. Your choices are kept: apply again.'
-          : err instanceof ClassSplitError || err instanceof StaleLevelUpError ? err.message
-            : apiErrorMessage(err) ?? 'The level-up could not be saved. Try again.',
+          : apiErrorMessage(err) ?? 'The level-up could not be saved. Try again.',
       );
     } finally {
       setSaving(false);
@@ -527,10 +531,13 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           phoneSheetHandle={false}
           minLevel={1}
           maxLevel={ownSpellLevel}
-          classLists={[castCls.name.trim().toLowerCase()]}
+          // The class's list by the sheet after the level, so what a subclass adds to it is offered; a spell on no list stays, as for the new spells.
+          only={new Set([...classListSpells(spellLibrary ?? [], castCls.name, prepared?.after ?? sheet, ownSpellLevel).map((x) => x.spell.id), ...(spellLibrary ?? []).filter((x) => !x.classes?.length).map((x) => x.id)])}
           onClose={() => setReplacing(null)}
           onPick={(s) => {
-            const known = [...(sheet.spellcasting?.spells ?? []), ...picked].some((x) => sameName(x.name, s.name));
+            // A spell held through another class or a feat may be learned for this one.
+            const own = (sheet.spellcasting?.spells ?? []).filter((x) => isSpellOfClass(needsSplit ? { ...sheet, classes } : sheet, x, castCls.name));
+            const known = [...own, ...picked].some((x) => sameName(x.name, s.name));
             if (known) return { refused: `${s.name} is known already.` };
             setReplaced({ ...replacing, spell: { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id } });
             setReplacing(null);
@@ -983,7 +990,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
   const [level, setLevel] = useState(0);
   const [giving, setGiving] = useState(false);
   const add = (name: string) => {
-    if (spells.some((s) => sameName(s.name, name))) return false;
+    if (spells.some((s) => sameName(s.name, name)) || (swap && sameName(swap.spell.name, name))) return false;
     onChange([...spells, { name, level }]);
     return true;
   };
