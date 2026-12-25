@@ -3,14 +3,14 @@
  * Displays campaign members and their assigned characters with click handlers
  * Supports real-time updates via WebSocket
  *
- * The Party tab's first card, on the app's shared blocks (2026-12-20): the card head of the other tabs, then the one row (ui/Row) per
- * character, in groups under an accent sub-header. A member with no character is one row of their own.
+ * The Party tab (sketch tisch-panels/1-party): the one row (ui/Row) per character, in groups under a lined group head; a member with no
+ * character is one row of their own. The DM's Overview stands in the panel's head.
  */
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { CREATURE_DISC, HP_HUES, TOKEN_RING_HUES, hpTier, hueColour } from '@/utils/tokenColours';
-import { flushSync } from 'react-dom';
-import { useState, useEffect, useLayoutEffect, useEffectEvent, useRef, type ReactNode, type SyntheticEvent } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { useState, useEffect, useEffectEvent, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameStore';
@@ -25,7 +25,7 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Users, Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, ChevronDown, ChevronUp } from 'lucide-react';
+import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
@@ -33,20 +33,23 @@ import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
 import GmCharacterOverviewModal from './GmCharacterOverviewModal';
 import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
-import TogglePill from '@/components/ui/TogglePill';
 import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
-import HpStepper, { HpBar, HpFigure } from '@/components/ui/HpField';
+import { HpBar, HpFigure } from '@/components/ui/HpField';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import HitPointRow, { OPEN_ROW } from './HitPointRow';
+import { InvitePlayerButton } from './CampaignInfo';
+import LeaveCampaign from './LeaveCampaign';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
 import TemporaryHpDialog from './TemporaryHpDialog';
 import { characterTemporaryHp } from '@/utils/temporaryHp';
 import Toast, { useToast } from '@/components/Toast';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import type { Character, RosterMember, User, CampaignMembership } from '@/types';
+import type { AccessRevoked, Character, RosterMember, User, CampaignMembership } from '@/types';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { CampaignRole, TokenLayer } from '@/types';
 import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
-import { BlockHeader, Hint } from '@/components/ui/Block';
+import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import CombatantPicture from './CombatantPicture';
 import { SymbolDisc } from './TokenSymbol';
@@ -55,7 +58,7 @@ import { cn } from '@/utils/cn';
 /** A character's menu, open at a point. */
 interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; opening: number }
 
-export default function CampaignRoster() {
+export default function CampaignRoster({ onLeft }: { /** Told when the member has left the campaign from here. */ onLeft?: (revoked: AccessRevoked) => void }) {
   const { campaign, viewedMap, userRole } = useCampaign();
   const characterHpCache = useCharacterHp();
   const { socket } = useWebSocket();
@@ -89,6 +92,7 @@ export default function CampaignRoster() {
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   // The tab closed: its rows close too, and a number typed but never applied goes with them.
   const shown = useTableChrome((s) => s.partyShown);
+  const head = useTableChrome((s) => (s.panelHeader?.tab === 'party' ? s.panelHeader.el : null));
   if (!shown && opened.size > 0) setOpened(new Set());
 
   // Each fetch is numbered and only the newest answer is shown: two
@@ -282,13 +286,13 @@ export default function CampaignRoster() {
   /** What a character's menu offers this viewer, in order. */
   const characterMenuItems = (menu: CharacterMenu, viewer: User, membership: CampaignMembership): FlatMenuItem[] => {
     const owner = { userId: menu.characterUserId };
-    const items: FlatMenuItem[] = [{ kind: 'command', id: 'view-sheet', icon: Eye, label: 'View Character Sheet', run: handleViewCharacterSheet }];
+    const items: FlatMenuItem[] = [{ kind: 'command', id: 'view-sheet', icon: Eye, label: 'View character sheet', run: handleViewCharacterSheet }];
     // Rolling uses the sheet's modifiers, so it follows character
     // ownership, like Edit and Remove below — not `true`, which let
     // any member roll anyone's character.
     if (canRollAsCharacter(viewer, owner, membership)) {
       items.push({
-        kind: 'command', id: 'roll', icon: Dices, label: 'Roll...',
+        kind: 'command', id: 'roll', icon: Dices, label: 'Roll',
         run: () => {
           setRollPicker({ x: menu.x, y: menu.y, characterId: menu.characterId });
           handleCloseContextMenu();
@@ -297,7 +301,7 @@ export default function CampaignRoster() {
     }
     if (temporaryHpOf(menu.characterId, viewer, membership)) {
       items.push({
-        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary HP...',
+        kind: 'command', id: 'temporary-hp', icon: ShieldPlus, label: 'Temporary HP',
         run: () => {
           setTemporaryHpFor(menu.characterId);
           handleCloseContextMenu();
@@ -305,10 +309,10 @@ export default function CampaignRoster() {
       });
     }
     if (canEditCharacter(viewer, owner, membership)) {
-      items.push({ kind: 'command', id: 'edit-sheet', icon: Edit, label: 'Edit Character Sheet', run: handleEditCharacterSheet });
+      items.push({ kind: 'command', id: 'edit-sheet', icon: Edit, label: 'Edit character sheet', run: handleEditCharacterSheet });
     }
     if (membership.role === 'GM' && viewedMap) {
-      items.push({ kind: 'command', id: 'add-to-map', icon: MapPin, label: 'Add to Map', run: handleAddTokenToMap });
+      items.push({ kind: 'command', id: 'add-to-map', icon: MapPin, label: 'Add to map', run: handleAddTokenToMap });
     }
     // "Reassign to Player" used to sit here. It never did anything —
     // it popped "not yet available" — and there is no endpoint behind
@@ -316,7 +320,7 @@ export default function CampaignRoster() {
     // *campaigns*, not between owners. Better absent than advertised.
     // It comes back when the endpoint does.
     if (canRemoveCharacterFromCampaign(viewer, owner, membership)) {
-      items.push({ kind: 'command', id: 'remove', icon: X, label: 'Remove from Campaign', tone: 'danger', run: handleRemoveFromCampaign });
+      items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove from campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
     return items;
   };
@@ -347,11 +351,13 @@ export default function CampaignRoster() {
     PLAYER: roster.filter((m) => m.role === 'PLAYER'),
     SPECTATOR: roster.filter((m) => m.role === 'SPECTATOR'),
   };
+  const isGM = userRole === 'GM';
   const groups = [
     { key: 'GM', label: CAMPAIGN_ROLE_LABEL[CampaignRole.GM], members: groupedRoster.GM },
     { key: 'PLAYER', label: 'Players', members: groupedRoster.PLAYER },
     { key: 'SPECTATOR', label: 'Spectators', members: groupedRoster.SPECTATOR },
-  ].filter((group) => group.members.length > 0);
+  // The DM's Invite player is the last row of Players, so that group stands even with nobody in it.
+  ].filter((group) => group.members.length > 0 || (isGM && group.key === 'PLAYER'));
 
   const toggleOpened = (characterId: string) => setOpened((set) => {
     const next = new Set(set);
@@ -359,7 +365,7 @@ export default function CampaignRoster() {
     return next;
   });
   const env: RowsEnv = {
-    isGM: userRole === 'GM',
+    isGM,
     currentUserId: user?.id ?? '',
     // A player may adjust their own characters' hit points; a spectator may not.
     canAdjustOwn: userMembership?.role === 'PLAYER',
@@ -372,46 +378,63 @@ export default function CampaignRoster() {
     onCharacterMenu: handleCharacterMenu,
     onHpDelta: handleHpDelta,
     onHpSet: handleHpSet,
+    mayTemporary: (characterId) => Boolean(user && userMembership && temporaryHpOf(characterId, user, userMembership)),
+    // With no number typed, the dialog asks for it and shows what is there.
+    onTemporary: (characterId, temporary) => {
+      if (temporary) socket?.emitCharacterTemporaryHp({ characterId, temporary });
+      else setTemporaryHpFor(characterId);
+    },
   };
+
+  const overview = isGM && campaign && (
+    <button
+      type="button"
+      aria-label="Party overview"
+      title="Party overview."
+      onClick={() => setOverviewOpen(true)}
+      className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink', FOCUS_RING)}
+    >
+      <LayoutGrid className="size-4" aria-hidden="true" />
+    </button>
+  );
 
   return (
     <>
-    <div data-tour="roster">
-      {/* A flat section, as the other tabs' first section is (no card): the head is the title line, and its ghost button stands 44 px high round it and adds nothing to it (-my-4); its words end on the right line. */}
-      <div className="flex items-center justify-between gap-3">
-        <BlockHeader as="h3" icon={Users} size={16} bold>Campaign Roster</BlockHeader>
-        {userRole === 'GM' && campaign && (
-          <Button type="button" variant="soft-ghost" icon={LayoutGrid} className="-my-4 -mr-4" onClick={() => setOverviewOpen(true)}>Overview</Button>
-        )}
-      </div>
+    <div data-tour="roster" className="[&>.row-group:first-child>.group-head]:[--sub-above:1.5rem]">
+      {/* In the panel's head; a view without one (a sheet of its own) keeps it over the list. */}
+      {overview && (head ? createPortal(overview, head) : <div className="flex justify-end">{overview}</div>)}
 
-      <div className="card-body">
-        {loading ? (
-          <Hint>Loading roster.</Hint>
-        ) : roster.length === 0 && loadFailed ? (
-          <div className="flex flex-col items-start gap-3">
-            <Hint>The roster could not be loaded.</Hint>
-            <Button type="button" variant="soft" onClick={() => { void fetchRoster(); }}>Try again</Button>
-          </div>
-        ) : roster.length === 0 ? (
-          <Hint>No members yet.</Hint>
-        ) : (
-          groups.map((group) => (
-            <RowGroup
-              key={group.key}
-              as="div"
-              headAs="h4"
-              title={group.label}
-              // One Dungeon Master needs no count.
-              count={group.key === 'GM' ? undefined : group.members.length}
-            >
-              {group.members.map((member) => (
-                <MemberRows key={member.userId} member={member} env={env} isOnline={onlineUserIds.has(member.userId)} />
-              ))}
-            </RowGroup>
-          ))
-        )}
-      </div>
+      {loading ? (
+        <Hint>Loading roster.</Hint>
+      ) : roster.length === 0 && loadFailed ? (
+        <div className="flex flex-col items-start gap-3">
+          <Hint>The roster could not be loaded.</Hint>
+          <Button type="button" variant="soft" onClick={() => { void fetchRoster(); }}>Try again</Button>
+        </div>
+      ) : roster.length === 0 ? (
+        <Hint>No members yet.</Hint>
+      ) : (
+        groups.map((group) => (
+          <RowGroup
+            key={group.key}
+            as="div"
+            headAs="h4"
+            title={group.label}
+            // One Dungeon Master needs no count.
+            count={group.key === 'GM' ? undefined : group.members.length}
+          >
+            {group.members.map((member) => (
+              <MemberRows key={member.userId} member={member} env={env} isOnline={onlineUserIds.has(member.userId)} />
+            ))}
+            {group.key === 'PLAYER' && isGM && <InvitePlayerButton row />}
+          </RowGroup>
+        ))
+      )}
+
+      {/* The DM leaves from Campaign info; a member also from here (sketch 7 and 8). */}
+      {!isGM && userRole && campaign && onLeft && (
+        <div className="mt-7"><LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} /></div>
+      )}
     </div>
 
       {/* Character Viewer Modal */}
@@ -463,7 +486,7 @@ export default function CampaignRoster() {
           }
           anchorX={rollPicker.x}
           anchorY={rollPicker.y}
-          onRoll={(expression, purpose, characterName, damageParts) => tableRoll({ expression, purpose, sheetId: rollPicker.characterId, characterName, damageParts })}
+          onRoll={(expression, purpose, characterName, damageParts) => tableRoll({ expression, purpose, characterId: rollPicker.characterId, sheetId: rollPicker.characterId, characterName, damageParts })}
           onClose={() => setRollPicker(null)}
         />
       )}
@@ -529,6 +552,10 @@ interface RowsEnv {
   /** `critical`: a critical hit, two death save failures at 0 hit points (5E). */
   onHpDelta: (characterId: string, delta: number, critical?: boolean) => void;
   onHpSet: (characterId: string, current: number) => void;
+  /** Whether this viewer may give the character temporary hit points. */
+  mayTemporary: (characterId: string) => boolean;
+  /** Take `temporary` hit points, or with null ask for the number. */
+  onTemporary: (characterId: string, temporary: number | null) => void;
 }
 
 /**
@@ -538,7 +565,7 @@ interface RowsEnv {
  */
 function PresenceLine({ userName, online, children }: { userName: string; online: boolean; children: ReactNode }) {
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex items-center gap-1.5">
       <span
         role="img"
         aria-label={`${userName} is ${online ? 'in session' : 'not in session'}`}
@@ -567,17 +594,13 @@ const OWN_EVENTS = {
   onContextMenu: (e: SyntheticEvent) => e.stopPropagation(),
 };
 
-/** The column of figures: one width for the longest figure ("138 +12 / 144"), so every figure of the card stands on one centre line. */
-const FIGURE_COLUMN = 'flex w-[6.75rem] shrink-0 items-center justify-center';
+/** The column of figures (72 px, sketch .hpc): one width, so every figure of the card stands on one centre line. */
+const FIGURE_COLUMN = '-mx-1 flex min-h-11 w-18 shrink-0 flex-col items-center justify-center';
 
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 
-/**
- * The chevron's slot is 30 px: the 16 px icon with 14 px to the figure's column. Its target is 44 px wide and high, the last 14 px of it hang
- * past the row's right line (-mr-3.5), so it touches neither the figure's target nor changes the row's width or height.
- */
-const CHEVRON_SLOT = 'w-[1.875rem] shrink-0';
-const CHEVRON_BUTTON = cn('flex h-11 w-11 -my-2 -mr-3.5 shrink-0 items-center justify-center rounded-sm', FOCUS_RING);
+/** A member row's place in its group: 12 px over the first under its head and under the last, so the next head keeps its 28 px. */
+const MEMBER_ROW = '[.group-head+&>.row]:pt-3! [&:last-child>.row]:pb-3!';
 
 /** A member's rows: one per character, and for a member with no character one row of their own (the DM's always, with the crown). */
 function MemberRows({ member, env, isOnline }: { member: RosterMember; env: RowsEnv; isOnline: boolean }) {
@@ -587,7 +610,7 @@ function MemberRows({ member, env, isOnline }: { member: RosterMember; env: Rows
   return (
     <>
       {own && (
-        <div data-row-item="">
+        <div data-row-item="" className={MEMBER_ROW}>
           <Row
             lead={<SymbolDisc ring={seat.ring} {...CREATURE_DISC} icon={seat.icon} className="size-10" />}
             title={member.userName}
@@ -611,7 +634,7 @@ function MemberRows({ member, env, isOnline }: { member: RosterMember; env: Rows
  * A character's row: a click or a tap opens the sheet, and a right-click or a finger's long-press the character's menu. The GM drags it
  * onto the map, with a mouse from anywhere on the row and on a touch screen from the grip at its start only, which never long-presses:
  * an iPad's own drag would otherwise lift the row at about the time the menu opens. The hit points are at the row's end, the bar under the
- * row's text; the stepper stands in the opened row.
+ * row's text; a press on the figure opens the one-row hit point panel in the row.
  */
 function CharacterLine({ character, userName, isOnline, env }: { character: RosterMember['characters'][number]; userName: string; isOnline: boolean; env: RowsEnv }) {
   const longPress = useLongPress((at) => env.onCharacterMenu(at, character.id, character.userId));
@@ -642,84 +665,22 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
     clearLastDamageCrit();
   };
 
-  const open = canAdjust && env.opened.has(character.id);
+  const open = canAdjust && shownHp !== null && env.opened.has(character.id);
   const panelId = `roster-hp-${character.id}`;
-  // The stepper stands under the bar in an opened row, where the viewer may change the points.
-  const stepper = shownHp && open && (
-    <HpStepper
-      current={shownHp.current}
-      max={shownHp.max}
-      temp={shownHp.temp}
-      label={character.name}
-      onSet={(value) => env.onHpSet(character.id, value)}
-      onStep={step}
-      onAmount={step}
-      className="h-11"
-    />
-  );
-  const critPill = downed && open && (
-    <TogglePill hit on={crit} onToggle={() => setCrit((on) => !on)} title="−1 as a critical hit: two death save failures" data-crit-pill>Crit</TogglePill>
-  );
-
-  // The figure's column: one x and one width in every row of the card, for all figures and the crit pill alike (a row's bar and stepper never give way to it).
-  const toggle = {
-    ...OWN_EVENTS,
-    onClick: (e: SyntheticEvent) => { e.stopPropagation(); env.onToggleOpened(character.id); },
-    'aria-expanded': open,
-    'aria-controls': panelId,
-  };
   // A tap on the figure opens the row and puts the caret in the field in the same tap: iOS raises the keyboard only for a focus inside the tap itself,
   // so the row is drawn at once (flushSync) and the field focused before the handler returns.
-  const typeHitPoints = (e: SyntheticEvent) => {
+  const toggleHitPoints = (e: SyntheticEvent) => {
     e.stopPropagation();
     flushSync(() => env.onToggleOpened(character.id));
-    document.getElementById(panelId)?.querySelector('input')?.focus();
+    if (!open) document.getElementById(panelId)?.querySelector('input')?.focus();
   };
-  const chevronButton = (
-    <button type="button" {...toggle} title="Change hit points" aria-label={`${open ? 'Close' : 'Change'} hit points of ${character.name}`} className={CHEVRON_BUTTON}>
-      {open ? <ChevronUp className="size-4 shrink-0 text-ink-muted" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />}
-    </button>
-  );
   const trailing = !shownHp ? undefined
-    : !canAdjust ? (
-      // A row nobody here may change: the figure in the column, the chevron's slot empty.
-      <div className="flex items-center"><div className={FIGURE_COLUMN}><HpFigure hp={shownHp} className="text-base" /></div><span className={CHEVRON_SLOT} aria-hidden="true" /></div>
-    ) : open ? (
-      // Opened: the figure has moved into the stepper; the column holds the crit pill, if one is due.
-      <div className="flex items-center">
-        <div {...OWN_EVENTS} className={cn(FIGURE_COLUMN, '-my-2')}>{critPill}</div>
-        {chevronButton}
-      </div>
-    ) : (
-      // Closed: two targets of 44 px that do not touch, the figure (opens the row and the keyboard) and the chevron (opens the row alone); -my-2 keeps them from growing the 40 px ring's row.
-      <div className="flex items-center">
-        <button type="button" {...toggle} onClick={typeHitPoints} title="Type hit points" className={cn(FIGURE_COLUMN, '-my-2 h-11 rounded-sm text-base', FOCUS_RING)}>
-          <HpFigure hp={shownHp} />
-          <span className="sr-only">, type hit points of {character.name}</span>
-        </button>
-        {chevronButton}
-      </div>
+    : !canAdjust ? <div className={FIGURE_COLUMN}><HpFigure hp={shownHp} /></div> : (
+      <button type="button" {...OWN_EVENTS} onClick={toggleHitPoints} aria-expanded={open} aria-controls={panelId} title="Change hit points" className={cn(FIGURE_COLUMN, 'rounded-sm', FOCUS_RING)}>
+        <HpFigure hp={shownHp} />
+        <span className="sr-only">, {open ? 'close' : 'change'} hit points of {character.name}</span>
+      </button>
     );
-
-  // The bar stands 12 px of ink under the player's name and 12 px over the hairline: the row's 12 px air counts from the ring, whose bottom hangs
-  // a few px under the name's baseline (40 px ring, two centred lines), so the gap is measured and the bar's margin takes up the difference.
-  const item = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = item.current;
-    if (!el) return undefined;
-    const fit = () => {
-      const name = el.querySelector<HTMLElement>('[data-presence-text]');
-      const bar = el.querySelector<HTMLElement>('.row-details > :first-child');
-      if (!name || !bar) return;
-      bar.style.marginTop = '0px';
-      bar.style.marginTop = `${12 - (bar.getBoundingClientRect().top - name.getBoundingClientRect().bottom)}px`;
-    };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(fit);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const picture = (
     <CombatantPicture
@@ -745,7 +706,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   );
 
   return (
-    <div data-row-item="" ref={item}>
+    <div data-row-item="" className={open ? cn(OPEN_ROW, '[.group-head+&]:mt-2') : MEMBER_ROW}>
       <Row
         onClick={() => env.onCharacterClick(character.id)}
         onPointerDown={longPress.onPointerDown}
@@ -770,21 +731,51 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         } : undefined}
         className={cn(
           'cursor-pointer select-none [-webkit-touch-callout:none] [&_input]:select-text',
+          // 16 px round a row with a bar (sketch), 15 over an opened one's name.
+          shownHp && 'py-4!',
+          open && 'pt-[0.9375rem]! pb-0!',
           rowDrags && 'active:cursor-grabbing',
         )}
-        fill="hover:before:bg-moss-green/5"
+        fill={open ? undefined : 'hover:before:bg-moss-green/5'}
         lead={showGrip ? <span className="relative">{grip}{picture}</span> : rowDrags ? <span title={dragTitle}>{picture}</span> : picture}
-        title={character.name}
+        title={downed ? <>{character.name}<span className="ml-2 text-sm font-semibold text-danger-ink">Down</span></> : character.name}
         pill={differs && <StatusPill size="md" tone="muted">{systemLabel}</StatusPill>}
-        line={<span className="library-row-parts"><span><PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine></span></span>}
+        line={(
+          <span className="flex flex-col">
+            <span className="library-row-parts"><span><PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine></span></span>
+            {/* In the colours and tiers of the map's bars, 10.5 px under the name (sketch .bar). */}
+            {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="mt-[0.65625rem] h-1.5 bg-fill!" />}
+          </span>
+        )}
         trailing={trailing}
       />
-      {shownHp && (
-        // Under the row's text on its full width, as the opened details of a row stand (the text column's left line): the bar 12 px of ink under the
-        // player's name (the row's air), in the colours and tiers of the map's bars, and 12 px over the stepper, 44 high, one width in every row.
-        <div className="row-details gap-y-3">
-          <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="h-1.5" />
-          {stepper && <div id={panelId} {...OWN_EVENTS}>{stepper}</div>}
+      {open && shownHp && (
+        // Under the row's text, 16 px below the bar.
+        <div id={panelId} {...OWN_EVENTS} className="pt-4 pl-13">
+          <HitPointRow
+            needsAmount
+            label={`Hit points of ${character.name}`}
+            onDamage={(amount) => step(-amount)}
+            onHeal={step}
+            items={(amount, clear) => {
+              const half = Math.floor((amount ?? 0) / 2);
+              return [
+                { kind: 'command', id: 'half', label: half > 0 ? `Half damage ${half}` : 'Half damage', disabled: half < 1, run: () => { step(-half); clear(); } },
+                ...(env.mayTemporary(character.id) ? [{ kind: 'command' as const, id: 'temporary', label: 'Temporary hit points', run: () => { env.onTemporary(character.id, amount); clear(); } }] : []),
+                { kind: 'command', id: 'set', label: 'Set hit points', disabled: amount === null, run: () => { if (amount !== null) env.onHpSet(character.id, Math.min(amount, shownHp.max)); clear(); } },
+              ];
+            }}
+          >
+            {downed && (
+              <div data-crit className="mt-3 flex items-center gap-3">
+                <span className="flex min-w-0 flex-1 flex-col gap-3">
+                  <span className="text-base font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Critical hit</span>
+                  <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Two death save failures, not one.</span>
+                </span>
+                <OnOff label="Critical hit" checked={crit} onChange={setCrit} />
+              </div>
+            )}
+          </HitPointRow>
         </div>
       )}
     </div>

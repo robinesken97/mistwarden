@@ -93,9 +93,8 @@ it('shows a character in a form (Wild Shape, Polymorph) with the form\'s hit poi
   getCampaignCharacters.mockResolvedValue({ roster: [member('dm', 'Mara'), druid] });
   render(<CampaignRoster />);
   fireEvent.click(await screen.findByTitle('Change hit points'));
-  const field = await screen.findByLabelText(/^Hit points of Ash's hero, out of 11/);
-  expect(field).toHaveValue('7');
+  expect(screen.getByRole('img', { name: 'Hit points 7, of 11' })).toBeInTheDocument();
   act(() => useGameStore.getState().setCharacterHp('p1-char', { current: 30, max: 40, temp: 0 }));
-  expect(await screen.findByLabelText(/^Hit points of Ash's hero, out of 40/)).toHaveValue('30');
+  expect(await screen.findByRole('img', { name: 'Hit points 30, of 40' })).toBeInTheDocument();
 });
 
