@@ -57,6 +57,8 @@ export interface RequestContext {
  */
 export interface AttackSituation {
   mode?: RollMode;
+  /** The mode stands: an advantage and a disadvantage cancelled in it, or the roller picked it. Without it the server adds a stat block trait's advantage (combatEvent.ts CombatAttackRequest `roll`). */
+  settled?: boolean;
   cover?: CoverLevel;
   ignoresCover?: boolean;
   /** A melee hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
@@ -77,7 +79,7 @@ const refused = (reason: string): { ok: false; reason: string } => ({ ok: false,
 const COVER_REFUSAL = 'Total cover: it cannot be targeted';
 
 /** The d20 as the roll menu rolls it in the mode it ended on. */
-const d20 = (toHit: number, s: AttackSituation): { expression: string } => ({ expression: applyRollMode(`1d20${bonus(toHit)}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression });
+const d20 = (toHit: number, s: AttackSituation): CombatAttackRequest['roll'] => ({ expression: applyRollMode(`1d20${bonus(toHit)}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression, ...(s.settled && { settled: true as const }) });
 
 /** The request's cover: half or three-quarters only (the server adds its AC); total cover is no attack. */
 function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { reason: string } {
@@ -207,7 +209,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const range = situation.thrownRange ?? attack.range;
   const name = attack.name.trim();
   const request: CombatAttackRequest = {
-    kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll: { expression: roll.expression },
+    kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
     ...(damage && { damage }),
     ...(Object.keys(traits).length > 0 && { traits }),
     ...cover, ...situationFields(situation),
@@ -332,7 +334,7 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
     return {
       ok: true, notCarried,
       request: {
-        kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId: targetTokenIds[0], roll: { expression: roll.expression },
+        kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId: targetTokenIds[0], roll,
         ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed } }),
         ...cover, ...situationFields(situation),
         // The action's name for the log ("attacks with Scimitar"), as a weapon attack names its row; the server masks it where it masks the creature.
@@ -484,7 +486,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
     const cover = coverOf(situation);
     if ('reason' in cover) return refused(cover.reason);
     requests.push({
-      kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll: { expression: roll.expression },
+      kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
       ...(damage && { damage }), ...cover, ...situationFields(situation), spell, ...casting, ...secretOf(ctx),
     });
   }

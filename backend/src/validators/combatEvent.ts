@@ -75,7 +75,7 @@ const CombatAttackRequestSchema = z.object({
   mapId: id,
   actorTokenId: id,
   targetTokenId: id,
-  roll: z.object({ expression }).strict(),
+  roll: z.object({ expression, settled: z.literal(true).optional() }).strict(),
   damage: attackDamage.optional(),
   traits: traits.optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
@@ -226,6 +226,8 @@ const target = z.object({
   passedBy: name.optional(),
   disadvantage: name.optional(),
   automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
+  byTraits: z.array(name).max(20).optional(),
+  traitsNotRolled: z.array(name).max(20).optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({

@@ -11,6 +11,8 @@
  * - `legendaryMax`: the DM's count where the stat block gives none, or a different one;
  * - `resistanceUsed`: Legendary Resistance used since the last long rest;
  * - `dailyUsed`: the uses of each "X/Day" entry spent since the last long rest, by key;
+ * - `slotsUsed`: spell slots spent since the last long rest, by spell level (creatureSpells.ts);
+ * - `spellsUsed`: uses spent of each spell that has uses a day, by its name, since the last long rest;
  * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration).
  *
  * The GM's alone: never sent to a player (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
@@ -21,6 +23,7 @@ import {
   dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, turnStartHeals,
   type DailyEntry, type LegendaryAction, type RechargeEntry, type TurnStartHeal,
 } from './creatureActions';
+import { spellcastingOf, type CasterSpell, type Spellcasting } from './creatureSpells';
 
 export interface CreatureCombatState {
   spent?: string[];
@@ -29,6 +32,8 @@ export interface CreatureCombatState {
   legendaryMax?: number;
   resistanceUsed?: number;
   dailyUsed?: Record<string, number>;
+  slotsUsed?: Record<string, number>;
+  spellsUsed?: Record<string, number>;
   damagedBy?: string[];
 }
 
@@ -58,6 +63,8 @@ export function readCreatureState(value: unknown): CreatureCombatState {
     legendaryMax: count(v.legendaryMax),
     resistanceUsed: count(v.resistanceUsed),
     dailyUsed: counts(v.dailyUsed),
+    slotsUsed: counts(v.slotsUsed),
+    spellsUsed: counts(v.spellsUsed),
     damagedBy: damagedBy?.length ? damagedBy : undefined,
   };
   return Object.fromEntries(Object.entries(state).filter(([, x]) => x !== undefined)) as CreatureCombatState;
@@ -69,6 +76,31 @@ export function storedCreatureState(state: CreatureCombatState): CreatureCombatS
   return Object.keys(clean).length ? clean : null;
 }
 
+/** A count with its maximum: what is spent and what is left. */
+export interface Uses { max: number; used: number; left: number }
+
+const usesOf = (spent: number | undefined, max: number): Uses => {
+  const used = Math.min(spent ?? 0, max);
+  return { max, used, left: max - used };
+};
+
+/** A spellcasting trait with what is left of it. `slots` null: cantrips. A spell of `perDay` is spent under its `name`. */
+export type CreatureSpellcasting = Omit<Spellcasting, 'levels' | 'perDay'> & {
+  levels: Array<{ level: number; spells: CasterSpell[]; slots: Uses | null }>;
+  perDay: Array<CasterSpell & Uses>;
+};
+
+function spellcastingView(casting: Spellcasting[], state: CreatureCombatState): CreatureSpellcasting[] {
+  return casting.map((trait) => ({
+    ...trait,
+    levels: trait.levels.map(({ level, slots, spells }) => ({ level, spells, slots: slots === null ? null : usesOf(state.slotsUsed?.[level], slots) })),
+    perDay: trait.perDay.flatMap(({ uses, spells }) => spells.map((spell) => ({
+      ...spell,
+      ...usesOf(trait.dailyKey ? state.dailyUsed?.[trait.dailyKey] : state.spellsUsed?.[spell.name], uses),
+    }))),
+  }));
+}
+
 /** What the GM is shown of a creature: what its stat block gives, and what of it is left. */
 export interface CreatureView {
   /** `rolled`: the d6 that left a spent entry spent. */
@@ -78,6 +110,9 @@ export interface CreatureView {
   legendaryResistance: { max: number; used: number; left: number } | null;
   daily: Array<DailyEntry & { used: number; left: number }>;
   turnStartHeals: Array<Omit<TurnStartHeal, 'hook'>>;
+  spellcasting: CreatureSpellcasting[];
+  /** The spellcasting traits not read, each with the part that was not: the DM counts these by hand. */
+  spellsUnread: string[];
   multiattack: ReturnType<typeof multiattackOf>;
   lair: ReturnType<typeof lairOf>;
   damagedBy: string[];
@@ -91,6 +126,7 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
   const used = state.legendaryUsed ?? 0;
   const resistance = legendaryResistanceOf(statBlock);
   const resistanceUsed = Math.min(state.resistanceUsed ?? 0, resistance ?? 0);
+  const spells = spellcastingOf(statBlock);
   return {
     recharge: rechargeEntries(statBlock).map((e) => {
       const rolled = spent.has(e.key) ? state.rechargeRolled?.[e.key] : undefined;
@@ -105,6 +141,8 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
       return { ...e, used: spentUses, left: e.max - spentUses };
     }),
     turnStartHeals: turnStartHeals(statBlock).map(({ hook: _hook, ...rest }) => rest),
+    spellcasting: spellcastingView(spells.casting, state),
+    spellsUnread: spells.unread,
     multiattack: multiattackOf(statBlock),
     lair: lairOf(statBlock),
     damagedBy: state.damagedBy ?? [],
@@ -123,6 +161,10 @@ export interface CreatureUpdate {
   resistance?: { spend: true } | { used: number } | { step: 1 | -1 };
   /** Count one use of an "X/Day" entry up or down, or set how many are spent. */
   daily?: { key: string } & ({ used: number } | { step: 1 | -1 });
+  /** Spend a spell slot of a level (`step: 1`), give one back (`step: -1`), or set how many are spent. */
+  slot?: { level: number } & ({ used: number } | { step: 1 | -1 });
+  /** The same for a spell with uses a day, by its name. */
+  spell?: { key: string } & ({ used: number } | { step: 1 | -1 });
   /** Forget the damage types taken since the creature's turn began. */
   clearDamage?: true;
 }
@@ -205,6 +247,27 @@ export function applyCreatureUpdate(statBlock: unknown, stored: unknown, update:
     if (used > entry.max) return { error: `${entry.key} is used up (${entry.max}/Day)` };
     state.dailyUsed = { ...state.dailyUsed, [entry.key]: used };
   }
+  if (update.slot) {
+    const { level } = update.slot;
+    const slots = spellcastingOf(statBlock).casting.flatMap((t) => t.levels).find((l) => l.level === level)?.slots;
+    if (!slots) return { error: `The stat block has no spell slots of level ${level}` };
+    const used = 'step' in update.slot ? stepped(Math.min(state.slotsUsed?.[level] ?? 0, slots), update.slot.step, slots) : update.slot.used;
+    if (used > slots) return { error: `It has only ${slots} spell slots of level ${level}` };
+    state.slotsUsed = { ...state.slotsUsed, [level]: used };
+  }
+  if (update.spell) {
+    const key = update.spell.key.toLowerCase();
+    const found = spellcastingView(spellcastingOf(statBlock).casting, state)
+      .flatMap((t) => t.perDay.map((spell) => ({ spell, dailyKey: t.dailyKey })))
+      .find((s) => s.spell.name === key);
+    if (!found) return { error: `The stat block has no spell "${update.spell.key}" with uses a day` };
+    const { max } = found.spell;
+    const used = 'step' in update.spell ? stepped(found.spell.used, update.spell.step, max) : update.spell.used;
+    if (used > max) return { error: `${key} is used up (${max}/Day)` };
+    // A trait counted by its name is kept with the other "X/Day" entries.
+    if (found.dailyKey) state.dailyUsed = { ...state.dailyUsed, [found.dailyKey]: used };
+    else state.spellsUsed = { ...state.spellsUsed, [key]: used };
+  }
   if (update.clearDamage) delete state.damagedBy;
   return { state: readCreatureState(state) };
 }
@@ -235,7 +298,9 @@ export function startTurnState(stored: unknown, recharged: readonly string[], fa
  * when the monster finishes a short or long rest") and those "after a Short or
  * Long Rest"; a long rest those too, the ones "after a Long Rest", and the
  * uses of Legendary Resistance and every other X/Day entry ("must finish a
- * long rest to regain expended uses"), and every legendary action.
+ * long rest to regain expended uses"), and every legendary action. Spell slots
+ * and a spell's uses a day come back with a long rest alone: no SRD caster's
+ * text gives any back on a short one.
  */
 export function restState(statBlock: unknown, stored: unknown, rest: 'short' | 'long'): { state: CreatureCombatState; restored: string[] } {
   const state = readCreatureState(stored);
@@ -247,9 +312,10 @@ export function restState(statBlock: unknown, stored: unknown, rest: 'short' | '
     ...state,
     spent: [...spent].filter((k) => !restored.includes(k)),
     rechargeRolled: Object.fromEntries(Object.entries(state.rechargeRolled ?? {}).filter(([k]) => !restored.includes(k))),
-    ...(rest === 'long' && { resistanceUsed: undefined, dailyUsed: undefined, legendaryUsed: undefined }),
+    ...(rest === 'long' && { resistanceUsed: undefined, dailyUsed: undefined, legendaryUsed: undefined, slotsUsed: undefined, spellsUsed: undefined }),
   };
   if (rest === 'long') {
+    restored.push(...(state.slotsUsed ? ['Spell slots'] : []), ...Object.keys(state.spellsUsed ?? {}));
     restored.push(...Object.keys(state.dailyUsed ?? {}), ...(state.resistanceUsed ? ['Legendary Resistance'] : []), ...(state.legendaryUsed ? ['Legendary actions'] : []));
   }
   return { state: readCreatureState(next), restored };
