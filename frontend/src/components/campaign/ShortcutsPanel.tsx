@@ -18,8 +18,12 @@ interface ShortcutsPanelProps {
   role: string | null | undefined;
 }
 
+/** The window's sentence: the Mapmaker group's head says when, so its rows do not. */
+const said = (does: string) => `${does.replace(/, while Mapmaker is on$/, '')}.`;
+const forMapmaker = (s: MapShortcut) => s.who === 'gm' && /Mapmaker|painted/.test(s.does);
+
 /**
- * One group of rows in the window's one table, so both groups share one key column and the descriptions start at one x. Rows are ruled (12 / line / 12,
+ * One group of rows in the window's one table, so all groups share one key column and the descriptions start at one x. Rows are ruled (12 / line / 12,
  * measured to the key cap's frame); the first row under the group head has no hairline.
  */
 function ShortcutGroup({ caption, shortcuts, first }: { caption: string; shortcuts: MapShortcut[]; first?: boolean }) {
@@ -44,7 +48,7 @@ function ShortcutGroup({ caption, shortcuts, first }: { caption: string; shortcu
               ))}
             </div>
           </td>
-          <td className="py-3 align-middle text-ink"><span className="block [text-box:trim-both_cap_alphabetic]">{s.does}</span></td>
+          <td className="py-3 align-middle text-ink"><span className="block [text-box:trim-both_cap_alphabetic]">{said(s.does)}</span></td>
         </tr>
       ))}
     </tbody>
@@ -54,7 +58,8 @@ function ShortcutGroup({ caption, shortcuts, first }: { caption: string; shortcu
 export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelProps) {
   const shown = shortcutsFor(role);
   const map = shown.filter((s) => s.who !== 'gm');
-  const walls = shown.filter((s) => s.who === 'gm');
+  const walls = shown.filter((s) => s.who === 'gm' && !forMapmaker(s));
+  const mapmaker = shown.filter(forMapmaker);
 
   return (
     <Modal open={open} onClose={onClose} title="Keyboard shortcuts" icon={Keyboard} size="md">
@@ -62,7 +67,7 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
         Click the map first, so the keys go to it. Shift+Tab leaves it. None of them act while you type. On a Mac, use Cmd where it says Ctrl.
       </ModalLead>
       <table className="w-full text-sm">
-        <colgroup><col className="w-40" /><col /></colgroup>
+        <colgroup><col className="w-36" /><col /></colgroup>
         <thead className="sr-only">
           <tr>
             <th scope="col">Keys</th>
@@ -71,6 +76,7 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
         </thead>
         <ShortcutGroup caption="On the map" shortcuts={map} first />
         {walls.length > 0 && <ShortcutGroup caption="Walls and undo, yours alone" shortcuts={walls} />}
+        {mapmaker.length > 0 && <ShortcutGroup caption="Mapmaker, yours alone" shortcuts={mapmaker} />}
       </table>
     </Modal>
   );
