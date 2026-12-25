@@ -803,6 +803,17 @@ Identify takes `curseToo`: whether a curse is shown with the item, or stays the 
 
 `PUT /api/characters/:id` in a campaign, by anyone but the DM: `403` with `code: "ATTUNEMENT_FULL"` for one attuned item more than the sheet may hold, and `403` with `code: "ITEM_CURSED"` for a save that gives up an item whose shown curse binds. The DM's save is refused neither.
 
+### Event prompts
+
+The DM's alone (`403` for players and spectators): up to 10 moments of the table's own rules. As one happens the DMs get a card (`event.prompt`, WebSocket guide); nothing is rolled or applied.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `GET /api/campaigns/:campaignId/event-prompts` | | `200 { prompts }` |
+| `PUT /api/campaigns/:campaignId/event-prompts` | `{ prompts }`, the whole list | `200 { prompts }` as stored; `400` with a message |
+
+An entry is `{ id, label, when, amount?, who, save?, tableId?, note?, on }`: `label` has up to 80 characters and `note` 500; `when` is `half`, `zero`, `critical`, `bigHit` (with `amount`, the least damage) or `turnEnd`; `who` is `characters`, `creatures` or `both`; `save` is `{ ability, dc? }`; `tableId` names a random table of the campaign, and is gone once the table is. An entry sent without an `id` is given one. No campaign payload carries the list.
+
 ### Random tables
 
 The DM's alone (`403` for players and spectators). Writes and rolls share the table-action limit.

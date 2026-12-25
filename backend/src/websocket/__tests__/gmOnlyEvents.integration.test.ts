@@ -32,6 +32,7 @@ import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUnd
 import { tellDeath } from '../../services/deathNotice';
 import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
+import { clearEventPrompts } from '../../services/eventPrompts';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 import { RateLimiter } from '../shared';
 
@@ -121,6 +122,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
+  'event.prompt.close': () => ({ id: randomUUID() }),
   'exploration:reset': () => ({ mapId }),
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
@@ -221,7 +223,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'door.notice', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
+const GM_ALONE = ['door.knock', 'door.notice', 'event.prompt.close', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -501,6 +503,33 @@ describe('what only the DM is sent of the conditions of a scene', () => {
     expect(heard).toEqual([[], []]);
     await prisma.map.update({ where: { id: mapId }, data: { sceneConditions: [] } });
     for (const client of [gm, ...members]) client.disconnect();
+  });
+});
+
+describe('event.prompt', () => {
+  it('reaches the DM as a creature falls, and neither the player nor a spectator', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: [{ id: 'p', label: 'Falls', when: 'zero', who: 'both', on: true }] } });
+    const members = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await prisma.user.create({ data: { email: `prompt-${role}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: role } });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
+    const clients: ClientSocket[] = [];
+    for (const id of members) clients.push(await server.connectAndAuth(await server.loginAs(id), campaignId));
+    const [gm, player, spectator] = clients;
+    const heard = [record(player), record(spectator)];
+    const card = waitForEvent<{ id: string }>(gm, 'event.prompt');
+    gm.emit('token.damage', { mapId, tokenId: tokenC, parts: [{ amount: 50, type: 'slashing' }] });
+    expect(await card).toMatchObject({ labels: ['Falls'], who: { tokenId: tokenC } });
+    const closed = waitForEvent(gm, 'event.prompt.close');
+    gm.emit('event.prompt.close', { id: (await card).id });
+    expect(await closed).toEqual({ id: (await card).id });
+    await expectNoEvent(player, 'never-sent', 400);
+    for (const events of heard) expect(events.filter((e) => e.startsWith('event.prompt'))).toEqual([]);
+    clearEventPrompts();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: [] } });
+    for (const client of clients) client.disconnect();
   });
 });
 

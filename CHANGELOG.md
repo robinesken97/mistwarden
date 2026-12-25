@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (reminders of your own rules, server only)
+- The DM can list up to ten moments of the table's own rules, such as a creature falling to half its hit points, a critical hit or the end of a turn, each with a save, a random table or a note. As one happens the DMs get a card; players are told nothing, and nothing is rolled. No screen for it yet.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 

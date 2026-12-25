@@ -138,6 +138,8 @@ const TESTED: Record<string, string> = {
   'PATCH /api/campaigns/:campaignId/tables/:tableId': 'routes/__tests__/campaignTables.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/tables/:tableId': 'routes/__tests__/campaignTables.e2e.test.ts',
   'POST /api/campaigns/:campaignId/tables/:tableId/roll': 'routes/__tests__/campaignTables.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/event-prompts': 'routes/__tests__/campaignEventPrompts.e2e.test.ts',
+  'PUT /api/campaigns/:campaignId/event-prompts': 'routes/__tests__/campaignEventPrompts.e2e.test.ts',
   'POST /api/campaigns/:campaignId/ai/write': 'routes/__tests__/campaignAi.e2e.test.ts',
   'GET /api/campaigns/:campaignId/ai/player-help': 'routes/__tests__/campaignAiPlayers.e2e.test.ts',
   'POST /api/campaigns/:campaignId/ai/backstory': 'routes/__tests__/campaignAiPlayers.e2e.test.ts',

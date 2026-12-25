@@ -50,6 +50,7 @@ import { clearOffers, openFor, type ReactionOffer } from '../../services/reactio
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { clearTurnings } from '../../services/turnUndead';
+import { clearEventPrompts } from '../../services/eventPrompts';
 import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { changeCharacterHitPoints } from '../handlers/characters';
@@ -3282,6 +3283,57 @@ describe('a hidden disease put on a creature and advanced', () => {
     expect(sick[who].filter(([e, p]) => e.startsWith('dice.rolled') && (p as { kind?: string }).kind === 'save')).toEqual([]);
     expect(sick[who].filter(([e]) => e === 'effects.state').flatMap(([, p]) => (p as { effects: unknown[] }).effects)).toEqual([]);
     expect(sick[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+  });
+});
+
+/**
+ * The DM's event prompts (services/eventPrompts.ts) with a filled list: hit points of the wizard, the orc and a hidden sheet
+ * change, a setting is saved, and everyone reads the campaign and asks for the open cards. The list and the cards are the DM's.
+ */
+describe('the DM\'s reminders of their own rules', () => {
+  const PROMPT = `Gloaming Scar ${runId}`;
+  const NOTE = `Whisper of the ${runId} pact`;
+  const PROMPT_FORMS: Forms = { label: new RegExp(PROMPT), note: new RegExp(NOTE), event: /event\.prompt/ };
+  const reminded = {} as Record<Who, Array<[string, unknown]>>;
+  beforeAll(async () => {
+    const before = await prisma.character.findMany({ where: { id: { in: [wizardId, hiddenSheetId] } }, select: { id: true, data: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: toJson((['half', 'zero', 'turnEnd'] as const).map((when) => ({ id: when, label: PROMPT, note: NOTE, when, who: 'both', on: true }))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const id of [wizardId, hiddenSheetId]) await changeCharacterHitPoints(getSocketInstance(), campaignId, id, -9999);
+    expect(await ask('gm', 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 9999, type: 'slashing' }] })).toMatchObject({ ok: true });
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      if (who === 'gm') expect((await agent.put(`/api/campaigns/${campaignId}`).send({ playersMayDraw: true })).status).toBe(200);
+      for (const url of ['/api/campaigns', `/api/campaigns/${campaignId}`]) heard[who].push([url, (await agent.get(url).expect(200)).body]);
+      const list = await agent.get(`/api/campaigns/${campaignId}/event-prompts`);
+      expect(list.status).toBe(who === 'gm' ? 200 : 403);
+      heard[who].push(['the list', list.body]);
+      sockets[who].emit('reactions.request_state');
+    }
+    await barrier();
+    for (const who of WHO) reminded[who] = [...heard[who]];
+    for (const { id, data } of before) await prisma.character.update({ where: { id }, data: { data: data as Prisma.InputJsonValue } });
+  });
+
+  afterAll(async () => {
+    clearEventPrompts(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: [] } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM of all three creatures, live and again on request', () => {
+    expect(found(JSON.stringify(reminded.gm), PROMPT_FORMS)).toEqual(every(PROMPT_FORMS));
+    expect(reminded.gm.filter(([e]) => e === 'event.prompt')).toHaveLength(6);
+    // The settings went out to everyone.
+    expect(reminded.alice.filter(([e]) => e === 'campaign.settings.updated')).toHaveLength(1);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of them', (who) => {
+    expect(found(JSON.stringify(reminded[who]), PROMPT_FORMS)).toEqual([]);
+    expect(JSON.stringify(reminded[who])).not.toContain('eventPrompts');
   });
 });
 

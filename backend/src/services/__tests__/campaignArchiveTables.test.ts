@@ -18,6 +18,7 @@ import { prepareCampaignExport } from '../campaignExporter';
 import { prepareTables, ImportReport } from '../campaignImportContent';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers } from '../../__tests__/helpers/db';
 import { openArchiveFile } from '../../utils/archive';
+import { CampaignSettingsSchema } from '../../validators/campaignImport';
 
 let userId: string;
 
@@ -75,6 +76,23 @@ it('carries what rows give and the library tables they name, and rolls the impor
   expect(outer.rows).toEqual([{ from: 1, to: 10, text: 'b', gives: gives(copy.id) }]);
   // The library table itself does not travel.
   expect(await prisma.libraryTable.count({ where: { source: libraryTable.source } })).toBe(0);
+});
+
+it('carries the event prompts, each naming the copy of its table; an archive without them has none', async () => {
+  const source = (await createTestCampaign(userId, { name: 'Prompting' })).id;
+  await prisma.campaignMembership.create({ data: { userId, campaignId: source, role: 'GM', characterIds: [] } });
+  const wounds = await prisma.campaignTable.create({ data: { campaignId: source, name: 'Wounds', die: 'd4', rows: [{ from: 1, to: 4, text: 'A scar' }] } });
+  const prompt = { id: 'p1', label: 'Wound', when: 'half', who: 'characters', save: { ability: 'con' }, on: true };
+  await prisma.campaign.update({ where: { id: source }, data: { eventPrompts: [{ ...prompt, tableId: wounds.id }, { ...prompt, id: 'p2', tableId: 'gone' }] } });
+  const promptsOf = async (id: string) => (await prisma.campaign.findUniqueOrThrow({ where: { id }, select: { eventPrompts: true } })).eventPrompts;
+
+  const imported = (await importCampaign(await exportTo(source), userId)).campaignId;
+  const [copy] = await tablesOf(imported);
+  expect(await promptsOf(imported)).toEqual([{ ...prompt, tableId: copy.id }, { ...prompt, id: 'p2' }]);
+  // As an archive made before them reads: the field left out, or nothing that can be read.
+  expect(CampaignSettingsSchema.parse({ name: 'Old' })).not.toHaveProperty('eventPrompts');
+  expect(CampaignSettingsSchema.parse({ name: 'Odd', eventPrompts: 'x' }).eventPrompts).toBeUndefined();
+  expect(await promptsOf((await createTestCampaign(userId, { name: 'New' })).id)).toEqual([]);
 });
 
 it('writes no file for a campaign without tables, and loads an archive without one', async () => {
