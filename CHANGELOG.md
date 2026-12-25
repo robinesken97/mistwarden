@@ -13,6 +13,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (Lucky on the sheet's initiative)
 - A click on Initiative on the sheet rolls a 1 again with Lucky, as the server's own initiative roll does. What the app says of a cast (a second spell in a turn, a missing material) no longer disappears as the cast is saved.
 
+### Added (reminders of your own rules, server only)
+- The DM can list up to ten moments of the table's own rules, such as a creature falling to half its hit points, a critical hit or the end of a turn, each with a save, a random table or a note. As one happens the DMs get a card; players are told nothing, and nothing is rolled. No screen for it yet.
+
 ### Added (creatures' traits that act by themselves)
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 

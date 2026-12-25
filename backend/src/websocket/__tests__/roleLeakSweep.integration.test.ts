@@ -50,6 +50,7 @@ import { clearOffers, openFor, type ReactionOffer } from '../../services/reactio
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { clearTurnings } from '../../services/turnUndead';
+import { clearEventPrompts } from '../../services/eventPrompts';
 import { visibleLog } from '../../services/playerAi';
 import { promptDeathSave } from '../../services/deathSavePrompt';
 import { onReducedToZero } from '../../services/featureKill';
@@ -3403,6 +3404,57 @@ describe('a hidden disease put on a creature and advanced', () => {
 });
 
 /**
+ * The DM's event prompts (services/eventPrompts.ts) with a filled list: hit points of the wizard, the orc and a hidden sheet
+ * change, a setting is saved, and everyone reads the campaign and asks for the open cards. The list and the cards are the DM's.
+ */
+describe('the DM\'s reminders of their own rules', () => {
+  const PROMPT = `Gloaming Scar ${runId}`;
+  const NOTE = `Whisper of the ${runId} pact`;
+  const PROMPT_FORMS: Forms = { label: new RegExp(PROMPT), note: new RegExp(NOTE), event: /event\.prompt/ };
+  const reminded = {} as Record<Who, Array<[string, unknown]>>;
+  beforeAll(async () => {
+    const before = await prisma.character.findMany({ where: { id: { in: [wizardId, hiddenSheetId] } }, select: { id: true, data: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: toJson((['half', 'zero', 'turnEnd'] as const).map((when) => ({ id: when, label: PROMPT, note: NOTE, when, who: 'both', on: true }))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const id of [wizardId, hiddenSheetId]) await changeCharacterHitPoints(getSocketInstance(), campaignId, id, -9999);
+    expect(await ask('gm', 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 9999, type: 'slashing' }] })).toMatchObject({ ok: true });
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      if (who === 'gm') expect((await agent.put(`/api/campaigns/${campaignId}`).send({ playersMayDraw: true })).status).toBe(200);
+      for (const url of ['/api/campaigns', `/api/campaigns/${campaignId}`]) heard[who].push([url, (await agent.get(url).expect(200)).body]);
+      const list = await agent.get(`/api/campaigns/${campaignId}/event-prompts`);
+      expect(list.status).toBe(who === 'gm' ? 200 : 403);
+      heard[who].push(['the list', list.body]);
+      sockets[who].emit('reactions.request_state');
+    }
+    await barrier();
+    for (const who of WHO) reminded[who] = [...heard[who]];
+    for (const { id, data } of before) await prisma.character.update({ where: { id }, data: { data: data as Prisma.InputJsonValue } });
+  });
+
+  afterAll(async () => {
+    clearEventPrompts(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: [] } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM of all three creatures, live and again on request', () => {
+    expect(found(JSON.stringify(reminded.gm), PROMPT_FORMS)).toEqual(every(PROMPT_FORMS));
+    expect(reminded.gm.filter(([e]) => e === 'event.prompt')).toHaveLength(6);
+    // The settings went out to everyone.
+    expect(reminded.alice.filter(([e]) => e === 'campaign.settings.updated')).toHaveLength(1);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of them', (who) => {
+    expect(found(JSON.stringify(reminded[who]), PROMPT_FORMS)).toEqual([]);
+    expect(JSON.stringify(reminded[who])).not.toContain('eventPrompts');
+  });
+});
+
+/**
  * A creature marked as out of breath (services/suffocating.ts), on a hidden token and on the orc the players see: no member is
  * told the mark, the rounds that give its Constitution away, nor what each turn says, and none may set it.
  */
@@ -4479,6 +4531,8 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
 
     // Bob's hit drops her, as an applied attack tells it.
     await onReducedToZero(getSocketInstance(), campaignId, bobPcId, { tokenId: 'pc', characterId: wizardId, name: 'Aldra', hostile: false });
+    // Heard before the sockets close.
+    await barrier();
 
     // Everyone reloads.
     for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
@@ -4552,7 +4606,10 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
   it.each(OTHERS)('%s is sent neither the id nor the name of a sheet beside its token, live or after a reload', (who) => {
     expect(linked(all[who], 'pc', PC())).toEqual([]);
     expect(linked(all[who], 'warden', NPC())).toEqual([]);
-    for (const list of [...sentMaps(who), rest[who].map]) for (const id of ['pc', 'warden']) expect(list.find((t) => t.id === id)).toMatchObject({ name: '', characterId: null });
+    // The maps of that stretch: what is heard now came after her token was removed.
+    const maps = all[who].filter(([e]) => e === 'map.changed').map(([, p]) => (p as { mapData: { tokens: SentToken[] } }).mapData.tokens);
+    expect(maps.length).toBeGreaterThan(0);
+    for (const list of [...maps, rest[who].map]) for (const id of ['pc', 'warden']) expect(list.find((t) => t.id === id)).toMatchObject({ name: '', characterId: null });
     expect(JSON.stringify(all[who])).not.toContain(npcId);
   });
 

@@ -35,6 +35,8 @@ import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets'
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
 import { MAX_TABLES } from '../validators/randomTables';
+import { importedEventPrompts } from './eventPrompts';
+import { toJson } from '../utils/prisma-json';
 import { defaultContentPolicy } from '../validators/campaigns';
 import { cutText } from '../utils/cutText';
 import { removeNulCharacters } from '../validators/nulCharacter';
@@ -1037,11 +1039,16 @@ export async function importCampaign(
           }
 
           // The DM's random tables (Mistwarden, 2026-12-25). An archive without them has no such file.
+          const newTableIds = new Map<string, string>();
           const tablesEntry = directory.files.find((f) => f.path === 'tables/tables.json');
           if (tablesEntry) {
             const tablesRaw = await readListEntry(archivePath, tablesEntry, total, null, 'Random tables', report,
               { max: MAX_TABLES, one: 'random table', many: 'random tables' });
-            if (Array.isArray(tablesRaw)) await tx.campaignTable.createMany({ data: prepareTables(tablesRaw, report, newCampaignId) });
+            if (Array.isArray(tablesRaw)) await tx.campaignTable.createMany({ data: prepareTables(tablesRaw, report, newCampaignId, newTableIds) });
+          }
+          // The DM's event prompts, each naming the import's own copy of its table.
+          if (campaignSettings.eventPrompts?.length) {
+            await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds, (text) => report.warn(text))) }, select: { id: true } });
           }
 
           // The campaign's own classes and subclasses, each keeping its source (Mistwarden, 2026-12-06).

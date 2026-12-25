@@ -46,6 +46,7 @@ import { registerDamageHandlers } from './handlers/damage';
 import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
 import { registerCombatHandlers } from './handlers/combat';
 import { registerTurnUndeadHandlers } from './handlers/turnUndead';
+import { registerEventPromptHandlers } from './handlers/eventPrompts';
 import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerSummonHooks } from '../services/summons';
@@ -402,6 +403,7 @@ export function registerEventHandlers(io: Server): void {
     registerCreatureCombatHandlers(io, socket);
     registerCombatHandlers(io, socket);
     registerTurnUndeadHandlers(io, socket);
+    registerEventPromptHandlers(io, socket);
     registerTransformHandlers(io, socket);
 
     // ============================================

@@ -162,6 +162,7 @@ import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaxi
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags, skillCheck } from './effectClock';
+import { promptBluntedCritical } from './eventPrompts';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { againstCharmer, attackInFear } from './bindingSources';
@@ -1672,6 +1673,8 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   const credited = event.actor?.characterId ?? undefined;
   if (damage.amount === 0) {
     await prisma.$transaction((tx) => dealt(tx, 0));
+    // No hit points change, so nothing below tells the DM's own rules of it (services/eventPrompts.ts).
+    if (target.critical && token && before) await promptBluntedCritical(io, campaignId, creature.mapId, token);
   } else if (creature.characterId) {
     await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed }) => dealt(tx, taken, told, keptBy, killed), target.knockOut === true);
   } else {

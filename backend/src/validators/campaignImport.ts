@@ -183,6 +183,8 @@ export const CampaignSettingsSchema = z.object({
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // Absent before the event prompts, or no list: none. Each entry is read by itself (services/eventPrompts.ts importedEventPrompts).
+  eventPrompts: z.array(z.unknown()).max(100).optional().catch(undefined),
   // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
   galleryFolderOrder: GalleryFolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
