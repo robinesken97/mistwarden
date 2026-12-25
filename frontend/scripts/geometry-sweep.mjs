@@ -509,8 +509,8 @@ const SURFACES = {
       return (await stack.count()) ? stack : panel;
     },
   },
-  // Dialogs with a footer: Invite Player (GM) and About, from Campaign info.
-  Invite: { roles: ['gm'], open: (page) => fromCampaignInfo(page, 'Invite Player', 'Invite Player') },
+  // Dialogs with a footer: Invite player (GM) and About, from Campaign info.
+  Invite: { roles: ['gm'], open: (page) => fromCampaignInfo(page, 'Invite player', 'Invite player') },
   About: { open: (page) => fromCampaignInfo(page, 'About Mistwarden', /^About/) },
   // Crop Avatar, on the profile page, with a picture drawn here.
   CropAvatar: {

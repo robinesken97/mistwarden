@@ -21,7 +21,7 @@ import OpenRow from '@/components/common/OpenRow';
 
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 /** A detail row's value, centred in its column at the row's end. */
-const VALUE = 'block w-24 text-center text-sm text-ink';
+const VALUE = 'block w-24 text-center text-sm break-words text-ink';
 
 const STATUS_LABEL: Record<CampaignStatus, string> = {
   PREPARATION: 'Preparation', ACTIVE: 'Active', PAUSED: 'Paused', COMPLETED: 'Completed', ARCHIVED: 'Archived', INACTIVE: 'Inactive',

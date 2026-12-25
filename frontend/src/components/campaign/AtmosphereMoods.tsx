@@ -121,7 +121,6 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 type="button"
                 data-menu={mood.id}
                 aria-pressed={on}
-                aria-haspopup="menu"
                 aria-label={mood.name}
                 title="Right-click for more."
                 onClick={() => tap(mood)}
