@@ -108,7 +108,7 @@ export default function HeadAbilities({ abilities, saves, creature, quiet }: { a
               const content = <span className={INK}>{fail ? 'Fail' : bonus}</span>;
               return buttonProps ? (
                 // after: a 50 by 44 px tap area round the 46 by 40 tile.
-                <button key={ability} type="button" aria-label={said} title={`${nameOf(ability)} save`} {...buttonProps} className={cn(tile, 'outline-hidden after:absolute after:-inset-0.5 focus-visible:outline-2 focus-visible:outline-brand', proficient ? 'hover:bg-brand-ink/30' : 'hover:bg-fill-on')}>{content}</button>
+                <button key={ability} type="button" aria-label={said} title={`${nameOf(ability)} save`} {...buttonProps} className={cn(tile, 'select-none outline-hidden [-webkit-touch-callout:none] after:absolute after:-inset-0.5 focus-visible:outline-2 focus-visible:outline-brand', proficient ? 'hover:bg-brand-ink/30' : 'hover:bg-fill-on')}>{content}</button>
               ) : (
                 <div key={ability} role="group" aria-label={said} title={`${nameOf(ability)} save`} className={tile}>{content}</div>
               );

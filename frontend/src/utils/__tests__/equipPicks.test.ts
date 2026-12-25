@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { ItemSummary } from '@/types/items';
 import {
-  consumeItem, equipPlaces, equipSlotWarnings, handConflict, pickArmor, pickAttuned, pickHand, pickWorn, placeOptions, takeOffHeld, takeOffQuestion, takenOffLine,
+  consumeItem, equipPlaces, equipSlotWarnings, handConflict, pickArmor, pickAttuned, pickHand, pickWorn, placeOptions, takeOffHeld, takenOffLine,
   toggleAttune, toggleEquip, type HandPick,
 } from '../sheetMechanics';
 
@@ -101,7 +101,6 @@ describe('the hands', () => {
     });
     it('the other way round the greatsword comes off', () => {
       const two = [on('Greatsword'), pack('Shield')];
-      expect(takeOffQuestion(handConflict(two, 'off', ref(two, 1))!)).toBe('Shield needs a free hand. Take off the Greatsword?');
       expect(hands(after(two, (s) => pickHand(s, 'off', ref(two, 1), { makeRoom: true })))).toEqual([null, 'Shield']);
       expect(hands(after(two, (s) => pickHand(s, 'off', ref(two, 1))))).toEqual(['Greatsword', 'Shield']);
     });
@@ -121,7 +120,6 @@ describe('the hands', () => {
     // The shield takes nothing off, only one hand from the grip; by hand the grip stays and is warned.
     const conflict = handConflict(both, 'off', ref(rows, 1))!;
     expect(conflict).toEqual({ reason: 'Shield needs a free hand', takeOff: [], oneHand: { index: 0, name: 'Longsword' } });
-    expect(takeOffQuestion(conflict)).toBe('Shield needs a free hand. Hold the Longsword in one hand?');
     expect(takenOffLine(conflict)).toBe('Longsword held in one hand: Shield needs a free hand');
     expect(after(both, (s) => pickHand(s, 'off', ref(rows, 1), { makeRoom: true }))).toEqual([on('Longsword', { hands: 1, hand: 'main' }), on('Shield', { hand: 'off' })]);
     const byHand = after(both, (s) => pickHand(s, 'off', ref(rows, 1)));
@@ -137,7 +135,6 @@ describe('the hands', () => {
     const rows = [on('Longsword', { hands: 2 }), on('Club'), on('Handaxe'), pack('Shield')];
     const conflict = handConflict(rows, 'off', ref(rows, 3))!;
     expect(takenOffLine(conflict)).toBe('Handaxe taken off and Longsword held in one hand: Shield needs a free hand');
-    expect(takeOffQuestion(conflict)).toBe('Shield needs a free hand. Take off the Handaxe and hold the Longsword in one hand?');
     expect(hands(after(rows, (s) => pickHand(s, 'off', ref(rows, 3), { makeRoom: true })))).toEqual(['Longsword', 'Shield']);
   });
   it('a held item past the hands is taken off, and stays off', () => {

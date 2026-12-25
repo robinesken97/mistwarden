@@ -327,7 +327,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     <RollBlock key="hit" first still={p.realDice} lit={open || aiming} expression={expression} groups={toHitGroups} label={`${attack.name}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
       onRoll={onRollAttack ? () => (aim ? startAim(rollToHit) : rollToHit()) : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
-      attrs={onRollAttack ? { className: 'select-none [-webkit-touch-callout:none]', ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
+      attrs={onRollAttack ? { ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
   );
   const damageBlock = (line: DamageLine, key: number) => {
     const problem = diceExpressionProblem(line.roll);
