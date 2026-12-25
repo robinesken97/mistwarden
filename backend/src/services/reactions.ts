@@ -416,6 +416,8 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const state = getState(event.campaignId);
   // SRD 5.1, Opportunity Attacks: none "when you teleport or when someone or something moves you without using your movement, action, or reaction" (a push).
   if (!state.active || event.kind === 'drop' || event.kind === 'teleport' || event.kind === 'push') return 0;
+  // The DM putting its height right by hand is no movement of the creature's.
+  if (event.kind === 'put' && event.from.x === event.to.x && event.from.y === event.to.y) return 0;
   const moverEntry = state.combatants.find((c) => c.tokenId === event.tokenId);
   if (moverEntry && economyOf(moverEntry).disengaged) return 0;
   const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && !economyOf(c).reaction);

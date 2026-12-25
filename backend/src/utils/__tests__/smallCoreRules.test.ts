@@ -4,7 +4,7 @@
  * falling, a speed of 0 (grappled, restrained), death by exhaustion, Bloodied.
  */
 import {
-  difficultCellSet, fallingDamage, FALL_MAX_DICE, MOVE_MODES, moveIsSlowed, moveMultiplier, pathCostFt, standUpCostFt, standUpRefusal, standUpSpeedFt, stepCosts, straightPath,
+  cheapestCostFt, difficultCellSet, fallingDamage, FALL_MAX_DICE, MOVE_MODES, moveIsSlowed, moveMultiplier, pathCostFt, standUpCostFt, standUpRefusal, standUpSpeedFt, stepCosts, straightPath,
 } from '../movementCost';
 import { conditionSpeed, fifthEditionSpeed, fifthEditionSpeedBreakdown, speedZeroCondition } from '../rules/fifthEdition';
 import { bloodiedShown, deathSaveStatus, diedOfExhaustion, isBloodied, makesDeathSave } from '../rules/hitPoints';
@@ -49,6 +49,38 @@ describe('climbing and swimming', () => {
     expect(MOVE_MODES.every((moving) => EconomySetSchema.safeParse({ tokenId: 't', patch: { moving } }).success)).toBe(true);
     expect(EconomySetSchema.safeParse({ tokenId: 't', patch: { moving: 'jump' } }).success).toBe(false);
     expect(EconomyUseSchema.safeParse({ tokenId: 't', action: 'standUp' }).success).toBe(true);
+  });
+});
+
+describe('cheapestCostFt', () => {
+  const map = { width: 20, height: 20 };
+  const rules = (cells: string[], more: object = {}) => ({ feetPerSquare: 5, difficult: new Set(cells), ...more });
+  const from = { x: 1, y: 5 };
+
+  it('goes round one square at no cost, through a wall at the wall\'s, and never past what it is given', () => {
+    expect(cheapestCostFt(from, { x: 7, y: 5 }, rules(['4,5']), map, 35)).toBe(30);
+    const wall = Array.from({ length: 20 }, (_, y) => `4,${y}`);
+    expect(cheapestCostFt(from, { x: 7, y: 5 }, rules(wall), map, 35)).toBe(35);
+    expect(cheapestCostFt(from, { x: 7, y: 5 }, rules([]), map, 25)).toBe(25);
+  });
+
+  it('needs room for the whole footprint, and stays on the map', () => {
+    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1', '3,2']), map, 25)).toBe(25);
+    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1']), map, 25)).toBe(20);
+    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1'], { size: { width: 2, height: 2 } }), map, 30)).toBe(25);
+    expect(cheapestCostFt({ x: 1, y: 0 }, { x: 5, y: 0 }, rules(['3,0', '3,1', '3,2'], { size: { width: 2, height: 2 } }), map, 30)).toBe(30);
+  });
+
+  it('counts every second diagonal twice on the alternating rule', () => {
+    expect(cheapestCostFt({ x: 1, y: 5 }, { x: 5, y: 5 }, rules(['3,5'], { diagonalRule: 'alternating' }), map, 25)).toBe(25);
+    expect(cheapestCostFt({ x: 1, y: 5 }, { x: 5, y: 9 }, rules([], { diagonalRule: 'alternating' }), map, 99)).toBe(30);
+  });
+
+  it('is quick, and does not search a stretch too large', () => {
+    const start = Date.now();
+    expect(cheapestCostFt({ x: 0, y: 0 }, { x: 45, y: 45 }, rules(Array.from({ length: 100 }, (_, y) => `20,${y}`)), { width: 100, height: 100 }, 400)).toBe(230);
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(cheapestCostFt({ x: 0, y: 0 }, { x: 90, y: 90 }, rules(['20,20']), { width: 100, height: 100 }, 455)).toBe(455);
   });
 });
 

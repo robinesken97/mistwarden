@@ -135,6 +135,60 @@ export function pathCostFt(from: Cell, path: readonly Cell[], rules: MoveRules):
   return stepCosts(from, path, rules).reduce((sum, ft) => sum + ft, 0);
 }
 
+/** The most squares cheapestCostFt looks at: a stretch of some 70 by 70. */
+const WAY_CELLS_MAX = 5000;
+
+/**
+ * The feet the cheapest way from `from` to `to` costs, square by square with the costs of stepCosts, going round what is
+ * dear, or `atMostFt` where none is cheaper. It looks at the squares a way of the straight line's length can touch, on a
+ * map of `width` by `height` squares, not at walls: the caller knows none here. A stretch of more than WAY_CELLS_MAX
+ * squares is not searched.
+ */
+export function cheapestCostFt(from: Cell, to: Cell, rules: MoveRules, map: { width: number; height: number }, atMostFt: number): number {
+  const a = { x: Math.round(from.x), y: Math.round(from.y) };
+  const b = { x: Math.round(to.x), y: Math.round(to.y) };
+  const aside = Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / 2);
+  const left = Math.max(Math.min(a.x, b.x) - aside, 0);
+  const right = Math.min(Math.max(a.x, b.x) + aside, map.width - Math.max(1, Math.ceil(rules.size?.width ?? 1)));
+  const low = Math.max(Math.min(a.y, b.y) - aside, 0);
+  const high = Math.min(Math.max(a.y, b.y) + aside, map.height - Math.max(1, Math.ceil(rules.size?.height ?? 1)));
+  if ((right - left + 1) * (high - low + 1) > WAY_CELLS_MAX) return atMostFt;
+  // Dijkstra, a list of squares for each cost: every step costs a whole number of squares. On the alternating rule a square
+  // is two, reached with an even or an odd number of diagonals.
+  const most = Math.ceil(atMostFt / rules.feetPerSquare);
+  const reached: Array<Array<Cell & { odd: boolean }>> = [[{ ...a, odd: false }]];
+  const done = new Set<string>();
+  const dear = new Map<string, number>();
+  const multiplier = (cell: Cell): number => {
+    const key = cellKey(cell);
+    let found = dear.get(key);
+    if (found === undefined) {
+      const under = groundUnder(cell, rules);
+      found = moveMultiplier(under.difficult, rules.slowed === true, under.ground);
+      dear.set(key, found);
+    }
+    return found;
+  };
+  for (let spent = 0; spent < most; spent++) {
+    for (const at of reached[spent] ?? []) {
+      if (at.x === b.x && at.y === b.y) return spent * rules.feetPerSquare;
+      const key = `${cellKey(at)},${at.odd}`;
+      if (done.has(key)) continue;
+      done.add(key);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const next = { x: at.x + dx, y: at.y + dy };
+          if ((dx === 0 && dy === 0) || next.x < left || next.x > right || next.y < low || next.y > high) continue;
+          const diagonal = rules.diagonalRule === 'alternating' && dx !== 0 && dy !== 0;
+          const cost = Math.ceil(spent + (diagonal && at.odd ? 2 : 1) * multiplier(next));
+          if (cost < most) (reached[cost] ??= []).push({ ...next, odd: diagonal ? !at.odd : at.odd });
+        }
+      }
+    }
+  }
+  return atMostFt;
+}
+
 /** The feet of a straight line from `from` to `to`, terrain left out: how far a spell's range reaches. */
 export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRule?: 'flat' | 'alternating'): number {
   return pathCostFt(from, straightPath(from, to), { feetPerSquare, diagonalRule, difficult: new Set() });

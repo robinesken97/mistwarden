@@ -2563,16 +2563,18 @@ describe('a move through and into the space of a hidden creature, and a flyer th
   const live = {} as Record<Who, Array<[string, unknown]>>;
   let taken: Array<[string, unknown]> = [];
   let before: ReturnType<typeof getState>;
+  let fogEnabled = false;
   const orders = (who: Who, list = heard[who]) => list.filter(([e]) => e === 'initiative.state').map(([, p]) => p as { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> });
   const entry = (who: Who, tokenId: string) => orders(who).at(-1)?.combatants.find((c) => c.tokenId === tokenId);
 
   beforeAll(async () => {
     before = getState(campaignId);
+    ({ fogEnabled } = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { fogEnabled: true } }));
     const at: Record<string, object> = {
       pc: { position: { x: 2, y: 3 } }, [HIDDEN_TOKEN]: { position: { x: 4, y: 3 } },
       orc: { position: { x: 9, y: 9 }, elevation: 20, statBlock: { ...block, speed: '30 ft., fly 65 ft.' } },
     };
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...at[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...at[t.id] }))), lightingEnabled: false, wallSegments: toJson([]), fogEnabled: false } });
     const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null, economy: undefined });
     setState(campaignId, { ...before, active: true, round: 5, currentTokenId: 'pc', combatants: ['pc', 'bob', 'orc', HIDDEN_TOKEN].map(place) });
     await barrier();
@@ -2598,7 +2600,7 @@ describe('a move through and into the space of a hidden creature, and a flyer th
   });
   afterAll(async () => {
     setState(campaignId, before);
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), fogEnabled } });
   });
 
   it('tells the GM, so its absence below is meaningful', () => {
@@ -2620,6 +2622,25 @@ describe('a move through and into the space of a hidden creature, and a flyer th
       }
     }
     expect(outsideAllowlist(live[who].filter(([e]) => e === 'initiative.state' || e === 'token.moved'), ALLOWED(false)[who])).toEqual([]);
+  });
+
+  it('a creature under the manual fog is as hidden: Alice\'s move into it is not refused, only the GM is told', async () => {
+    const place = (id: string, x: number) => ({ ...tokens().find((t) => t.id === id)!, position: { x, y: 5 } });
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson([place('pc', 2), { ...place('orc', 5), size: { width: 1, height: 1 } }]), fogEnabled: true,
+      fogData: toJson({ fogCols: 12, fogRows: 12, cellPx: 50, revealed: new Array(144).fill(false) }),
+    } });
+    const spent = entry('gm', 'pc')!.economy.movementFt as number;
+    for (const who of WHO) heard[who] = [];
+    sockets.alice.emit('token.move.end', { tokenId: 'pc', mapId, x: 5, y: 5 });
+    await until(() => of('gm', 'effect.hook').length > 0, 'the GM\'s notice');
+    await barrier();
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    expect(of('gm', 'effect.hook')).toEqual([expect.objectContaining({ text: expect.stringMatching(/ends in the space of Orc/) })]);
+    for (const who of MEMBERS) {
+      expect(heard[who].filter(([e]) => e === 'effect.hook' || e === 'error')).toEqual([]);
+      expect(entry(who, 'pc')!.economy.movementFt).toBe(spent + 15);
+    }
   });
 
   it('a refusal names no creature', () => {

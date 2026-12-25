@@ -121,15 +121,15 @@ describe('the feet moved on a turn', () => {
     await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 5, y: 1 }]) } });
     await start();
     await move('brann', { x: 4, y: 1 });
-    expect(moved('brann')).toBe(20); // the cultist's space on the way is difficult terrain
+    expect(moved('brann')).toBe(15);
     await move('brann', { x: 6, y: 1 });
-    expect(moved('brann')).toBe(35); // 10 ft into the difficult square, 5 ft out of it
+    expect(moved('brann')).toBe(30); // 10 ft into the difficult square, 5 ft out of it
     await move('brann', { x: 6, y: 4 }); // a diagonal-free 3 squares up
-    expect(moved('brann')).toBe(50); // his sheet names no speed: counted, no limit
+    expect(moved('brann')).toBe(45); // his sheet names no speed: counted, no limit
 
     await next();
     await move('brann', { x: 1, y: 1 }); // the cultist's turn: Brann moved by the DM costs nothing
-    expect(moved('brann')).toBe(50);
+    expect(moved('brann')).toBe(45);
     await next();
     expect(moved('brann')).toBe(0);
   });
@@ -141,7 +141,7 @@ describe('the feet moved on a turn', () => {
     try {
       await start();
       await move('brann', { x: 6, y: 1 });
-      expect(moved('brann')).toBe(40); // 10 through the cultist's space, 10 into the web, 5, 10 into the painted square, 5
+      expect(moved('brann')).toBe(35); // 5, 10 into the web, 5, 10 into the painted square, 5
     } finally {
       await prisma.mapArea.delete({ where: { id: web.id } });
     }
