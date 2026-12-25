@@ -28,6 +28,7 @@ import { inspirationCount } from '../validators/game-systems/fifthEdition.schema
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
 import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
+import { dropItemSecretsOfOthers } from '../services/itemSecrets';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
 import { endAreas } from '../services/areaZones';
@@ -1823,6 +1824,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       await addToMemberCharacters(tx, userId, campaignId, id);
       if (fromCampaignId !== campaignId) {
         await clearGmNotes(tx, id);
+        await dropItemSecretsOfOthers(tx, id, campaignId);
         await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
       }
       const updatedCharacter = await tx.character.update({

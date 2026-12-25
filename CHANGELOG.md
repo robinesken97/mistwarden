@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (unidentified items, server only)
+- The DM can give an item its player does not know yet, or make one on the sheet unknown: the sheet shows the DM's name and notes, on request with the values of an ordinary item, and what it truly is stays with the DM until they identify it. No screen uses it yet.
+- More of an item from the library is added to a row only if that row still has the item's name; a row the player renamed gets a second one beside it.
+
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
 - A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.

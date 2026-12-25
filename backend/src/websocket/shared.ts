@@ -483,6 +483,7 @@ export const SOCKET_CEILINGS = {
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
+  'item.identify.ask': gmEvent('questions about items'),
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
   // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.

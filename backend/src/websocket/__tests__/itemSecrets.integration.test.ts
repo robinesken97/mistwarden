@@ -1,0 +1,357 @@
+// Added for Mistwarden on 2026-12-26.
+/**
+ * Items their player does not know (services/itemSecrets.ts): given, put over a row the sheet has, listed, identified and
+ * deleted by the DM; asked about by the player; and what stays through a save, a rename, a move to another campaign and
+ * back. What each role is sent is swept in roleLeakSweep.integration.test.ts.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import request from 'supertest';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { cleanupCampaigns, cleanupUsers, createTestCampaign, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createWsTestServer, expectNoEvent, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { GameSystem } from '../../game-systems';
+import { toJson } from '../../utils/prisma-json';
+import {
+  ALREADY_IDENTIFIED, NAME_THE_STACK, NOT_PLAIN, PLAYER_HAD_SEEN, ROW_CHANGED, ROW_NOT_FOUND, TYPED_BY_HAND, type ItemSecretView,
+} from '../../services/itemSecrets';
+
+jest.setTimeout(30000);
+
+type Agent = request.Agent;
+type Row = Record<string, unknown>;
+
+const app = createTestApp();
+const run = randomUUID().slice(0, 8);
+const SLIM = 'Slim sword with a blue pommel';
+const users: string[] = [];
+const campaigns: string[] = [];
+const items: string[] = [];
+let server: WsTestServer;
+let gm: { id: string; agent: Agent };
+let player: { id: string; agent: Agent };
+let campaignId: string;
+let heroId: string;
+let longswordId: string;
+let familyId: string;
+let hiddenId: string;
+
+async function signIn(name: string): Promise<{ id: string; agent: Agent }> {
+  const user = await createTestUser({ displayName: name });
+  users.push(user.id);
+  const agent = request.agent(app);
+  expect((await agent.post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
+  return { id: user.id, agent };
+}
+
+async function campaignOf(gmId: string, playerId: string): Promise<string> {
+  const { id } = await createTestCampaign(gmId, { gameSystem: 'FIFTH_EDITION' });
+  campaigns.push(id);
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId: id, role: 'GM', characterIds: [] }, { userId: playerId, campaignId: id, role: 'PLAYER', characterIds: [] },
+  ] });
+  return id;
+}
+
+const sheet = (inventory: Row[] = [], more: Row = {}) => ({
+  ...(getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Row), characterName: 'Mira', inventory, ...more,
+});
+const setSheet = (inventory: Row[], more: Row = {}) => prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet(inventory, more)) } });
+const inventoryNow = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { inventory: Row[] }).inventory;
+const base = (campaign = campaignId, character = heroId) => `/api/campaigns/${campaign}/characters/${character}`;
+const give = (body: object) => gm.agent.post(`${base()}/inventory`).send(body);
+const list = async (): Promise<ItemSecretView[]> => {
+  const res = await gm.agent.get(`${base()}/item-secrets`);
+  expect(res.status).toBe(200);
+  return res.body.secrets;
+};
+const identify = (secretId: string, body: object) => gm.agent.post(`${base()}/item-secrets/${secretId}/identify`).send(body);
+/** A +1 longsword given as SLIM; the entry the DM's answer names. */
+const giveSlim = async (more: Row = {}, unidentified: Row = {}): Promise<ItemSecretView> => {
+  const res = await give({ itemId: longswordId, bonus: 1, ...more, unidentified: { name: SLIM, ...unidentified } });
+  expect(res.status).toBe(200);
+  return res.body.secret;
+};
+
+beforeAll(async () => {
+  server = await createWsTestServer();
+  gm = await signIn('Secret DM');
+  player = await signIn('Secret Player');
+  campaignId = await campaignOf(gm.id, player.id);
+  const item = async (data: Row) => {
+    const { id } = await prisma.itemTemplate.create({ data: { campaignId, name: '', ...data } });
+    items.push(id);
+    return id;
+  };
+  longswordId = await item({ name: `Longsword ${run}`, kind: 'weapon', subtype: 'Martial melee', damage: '1d8 slashing', properties: ['Versatile (1d10)'], weightLb: 3, costCp: 1500 });
+  familyId = await item({ name: 'Weapon, +1, +2, or +3', kind: 'weapon', subtype: 'any', rarity: 'uncommon (+1), rare (+2), or very rare (+3)' });
+  hiddenId = await item({ name: `Whisper Key ${run}`, kind: 'wondrous', rarity: 'rare', requiresAttunement: true, hidden: true, weightLb: 1 });
+});
+
+beforeEach(async () => {
+  heroId = (await prisma.character.create({ data: { userId: player.id, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
+});
+afterEach(async () => { await prisma.character.deleteMany({ where: { userId: player.id } }); });
+
+afterAll(async () => {
+  await server?.close();
+  await prisma.itemTemplate.deleteMany({ where: { id: { in: items } } });
+  await cleanupCampaigns(campaigns);
+  await cleanupUsers(users);
+  await prisma.$disconnect();
+});
+
+describe('giving an item unidentified', () => {
+  it('puts the DM\'s words and the weight on the sheet, and what it is before the DM alone', async () => {
+    const secret = await giveSlim({}, { notes: 'Cold to the touch' });
+    expect(await inventoryNow()).toEqual([{ name: SLIM, notes: 'Cold to the touch', quantity: 1, weight: 3, equippable: true, equipped: false }]);
+    expect(secret).toMatchObject({
+      kind: 'unidentified', visibleName: SLIM, trueName: `+1 Longsword ${run}, uncommon`, notCounted: ['+1 not counted'],
+      givenQuantity: 1, rows: [{ inventoryIndex: 0, quantity: 1 }], trueRow: { bonus: 1, rarity: 'uncommon', libraryItemId: longswordId },
+    });
+    expect(await list()).toEqual([secret]);
+  });
+
+  it('with looksLike takes the plain item\'s fields and link, and hits as it', async () => {
+    await giveSlim({}, { looksLike: longswordId });
+    const [row] = await inventoryNow();
+    expect(row).toMatchObject({ name: SLIM, kind: 'weapon', damage: '1d8 slashing', weight: 3, libraryItemId: longswordId });
+    for (const field of ['bonus', 'libraryBonus', 'rarity', 'charges']) expect(row).not.toHaveProperty(field);
+    expect(row.requiresAttunement).toBe(false);
+  });
+
+  it('is always a row of its own, and an ordinary gift never adds to one of another name', async () => {
+    await giveSlim({}, { looksLike: longswordId });
+    await giveSlim({}, { looksLike: longswordId });
+    expect((await give({ itemId: longswordId })).body).toMatchObject({ added: true });
+    expect((await give({ itemId: longswordId })).body).toMatchObject({ added: false, quantity: 2 });
+    expect((await inventoryNow()).map((r) => [r.name, r.quantity])).toEqual([[SLIM, 1], [SLIM, 1], [`Longsword ${run}`, 2]]);
+  });
+
+  it('refuses a malformed request whole, and an item that is no plain one to look like', async () => {
+    for (const unidentified of [null, {}, { name: ' ' }, { name: 'X', rarity: 'rare' }]) {
+      expect((await give({ itemId: longswordId, bonus: 1, unidentified })).status).toBe(400);
+    }
+    const magic = await give({ itemId: longswordId, unidentified: { name: 'Key', looksLike: hiddenId } });
+    expect([magic.status, magic.body.message]).toEqual([400, NOT_PLAIN]);
+    expect((await give({ itemId: longswordId, unidentified: { name: 'Key', looksLike: familyId } })).status).toBe(400);
+    expect((await give({ itemId: longswordId, unidentified: { name: 'Key', looksLike: randomUUID() } })).status).toBe(404);
+    expect(await inventoryNow()).toEqual([]);
+    expect(await list()).toEqual([]);
+  });
+
+  it('writes no entry where the sheet has no room for the row', async () => {
+    await setSheet(Array.from({ length: 500 }, (_, i) => ({ name: `Pebble ${i}` })));
+    expect((await give({ itemId: longswordId, unidentified: { name: SLIM } })).status).toBe(400);
+    expect(await list()).toEqual([]);
+  });
+
+  it('is the DM\'s alone, as are the list, Identify and the deletion', async () => {
+    const { id } = await giveSlim();
+    expect((await player.agent.post(`${base()}/inventory`).send({ itemId: longswordId, unidentified: { name: 'X' } })).status).toBe(403);
+    expect((await player.agent.get(`${base()}/item-secrets`)).status).toBe(403);
+    expect((await player.agent.post(`${base()}/item-secrets/${id}/identify`).send({ how: 'dm', inventoryIndex: 0, expectedName: SLIM })).status).toBe(403);
+    expect((await player.agent.delete(`${base()}/item-secrets/${id}`)).status).toBe(403);
+    expect(await list()).toHaveLength(1);
+  });
+});
+
+describe('a row the sheet has', () => {
+  it('is put behind a visible one at its place, and the answer says the player had seen it', async () => {
+    await setSheet([{ name: 'Rope' }, { name: '+1 Longsword', quantity: 1, bonus: 1, rarity: 'uncommon', weight: 3, equippable: true, equipped: true, attuned: true }],
+      { attacks: [{ name: 'My sword', attackBonus: 7, derivedFrom: { inventoryIndex: 1 }, mode: 'manual' }] });
+    const res = await give({ inventoryIndex: 1, expectedName: '+1 Longsword', unidentified: { name: SLIM } });
+    expect(res.body).toMatchObject({ message: PLAYER_HAD_SEEN, playerHadSeen: true, typedAttacks: [{ name: 'My sword', note: TYPED_BY_HAND }] });
+    expect(await inventoryNow()).toEqual([{ name: 'Rope' }, { name: SLIM, quantity: 1, weight: 3, equippable: true, equipped: true }]);
+    // Hidden twice, what it truly is would be lost.
+    expect((await give({ inventoryIndex: 1, expectedName: SLIM, unidentified: { name: 'Sword' } })).status).toBe(409);
+  });
+
+  it('is refused under another name, and as part of a stack', async () => {
+    await setSheet([{ name: 'Arrow +1', quantity: 20 }]);
+    const ask = (more: Row) => give({ inventoryIndex: 0, expectedName: 'Arrow +1', unidentified: { name: 'Black arrow' }, ...more });
+    expect((await ask({ expectedName: 'Arrow' })).status).toBe(409);
+    for (const quantity of [undefined, 1, 19]) expect((await ask({ quantity })).body.message).toBe(NAME_THE_STACK);
+    expect((await ask({ quantity: 20 })).status).toBe(200);
+    expect(await inventoryNow()).toEqual([expect.objectContaining({ name: 'Black arrow', quantity: 20 })]);
+  });
+});
+
+describe('identifying', () => {
+  it('writes the true row at the same place, keeping the player\'s quantity, notes and hold on it', async () => {
+    const { id } = await giveSlim({}, { notes: 'Cold to the touch' });
+    const [row] = await inventoryNow();
+    await setSheet([{ name: 'Rope' }, { ...row, quantity: 2, equipped: true, attuned: true, notes: 'Cold to the touch\nHums near goblins' }, { name: 'Torch' }],
+      { attacks: [{ name: 'Blue sword', attackBonus: 5, derivedFrom: { inventoryIndex: 1 }, mode: 'manual' }, { name: 'Dagger', attackBonus: 4 }] });
+    const res = await identify(id, { how: 'spell', inventoryIndex: 1, expectedName: SLIM });
+    expect(res.status).toBe(200);
+    expect(res.body.typedAttacks).toEqual([{ name: 'Blue sword', note: TYPED_BY_HAND }]);
+    const [rope, sword, torch] = await inventoryNow();
+    expect([rope, torch]).toEqual([{ name: 'Rope' }, { name: 'Torch' }]);
+    expect(sword).toMatchObject({ name: `+1 Longsword ${run}`, bonus: 1, rarity: 'uncommon', libraryItemId: longswordId, quantity: 2, equipped: true, attuned: false });
+    expect(sword.notes).toBe('1d8 slashing; Versatile (1d10)\nCold to the touch\nHums near goblins');
+    expect(await list()).toEqual([]);
+    const line = await prisma.message.findFirstOrThrow({ where: { campaignId }, orderBy: { createdAt: 'desc' } });
+    expect(line.content).toBe(`Mira learns what "${SLIM}" is with the Identify spell: +1 Longsword ${run}.`);
+  });
+
+  it('done twice at once is done once, and the second answers 409', async () => {
+    const { id } = await giveSlim();
+    const both = await Promise.all([1, 2].map(() => identify(id, { how: 'dm', inventoryIndex: 0, expectedName: SLIM })));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409)!.body.message).toBe(ALREADY_IDENTIFIED);
+    expect(await inventoryNow()).toEqual([expect.objectContaining({ name: `+1 Longsword ${run}`, quantity: 1 })]);
+  });
+
+  it('writes nothing where the row at that place has another name', async () => {
+    const { id } = await giveSlim();
+    const before = await inventoryNow();
+    const res = await identify(id, { how: 'dm', inventoryIndex: 0, expectedName: 'Rope' });
+    expect([res.status, res.body.message]).toEqual([409, ROW_CHANGED]);
+    expect((await identify(id, { how: 'guess', inventoryIndex: 0, expectedName: SLIM })).status).toBe(400);
+    expect(await inventoryNow()).toEqual(before);
+    expect(await list()).toHaveLength(1);
+  });
+
+  it('lists every row of the same name, and takes the one the DM picks', async () => {
+    const first = await giveSlim();
+    await giveSlim();
+    expect((await list()).map((s) => s.rows.map((r) => r.inventoryIndex))).toEqual([[0, 1], [0, 1]]);
+    expect((await identify(first.id, { how: 'rest', inventoryIndex: 1, expectedName: SLIM })).status).toBe(200);
+    expect((await inventoryNow()).map((r) => r.name)).toEqual([SLIM, `+1 Longsword ${run}`]);
+  });
+
+  it('of a renamed or deleted row: the list says so, and the DM picks another, adds a new one or deletes the entry', async () => {
+    const [a, b, c] = [await giveSlim(), await giveSlim(), await giveSlim()];
+    await setSheet([{ name: 'Bluey', quantity: 1 }]);
+    for (const entry of await list()) expect(entry).toMatchObject({ rows: [], note: ROW_NOT_FOUND });
+    expect((await identify(a.id, { how: 'attuned', inventoryIndex: 0, expectedName: 'Bluey' })).status).toBe(200);
+    expect((await identify(b.id, { how: 'dm', asNewRow: true })).status).toBe(200);
+    expect((await gm.agent.delete(`${base()}/item-secrets/${c.id}`)).status).toBe(204);
+    expect((await gm.agent.delete(`${base()}/item-secrets/${c.id}`)).status).toBe(404);
+    expect((await inventoryNow()).map((r) => r.name)).toEqual([`+1 Longsword ${run}`, `+1 Longsword ${run}`]);
+    expect(await list()).toEqual([]);
+  });
+
+  it('makes a hidden library item readable for its player, which it was not before', async () => {
+    const reads = async () => (await player.agent.get(`/api/campaigns/${campaignId}/items/${hiddenId}`)).status;
+    const res = await give({ itemId: hiddenId, unidentified: { name: 'Small key' } });
+    expect(await reads()).toBe(404);
+    // Nor by a link the player writes: refused as any item not shown is.
+    expect((await player.agent.put(`/api/characters/${heroId}`).send({ data: sheet([{ name: 'Small key', libraryItemId: hiddenId }]) })).status).toBe(400);
+    expect((await identify(res.body.secret.id, { how: 'dm', inventoryIndex: 0, expectedName: 'Small key' })).status).toBe(200);
+    expect(await reads()).toBe(200);
+  });
+});
+
+describe('an entry stays', () => {
+  const stored = () => prisma.itemSecret.findMany({ where: { characterId: heroId } });
+
+  it('as it was through any save of the sheet', async () => {
+    await giveSlim();
+    const before = await stored();
+    for (const agent of [player.agent, gm.agent]) {
+      expect((await agent.put(`/api/characters/${heroId}`).send({ data: sheet([{ name: 'Rope' }]) })).status).toBe(200);
+      expect(await stored()).toEqual(before);
+    }
+  });
+
+  it('while the character is away, and fits again when it returns; another campaign takes it away', async () => {
+    await giveSlim();
+    const assign = (to: string | null) => player.agent.post(`/api/characters/${heroId}/assign`).send({ campaignId: to });
+    expect((await assign(null)).status).toBe(200);
+    expect((await gm.agent.get(`${base()}/item-secrets`)).status).toBe(404);
+    expect((await assign(campaignId)).status).toBe(200);
+    expect(await list()).toEqual([expect.objectContaining({ rows: [{ inventoryIndex: 0, quantity: 1 }] })]);
+
+    const elsewhere = await campaignOf(gm.id, player.id);
+    expect((await assign(elsewhere)).status).toBe(200);
+    expect(await stored()).toEqual([]);
+  });
+
+  it('with its own campaign: an invitation accepted into another deletes it, one back into it does not', async () => {
+    await giveSlim();
+    const [entry] = await stored();
+    const guest = await signIn('Secret Guest');
+    await prisma.character.update({ where: { id: heroId }, data: { userId: guest.id, campaignId: null } });
+    const accept = async (to: string) => {
+      const invitation = await prisma.campaignInvitation.create({ data: { campaignId: to, userId: guest.id } });
+      return guest.agent.post(`/api/invitations/${invitation.id}/accept`).send({ characterIds: [heroId] });
+    };
+    expect((await accept(campaignId)).status).toBe(200);
+    expect(await stored()).toEqual([entry]);
+    await prisma.character.update({ where: { id: heroId }, data: { campaignId: null } });
+    expect((await accept(await campaignOf(gm.id, player.id))).status).toBe(200);
+    expect(await stored()).toEqual([]);
+    await prisma.character.update({ where: { id: heroId }, data: { userId: player.id } });
+  });
+
+  it('out of reach of another campaign\'s DM, and goes with its campaign or its character', async () => {
+    const elsewhere = await campaignOf(gm.id, player.id);
+    await prisma.itemSecret.create({ data: { campaignId: elsewhere, characterId: heroId, kind: 'unidentified', visibleName: SLIM, trueRow: { name: 'Far' } } });
+    const [far] = await stored();
+    expect(await list()).toEqual([]);
+    await setSheet([{ name: SLIM }]);
+    expect((await identify(far.id, { how: 'dm', inventoryIndex: 0, expectedName: SLIM })).status).toBe(409);
+    expect((await gm.agent.delete(`${base()}/item-secrets/${far.id}`)).status).toBe(404);
+    expect((await gm.agent.get(`${base(elsewhere)}/item-secrets`)).status).toBe(404);
+
+    await prisma.campaign.delete({ where: { id: elsewhere } });
+    expect(await stored()).toEqual([]);
+    await giveSlim();
+    await prisma.character.delete({ where: { id: heroId } });
+    expect(await stored()).toEqual([]);
+  });
+});
+
+describe('asking about an item', () => {
+  let asker: ClientSocket;
+  let dm: ClientSocket;
+  const ask = (body: object) => asker.timeout(5000).emitWithAck('item.identify.ask', body) as Promise<{ ok: boolean; error?: string }>;
+
+  beforeEach(async () => {
+    asker = await server.connectAndAuth(await server.loginAs(player.id), campaignId);
+    dm = await server.connectAndAuth(await server.loginAs(gm.id), campaignId);
+  });
+  afterEach(() => { asker.disconnect(); dm.disconnect(); });
+
+  it('sends the DM a card and tells the player only that they asked, whatever the item is', async () => {
+    const { id } = await giveSlim();
+    await setSheet([...(await inventoryNow()), { name: 'Rope' }]);
+    const answers = [];
+    for (const [inventoryIndex, name, secretIds] of [[0, SLIM, [id]], [1, 'Rope', []]] as const) {
+      const card = waitForEvent(dm, 'item.identify.asked');
+      answers.push(await ask({ characterId: heroId, inventoryIndex, name }));
+      expect(await card).toEqual({ characterId: heroId, characterName: 'Mira', userId: player.id, inventoryIndex, name, secretIds });
+    }
+    expect(answers).toEqual([{ ok: true, asked: true }, { ok: true, asked: true }]);
+  });
+
+  it('is refused for a row of another name and for another\'s character', async () => {
+    await setSheet([{ name: 'Rope' }]);
+    expect(await ask({ characterId: heroId, inventoryIndex: 0, name: SLIM })).toMatchObject({ ok: false });
+    const npc = await prisma.character.create({ data: { userId: gm.id, campaignId, name: 'Guard', gameSystem: 'FIFTH_EDITION', data: toJson(sheet([{ name: 'Rope' }])) } });
+    expect(await ask({ characterId: npc.id, inventoryIndex: 0, name: 'Rope' })).toMatchObject({ ok: false });
+    await prisma.character.delete({ where: { id: npc.id } });
+  });
+
+  it('item.secrets.changed goes to the DM on every change of the list, never to the player', async () => {
+    const quiet = expectNoEvent(asker, 'item.secrets.changed', 1500);
+    const told = async (change: () => Promise<unknown>) => {
+      const changed = waitForEvent(dm, 'item.secrets.changed');
+      await change();
+      expect(await changed).toEqual({ characterId: heroId });
+    };
+    let id = '';
+    await told(async () => { id = (await giveSlim()).id; });
+    await told(() => identify(id, { how: 'dm', inventoryIndex: 0, expectedName: SLIM }));
+    await told(async () => { id = (await giveSlim()).id; });
+    await told(() => gm.agent.delete(`${base()}/item-secrets/${id}`).then((r) => r));
+    await quiet;
+  });
+});
