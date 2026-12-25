@@ -1699,7 +1699,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
-      await tellCountPassed(getSocketInstance(), campaignId, lairRound);
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     }
     // A turn this removal began leaves the last one's crossing cards behind (services/areaTriggers.ts).
     await bestEffort('map deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
@@ -2945,7 +2945,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
-      await tellCountPassed(getSocketInstance(), campaignId, lairRound);
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     } else {
       await resendInitiative(campaignId);
     }

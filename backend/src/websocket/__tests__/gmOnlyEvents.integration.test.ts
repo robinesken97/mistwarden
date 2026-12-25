@@ -26,6 +26,7 @@ import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } fr
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { tellDeath } from '../../services/deathNotice';
 import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
@@ -56,6 +57,8 @@ let clericId = '';
 let turnCardId = '';
 /** A check asked of token D (services/rollRequests.ts) that waits for its roll, made fresh before each test. */
 let checkId = '';
+/** A hidden trap (services/trapDetection.ts), made fresh before each test. */
+const trapId = randomUUID();
 /** A disease on token C for affliction.advance, made fresh before each test. */
 let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
@@ -139,6 +142,10 @@ const PAYLOADS: Record<string, () => unknown> = {
   'token.creature.get': () => ({ mapId, tokenId: tokenB }),
   'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
+  'trap.disarm': () => ({ areaId: trapId, tokenId: tokenA, total: 20, how: 'tools' }),
+  'trap.notice': () => ({ areaId: trapId }),
+  'trap.sense': () => ({ tokenId: tokenA }),
+  'trap.state': () => ({ areaId: trapId, disabled: true }),
   'undead.turn.resolve': () => ({ id: turnCardId, choice: 'skip' }),
   'undead.weakness': () => ({ mapId, tokenId: tokenC, weakness: 'runningWater' }),
   'vibe.update': () => ({ period: 'night' }),
@@ -203,11 +210,11 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * ever sent, and Knock on a locked door, which players were sent as closed
  * before and still see closed after (services/doorLocks.ts), who notices a
  * hidden creature or would be surprised (services/stealth.ts), and a Turn
- * Undead card let pass (services/turnUndead.ts), and which creature is in its
- * lair and what the lair did (services/lairTurn.ts). Answered to the
+ * Undead card let pass (services/turnUndead.ts), what the DM asks and changes of a trap the players do not have
+ * (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve'];
+const GM_ALONE = ['door.knock', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -283,10 +290,12 @@ beforeEach(async () => {
   // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
   jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 } }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
+  await prisma.mapArea.deleteMany({ where: { mapId } });
+  await prisma.mapArea.create({ data: { id: trapId, mapId, authorId: userIds[0], shape: 'cube', anchorX: 525, anchorY: 525, sizeFt: 5, kind: 'trigger', hiddenFromPlayers: true, detectDc: 15, disableDc: 15 } });
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
@@ -434,6 +443,10 @@ describe('what only the DM is sent of an item its player does not know', () => {
     const notice = waitForEvent(gm, 'item.curse.notice');
     await tellCurses(campaignId, hero, [{ event: 'notice', payload: { name: 'Odd ring', secretId: hero.id, revealOn: 'attune', why: 'unclear' } }]);
     expect(await notice).toMatchObject({ characterId: hero.id, name: 'Odd ring' });
+    const died = waitForEvent(gm, 'character.died');
+    const attuned = { inventory: [{ name: 'Odd ring', attuned: true }] };
+    await tellDeath(campaignId, hero.id, attuned, { ...attuned, exhaustionLevel: 6 });
+    expect(await died).toEqual({ characterId: hero.id, attuned: 1 });
     await expectNoEvent(player, 'never-sent', 300);
     expect(heard).toEqual([[], []]);
 

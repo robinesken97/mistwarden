@@ -373,6 +373,11 @@ export const SOCKET_CEILINGS = {
   'trigger.resolve': gmEvent('trigger answers'),
   // A trigger the DM sets off by hand, and Knock cast on a door (Mistwarden, D3).
   'trigger.fire': gmEvent('triggers set off'),
+  // Traps found, disarmed and sensed (Mistwarden, services/trapDetection.ts).
+  'trap.notice': gmEvent('trap checks'),
+  'trap.state': gmEvent('trap changes'),
+  'trap.disarm': gmEvent('trap checks'),
+  'trap.sense': gmEvent('trap checks'),
   'door.knock': {
     windows: [{ limit: 5, windowMs: SECOND }],
     refusal: 'Too many doors knocked at once. Wait a moment, then try again.',

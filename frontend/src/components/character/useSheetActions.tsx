@@ -684,12 +684,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       setEquipNote(null);
       const apply = (sheet: FifthEditionCharacterData) => {
         switch (place) {
-          case 'armor': return pickArmor(sheet, from, pick, { makeRoom });
+          case 'armor': return pickArmor(sheet, from, pick, { makeRoom, overrule: isGm });
           case 'attuned': return pickAttuned(sheet, from, pick, { overrule: isGm, applied: inForce });
-          case 'worn': return pickWorn(sheet, from, pick);
+          case 'worn': return pickWorn(sheet, from, pick, { overrule: isGm });
           // Past the hands: only ever taken off.
-          case 'moreHeld': return from && !pick ? takeOffHeld(sheet, from) : sheet;
-          default: return pickHand(sheet, place, pick, { from, makeRoom });
+          case 'moreHeld': return from && !pick ? takeOffHeld(sheet, from, { overrule: isGm }) : sheet;
+          default: return pickHand(sheet, place, pick, { from, makeRoom, overrule: isGm });
         }
       };
       void move(apply, 'The item could not be saved.').then((saved) => {
@@ -704,9 +704,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     typeStat: (stat, value) => void move((sheet) => typeStat(sheet, stat, value), 'The change could not be saved.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
-    drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
+    drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name, { overrule: isGm }), 'drinks'),
     items: itemActions.items,
-    useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'uses'),
+    useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name, { overrule: isGm }), 'uses'),
     setItemQuantity: (index, name, quantity) => void move((sheet) => setItemQuantity(sheet, index, name, quantity), 'The quantity could not be saved.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),

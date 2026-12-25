@@ -687,6 +687,10 @@ describe('the attack rules', () => {
     expect(read('frontend/src/utils/rules/targetContext.ts')).toBe(read('backend/src/utils/rules/targetContext.ts'));
   });
 
+  it('judge a trap with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/traps.ts')).toBe(read('backend/src/utils/rules/traps.ts'));
+  });
+
   it('read a stat block\'s traits with the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/rules/creatureTraits.ts')).toBe(read('backend/src/utils/rules/creatureTraits.ts'));
   });
@@ -1549,8 +1553,8 @@ describe('the spell areas', () => {
 
   it('are sent with the fields area:add takes, and the id, author and time the server sets', () => {
     const sent = fieldsOf(read('backend/src/services/mapAreas.ts'), 'AreaSent');
-    // A condition's four are sent only where the area gives one.
-    expect(sent.map((f) => f.replace(/^(condition\w*)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
+    // A condition's four are sent only where the area gives one, a trap's five only to the GM.
+    expect(sent.map((f) => f.replace(/^(condition\w*|detectDc|disableDc|magical|dispelDc|disabled)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
     expect(fieldsOf(types, 'MapArea')).toEqual(sent);
   });
 
