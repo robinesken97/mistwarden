@@ -13,8 +13,6 @@ export interface LibrarySourceCounts {
   species: number;
   backgrounds: number;
   feats: number;
-  /** Random tables; absent from an older server, which has none. */
-  tables?: number;
 }
 
 /** "srd" or "custom:<tag>": an imported book or the SRD. */
@@ -25,7 +23,8 @@ export interface LibrarySource {
   edition: LibraryEdition;
   builtIn: boolean;
   importedAt: string;
-  counts: LibrarySourceCounts;
+  /** `tables`: the random tables an administrator stored; absent from an older server, which has none. */
+  counts: LibrarySourceCounts & { tables?: number };
 }
 
 /** A source as a campaign lists it: whether it is allowed there, and whether that is the default for the editions. */

@@ -28,7 +28,7 @@ import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
 import {
-  KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countIn, countOf, duplicateRows, importedDay, sortSources, sourceName, tagLabel, totalCounts,
+  KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, duplicateRows, importedDay, sortSources, sourceName, tagLabel, totalCounts,
 } from './adminLibrary';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -44,8 +44,8 @@ const CARD = 'flex flex-col';
 const H3 = 'font-body text-base font-semibold leading-6 text-ink';
 const SUB = 'mt-1.5 text-sm text-ink-muted';
 const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-hairline" />;
-/** The Books grid from 1024 px: icon, name, rule, nine counts (as wide as their headings), rule, actions. */
-const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_minmax(0,1.5fr)_minmax(0,0.9fr)_minmax(0,0.85fr)_minmax(0,1.2fr)_minmax(0,1.75fr)_minmax(0,1.2fr)_minmax(0,2fr)_minmax(0,0.85fr)_minmax(0,1fr)_1px_44px] items-center gap-x-3';
+/** The Books grid from 1024 px: icon, name, rule, eight counts, rule, actions. */
+const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3';
 const ROW = 'min-h-[60px] py-2 border-t border-hairline';
 /** A count: below 480 px a 44-px row, label left and number right; from 480 px a 56-px tile, number over label. */
 const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-hairline bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
@@ -82,7 +82,7 @@ function Tiles({ counts }: { counts: LibrarySourceCounts }) {
     <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
       {LIBRARY_KINDS.map((k) => (
         <span key={k} className={TILE}>
-          <b className={cn('text-[1rem] font-semibold tabular-nums', countIn(counts, k) === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{countIn(counts, k) || '–'}</b>
+          <b className={cn('text-[1rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
           <span className="order-first whitespace-nowrap text-[13px] text-ink-muted min-[480px]:order-none">{KIND_LABELS[k]}</span>
         </span>
       ))}
@@ -98,7 +98,7 @@ function bookMeta(s: LibrarySource, phone: boolean): string {
 
 /** The book's rows a Delete removes, in words. */
 function countsInWords(counts: LibrarySourceCounts): string {
-  const parts = LIBRARY_KINDS.filter((k) => countIn(counts, k) > 0).map((k) => countOf(k, countIn(counts, k)));
+  const parts = LIBRARY_KINDS.filter((k) => counts[k] > 0).map((k) => countOf(k, counts[k]));
   return parts.length ? parts.join(', ') : 'no rows';
 }
 
@@ -187,7 +187,7 @@ export default function AdminLibraryTab() {
           <p className={SUB}>{sources.length} source{sources.length === 1 ? '' : 's'}{wide ? ' on this server.' : '. Open a book for its counts.'}</p>
           {wide ? (
             <div className="mt-2" role="table" aria-label="Books">
-              <div role="row" className={cn(BOOK_GRID, 'h-10 text-sm font-semibold text-ink xl:text-[1rem]')}>
+              <div role="row" className={cn(BOOK_GRID, 'h-10 text-[1rem] font-semibold text-ink')}>
                 <span />
                 <span role="columnheader">Book</span>
                 <span />
@@ -200,7 +200,7 @@ export default function AdminLibraryTab() {
                   <BookIcon builtIn={s.builtIn} />
                   <span role="rowheader"><NameCell name={sourceName(s)} meta={bookMeta(s, false)} /></span>
                   {SEP}
-                  {LIBRARY_KINDS.map((k) => <span key={k} role="cell" className="text-center"><Count n={countIn(s.counts, k)} /></span>)}
+                  {LIBRARY_KINDS.map((k) => <span key={k} role="cell" className="text-center"><Count n={s.counts[k]} /></span>)}
                   {SEP}
                   <span role="cell"><button
                     type="button"
@@ -216,7 +216,7 @@ export default function AdminLibraryTab() {
                 <span />
                 <span role="rowheader"><NameCell name="All books" meta={`after duplicates: ${after}`} /></span>
                 {SEP}
-                {LIBRARY_KINDS.map((k) => <span key={k} role="cell" className="text-center"><Count n={countIn(total, k)} /></span>)}
+                {LIBRARY_KINDS.map((k) => <span key={k} role="cell" className="text-center"><Count n={total[k]} /></span>)}
                 {SEP}
                 <span />
               </div>

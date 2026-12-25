@@ -9,20 +9,17 @@ import type { LibraryDuplicate, LibrarySource, LibrarySourceCounts } from '@/typ
 
 export type LibraryKind = keyof LibrarySourceCounts;
 
-export const LIBRARY_KINDS: readonly LibraryKind[] = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats', 'tables'];
+export const LIBRARY_KINDS: readonly LibraryKind[] = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats'];
 
 export const KIND_LABELS: Record<LibraryKind, string> = {
   creatures: 'Creatures', spells: 'Spells', items: 'Items', classes: 'Classes',
-  subclasses: 'Subclasses', species: 'Species', backgrounds: 'Backgrounds', feats: 'Feats', tables: 'Tables',
+  subclasses: 'Subclasses', species: 'Species', backgrounds: 'Backgrounds', feats: 'Feats',
 };
 
 const ONE: Record<LibraryKind, string> = {
   creatures: 'creature', spells: 'spell', items: 'item', classes: 'class',
-  subclasses: 'subclass', species: 'species', backgrounds: 'background', feats: 'feat', tables: 'table',
+  subclasses: 'subclass', species: 'species', backgrounds: 'background', feats: 'feat',
 };
-
-/** A source's rows of one kind; a kind an older server does not send has none. */
-export const countIn = (counts: LibrarySourceCounts, kind: LibraryKind): number => counts[kind] ?? 0;
 
 /** "12 classes", "1 background". */
 export function countOf(kind: LibraryKind, n: number): string {
@@ -70,7 +67,9 @@ export function duplicateRows(duplicates: LibraryDuplicate[]): Array<{ label: st
 }
 
 export function totalCounts(sources: LibrarySource[]): LibrarySourceCounts {
-  return Object.fromEntries(LIBRARY_KINDS.map((k) => [k, sources.reduce((n, s) => n + countIn(s.counts, k), 0)])) as unknown as LibrarySourceCounts;
+  const total = Object.fromEntries(LIBRARY_KINDS.map((k) => [k, 0])) as unknown as LibrarySourceCounts;
+  for (const s of sources) for (const k of LIBRARY_KINDS) total[k] += s.counts[k];
+  return total;
 }
 
 /** "13 classes, 44 species": what the lists show once each name shared by two books is shown once. */

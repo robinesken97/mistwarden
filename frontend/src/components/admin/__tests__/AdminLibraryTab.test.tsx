@@ -28,7 +28,7 @@ vi.mock('@/services/admin.service', () => ({ adminService }));
 const showToast = vi.fn();
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
-const ZERO = { creatures: 0, spells: 0, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 0, tables: 0 };
+const ZERO = { creatures: 0, spells: 0, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 0 };
 const source = (tag: string, name: string | null, counts: Partial<typeof ZERO>, builtIn = false): LibrarySource => ({
   tag, name, edition: '2014', builtIn, importedAt: '2026-11-28T12:00:00Z', counts: { ...ZERO, ...counts },
 });
@@ -70,11 +70,6 @@ afterEach(() => vi.unstubAllGlobals());
 const renderTab = () => render(<QueryClientProvider client={new QueryClient()}><AdminLibraryTab /></QueryClientProvider>);
 
 describe('the library helpers', () => {
-  it('count no tables where an older server sends none', () => {
-    const { tables: _none, ...older } = ZERO;
-    const total = totalCounts([{ ...source('custom:old', null, {}), counts: older }, source('custom:new', null, { tables: 3 })]);
-    expect(total.tables).toBe(3);
-  });
   it('sort built in first, then imported, alphabetically without a leading "The"', () => {
     expect(sortSources(LIBRARY.sources).map((s) => s.tag)).toEqual(['srd', 'custom:abc', 'custom:mid', 'custom:zed']);
   });
@@ -99,14 +94,6 @@ describe('Administration › Library', () => {
     ]);
     expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2']);
     expect(screen.getByText('ABC and SRD, shown: ABC')).toBeInTheDocument();
-  });
-
-  it('names the tables of a book that brought nothing else', async () => {
-    api.getAdminLibrary.mockResolvedValue({ sources: [source('custom:hoards', 'Hoards', { tables: 3 })], duplicates: [] });
-    renderTab();
-    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Hoards' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(screen.getByText(/everything it brought: 3 tables\./)).toBeInTheDocument();
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {
