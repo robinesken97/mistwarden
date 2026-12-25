@@ -123,10 +123,12 @@ describe('a save owed for damage', () => {
 describe('concentration.roll', () => {
   it('counts the table\'s effects on the character (Bless, Bane), and never tells a player of a hidden one', async () => {
     const effect = (spell: string) => toJson(srdSpellEffect(spell));
+    // Put on one after the other: the roll adds them in that order, and rows of one statement share their time.
+    const first = Date.now() - 1000;
     await prisma.activeEffect.createMany({ data: [
       { campaignId, targetCharacterId: characterId, effect: effect('bane') },
       { campaignId, targetCharacterId: characterId, effect: toJson({ name: 'Unseen curse', source: { kind: 'manual', name: 'Unseen curse' }, modifiers: [{ kind: 'minusDice', target: 'save.all', dice: { count: 1, sides: 6 } }] }), hidden: true },
-    ] });
+    ].map((row, i) => ({ ...row, createdAt: new Date(first + i) })) });
     await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }, { dc: 10, damage: 4 }]), activeEffects: [] });
     const bonus = formatModifier(fifthEditionSaveBreakdown(await stored(), 'constitution').total);
     const owner = await connect('owner');

@@ -418,7 +418,12 @@ describe('an option of a feature put into an item', () => {
       expect((await put('alice', { item: ring })).status).toBe(200);
       await hide();
       expect((await secretOf())[0].imbued).toMatchObject({ name: 'Warm Ring' });
+      heard.gm = [];
+      heard.alice = [];
       const moved = await put('alice', { item: band });
+      await quiet();
+      const listTold = (who: Who) => heard[who].filter(([e]) => e === 'item.secrets.changed').map(([, p]) => p);
+      expect([listTold('gm'), listTold('alice')]).toEqual([[{ characterId: heroId }], []]);
       expect([moved.status, moved.body.choice?.imbue.items]).toEqual([200, [{ option: 'warm ring', name: 'Warm Ring', item: 'Second Band', index: 1 }]]);
       expect((await secretOf())[0].imbued).toBeUndefined();
       await identify();
@@ -433,6 +438,18 @@ describe('an option of a feature put into an item', () => {
       await hide();
       await identify();
       expect((await inventoryOf())[0]).toMatchObject({ name: 'Plain Ring', imbued: { name: 'Warm Ring' } });
+    });
+
+    it('the DM\'s list is told as the option is given up, and not where nothing hidden changed', async () => {
+      const told = async () => { await quiet(); const n = heard.gm.filter(([e]) => e === 'item.secrets.changed').length; heard.gm = []; return n; };
+      expect((await put('alice', { item: ring })).status).toBe(200);
+      await hide();
+      await told();
+      const unpicked = await agents.alice.post(`/api/characters/${heroId}/choices`).send({ action: 'unpick', feature: KEY, option: 'Warm Ring' });
+      expect([unpicked.status, (await secretOf())[0].imbued, await told()]).toEqual([200, undefined, 1]);
+      expect((await agents.alice.post(`/api/characters/${heroId}/choices`).send({ action: 'pick', feature: KEY, option: 'Warm Ring' })).status).toBe(200);
+      expect((await put('alice', { item: band })).status).toBe(200);
+      expect(await told()).toBe(0);
     });
 
     it('a place past the inventory answers the same, whatever lies behind it', async () => {
