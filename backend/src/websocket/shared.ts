@@ -507,6 +507,11 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 10, windowMs: SECOND }],
     refusal: 'Too many healings at once. Wait a moment, then try again.',
   },
+  // A feature that works by chance (services/featureChance.ts): it rolls dice and writes a sheet.
+  'feature.chance': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many features used at once. Wait a moment, then try again.',
+  },
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
   // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.

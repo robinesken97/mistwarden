@@ -171,7 +171,8 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
   const listSchema = z.array(nameDescPairSchema).max(options.maxListEntries).optional();
 
   const shape = {
-    ac: z.number().int().min(0).max(99),
+    // Optional: an imported creature's may be a sentence ("equal to its keeper's"), which stands among its traits
+    ac: z.number().int().min(0).max(99).optional(),
     // What the Armor Class is from, as a stat block prints it: "natural armor".
     armorDescription: z.string().max(STAT_BLOCK_LIMITS.maxDetailLength).optional(),
     // Optional: stat blocks created before HP tracking have neither field

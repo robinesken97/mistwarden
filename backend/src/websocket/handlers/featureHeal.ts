@@ -1,42 +1,59 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
-// A feature that heals (services/featureHeal.ts): feature.heal.
+// Features the server works out when they are used: feature.heal
+// (services/featureHeal.ts) and feature.chance (services/featureChance.ts).
 //
 // Answered through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error, ask? }`, `ask` where the player may go on with `anyway`.
 // ============================================
 
 import { Server } from 'socket.io';
+import type { Character } from '@prisma/client';
+import type { ZodType } from 'zod';
 import { prisma } from '../../config/database';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { healByFeature } from '../../services/featureHeal';
-import { FeatureHealSchema } from '../../validators/featureHeal';
+import { chanceByFeature } from '../../services/featureChance';
+import { healByFeature, type HealMember } from '../../services/featureHeal';
+import { FeatureChanceSchema, FeatureHealSchema } from '../../validators/featureHeal';
 import { ackFrom, refuseRequest } from '../ack';
-import { withinCeiling } from '../shared';
+import { withinCeiling, type CeilingEvent } from '../shared';
 
 export function registerFeatureHealHandlers(io: Server, socket: AuthenticatedSocket): void {
-  /** FEATURE.HEAL — use a feature that heals (Lay on Hands, Preserve Life, Second Wind, Wholeness of Body) on the character or creatures it is sent (FeatureHealSchema); its points or use and its action are spent and the healing given at once; answered with what was spent and, where the sender may know it, what each creature gained. */
-  socket.on('feature.heal', async (data: unknown, ackArg?: unknown) => {
+  /** One use of a feature of a character: who may, then `run`, its answer sent back. `only`: the refusal for a character of another game. */
+  async function use<T extends { characterId: string }>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, only: string, run: (member: HealMember, character: Character, data: T) => Promise<{ ok: true } | { ok: false; error: string }>): Promise<void> {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
-      if (!withinCeiling(socket, 'feature.heal', ack)) return;
+      if (!withinCeiling(socket, event, ack)) return;
       if (socket.role === 'SPECTATOR') return refuse('Spectators cannot change a character');
-      const parsed = FeatureHealSchema.safeParse(data);
+      const parsed = schema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
       const character = await prisma.character.findUnique({ where: { id: parsed.data.characterId } });
       // One answer for a character that is not there, one of another table and one of another player.
       if (!character || !(await characterInCampaign(character, socket.campaignId)) || (character.userId !== socket.userId && socket.role !== 'GM')) return refuse('You can use the features of your own character only');
-      if (character.gameSystem !== 'FIFTH_EDITION') return refuse('Features heal this way on a 5E character only');
-      const outcome = await healByFeature(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, character, parsed.data);
+      if (character.gameSystem !== 'FIFTH_EDITION') return refuse(only);
+      const outcome = await run({ campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, character, parsed.data);
       if (!outcome.ok) return ack ? ack(outcome) : refuse(outcome.error);
       ack?.(outcome);
     } catch (error) {
-      logger.error('feature.heal failed', { err: error });
+      logger.error(`${event} failed`, { err: error });
       refuse('That did not work. Try again.');
     }
+  }
+
+  /** FEATURE.HEAL — use a feature that heals (Lay on Hands, Preserve Life, Second Wind, Wholeness of Body) on the character or creatures it is sent (FeatureHealSchema); its points or use and its action are spent and the healing given at once; answered with what was spent and, where the sender may know it, what each creature gained. */
+  socket.on('feature.heal', (data: unknown, ack?: unknown) => {
+    // The first refusal, read here too: the inventory reads who may send an event from its own handler.
+    if (socket.role === 'SPECTATOR') { refuseRequest(socket, ackFrom(ack), 'Spectators cannot change a character'); return; }
+    void use('feature.heal', FeatureHealSchema, data, ack, 'Features heal this way on a 5E character only', (member, character, d) => healByFeature(io, member, character, d));
+  });
+
+  /** FEATURE.CHANCE — use a feature that works by chance (Divine Intervention: percentile dice at or below the cleric level) (FeatureChanceSchema); the server rolls, spends the use and its action, and after a success holds the feature back for its days; answered with `success`, `rolled` and `atMost`. */
+  socket.on('feature.chance', (data: unknown, ack?: unknown) => {
+    if (socket.role === 'SPECTATOR') { refuseRequest(socket, ackFrom(ack), 'Spectators cannot change a character'); return; }
+    void use('feature.chance', FeatureChanceSchema, data, ack, 'Only a 5E character has such a feature', (member, character, d) => chanceByFeature(io, member, character, d));
   });
 }

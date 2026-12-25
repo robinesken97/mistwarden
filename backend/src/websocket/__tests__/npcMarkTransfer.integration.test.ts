@@ -78,6 +78,7 @@ async function reads(who: Who) {
     campaignCharacters: campaign.characters.map((c) => c.id).sort(),
     membershipIds: campaign.memberships.flatMap((m) => m.characterIds).sort(),
     roster: roster.roster.flatMap((m) => m.characters.map((c) => c.id)).sort(),
+    rows: roster.roster.flatMap((m) => m.characters),
     text: JSON.stringify([campaign, roster, list]),
   };
 }
@@ -152,6 +153,17 @@ afterAll(async () => {
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+});
+
+describe('the roster', () => {
+  it('carries each character\'s classes and level for those who may read it, and nothing else of the sheet', async () => {
+    const [gm, alice] = [await reads('gm'), await reads('alice')];
+    const Fighter = { classes: [{ name: 'Fighter', level: 3 }], level: 3 };
+    for (const id of pcs()) expect(alice.rows.find((c) => c.id === id)).toMatchObject(Fighter);
+    expect(gm.rows.find((c) => c.id === npcId)).toMatchObject(Fighter);
+    expect(alice.rows.map((c) => c.id).sort()).toEqual(pcs());
+    for (const row of [...gm.rows, ...alice.rows]) expect(Object.keys(row).sort()).toEqual(['classes', 'gameSystem', 'hp', 'icon', 'id', 'level', 'name', 'tokenImageUrl', 'userId']);
+  });
 });
 
 describe('a GM hand-over', () => {

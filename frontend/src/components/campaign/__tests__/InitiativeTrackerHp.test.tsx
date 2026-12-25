@@ -6,6 +6,7 @@ import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { useTargets, type TargetChoice } from '@/stores/targetStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 
 const seat = vi.hoisted(() => ({ role: 'GM' }));
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -99,6 +100,25 @@ describe('what stands behind a name, and the lair', () => {
     const marks = document.querySelector('[data-states]')!;
     expect(marks.querySelectorAll('svg')).toHaveLength(3);
     expect(marks).toHaveTextContent('+2');
+  });
+
+  it('shows a player none of a creature the map does not draw for them, and the DM looking as a player neither', () => {
+    const held = { id: 'e', targetTokenId: 'g', pending: false, control: { controlledBy: null, remainingRounds: null, endsOnDamage: false }, effect: { name: 'Dominated', source: { kind: 'spell', name: 'Dominate Person' }, modifiers: [] } };
+    useGameStore.getState().setTokens([{ ...goblin, conditions: ['poisoned'] }], 'map-1');
+    act(() => { useGameStore.setState({ effects: [held] as never }); useTargets.setState({ drawn: new Set(['g']) }); });
+    seat.role = 'PLAYER';
+    const { rerender } = render(<InitiativeTracker />);
+    const said = () => [document.querySelectorAll('[data-states]').length, screen.queryAllByText('Controlled by DM').length];
+    expect(said()).toEqual([1, 1]);
+    act(() => useTargets.setState({ drawn: new Set() }));
+    expect(said()).toEqual([0, 0]);
+    expect(screen.getByText('Goblin')).toBeInTheDocument();
+    seat.role = 'GM';
+    rerender(<InitiativeTracker key="gm" />);
+    expect(said()).toEqual([1, 1]);
+    act(() => useTableChrome.setState({ playerPreview: true }));
+    expect(said()).toEqual([0, 0]);
+    act(() => { useTableChrome.setState({ playerPreview: false }); useGameStore.setState({ effects: [] }); useTargets.setState({ drawn: null }); });
   });
 
   it("gives the lair a row of its own at count 20, and its turn in the foot", () => {

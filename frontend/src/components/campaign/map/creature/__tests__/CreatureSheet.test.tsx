@@ -86,6 +86,12 @@ describe('the creature block', () => {
     expect(within(card).getAllByRole('button', { name: /^Damage 1d[68]/ })).toHaveLength(2);
   });
 
+  it('shows a creature with neither an Armor Class nor hit points as such, never as one at 0', () => {
+    const card = open({ statBlock: { ...block, ac: undefined, hpMax: undefined, hitDice: undefined } });
+    expect(card).toHaveTextContent('Large humanoid');
+    expect(card).not.toHaveTextContent(/undefined|NaN|\bAC\b|0 \/ 0/);
+  });
+
   it('has no turn row outside a fight', () => {
     expect(open().querySelector('[data-head-turn]')).toBeNull();
   });

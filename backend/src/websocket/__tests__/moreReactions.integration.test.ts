@@ -16,7 +16,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser } from '../../__tests__/helpers/db';
-import { toJson } from '../../utils/prisma-json';
+import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents, TURN_ATTACK_OPEN } from '../../services/combatEvents';
@@ -118,7 +118,7 @@ beforeAll(async () => {
     ],
   });
   const map = (name: string, toks: unknown) => prisma.map.create({
-    data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(toks) },
+    data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(toks) },
   });
   mapId = (await map('Hall', tokens())).id;
   otherMapId = (await map('Cellar', [])).id;
@@ -430,6 +430,18 @@ describe('Counterspell', () => {
     await until(() => last('gm', eventId!)?.stage === 'applied', 'the cast over');
     expect(last('gm', eventId!)?.reactions).toEqual([expect.objectContaining({ cancels: true })]);
     expect(last('gm', eventId!)?.reactions?.[0].rollId).toBeUndefined();
+  });
+
+  it('ends the concentration a creature began with the cast', async () => {
+    const held = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'orc')!.creatureState?.concentration?.spell;
+    await setSheet(aliceId, counterMage());
+    const { eventId } = await fireball({ ability: 'wis', damage: undefined }, 3, 'Hold Person');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await held()).toBe('Hold Person');
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use', slotLevel: 3 })).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the cast over');
+    await quiet();
+    expect(await held()).toBeUndefined();
   });
 
   it('tells the spell and its level to the DM, and to the player only where the table shows its numbers', async () => {

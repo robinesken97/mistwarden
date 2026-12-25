@@ -124,8 +124,8 @@ export interface NpcProficiencies {
 }
 
 export interface NpcStatBlock {
-  /** Armor Class / Defense rating */
-  ac: number;
+  /** Armor Class / Defense rating. None where an imported creature's is a sentence, which stands among its traits. */
+  ac?: number;
   /** What the Armor Class is from, as a stat block prints it: "natural armor". */
   armorDescription?: string;
   /**
@@ -1235,6 +1235,9 @@ export interface RosterMember {
     hp: CharacterHpInfo | null;
     /** The symbol the sheet's class gives a token with no picture (Mistwarden, 2026-11-27). */
     icon?: TokenIcon | null;
+    /** A 5E sheet's classes by name and level, and the levels' sum; absent where it has none. */
+    classes?: { name: string; level: number }[];
+    level?: number;
     /** The Bardic Inspiration die the sheet holds; a creature holds one at a time. */
     inspirationDie?: { die: number; from: string };
   }[];
@@ -2319,6 +2322,8 @@ export interface CombatantEntry {
   characterId: string | null;
   /** The token is down and `hp` is kept from this viewer (Token.down). */
   down?: boolean;
+  /** The form it has taken (Wild Shape, Polymorph, a Shapechanger's), where this viewer may know it; a creature's is the DM's alone. */
+  form?: string;
   /** What it has spent this turn (types/economy.ts); the server sends it on every combatant. */
   economy?: TurnEconomy;
   /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */

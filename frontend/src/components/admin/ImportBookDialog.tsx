@@ -5,7 +5,8 @@
  * shows what each kind would bring; "Import" then sends each file only to
  * the imports that found something in it, one after another, as the server
  * takes them under a lock. The feat reader takes any run of headings, so a
- * file in which another kind is found brings no feats; each kind found can
+ * file in which another kind is found brings no feats, unless it marks them
+ * itself ("**Feat: Lantern Keeper**"); each kind found can
  * also be switched off before the import. Classes come as JSON (POST /api/classes/import),
  * so no file here holds them.
  *
@@ -104,7 +105,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         }
       }
       const other = [...reports].some(([kind, r]) => kind !== 'feats' && found(r) > 0);
-      if (other) reports.delete('feats');
+      if (other && !reports.get('feats')?.marked) reports.delete('feats');
       const kinds: FileKind[] = [];
       for (const [kind, report] of reports) {
         const total = next.totals.find((t) => t.kind === kind)!;
