@@ -80,7 +80,7 @@ function HeaderClose({ className, iconClassName }: { className: string; iconClas
   const kind = useContext(PanelCloseContext);
   if (kind && kind !== 'fold') {
     return (
-      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-11', 'h-11'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
+      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
         <ArrowLeft className={iconClassName} aria-hidden="true" />
         <span className="max-w-28 truncate">{kind.back}</span>
       </button>
@@ -299,7 +299,6 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
           count={count}
           countLabel={countLabel}
           actions={
-            // A ghost, as the tab panels' fold button (DesktopTable) and the frame sketch.
             <HeaderClose
               className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               iconClassName="w-[18px] h-[18px]"
