@@ -5472,6 +5472,70 @@ describe('a creature with traits, controlled by a player who is not sent its sta
 });
 
 /**
+ * An object the DM gave a substance (utils/rules/worldRules.ts TokenObject), every value set, controlled by Carl, with its
+ * defenses and target numbers open: attacked, hit below its threshold, by poison and through it, met by a Fireball, and then
+ * obscured. Members read what the damage did and never why, nor any value of `object`.
+ */
+describe('an object with a substance, controlled by a player', () => {
+  const THRESHOLD = 37;
+  const BREAK_DC = 29;
+  const SECRETS: Forms = {
+    field: /"object":\{/, substance: /mithral/i, sturdiness: /resilient/i, threshold: /damageThreshold|threshold/i, breakDc: /breakDc/, areas: /takesAreas/, immune: /objects are immune/i,
+  };
+  const told = {} as Record<Who, Array<[string, unknown]>>;
+  let before: unknown;
+  let from = new Date();
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    const statue = {
+      ...base, id: 'statue', name: 'Statue', position: { x: 4, y: 6 }, type: 'object', controlledBy: ids.carl, showHpBar: true, hp: { current: 200, max: 200, temp: 0 },
+      object: { substance: 'mithral', sturdiness: 'resilient', ac: 5, damageThreshold: THRESHOLD, breakDc: BREAK_DC, takesAreas: true },
+    };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), statue]), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeDefenses: true, playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'auto' } } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    sockets.gm.emit('map.change', { mapId });
+    const strike = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'statue', roll: { expression: '1d1+30' }, damage: { expression: '1d1+8', parts: [{ expression: '1d1+8', type: 'slashing' }] } });
+    expect(strike).toMatchObject({ ok: true });
+    for (const parts of [[{ amount: 9, type: 'slashing' }], [{ amount: 90, type: 'poison' }], [{ amount: 40, type: 'slashing' }]]) expect(await ask('gm', 'token.damage', { mapId, tokenId: 'statue', parts })).toMatchObject({ ok: true });
+    const save = await ask('gm', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['statue'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 },
+      damage: { expression: '1d1+49', parts: [{ expression: '1d1+49', type: 'fire' }] },
+    });
+    expect(save).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => last(who, save.eventId!)?.stage === 'applied'), 'the applied Fireball');
+    const now = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string }>;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(now.map((t) => (t.id === 'statue' ? { ...t, controlledBy: null, obscured: true } : t))) } });
+    sockets.gm.emit('map.change', { mapId });
+    await barrier();
+    await reload(save.eventId!);
+    for (const who of WHO) told[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeDefenses: false, automation: {} } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(found(JSON.stringify(told.gm), SECRETS)).toEqual(Object.keys(SECRETS));
+  });
+
+  it.each(MEMBERS)('%s is sent the token and none of what it is made of, live, with the map or in the log', async (who) => {
+    expect(told[who].some(([e, p]) => e === 'map.changed' && (p as { mapData: { tokens: Array<{ id: string }> } }).mapData.tokens.some((t) => t.id === 'statue'))).toBe(true);
+    expect(found(JSON.stringify(told[who]), SECRETS)).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(found(JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200)).body), SECRETS)).toEqual([]);
+    expect(found(await historyText(agent), SECRETS)).toEqual([]);
+    expect(found(await visibleLog(campaignId, ids[who], false, from, new Date()), SECRETS)).toEqual([]);
+  });
+});
+
+/**
  * What a creature casts and what decided a result (services/combatEventView.ts), on the lit map with the wall: the orc
  * east of it casts a named spell on Alice's wizard, Bob and a ghoul west of it with a DM-only condition that fails the
  * save, then a visible condition's ghoul. Alice is sent the targets, not the orc. No member reads the spell's name, its

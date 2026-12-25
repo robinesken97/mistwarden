@@ -295,6 +295,13 @@ describe('a token over the limits the token routes apply', () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it('keeps what an object is made of, and leaves a malformed or misplaced one off', async () => {
+    const object = { substance: 'stone', sturdiness: 'resilient', damageThreshold: 10 };
+    const result = await importCampaign(await archive([map({ tokens: [token({ type: 'object', object }), token({ type: 'object', object: { substance: 'cheese' } }), token({ object })] })]), userId);
+    const [stored] = await importedMaps(result.campaignId);
+    expect((stored.tokens as unknown as Array<{ object?: unknown }>).map((t) => t.object)).toEqual([object, undefined, undefined]);
+  });
+
   it('is moved onto a whole square inside the map', async () => {
     const result = await importCampaign(
       await archive([map({ tokens: [token({ position: { x: 2.4, y: 3.6 } }), token({ position: { x: 40, y: -3 }, size: { width: 2, height: 2 } })] })]),
