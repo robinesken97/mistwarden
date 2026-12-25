@@ -61,7 +61,7 @@ export interface AttackSituation {
   settled?: boolean;
   cover?: CoverLevel;
   ignoresCover?: boolean;
-  /** A melee hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
+  /** A hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
   autoCrit?: boolean;
   /** A melee hit that drops the target to 0 hit points knocks it out. */
   knockOut?: boolean;

@@ -50,6 +50,8 @@ describe('what follows an attack roll', () => {
     expect(attackOutcome(15, null, 15)).toBe('hit');
     expect(attackOutcome(14, null, 15)).toBe('miss');
     expect(attackOutcome(14, null, null)).toBe('unknown');
+    // A miss by itself is logged as 0: no damage is offered.
+    expect(attackOutcome(0, null, null)).toBe('miss');
   });
 
   it('auto rolls a known hit and offers an unknown one; suggest offers; manual and a miss do nothing', () => {

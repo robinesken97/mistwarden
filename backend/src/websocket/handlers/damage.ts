@@ -37,6 +37,7 @@ import { campaignSockets, stillInCampaign } from '../utils';
 import { sendInitiativeState } from './initiative';
 import { getState as getCombatState } from '../initiativeState';
 import type { AuthenticatedFields } from '../auth';
+import type { ChangedOnly } from '../changedOnly';
 
 /** A hit's weapon from the Item Library, as `reader` may see it in the campaign: its damage type and traits. Null for an item not there for them. */
 export async function hitByItem(campaignId: string, reader: ItemReader, itemId: string): Promise<{ type: DamageType | null; traits: HitTraits; name: string } | null> {
@@ -128,6 +129,8 @@ export async function damageToken(
   answer?: (outcome: TokenDamageOutcome) => void,
   /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). `keptBy`: the trait that left it at 1 hit point. */
   within?: (tx: Prisma.TransactionClient, amount: number, keptBy: string | null) => Promise<void>,
+  /** The map, the order and the effects go to a member only where their copy changed (websocket/changedOnly.ts). */
+  changed?: ChangedOnly,
 ): Promise<{ error: string } | TokenDamageOutcome> {
   const { mapId, tokenId, parts, traits } = hit;
   const mode = await campaignEffectsMode(campaignId);
@@ -179,15 +182,15 @@ export async function damageToken(
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   if (current?.currentMapId === mapId) {
     const map = await prisma.map.findUnique({ where: { id: mapId } });
-    if (map) await broadcastMapData(io, campaignId, map);
+    if (map) await broadcastMapData(io, campaignId, map, 'everyone', changed);
   }
-  if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
+  if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId, undefined, changed);
   if (written.dc !== null) {
     if (mode === 'suggest') saved = await rollFortitude(io, campaignId, tokenId, written.dc);
     await tellFortitude(io, campaignId, tokenId, written.dc, saved, written.kept);
   }
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
-  if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io);
+  if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io, changed);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });
   return outcome;
 }
