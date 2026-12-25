@@ -331,6 +331,8 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** A hit whose damage is still to be rolled: it waits for `combat.damage` (CombatDamageAnswer) or the GM's `combat.resolve`. */
   awaitsDamage?: true;
+  /** Server only: what a missed attack would have dealt, kept where its attacker's sheet can turn the miss into a hit (Stroke of Luck; services/combatEvents.ts missToHit). */
+  missed?: CombatHit;
   /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
   hit?: CombatHit;
   /** GM only: what was added to the damage after the hit. */

@@ -11,7 +11,7 @@ import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
-import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { DamageType, EffectCondition, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
 import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
@@ -273,6 +273,9 @@ export interface FifthEditionInventoryItem {
   ammoSpent?: number;
   /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
   itemSpells?: ItemSpellList;
+  /** The warlock's pact weapon, the paladin's Sacred Weapon: one row each (utils/sheetMechanics.ts markWeapon). */
+  pactWeapon?: true;
+  sacredWeapon?: true;
   /** The curse the item has, once it has shown itself (utils/rules/itemUse.ts RowCurse); the server keeps it whatever a player's save says. */
   curse?: RowCurse;
   /** A Spell Scroll's spell and level, where its name does not give them. */
@@ -590,6 +593,8 @@ export interface FifthEditionActiveEffect {
   modifiers?: Modifier[];
   /** A penalty that wears off: each long rest moves its negative bonuses 1 nearer 0 and drops it at 0 (Raise Dead; Mistwarden, 2026-12-13). */
   fades?: true;
+  /** The condition a state switched on by name ticked on the sheet, taken off as it ends (utils/sheetMechanics.ts addEffect). */
+  gaveCondition?: EffectCondition;
 }
 
 export interface FifthEditionClassLevel {

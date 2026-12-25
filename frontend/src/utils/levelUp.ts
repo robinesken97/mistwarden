@@ -47,7 +47,7 @@ import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { baseFeatureName, mappedEntry, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
+import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -552,8 +552,12 @@ export function alwaysPreparedSpells(
     const origin = readFeatureOrigin(f.origin);
     const ours = origin && ((origin.kind === 'class' && sameName(origin.owner, cls.name)) || (origin.kind === 'subclass' && !!cls.subclass && sameName(origin.owner, cls.subclass)));
     if (!ours) continue;
-    for (const group of resolveMapping(origin, f.name, rows)?.mapping.alwaysSpells ?? []) {
+    const resolved = resolveMapping(origin, f.name, rows);
+    const chosen = (/\(([^()]*)\)\W*$/.exec(f.name)?.[1] ?? '').split(',').map((part) => part.trim().toLowerCase());
+    for (const group of resolved?.mapping.alwaysSpells ?? []) {
       if (group.level > cls.level) continue;
+      // A group of one option of the feature's choice (a land's Circle Spells): only while its entry names that option.
+      if (group.option && !chosen.includes(group.option.trim().toLowerCase())) continue;
       const tableLevel = Math.max(1, highestSpellLevelFor({ kind: cls.casterKind, level: group.level }, slotEditionOf(edition)));
       for (const name of group.spells) {
         const key = name.trim().toLowerCase();
@@ -561,10 +565,11 @@ export function alwaysPreparedSpells(
         seen.add(key);
         const lib = library.find((s) => sameName(s.name, name));
         out.push({
-          level: lib?.level ?? tableLevel, name: lib?.name ?? name.trim(), prepared: false, alwaysPrepared: true,
+          level: lib?.level ?? group.spellLevel ?? tableLevel, name: lib?.name ?? name.trim(), prepared: false, alwaysPrepared: true,
           ritual: lib?.ritual ?? false, concentration: lib?.concentration ?? false, class: cls.name,
           ...(cls.ability ? { ability: cls.ability } : {}),
           ...(lib?.id ? { librarySpellId: lib.id } : {}),
+          ...(group.option ? { fromChoice: { feature: `${origin.kind}:${origin.owner}:${mappingName(f.name)}`.toLowerCase(), option: group.option.trim().toLowerCase() } } : {}),
         });
       }
     }

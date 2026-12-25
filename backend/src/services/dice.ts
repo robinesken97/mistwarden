@@ -86,11 +86,14 @@ import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../u
 import { readerOf, creatureToldTo, hasToken, sheetReadByAll, sheetReadRule, type CreatureTold, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
+// A cycle (combatEvents.ts imports this file), used at call time only.
+import { missToHit } from './combatEvents';
 import { seenBy } from './effects';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
+import { MISS_HITS } from '../utils/rules/effects/dice';
 import { soundDamageParts, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
@@ -300,6 +303,23 @@ async function readByAll(campaignId: string, characterId: string): Promise<boole
   return !!row && sheetReadByAll(campaignId, row);
 }
 
+/** How long after its roll a missed attack can be made a hit. */
+const MISS_LASTS_MS = 10 * 60 * 1000;
+
+/**
+ * The attack a feature's `hit` is for: the roll named, else the roller's last attack here; its combat event where it has one
+ * (whose outcome services/combatEvents.ts missToHit judges, and whose attacker it checks). A roll without one is the table's to judge.
+ */
+async function missedAttack(roller: DiceRoller, rollId: string | undefined): Promise<{ ok: true; event: string | null; total: number } | { ok: false; status: 400; error: string }> {
+  const row = await prisma.diceRoll.findFirst({
+    where: { campaignId: roller.campaignId, userId: roller.userId, kind: 'attack', ...(rollId ? { id: rollId } : {}), rolledAt: { gt: new Date(Date.now() - MISS_LASTS_MS) } },
+    orderBy: [{ rolledAt: 'desc' }, { id: 'desc' }], select: { result: true, combatEventId: true, breakdown: true },
+  });
+  if (!row) return { ok: false, status: 400, error: 'There is no attack of yours just now that could have missed' };
+  if (!row.combatEventId && (row.breakdown as { critical?: unknown } | null)?.critical === true) return { ok: false, status: 400, error: 'That attack did not miss' };
+  return { ok: true, event: row.combatEventId, total: row.result };
+}
+
 /**
  * Roll `data` (a DiceRollSchema payload) for `roller`, who the caller has
  * checked may roll (canRollDice). `rollerSocket` is the
@@ -317,6 +337,8 @@ export async function rollForMember(
   audience?: RollAudience,
   /** The least the d20 counts as (services/effectClock.ts skillCheck). */
   floor?: D20Floor,
+  /** Called back by services/combatEvents.ts missToHit, which holds the attack's event: pay and log, and change nothing else. */
+  turned = false,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -346,7 +368,17 @@ export async function rollForMember(
     const found = await dieActionOf(dieAction.characterId, dieAction.featureIndex, dieAction.featureName, kind);
     if (!found.ok) return found;
     action = { do: found.action.do, sides: found.sides, name: dieAction.featureName };
-    if (action.do === 'set20') {
+    if (action.do === 'hit') {
+      const missed = await missedAttack(roller, parsed.data.attackRollId ?? undefined);
+      if (!missed.ok) return missed;
+      const { event, total } = missed;
+      // No d20 is rolled: the attack's own total stands, and so it is no critical hit.
+      if (event && !turned) {
+        const done = await missToHit(io, { campaignId: roller.campaignId, userId: roller.userId, role: roller.role }, event, dieAction.characterId, () => rollForMember(io, roller, data, rollerSocket, random, combat, audience, floor, true));
+        return 'status' in done || done.ok ? done as DiceOutcome : { ok: false, status: 400, error: (done as { error: string }).error };
+      }
+      expression = String(Math.max(0, total));
+    } else if (action.do === 'set20') {
       if (!FORETOLD_D20.test(expression.trim())) return { ok: false, status: 400, error: 'A d20 that counts as 20 is for a plain d20 test, not one with advantage or disadvantage' };
     } else if (action.do === 'reroll') {
       if (!extraD20Expression(expression)) return { ok: false, status: 400, error: 'A reroll is for a d20 test, with the d20 first' };
@@ -400,7 +432,7 @@ export async function rollForMember(
     ...(foretold ? [`Foretold ${foretold.value}`] : []),
     ...(extraD20 ? [`Extra d20${whole ? `: ${extraD20.featureName}` : ''}`] : []),
     ...(grantedDie ? [`+d${grantedDie.die}${whole ? ` ${grantedDie.featureName} from ${grantedDie.from}` : ''}`] : []),
-    ...(action ? [action.do === 'set20' ? `The d20 counts as 20${whole ? `: ${action.name}` : ''}` : action.do === 'reroll' ? `Rerolled${whole ? `: ${action.name}` : ''}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}d${action.sides}${whole ? ` ${action.name}` : ''}`] : []),
+    ...(action ? [action.do === 'hit' ? `${MISS_HITS}${whole ? `: ${action.name}` : ''}` : action.do === 'set20' ? `The d20 counts as 20${whole ? `: ${action.name}` : ''}` : action.do === 'reroll' ? `Rerolled${whole ? `: ${action.name}` : ''}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}d${action.sides}${whole ? ` ${action.name}` : ''}`] : []),
     ...(rerolled.length ? [rerollLogText(rerolled)] : []),
   ];
   const label = redact(parsed.data.label);

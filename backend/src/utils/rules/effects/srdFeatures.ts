@@ -108,6 +108,8 @@ export interface FeatureMapping extends FeatureBlocks {
   listSpells?: string[];
   /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
   choice?: FeatureChoice;
+  /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */
+  note?: { text: string; amount?: Formula };
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
   transform?: TransformLimits;
 }
@@ -132,8 +134,11 @@ export interface TransformLimits {
   hoursDivisor?: number;
 }
 
-/** One group of always-prepared spells: the class level it comes at, and the spells by name. */
-export interface AlwaysSpells { level: number; spells: string[] }
+/**
+ * One group of always-prepared spells: the class level it comes at, and the spells by name. `option`: only while the feature's
+ * own `choice` has that option picked (Circle Spells: a land). `spellLevel`: theirs, where no library says it.
+ */
+export interface AlwaysSpells { level: number; spells: string[]; option?: string; spellLevel?: number }
 
 const IOUN_SCORES = { agility: 'dex', fortitude: 'con', insight: 'wis', intellect: 'int', leadership: 'cha', strength: 'str' } as const;
 const titled = (s: string) => s[0].toUpperCase() + s.slice(1);

@@ -32,7 +32,7 @@ import {
 import { sheetSpellAbility, sheetSpellsNamed, withNamedSpellAbility } from '../spellAbility';
 import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
-import { DICE_SIDES, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type When } from './model';
+import { DICE_SIDES, WEAPON_MARKS, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type WeaponMark, type When } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -290,6 +290,8 @@ export interface AttackRider {
   /** The damage type of its dice; null for the weapon's own. */
   type: DamageType | null;
   /** Spent on the first hit: its effect ends then (ridersSpent). */
+  /** Only for the weapon marked so (countsForWeapon). */
+  onWeapon?: WeaponMark;
   oneHit?: true;
   /** The creature its mark is on, for an `onlyMarked` rider. */
   markTargetId?: string;
@@ -439,6 +441,7 @@ export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target
       ...(reasonOff && { reasonOff }),
       type: r.type ?? null,
       ...(r.oneHit && { oneHit: true as const }),
+      ...(r.onWeapon && { onWeapon: r.onWeapon }),
       ...(r.onlyMarked && markTargetId && { markTargetId }),
     }];
   });
@@ -499,6 +502,33 @@ export function critDiceOf(attack: OptionAttack, mods: readonly SourcedModifier[
     if (!from.includes(source.name)) from.push(source.name);
   }
   return { count, from };
+}
+
+/** The inventory row marked for each feature that names a weapon (model.ts WEAPON_MARKS), the first of several; a pact weapon is a melee weapon, so the mark on a ranged one says nothing. */
+export function markedWeapons(data: unknown): Partial<Record<WeaponMark, number>> {
+  const out: Partial<Record<WeaponMark, number>> = {};
+  list(rec(data).inventory).map(rec).forEach((row, index) => {
+    for (const mark of WEAPON_MARKS) {
+      if (row[mark] !== true || out[mark] !== undefined) continue;
+      if (mark === 'pactWeapon' && (rowWeaponStats(row) ?? srdWeaponByName(named(row.name)))?.ranged) continue;
+      out[mark] = index;
+    }
+  });
+  return out;
+}
+
+/** Whether something named for a marked weapon (`onWeapon`) counts for the weapon in inventory row `index` (none for an unarmed strike): the marked one alone, or any while none is marked. */
+export function countsForWeapon(onWeapon: WeaponMark | undefined, index: number | undefined, marks: Partial<Record<WeaponMark, number>>): boolean {
+  return onWeapon === undefined || marks[onWeapon] === undefined || marks[onWeapon] === index;
+}
+
+/** The modifiers as an attack with the weapon in inventory row `index` counts them (countsForWeapon); a marked weapon alone is made magical by its mark. */
+export function modsForWeapon(mods: readonly SourcedModifier[], data: unknown, index: number | undefined): SourcedModifier[] {
+  const marks = markedWeapons(data);
+  return mods.filter(({ modifier: m }) => {
+    const on = 'onWeapon' in m ? m.onWeapon : undefined;
+    return countsForWeapon(on, index, marks) && !(m.kind === 'magicStrikes' && on !== undefined && marks[on] === undefined);
+  });
 }
 
 /** Attacks with one Attack action by the sheet's `attackCount` modifiers (the highest counts, they do not add up), or undefined for one. */
@@ -647,10 +677,10 @@ export function recklessEffect(source: string): Effect {
   };
 }
 
-/** The property an unarmed strike gets where a feature makes it magical: "magical (Ki-Empowered Strikes)", read by weaponHitTraits (res.ts). */
+/** The property an unarmed strike, or a marked weapon, gets where a feature makes it magical: "magical (Ki-Empowered Strikes)", read by weaponHitTraits (res.ts). */
 function magicStrikeProperty(name: string, mods: readonly SourcedModifier[]): string[] {
-  if (!sameName(name, 'Unarmed Strike')) return [];
-  const from = mods.find(({ modifier: m }) => m.kind === 'magicStrikes');
+  // One for a marked weapon is among these modifiers only for that weapon's row (modsForWeapon).
+  const from = mods.find(({ modifier: m }) => m.kind === 'magicStrikes' && (m.onWeapon !== undefined || sameName(name, 'Unarmed Strike')));
   return from ? [`magical (${from.source.name})`] : [];
 }
 
@@ -675,7 +705,8 @@ interface Build {
   offHand?: { ability: boolean };
 }
 
-function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders: AttackRider[]): DerivedAttack {
+function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders: AttackRider[]): DerivedAttack {
+  const mods = modsForWeapon(all, data, b.origin.inventoryIndex);
   const crit = critRangeOf(mods);
   const perAction = attacksPerActionOf(mods, data);
   const kind = b.ranged ? 'ranged' : 'melee';
@@ -713,7 +744,7 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     proficient: b.proficient,
     ...(b.spellAttack && { spellAttack: true as const }),
     // Divine Favor, Hunter's Mark and every other rider add to weapon attacks (SRD 5.1).
-    riders: b.spellAttack ? [] : riders,
+    riders: b.spellAttack ? [] : riders.filter((r) => countsForWeapon(r.onWeapon, b.origin.inventoryIndex, markedWeapons(data))),
     // Improved Critical and the like are for weapon attacks (SRD 5.1).
     ...(crit && !b.spellAttack && { critRange: crit }),
     ...(perAction && !b.offHand && { attacksPerAction: perAction }),
@@ -771,6 +802,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   });
   // A linked weapon whose row keeps no data of its own (from before rows did) takes its hand as its library item says.
   const { main, off: inOff } = equipPlaces(list(data.inventory).map((raw, i) => (library?.[i]?.kind === 'weapon' ? { ...itemRowData(library[i]), ...rec(raw) } : raw)));
+  const marks = markedWeapons(sheet);
   const light = (index: number | null) => {
     const stats = index === null ? undefined : weapons[index]?.stats;
     return !!stats && !stats.ranged && stats.properties.includes('light');
@@ -798,7 +830,8 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       source: fromLibrary ? 'library' : 'srd',
       ranged: stats.ranged,
       ability,
-      proficient: options.proficient?.(row, index) !== false,
+      // "You are proficient with it while you wield it" (SRD 5.1, Pact of the Blade).
+      proficient: options.proficient?.(row, index) !== false || (marks.pactWeapon === index && mods.some(({ modifier: m }) => m.kind === 'magicStrikes' && m.onWeapon === 'pactWeapon')),
       magic: weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null }),
       // A versatile weapon held in both hands (the row's Two-handed switch, `hands`) rolls its two-handed dice.
       dice: higher(ownDice)!,

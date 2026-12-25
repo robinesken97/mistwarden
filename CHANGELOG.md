@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (SRD class features that were missing)
+- **Pact weapon and Sacred Weapon:** a weapon's row in the inventory can be marked as one or the other. Thirsting Blade, Lifedrinker and the pact weapon's magic then count for that weapon alone, Sacred Weapon's bonus too, and it ends when the weapon is put away or gone. Without a mark everything stays as it was.
+- **Circle Spells:** a druid of the Circle of the Land chooses the land, and its spells are always prepared, by druid level.
+- **Countercharm**, **Hide in Plain Sight**, **Empty Body** (invisible, and resistant to all but force) and the resistance **Elemental Affinity** can buy are switched on as Rage is, by adding them to the active effects. Ki and sorcery points are spent on their counters.
+- **Stroke of Luck** also turns a missed attack into a hit, from the attack's roll menu; both halves share the one use. **Stillness of Mind** ends one effect that charms or frightens the monk. No button asks for it yet.
+
 ### Added (more of a feature can wait for a state, server and rules)
 - A feature written as data can now tie an aura, an attack, a sense, a change to its spells, temporary hit points on a rest, a rage or a turn, and its damage rider block to a state ("while raging", "for 1 minute"), as it already could its bonuses and resistances. An aura that waits for a state begins and ends with it at once for everyone in reach, also when the state runs out, is dispelled, or its bearer falls unconscious. An aura a player proposed starts as soon as the DM accepts it. No stored feature changes.
 - Sight from a sense that waits for a state: a spell's follows the state on the token, a feature's own is on the sheet only and never copied to the token, so none is left there when the state ends.

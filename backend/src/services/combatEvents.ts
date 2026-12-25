@@ -118,6 +118,7 @@ import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
+import { dieChoices } from '../utils/rules/effects/dice';
 import { reactionEffect, reactionOptions, type ReactionOption } from '../utils/rules/effects/reactions';
 import { featuresOf, slotsOnCastMode, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, rerollReason, rerollsFor } from '../utils/rules/fifthEdition';
@@ -1068,7 +1069,9 @@ async function resolveAttack(
   if (result.critical && !attackResult(event.roll, ac, critMin).critical) target.automatic = byState;
   // Asked for and not found, on a hit that is no critical: the GMs are told, for theirs to grant by hand.
   else if (request.autoCrit && result.outcome === 'hit' && !result.critical) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
-  if (request.damage && mode !== 'manual' && target.outcome !== 'miss') {
+  // A miss its attacker can still turn into a hit keeps what it would deal (missToHit).
+  const mayHit = target.outcome === 'miss' && !!actorSheet && dieChoices(actorSheet.data, 'attack').some((c) => c.action.do === 'hit' && !c.problem);
+  if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
     const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId));
     const traits: HitTraits = {
@@ -1084,6 +1087,11 @@ async function resolveAttack(
       ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }),
       ...(extra > 0 && { critDice: extra }), ...at,
     };
+    if (mayHit) {
+      event.missed = hit;
+      await settleHit(io, campaignId, event);
+      return true;
+    }
     if (request.stopAfterHit) {
       event.hit = hit;
       if (!(await openReactionWindow(io, campaignId, event, at, 'ac'))) await waitForDamage(io, campaignId, event);
@@ -1888,6 +1896,37 @@ export async function answerDamage(io: Server, member: CombatMember, answer: Com
     return { ok: true };
   });
 }
+
+/**
+ * A missed attack becomes a hit, never a critical one (SRD 5.1, Stroke of Luck), with the damage it was asked with. Asked for
+ * by `dice.roll` with the feature's `hit` (services/dice.ts): `pay` spends the use and logs it, and runs only where the event is
+ * a miss of this character; an answer other than ok changes nothing. The hit goes on as any does: its reaction window that
+ * halves damage, the GM's `combat.apply` for a player's. The Armor Class stays as it was told.
+ */
+export async function missToHit<T extends { ok: boolean }>(io: Server, member: CombatMember, eventId: string, characterId: string, pay: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  const { campaignId } = member;
+  return oneAtATime(eventId, async () => {
+    const event = await readEvent(campaignId, eventId);
+    const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
+    if (!event || actor?.characterId !== characterId || event.kind !== 'attack') return refuse('That attack is not this character\'s');
+    if (event.targets[0]?.outcome !== 'miss' || (event.stage !== 'resolved' && event.stage !== 'applied')) return refuse(NOT_MISSED);
+    const paid = await pay();
+    if (!paid.ok) return paid;
+    const { missed } = event;
+    event.targets[0].outcome = 'hit';
+    delete event.missed;
+    if (member.role !== 'GM') event.byPlayer = true;
+    if (missed) {
+      event.hit = missed;
+      const problem = await damageWaitingHit(io, member, event);
+      if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId, problem });
+      if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'halve'))) return paid;
+    }
+    await settleHit(io, campaignId, event);
+    return paid;
+  });
+}
+export const NOT_MISSED = 'That attack did not miss';
 
 /**
  * The GM resolves an event at once: every save still waiting is rolled on the server, as a creature's is; in the

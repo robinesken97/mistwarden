@@ -11,6 +11,7 @@ import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
 import type { ItemActions } from '@/components/character/useItemActions';
 import type { DamageRollPart, DamageType, HitTraits, Metamagic } from '@/utils/rules/effects';
+import type { WeaponMark } from '@/utils/rules/effects/model';
 
 export interface CastRequest {
   name: string;
@@ -158,6 +159,8 @@ export interface SheetLive {
   items?: ItemActions;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number) => void;
+  /** The weapon a feature names marked, or its mark taken off (utils/sheetMechanics.ts markWeapon). */
+  markWeapon?: (index: number, name: string, mark: WeaponMark, on: boolean) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;

@@ -71,9 +71,10 @@ export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability
 /**
  * Sheet state the evaluator reads off the sheet itself (worn armor, shield, weapons in use).
  * `wearingArmor`: body armor worn (a shield alone is no armor). `oneMeleeWeaponOnly`: exactly one weapon in use,
- * a melee weapon without the two-handed property (Dueling). Weapons are known by the SRD table's names.
+ * a melee weapon without the two-handed property (Dueling). Weapons are known by the SRD table's names. `hears`: not deafened
+ * (Countercharm), settled where the modifiers are collected, for a creature without a sheet by the effects on it.
  */
-export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly'] as const;
+export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly', 'hears'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
 export const CONTEXT_TAGS = [
@@ -120,7 +121,7 @@ export type EffectCondition = (typeof EFFECT_CONDITIONS)[number];
 export type Modifier =
   | TempHitPointModifier
   /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
-  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; when?: When }
+  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; onWeapon?: WeaponMark; when?: When }
   /** Dice taken off a roll (Bane: 1d4 off attack rolls and saving throws): rolled with it, never a number on the sheet (evaluate.ts rollDiceTerms). */
   | { kind: 'minusDice'; target: StatTarget; dice: DiceFormula; when?: StateTag[] }
   /** The Armor Class is at least `value`, whatever armor is worn (Barkskin: 16); the highest floor counts (evaluate.ts acFloor). */
@@ -145,8 +146,8 @@ export type Modifier =
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
-  /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; when?: Array<SheetTag | StateTag> }
+  /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; ofAncestry?: true; when?: Array<SheetTag | StateTag> }
   | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
@@ -200,9 +201,9 @@ export type Modifier =
    */
   | { kind: 'critDice'; count: Formula; on: AttackOn; when?: StateTag[] }
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
-  | { kind: 'attackCount'; count: Formula; when?: StateTag[] }
-  /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts). */
-  | { kind: 'magicStrikes'; when?: StateTag[] }
+  | { kind: 'attackCount'; count: Formula; onWeapon?: WeaponMark; when?: StateTag[] }
+  /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts); with `onWeapon` the weapon marked so in their place, and none without a mark. */
+  | { kind: 'magicStrikes'; onWeapon?: WeaponMark; when?: StateTag[] }
   /**
    * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
    * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
@@ -226,6 +227,12 @@ export type Modifier =
    * is ignored, or an `immunity` counts as a resistance.
    */
   | { kind: 'defensePierce'; damage: DamageType[]; pierce: (typeof DEFENSE_PIERCES)[number]; when?: StateTag[] };
+/**
+ * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
+ * Sacred Weapon. A modifier or rider with `onWeapon` is that weapon's alone, and any weapon's while none is marked (attacks.ts modsForWeapon).
+ */
+export const WEAPON_MARKS = ['pactWeapon', 'sacredWeapon'] as const;
+export type WeaponMark = (typeof WEAPON_MARKS)[number];
 /** What a `defensePierce` does: the target's resistance is ignored, or its immunity counts as a resistance. */
 export const DEFENSE_PIERCES = ['ignoreResistance', 'immunityAsResistance'] as const;
 /** What an `attackIgnore` can set aside. */
@@ -259,7 +266,8 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `healPrompt`: said to the holder as its turn starts: with an action or a bonus action, one creature in the aura regains `dice` hit points;
  * - `weaponDie`: `dice` of `type` more on each weapon hit;
  * - `zeroHpRegain`: a creature at 0 hit points that starts its turn in the aura regains this many;
- * - `hpMaxKept`: its hit point maximum cannot be reduced.
+ * - `hpMaxKept`: its hit point maximum cannot be reduced;
+ * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm).
  */
 export interface AuraGrants {
   resist?: DamageType[];
@@ -269,6 +277,7 @@ export interface AuraGrants {
   weaponDie?: { dice: { count: number; sides: (typeof AURA_WEAPON_DIE_SIDES)[number] }; type: DamageType };
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
+  heard?: true;
 }
 export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction', 'noReactions', 'defensePierce'];
 
@@ -291,6 +300,9 @@ export type SpellMod =
 
 /** Whom a feature heals: its holder, one creature, or several the points are shared out among. */
 export const HEAL_TARGETS = ['self', 'one', 'several'] as const;
+/** The conditions a feature's `cure` can end. */
+export const CURE_CONDITIONS = ['charmed', 'frightened'] as const;
+export type CureCondition = (typeof CURE_CONDITIONS)[number];
 /** The creature types a feature's healing may do nothing for. */
 export const HEAL_NOT_ON = ['undead', 'construct'] as const;
 /**
@@ -299,7 +311,8 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * cleric level). `feet` is its range, 5 for a touch; `atMostHalf`: no creature above half of its hit point maximum; `notOn`:
  * no effect on these. `temp`: temporary hit points instead. `action`: what it takes of the turn. A use costs `cost` where
  * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
- * points end one disease or one poison instead.
+ * points end one disease or one poison instead; a list of conditions: the use ends one effect that gives one of them
+ * (Stillness of Mind), and costs nothing but its action where it heals nothing.
  */
 export interface FeatureHeal {
   dice?: DiceFormula;
@@ -312,7 +325,7 @@ export interface FeatureHeal {
   temp?: true;
   action: 'action' | 'bonus';
   cost?: FeatureCost;
-  cure?: number;
+  cure?: number | CureCondition[];
 }
 
 /**
@@ -408,15 +421,17 @@ export type EffectDuration = { rounds: number } | { until: (typeof EFFECT_UNTIL)
 export const EFFECT_TONES = ['beneficial', 'harmful', 'neutral'] as const;
 export type EffectTone = (typeof EFFECT_TONES)[number];
 
-/** What ends a state before its time. `unconscious`: its holder has 0 hit points or the condition. */
-export const STATE_ENDS = ['unconscious'] as const;
+/** What ends a state before its time. `unconscious`: its holder has 0 hit points or the condition; `incapacitated`: it cannot act; `silenced`: a Silence is on it. */
+export const STATE_ENDS = ['unconscious', 'incapacitated', 'silenced'] as const;
 export type StateEnd = (typeof STATE_ENDS)[number];
 /**
  * A state a feature's definition names ("for 1 minute your weapon strikes better"): `key` is what a modifier's `when` asks for
  * (`state:<key>`), of this feature or another; `duration` is a count of rounds or a rest; `ends` what ends it sooner. The holder
- * may always end it by hand. states.ts makes the effect that switches it on.
+ * may always end it by hand. states.ts makes the effect that switches it on. `turnEnd`: it lasts to the end of its holder's turn
+ * in its last round (2: "until the end of your next turn"). `condition`: its holder has it while the state is on (Empty Body:
+ * invisible). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[] }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; note?: string }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 

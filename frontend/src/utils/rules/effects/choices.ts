@@ -45,7 +45,7 @@ import { replacedFeatures } from './evaluate';
 import { formulaValue, sheetTotalLevel } from './formula';
 import type { Formula } from './model';
 import { applyMapping, mappingName, resolveMapping, type MappingRow } from './resync';
-import { SRD_FEATURES, mappingKeyParts, type FeatureKind, type FeatureMapping, type FeatureOrigin, type LearnSpells } from './srdFeatures';
+import { SRD_FEATURES, mappingKeyParts, type AlwaysSpells, type FeatureKind, type FeatureMapping, type FeatureOrigin, type LearnSpells } from './srdFeatures';
 
 /** What must hold before an option can be picked. All given parts must hold. */
 export interface ChoicePrereq {
@@ -441,7 +441,7 @@ export function pickChoice(data: unknown, rows: readonly MappingRow[], input: { 
   const detail = input.detail?.trim().slice(0, CHOICE_TEXT_MAX);
   const pick: ChoicePick = { feature: r.key, option: optionId(option.name), level: Math.min(20, Math.max(1, r.classLevel)), ...(option.detail && detail && { detail }) };
   const nextPicks = [...picks, pick];
-  const next = { ...sheet, choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { add: option }) };
+  const next = { ...sheet, ...withAlwaysSpells(sheet, r, pick), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { add: option }) };
   const learn = optionMapping(r, option.name, rows)?.mapping.learn;
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows), ...(learn && { learn }) };
 }
@@ -467,7 +467,7 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   const old = !Array.isArray(sheet.features) ? {} : { features: (r.choice.write ?? 'entry') === 'entry'
     ? sheet.features.filter((raw) => !namesOption(raw, option.name))
     : sheet.features.map((raw) => unlisted(raw, r, option.name)) };
-  const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option, detail: picks[at].detail }) };
+  const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], [...(picks[at].spells ?? []), ...alwaysSpellsOf(r, picks[at].option).flatMap((g) => g.spells)]), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option, detail: picks[at].detail }) };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
 }
 
@@ -518,6 +518,25 @@ function withoutPickSpells(sheet: Record<string, unknown>, pick: ChoiceSpellSour
   };
   return casting.spells.some(ours) ? { spellcasting: { ...casting, spells: casting.spells.filter((row) => !ours(row)) } } : {};
 }
+
+/** The always-prepared spells an option of a choice brings (`alwaysSpells` with an `option`: a land's Circle Spells), at every level. */
+const alwaysSpellsOf = (r: Resolved, option: string): AlwaysSpells[] => (r.mapping.alwaysSpells ?? []).filter((g) => g.option !== undefined && optionId(g.option) === option);
+
+/**
+ * The sheet's spellcasting with those spells up to the class level reached, as rows marked with the pick, so taking it back
+ * takes them; one the sheet knows already stays as it is. A later level's come with the level-up (frontend utils/levelUp.ts).
+ */
+function withAlwaysSpells(sheet: Record<string, unknown>, r: Resolved, pick: ChoicePick): { spellcasting?: Record<string, unknown> } {
+  const added = alwaysSpellsOf(r, pick.option).filter((g) => g.level <= r.classLevel).flatMap((g) => g.spells.filter((name) => !knowsSpell(sheet, name)).map((name) => ({
+    level: g.spellLevel ?? 1, name, prepared: false, alwaysPrepared: true, ritual: false, concentration: false,
+    ...(r.className && { class: className(sheet, r.className) }), fromChoice: { feature: r.key, option: pick.option },
+  })));
+  if (added.length === 0) return {};
+  const casting = rec(sheet.spellcasting);
+  return { spellcasting: { ...casting, spells: [...(Array.isArray(casting.spells) ? casting.spells : []), ...added] } };
+}
+/** A class as the sheet writes it. */
+const className = (sheet: Record<string, unknown>, name: string): string => sheetClassLevels(sheet).find((c) => lower(c.name) === name)?.name ?? name;
 
 /** The pick of `option` for a choice, with its learn block; or why there is none. */
 function learningPick(sheet: Record<string, unknown>, rows: readonly MappingRow[], input: { feature: string; option: string }):

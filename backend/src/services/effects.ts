@@ -51,6 +51,9 @@ import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
+// A cycle (unconsciousStates.ts imports this file), used at call time only.
+import { endStates } from './unconsciousStates';
+import { isSilence } from '../utils/rules/effects/states';
 import { readConditionSource } from './areaConditions';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
@@ -766,9 +769,15 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   return outcome.ok ? { ok: true, applied, pending, created } : outcome;
 }
 
-/** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts). */
+/** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts); a Silence ends the states it silences. */
 const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
-  if (ids.length > 0) await aurasAfterEffects(io, campaignId, await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } }));
+  if (ids.length === 0) return;
+  const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } });
+  for (const { targetCharacterId, targetTokenId, effect } of rows) {
+    if (!isSilence((effect ?? {}) as { name?: unknown })) continue;
+    await endStates(io, campaignId, targetCharacterId ? { characterId: targetCharacterId } : { tokenId: targetTokenId! }, 'silenced');
+  }
+  await aurasAfterEffects(io, campaignId, rows);
 });
 
 /** What only the replaced rows had put on their targets comes off; no end hook runs (Haste's lethargy), as the spell goes on. */

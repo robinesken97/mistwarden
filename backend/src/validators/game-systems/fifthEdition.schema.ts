@@ -35,7 +35,7 @@ import {
 import { sheetList } from './sheetLists';
 import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema } from '../effects';
-import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
+import { DAMAGE_TYPES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
@@ -383,6 +383,9 @@ const inventoryItemSchema = z.object({
   // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
   // by the owner, never by a migration.
   ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
+  // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon; one row each (rules/effects/attacks.ts markedWeapons).
+  pactWeapon: z.literal(true).optional(),
+  sacredWeapon: z.literal(true).optional(),
   // Mistwarden (2026-12-25): the curse the item has, once it has shown itself.
   curse: rowCurseSchema.optional(),
   itemSpells: z.object({
@@ -565,6 +568,8 @@ const activeEffectSchema = z.object({
   modifiers: z.array(asOneValue(modifierSchema)).max(MODIFIERS_PER_EFFECT_MAX).optional(),
   // Mistwarden (2026-12-13): a penalty that wears off, 1 per long rest (Raise Dead).
   fades: z.literal(true).optional(),
+  // Mistwarden (2026-12-25): the condition a state switched on by name ticked on the sheet (Empty Body: invisible), taken off as it ends.
+  gaveCondition: z.enum(EFFECT_CONDITIONS).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */

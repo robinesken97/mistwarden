@@ -157,6 +157,45 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 5,
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
+  // Countercharm (Bard), from 6th level: an action; until the end of the bard's next turn it and friendly creatures within 30 feet that hear it
+  // have advantage on saves against being frightened or charmed. Over where the bard is incapacitated or silenced.
+  'class:bard:countercharm': {
+    level: 6,
+    effects: [{
+      name: 'Countercharm', source: { kind: 'feature', name: 'Countercharm' }, tone: 'beneficial',
+      state: { key: 'countercharm', duration: { rounds: 2 }, turnEnd: true, ends: ['incapacitated', 'silenced'] },
+      modifiers: [{ kind: 'aura', feet: 30, reach: 'allies', grants: { saveAdvantage: ['charmed', 'frightened'], heard: true }, when: ['state:countercharm'] }],
+    }],
+  },
+  // Hide in Plain Sight (Ranger), from 10th level: +10 to Dexterity (Stealth) checks after 1 minute of camouflage, until the ranger moves or acts.
+  'class:ranger:hide in plain sight': {
+    level: 10,
+    effects: [{
+      name: 'Hide in Plain Sight', source: { kind: 'feature', name: 'Hide in Plain Sight' }, tone: 'beneficial',
+      state: { key: 'hide-in-plain-sight', duration: { until: 'long' }, note: 'ends with a move, an action or a reaction, and takes 1 minute of camouflage again' },
+      modifiers: [{ kind: 'bonus', target: 'skill.stealth', amount: 10, when: ['state:hide-in-plain-sight'] }],
+    }],
+  },
+  // Empty Body (Monk), from 18th level: an action and 4 ki points, invisible for 1 minute with resistance to all damage but force. The 8 ki points
+  // for astral projection stay text.
+  'class:monk:empty body': {
+    level: 18,
+    cost: { from: ['Ki', 'Ki Points'], amount: 4 },
+    effects: [{
+      name: 'Empty Body', source: { kind: 'feature', name: 'Empty Body' }, tone: 'beneficial',
+      state: { key: 'empty-body', duration: { rounds: 10 }, condition: 'invisible' },
+      modifiers: [{ kind: 'resist', damage: ['acid', 'bludgeoning', 'cold', 'fire', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'], level: 'resistance', when: ['state:empty-body'] }],
+    }],
+  },
+  // Stillness of Mind (Monk), from 7th level: an action ends one effect on the monk that charms or frightens it.
+  'class:monk:stillness of mind': {
+    level: 7,
+    effects: [{ name: 'Stillness of Mind', source: { kind: 'feature', name: 'Stillness of Mind' }, modifiers: [{ kind: 'heal', to: 'self', action: 'action', cure: ['charmed', 'frightened'] }] }],
+  },
+  // Slow Fall (Monk), from 4th level: a reaction, five times the monk level less falling damage. Falls have no event: a note on the sheet.
+  'class:monk:slow fall': { level: 4, note: { text: 'Reaction when you fall: {n} less falling damage', amount: { class: 'monk', times: 5 } } },
+  // Blindsense (Rogue), from 14th level: no blindsight, so no sense: a note on the sheet.
+  'class:rogue:blindsense': { level: 14, note: { text: 'While you can hear, you know where any hidden or invisible creature within {n} feet is', amount: 10 } },
   // Ki-Empowered Strikes, from 6th level: unarmed strikes count as magical against resistance and immunity to nonmagical attacks and damage.
   // "When you hit another creature with a melee weapon attack, you can spend 1 ki point": offered on the hit (model.ts Trigger `cost`), against the ki save DC, until the end of the monk's next turn.
   'class:monk:stunning strike': {
@@ -278,11 +317,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Slippery Mind', source: { kind: 'feature', name: 'Slippery Mind' }, modifiers: [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient' }] }],
   },
   'class:rogue:sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
-  // Stroke of Luck, 20th level: a failed ability check counts the d20 as 20 (turning a missed attack into a hit is the table's to say: a d20 counted as 20 on an attack would be a critical hit).
+  // Stroke of Luck, 20th level: a missed attack becomes a hit (no critical hit), or a failed ability check counts the d20 as 20; one use for both.
   'class:rogue:stroke of luck': {
     level: 20,
     uses: { max: 1, recharge: 'short' },
-    die: { do: 'set20', on: ['check'], whose: 'own' },
+    die: { do: 'set20', on: ['check'], whose: 'own', or: { do: 'hit', on: ['attack'], whose: 'own' } },
   },
   'class:sorcerer:font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
   'class:sorcerer:sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
