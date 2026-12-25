@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (objects with a substance, on the server)
+- The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.
+
 ### Added (creatures' traits that act by themselves)
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 

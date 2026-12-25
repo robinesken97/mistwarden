@@ -47,6 +47,7 @@ import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilitySc
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
+import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
@@ -362,6 +363,14 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
   for (const map of maps) {
     const token = readTokens(map.tokens).find((t) => t.id === row.targetTokenId);
     if (!token) continue;
+    // An object with a substance: no roll either way (utils/rules/worldRules.ts). A success here means unaffected.
+    if (objectOf(token)) {
+      const fails = objectFailsSave(ability);
+      return {
+        traits: [], bonus: 0, dice: '', characterName: token.name ?? 'Object', tokenId: token.id, mapId: map.id, statBlock: { controlledBy: null },
+        mode: { mode: 'normal', modifier: 0, autoFail: fails, autoSuccess: !fails, reasons: [{ label: 'Object', effect: fails ? 'fail' : 'success' }] },
+      };
+    }
     const mods = collectModifiers({ applied: live });
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;

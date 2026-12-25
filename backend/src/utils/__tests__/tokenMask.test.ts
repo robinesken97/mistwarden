@@ -200,9 +200,13 @@ describe('tokenSentTo', () => {
       blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true,
       // A field tokens do not have today, standing in for a GM-only one added later.
       trapTrigger: 'the third flagstone',
+      // What an object is made of is the GM's alone.
+      object: { substance: 'stone', sturdiness: 'resilient', ac: 18, damageThreshold: 10, breakDc: 25, takesAreas: true },
     };
+    expect(maskObscuredToken(everything)).not.toHaveProperty('object');
     for (const own of [true, false]) {
       expect(tokenSentTo(everything, own)).not.toHaveProperty('trapTrigger');
+      expect(tokenSentTo(everything, own)).not.toHaveProperty('object');
     }
     expect(Object.keys(tokenSentTo(everything, true, true)).sort()).toEqual([...PLAYER_TOKEN_FIELDS].sort());
     expect(Object.keys(tokenSentTo(everything, false, true)).sort()).toEqual(
