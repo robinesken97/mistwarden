@@ -2242,6 +2242,8 @@ describe('an item given unidentified', () => {
 describe('an item with effects given unidentified', () => {
   const TRUE_NAME = `Ochre-Probe ${runId}`;
   const LABEL = `Ochre hum ${runId}`;
+  /** What the library item itself says it does: the row's, before the mapping's. */
+  const OWN_LABEL = `Ochre own ${runId}`;
   const VISIBLE = `Dull band ${runId}`;
   const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
   const told = {} as Record<Who, string>;
@@ -2252,7 +2254,7 @@ describe('an item with effects given unidentified', () => {
   const base = () => `/api/campaigns/${campaignId}/characters/${wizardId}`;
   const reads = async (who: Who) => JSON.stringify(await Promise.all([
     `/api/campaigns/${campaignId}/characters`, `/api/campaigns/${campaignId}/characters/overview`, `/api/characters/${wizardId}`,
-    `/api/characters/${wizardId}/validate`, `/api/characters/${wizardId}/choices`, `/api/campaigns/${campaignId}/log?limit=100`,
+    `/api/characters/${wizardId}/validate`, `/api/characters/${wizardId}/choices`, `/api/campaigns/${campaignId}/log?limit=100`, `/api/campaigns/${campaignId}/items`,
   ].map(async (path) => { const res = await agents[who].get(path); return [res.status, res.body as unknown]; })));
   const inventory = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { inventory: Array<Record<string, unknown>> }).inventory;
 
@@ -2262,13 +2264,13 @@ describe('an item with effects given unidentified', () => {
       expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     }
     await prisma.featureMapping.create({ data: { ...mapping, mapping: toJson({ effects: [{ name: LABEL, source: { kind: 'item', name: LABEL }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: 1 }, { kind: 'bonus', target: 'ac', amount: 1 }] }] }) } });
-    itemId = (await prisma.itemTemplate.create({ data: { campaignId, name: TRUE_NAME, kind: 'wondrous', hidden: true } })).id;
+    itemId = (await prisma.itemTemplate.create({ data: { campaignId, name: TRUE_NAME, kind: 'wondrous', hidden: true, effects: toJson([{ name: OWN_LABEL, source: { kind: 'item', name: OWN_LABEL }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }]) } })).id;
     await barrier();
     for (const who of WHO) heard[who] = [];
     const given = await agents.gm.post(`${base()}/inventory`).send({ itemId, unidentified: { name: VISIBLE } });
     expect(given.status).toBe(200);
     secretId = given.body.secret.id;
-    expect(JSON.stringify(given.body)).toContain(LABEL);
+    expect(JSON.stringify(given.body)).toContain(OWN_LABEL);
     const rows = await inventory();
     const at = rows.findIndex((r) => r.name === VISIBLE);
     const saved = await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...wizard(), inventory: rows.map((r, i) => (i === at ? { ...r, equipped: true } : r)) } });
@@ -2289,12 +2291,12 @@ describe('an item with effects given unidentified', () => {
   it.each(MEMBERS)('%s is sent the row without its effects and its true name', (who) => {
     expect(told[who]).toContain(VISIBLE);
     expect(read[who]).toContain(VISIBLE);
-    for (const text of [told[who], read[who]]) for (const sentinel of [TRUE_NAME, LABEL, itemId, secretId]) expect(text).not.toContain(sentinel);
+    for (const text of [told[who], read[who]]) for (const sentinel of [TRUE_NAME, LABEL, OWN_LABEL, itemId, secretId]) expect(text).not.toContain(sentinel);
   });
 
   it('is in no answer to its owner', () => {
     expect(answers).toHaveLength(3);
-    for (const sentinel of [TRUE_NAME, LABEL, itemId, secretId]) expect(JSON.stringify(answers)).not.toContain(sentinel);
+    for (const sentinel of [TRUE_NAME, LABEL, OWN_LABEL, itemId, secretId]) expect(JSON.stringify(answers)).not.toContain(sentinel);
   });
 
   it('brings them once identified, so their absence above is meaningful', async () => {
@@ -2302,8 +2304,8 @@ describe('an item with effects given unidentified', () => {
     const inventoryIndex = (await inventory()).findIndex((r) => r.name === VISIBLE);
     expect((await agents.gm.post(`${base()}/item-secrets/${secretId}/identify`).send({ how: 'dm', inventoryIndex, expectedName: VISIBLE })).status).toBe(200);
     await barrier();
-    expect(JSON.stringify(of('alice', 'character.updated'))).toContain(LABEL);
-    expect(await reads('alice')).toContain(LABEL);
+    expect(JSON.stringify(of('alice', 'character.updated'))).toContain(OWN_LABEL);
+    expect(await reads('alice')).toContain(OWN_LABEL);
   });
 });
 

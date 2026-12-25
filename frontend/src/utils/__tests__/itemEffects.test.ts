@@ -1,0 +1,125 @@
+// Added for Mistwarden on 2026-12-25.
+/** An item's effects in words, the window's fields both ways, and that every setting it offers is one the rules count. */
+import { describe, expect, it } from 'vitest';
+import {
+  BONUS_TARGETS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, effectDraft, effectLines, modifierLine, modifierTitle, newEffect, takesDice, whenOptions, withItemName, withModifier, type EffectDraft,
+} from '../itemEffects';
+import { collectModifiers, rollDiceTerms, sheetRollReasons, sheetSenses } from '../rules/effects/evaluate';
+import { SRD_FEATURES } from '../rules/effects/srdFeatures';
+import type { Effect, Modifier } from '../rules/effects/model';
+import {
+  fifthEditionArmorClassBreakdown, fifthEditionOtherSpeeds, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, fifthEditionSpeed, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, sheetAbilityScore,
+} from '../rules/fifthEdition';
+import { hpMaxBonus } from '../rules/effects/evaluate';
+import { deriveAttacks } from '../rules/effects/attacks';
+import { fifthEditionInitiativeModifier } from '../rules/initiative';
+
+const draft = (over: Partial<EffectDraft>): EffectDraft => ({ ...NEW_EFFECT, ...over });
+const made = (over: Partial<EffectDraft>): Modifier => { const m = draftModifier(draft(over)); if (typeof m === 'string') throw new Error(m); return m; };
+const effect = (...modifiers: Modifier[]): Effect => ({ name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers });
+const stats = Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: 10, modifier: 0 }]));
+const sheet = (modifiers: Modifier[], more: object[] = []) => ({
+  level: 1, proficiencyBonus: 2, stats, hp: { maximum: 10, current: 10 }, speed: 30, baseSpeed: 30, speedMode: 'computed', acMode: 'computed', spellcasting: { ability: 'wisdom' },
+  inventory: [...(modifiers.length ? [{ name: 'Ring', equipped: true, effects: [effect(...modifiers)] }] : []), { name: 'Club', equipped: true }, ...more],
+});
+
+describe('in words', () => {
+  it.each<[Modifier, string, string]>([
+    [{ kind: 'bonus', target: 'ac', amount: 1 }, '+1 to Armor Class', 'While in use'],
+    [{ kind: 'bonus', target: 'save.all', amount: 1 }, '+1 to every save', 'While in use'],
+    [{ kind: 'bonus', target: 'save.dex', amount: -2, dice: { count: 1, sides: 4 } }, '−2 and 1d4 to DEX save', 'While in use'],
+    [{ kind: 'bonus', target: 'attack.all', dice: { count: 2, sides: 6 }, when: ['noShield'] }, '+2d6 to attack rolls', 'While in use, without a shield'],
+    [{ kind: 'bonus', target: 'score.con', amount: 2, max: 20 }, '+2 to CON score', 'While in use, at most 20'],
+    [{ kind: 'set', target: 'score.str', value: 19, ifHigher: true }, 'STR score 19', 'While in use, if it is higher'],
+    [{ kind: 'set', target: 'speed.fly', value: 60 }, 'Flying speed 60 ft', 'While in use'],
+    [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsSpell'] }, 'Advantage on every save', 'While in use, against spells'],
+    [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'dis' }, 'Disadvantage on stealth checks', 'While in use'],
+    [{ kind: 'resist', damage: ['fire'], level: 'resistance', nonmagical: true }, 'Resistance to fire', 'While in use, nonmagical fire only'],
+    [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'] }, 'Cannot be charmed, frightened', 'While in use'],
+    [{ kind: 'sense', sense: 'darkvision', feet: 60 }, 'Darkvision 60 ft', 'While in use'],
+  ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
+
+  it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {
+    const items = Object.entries(SRD_FEATURES).filter(([key]) => key.startsWith('item:') && key !== 'item:*:net');
+    for (const [key, { effects }] of items) for (const row of effectLines(effects!)) expect([key, row.title]).toEqual([key, expect.stringMatching(/^(\+\d to |[A-Z]{3} score \d+)/)]);
+    expect(effectLines(SRD_FEATURES['item:*:net'].effects!)).toEqual([{ effect: 0, modifier: null, m: null, title: 'Net', line: 'While in use, as it was set.' }]);
+  });
+});
+
+describe('the fields', () => {
+  it('read back what they write', () => {
+    for (const d of [draft({}), draft({ stat: 'save.all', dice: '2', die: 'd6' }), draft({ what: 'set', value: 21, when: '["noBodyArmor"]' }), draft({ what: 'roll', mode: 'dis', when: '["vsPoison"]' }),
+      draft({ what: 'resist', type: 'cold', level: 'immunity' }), draft({ what: 'conditionImmunity', conditions: ['prone'] }), draft({ what: 'sense', sense: 'blindsight', feet: 30 })]) {
+      const m = draftModifier(d) as Modifier;
+      expect(draftModifier(effectDraft(m)!)).toEqual(m);
+    }
+  });
+
+  it('keep of an edited one what they do not show, and leave one they cannot show alone', () => {
+    const was: Modifier = { kind: 'resist', damage: ['fire'], level: 'resistance', nonmagical: true };
+    expect(draftModifier({ ...effectDraft(was)!, type: 'cold' }, was)).toEqual({ ...was, damage: ['cold'] });
+    expect(draftModifier(draft({ what: 'sense' }), was)).toEqual({ kind: 'sense', sense: 'darkvision', feet: 60 });
+    for (const m of [{ kind: 'bonus', target: 'ac', amount: { proficiency: true } }, { kind: 'set', target: 'ac', value: 13, plusAbility: 'dex' }, { kind: 'speedScale', factor: 2 }, { kind: 'resist', damage: ['fire', 'cold'], level: 'resistance' }] as Modifier[]) expect(effectDraft(m)).toBeNull();
+  });
+
+  it('say what is missing', () => {
+    expect([draftModifier(draft({ amount: 0 })), draftModifier(draft({ stat: 'save.all', dice: '1' })), draftModifier(draft({ stat: 'save.all', dice: '0', die: 'd4' })), draftModifier(draft({ what: 'conditionImmunity' }))])
+      .toEqual(['Give an amount.', 'Choose the die.', 'Give at least one die.', 'Choose a condition.']);
+  });
+});
+
+describe('what the window offers counts on a sheet', () => {
+  /** Every number a target could land on. */
+  const numbers = (data: object) => JSON.stringify([
+    fifthEditionArmorClassBreakdown(data).total, fifthEditionInitiativeModifier(data), ...Object.keys(stats).map((a) => fifthEditionSaveBreakdown(data, a).total), fifthEditionSkillBreakdown(data, 'athletics').total,
+    fifthEditionSpellSaveDCBreakdown(data).total, fifthEditionSpellAttackBreakdown(data).total, fifthEditionSpeed(data).value, fifthEditionOtherSpeeds(data), hpMaxBonus(data),
+    ...Object.keys(stats).map((a) => sheetAbilityScore(data, a, 10)), deriveAttacks(data, collectModifiers({ sheet: data })).map((a) => [a.attackBonus, a.damageRoll]),
+  ]);
+  const leather = { name: 'Leather', equipped: true, armor: { kind: 'light', base: 11 } };
+  const shield = { name: 'Shield', equipped: true, armor: { kind: 'shield', base: 2 } };
+
+  it.each(BONUS_TARGETS)('a bonus to %s, with and without a shield or armor', (stat) => {
+    expect(numbers(sheet([made({ stat })]))).not.toBe(numbers(sheet([])));
+    for (const [when, worn] of [['["noBodyArmor"]', leather], ['["noShield"]', shield]] as const) {
+      expect(whenOptions(draft({ stat })).map(([v]) => v)).toContain(when);
+      expect(numbers(sheet([made({ stat, when })]))).not.toBe(numbers(sheet([])));
+      expect(numbers(sheet([made({ stat, when })], [worn]))).toBe(numbers(sheet([], [worn])));
+    }
+    if (takesDice(stat)) expect(rollDiceTerms([stat], collectModifiers({ sheet: sheet([made({ stat, dice: '1', die: 'd4' })]) }), {})).toHaveLength(1);
+  });
+
+  it.each(SET_TARGETS)('%s set to a number', (setStat) => { expect(numbers(sheet([made({ what: 'set', setStat, value: 25 })]))).not.toBe(numbers(sheet([]))); });
+
+  it.each(ROLL_TARGETS)('advantage %s (%s)', (roll) => {
+    const m = made({ what: 'roll', roll }) as Extract<Modifier, { kind: 'roll' }>;
+    const on = { ...m.on, ability: m.on.ability ?? ('str' as const) };
+    const data = sheet([m]);
+    expect(sheetRollReasons(data, on, collectModifiers({ sheet: data }))).toEqual([{ label: 'Ring', effect: 'adv' }]);
+  });
+
+  it('a resistance waits for the armor worn, a sense reaches the sheet', () => {
+    const resist = made({ what: 'resist', when: '["noShield"]' });
+    expect(collectModifiers({ sheet: sheet([resist]) })).toHaveLength(1);
+    expect(collectModifiers({ sheet: sheet([resist], [shield]) }).filter((s) => s.modifier.kind === 'resist')).toEqual([]);
+    expect(sheetSenses(sheet([made({ what: 'sense' })])).darkvision).toBe(60);
+  });
+
+  it('offers no condition that would never count: none beside dice, "against spells" for a save alone', () => {
+    const offered = (d: Partial<EffectDraft>) => whenOptions(draft(d)).map(([, label]) => label);
+    expect(offered({})).toEqual(['While in use', 'Without armor', 'Without a shield']);
+    expect(offered({ stat: 'save.all', dice: '1', die: 'd4' })).toEqual(['While in use']);
+    expect(offered({ what: 'roll' })).toEqual(['While in use', 'Without armor', 'Without a shield', 'Against spells', 'Against poison', 'Against being frightened', 'Against being charmed', 'In dim light', 'In direct sunlight']);
+    expect(offered({ what: 'roll', roll: ROLL_TARGETS.find(([, l]) => l === 'Attack rolls')![0] })).toEqual(['While in use', 'Without armor', 'Without a shield', 'In dim light', 'In direct sunlight']);
+    expect(offered({ what: 'sense' })).toEqual([]);
+  });
+});
+
+it('a list of effects: one changed or taken out, a new one under the item\'s name, which a renamed item takes along', () => {
+  const [a, b]: Modifier[] = [{ kind: 'bonus', target: 'ac', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }];
+  const two = [effect(a, b), effect(a)];
+  expect(withModifier(two, { effect: 0, modifier: 1 }, null)).toEqual([effect(a), effect(a)]);
+  expect(withModifier(two, { effect: 1, modifier: 0 }, null)).toEqual([effect(a, b)]);
+  expect(withModifier(two, { effect: 1, modifier: 0 }, b)).toEqual([effect(a, b), effect(b)]);
+  const other = { ...effect(a), name: 'Luck', source: { kind: 'item' as const, name: 'Luck' } };
+  expect(withItemName([effect(a), newEffect(b), other], 'Ring', 'Band').map((e) => [e.name, e.source.name])).toEqual([['Band', 'Band'], ['Band', 'Band'], ['Luck', 'Luck']]);
+});

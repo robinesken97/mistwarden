@@ -1,0 +1,188 @@
+// Added for Mistwarden on 2026-12-25.
+// ============================================
+// ItemEffects: the item editor's group "Effects" and the window that writes one (drawing /dev/flows?f=effects): a row for each
+// effect in words, "Add effect" at the end. An item whose rules the app has by its name (the instance's mapping, the SRD's table)
+// shows them as built in. They give way to effects of the item's own, as on the sheet (rules/effects/evaluate.ts), and the rows say so.
+// ============================================
+
+import { useId, useState, type ReactNode } from 'react';
+import { ChevronRight, Dices, Eye, Footprints, Heart, Plus, Shield, ShieldCheck, Sparkles, Swords, Trash2, Zap } from 'lucide-react';
+import { RingSymbol } from '@/components/common/ChangeList';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { Block, BlockRows, Hint } from '@/components/ui/Block';
+import { Button } from '@/components/ui';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
+import IconButton from '@/components/ui/IconButton';
+import { Select } from '@/components/ui/Input';
+import NumberField from '@/components/ui/NumberField';
+import { Row } from '@/components/ui/Row';
+import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
+import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
+import { cn } from '@/utils/cn';
+import {
+  BONUS_TARGETS, DICE, EFFECT_KINDS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, effectDraft, effectLines, newEffect, takesDice, targetLabel, whenLabel, whenOptions, withModifier,
+  type EffectDraft, type EffectKind, type EffectLine, type Option,
+} from '@/utils/itemEffects';
+import { ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { EFFECTS_PER_SOURCE_MAX, EFFECT_CONDITIONS, SENSES, type Effect, type Modifier } from '@/utils/rules/effects/model';
+import { builtInItemEffects } from '@/utils/rules/effects/resync';
+import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
+import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function symbolOf(m: Modifier | null): ReactNode {
+  if (m?.kind === 'resist' && m.damage.length === 1) return <DamageTypeIcon type={m.damage[0]} size={20} />;
+  if (m?.kind === 'resist' || m?.kind === 'conditionImmunity') return <ShieldCheck aria-hidden="true" />;
+  if (m?.kind === 'sense') return <Eye aria-hidden="true" />;
+  const target = m?.kind === 'bonus' || m?.kind === 'set' ? m.target : m?.kind === 'roll' ? `${m.on.kind}.` : '';
+  const [group, key] = target.split('.');
+  if (group === 'score') return <AbilityIcon ability={ABILITY_LABELS[key as AbilityKey].toLowerCase() as never} size={20} />;
+  const Icon = { ac: Shield, save: ShieldCheck, check: Dices, skill: Dices, attack: Swords, damage: Swords, speed: Footprints, hpMax: Heart, initiative: Zap }[group] ?? Sparkles;
+  return <Icon aria-hidden="true" />;
+}
+
+export function ItemEffects({ name, effects, onChange }: { name: string; effects: readonly Effect[]; onChange: (effects: Effect[]) => void }) {
+  const mappings = useFeatureMappingsQuery().data ?? [];
+  const [open, setOpen] = useState<EffectLine | 'new' | null>(null);
+  const own = effectLines(effects);
+  const builtIn = effectLines(builtInItemEffects(name, mappings));
+  const full = effects.length >= EFFECTS_PER_SOURCE_MAX;
+  const edited = open !== 'new' ? open : null;
+  return (
+    <>
+      <Block>
+        <EditorHead>Effects</EditorHead>
+        <BlockRows>
+          {builtIn.map((row, i) => (
+            <Row key={`built-in-${i}`} off={own.length > 0} lead={<RingSymbol grey>{symbolOf(row.m)}</RingSymbol>} title={row.title} tag="Built in"
+              line={own.length > 0 ? 'Off while the item has effects of its own.' : row.line} />
+          ))}
+          {own.map((row) => {
+            const parts = { lead: <RingSymbol grey>{symbolOf(row.m)}</RingSymbol>, title: row.title, line: row.line };
+            const key = `${row.effect}-${row.modifier}`;
+            return row.m && effectDraft(row.m)
+              ? <Row key={key} as="button" className="w-full text-left" onClick={() => setOpen(row)} {...parts} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />
+              : <Row key={key} {...parts} trailing={<IconButton icon={Trash2} label={`Remove ${row.title}`} onClick={() => onChange(withModifier(effects, row, null))} />} />;
+          })}
+          {!full && (
+            <Row as="button" className="w-full text-left" onClick={() => setOpen('new')} lead={<RingSymbol grey><Plus aria-hidden="true" /></RingSymbol>} title="Add effect"
+              line={own.length + builtIn.length === 0 ? 'What the item does while equipped or attuned.' : undefined} />
+          )}
+        </BlockRows>
+        {full && <Hint>{`An item has at most ${EFFECTS_PER_SOURCE_MAX} effects.`}</Hint>}
+      </Block>
+      {open && (
+        <EffectWindow itemName={name} was={edited?.m ?? undefined} onClose={() => setOpen(null)}
+          onSave={(m) => { onChange(edited ? withModifier(effects, edited, m) : [...effects, newEffect(m)]); setOpen(null); }}
+          onRemove={edited ? () => { onChange(withModifier(effects, edited, null)); setOpen(null); } : undefined} />
+      )}
+    </>
+  );
+}
+
+/** A select under its label. A stored value the list does not offer stands in it as one more, so that it is seen and kept. */
+function Pick({ label, hint, list, value, other, onChange }: { label: string; hint?: string; list: readonly Option[]; value: string; other?: (value: string) => string; onChange: (v: string) => void }) {
+  const hintId = useId();
+  const options = list.some(([v]) => v === value) || !other ? list : [...list, [value, other(value)] as Option];
+  return (
+    <EditorField label={label} hint={hint} hintId={hintId}>
+      <Select aria-label={label} aria-describedby={hint ? hintId : undefined} value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_BOX}>
+        {options.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+      </Select>
+    </EditorField>
+  );
+}
+
+const SET_LIMITS = (stat: string): [min: number, max: number] => (stat.startsWith('speed.') ? [5, 300] : [1, 30]);
+
+/** One effect: what, how much and when. `was`: the one edited. It is part of the item's form, which saves it. */
+export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }: {
+  itemName: string;
+  was?: Modifier;
+  /** The fields a new one opens with (the dev page's states). */
+  start?: Partial<EffectDraft>;
+  onSave: (m: Modifier) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<EffectDraft>(() => (was && effectDraft(was)) ?? { ...NEW_EFFECT, ...start });
+  const stored = was && effectDraft(was);
+  // A choice that takes the picked "When" away sets it back: it would never count. One stored that the list does not offer stays with what it was stored for.
+  const set = (patch: Partial<EffectDraft>) => setDraft((d) => {
+    const next = { ...d, ...patch };
+    const asStored = !!stored && (['what', 'stat', 'roll', 'dice', 'die', 'when'] as const).every((key) => next[key] === stored[key]);
+    return asStored || next.what === 'conditionImmunity' || next.what === 'sense' || whenOptions(next).some(([v]) => v === next.when) ? next : { ...next, when: '[]' };
+  });
+  const made = draftModifier(draft, was);
+  const missing = typeof made === 'string' ? made : null;
+  const when = whenOptions(draft);
+  const dice = takesDice(draft.stat);
+  const box = (label: string, key: 'amount' | 'value' | 'feet', min: number, max: number) => (
+    <EditorField label={label} htmlFor={`${id}-${key}`}>
+      <NumberField id={`${id}-${key}`} value={draft[key]} onChange={(n) => set({ [key]: n })} min={min} max={max} className={cn(NUMBER_BOX, 'w-full!')} />
+    </EditorField>
+  );
+  return (
+    <EditorWindow icon={Sparkles} title={was ? 'Edit effect' : 'New effect'} subtitle={itemName.trim() || undefined} verb={was ? 'Save' : 'Add'} values={draft} canSubmit={!missing} busy={false}
+      onSubmit={() => { if (typeof made !== 'string') onSave(made); }} onClose={onClose}>
+      <EditorHead>Effect</EditorHead>
+      <Pick label="What" list={EFFECT_KINDS} value={draft.what} onChange={(v) => set({ what: v as EffectKind })} />
+      {draft.what === 'bonus' && (<>
+        <Pick label="To" list={BONUS_TARGETS} value={draft.stat} other={targetLabel} onChange={(stat) => set({ stat, ...(!takesDice(stat) && { dice: '', die: '' }) })} />
+        <Block>
+          <div className="grid grid-cols-[4.5rem_4.5rem_1fr] items-start gap-x-2">
+            {box('Amount', 'amount', -100, 100)}
+            {dice && (<>
+              <EditorField label="Dice" htmlFor={`${id}-dice`}>
+                <input id={`${id}-dice`} inputMode="numeric" maxLength={2} placeholder="0" value={draft.dice} onChange={(e) => set({ dice: e.target.value.replace(/\D/g, '') })} className={cn(NUMBER_BOX, 'w-full!')} />
+              </EditorField>
+              <EditorField label="Die">
+                {/* A die chosen with no number yet is one of them, as in the item's damage. */}
+                <Select aria-label="Die" value={draft.die} onChange={(e) => set(e.target.value ? { die: e.target.value, dice: draft.dice || '1' } : { die: '', dice: '' })} className={SELECT_BOX}>
+                  <option value="">None</option>
+                  {DICE.map((d) => <option key={d} value={d}>{d}</option>)}
+                </Select>
+              </EditorField>
+            </>)}
+          </div>
+          <Hint>{dice ? 'The dice come on top. Below zero for a penalty.' : 'Below zero for a penalty.'}</Hint>
+        </Block>
+      </>)}
+      {draft.what === 'set' && (<>
+        <Pick label="To" list={SET_TARGETS} value={draft.setStat} other={targetLabel} onChange={(setStat) => set({ setStat, value: Math.min(SET_LIMITS(setStat)[1], Math.max(SET_LIMITS(setStat)[0], draft.value)) })} />
+        <div className="grid grid-cols-[4.5rem]">{box(draft.setStat.startsWith('speed.') ? 'Feet' : 'Value', 'value', ...SET_LIMITS(draft.setStat))}</div>
+        <EditorSwitch label="Only if higher" hint="Nothing changes where the number is higher already." checked={draft.ifHigher} onChange={(ifHigher) => set({ ifHigher })} />
+      </>)}
+      {draft.what === 'roll' && (<>
+        <ChoiceSegments label="Roll" value={draft.mode} onChange={(mode) => set({ mode })} className={SCENE_SEG} options={[['adv', 'Advantage'], ['dis', 'Disadvantage']]} />
+        <Pick label="To" list={ROLL_TARGETS} value={draft.roll} onChange={(roll) => set({ roll })} />
+      </>)}
+      {draft.what === 'resist' && (<>
+        <ChoiceSegments label="Level" value={draft.level} onChange={(level) => set({ level })} className={SCENE_SEG}
+          options={[['resistance', 'Resistance'], ['immunity', 'Immunity'], ['vulnerability', 'Vulnerability']]} />
+        <EditorField label="Damage type"><DamageTypeSelect aria-label="Damage type" value={draft.type} onChange={(type) => type && set({ type })} className={SELECT_BOX} /></EditorField>
+      </>)}
+      {draft.what === 'conditionImmunity' && (
+        <EditorField label="Conditions">
+          <Select multiple menuColumns={2} aria-label="Conditions" value={draft.conditions} display={draft.conditions.map(capital).join(', ') || 'None'} className={SELECT_BOX}
+            onChange={(e) => set({ conditions: Array.from(e.target.selectedOptions, (o) => o.value) })}>
+            {EFFECT_CONDITIONS.map((c) => <option key={c} value={c}>{capital(c)}</option>)}
+          </Select>
+        </EditorField>
+      )}
+      {draft.what === 'sense' && (
+        <div className="grid grid-cols-[1fr_4.5rem] items-start gap-x-2">
+          <Pick label="Sense" list={SENSES.map((s) => [s, capital(s)] as Option)} value={draft.sense} onChange={(v) => set({ sense: v as EffectDraft['sense'] })} />
+          {box('Feet', 'feet', 5, 300)}
+        </div>
+      )}
+      {when.length > 1 && <Pick label="When" hint="It counts only then." list={when} value={draft.when} other={whenLabel} onChange={(v) => set({ when: v })} />}
+      {onRemove && <Button type="button" variant="soft" className="h-11 w-full text-danger-ink!" icon={Trash2} onClick={onRemove}>Remove</Button>}
+      {missing && <p role="status" className="text-sm text-ink-muted">{missing}</p>}
+    </EditorWindow>
+  );
+}

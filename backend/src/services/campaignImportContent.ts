@@ -42,7 +42,7 @@ import { clampTokenPosition, roundTokenPosition } from '../utils/mapTokens';
 import { readCreatureState } from '../utils/creatureState';
 import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { cutText } from '../utils/cutText';
-import { toJson } from '../utils/prisma-json';
+import { toJson, withEffectsColumn } from '../utils/prisma-json';
 import { fromZero } from '../utils/sceneConditions';
 import { RETIRED_GAME_SYSTEM } from '../legacy/retiredGameSystem';
 import { spellAreaJson } from './spellSeed';
@@ -813,7 +813,7 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
   sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
   return {
     row: {
-      ...item,
+      ...withEffectsColumn(item),
       gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
     },
     base: base ?? null,

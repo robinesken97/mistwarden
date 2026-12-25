@@ -382,6 +382,15 @@ describe('Update features', () => {
     expect(await screen.findByText('Uses removed')).toBeTruthy();
   });
 
+  it('names an item of its own beside the feature at the same place in the other list', async () => {
+    api.syncFeatures.mockResolvedValueOnce({ ...found, changes: [found.changes[0], { item: true, index: 0, feature: 'Mist belt', key: 'effects', after: [] }] });
+    show(fighter);
+    openIt();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Update features' }));
+    expect(await dialog.findByText('Mist belt')).toBeTruthy();
+    for (const text of ['Action Surge', 'Uses 1 to 2', 'Effects added']) expect(dialog.getByText(text)).toBeTruthy();
+  });
+
   it('writes nothing where all is up to date, and says a refusal', async () => {
     api.syncFeatures.mockResolvedValueOnce({ dryRun: true, changes: [], unmapped: [], otherConflicts: [] });
     show(fighter);

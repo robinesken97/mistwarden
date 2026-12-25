@@ -34,7 +34,7 @@ import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBrea
 import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
-import { readEffects } from './model';
+import { readEffects, type Effect } from './model';
 import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, itemMappingKey, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin, type MappingUses } from './srdFeatures';
 
 /** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
@@ -57,15 +57,23 @@ export function resolveMapping(origin: FeatureOrigin, name: string, rows: readon
   return undefined;
 }
 
+/** The effects the instance maps to an item of this name (kind `item`, owner "*"), or undefined for none. */
+export function mappedItemEffects(name: string, rows: readonly MappingRow[]): Effect[] | undefined {
+  const keys = [itemMappingKey(name), `item:*:${baseFeatureName(name)}`];
+  return keys.map((key) => rows.find((r) => `${r.kind}:${r.owner}:${r.name}`.toLowerCase() === key)?.mapping.effects).find((e) => e?.length);
+}
+
+/** The effects the app has for an item of this name, where the item has none of its own: the instance's mapping, else the SRD's (evaluate.ts reads them in this order too). */
+export const builtInItemEffects = (name: string, rows: readonly MappingRow[]): Effect[] => mappedItemEffects(name, rows) ?? SRD_FEATURES[itemMappingKey(name)]?.effects ?? [];
+
 /**
- * An inventory row with the effects the instance maps to its name (kind `item`, owner "*"); the row itself where it has effects of
- * its own or its name none. By the name on the row and nothing else: a row under another name says nothing of what it truly is.
+ * An inventory row with the effects the instance maps to its name; the row itself where it has effects of its own or its name
+ * none. By the name on the row and nothing else: a row under another name says nothing of what it truly is.
  */
 export function withItemEffects<T extends object>(row: T, rows: readonly MappingRow[]): T {
   const { name, effects } = row as { name?: unknown; effects?: unknown };
   if (typeof name !== 'string' || readEffects(effects)) return row;
-  const keys = [itemMappingKey(name), `item:*:${baseFeatureName(name)}`];
-  const mapped = keys.map((key) => rows.find((r) => `${r.kind}:${r.owner}:${r.name}`.toLowerCase() === key)?.mapping.effects).find((e) => e?.length);
+  const mapped = mappedItemEffects(name, rows);
   return mapped ? { ...row, effects: copy(mapped) } : row;
 }
 

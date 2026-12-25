@@ -1,0 +1,232 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * An item's effects in words, and the fields of the window that writes one (components/campaign/ItemEffects.tsx).
+ *
+ * The window offers a setting only where the rules count it (rules/effects/evaluate.ts): a number waits for the armor worn and
+ * nothing else, dice come only with a roll, and "against spells" is a save's. What it cannot show stays as it is stored.
+ */
+
+import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type Modifier, type RollSelector, type SENSES, type StatTarget, type When } from './rules/effects/model';
+import { CONTEXT_WORDS } from './rules/effects/evaluate';
+import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
+import { INITIATIVE_ROLL } from './rules/initiative';
+
+type Sense = (typeof SENSES)[number];
+export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense';
+/** What the window's first field offers, in the drawing's order. */
+export const EFFECT_KINDS: ReadonlyArray<[EffectKind, string]> = [
+  ['bonus', 'Bonus'], ['set', 'Set a value'], ['roll', 'Advantage or disadvantage'], ['resist', 'Damage resistance'], ['conditionImmunity', 'Condition immunity'], ['sense', 'Sense'],
+];
+
+export type Option = [value: string, label: string];
+const SHORT = (key: string) => key.toUpperCase();
+
+/** What a bonus goes to. */
+export const BONUS_TARGETS: ReadonlyArray<[StatTarget, string]> = [
+  ['ac', 'Armor Class'], ['initiative', 'Initiative'], ['save.all', 'Every save'], ...ABILITY_KEYS.map((k) => [`save.${k}`, `${SHORT(k)} save`] as [StatTarget, string]),
+  ['check.all', 'Every check'], ['attack.all', 'Attack rolls'], ['damage.all', 'Damage rolls'], ['spellDC', 'Spell save DC'], ['spellAttack', 'Spell attack'], ['speed.walk', 'Walking speed'], ['hpMax', 'Hit point maximum'],
+];
+/** What can be set to a number: the rest has no reader for it. */
+export const SET_TARGETS: ReadonlyArray<[StatTarget, string]> = [
+  ['ac', 'Armor Class'], ...ABILITY_KEYS.map((k) => [`score.${k}`, `${SHORT(k)} score`] as [StatTarget, string]),
+  ['speed.fly', 'Flying speed'], ['speed.swim', 'Swimming speed'], ['speed.climb', 'Climbing speed'], ['speed.burrow', 'Burrowing speed'],
+];
+/** Targets the window does not offer and an item may hold all the same (the SRD's stones, a mapping). */
+const OTHER_TARGETS: Partial<Record<string, string>> = {
+  proficiencyBonus: 'Proficiency bonus', attunementMax: 'Attunement limit', carry: 'Carrying size', 'attack.melee': 'Melee attack rolls', 'attack.ranged': 'Ranged attack rolls', 'attack.spell': 'Spell attack rolls',
+  'damage.melee': 'Melee damage rolls', 'damage.ranged': 'Ranged damage rolls', 'damage.spell': 'Spell damage rolls',
+  ...Object.fromEntries(ABILITY_KEYS.map((k) => [`check.${k}`, `${SHORT(k)} checks`])),
+};
+const skillName = (key: string) => FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.label ?? key;
+export function targetLabel(target: string): string {
+  const known = [...BONUS_TARGETS, ...SET_TARGETS].find(([t]) => t === target)?.[1] ?? OTHER_TARGETS[target];
+  if (known) return known;
+  const [group, key] = target.split('.');
+  return group === 'skill' ? `${skillName(key)} checks` : group === 'passive' ? `Passive ${skillName(key)}` : target;
+}
+
+const rollKey = (on: RollSelector) => JSON.stringify([on.kind, on.ability ?? null, on.skill ?? null]);
+const ROLLS: ReadonlyArray<[RollSelector, string]> = [
+  [{ kind: 'save' }, 'Every save'], ...ABILITY_KEYS.map((ability) => [{ kind: 'save', ability }, `${SHORT(ability)} save`] as [RollSelector, string]),
+  [{ kind: 'check' }, 'Every check'], ...ABILITY_KEYS.map((ability) => [{ kind: 'check', ability }, `${SHORT(ability)} checks`] as [RollSelector, string]),
+  [{ kind: 'attack' }, 'Attack rolls'], [INITIATIVE_ROLL, 'Initiative'],
+  ...FIFTH_EDITION_SKILLS.map(({ key, label, ability }) => [{ kind: 'check', ability, skill: key }, `${label} checks`] as [RollSelector, string]),
+];
+export const ROLL_TARGETS: readonly Option[] = ROLLS.map(([on, label]) => [rollKey(on), label]);
+const rollLabel = (on: RollSelector): string | undefined => ROLLS.find(([known]) => rollKey(known) === rollKey(on))?.[1]
+  ?? (on.kind === 'check' && on.skill && !on.ability ? `${skillName(on.skill)} checks` : undefined);
+const rollOf = (key: string): RollSelector => ROLLS.find(([on]) => rollKey(on) === key)?.[0] ?? { kind: 'save' };
+
+const IN_USE = '[]';
+const SHEET_WORDS: Partial<Record<string, string>> = {
+  noBodyArmor: 'Without armor', noShield: 'Without a shield', noHeavyArmor: 'Without heavy armor', wearingArmor: 'In armor', oneMeleeWeaponOnly: 'With one melee weapon alone', hears: 'While hearing',
+};
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const tagWords = (tag: string): string => SHEET_WORDS[tag] ?? capital((CONTEXT_WORDS as Record<string, string>)[tag] ?? `while ${tag.replace(/^state:/, '')}`);
+export const whenLabel = (key: string): string => { const tags = JSON.parse(key) as string[]; return tags.length === 0 ? 'While in use' : tags.map((t, i) => (i ? low(tagWords(t)) : tagWords(t))).join(', '); };
+
+export interface EffectDraft {
+  what: EffectKind;
+  /** A stat of BONUS_TARGETS. */
+  stat: string;
+  /** A stat of SET_TARGETS. */
+  setStat: string;
+  amount: number;
+  dice: string;
+  die: string;
+  value: number;
+  ifHigher: boolean;
+  roll: string;
+  mode: 'adv' | 'dis';
+  level: 'resistance' | 'immunity' | 'vulnerability';
+  type: DamageType;
+  conditions: string[];
+  sense: Sense;
+  feet: number;
+  /** The tags it waits for, as JSON. */
+  when: string;
+}
+export const NEW_EFFECT: EffectDraft = {
+  what: 'bonus', stat: 'ac', setStat: 'score.str', amount: 1, dice: '', die: '', value: 19, ifHigher: true, roll: rollKey({ kind: 'save' }), mode: 'adv', level: 'resistance', type: 'fire',
+  conditions: [], sense: 'darkvision', feet: 60, when: IN_USE,
+};
+export const DICE: readonly string[] = DICE_SIDES.filter((s) => s !== 20).map((s) => `d${s}`);
+
+/** Whether dice given to the stat are rolled: with a d20, never on a number (evaluate.ts rollDiceTerms). */
+export const takesDice = (stat: string): boolean => /^(save|check|attack|skill)\./.test(stat);
+const hasDice = (d: EffectDraft) => d.what === 'bonus' && takesDice(d.stat) && (d.dice !== '' || d.die !== '');
+
+/** When the drafted effect can wait: only what the rules ask for this kind. None for a kind that always holds. */
+export function whenOptions(d: EffectDraft): Option[] {
+  if (d.what === 'conditionImmunity' || d.what === 'sense') return [];
+  const kind = d.what === 'roll' ? rollOf(d.roll).kind : null;
+  const tags = [
+    // Dice are rolled whatever is worn.
+    ...(hasDice(d) ? [] : [['noBodyArmor'], ['noShield']]),
+    ...(kind === 'save' ? [['vsSpell'], ['vsPoison'], ['vsFrightened'], ['vsCharmed']] : []),
+    ...(kind ? [['inDimLight'], ['inSunlight']] : []),
+  ];
+  return [[], ...tags].map((t) => { const key = JSON.stringify(t); return [key, whenLabel(key)]; });
+}
+
+const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
+const whenOf = (m: { when?: When }) => JSON.stringify(m.when ?? []);
+
+/** The fields a stored modifier fills, or null for one the window does not show whole. */
+export function effectDraft(m: Modifier): EffectDraft | null {
+  const d = { ...NEW_EFFECT };
+  switch (m.kind) {
+    case 'bonus':
+      if ((m.amount !== undefined && !whole(m.amount)) || (m.dice && (!whole(m.dice.count) || !DICE.includes(`d${m.dice.sides}`)))) return null;
+      return { ...d, what: 'bonus', stat: m.target, amount: whole(m.amount) ? m.amount : 0, dice: m.dice ? String(m.dice.count) : '', die: m.dice ? `d${m.dice.sides}` : '', when: whenOf(m) };
+    case 'set':
+      return whole(m.value) && !m.plusAbility && !m.asWalk ? { ...d, what: 'set', setStat: m.target, value: m.value, ifHigher: m.ifHigher === true, when: whenOf(m) } : null;
+    case 'roll':
+      return (m.mode === 'adv' || m.mode === 'dis') && ROLLS.some(([on]) => rollKey(on) === rollKey(m.on)) ? { ...d, what: 'roll', roll: rollKey(m.on), mode: m.mode, when: whenOf(m) } : null;
+    case 'resist':
+      return m.damage.length === 1 && !m.ofAncestry ? { ...d, what: 'resist', type: m.damage[0], level: m.level, when: whenOf(m as { when?: When }) } : null;
+    case 'conditionImmunity':
+      return !m.when && m.conditions.every((c) => (EFFECT_CONDITIONS as readonly string[]).includes(c)) ? { ...d, what: 'conditionImmunity', conditions: m.conditions } : null;
+    case 'sense':
+      return m.when ? null : { ...d, what: 'sense', sense: m.sense, feet: m.feet };
+    default:
+      return null;
+  }
+}
+
+/** The drafted modifier, or what is still missing. `was`: the stored one it takes the place of, whose further fields stay. */
+export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string {
+  const kept = was?.kind === d.what ? was : undefined;
+  const { when: _when, ...rest } = (kept ?? {}) as Record<string, unknown>;
+  const tags = JSON.parse(d.when) as When;
+  const when = tags.length > 0 ? { when: tags } : {};
+  switch (d.what) {
+    case 'bonus': {
+      const dice = takesDice(d.stat) && d.die ? { count: Number(d.dice || 1), sides: Number(d.die.slice(1)) } : null;
+      if (takesDice(d.stat) && d.dice !== '' && !d.die) return 'Choose the die.';
+      if (dice && dice.count < 1) return 'Give at least one die.';
+      if (d.amount === 0 && !dice) return 'Give an amount.';
+      const { amount: _a, dice: _d, ...more } = rest;
+      return { ...more, kind: 'bonus', target: d.stat, ...(d.amount !== 0 && { amount: d.amount }), ...(dice && { dice }), ...when } as Modifier;
+    }
+    case 'set': {
+      const { ifHigher: _i, ...more } = rest;
+      return { ...more, kind: 'set', target: d.setStat, value: d.value, ...(d.ifHigher && { ifHigher: true }), ...when } as Modifier;
+    }
+    case 'roll': return { ...rest, kind: 'roll', on: rollOf(d.roll), mode: d.mode, ...when } as Modifier;
+    case 'resist': return { ...rest, kind: 'resist', damage: [d.type], level: d.level, ...when } as Modifier;
+    case 'conditionImmunity': return d.conditions.length > 0 ? { ...rest, kind: 'conditionImmunity', conditions: d.conditions } as Modifier : 'Choose a condition.';
+    case 'sense': return { ...rest, kind: 'sense', sense: d.sense, feet: d.feet } as Modifier;
+  }
+}
+
+// ── In words ──
+
+const signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
+/** Inside a sentence: "every save", but "Armor Class" and "STR save". */
+const low = (label: string) => (/^(Armor Class|[A-Z]{2})/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1));
+const LEVEL = { resistance: 'Resistance', immunity: 'Immunity', vulnerability: 'Vulnerability' } as const;
+const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disadvantage on', noAdv: 'No advantage on', fail: 'Automatic failure on', success: 'Automatic success on' };
+const count = (n: unknown): string | null => (whole(n) ? String(n) : null);
+
+/** What a modifier does, as a row's title ("+1 to Armor Class"); null for one the app has no words for. */
+export function modifierTitle(m: Modifier): string | null {
+  switch (m.kind) {
+    case 'bonus': {
+      const dice = m.dice && count(m.dice.count) ? `${m.dice.count}d${m.dice.sides}` : null;
+      if ((m.amount !== undefined && !whole(m.amount)) || (m.dice && !dice)) return null;
+      const parts = [whole(m.amount) ? signed(m.amount) : null, dice && (whole(m.amount) ? dice : `+${dice}`)].filter(Boolean).join(' and ');
+      return `${parts} to ${low(targetLabel(m.target))}`;
+    }
+    case 'set': return whole(m.value) && !m.plusAbility && !m.asWalk ? `${targetLabel(m.target)} ${m.value}${m.target.startsWith('speed.') ? ' ft' : ''}` : null;
+    case 'roll': { const on = rollLabel(m.on); return on ? `${MODE[m.mode]} ${low(on)}` : null; }
+    case 'resist': return m.ofAncestry ? null : `${LEVEL[m.level]} to ${m.damage.length === DAMAGE_TYPES.length ? 'all damage' : m.damage.join(', ')}`;
+    case 'conditionImmunity': return `Cannot be ${m.conditions.join(', ')}`;
+    case 'sense': return `${capital(m.sense)} ${m.feet} ft`;
+    default: return null;
+  }
+}
+
+/** When it counts: the row's second line. */
+export function modifierLine(m: Modifier): string {
+  const tags = JSON.parse(whenOf(m as { when?: When })) as string[];
+  return [
+    'While in use', ...tags.map((t) => low(tagWords(t))),
+    m.kind === 'set' && m.ifHigher && 'if it is higher',
+    m.kind === 'bonus' && m.max !== undefined && `at most ${m.max}`,
+    m.kind === 'resist' && m.nonmagical && (m.damage.length === 1 ? `nonmagical ${m.damage[0]} only` : 'nonmagical only'),
+    m.kind === 'resist' && m.attacks && 'from attacks',
+    m.kind === 'resist' && m.except && `not ${m.except}`,
+  ].filter(Boolean).join(', ');
+}
+
+/** One row of the group: a modifier, or a whole effect that has none (a trigger). */
+export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; title: string; line: string }
+
+/** An item's effects as rows: one for each modifier. What the app has no words for goes by the effect's own name. */
+export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects.flatMap((effect, i): EffectLine[] => {
+  const other = { title: effect.name || 'Another effect', line: 'While in use, as it was set.' };
+  if (effect.modifiers.length === 0) return [{ effect: i, modifier: null, m: null, ...other }];
+  return effect.modifiers.map((m, j) => {
+    const title = modifierTitle(m);
+    return { effect: i, modifier: j, m, ...(title ? { title, line: modifierLine(m) } : other) };
+  });
+});
+
+/** The effects with the modifier of a row changed, or taken out (`next` null); an effect left with nothing to do goes with it. */
+export function withModifier(effects: readonly Effect[], at: Pick<EffectLine, 'effect' | 'modifier'>, next: Modifier | null): Effect[] {
+  return effects.flatMap((effect, i) => {
+    if (i !== at.effect) return [effect];
+    if (at.modifier === null) return next ? [effect] : [];
+    const modifiers = effect.modifiers.flatMap((m, j) => (j !== at.modifier ? [m] : next ? [next] : []));
+    return modifiers.length > 0 || effect.trigger || effect.hooks?.length ? [{ ...effect, modifiers }] : [];
+  });
+}
+
+/** A new effect of the item. Its name is the item's, which may not be typed yet: filled in as the item is saved (withItemName). */
+export const newEffect = (m: Modifier): Effect => ({ name: '', source: { kind: 'item', name: '' }, modifiers: [m] });
+
+/** The effects under the item's name: new ones, and those that went by the name it had. */
+export const withItemName = (effects: readonly Effect[], had: string, name: string): Effect[] => effects.map((e) => ({
+  ...e, name: e.name === '' || e.name === had ? name : e.name, source: e.source.name === '' || e.source.name === had ? { ...e.source, name } : e.source,
+}));
