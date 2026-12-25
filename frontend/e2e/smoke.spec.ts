@@ -16,7 +16,7 @@ async function signIn(page: Page): Promise<void> {
   await page.goto('/auth/login');
   await page.getByLabel('Email').fill(ADMIN.email);
   await page.getByLabel('Password').fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign In' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
@@ -28,7 +28,7 @@ test('signs in and out', async ({ page }) => {
   // A menu under a mouse, a sheet of buttons under a finger.
   await page.getByRole('menuitem', { name: 'Log out' }).or(page.getByRole('button', { name: 'Log out' })).click();
 
-  await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);
 });
 

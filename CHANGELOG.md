@@ -18,6 +18,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The three pages stand on the shared page frame. Characters are grouped by campaign and templates by yours and others', each a row with its "..." menu. On the profile, editing the profile, the avatar actions and the two-factor actions stand behind "...", and the font is chosen in a menu.
 - Two-factor setup, a campaign's invitation, the notes from a left campaign, Create campaign, Import campaign and New character template use the dialogs' card, head and buttons.
 
+### Changed (sign-in, setup and error pages in the new look)
+- Sign-in, account, password, two-factor, setup wizard and error pages share one card with its symbol and title, the setup wizard shows its steps as a track that goes back to done steps, and toasts stand top centre on every page.
+- The DM's Invite player and Party overview windows follow the same look: figures in one line per card, a full-width hit point bar and a DM controls group.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 

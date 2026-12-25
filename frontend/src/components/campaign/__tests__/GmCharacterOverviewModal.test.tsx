@@ -177,14 +177,14 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(fighterCard).getByText('Level 5 Fighter')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Alex')).toBeInTheDocument();
     expect(fighterCard).not.toHaveTextContent('·');
-    // The sheet's vital tiles: label and figures, HP its temporary points before the maximum on the same line, AC as short as HP (the full name in the tooltip); each tile says itself in full.
+    // Four figures over their words: HP its temporary points before the maximum on the same line, AC as short as HP (the full name in the tooltip); each says itself in full.
     const tile = (card: HTMLElement, name: string) => within(card).getByRole('group', { name });
-    expect(tile(fighterCard, 'Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 +5 / 44');
-    expect(tile(fighterCard, 'Armor class 18')).toHaveTextContent(/^AC18$/);
+    expect(tile(fighterCard, 'Hit points 36 of 44, 5 temporary')).toHaveTextContent('36 +5 / 44Hit points');
+    expect(tile(fighterCard, 'Armor class 18')).toHaveTextContent(/^18AC$/);
     // Passive Perception = 10 + (WIS +2 + PB +3), less 5 for the disadvantage Poisoned gives = 10
-    expect(tile(fighterCard, 'Passive Perception 10')).toHaveTextContent('Perception10 passive');
+    expect(tile(fighterCard, 'Passive Perception 10')).toHaveTextContent(/^10Passive$/);
     // The class's die as its symbol beside the count, not written out.
-    expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^Hit dice3 \/ 5$/);
+    expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^3 \/ 5d10 dice$/);
     expect(within(fighterCard).getByText('Poisoned')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Exhaustion 2')).toBeInTheDocument();
     expect(within(fighterCard).getByText('No spell slots')).toBeInTheDocument();
@@ -218,12 +218,12 @@ describe('GmCharacterOverviewModal', () => {
     const card = await screen.findByTestId('overview-card-char-1');
     const tile = (name: string) => within(card).getByRole('group', { name });
     // From the sheet: the form's, the character's temporary hit points as they are.
-    expect(tile('Hit points 9 of 11, 5 temporary')).toHaveTextContent('HP9 +5 / 11');
+    expect(tile('Hit points 9 of 11, 5 temporary')).toHaveTextContent('9 +5 / 11Hit points');
     // Live, as `character.hp.updated` fills the cache.
     act(() => useGameStore.getState().setCharacterHp('char-1', { current: 36, max: 44, temp: 5, form: { current: 4, max: 11 } }));
-    expect(tile('Hit points 4 of 11, 5 temporary')).toHaveTextContent('HP4 +5 / 11');
+    expect(tile('Hit points 4 of 11, 5 temporary')).toHaveTextContent('4 +5 / 11Hit points');
     act(() => useGameStore.getState().setCharacterHp('char-1', { current: 36, max: 44, temp: 5 }));
-    expect(tile('Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 +5 / 44');
+    expect(tile('Hit points 36 of 44, 5 temporary')).toHaveTextContent('36 +5 / 44Hit points');
   });
 
   it('shows a condition listed twice, and a class line the same as the player name, without a duplicate React key', async () => {
@@ -259,15 +259,25 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(card).getByRole('img', { name: 'Pact level 1 slots: 2 of 2 left' })).toBeInTheDocument();
   });
 
+  it('says "Down" beside the name at 0 hit points, and nowhere else', async () => {
+    const base = makeCharacter();
+    const fallen = { ...base, data: { ...(base.data as Record<string, unknown>), hp: { current: 0, maximum: 44, temporary: 0 } } };
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [fallen, makeWizard()] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+
+    expect(within(await screen.findByTestId('overview-card-char-1')).getByText('Down')).toBeInTheDocument();
+    expect(within(screen.getByTestId('overview-card-char-2')).queryByText('Down')).toBeNull();
+  });
+
   it('gives every card the same rows, with "No spell slots" and "None" where there is nothing', async () => {
     getCampaignCharacterOverview.mockResolvedValue({ characters: [makeCharacter(), makeWizard()] });
     render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
 
     const cards = [await screen.findByTestId('overview-card-char-1'), screen.getByTestId('overview-card-char-2')];
     for (const card of cards) {
-      // who, the four tiles (items of the card's own subgrid), conditions, spell slots, actions.
-      expect(card.children).toHaveLength(8);
-      for (const label of ['HP', 'AC', 'Perception', 'Hit dice', 'Conditions', 'Spell slots']) {
+      // who, the four figures, conditions, spell slots, DM controls (items of the card's own subgrid).
+      expect(card.children).toHaveLength(5);
+      for (const label of ['Hit points', 'AC', 'Passive', 'Conditions', 'Spell slots', 'DM controls']) {
         expect(within(card).getByText(label)).toBeInTheDocument();
       }
     }
@@ -278,7 +288,7 @@ describe('GmCharacterOverviewModal', () => {
     getCampaignCharacterOverview.mockReturnValue(new Promise((r) => { resolve = r; }));
     const { rerender } = render(<GmCharacterOverviewModal open campaignId="camp-1" requireLevelUpApproval onClose={() => undefined} />);
 
-    expect(screen.getByText('Loading party overview')).toBeInTheDocument();
+    expect(screen.getByText('Loading party overview.')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('…');
 
     await act(async () => resolve({ characters: [makeCharacter(), makeWizard()] }));

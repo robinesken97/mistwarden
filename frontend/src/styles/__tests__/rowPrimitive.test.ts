@@ -44,7 +44,6 @@ const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
   '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
-  '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
 };
 
 /** Segmented controls and switches outside the shared ones, each with why. */

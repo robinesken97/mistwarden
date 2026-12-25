@@ -26,7 +26,7 @@ import MFAVerifyPage from '../MFAVerifyPage';
 async function backupCodeBox() {
   render(<MemoryRouter><MFAVerifyPage /></MemoryRouter>);
   await userEvent.click(screen.getByRole('button', { name: /use a backup code/i }));
-  return screen.getByLabelText('Backup Code') as HTMLInputElement;
+  return screen.getByLabelText('Backup code') as HTMLInputElement;
 }
 
 describe('the backup-code box', () => {
@@ -47,6 +47,6 @@ describe('the backup-code box', () => {
 
     await userEvent.type(box, 'abcd2345');
     expect(box).toHaveValue('abcd-2345');
-    expect(screen.getByRole('button', { name: 'Verify Backup Code' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Verify backup code' })).toBeEnabled();
   });
 });

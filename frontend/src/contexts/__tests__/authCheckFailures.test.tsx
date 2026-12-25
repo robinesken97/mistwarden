@@ -88,7 +88,7 @@ describe('the sign-in check at page load', () => {
     renderDashboard();
     await screen.findByText("Can't reach the server");
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Dashboard')).toBeInTheDocument();
   });

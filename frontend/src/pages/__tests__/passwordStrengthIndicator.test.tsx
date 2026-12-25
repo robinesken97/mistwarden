@@ -39,10 +39,9 @@ vi.mock('@/services/setup.service', () => ({ setupService, default: setupService
 import RegisterPage from '../auth/RegisterPage';
 import SetupWizardPage from '../SetupWizardPage';
 
-/** The indicator's markup: the block that holds "Password Strength:". */
+/** The indicator's markup: the block that holds "Password strength:". */
 function indicator(): HTMLElement {
-  const label = screen.getByText('Password Strength:');
-  return label.parentElement!.parentElement!;
+  return screen.getByText(/^Password strength:/).parentElement!;
 }
 
 function onRegister(password: string): HTMLElement {
@@ -54,7 +53,7 @@ function onRegister(password: string): HTMLElement {
 async function onSetup(password: string): Promise<HTMLElement> {
   render(<MemoryRouter><SetupWizardPage /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: /next/i }));
-  await screen.findByText('Create Admin Account');
+  await screen.findByText('Create admin account');
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } });
   return indicator();
 }
@@ -82,17 +81,10 @@ describe('the password strength indicator', () => {
     expect(setup.outerHTML).toBe(registerMarkup);
   });
 
-  it('draws the bar and label as they always were', () => {
-    expect(onRegister('abcdefgh1').outerHTML).toBe(
-      '<div id="password-strength" class="mt-2" aria-live="polite">' +
-        '<div class="flex items-center justify-between mb-1">' +
-        '<span class="text-xs text-warm-gray">Password Strength:</span>' +
-        '<span class="text-xs font-medium text-danger-ink">Fair</span>' +
-        '</div>' +
-        '<div class="w-full bg-warm-gray/20 rounded-full h-1.5">' +
-        '<div class="h-1.5 rounded-full transition-all bg-danger" style="width: 43%;"></div>' +
-        '</div>' +
-        '</div>'
-    );
+  it('draws the word in its colour and the bar as long as the score', () => {
+    const block = onRegister('abcdefgh1');
+    expect(block.querySelector('b')).toHaveClass('text-danger-ink');
+    expect(block.querySelector('b')).toHaveTextContent('Fair');
+    expect(block.lastElementChild!.firstElementChild).toHaveStyle({ width: '43%' });
   });
 });
