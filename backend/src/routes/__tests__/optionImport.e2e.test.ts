@@ -149,6 +149,32 @@ describe('species and backgrounds', () => {
   });
 });
 
+describe('PATCH /api/character-options/{species,feats}/:id/icon', () => {
+  it('is an administrator\'s alone, takes its own keys, is sent with the options and survives a new import', async () => {
+    const [feat] = await feats();
+    const species = await prisma.speciesTemplate.findFirstOrThrow({ where: { source } });
+    const patch = (agent: request.Agent, kind: 'species' | 'feats', id: string, icon: string | null) =>
+      agent.patch(`/api/character-options/${kind}/${id}/icon`).send({ icon });
+
+    expect((await request(app).patch(`/api/character-options/feats/${feat.id}/icon`).send({ icon: 'luck' })).status).toBe(401);
+    expect((await patch(user, 'feats', feat.id, 'luck')).status).toBe(403);
+    expect((await patch(admin, 'feats', feat.id, 'elf')).status).toBe(400);
+    expect((await patch(admin, 'species', species.id, 'luck')).status).toBe(400);
+    expect((await patch(admin, 'species', feat.id, 'elf')).status).toBe(404);
+    expect((await patch(admin, 'feats', feat.id, 'luck')).body).toEqual({ id: feat.id, icon: 'luck' });
+    expect((await patch(admin, 'species', species.id, 'elf')).status).toBe(200);
+
+    const again = await admin.post('/api/character-options/feats/import-markdown')
+      .send({ markdown: FEATS('You keep three lamps lit.'), sourceTag: tag, edition: '2024', onlyUnderHeading: 'Feats', replaceExisting: true });
+    expect(again.body.counts).toMatchObject({ updated: 1 });
+    const sent = (await user.get('/api/character-options?all=1')).body;
+    expect(sent.feats.find((f: { id: string }) => f.id === feat.id).icon).toBe('luck');
+    expect(sent.species.find((r: { id: string }) => r.id === species.id).icon).toBe('elf');
+    expect((await patch(admin, 'feats', feat.id, null)).status).toBe(200);
+    expect((await prisma.featTemplate.findUniqueOrThrow({ where: { id: feat.id } })).icon).toBeNull();
+  });
+});
+
 describe('DELETE …/imported/:sourceTag', () => {
   it('is an administrator\'s alone, and deletes one kind of the tag', async () => {
     expect((await user.delete(`/api/character-options/species/imported/${tag}`)).status).toBe(403);
