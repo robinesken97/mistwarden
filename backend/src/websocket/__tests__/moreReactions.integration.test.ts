@@ -319,6 +319,25 @@ describe.each(MOMENTS)('$moment', ({ reactor, set, option, slot, text, waits, ta
   });
 });
 
+describe('a mapped reaction that does not say it needs sight', () => {
+  it.each([
+    ['castSpell', { on: 'castSpell', do: 'counter', level: 9 }, () => fireball()],
+    ['allyAttacked', { on: 'allyAttacked', do: 'disadvantage' }, () => orcAttack('dog')],
+    ['damaged', { on: 'damaged', do: 'save', ability: 'dex', dice: { count: 1, sides: 6 }, type: 'fire' }, () => orcAttack('pc')],
+  ] as const)('is offered at %s only against who the reactor sees, all the same', async (_on, reaction, set) => {
+    const effects = [{ name: 'Steel Ward', source: { kind: 'feature', name: 'Steel Ward' }, modifiers: [{ kind: 'reaction', reaction }] }];
+    await setSheet(aliceId, { ...plain(), featuresAndTraits: [{ name: 'Steel Ward', effects }] });
+    await setTokens((t) => (t.id === 'orc' ? { ...t, conditions: ['invisible'] } : t));
+    const { eventId } = await set();
+    await until(() => last('gm', eventId!)?.stage === 'applied' || offersTo('gm').length > 0, 'the event');
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+    await setTokens((t) => t);
+    await set();
+    await until(() => offersTo('alice').length === 1, 'the card against one in sight');
+  });
+});
+
 describe('two that can answer the same', () => {
   it('Counterspell: both are asked at once in the order of the fight; the first that works closes the other\'s card, unspent', async () => {
     await setSheet(aliceId, counterMage());
@@ -491,12 +510,31 @@ describe('Counterspell', () => {
     await until(() => offersTo('alice').length === 1, 'the card');
     expect(copies('gm', eventId)).toEqual([]);
     expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: true });
+    // End turn of who asked answers the same, whoever stood in the area.
+    fight('bob');
+    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], spellcasting: { ability: 'intelligence' } });
+    const endTurn = async (over: object) => {
+      const asked = await ask('bob', 'combat.request', { kind: 'save', mapId, actorTokenId: 'bob', targetTokenIds: [], ability: 'dex', spell: { name: 'Fireball', slotLevel: 3 }, area: { ...area, ...over } });
+      expect(asked).toMatchObject({ ok: true });
+      await until(() => offersTo('alice').some((o) => o.eventId === asked.eventId), 'the card of the area');
+      const answer = await ask('bob', 'initiative.endTurn', { tokenId: 'bob', turnId: getState(campaignId).turnId });
+      expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice').find((o) => o.eventId === asked.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
+      return answer;
+    };
+    const nobody = await endTurn({});
+    expect(nobody).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
+    // The dog stands at 2, 1 (50 pixels a square).
+    expect(await endTurn({ anchorX: 125, anchorY: 75 })).toEqual(nobody);
+    fight();
+    await setTokens((t) => t);
+    for (const who of WHO) heard[who] = [];
     await quiet();
     expect(await stored(eventId!)).toBeUndefined();
     expect([...copies('gm', eventId), ...copies('alice', eventId)]).toEqual([]);
     const second = await fireball({ targetTokenIds: [], area });
-    await until(() => offersTo('alice').length === 2, 'the second card');
-    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[1].id, choice: 'use' })).toEqual({ ok: true });
+    await until(() => offersTo('alice').length === 1, 'the second card');
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
     await until(() => last('bob', second.eventId!)?.stage === 'applied', 'the countered cast told');
     expect(last('bob', second.eventId!)).toMatchObject({ kind: 'cast', targets: [], against: null });
   });

@@ -1725,16 +1725,21 @@ async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment,
   return !sheet || (await ableToReact(campaignId, token, sheet)) ? options : [];
 }
 
-/** Those of `options` whose needs (model.ts ReactionNeeds) hold; the shield is the sheet's (reactions.ts reactionOptions). `near`: whose distance `feet` counts. */
-async function neededHold(campaignId: string, event: CombatEvent, reactor: Token, options: ReactionOption[], by: Token | undefined, near = by): Promise<ReactionOption[]> {
+/**
+ * Those of `options` whose needs (model.ts ReactionNeeds) hold; the shield is the sheet's (reactions.ts reactionOptions). `near`:
+ * whose distance `feet` counts. Sight of who set it off is asked for at every moment but a hit, whether or not the reaction
+ * says so (a mapping may leave it out): the card names that creature. A hit's card names it only where its reader may know it.
+ */
+async function neededHold(campaignId: string, event: CombatEvent, on: ReactionMoment, reactor: Token, options: ReactionOption[], by: Token | undefined, near = by): Promise<ReactionOption[]> {
   const { mapId } = event.actor ?? event.targets[0].creature;
+  const needsSight = ({ hook }: ReactionOption) => on !== 'hit' || hook.sees === true;
   const kindFits = options.filter(({ hook }) => (!hook.attack || hook.attack === event.attackKind) && (!hook.weapon || !event.spell));
-  if (!kindFits.some(({ hook }) => hook.feet !== undefined || hook.sees)) return kindFits;
+  if (!kindFits.some((o) => o.hook.feet !== undefined || needsSight(o))) return kindFits;
   const map = await mapTokens(campaignId, mapId);
-  if (!by || !near || !map) return kindFits.filter(({ hook }) => hook.feet === undefined && !hook.sees);
+  if (!by || !near || !map) return kindFits.filter((o) => o.hook.feet === undefined && !needsSight(o));
   const close = kindFits.filter(({ hook }) => hook.feet === undefined || withinReach(reactor, near, hook.feet, map));
-  const sees = close.some(({ hook }) => hook.sees) && (await whoNotices(campaignId, mapId, [reactor], by)).has(reactor.id);
-  return close.filter(({ hook }) => !hook.sees || sees);
+  const sees = close.some(needsSight) && (await whoNotices(campaignId, mapId, [reactor], by)).has(reactor.id);
+  return close.filter((o) => !needsSight(o) || sees);
 }
 
 /** The reactions as a card lists them. */
@@ -1765,7 +1770,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     // shortcut: any other reaction counts by the turn now, so one spent before that turn began is not known and one spent since bars it; keep the round's uses if a table meets it.
     if (target.reactions?.some((r) => r.by.tokenId === token.id)) continue;
     const open = (await reactionsOf(campaignId, token, 'hit', rules, rows)).filter((o) => (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (event.damage && target.damage)));
-    const options = open.length > 0 ? await neededHold(campaignId, event, token, open, tokens.find((t) => t.id === event.actor?.tokenId)) : [];
+    const options = open.length > 0 ? await neededHold(campaignId, event, 'hit', token, open, tokens.find((t) => t.id === event.actor?.tokenId)) : [];
     if (options.length > 0) cards.push({ target, token, options });
   }
   if (cards.length === 0) return false;
@@ -1821,7 +1826,7 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
     // A secret attack or cast is the GM's and its actor's alone, as in the window of a hit.
     if (!token || (event.secret && token.controlledBy) || together(token, actor) || (attacked && apart(token, attacked))) continue;
     const open = await reactionsOf(campaignId, token, on, rules, rows);
-    const options = open.length > 0 ? await neededHold(campaignId, event, token, open, actor, attacked || actor) : [];
+    const options = open.length > 0 ? await neededHold(campaignId, event, on, token, open, actor, attacked || actor) : [];
     if (options.length === 0) continue;
     // A creature its player is not sent is not told of by a card, however near it stands.
     if (attacked && token.controlledBy && !(await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy)?.tokenIds.has(attacked.id)) continue;
@@ -1995,7 +2000,7 @@ async function offerToDamaged(io: Server, campaignId: string, event: CombatEvent
       // One reaction to one event, as in the window of the hit.
       if (!actor || !token || (event.secret && token.controlledBy) || target.reactions?.some((r) => r.by.tokenId === token.id)) continue;
       const open = await reactionsOf(campaignId, token, 'damaged', rules, rows);
-      const options = open.length > 0 ? await neededHold(campaignId, event, token, open, actor) : [];
+      const options = open.length > 0 ? await neededHold(campaignId, event, 'damaged', token, open, actor) : [];
       if (options.length === 0) continue;
       const wordsOf = (name: string): OfferWords => ({ triggerTokenId: actor.id, triggerName: name, text: `${name} damages you.` });
       await offerReaction(io, campaignId, token.controlledBy ?? null, {
@@ -2058,8 +2063,8 @@ export async function turnPassRefusal(member: CombatMember, skipCards: boolean):
   }
   for (const eventId of new Set(cards.flatMap((c) => (c.eventId ? [c.eventId] : [])))) {
     const event = await readEvent(member.campaignId, eventId);
-    // Before its roll the event is sent to nobody. Who asked for it knows that it is not resolved, and is told no more than that.
-    if (event?.announced && !event.announced.empty && event.announced.by.userId === member.userId) return TURN_ATTACK_OPEN;
+    // Before its roll the event is sent to nobody. Who asked for it knows that it is not resolved, and is told no more than that; an area that holds nobody is answered as any other.
+    if (event?.announced && event.announced.by.userId === member.userId) return TURN_ATTACK_OPEN;
     if (event && projectCombatEvent(event, (await viewersFor(member.campaignId, event, [member]))(member))?.stage === 'awaitingReaction') return TURN_ATTACK_OPEN;
   }
   return null;
