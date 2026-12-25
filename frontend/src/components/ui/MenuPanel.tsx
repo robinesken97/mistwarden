@@ -208,13 +208,14 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               onPointerMove={() => !it.disabled && i !== active && onActive(i)}
               onClick={() => !it.disabled && onChoose(i)}
               className={cn(
-                'flex h-8 pointer-coarse:h-11 min-w-0 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-md px-3 outline-none',
+                'flex min-h-8 pointer-coarse:min-h-11 min-w-0 cursor-pointer select-none items-center gap-2 rounded-md px-3 py-1 outline-none',
                 (i === active || it.selected) && 'bg-fill',
                 it.disabled && 'cursor-not-allowed opacity-50'
               )}
             >
               {it.icon}
-              <span className={CAP}>{it.label}</span>
+              {/* A name too long for its column wraps and makes the row taller, never runs over the check. */}
+              <span className={cn(CAP, 'min-w-0 [overflow-wrap:anywhere]')}>{it.label}</span>
               {it.selected && <RowCheck className="ml-auto" />}
             </div>
           ))}

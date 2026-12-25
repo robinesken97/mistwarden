@@ -58,16 +58,16 @@ export interface AttackEditorProps {
 const BOX = 'flex min-h-11 min-w-0 items-center gap-1.5 rounded-[10px] border border-ink/20 bg-surface-dark px-3 text-base text-ink max-[389px]:px-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-brand has-[input[aria-invalid=true]]:border-danger-ink';
 const INPUT = 'min-w-0 bg-transparent py-0 outline-none placeholder:font-normal placeholder:text-ink-muted';
 const NUMBER = cn(INPUT, 'absolute inset-0 w-full [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none');
-const ICON_BUTTON = 'touch-hit inline-flex h-11 w-8 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand';
+const ICON_BUTTON = 'touch-hit inline-flex h-11 w-8 shrink-0 items-center justify-center self-center rounded-[10px] max-[389px]:w-6 text-ink-muted hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand';
 /** A foot or list-end command: its own line, at least 44 px. */
 const LINE_BUTTON = 'flex min-h-11 items-center rounded-lg text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
-const CHIP = 'touch-hit inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-ink/10 px-2.5 text-sm hover:bg-ink/15 focus-visible:outline-2 focus-visible:outline-brand [[data-scheme=light]_&]:bg-surface!';
+const CHIP = 'touch-hit inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-ink/10 px-2.5 text-sm hover:bg-ink/15 focus-visible:outline-2 focus-visible:outline-brand [[data-scheme=light]_&]:bg-surface! [[data-scheme=light]_&]:hover:bg-fill!';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // What spans columns must not widen them: only a damage type's own name may.
 const SPAN = 'col-span-3 col-start-2 [contain:inline-size]';
 
-/** The symbol column: 40 wide, as tall as a field. */
-const Symbol = ({ children }: { children?: ReactNode }) => <span className="flex h-11 w-10 items-center justify-center text-ink-secondary">{children}</span>;
+/** The symbol column: 40 wide, on the middle of its row, also where a value wraps and the row grows. */
+const Symbol = ({ children }: { children?: ReactNode }) => <span className="flex h-11 w-10 items-center justify-center self-center text-ink-secondary">{children}</span>;
 
 /** The die of a damage roll; a d20, dimmed, while the field holds no readable dice. */
 function RollSymbol({ roll, label }: { roll: string | undefined; label: string }) {
@@ -113,10 +113,15 @@ function AsItCloses({ run }: { run: () => void }) {
 /** An attack's properties as chips, each removable, and "+ Property": the 11 of the rules (checked = on) and an own one. */
 function Properties({ properties, number, onChange }: { properties: string[]; number: number; onChange: (properties: string[]) => void }) {
   const [draft, setDraft] = useState('');
+  const [dropped, setDropped] = useState('');
+  const change = (next: string[]) => { setDropped(''); onChange(next); };
   const full = listIsFull(properties, FIFTH_EDITION_WEAPON_PROPERTIES_MAX);
-  // Refused (blank, too long, already there) leaves the text to be corrected.
+  // Refused (blank, too long, already there) leaves the text to be corrected. A full list takes nothing more: said, and not kept.
   const commit = () => {
-    if (full) return;
+    if (full) {
+      if (draft.trim()) { setDropped(draft.trim()); setDraft(''); }
+      return;
+    }
     const next = addCustomWeaponProperty(properties, draft);
     if (next.length === properties.length) return;
     onChange(next);
@@ -139,7 +144,8 @@ function Properties({ properties, number, onChange }: { properties: string[]; nu
       <div className={cn(SPAN, 'flex flex-wrap gap-1.5')}>
         {properties.map((property) => (
           <button key={property} type="button" aria-label={`Remove ${capitalise(property)}`} title={`Remove "${property}"`}
-            onClick={() => onChange(toggleWeaponProperty(properties, property))} className={cn(CHIP, 'text-ink')}>
+            // The next chip, or "+ Property", takes the focus: it would fall to the body with this one.
+            onClick={(e) => { (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus(); change(toggleWeaponProperty(properties, property)); }} className={cn(CHIP, 'text-ink')}>
             <span className={CAP}>{capitalise(property)}</span>
             <X aria-hidden="true" className="size-3.5" />
           </button>
@@ -151,12 +157,17 @@ function Properties({ properties, number, onChange }: { properties: string[]; nu
           onChange={(e) => {
             const picked = new Set(Array.from(e.target.selectedOptions, (option) => option.value));
             const changed = FIFTH_EDITION_WEAPON_PROPERTIES.find((p) => picked.has(p) !== hasWeaponProperty(properties, p));
-            if (changed) onChange(toggleWeaponProperty(properties, changed));
+            if (changed) change(toggleWeaponProperty(properties, changed));
           }}>
           {FIFTH_EDITION_WEAPON_PROPERTIES.map((p) => <option key={p} value={p} disabled={full && !hasWeaponProperty(properties, p)}>{capitalise(p)}</option>)}
         </Select>
       </div>
-      {full && <div className={SPAN}><ListLimitNote full max={FIFTH_EDITION_WEAPON_PROPERTIES_MAX} /></div>}
+      {full && (
+        <div className={SPAN}>
+          {dropped && <p role="status" className="mt-1 text-xs italic text-ink-secondary [overflow-wrap:anywhere]">"{dropped}" was not added.</p>}
+          <ListLimitNote full max={FIFTH_EDITION_WEAPON_PROPERTIES_MAX} />
+        </div>
+      )}
     </>
   );
 }
@@ -172,7 +183,7 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
   const extraFull = listIsFull(extra, FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX);
   const symbol = attackSymbol(attack.name || '', attack.derivedFrom?.inventoryIndex, data.inventory ?? [], undefined, attack.properties);
   return (
-    <div className="-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] items-start gap-x-3 gap-y-2 max-[389px]:gap-x-2 rounded-xl bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]">
+    <div className="-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] gap-x-3 gap-y-2 rounded-xl max-[389px]:gap-x-1 bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]">
       <Symbol><Tooltip content="Weapon." tap><span className="flex"><SymbolDisc ring={symbol.ring} className="size-10"><SymbolGlyph src={symbol.src} className="size-6" /></SymbolDisc></span></Tooltip></Symbol>
       <label className={cn(BOX, SPAN)}>
         <input type="text" value={attack.name || ''} onChange={(e) => onChange(at('name'), e.target.value)} placeholder="Attack Name"
@@ -198,13 +209,15 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
         const of = (field: string) => at(`additionalDamage.${i}.${field}`);
         return (
           <Fragment key={i}>
+            {/* An empty row: twice the gap over the next roll, so a "When" reads with the roll above it. */}
+            {i > 0 && <span aria-hidden="true" className="col-span-full" />}
             <RollSymbol roll={entry.damageRoll} label="Another damage roll." />
             <label className={BOX}>
-              <input type="text" value={entry.damageRoll || ''} onChange={(e) => onChange(of('damageRoll'), e.target.value)} placeholder="1d10+3"
+              <input type="text" value={entry.damageRoll || ''} onChange={(e) => onChange(of('damageRoll'), e.target.value)} placeholder="e.g., 1d10+3"
                 aria-label={`Damage roll ${i + 1}`} maxLength={FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX} className={cn(INPUT, 'w-full font-bold')} />
             </label>
             <TypeSymbol value={entry.damageType} />
-            <div className="flex items-center gap-2 max-[389px]:flex-col max-[389px]:items-end max-[389px]:gap-0">
+            <div className="flex gap-2 max-[389px]:gap-0">
               <DamageTypeField aria-label={`Damage type of roll ${i + 1}`} value={entry.damageType ?? ''} maxLength={FIFTH_EDITION_DAMAGE_TYPE_MAX}
                 onChange={(v) => onChange(of('damageType'), v)} className="min-[390px]:flex-1 min-[390px]:gap-1.5! min-[390px]:pr-1.5! min-[440px]:gap-2! min-[440px]:pr-3!" />
               <button type="button" aria-label={`Remove damage roll ${i + 1}`} title="Remove this damage roll." className={ICON_BUTTON}
@@ -268,7 +281,7 @@ export default function AttackEditor({ data, worked, errors, onChange, newRow }:
                     <span><DiceTerm groups={[{ expression: attack.damageRoll, type: attack.damageType }]} size={18} /></span>
                   </span>}
                   trailing={
-                    <ScenesMenu label={`More for ${attack.name}`} title="More." sheetTitle={attack.name} asPanel
+                    <ScenesMenu label={`More for ${attack.name}`} title="More." sheetTitle={attack.name} sheetLead={<SymbolDisc {...symbol} className="size-10" />} asPanel
                       items={[{ kind: 'command', id: 'own', label: 'Own values', note: 'Writes it into your own attacks, to change by hand.', disabled: full, run: () => onChange('attacks', addManualAttack(data, attack).attacks) }]}
                       buttonClassName="-my-0.5 -mr-[14.5px] inline-flex size-11 items-center justify-center rounded-[10px] text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
                       <Ellipsis aria-hidden="true" className="size-5" />
@@ -283,7 +296,7 @@ export default function AttackEditor({ data, worked, errors, onChange, newRow }:
         {attacks.length === 0 && <Hint>No attacks added yet.</Hint>}
         <div className="space-y-3">
           {attacks.map((attack, index) => (
-            <OwnAttack key={index} attack={attack} index={index} data={data} error={errors[`attacks.${index}.name`]} onChange={onChange}
+            <OwnAttack key={`${attacks.length}-${index}`} attack={attack} index={index} data={data} error={errors[`attacks.${index}.name`]} onChange={onChange}
               onRemove={() => onChange('attacks', attacks.filter((_, i) => i !== index))} />
           ))}
         </div>

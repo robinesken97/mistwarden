@@ -299,7 +299,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         // Taken by the listener on the button below, before a dialog's.
         return;
       case 'Tab': {
-        const field = e.shiftKey ? null : panelRef.current?.querySelector<HTMLInputElement>('input');
+        const field = e.shiftKey ? null : panelRef.current?.querySelector<HTMLInputElement>('input:not(:disabled)');
         if (!field) { close(); return; }
         e.preventDefault();
         e.stopPropagation(); // a dialog's focus trap would pull the focus back into the dialog
@@ -382,6 +382,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
           onKeyDown={(e) => {
             if (e.key !== 'Escape' && e.key !== 'Tab') return;
+            if (e.key === 'Tab') {
+              // Between the panel's own controls (a footer's field and its button) Tab stays in the menu.
+              const stops = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? []);
+              const next = stops[stops.indexOf(e.target as HTMLElement) + (e.shiftKey ? -1 : 1)];
+              if (next) { e.preventDefault(); e.stopPropagation(); next.focus(); return; }
+            }
             if (e.key === 'Escape' || e.shiftKey) e.preventDefault();
             e.stopPropagation();
             setOpen(false);

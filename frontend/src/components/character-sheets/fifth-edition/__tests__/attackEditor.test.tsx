@@ -117,4 +117,48 @@ describe('an attack in the editor', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]!.additionalDamage).toEqual([]);
   });
+
+  const typeOwn = (number: number, text: string, keys: string[]) => {
+    fireEvent.click(screen.getByRole('combobox', { name: `Add property to attack ${number}` }));
+    const own = screen.getByLabelText('Add a custom weapon property');
+    fireEvent.change(own, { target: { value: text } });
+    for (const key of keys) fireEvent.keyDown(own, { key });
+  };
+  const openAndClose = (number: number) => {
+    const combobox = screen.getByRole('combobox', { name: `Add property to attack ${number}` });
+    fireEvent.click(combobox);
+    fireEvent.click(combobox);
+  };
+
+  it('never carries a refused property on to another attack', async () => {
+    const save = open([full, { ...full, name: 'Second', properties: [] }]);
+    typeOwn(1, 'Finesse', ['Enter', 'Escape']);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Dagger of the Tides' }));
+    openAndClose(1);
+    expect((await save())[0]!.properties).toEqual([]);
+  });
+
+  it('says that a property typed into a list that just filled up was not added, and drops it', async () => {
+    const save = open([{ ...full, properties: Array.from({ length: 19 }, (_, i) => `p${i}`) }]);
+    typeOwn(1, 'Blessed', []);
+    fireEvent.click(screen.getByRole('option', { name: 'Light' }));
+    openAndClose(1);
+    expect(screen.getByText('"Blessed" was not added.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove p0' }));
+    openAndClose(1);
+    const [saved] = await save();
+    expect(saved!.properties).toContain('light');
+    expect(saved!.properties).not.toContain('Blessed');
+  });
+
+  it('keeps the focus when a chip is removed and after Enter in the "Other" box', () => {
+    open([full]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Finesse' }));
+    expect(screen.getByRole('button', { name: 'Remove Homebrew' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Homebrew' }));
+    expect(screen.getByRole('combobox', { name: 'Add property to attack 1' })).toHaveFocus();
+    pick('Damage Type', 'Other');
+    fireEvent.keyDown(screen.getByLabelText('Damage Type'), { key: 'Enter' });
+    expect(screen.getByRole('combobox', { name: 'Damage Type' })).toHaveFocus();
+  });
 });

@@ -54,11 +54,13 @@ interface ScenesMenuProps {
   subCaption?: string;
   /** The action sheet's title; `label` by default. */
   sheetTitle?: string;
+  /** Drawn before the action sheet's title, such as what the menu is on. */
+  sheetLead?: ReactNode;
   /** The popover as the app's other open menus draw it (MenuPanel): 264 px, rows of 32 with 16 px words. */
   asPanel?: boolean;
 }
 
-export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, asPanel, opened: given, onClose }: ScenesMenuProps) {
+export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, sheetLead, asPanel, opened: given, onClose }: ScenesMenuProps) {
   const compact = useCompactLayout();
   const coarse = useCoarsePointer();
   const sheet = compact || coarse;
@@ -136,7 +138,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
         </button>
       )}
       {sheet ? (
-        open && <ActionSheet open title={sheetTitle ?? label} items={items} onClose={() => close()} />
+        open && <ActionSheet open title={sheetTitle ?? label} leading={sheetLead} items={items} onClose={() => close()} />
       ) : open && (
         <FloatingLayer>
           <div

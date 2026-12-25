@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import AttackEditor from '@/components/character-sheets/fifth-edition/components/AttackEditor';
 import { applyThemeColors, getThemeById } from '@/themes';
+import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import type { DerivedAttack } from '@/utils/rules/effects/attacks';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -29,8 +30,8 @@ const dagger: FifthEditionAttack = {
 };
 const OWN: FifthEditionAttack[] = STATE === 'empty' ? []
   : STATE === 'error' ? [{ ...dagger, name: '' }]
-    : STATE === 'full' ? [{ ...dagger, properties: Array.from({ length: 20 }, (_, i) => `rune ${i + 1}`), additionalDamage: Array.from({ length: 10 }, () => dagger.additionalDamage![0]!) }]
-      : STATE === 'own' ? [{ ...dagger, damageType: 'piercing and fire', damageRoll: 'two dice', properties: ['finesse', 'Brine-forged'], additionalDamage: [{ label: '', damageRoll: '', damageType: '' }] }]
+    : STATE === 'full' ? [{ ...dagger, properties: Array.from({ length: 20 }, (_, i) => `rune ${i + 1}`), additionalDamage: Array.from({ length: 10 }, (_, i) => ({ ...dagger.additionalDamage![0]!, damageType: DAMAGE_TYPES[i]! })) }]
+      : STATE === 'own' ? [{ ...dagger, damageType: 'piercing and fire', damageRoll: 'two dice', properties: ['finesse', 'Brine-forged'], additionalDamage: [{ label: '', damageRoll: '', damageType: '' }, { label: '', damageRoll: '1d6', damageType: 'thunderandlightningandfire' }] }]
         : STATE === 'many' ? [dagger, { ...dagger, name: 'Net', damageRoll: '', damageType: '', properties: ['thrown'], additionalDamage: [] }]
           : STATE === 'long' ? [{ ...dagger, damageType: 'bludgeoning', additionalDamage: [{ label: 'underwater', damageRoll: '1d6', damageType: 'lightning' }] }]
             : [dagger];
@@ -38,8 +39,9 @@ const OWN: FifthEditionAttack[] = STATE === 'empty' ? []
 export default function AttackEditorDev() {
   const [data, setData] = useState({ characterName: 'Elowen Vance', attacks: OWN, inventory: [{ name: 'Quarterstaff' }] } as unknown as FifthEditionCharacterData);
   return (
-    <div className="min-h-screen bg-canvas sm:p-2">
-      <div className="mx-auto flow-root max-w-[28.5rem] rounded-2xl bg-paper px-4" data-attack-editor="">
+    // The whole page is the editor's panel, so the sketch and the built part stand on the same ground.
+    <div className="min-h-screen bg-paper sm:py-2">
+      <div className="mx-auto flow-root max-w-[28.5rem] bg-paper px-4" data-attack-editor="">
         <AttackEditor data={data} worked={STATE === 'empty' ? [] : WORKED} errors={STATE === 'error' ? { 'attacks.0.name': 'Name this attack, or remove it.' } : {}}
           newRow={(row) => row}
           onChange={(path, value) => setData((now) => {
