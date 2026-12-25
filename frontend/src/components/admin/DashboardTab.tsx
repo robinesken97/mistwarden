@@ -64,9 +64,8 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
 
   const uploads = stats?.uploadsDisk;
   const storage = stats ? formatFileSize(stats.totalStorageBytes, ADMIN_SIZES) : '\u2014';
-  const count = (value: number | undefined, name: string, line?: string) => (
-    <Row lead={<span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums">{value ?? '\u2014'}</span>} title={name} line={line} />
-  );
+  const figure = (value: number | string) => <span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums [text-box:trim-both_cap_alphabetic]">{value}</span>;
+  const count = (value: number | undefined, name: string, line?: string) => <Row lead={figure(value ?? '\u2014')} title={name} line={line} />;
 
   return (
     <>
@@ -101,7 +100,7 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
               {count(stats?.characterCount, 'Characters')}
               {count(stats?.mapCount, 'Maps')}
               <Row
-                lead={<span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums">{storage}</span>}
+                lead={figure(storage)}
                 title="Storage"
                 line={uploads && <span className={cn(uploads.warning && 'text-danger-ink')}>{formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free on disk</span>}
               />

@@ -175,7 +175,7 @@ export default function AdminLibraryTab() {
                 <span role="cell" className="flex justify-end">{more(s)}</span>
               </div>
             ))}
-            <div role="row" className={gridRow} style={columns}>
+            <div role="row" className={`${gridRow} min-h-11!`} style={columns}>
               <span />
               <span role="rowheader" className="pl-3 text-base font-semibold text-ink">All books, after duplicates</span>
               {cells(total, true)}
@@ -210,7 +210,7 @@ export default function AdminLibraryTab() {
 
       <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
         <RowGroup title="Who reads book texts" icon={Eye} headAs="h2" note="Outside a campaign. In a campaign, its DM decides.">
-          <Row title="Administrators" trailing={<span className="text-sm text-ink-muted">Always</span>} />
+          <Row title="Administrators" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Always</span>} />
           <Row
             title="Other accounts"
             line="May read them."
@@ -223,7 +223,7 @@ export default function AdminLibraryTab() {
               />
             )}
           />
-          <Row title="Players in a campaign" trailing={<span className="text-sm text-ink-muted">Per campaign</span>} />
+          <Row title="Players in a campaign" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Per campaign</span>} />
         </RowGroup>
         <RowGroup title="In two books" icon={Copy} headAs="h2" count={duplicates.length || undefined} note="Shown once, as the book version. A source filter shows both.">
           {duplicates.length === 0 && library.data && <Row title="No name is in two books." />}
