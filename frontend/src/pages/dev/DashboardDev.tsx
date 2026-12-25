@@ -88,6 +88,11 @@ Object.assign(api as unknown as Record<string, unknown>, {
   getPendingInvitations: answer(INVITATIONS, STATE === 'error-invitations'),
   listOwnPlaylists: answer({ playlists: PLAYLISTS }),
   listLeftCampaigns: answer({ campaigns: LEFT }),
+  importCampaign: answer({
+    campaignId: 'c1', campaignName: 'Harbour of Glass', mapCount: 12, tokenCount: 214, creatureCount: 38, tokenTemplateCount: 6,
+    skipped: [{ kind: 'map', name: 'Old ferry map', reason: 'Its picture is missing from the archive.' }, { kind: 'tokenTemplate', name: 'Gulls at dawn', reason: 'Its picture is missing from the archive.' }],
+    warnings: ['The name of one scene was shortened.'],
+  }),
   getLeftCampaign: answer({
     campaign: LEFT[0],
     notes: ['The toll at the old bridge', 'What the ferryman said', 'Names we owe', 'Loot not yet split'].map((title, i) => ({ id: `n${i}`, title, updatedAt: ago(40 + i * 9) })),
