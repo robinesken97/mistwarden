@@ -178,6 +178,27 @@ describe('the table rules of a campaign', () => {
       expect(res.body.code).toBe('MULTICLASS_MINIMUMS');
     });
 
+    it('come from the class row where it states them, and the sheet keeps how that class casts', async () => {
+      const progression = {
+        hitDie: 8, savingThrows: [], casterKind: 'half-up', spellcastingAbility: 'intelligence', preparedSpells: { level: 'half' }, subclassLevel: 3,
+        multiclass: { minimums: { all: ['intelligence'] } }, levels: Array.from({ length: 20 }, () => ({ features: [] })),
+      };
+      await prisma.classTemplate.create({ data: { name: 'Test Tinker', source: 'custom', campaignId, progression } });
+      const casting = { casterKind: 'half-up', spellcastingAbility: 'intelligence', preparedSpells: { ability: 'intelligence', level: 'half' } };
+      const into = (name: string) => save((d) => ({ ...levelUp(d, entry(name, 'average')), classes: [{ name: 'Fighter', level: 3 }, { name, level: 1, casting }] }));
+      const before = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+      // Intelligence 12: under the row's 13.
+      const refused = await into('Test Tinker');
+      expect(refused.status).toBe(403);
+      expect(refused.body.code).toBe('MULTICLASS_MINIMUMS');
+      expect((await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data).toEqual(before.data);
+      const smart = { ...(before.data as Record<string, unknown>), stats: { ...((before.data as { stats: object }).stats), intelligence: stat(13) } };
+      await prisma.character.update({ where: { id: characterId }, data: { data: smart as never } });
+      expect((await into('Test Tinker')).status).toBe(200);
+      expect((await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data).toMatchObject({ classes: [{ name: 'Fighter' }, { name: 'Test Tinker', level: 1, casting }] });
+      await prisma.character.update({ where: { id: characterId }, data: { data: before.data as never } });
+    });
+
     it('let it through once the table ignores the minimums', async () => {
       await setRules({ multiclassMinimums: false });
       const res = await save((d) => ({ ...levelUp(d, entry('Wizard', 'average')), classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 1 }] }));

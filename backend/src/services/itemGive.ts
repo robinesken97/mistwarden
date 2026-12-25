@@ -62,7 +62,7 @@ const rarityOf = (text: string | null | undefined) => (text && RARITIES.has(text
 const EQUIPPABLE = new Set(['weapon', 'armor', 'shield']);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the sheet row shows without the library. */
-function summary(item: ItemTemplate): string {
+export function summary(item: Pick<ItemTemplate, 'kind' | 'damage' | 'properties' | 'armorClass'>): string {
   // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
   const weapon = item.kind === 'weapon';
   return [

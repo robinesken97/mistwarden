@@ -1569,6 +1569,8 @@ describe('an item given unidentified', () => {
   let trueId: string, plainId: string, secretId: string, swingId: string;
   /** Its name, its library id and its entry's; and any word that would say there is something to find out. */
   const sentinels = () => [TRUE_NAME, trueId, secretId, 'item-secrets', 'item.secrets', 'itemSecret', 'secretId', 'trueRow', 'unidentified', 'very rare'];
+  /** Its price, in gold pieces and copper, and its bonus, as the DM's list has them. */
+  const NUMBERS: Forms = { value: /"value":76543\b/, costCp: /7654300/, bonus: /"bonus":3\b/ };
   const base = () => `/api/campaigns/${campaignId}/characters/${wizardId}`;
 
   /** Every read a member has of a sheet, an item, the chat and the log, with what each answers. */
@@ -1635,7 +1637,9 @@ describe('an item given unidentified', () => {
       expect.objectContaining({ name: VISIBLE, secretIds: [secretId] }), expect.objectContaining({ name: 'Rope', secretIds: [] }),
     ]);
     expect(read.gm).toContain(TRUE_NAME);
-    expect(JSON.stringify((await agents.gm.get(`${base()}/item-secrets`)).body)).toContain(TRUE_NAME);
+    const list = JSON.stringify((await agents.gm.get(`${base()}/item-secrets`)).body);
+    expect(list).toContain(TRUE_NAME);
+    expect(found(list + read.gm, NUMBERS)).toEqual(every(NUMBERS));
   });
 
   it.each(MEMBERS)('%s is told nothing of it, live or in any read', (who) => {
@@ -1645,11 +1649,13 @@ describe('an item given unidentified', () => {
       expect(told[who]).not.toContain(sentinel);
       expect(read[who]).not.toContain(sentinel);
     }
+    expect(found(told[who] + read[who], NUMBERS)).toEqual([]);
     expect(of(who, 'item.identify.asked')).toEqual([]);
   });
 
   it('is in no answer to a member\'s own request', () => {
     for (const sentinel of [TRUE_NAME, trueId, secretId, 'trueRow', 'very rare']) expect(JSON.stringify(answers)).not.toContain(sentinel);
+    expect(found(JSON.stringify(answers), NUMBERS)).toEqual([]);
   });
 
   it('is its owner\'s to know once identified', async () => {
@@ -1764,6 +1770,42 @@ describe('a spellcasting creature a player controls', () => {
     for (const text of [told[who], map]) {
       for (const sentinel of SENTINELS) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
     }
+  });
+});
+
+/**
+ * A spell cast by a raging creature (services/combatEvents.ts `warning`, 2026-12-25): the answer says so to the DM and to who owns
+ * the sheet. Carl, who only controls the DM's creature, is answered as for any other cast, and nobody is sent a word of it.
+ */
+describe('a spell cast by a raging creature whose sheet is the DM\'s', () => {
+  const told = {} as Record<Who, string>;
+  const answers = {} as Record<'gm' | 'carl', Reply>;
+
+  beforeAll(async () => {
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { activeEffects: [{ id: 'rage', name: 'Rage' }] })) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'warden' ? { ...t, controlledBy: ids.carl } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of ['gm', 'carl'] as const) answers[who] = await ask(who, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'warden', targetTokenIds: [], spell: { name: 'Mending' } });
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    // Casts only told stay in the history a reload sends, which the describes below read.
+    await prisma.combatEvent.deleteMany({ where: { id: { in: Object.values(answers).map((a) => (a as { eventId?: string }).eventId ?? '') } } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('the DM is told in the answer, so its absence is meaningful', () => {
+    expect(answers.gm).toMatchObject({ ok: true, warning: expect.stringMatching(/^Raging/) });
+  });
+  it('Carl\'s own cast goes through and says nothing of it', () => {
+    expect(answers.carl).toMatchObject({ ok: true });
+    expect(JSON.stringify(answers.carl)).not.toMatch(/rag/i);
+  });
+  it.each(MEMBERS)('%s is sent no word of the rage', (who) => {
+    expect(told[who]).not.toMatch(/raging|"Rage"/i);
   });
 });
 

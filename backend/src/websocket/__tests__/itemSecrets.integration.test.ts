@@ -15,6 +15,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { cleanupCampaigns, cleanupUsers, createTestCampaign, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, expectNoEvent, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { SHEET_SHORT_TEXT_MAX } from '../../validators/game-systems/sheetLimits';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
 import {
@@ -198,6 +199,36 @@ describe('identifying', () => {
     expect(await list()).toEqual([]);
     const line = await prisma.message.findFirstOrThrow({ where: { campaignId }, orderBy: { createdAt: 'desc' } });
     expect(line.content).toBe(`Mira learns what "${SLIM}" is with the Identify spell: +1 Longsword ${run}.`);
+  });
+
+  it('drops the stand-in\'s summary from the notes, a weapon\'s and an armor\'s, and keeps what else they say', async () => {
+    const item = async (data: Row) => {
+      const { id } = await prisma.itemTemplate.create({ data: { campaignId, name: '', ...data } });
+      items.push(id);
+      return id;
+    };
+    const greatsword = await item({ name: `Greatsword ${run}`, kind: 'weapon', subtype: 'Martial melee', damage: '2d6 slashing', properties: ['Heavy', 'Two-handed'] });
+    const [leather, plate] = [await item({ name: `Leather ${run}`, kind: 'armor', armorClass: '11 + Dex modifier' }), await item({ name: `Plate ${run}`, kind: 'armor', armorClass: '18' })];
+    for (const [itemId, looksLike, standIn, own] of [
+      [greatsword, longswordId, '1d8 slashing; Versatile (1d10)', '2d6 slashing; Heavy, Two-handed'], [plate, leather, 'AC 11 + Dex modifier', 'AC 18'],
+    ]) {
+      for (const added of ['', '\nHums near goblins']) {
+        await setSheet([]);
+        const { id } = (await give({ itemId, unidentified: { name: SLIM, looksLike } })).body.secret;
+        const [row] = await inventoryNow();
+        expect(row.notes).toBe(standIn);
+        await setSheet([{ ...row, notes: `${standIn}${added}` }]);
+        expect((await identify(id, { how: 'dm', inventoryIndex: 0, expectedName: SLIM })).status).toBe(200);
+        expect((await inventoryNow())[0].notes).toBe(`${own}${added}`);
+      }
+    }
+  });
+
+  it('takes a row renamed to the longest name a sheet holds', async () => {
+    const { id } = await giveSlim();
+    const long = 'B'.repeat(SHEET_SHORT_TEXT_MAX);
+    await setSheet([{ name: long }]);
+    expect((await identify(id, { how: 'dm', inventoryIndex: 0, expectedName: long })).status).toBe(200);
   });
 
   it('done twice at once is done once, and the second answers 409', async () => {

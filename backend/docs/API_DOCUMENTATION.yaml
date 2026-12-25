@@ -14376,6 +14376,25 @@ paths:
         allows it. At most 100 entries of each kind per request, and the
         request body's 1 MB. Where a book's row has an SRD row's name, the
         campaign lists show the book's only.
+
+        How a class casts and multiclasses stands in its `progression`:
+        `casterKind` is `none`, `full`, `half`, `half-up`, `third` or `pact`
+        (`half-up`: half the levels rounded up in every edition, two
+        1st-level slots at class level 1; a subclass's
+        `spellcasting.casterKind` takes the same). `preparedSpells`
+        (`{ level: 'full' | 'half', ability? }`) is for a class that prepares
+        its spells: the ability's modifier (`spellcastingAbility` where
+        absent) plus the class level, or half of it rounded down, at least
+        one. `multiclass.minimums` (`{ all?, any?, score? }`) lists the
+        abilities a new class asks for: every one of `all` and one of `any`,
+        at `score` (1 to 30, 13 where absent) or higher; `{}` asks for
+        nothing. `multiclass.proficiencies` is what the class gives as a
+        second class, at most 6 of `{ what, give }` or `{ what, pick }` as in
+        a feature mapping's `grants`; an empty list gives nothing. A class
+        without one of these goes by the SRD's tables for its name. A
+        `progression` field the server does not know is dropped without an
+        error, so a server older than these fields stores the class without
+        them.
       operationId: importClasses
       security:
         - cookieAuth: []
@@ -14570,8 +14589,9 @@ paths:
       description: >-
         Any member. The SRD's classes and subclasses, the server's own and the
         campaign's own, never another campaign's, by name. Each carries its
-        `progression` (hit die, saving throws, caster kind, subclass level and
-        per level its feature names, cantrips and spells known, pact slots and
+        `progression` (hit die, saving throws, caster kind, prepared count and
+        multiclass minimums and proficiencies where the class states its own,
+        subclass level and per level its feature names, cantrips and spells known, pact slots and
         the table's other columns) but no `description` or `featureTexts`. A
         subclass names its class by `className`.
       operationId: listCampaignClasses

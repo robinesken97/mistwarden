@@ -48,13 +48,13 @@ export const TEMP_HP_FILL = 'rgba(147, 197, 253, 0.75)';
 export type TokenKind = keyof typeof TOKEN_HUES;
 
 /**
- * Which colour a token is drawn in: a player's blue, otherwise its
- * disposition's, otherwise the object stone. `type` is the token's kind
+ * Which colour a token is drawn in: a player's blue, an object's stone, otherwise
+ * its disposition's. `type` is the token's kind
  * ('player', 'npc', 'object'), worked out by the caller where it is missing.
  */
 export function tokenKind(type: string | null | undefined, disposition: string | null | undefined): TokenKind {
   if (type === 'player') return 'player';
-  if (disposition === 'hostile' || disposition === 'friendly' || disposition === 'neutral') return disposition;
+  if (type !== 'object' && (disposition === 'hostile' || disposition === 'friendly' || disposition === 'neutral')) return disposition;
   return 'object';
 }
 

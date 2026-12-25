@@ -15,7 +15,8 @@
  *   from a spell of 1st level or higher;
  * - Blessed Healer (Life Domain, 6th): the same, to the caster, when the spell
  *   heals another creature;
- * - Supreme Healing (Life Domain, 17th): healing dice are the highest number.
+ * - Supreme Healing (Life Domain, 17th): healing dice are the highest number;
+ * - Potent Cantrip (School of Evocation, 6th): half a cantrip's damage on a made save.
  */
 
 import type { BreakdownTerm } from '../fifthEdition';
@@ -99,6 +100,10 @@ export function spellHealTerms(mods: readonly SourcedModifier[], cast: SpellCast
 
 /** The name of the feature that makes healing dice count at their highest (Supreme Healing), or undefined. */
 export const maximizesHealing = (mods: readonly SourcedModifier[]): string | undefined => spellModsOf(mods).find(({ mod }) => mod.do === 'maximize')?.source.name;
+
+/** The name of the feature that makes a cantrip deal half its damage on a made save (Potent Cantrip), or undefined for none or a spell of `level` 1 or higher. */
+export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number): string | undefined =>
+  (level === 0 ? spellModsOf(mods).find(({ mod }) => mod.do === 'saveHalf')?.source.name : undefined);
 
 /** A dice expression with every die at its highest: "2d8+3" → "16+3". */
 export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));

@@ -36,7 +36,7 @@ import { issueMessages } from '../validators/issueMessages';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance } from '../websocket/utils';
 import { sendChatMessage } from './chat';
-import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, type Refusal } from './itemGive';
+import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, summary, type Refusal } from './itemGive';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
 
@@ -180,9 +180,23 @@ const kept = (row: Row, fields: readonly string[]): Row => Object.fromEntries(fi
 /** Both notes, neither lost: the sheet's after the item's own, which are not repeated where the sheet's start with them. */
 const joinedNotes = (own: string, onSheet: string): string => (onSheet.startsWith(own) ? onSheet : [own, onSheet].filter(Boolean).join('\n'));
 
+/**
+ * The sheet's notes without the summary a stand-in's row was made with (itemGive.ts): "1d8 slashing; Versatile (1d10)" is
+ * wrong on what turns out to be a greatsword. Worked out from the row's own fields, and from its library item, whose Armor
+ * Class text the row does not hold.
+ */
+async function notesWithoutSummary(tx: Prisma.TransactionClient, row: Row): Promise<string> {
+  const notes = text(row.notes);
+  const id = text(row.libraryAppliedId);
+  const plain = id ? await tx.itemTemplate.findUnique({ where: { id } }) : null;
+  const own = summary({ kind: text(row.kind), damage: text(row.damage), properties: Array.isArray(row.properties) ? row.properties.map(text) : [], armorClass: null });
+  const made = [own, plain ? summary(plain) : ''].find((made) => made && (notes === made || notes.startsWith(`${made}\n`)));
+  return made ? notes.slice(made.length).trimStart() : notes;
+}
+
 /** The true row in place of the visible one: the player's quantity, notes and how they hold it stay; attunement starts anew. */
-function identifiedRow(trueRow: Row, onSheet: Row): Row {
-  const notes = joinedNotes(text(trueRow.notes), text(onSheet.notes));
+function identifiedRow(trueRow: Row, onSheet: Row, sheetNotes: string): Row {
+  const notes = joinedNotes(text(trueRow.notes), sheetNotes);
   const { quantity: _given, equipped: _worn, ...item } = trueRow;
   return { ...item, ...kept(onSheet, ['quantity', 'equipped', 'hand', 'hands', 'ammoSpent']), ...(notes && { notes }), attuned: false };
 }
@@ -203,7 +217,7 @@ export async function identifyItem(campaignId: string, characterId: string, secr
     const index = 'inventoryIndex' in asked ? asked.inventoryIndex : inventory.length;
     if ('inventoryIndex' in asked) {
       if (rec(inventory[index]).name !== asked.expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
-      inventory[index] = identifiedRow(trueRow, inventory[index]);
+      inventory[index] = identifiedRow(trueRow, inventory[index], await notesWithoutSummary(tx, inventory[index]));
     } else {
       inventory.push({ ...trueRow, equipped: false, attuned: false });
     }

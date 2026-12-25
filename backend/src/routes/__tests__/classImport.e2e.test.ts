@@ -115,6 +115,26 @@ describe('POST /api/classes/import', () => {
     expect(await count()).toEqual([0, 0]);
   });
 
+  it('checks and stores a class that casts by its own row, and serves its fields to a player', async () => {
+    const own = { casterKind: 'half-up', spellcastingAbility: 'intelligence', preparedSpells: { level: 'half' }, multiclass: { minimums: { all: ['intelligence'] }, proficiencies: [{ what: 'armor', give: ['Light armor'] }] } };
+    const tinker = { ...invented, name: `Test Tinker ${run}`, progression: { ...invented.progression, ...own } };
+    const wrong = { ...tinker, name: `Test Wrong ${run}`, progression: { ...tinker.progression, preparedSpells: { level: 'third' } } };
+    const ownTag = `u${run}`;
+    const send = (dryRun: boolean) => admin.agent.post('/api/classes/import').send({ sourceTag: ownTag, edition: '2014', dryRun, classes: [tinker, wrong] });
+    try {
+      const dry = await send(true);
+      expect(dry.body.counts).toMatchObject({ imported: 1, errors: 1 });
+      expect(dry.body.rows[1].errors.join(' ')).toMatch(/preparedSpells\.level/);
+      expect(await prisma.classTemplate.count({ where: { source: `custom:${ownTag}` } })).toBe(0);
+      expect((await send(false)).body.counts).toMatchObject({ imported: 1, errors: 1 });
+      expect((await send(false)).body.counts).toMatchObject({ unchanged: 1, errors: 1 });
+      const listed = (await player.agent.get(`/api/campaigns/${campaignId}/classes`)).body.classes.find((c: { name: string }) => c.name === tinker.name);
+      expect(listed.progression).toMatchObject(own);
+    } finally {
+      await admin.agent.delete(`/api/classes/imported/${ownTag}`);
+    }
+  });
+
   it('stores the entries that fit, then finds them unchanged, keeps a changed one unless asked to replace it, then updates in place', async () => {
     const first = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', classes: [invented], subclasses: [inventedSub] });
     expect(first.body.counts).toMatchObject({ imported: 2, errors: 0 });

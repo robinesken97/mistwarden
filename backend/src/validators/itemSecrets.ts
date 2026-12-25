@@ -6,10 +6,11 @@
 
 import { z } from 'zod';
 import { GiveItemSchema } from '../services/itemGive';
+import { SHEET_SHORT_TEXT_MAX } from './game-systems/sheetLimits';
 
 const place = z.number().int().min(0).max(10_000);
-/** A row's name as it is stored: compared as it is, so never trimmed. */
-const storedName = z.string().min(1).max(200);
+/** A row's name as it is stored: as long as the sheet allows, and compared as it is, so never trimmed. */
+const storedName = z.string().min(1).max(SHEET_SHORT_TEXT_MAX);
 
 /** What the player sees: the DM's name and notes, and with `looksLike` the fields of that non-magic library item. */
 const UnidentifiedSchema = z.object({

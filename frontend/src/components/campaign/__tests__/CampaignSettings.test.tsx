@@ -151,6 +151,9 @@ describe('resetting a practice campaign', () => {
       render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
       fireEvent.click(resetButton()!);
       expect(invitationsApi.resetPracticeCampaign).not.toHaveBeenCalled();
+      // The server puts the sample character's sheet back, and no other.
+      expect(screen.getByRole('list', { name: 'Starts over' })).toHaveTextContent("Practice HeroThe sample character's sheet is put back");
+      expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Members and their other characters');
       fireEvent.click(await screen.findByRole('button', { name: 'Reset' }));
       await waitFor(() => expect(reload).toHaveBeenCalled());
       expect(invitationsApi.resetPracticeCampaign).toHaveBeenCalledWith('c1');
@@ -767,7 +770,9 @@ describe('the member rows', () => {
     current = { ...campaign(), memberships: [{ userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }] } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     pick('Pia', 'Make DM');
-    expect(await screen.findByRole('dialog', { name: 'Hand over the Dungeon Master role' })).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: 'Hand over the Dungeon Master role' });
+    expect(within(dialog).getByRole('list', { name: 'Roles' })).toHaveTextContent('PiaPC to DM');
+    expect(within(dialog).getByRole('list', { name: 'Goes with the role' })).toHaveTextContent('NPC sheetsMove to the new DM');
   });
 
   it('keep Delete campaign for the end, behind the typed name', () => {

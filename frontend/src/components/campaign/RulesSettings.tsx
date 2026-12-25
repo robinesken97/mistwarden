@@ -7,11 +7,12 @@
  */
 
 import { useState } from 'react';
-import { Book, Swords } from 'lucide-react';
+import { Book, BookOpen, SlidersHorizontal, Swords, Users } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
+import { ListGroup, Value, type ListRow } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { BLOCK_ROW, BLOCKS, OnOff, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
@@ -82,6 +83,18 @@ const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hin
   { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now.', off: 'Characters keep to their classes now.' },
 ];
 
+
+/** What switching the ruleset changes, as its question lists it. */
+function switchRows(to: LibraryEdition): ListRow[] {
+  const books = (year: string, value: string, line?: string): ListRow =>
+    ({ id: year, symbol: <BookOpen aria-hidden="true" />, title: `${year} books`, parts: line ? [line] : undefined, trailing: <Value words>{value}</Value> });
+  return [
+    ...(to === '2024'
+      ? [books('2024', 'Allowed'), books('2014', 'Fallback', 'Where no 2024 book has the name')]
+      : [books('2014', 'Allowed'), books('2024', 'Off')]),
+    { id: 'rules', symbol: <SlidersHorizontal aria-hidden="true" />, title: 'Rule parameters', trailing: <Value words>{to}</Value> },
+  ];
+}
 
 /** Strips a leading "The" for sorting. */
 const sortName = (s: string) => s.replace(/^the\s+/i, '').toLocaleLowerCase();
@@ -473,15 +486,15 @@ export default function RulesSettings() {
       <ConfirmDialog
         isOpen={confirm.open}
         title={`Switch to ${confirm.to} rules?`}
-        message={confirm.to === '2024'
-          ? 'The builder, sheets and Library then follow the 2024 rules. All 2024 books become allowed and 2014 books stay as the fallback where no 2024 book has the name. You can turn single 2014 books off, or list 2024 books only. The rule parameters take their 2024 values. Existing characters keep their choices.'
-          : 'The builder, sheets and Library then follow the 2014 rules, and the rule parameters take their 2014 values. 2014 books become allowed and 2024 books are turned off. Existing characters keep their choices.'}
+        message={`The builder, sheets and Library then follow the ${confirm.to} rules. You can switch back at any time.`}
         confirmLabel={`Switch to ${confirm.to}`}
         variant="info"
         onConfirm={() => void switchEdition(confirm.to)}
         onCancel={() => setConfirm((c) => ({ ...c, open: false }))}
+        list
       >
-        <p className="text-sm text-ink-muted">You can switch back at any time.</p>
+        <ListGroup name="Changes" note={confirm.to === '2024' ? 'You can turn single 2014 books off, or list 2024 books only.' : undefined} rows={switchRows(confirm.to)} />
+        <ListGroup name="Stays" rows={[{ id: 'characters', symbol: <Users aria-hidden="true" />, title: 'Existing characters', parts: ['Keep their choices'] }]} />
       </ConfirmDialog>
     </>
   );
