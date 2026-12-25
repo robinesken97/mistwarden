@@ -6,7 +6,7 @@
  * read-only, as for a player reading another's sheet.
  */
 import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
-import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type RiderSpend, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
+import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type RiderSpend, type RowSeen, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
 import type { MaterialRow, MaterialSpell } from '@/utils/rules/effects/castMaterials';
@@ -129,7 +129,7 @@ export interface SheetLive {
    * the first (utils/sheetMechanics.ts chargedUseRoll). `spend` false rolls without taking them off: by `ammoCharges`,
    * auto always spends, suggest when the player said yes, manual never.
    */
-  useItem: (index: number, name: string, charges?: number, spend?: boolean) => void;
+  useItem: (index: number, name: string, charges?: number, spend?: boolean, seen?: RowSeen) => void;
   /** The campaign's ammunition and charges rule (sheetMechanics ammoChargesMode); always set on a live sheet. */
   ammoCharges?: SlotAutomation;
   /** Effects by hand: added with a name and what ends it, ended by id. */
@@ -157,18 +157,20 @@ export interface SheetLive {
   typeStat?: (stat: 'armorClass' | 'speed', value: number) => void;
   /** A spell prepared or not, by its place in the list and its name (a save applied again after a conflict sets the same state). */
   setPrepared: (index: number, name: string, on: boolean) => void;
+  /** A row as the sheet shows it now. What asks first (a menu, a select, a window, a question) keeps it from its opening and gives it back as `seen`; without it a change means the row as it stands at the press. */
+  rowSeen?: (index: number) => RowSeen | undefined;
   drinkItem: (index: number, name: string) => void;
   /** Uses one of an item up that is not drunk (a scroll): as drinkItem, said as "uses". Absent, drinkItem does it. */
   useUpItem?: (index: number, name: string) => void;
   /** An item's own actions: scroll, spells from items, ammunition (components/character/useItemActions.tsx). */
   items?: ItemActions;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
-  setItemQuantity?: (index: number, name: string, quantity: number) => void;
+  setItemQuantity?: (index: number, name: string, quantity: number, seen?: RowSeen) => void;
   /** Rows of the inventory added, changed or removed (Mistwarden, 5d S6); absent, the sheet offers none of it. False when refused. */
   addItems?: (add: (inventory: FifthEditionInventoryItem[]) => FifthEditionInventoryItem[]) => Promise<boolean>;
   /** `was`: the row as it was opened; only what `edited` changes of it is written. */
-  changeItem?: (index: number, was: FifthEditionInventoryItem, edited: FifthEditionInventoryItem) => Promise<boolean>;
-  removeItem?: (index: number, name: string) => Promise<boolean>;
+  changeItem?: (index: number, was: FifthEditionInventoryItem, edited: FifthEditionInventoryItem, seen?: RowSeen) => Promise<boolean>;
+  removeItem?: (index: number, name: string, seen?: RowSeen) => Promise<boolean>;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;

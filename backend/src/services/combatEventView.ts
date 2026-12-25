@@ -61,7 +61,7 @@
  *   2026-12-18).
  */
 
-import type { Seen } from './effects';
+import { nameKept, type Seen } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
 import { damageForOutcome } from '../utils/rules/combatResolve';
@@ -113,9 +113,10 @@ const masked = (name = UNKNOWN_CREATURE): CombatMaskedCreature => ({ masked: tru
 export const maskedFor = (viewer: CombatViewer, creature: CombatCreature): CombatMaskedCreature =>
   masked(!creature.realName && viewer.readByAll(creature.tokenId) ? creature.name : undefined);
 
-function stripReal(viewer: CombatViewer, creature: CombatCreature): CombatCreature {
+/** `own`: the viewer controls it. Anyone else is not told the sheet of a creature whose token's name is hidden (tokenMask.ts tokenSentTo). */
+function stripReal(viewer: CombatViewer, creature: CombatCreature, own = false): CombatCreature {
   const { realName: _realName, characterId, ...rest } = creature;
-  return characterId && viewer.namesSheet(characterId) ? { ...rest, characterId } : rest;
+  return characterId && viewer.namesSheet(characterId) && (own || !nameKept(viewer.seen, creature.tokenId)) ? { ...rest, characterId } : rest;
 }
 
 const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCreature | CombatMaskedCreature =>
@@ -225,7 +226,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (viewer.isGm) return event.awaitsDamage ? { ...event, damageQuestion: questionOf(event, viewer) } : event;
   if (event.secret && !viewer.controlsActor) return null;
   const actor = event.actor && (viewer.controlsActor
-    ? { ...stripReal(viewer, event.actor), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
+    ? { ...stripReal(viewer, event.actor, true), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
     : creatureFor(viewer, event.actor));
   // What it acts with would tell who a masked actor is.
   const actorMasked = !!actor && 'masked' in actor;
@@ -235,10 +236,11 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, announced: _announced, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, announced: _announced, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
+  // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
-  const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
+  const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.against?.kind === 'dc' || event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;

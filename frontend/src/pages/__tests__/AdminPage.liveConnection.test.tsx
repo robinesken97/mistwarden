@@ -90,11 +90,8 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
-/** What a row of the status card says, after its label. */
-const part = (label: string) => {
-  const row = screen.getByText(label).parentElement;
-  return row?.textContent?.slice(label.length).trim();
-};
+/** What a row of the health group says at its end. */
+const part = (label: string) => screen.getByText(label).closest('.row')?.querySelector('.row-trail')?.textContent;
 
 /** The one connection the card opened. */
 async function opened() {
@@ -270,8 +267,8 @@ describe('the WS light on the status card', () => {
   it('says the answer to a screen reader once, and not each check that ends the same', async () => {
     renderPage();
     const first = await opened();
-    const card = screen.getByText('WS').closest('.glass-panel');
-    if (!(card instanceof HTMLElement)) throw new Error('The status card is not on the page');
+    const card = screen.getByText('WS').closest('section');
+    if (!(card instanceof HTMLElement)) throw new Error('The health group is not on the page');
     const said = within(card).getByRole('status');
     expect(said).toHaveTextContent(/^$/);
 

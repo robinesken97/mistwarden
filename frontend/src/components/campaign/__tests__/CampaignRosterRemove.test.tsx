@@ -50,7 +50,7 @@ beforeEach(() => {
 it('removes the character the menu was opened on once Remove is pressed', async () => {
   render(<CampaignRoster />);
   fireEvent.contextMenu(await screen.findByText("Ash's hero"), { clientX: 40, clientY: 40 });
-  await userEvent.click(await screen.findByRole('button', { name: /Remove from Campaign/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /Remove from campaign/ }));
 
   await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
 
@@ -61,7 +61,7 @@ it('removes the character the menu was opened on once Remove is pressed', async 
 it('removes nothing when the confirmation is cancelled', async () => {
   render(<CampaignRoster />);
   fireEvent.contextMenu(await screen.findByText("Ash's hero"), { clientX: 40, clientY: 40 });
-  await userEvent.click(await screen.findByRole('button', { name: /Remove from Campaign/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /Remove from campaign/ }));
 
   await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
@@ -73,7 +73,7 @@ it('removes nothing when the confirmation is cancelled', async () => {
 it('names the character it asks about', async () => {
   render(<CampaignRoster />);
   fireEvent.contextMenu(await screen.findByText("Ash's hero"), { clientX: 40, clientY: 40 });
-  await userEvent.click(await screen.findByRole('button', { name: /Remove from Campaign/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /Remove from campaign/ }));
 
   expect(await screen.findByText("Remove Ash's hero from the campaign? They go back to their player's own list.")).toBeInTheDocument();
 });

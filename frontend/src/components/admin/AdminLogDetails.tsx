@@ -60,33 +60,3 @@ export function changeLines(context: AdminSystemLog['context']): string[] {
       : `${label}: now ${formatValue(value)}`;
   });
 }
-
-/** The administrator who acted; a line keeps only the account's id, so a deleted account names no one. */
-export function LogActor({ log }: { log: Pick<AdminSystemLog, 'userId' | 'actor'> }) {
-  if (log.actor) {
-    return (
-      <>
-        <div className="text-stone-gray">{log.actor.displayName}</div>
-        <div className="text-xs text-warm-gray break-all">{log.actor.email}</div>
-      </>
-    );
-  }
-  if (log.userId) return <span className="text-xs text-warm-gray italic">Deleted account</span>;
-  return <span className="text-xs text-warm-gray">The instance</span>;
-}
-
-/** The values before and after, folded away under the message. */
-export function LogChanges({ context }: { context: AdminSystemLog['context'] }) {
-  const lines = changeLines(context);
-  if (lines.length === 0) return null;
-  return (
-    <details className="mt-1">
-      <summary className="text-xs text-warm-gray cursor-pointer">What changed</summary>
-      <ul className="mt-1 space-y-0.5 text-xs text-stone-gray">
-        {lines.map((text) => (
-          <li key={text} className="wrap-break-word whitespace-pre-wrap">{text}</li>
-        ))}
-      </ul>
-    </details>
-  );
-}

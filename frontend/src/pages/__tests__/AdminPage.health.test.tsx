@@ -42,8 +42,8 @@ vi.mock('@/services/liveConnectionCheck', () => ({
 const failure = (status?: number) =>
   Object.assign(new Error('Request failed'), status ? { response: { status, data: { error: 'Internal Server Error', message: 'Failed to fetch stats' } } } : {});
 
-/** What a row of the status card says, after its label. */
-const part = (label: string) => screen.getByText(label).parentElement?.textContent?.slice(label.length).trim();
+/** What a row of the health group says at its end. */
+const part = (label: string) => screen.getByText(label).closest('.row')?.querySelector('.row-trail')?.textContent;
 
 const renderPage = () =>
   render(

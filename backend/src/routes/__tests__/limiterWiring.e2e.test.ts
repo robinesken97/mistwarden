@@ -183,6 +183,7 @@ const ROWS: Row[] = [
   { route: 'PUT /api/campaigns/:campaignId/initiative/combatants/:tokenId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/initiative/combatants/${NO_MAP}`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/initiative/roll', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/initiative/roll`).send({}) },
   { route: 'PUT /api/campaigns/:campaignId/initiative/order', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/initiative/order`).send({}) },
+  { route: 'POST /api/campaigns/:campaignId/maps/:id/summons', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/summons`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/maps/:id/areas', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/areas`).send({}) },
   { route: 'DELETE /api/campaigns/:campaignId/maps/:id/areas/:areaId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/areas/${NO_MAP}`) },
   { route: 'DELETE /api/campaigns/:campaignId/maps/:id/areas', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/areas`) },

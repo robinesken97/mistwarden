@@ -8,6 +8,7 @@
  */
 
 import type { CombatOutcome, CombatReaction } from './effects/combatEvent';
+import type { D20Pick } from './effects/reactions';
 import type { DefenseLevel, HitPart, PartDefense } from './effects/res';
 import { applyHitPointChange, type HitPoints } from './hitPoints';
 
@@ -64,7 +65,14 @@ export function reduceParts(parts: readonly HitPart[], by: number): HitPart[] {
 
 /** A hit's damage after the reactions taken to it (rules/effects/combatEvent.ts CombatReaction `damage`). */
 export const partsAfterReactions = (parts: readonly HitPart[], reactions: readonly CombatReaction[] | undefined): HitPart[] =>
-  (reactions ?? []).reduce<HitPart[]>((left, r) => (r.damage === 'half' ? halveParts(left) : r.damage === 'less' ? reduceParts(left, r.reduced ?? 0) : left), [...parts]);
+  (reactions ?? []).reduce<HitPart[]>((left, r) => (r.damage === 'half' ? halveParts(left) : r.damage === 'less' ? reduceParts(left, r.reduced ?? 0) : r.damage === 'none' ? left.map((p) => ({ ...p, amount: 0 })) : left), [...parts]);
+
+/** An attack roll with one more d20, the higher or the lower of which counts in place of its own; the roll as it was where it had no d20. */
+export function withExtraD20(roll: AttackRoll, extra: number, pick: D20Pick): AttackRoll {
+  if (roll.face === null) return { total: roll.total, face: null };
+  const face = pick === 'higher' ? Math.max(roll.face, extra) : Math.min(roll.face, extra);
+  return { total: roll.total - roll.face + face, face };
+}
 
 /** An attack's d20 with disadvantage put on it after everything else (Protection): advantage and disadvantage cancel (SRD 5.1), and a `cancelled` d20, one that had both, stays plain. */
 export function withDisadvantage(expression: string, cancelled: boolean): string {

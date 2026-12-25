@@ -1,0 +1,157 @@
+// Added for Mistwarden on 2026-12-25.
+// ============================================
+// The admin page with a sample server: a dev-only route (/dev/admin, App.tsx,
+// never in a production build). The real AdminPage; its requests are answered
+// here, nothing is saved. Query states:
+//   ?state=loading   nothing has answered yet
+//   ?state=error     every request fails
+//   ?state=empty     nothing to list yet
+//   ?state=degraded  the server's live connections are down, the disk is nearly full
+// ============================================
+
+import { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthContext } from '@/contexts/AuthContext';
+import AdminPage from '@/pages/AdminPage';
+import api from '@/services/api';
+
+const STATE = new URLSearchParams(window.location.search).get('state') ?? 'default';
+const EMPTY = STATE === 'empty';
+
+const CONTEXT = {
+  user: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren', avatarUrl: null, platformRole: 'ADMIN' },
+  authenticated: true, loading: false, serverUnreachable: false,
+  logout: async () => {}, refreshUser: async () => {},
+} as never;
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+const MB = 1024 * 1024;
+
+const account = (id: string, displayName: string, o: Record<string, unknown> = {}) => ({
+  id, displayName, email: `${id.slice(2)}@example.org`, platformRole: 'USER', globalAssetManager: false,
+  templateEditor: false, mfaEnabled: false, avatarUrl: null, bio: null, createdAt: ago(110 * DAY),
+  updatedAt: ago(DAY), lastLoginAt: ago(2 * HOUR), isApproved: true, ...o,
+});
+const USERS = EMPTY ? [] : [
+  account('u-pia', 'Pia Lindner', { isApproved: false, createdAt: ago(2 * DAY), lastLoginAt: null }),
+  account('u-maren', 'Maren', { platformRole: 'ADMIN', mfaEnabled: true, templateEditor: true, globalAssetManager: true }),
+  account('u-jonas', 'Jonas', { templateEditor: true }),
+  account('u-ilse', 'Ilse', { mfaEnabled: true, signInLockedUntil: new Date(Date.now() + HOUR).toISOString(), lastLoginAt: ago(3 * DAY) }),
+  account('u-konstantin', 'Konstantin Aurelius Weidenbach', { lastLoginAt: null, createdAt: ago(9 * DAY) }),
+];
+
+const STATS = {
+  userCount: EMPTY ? 1 : 9, campaignCount: EMPTY ? 0 : 4, activeCampaignCount: EMPTY ? 0 : 3,
+  totalStorageBytes: EMPTY ? 0 : 2048 * MB, activeSessionCount: EMPTY ? 0 : 1, sessionCount: EMPTY ? 0 : 27,
+  characterCount: EMPTY ? 0 : 14, mapCount: EMPTY ? 0 : 23,
+  assetBreakdown: EMPTY ? [] : [
+    { type: 'MAP', count: 23, sizeBytes: 1310 * MB }, { type: 'TOKEN', count: 41, sizeBytes: 96 * MB },
+    { type: 'AUDIO', count: 12, sizeBytes: 590 * MB }, { type: 'AVATAR', count: 6, sizeBytes: 4 * MB },
+    { type: 'DOCUMENT', count: 5, sizeBytes: 48 * MB },
+  ],
+  uploadsDisk: { totalBytes: 233_000 * MB, freeBytes: (STATE === 'degraded' ? 18_000 : 190_000) * MB, usedPercent: STATE === 'degraded' ? 92 : 18, warning: STATE === 'degraded' },
+};
+const HEALTH = STATE === 'degraded'
+  ? { status: 'degraded', services: { api: 'ok', database: 'ok', websocket: 'error' }, connections: 0 }
+  : { status: 'healthy', services: { api: 'ok', database: 'ok', websocket: 'ok' }, connections: 2 };
+
+const SETTINGS = {
+  id: 's', instanceName: 'Mistwarden', timezone: 'UTC', allowRegistration: true, requireAdminApproval: true,
+  usersReadImportedTexts: true, themeId: 'mistwarden', customThemeColors: null, fontId: 'mistwarden',
+  customLogoUrl: null, customFaviconUrl: null, customMascotUrl: null,
+};
+const CONFIG = {
+  uploadLimits: { MAP: 50 * MB, TOKEN: 10 * MB, AUDIO: 25 * MB, AVATAR: 5 * MB, DOCUMENT: 25 * MB },
+  sessionTimeoutMs: DAY, rememberMeTimeoutMs: 30 * DAY,
+  smtp: { configured: !EMPTY, host: 'smtp.example.org', port: 587, user: null, secure: false },
+};
+
+const counts = (creatures: number, spells: number, items: number, classes: number, subclasses: number, species: number, backgrounds: number, feats: number) =>
+  ({ creatures, spells, items, classes, subclasses, species, backgrounds, feats, tables: 0 });
+const LIBRARY = {
+  sources: EMPTY ? [] : [
+    { tag: 'srd', name: 'SRD', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
+    { tag: 'custom:hog', name: 'Harbour of Glass', edition: '2014', builtIn: false, importedAt: ago(19 * DAY), counts: counts(14, 6, 11, 1, 2, 0, 1, 0) },
+    { tag: 'custom:ash', name: 'Ashes of the Old Road, the long second printing', edition: '2024', builtIn: false, importedAt: ago(3 * DAY), counts: counts(2, 0, 4, 0, 0, 1, 0, 2) },
+  ],
+  duplicates: EMPTY ? [] : [
+    { kind: 'spells', name: 'Fire Bolt', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
+    { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
+  ],
+};
+const CLASSES = EMPTY ? [] : ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']
+  .map((name, i) => ({ id: `c${i}`, name, index: name.toLowerCase(), source: 'srd', icon: null, hitDie: 8 }));
+
+const asset = (id: string, type: string, scope: string, name: string, size: number, uploadedById: string | null = 'u-maren', campaignId: string | null = null) =>
+  ({ id, type, scope, name, originalName: name, filename: `${id}.bin`, mimeType: 'image/png', fileSize: size, uploadedById, campaignId,
+     description: null, tags: [], createdAt: ago(DAY), updatedAt: ago(DAY),
+     uploadedBy: uploadedById ? { id: uploadedById, displayName: uploadedById === 'u-maren' ? 'Maren' : 'Jonas' } : null,
+     campaign: campaignId ? { id: campaignId, name: 'Harbour of Glass' } : null });
+const ASSETS = EMPTY ? [] : [
+  asset('a1', 'MAP', 'CAMPAIGN', 'Drowned chapel', 4.2 * MB, 'u-maren', 'hog'),
+  asset('a2', 'AUDIO', 'USER', 'Tide bells', 6.1 * MB, 'u-jonas'),
+  asset('a3', 'TOKEN', 'GLOBAL', 'Lighthouse keeper', 0.3 * MB),
+  asset('a4', 'DOCUMENT', 'GLOBAL', 'Letter from the harbour master with a very long file name indeed', 1.4 * MB, null),
+];
+const ORPHANS = { files: EMPTY ? [] : [
+  { path: 'maps/1738-chapel-old.png', size: 4.2 * MB, modifiedAt: ago(30 * DAY) },
+  { path: 'tokens/keeper-copy.png', size: 0.2 * MB, modifiedAt: ago(52 * DAY) },
+], total: EMPTY ? 0 : 2, totalBytes: EMPTY ? 0 : 4.4 * MB, recent: EMPTY ? 0 : 1, minimumAgeMinutes: 60 };
+
+const BACKUPS = EMPTY ? [] : [0, 1, 2].map((d) => ({ filename: `mistwarden-backup-2026-12-${23 - d}T03-00-00.zip`, sizeBytes: (1950 - d * 40) * MB, createdAt: ago(d * DAY + 3 * HOUR) }));
+
+const online = (u: ReturnType<typeof account>, expires: number) => ({ id: u.id, email: u.email, displayName: u.displayName, platformRole: u.platformRole, lastLoginAt: u.lastLoginAt, sessionExpiry: new Date(Date.now() + expires).toISOString() });
+const ACTIVITY = {
+  onlineUsers: EMPTY ? [] : [online(USERS[1], 20 * HOUR), online(USERS[2], 29 * DAY)],
+  recentUsers: USERS.map((u) => ({ id: u.id, email: u.email, displayName: u.displayName, platformRole: u.platformRole, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, mfaEnabled: u.mfaEnabled, isApproved: u.isApproved })),
+  recentSessions: EMPTY ? [] : [
+    { id: 'g1', sessionNumber: 12, startedAt: ago(2 * HOUR), endedAt: null, campaign: { id: 'hog', name: 'Harbour of Glass' } },
+    { id: 'g2', sessionNumber: 4, startedAt: ago(5 * DAY), endedAt: ago(5 * DAY - 3 * HOUR), campaign: { id: 'ash', name: 'Ashes of the Old Road' } },
+  ],
+  recentLogs: EMPTY ? [] : [
+    { id: 'l1', level: 'info', message: 'Updated system settings', action: 'SETTINGS', userId: 'u-maren', actor: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren' }, context: { changes: { instanceName: { from: 'Mistwarden', to: 'Harbour Table' } } }, createdAt: ago(HOUR) },
+    { id: 'l2', level: 'warn', message: 'Sign-ins to ilse@example.org locked', userId: null, actor: null, context: null, createdAt: ago(5 * HOUR) },
+    { id: 'l3', level: 'error', message: 'A backup could not be made', userId: 'u-maren', actor: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren' }, context: null, createdAt: ago(3 * DAY) },
+  ],
+};
+
+const never = () => new Promise<never>(() => {});
+const answer = <T,>(value: T) => () => (STATE === 'loading' ? never() : STATE === 'error' ? Promise.reject(new Error('The server did not answer.')) : Promise.resolve(value));
+const ok = async () => ({ message: 'ok' });
+
+Object.assign(api as unknown as Record<string, unknown>, {
+  getAdminStats: answer(STATS),
+  getAdminHealth: answer(HEALTH),
+  getAdminSettings: answer(SETTINGS),
+  updateAdminSettings: answer(SETTINGS),
+  getAdminConfig: answer(CONFIG),
+  testAdminSmtp: answer({ message: 'A test email was sent to maren@example.org.' }),
+  listUsers: answer({ users: USERS }),
+  createAdminUser: answer({ user: USERS[0], emailSent: false, temporaryPassword: 'ABCD-EFGH-IJKL-MNOP' }),
+  adminResetUserPassword: answer({ temporaryPassword: 'ABCD-EFGH-IJKL-MNOP' }),
+  inviteAdminUser: answer({ user: USERS[0], expiresInDays: 7 }),
+  getAdminActivity: answer(ACTIVITY),
+  getAdminLibrary: answer(LIBRARY),
+  listCampaignClasses: answer({ classes: CLASSES, subclasses: [] }),
+  listAssets: answer({ assets: ASSETS, pagination: { total: EMPTY ? 0 : 87, page: 1, totalPages: EMPTY ? 1 : 15, limit: 6 } }),
+  adminListAllCampaigns: answer({ campaigns: [{ id: 'hog', name: 'Harbour of Glass' }] }),
+  listOrphanedFiles: answer(ORPHANS),
+  listAdminBackups: answer(BACKUPS),
+  createAdminBackup: ok,
+  getAssetUrl: () => '',
+  getSheetForm: async () => { throw { response: { status: 404 } }; },
+  getUserPreferences: async () => ({}),
+});
+
+export default function AdminDev() {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }));
+  return (
+    <AuthContext.Provider value={CONTEXT}>
+      <QueryClientProvider client={client}>
+        <AdminPage />
+      </QueryClientProvider>
+    </AuthContext.Provider>
+  );
+}

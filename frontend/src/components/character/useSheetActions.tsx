@@ -40,7 +40,7 @@ import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   xpText,
-  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, setItemQuantity, addItems, changeItem, removeItem, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
+  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, setItemQuantity, addItems, changeItem, removeItem, seenRow, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { SheetRollHandler } from '../character-sheets/useSheetRolls';
 import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -588,6 +588,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   // An item used: its charge spent (or the item used up), then its roll if it has one, then the line.
   // `n` charges at once roll more (chargedUseRoll); `spend` false rolls without taking them off (the ammoCharges rule said no).
+  // A press with no window of its own means the row as the sheet shows it now.
+  const rowSeen = (index: number) => seenRow(sheetNow.inventory, index);
+  const usedUp = (index: number, name: string) => {
+    const seen = rowSeen(index);
+    return (sheet: FifthEditionCharacterData) => consumeNamedItem(sheet, index, name, { overrule: isGm, seen });
+  };
   const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks', n = 1, spend = true) => {
     const row = sheetNow.inventory?.[index];
     // A healing item is not spent where its healing cannot reach the form.
@@ -681,7 +687,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     dismissHeal: () => setPendingHeal(null),
     rollConSave: concentrationSave.roll,
     dismissConcentrationCheck: concentrationSave.dismiss,
-    useItem: (index, name, n = 1, spend = true) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name, n), 'uses', n, spend),
+    rowSeen,
+    useItem: (index, name, n = 1, spend = true, seen = rowSeen(index)) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name, n, seen), 'uses', n, spend),
     ammoCharges: ammoChargesMode(automation),
     addEffect: addEffectByHand,
     endEffect: (id) => void move((sheet) => endEffect(sheet, id), 'The effect could not be saved.'),
@@ -689,9 +696,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // As the change from what was shown, applied to the sheet as stored now (as setFeatureUses).
     setCharges: (index, name, used) => {
       const by = used - itemChargesUsed(character.data as FifthEditionCharacterData, index);
-      void move((sheet) => setItemCharges(sheet, index, name, itemChargesUsed(sheet, index) + by), 'The charges could not be saved.');
+      const seen = rowSeen(index);
+      void move((sheet) => setItemCharges(sheet, index, name, itemChargesUsed(sheet, index) + by, seen), 'The charges could not be saved.');
     },
-    pickEquipment: (place, from, pick, makeRoom = equipSlots === 'auto') => {
+    pickEquipment: (place, shownFrom, shownPick, makeRoom = equipSlots === 'auto') => {
+      const from = shownFrom && { ...shownFrom, seen: shownFrom.seen ?? rowSeen(shownFrom.index) };
+      const pick = shownPick && { ...shownPick, seen: shownPick.seen ?? rowSeen(shownPick.index) };
       const before = (character.data as FifthEditionCharacterData).inventory ?? [];
       const conflict = equipSlots === 'auto' ? pickConflict(before, place, from, pick) : null;
       setEquipNote(null);
@@ -717,13 +727,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     typeStat: (stat, value) => void move((sheet) => typeStat(sheet, stat, value), 'The change could not be saved.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
-    drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name, { overrule: isGm }), 'drinks'),
+    drinkItem: (index, name) => itemUsed(index, name, usedUp(index, name), 'drinks'),
     items: itemActions.items,
-    useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name, { overrule: isGm }), 'uses'),
-    setItemQuantity: (index, name, quantity) => void move((sheet) => setItemQuantity(sheet, index, name, quantity), 'The quantity could not be saved.'),
+    useUpItem: (index, name) => itemUsed(index, name, usedUp(index, name), 'uses'),
+    setItemQuantity: (index, name, quantity, seen = rowSeen(index)) => void move((sheet) => setItemQuantity(sheet, index, name, quantity, seen), 'The quantity could not be saved.'),
     addItems: (add) => move((sheet) => addItems(sheet, add), 'The item could not be added.'),
-    changeItem: (index, was, edited) => move((sheet) => changeItem(sheet, index, was, edited, { overrule: isGm, applied: inForce }), 'The item could not be saved.'),
-    removeItem: (index, name) => move((sheet) => removeItem(sheet, index, name, { overrule: isGm }), 'The item could not be removed.'),
+    changeItem: (index, was, edited, seen) => move((sheet) => changeItem(sheet, index, was, edited, { overrule: isGm, applied: inForce, seen }), 'The item could not be saved.'),
+    removeItem: (index, name, seen = rowSeen(index)) => move((sheet) => removeItem(sheet, index, name, { overrule: isGm, seen }), 'The item could not be removed.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),

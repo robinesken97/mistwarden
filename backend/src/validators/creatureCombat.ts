@@ -28,8 +28,10 @@ export const TokenCreatureUpdateSchema = z.object({
   slot: z.union([z.object({ level: z.number().int().min(1).max(9), used }).strict(), z.object({ level: z.number().int().min(1).max(9), step }).strict()]).optional(),
   spell: z.union([z.object({ key, used }).strict(), z.object({ key, step }).strict()]).optional(),
   clearDamage: z.literal(true).optional(),
+  // A name of its Shapechanger trait, or null for the true form (utils/creatureForms.ts).
+  form: z.string().trim().min(1).max(100).nullable().optional(),
 }).strict().refine(
-  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.slot !== undefined || u.spell !== undefined || u.clearDamage !== undefined,
-  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily, slot, spell or clearDamage' },
+  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.slot !== undefined || u.spell !== undefined || u.clearDamage !== undefined || u.form !== undefined,
+  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily, slot, spell, clearDamage or form' },
 );
 export type TokenCreatureUpdate = z.infer<typeof TokenCreatureUpdateSchema>;

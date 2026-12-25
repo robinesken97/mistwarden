@@ -17,6 +17,7 @@ import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 
+import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 /** A detail row's symbol: the grey disc of the invite row in the campaign settings, the icon 20 px. */
 const RING = 'grid size-full place-items-center rounded-full bg-fill text-ink-secondary';
 /** A detail row's value, at its right. */
@@ -35,18 +36,27 @@ interface CampaignInfoProps {
 }
 
 /**
- * The GM's Invite Player button and its dialog: in this card, and at the top
- * of the wide layout's Party tab.
+ * The GM's Invite Player button and its dialog: a button in this card, and with
+ * `row` the dashed add row at the end of the Party tab's players.
  */
-export function InvitePlayerButton() {
+export function InvitePlayerButton({ row = false }: { row?: boolean }) {
   const { campaign } = useCampaign();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteKey, setInviteKey] = useState(0);
+  const invite = () => { setInviteKey((k) => k + 1); setShowInviteModal(true); };
   return (
     <>
-      <Button variant="soft" icon={UserPlus} className="w-full" onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}>
-        Invite Player
-      </Button>
+      {row ? (
+        <div data-row-item="">
+          <button type="button" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" onClick={invite}>
+            <AddLine icon={UserPlus}>Invite player</AddLine>
+          </button>
+        </div>
+      ) : (
+        <Button variant="soft" icon={UserPlus} className="w-full" onClick={invite}>
+          Invite Player
+        </Button>
+      )}
       {/* Mounted from its first opening on, so it fades out on close. */}
       {campaign && inviteKey > 0 && (
         <InvitePlayerModal

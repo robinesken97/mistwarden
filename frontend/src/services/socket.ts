@@ -135,6 +135,8 @@ export interface CreatureUpdateRequest {
   resistance?: { spend: true } | { used: number } | { step: 1 | -1 };
   daily?: { key: string } & ({ used: number } | { step: 1 | -1 });
   clearDamage?: true;
+  /** A form its Shapechanger trait names; null for its true one. */
+  form?: string | null;
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 

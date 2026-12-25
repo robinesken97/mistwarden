@@ -38,6 +38,7 @@ import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
+import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { endsUnconscious, isRageName, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
@@ -296,7 +297,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
     (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
-    return of(SRD_FEATURES[itemMappingKey(name)]?.effects, rowWeaponStats(row) ?? srdWeaponByName(name) ? { weapon: name } : {});
+    return of(SRD_FEATURES[itemMappingKey(name)]?.effects, (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
   });
   return [...(mind === 'form' ? [] : of(features)), ...items, ...of(applied, { applied: true })];
 }

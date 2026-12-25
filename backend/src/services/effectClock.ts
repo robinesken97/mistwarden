@@ -16,6 +16,7 @@
  * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts,
  * then a stat block creature's recharges, legendary actions and turn-start heals (Regeneration),
  * services/creatureCombat.ts, whose heal is a hook run here (runHook, on a row of its own),
+ * then what is left to a creature out of breath (services/suffocating.ts),
  * and then the clocks and turn-start damage of the map's areas, services/areaZones.ts.
  *
  * Hooks: a heal or damage on a character goes through its hit point change
@@ -46,8 +47,10 @@ import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilitySc
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
+import { formDefenses, formSaveReasons } from '../utils/creatureForms';
+import { formOfToken } from '../utils/creatureState';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
-import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller } from './dice';
+import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller, type NamedTo } from './dice';
 import { firstDieIs } from '../utils/foretold';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
@@ -84,7 +87,11 @@ import { tickControl } from './effectControl';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
-import { sheetReadByAll } from './sheetHp';
+// A cycle as well (it saves through areaZones.ts), used at call time only.
+import { onTraitTurn } from './monsterTraits';
+// A cycle (suffocating.ts says its rounds through tell), used at call time only.
+import { suffocated, suffocatingTurns } from './suffocating';
+import { sheetNamedTo, sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -359,7 +366,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
     const given = [...rollReasons(sel, mods, tags), ...more];
-    const byTrait = traitReasons(token.statBlock, sel, tags, given);
+    const byTrait = [...traitReasons(token.statBlock, sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
     // Conditions only the GM knows of stay out of a save a player reads, as skillCheck keeps them out of a check.
     const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
     const conditions = (Array.isArray(token.conditions) ? token.conditions : []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
@@ -475,7 +482,7 @@ export async function rollRowSave(
    * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
    * `tags`: what the save is against (saveTags).
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
   const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, asked?.tags);
   let roller = await rollerWith(true);
@@ -510,6 +517,8 @@ export async function rollRowSave(
   const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
   // Its reroll rules, where `by` may use them: a roll for another player's character is made plainly, never refused. A d20 rolled at the table stands.
   const ownRules = roller.characterId !== undefined && asked?.face === undefined && !(await spendRefusal(by, roller.characterId, 'reroll rules'));
+  // A character's public save (a running effect's, an affliction's) names it to nobody its token keeps its name from; a combat event says so itself.
+  const namedTo = asked?.namedTo ?? (row.targetCharacterId && !secret && !asked?.combat ? await sheetNamedTo(campaignId, row.targetCharacterId) : undefined);
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
@@ -521,7 +530,7 @@ export async function rollRowSave(
     ...(ownRules && { characterId: roller.characterId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...(secret && { secret: true }),
-  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience);
+  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience, undefined, namedTo);
   if (!rolled.ok) return null;
   return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret, ...(asked?.face === undefined ? { traits: roller.traits } : { traitsNotRolled: roller.traits }) };
 }
@@ -592,7 +601,7 @@ async function npcDamageText(campaignId: string, tokenId: string, amount: number
     prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
   ]);
   const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
-  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical, { conditions: token?.conditions });
+  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token))], [{ amount, type }], magical, { conditions: token?.conditions });
   const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
   return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }
@@ -623,22 +632,26 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
       const rows = all.filter((r) => !suspended.has(r.id));
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
-      if (ticking.length === 0) return { rows, ticked: 0, expired: [] as string[], ended: [] as EndedRow[] };
+      if (ticking.length === 0) return { rows, ticked: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
       // Counted down in the database, not from what was read, so two turn changes at once cannot count one round twice.
       await tx.activeEffect.updateMany({ where: { id: { in: ticking.map((r) => r.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
       const over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } }, select: ENDED_ROW_SELECT });
       if (over.length) await tx.activeEffect.deleteMany({ where: { id: { in: over.map((r) => r.id) } } });
-      return { rows, ticked: ticking.length, expired: over.map((r) => r.id), ended: over };
+      return { rows, ticked: ticking, expired: over.map((r) => r.id), ended: over };
     });
     const gone = new Set(expired);
     await clearEffectConditions(ended);
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
-    if (ticked > 0) await sendEffectsState(io, campaignId);
+    if (ticked.length > 0) await sendEffectsState(io, campaignId);
     await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
     // A stat block creature's recharges, legendary actions and turn-start heals (services/creatureCombat.ts).
     await onCreatureTurn(io, campaignId, change);
+    // What stands near the new combatant asks of it as its turn starts (Stench, a gaze: services/monsterTraits.ts).
+    await onTraitTurn(io, campaignId, change);
+    // A creature out of breath: its rounds left, or 0 hit points (services/suffocating.ts). After what heals at a turn's start.
+    await suffocatingTurns(io, campaignId, ticked, gone);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
@@ -663,9 +676,12 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
     : (input as { minutes: number }).minutes;
   const withConditions: EndedRow[] = [];
+  let breathless: ActiveEffect[] = [];
   const ended = await prisma.$transaction(async (tx) => {
     const suspended = await suspendedRows(tx, campaignId, await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } }));
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null }, id: { notIn: suspended } }, data: { remainingRounds: { decrement: minutes * 10 } } });
+    // Whose rounds without air are over is said (services/suffocating.ts).
+    breathless = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 }, effect: { path: ['suffocating'], equals: true } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (rest) {
       const untils = rest === 'short' ? ['short'] : ['short', 'long', 'dawn'];
@@ -677,6 +693,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });
+  await suffocated(io, campaignId, breathless, false);
   await passAreaTime(io, campaignId, minutes);
   await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).

@@ -5,7 +5,7 @@
  * what 0 hit points means. Pure: no database.
  */
 
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, reduceParts, withDisadvantage, keptD20, saveResult, zeroConsequence } from '../combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, partsAfterReactions, reduceParts, withDisadvantage, withExtraD20, keptD20, saveResult, zeroConsequence } from '../combatResolve';
 import { defendedNpcHit } from '../effects/evaluate';
 
 describe('attackResult', () => {
@@ -134,5 +134,18 @@ describe('what a reaction changes', () => {
     expect(withDisadvantage('1d20+5', true)).toBe('1d20+5');
     expect(withDisadvantage('2d20kh1+5', true)).toBe('1d20+5');
     expect(withDisadvantage('1d1+14', false)).toBe('1d1+14');
+  });
+
+  it('counts the higher or the lower of an attack\'s d20 and one more: 15 + 5 with a 4 is 9, with an 18 is 23', () => {
+    const roll = { total: 20, face: 15 };
+    expect(withExtraD20(roll, 4, 'lower')).toEqual({ total: 9, face: 4 });
+    expect(withExtraD20(roll, 4, 'higher')).toEqual(roll);
+    expect(withExtraD20(roll, 18, 'higher')).toEqual({ total: 23, face: 18 });
+    expect(withExtraD20({ total: 12, face: null }, 18, 'higher')).toEqual({ total: 12, face: null });
+  });
+
+  it('leaves nothing of the damage of one who takes none', () => {
+    const by = { tokenId: 'pc', mapId: 'm', name: 'Aldra' };
+    expect(partsAfterReactions([{ amount: 28, type: 'fire' }], [{ name: 'Test Ward', by, damage: 'none' }])).toEqual([{ amount: 0, type: 'fire' }]);
   });
 });

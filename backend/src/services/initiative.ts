@@ -73,7 +73,7 @@ import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { clearStealth } from './stealth';
 import { budgetsOf } from './movement';
-import { sheetHpRule, sheetReadByAll, tokenSheetIdsSentTo } from './sheetHp';
+import { sheetHpRule, sheetIdsSentTo, sheetReadByAll } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
@@ -205,7 +205,8 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const acting = actingId ? await prisma.character.findFirst({ where: { id: actingId, campaignId }, select: { id: true, userId: true } }) : null;
   const mayHearSave = acting ? await sheetHpRule(campaignId, [acting], recipients) : null;
   // A combatant's sheet named to a player as the map names it (services/sheetHp.ts sheetIdsSentTo).
-  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, recipients, shown ? readTokens(shown.tokens) : []);
+  // Without the hit points behind a hidden name (tokenSheetIdsSentTo): the order shows no bound token's, and says nothing new here.
+  const sheetIdsOf = await sheetIdsSentTo(campaignId, recipients, shown ? readTokens(shown.tokens).map((t) => t.characterId) : []);
   // A death save still owed from a passed turn: the GM is told of every one, a player of their own characters' only.
   const owed = deathSavesOwedNow(campaignId);
   const owners = owed.length ? await prisma.character.findMany({ where: { id: { in: owed }, campaignId }, select: { id: true, userId: true } }) : [];

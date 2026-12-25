@@ -16,7 +16,7 @@ import type { FifthEditionAttack as Attack, FifthEditionInventoryItem as Invento
 import type { ItemSummary } from '@/types/items';
 import {
   ATTUNEMENT_MAX, equipPlaces, equipSlotUse, equipSlotWarnings, placeOptions, rowWeapon, takeOffQuestion,
-  type EquipPlaces, type HandPick, type ItemRef, type PlaceOption,
+  seenRow, type EquipPlaces, type HandPick, type ItemRef, type PlaceOption,
 } from '@/utils/sheetMechanics';
 import { handsFilled, srdArmorByName } from '@/utils/rules/fifthEdition';
 import { collectModifiers, statTerms } from '@/utils/rules/effects';
@@ -153,6 +153,8 @@ function WarningPill({ warnings }: { warnings: string[] }) {
 
 const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attunementMax = ATTUNEMENT_MAX, live, note }: EquipmentPlacesProps & { rows: InventoryItem[]; linked: Linked[] }) => {
   const root = useRef<HTMLElement>(null);
+  // The list and a place's options as they stood when its select opened: another player may move the rows under it.
+  const opened = useRef<{ rows: InventoryItem[]; from: ItemRef | null; options: ReadonlyMap<string, PlaceOption> } | null>(null);
   // Suggest's question: the pick waiting for an answer, under its row.
   const [asking, setAsking] = useState<{ row: PlaceRow; from: ItemRef | null; pick: HandPick } | null>(null);
   // A pick can move or drop rows (the attuned ones are in inventory order, an emptied extra one goes): the focus follows the item
@@ -234,10 +236,18 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     const foot = live.equipFoot?.(footKinds(row.place, [...options.map((option) => inventory[option.index]), ...(item ? [item] : [])]));
     const from = item && { index: row.index!, name: item.name };
     const onPick = (value: string) => {
-      const option = byValue.get(value);
-      const pick = option ? { index: option.index, name: option.name, ...(option.grip && { grip: option.grip }) } : null;
-      if (pick && live.equipSlots === 'suggest' && pickConflict(inventory, row.place, from, pick)) setAsking({ row, from, pick });
-      else send(row, from, pick);
+      const then = opened.current;
+      const seen = (index: number) => (then && then.rows !== inventory ? { seen: seenRow(then.rows, index) } : {});
+      const option = (then?.options ?? byValue).get(value);
+      const pick = option ? { index: option.index, name: option.name, ...(option.grip && { grip: option.grip }), ...seen(option.index) } : null;
+      const shown = then ? then.from : from;
+      const was = shown && { ...shown, ...seen(shown.index) };
+      if (pick && live.equipSlots === 'suggest' && pickConflict(inventory, row.place, was, pick)) {
+        // Kept with the question: its answer comes later, and the list may change until then.
+        const asked = <T extends ItemRef>(ref: T): T => ({ ...ref, seen: ref.seen ?? seenRow(then?.rows ?? inventory, ref.index) });
+        setAsking({ row, from: was && asked(was), pick: asked(pick) });
+      }
+      else send(row, was, pick);
     };
     const conflict = asking?.row.name === row.name ? pickConflict(inventory, row.place, asking.from, asking.pick) : null;
     const answer = (yes: boolean) => {
@@ -254,6 +264,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
             note={foot}
             aria-label={row.name}
             value={current ? valueOf(current) : NOTHING}
+            onOpen={() => { opened.current = { rows: inventory, from, options: byValue }; }}
             onChange={(e) => onPick(e.target.value)}
             optionIcon={(value) => {
               const option = byValue.get(value);

@@ -14,6 +14,7 @@
 
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
+import { D20_PICKS } from '../utils/rules/effects/reactions';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
 import { METAMAGIC } from '../utils/rules/effects/castingOptions';
 import {
@@ -229,6 +230,7 @@ const reactions = z.array(z.object({
   ac: whole(0, 100).optional(),
   damage: z.enum(['half', 'less', 'none']).optional(),
   reduced: amount.optional(),
+  d20: z.enum(D20_PICKS).optional(),
   disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
   failed: z.literal(true).optional(),
@@ -336,6 +338,7 @@ export const CombatEventSchema = z.object({
   feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
+  opportunity: z.literal(true).optional(),
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),
