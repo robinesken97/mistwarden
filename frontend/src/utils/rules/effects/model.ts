@@ -144,8 +144,8 @@ export type Modifier =
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
-  /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; when?: StateTag[] }
+  /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; when?: Array<SheetTag | StateTag> }
   | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
@@ -277,12 +277,14 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusD
  *   `spell`: only the spell of that name, lower case (Agonizing Blast: eldritch blast);
  * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
- * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing).
+ * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing);
+ * - `saveHalf`: a creature that makes its save against a cantrip still takes half its damage, and nothing else (Potent Cantrip).
  */
 export type SpellMod =
   | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
   | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
-  | { do: 'maximize'; on: 'healing' };
+  | { do: 'maximize'; on: 'healing' }
+  | { do: 'saveHalf'; cantrip: true };
 
 /**
  * A rest hook, by what it does:

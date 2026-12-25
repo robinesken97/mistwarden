@@ -12,7 +12,7 @@ import { withLibrarySpell } from '../libraryRows';
 import { classListSpells } from '../spells';
 import { fifthEditionPreparedMax } from '../rules/fifthEdition';
 import { mappedEntry, resyncFeatures, type MappingRow } from '../rules/effects/resync';
-import { joinedSpells, spellClass, spellLists } from '../rules/spellAbility';
+import { joinedSpells, sheetSpellAbility, spellClass, spellLists, withSpellAbility } from '../rules/spellAbility';
 
 const cls = (name: string, over: Partial<ClassProgression> = {}, source = 'srd'): LibraryClass => ({
   name, source, progression: { hitDie: 8, savingThrows: [], casterKind: 'full', spellcastingAbility: 'wisdom', subclassLevel: 1, levels: Array.from({ length: 20 }, () => ({ features: [] })), ...over },
@@ -63,6 +63,24 @@ describe('the Fiend\'s expanded spell list (SRD 5.1)', () => {
     expect(withLibrarySpell([], LIBRARY[1], fiend)).toMatchObject([{ name: 'Fireball', class: 'Warlock' }]);
     // A cleric beside the warlock: a row without a class is the warlock's by the joined list.
     expect(spellClass(raised(fiend, CLERIC, 1), { name: 'Fireball' }, LIBRARY[1].classes)).toBe('Warlock');
+  });
+});
+
+describe('a spell on the list of one casting class and joined to another\'s', () => {
+  // Warlock 1 (The Fiend) and wizard 5: Fireball is on the wizard's own list, the feature adds it to the warlock's.
+  const WIZARD = cls('Wizard', { spellcastingAbility: 'intelligence' });
+  const both = raised(raised(sheet(), WARLOCK, 1, FIEND), WIZARD, 5);
+  const fireball = { name: 'Fireball', level: 3 };
+
+  it('is the class\'s whose own list has it, so a row without a class keeps its ability', () => {
+    expect(spellClass(both, fireball, LIBRARY[1].classes)).toBe('Wizard');
+    expect(withLibrarySpell([], LIBRARY[1], both)).toMatchObject([{ class: 'Wizard' }]);
+    expect(sheetSpellAbility(withSpellAbility({ ...both, spellcasting: { ...both.spellcasting, class: 'Warlock', ability: 'Charisma' } }, fireball, LIBRARY[1].classes))).toBe('int');
+  });
+
+  it('is the one\'s it joined only where no casting class has it on its own', () => {
+    expect(spellClass(both, fireball, ['Sorcerer'])).toBe('Warlock');
+    expect(spellClass(both, fireball, ['Warlock', 'Wizard'])).toBeUndefined();
   });
 });
 

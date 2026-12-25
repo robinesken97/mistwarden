@@ -186,7 +186,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   answer({ ok: true });
 
   const mode = await campaignEffectsMode(campaignId);
-  const targets = await undeadNear(cleric, map, destroysUpTo(level));
+  const targets = await undeadNear(cleric, map, replaced.has('cleric:destroy undead') ? null : destroysUpTo(level));
   const turning: Turning = {
     id: mode === 'suggest' && targets.length > 0 ? randomUUID() : null, mode, mapId: data.mapId, clericTokenId: cleric.id, clericName: cleric.name,
     dc: fifthEditionSpellSaveDC(withSpellAbility(sheet, { class: 'Cleric' })), targets, campaignId, clericCharacterId: cleric.characterId, askedBy: actor.userId,

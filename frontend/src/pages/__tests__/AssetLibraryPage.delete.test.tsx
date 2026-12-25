@@ -113,7 +113,7 @@ describe('Asset Library delete', () => {
 
     const warning = await screen.findByRole('dialog', { name: 'Asset is in use' });
     expect(warning).toHaveTextContent('Imp token');
-    expect(warning).toHaveTextContent('Creature "Imp" (The Hollow Crown)');
+    expect(warning).toHaveTextContent(/Used in1.*Imp.*Creature.*The Hollow Crown/);
     expect(api.deleteAsset).toHaveBeenCalledTimes(1);
 
     await userEvent.click(within(warning).getByRole('button', { name: 'Delete anyway' }));

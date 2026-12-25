@@ -11,7 +11,9 @@ import { StaleLevelUpError, applyLevelUp, levelUp, optionalFeatureOffers, prepar
 import { buildCharacter, emptyBuilderState } from '../characterBuilder';
 import { sheetModifiers } from '../rules/effects/evaluate';
 import { sheetChoices } from '../rules/effects/choices';
+import { ritualCastable } from '../rules/effects/castingOptions';
 import { resyncFeatures } from '../rules/effects/resync';
+import { wildShapeUnlimited } from '../rules/transform';
 
 const OPTIONAL: OptionalFeature[] = [
   { name: 'Test Extra', level: 2 },
@@ -105,6 +107,18 @@ describe('a feature that takes the place of another', () => {
     expect(three.entry.changes.some((c) => c.removed)).toBe(false);
   });
 
+  it('sees an option written as an entry of its own ("Name: option") as the feature, offered and replaced', () => {
+    const styled = first({ featuresAndTraits: [{ name: 'Test Trick: Fast', description: '', origin: own }] as never });
+    expect(optionalFeatureOffers(styled, choices()).map((f) => f.name)).toContain('Test Swap');
+    expect(names(levelUp(styled, choices({ optionalFeatures: ['Test Swap'] })).sheet)).toEqual(['Test Habit', 'Test Swap']);
+  });
+
+  it('gives the cantrips its mapping lets it learn', () => {
+    const mappings = [{ kind: 'class', owner: 'test tinker', name: 'test swap', mapping: { learn: { cantrips: ['Light'] } } }];
+    const s = levelUp(first(), choices({ optionalFeatures: ['Test Swap'], mappings })).sheet;
+    expect(s.spellcasting?.spells?.map((r) => r.name)).toEqual(['Light']);
+  });
+
   it('takes the class\'s own of two entries of one name', () => {
     const other = { name: 'Test Trick', description: 'Another class\'s.', origin: { kind: 'class', owner: 'Fighter' } } as unknown as FeatureEntry;
     const s = levelUp(first({ featuresAndTraits: [other, { name: 'Test Trick' }, TRICK] as never }), choices({ optionalFeatures: ['Test Swap'] })).sheet;
@@ -125,6 +139,24 @@ describe('a replaced feature the rules know by class level', () => {
     const fast = (s: FifthEditionCharacterData) => sheetModifiers(s).filter((m) => m.effectName === 'Fast Movement').length;
     expect(fast(raised(barbarian, 5, []))).toBeGreaterThan(0);
     expect(fast(raised(barbarian, 5, ['Test Pace']))).toBe(0);
+  });
+
+  it('raises no score as its level is taken (Primal Champion)', () => {
+    const champion = cls('Barbarian', { 20: ['Primal Champion'] }, [{ name: 'Test Peak', level: 20, replaces: 'Primal Champion' }]);
+    const at19 = first({ class: 'Barbarian', level: 19, classes: [{ name: 'Barbarian', level: 19 }], featuresAndTraits: [], hp: { maximum: 100, current: 100, temporary: 0 } });
+    const take = (optionalFeatures: string[]) => levelUp(at19, choices({ cls: champion, optionalFeatures })).sheet;
+    expect(take([]).stats.strength.score).toBe(14);
+    expect(take(['Test Peak']).stats).toEqual(at19.stats);
+    // d8 average 5 and no more for Constitution.
+    expect(take(['Test Peak']).hp?.maximum).toBe(105);
+  });
+
+  it('leaves Wild Shape its count without Archdruid, and a class its rituals only with the feature', () => {
+    const instead = (owner: string, replaces: string) => [{ name: 'Test Other', replaces, origin: { kind: 'class', owner } }];
+    const druid = (featuresAndTraits: unknown[]) => ({ classes: [{ name: 'Druid', level: 20 }], featuresAndTraits });
+    expect([wildShapeUnlimited(druid([])), wildShapeUnlimited(druid(instead('Druid', 'Archdruid')))]).toEqual([true, false]);
+    const wizard = (featuresAndTraits: unknown[]) => ({ classes: [{ name: 'Wizard', level: 1 }], featuresAndTraits });
+    expect([ritualCastable(wizard([]), { ritual: true }), ritualCastable(wizard(instead('Wizard', 'Ritual Casting')), { ritual: true })]).toEqual([true, false]);
   });
 
   it('asks for its choice no more', () => {

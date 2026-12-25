@@ -96,7 +96,7 @@ describe('Documents page delete', () => {
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete document' })).getByRole('button', { name: 'Delete' }));
 
     const warning = await screen.findByRole('dialog', { name: 'Asset is in use' });
-    expect(warning).toHaveTextContent('Ambient sound of the campaign "The Hollow Crown"');
+    expect(warning).toHaveTextContent(/The Hollow Crown.*Ambient sound of the campaign/);
     expect(showToast).not.toHaveBeenCalled();
 
     await userEvent.click(within(warning).getByRole('button', { name: 'Delete anyway' }));

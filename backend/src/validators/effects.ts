@@ -105,6 +105,8 @@ const isStateWhen = (tag: string): tag is StateTag => tag.startsWith('state:') &
 const when = z.array(z.string().refine((tag) => ([...SHEET_TAGS, ...CONTEXT_TAGS] as readonly string[]).includes(tag) || isStateWhen(tag), { message: 'Not a condition a modifier can wait for' })).min(1).max(3);
 /** The `when` of a modifier that can wait for states alone: no reader asks it anything else. */
 const stateWhen = z.array(z.string().refine(isStateWhen, { message: 'This modifier can only wait for a state (state:<key>)' })).min(1).max(3).optional();
+/** The `when` of a resistance: states, or what the sheet itself says (rules/effects/evaluate.ts settles both). */
+const sheetOrStateWhen = z.array(z.string().refine((tag) => (SHEET_TAGS as readonly string[]).includes(tag) || isStateWhen(tag), { message: 'This modifier can only wait for the sheet or a state (state:<key>)' })).min(1).max(3).optional();
 const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
 const damageType = z.enum(DAMAGE_TYPES);
 
@@ -141,7 +143,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
-  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), when: stateWhen }),
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), when: sheetOrStateWhen }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
@@ -229,6 +231,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional(), spell: shortText.min(1).max(100).optional() }).strict(),
       z.object({ do: z.literal('heal'), flat: whole(0, 20), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
       z.object({ do: z.literal('maximize'), on: z.literal('healing') }).strict(),
+      z.object({ do: z.literal('saveHalf'), cantrip: z.literal(true) }).strict(),
     ]),
   }),
 ]);

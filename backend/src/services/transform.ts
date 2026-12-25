@@ -52,6 +52,7 @@ import { readFeatureUses } from '../utils/featureEntries';
 import {
   SRD_TRANSFORM_SPELLS, featureRule, formCreatureCopy, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
   type FormCreature, type FormCreatureCopy, type FormView, type LimitsAtLevel, type TransformRule,
+  wildShapeUnlimited,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, replacedFeatures, type SourcedModifier } from '../utils/rules/effects/evaluate';
@@ -210,8 +211,7 @@ export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { li
   const limits = widestLimits(found.map(({ mapping }) => limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class))));
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
-  // Archdruid (SRD 5.1, Druid 20): Wild Shape an unlimited number of times.
-  return { limits, spends: spends === 'wild shape' && sheetClassLevel(sheet, 'druid') >= 20 ? null : spends };
+  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends };
 }
 
 /** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */

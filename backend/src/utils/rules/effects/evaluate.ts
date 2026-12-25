@@ -220,6 +220,17 @@ const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
   return applied.filter((e) => !(down && endsUnconscious(e)));
 };
 
+/** The modifiers without the resistances whose sheet tags do not hold on `data`; one whose tags hold goes on without them, as its readers (res.ts) ask none. */
+function settledResists(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
+  let tags: Record<SheetTag, boolean> | undefined;
+  return mods.flatMap((sourced) => {
+    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.when) return [sourced];
+    const { when, ...modifier } = sourced.modifier;
+    tags ??= sheetTags(data);
+    return holds(when, tags) ? [{ ...sourced, modifier }] : [];
+  });
+}
+
 /**
  * Every modifier the sheet carries, in this order: class features by the
  * sheet's classes, the listed features' own effects (or their SRD mapping),
@@ -235,7 +246,8 @@ const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
  * `mind` is a form's (Wild Shape 'own', Polymorph 'form'): of the sheet its active effects still count, with 'own' its
  * features too, never its items; all of `applied` does.
  *
- * A modifier that waits for a state (`when: ['state:rage']`) is in the list only while the creature is in it (states.ts).
+ * A modifier that waits for a state (`when: ['state:rage']`) is in the list only while the creature is in it (states.ts),
+ * and a resistance that waits for the sheet (Rage: no heavy armor) only while that holds. A form wears none of the sheet's armor.
  */
 export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[]; mind?: 'own' | 'form' }): SourcedModifier[] {
   const data = input.sheet;
@@ -259,7 +271,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  return whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], statesOn({ sheet: data, applied, defined: features }));
+  return settledResists(whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], statesOn({ sheet: data, applied, defined: features })), input.mind ? undefined : data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: carried by a weapon in use, whose name this is. `applied`: from an effect of the table. */

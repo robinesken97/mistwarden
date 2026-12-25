@@ -33,7 +33,7 @@ import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBrea
 import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
-import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin } from './srdFeatures';
+import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin, type MappingUses } from './srdFeatures';
 
 /** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
 export interface MappingRow { kind: string; owner: string; name: string; mapping: FeatureMapping }
@@ -156,6 +156,12 @@ export function classLevelUses(max: unknown, sheet: unknown): number | undefined
 }
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+/** Whether the sheet's level in the class the uses count by has made them unlimited (Rage at 20th level): nothing is counted then. */
+export function usesUnlimited(uses: Pick<MappingUses, 'max' | 'unlimitedFrom'> | undefined, sheet: unknown): boolean {
+  const owner = uses?.unlimitedFrom !== undefined ? readLevelFormula(uses.max)?.class : undefined;
+  return owner !== undefined && sheetClassLevel(sheet, owner) >= uses!.unlimitedFrom!;
+}
+
 /** Equal as JSON, keys in any order. */
 const sorted = (value: unknown): unknown => (Array.isArray(value)
   ? value.map(sorted)
@@ -180,7 +186,6 @@ export const trackerKey = (name: string, mapping: FeatureMapping): string => (ma
 function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureEntry, sheet: unknown, usesCount?: number): unknown {
   if (key === 'uses') {
     if (!mapping.uses) return undefined;
-    // shortcut: a count read from a class table column (Rage) is its formula here, so "Unlimited" at 20th level reads 6; read the column when the library is passed in.
     const max = Math.min(FEATURE_USES_MAX, classLevelUses(mapping.uses.max, sheet) ?? usesCount ?? namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
     return max >= 1 ? { max, used: Math.min(entry.uses?.used ?? 0, max), recharge: mapping.uses.recharge } : undefined;
   }
@@ -205,6 +210,12 @@ export function applyMapping(
   for (const key of FEATURE_BLOCK_KEYS) {
     if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
     if ((key === 'effects' || key === 'listSpells') && resolved.from === 'srd') continue;
+    if (key === 'uses' && usesUnlimited(resolved.mapping.uses, sheet)) {
+      if (entry.uses) changed.push({ key, before: entry.uses, after: undefined });
+      delete out.uses;
+      modes.uses = 'computed';
+      continue;
+    }
     const after = blockFor(key, resolved.mapping, entry, sheet, opts.usesCount);
     // A block the mapping lacks may come from elsewhere in the library (a feat row's uses): left as it is.
     if (after === undefined) continue;

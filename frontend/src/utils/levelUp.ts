@@ -297,6 +297,12 @@ function withClassCasting(entry: FifthEditionClassLevel, progression: ClassProgr
 const classEntries = (sheet: FifthEditionCharacterData, className: string): FeatureEntry[] =>
   readFeatureEntries(sheet.featuresAndTraits).filter((f) => !f.origin || (f.origin.kind === 'class' && sameName(f.origin.owner, className)));
 
+/** Whether a feature's name is `feature`'s, or an option of it written as an entry of its own ("Fighting Style: Defense"). */
+const isFeature = (name: string, feature: string): boolean => {
+  const [base, wanted] = [baseFeatureName(name), baseFeatureName(feature)];
+  return base === wanted || base.startsWith(`${wanted}:`);
+};
+
 /**
  * The optional features the level about to be gained may take: the class row's at that level, while the campaign's rule is on, one the
  * sheet has already or whose replaced feature it does not have left out. Taking one is the player's choice (LevelUpChoices.optionalFeatures).
@@ -306,7 +312,7 @@ export function optionalFeatureOffers(sheet: FifthEditionCharacterData, choices:
   const { classLevel, features } = levelPreview(sheet, choices.cls, choices.classes);
   const held = classEntries(sheet, choices.cls.name).map((f) => f.name);
   const has = (name: string, among: readonly string[]) => among.some((n) => baseFeatureName(n) === baseFeatureName(name));
-  return (choices.cls.progression.optionalFeatures ?? []).filter((f) => f.level === classLevel && !has(f.name, held) && (!f.replaces || has(f.replaces, [...held, ...features])));
+  return (choices.cls.progression.optionalFeatures ?? []).filter((f) => f.level === classLevel && !has(f.name, held) && (!f.replaces || [...held, ...features].some((n) => isFeature(n, f.replaces!))));
 }
 
 /** The offers the player took; of two for one feature's place the first. */
@@ -324,18 +330,16 @@ function takenOptional(sheet: FifthEditionCharacterData, choices: LevelUpChoices
 /** levelPreview with the optional features taken among its features, and the replaced ones out. */
 function previewWith(sheet: FifthEditionCharacterData, cls: LibraryClass, choices: LevelUpChoices, taken: readonly OptionalFeature[]) {
   const preview = levelPreview(sheet, cls, choices.classes);
-  const out = new Set(taken.flatMap((f) => (f.replaces ? [baseFeatureName(f.replaces)] : [])));
-  return { ...preview, features: [...preview.features.filter((f) => !out.has(baseFeatureName(f))), ...taken.map((f) => f.name)] };
+  return { ...preview, features: [...preview.features.filter((f) => !taken.some((o) => o.replaces && isFeature(f, o.replaces))), ...taken.map((f) => f.name)] };
 }
 
 /** The sheet without the class's features that `taken` replace (a feature's options written as entries of their own, "Name: option", too), and what was taken out, by place. */
 function withoutReplaced(sheet: FifthEditionCharacterData, className: string, taken: readonly OptionalFeature[]): { sheet: FifthEditionCharacterData; removed: Array<{ index: number; item: unknown }> } {
-  const out = taken.flatMap((f) => (f.replaces ? [baseFeatureName(f.replaces)] : []));
+  const out = taken.flatMap((f) => (f.replaces ? [f.replaces] : []));
   const list = sheet.featuresAndTraits ?? [];
   const found = !out.length ? [] : list.flatMap((item, index) => {
     const [entry] = classEntries({ ...sheet, featuresAndTraits: [item] }, className);
-    const base = entry && baseFeatureName(entry.name);
-    const name = base && out.find((n) => base === n || base.startsWith(`${n}:`));
+    const name = entry && out.find((n) => isFeature(entry.name, n));
     return name ? [{ index, item, name, ours: !!entry.origin }] : [];
   });
   // An entry without an origin may be another class's of the same name: it goes only where none says it is this class's.
@@ -349,11 +353,11 @@ export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass
   const classLevel = (current?.level ?? 0) + 1;
   const row = cls.progression.levels[classLevel - 1];
   // A feature an optional one took the place of does not come back at a later level ("Extra Attack (2)").
-  const replaced = new Set(classEntries(sheet, cls.name).flatMap((f) => (f.replaces && f.origin ? [baseFeatureName(f.replaces)] : [])));
+  const replaced = classEntries(sheet, cls.name).flatMap((f) => (f.replaces && f.origin ? [f.replaces] : []));
   return {
     classLevel,
     level: sheet.level + 1,
-    features: row?.features.filter((f) => f !== ASI_FEATURE && !replaced.has(baseFeatureName(f))) ?? [],
+    features: row?.features.filter((f) => f !== ASI_FEATURE && !replaced.some((r) => isFeature(f, r))) ?? [],
     asi: row?.features.includes(ASI_FEATURE) ?? false,
     subclassDue: !current?.subclass && classLevel >= cls.progression.subclassLevel,
     cantripsKnown: row?.cantripsKnown,
@@ -616,8 +620,11 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
 
   // What a feature the new level gives raises, once, as the level is taken (Primal Champion): the sheet's scores
   // with the new level against without it, up to 24 or the score where it is higher already.
+  // One replaced at this level raises nothing: its replacement, not on the sheet yet, says so.
+  const instead = optional.flatMap(({ name, replaces }) => (replaces ? [{ name, description: '', replaces, origin: { kind: 'class' as const, owner: levelled.name, level: preview.classLevel } }] : []));
+  const taken = instead.length > 0 ? { ...out, featuresAndTraits: [...(out.featuresAndTraits ?? []), ...instead] } : out;
   const featureRaises = (Object.keys(ABILITY_LABELS) as AbilityKey[]).flatMap((key) => {
-    const gain = abilityScoreBonus(out, key) - abilityScoreBonus(sheet, key);
+    const gain = abilityScoreBonus(taken, key) - abilityScoreBonus(sheet, key);
     return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain] as const] : [];
   });
   if (featureRaises.length > 0) {
@@ -707,7 +714,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
   const knownCantrips = new Set([
     ...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).filter((s) => s.level === 0).map((s) => s.name), ...(choices.spells ?? []).map((s) => s.name),
   ].map((n) => n.trim().toLowerCase()));
-  const given = [...new Set(learnOffers(sheet, choices).flatMap((o) => o.cantrips ?? []))].filter((n) => !knownCantrips.has(n.trim().toLowerCase()));
+  const given = [...new Set(learnOffers(stored, choices).flatMap((o) => o.cantrips ?? []))].filter((n) => !knownCantrips.has(n.trim().toLowerCase()));
   const spells = [...(choices.spells ?? []), ...given.map((name) => ({ name, level: 0 }))];
   // Always-prepared spells of the class's features up to its new level (Domain Spells), unless the sheet or the player's choices have them already.
   const known = new Set([...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).map((s) => s.name), ...spells.map((s) => s.name)].map((n) => n.trim().toLowerCase()));

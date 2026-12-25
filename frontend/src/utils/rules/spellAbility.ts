@@ -130,9 +130,17 @@ export function spellLists(data: unknown, spell: { name: string; classes?: reado
   return [...own, ...new Set(joined.filter((c) => !own.some((o) => same(o, c))))];
 }
 
+/** The only one of `classes` whose list has a library spell: the library's own lists first, what the features add only where none of them has it. */
+export function listedClass(data: unknown, classes: readonly string[], spell: { name: string; classes?: readonly string[] | null }): string | undefined {
+  const on = (lists: readonly string[]) => classes.filter((name) => lists.some((l) => same(l, name)));
+  const own = on(spell.classes ?? []);
+  const listed = own.length ? own : on(spellLists(data, spell));
+  return listed.length === 1 ? listed[0] : undefined;
+}
+
 /**
  * The class a spell belongs to, for a character with two or more casting classes: the one its choice or its row
- * names, else the only casting class whose spell list has it (`lists`, the library's, with what the features add). Undefined where that is unclear.
+ * names, else the only casting class whose spell list has it (`lists`, the library's; where none has it, what the features add). Undefined where that is unclear.
  * Where the sheet names a class that does not cast yet, the one that does has every spell.
  */
 export function spellClass(data: unknown, spell: AbilitySpell, lists?: Lists): string | undefined {
@@ -141,9 +149,7 @@ export function spellClass(data: unknown, spell: AbilitySpell, lists?: Lists): s
   if (casting.length < 2) return undefined;
   const classes = sheetClassLevels(data).map((c) => c.name);
   const named = [choiceClass(data, spell.fromChoice?.feature), spell.class].flatMap((c) => classes.find((name) => same(name, c)) ?? []);
-  const on = named.length || !lists ? lists : spell.name ? spellLists(data, { name: spell.name, classes: lists }) : lists;
-  const listed = casting.filter((c) => on?.some((l) => same(l, c.name)));
-  return named[0] ?? (listed.length === 1 ? listed[0].name : undefined);
+  return named[0] ?? (lists ? listedClass(data, casting.map((c) => c.name), { name: spell.name ?? '', classes: lists }) : undefined);
 }
 
 /** The sheet with `ability` as its casting ability. */

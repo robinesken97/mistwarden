@@ -14397,9 +14397,12 @@ paths:
         have by then; the level-up offers them only while the campaign's
         `optionalRules.optionalFeatures` is on (off by default), and a
         player's save that takes one while it is off answers 403
-        `OPTIONAL_FEATURES_OFF`. A subclass's feature may carry `listSpells`
+        `OPTIONAL_FEATURES_OFF`. Always-prepared spells and proficiencies a
+        replaced feature gave at an earlier level stay on the sheet. A subclass's feature may carry `listSpells`
         (1 to 60 spell names): spells that join the class's spell list for
-        the character, chosen and counted as the list's own. A class
+        the character, chosen and counted as the list's own. Other features
+        get theirs from a feature mapping, which is the instance's and does
+        not travel in a campaign archive. A class
         without one of these goes by the SRD's tables for its name. A
         `progression` field the server does not know is dropped without an
         error, so a server older than these fields stores the class without
