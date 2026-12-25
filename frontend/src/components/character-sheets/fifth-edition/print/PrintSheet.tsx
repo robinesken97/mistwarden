@@ -15,6 +15,8 @@ import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/compone
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
+import { parseFeaturePointer } from '@/utils/levelUp';
+import { innateEntries } from '../components/SpellcastingBlock';
 import { joinSections, PrintPages, section } from './PrintPages';
 import { equipmentSection } from './PrintEquipment';
 import { Flow } from './PrintFlow';
@@ -176,6 +178,14 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const perAction = attacksPerActionOf(mods, data)?.count ?? 1;
   const speeds = fifthEditionOtherSpeeds(data, undefined, mods).map(({ kind, feet }) => `${kind} ${feet}`).join(', ');
   const feats = printFeatures(data, texts);
+  // With no spellbook printed, the spells a feature or species gives are listed with the feats, their uses to tick.
+  if (!spells) {
+    const rows = [...feats.own, ...feats.other];
+    feats.other.push(...innateEntries(data).map((i, n) => {
+      const max = i.uses?.max;
+      return { index: -1 - n, name: i.spell!, group: rows.find((r) => r.name === i.source)?.group, ...(max && (max > 6 ? { of: max } : { circles: max })), per: i.uses?.recharge };
+    }));
+  }
   const said = (value: string) => !/^(none)?$/i.test(value.trim());
   // Armor, weapons, tools and languages, a row each, on page one only.
   const trained = [
@@ -197,7 +207,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const tiles: Array<[string, typeof Shield, string | null, string?]> = [];
   if (data.armorClass !== undefined) tiles.push(['Armor Class', Shield, String(fifthEditionArmorClass(data).value ?? data.armorClass)]);
   if (data.hp) tiles.push(['Hit Points', Heart, null, `of ${data.hp.maximum}`]);
-  if (data.speed !== undefined) tiles.push(['Speed', Footprints, `${fifthEditionSpeed(data).value ?? data.speed} ft`, speeds || undefined]);
+  if (data.speed !== undefined) tiles.push(['Speed', Footprints, `${fifthEditionSpeed(data, undefined, mods).value ?? data.speed} ft`, speeds || undefined]);
   if (stats?.dexterity) tiles.push(['Initiative', Zap, formatModifier(fifthEditionInitiativeModifier(data))]);
   tiles.push(['Proficiency', CircleCheckBig, formatModifier(data.proficiencyBonus)]);
   tiles.push(['Passive Perc.', SKILL_ICONS.perception!, String(passive)]);
@@ -385,12 +395,15 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const toldOnPageOne = (idx: number, text: string) => {
     const row = onPageOne.get(idx);
     // A short line that only writes the feet short says it all.
-    const bare = (words: string) => words.toLowerCase().replace(/\b(feet|foot)\b/g, 'ft').replace(/[^a-z0-9]+/g, ' ').trim();
-    return !!row && bare(text) === bare(row.line ?? '');
+    const bare = (words: string) => words.toLowerCase().replace(/\b(feet|foot)\b/g, 'ft').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    // Two texts with nothing left to compare (a script without letters we know) are not the same text.
+    return !!row && !!bare(text) && bare(text) === bare(row.line ?? '');
   };
   const featureText = features.flatMap((feature, idx) => {
     const text = paperText(texts[idx], feature.description ?? '');
-    return !text.trim() || toldBySpellcasting(data, feature.name) || toldOnPageOne(idx, text) ? [] : [
+    // The Spellcasting block replaces the rules' own text alone: one the player typed stays.
+    const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!feature.origin || !!parseFeaturePointer(feature.description));
+    return !text.trim() || told || toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
         <Flow text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />
       </div>,

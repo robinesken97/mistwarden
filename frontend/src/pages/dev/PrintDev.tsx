@@ -115,7 +115,7 @@ const CLASSES: Record<string, { die: number; scores: number[]; saves: number[]; 
   Warlock: { die: 8, scores: [8, 14, 14, 10, 12, 18], saves: [4, 5], race: 'Tiefling', species: ['Hellish Resistance', 'Infernal Legacy'], cast: ['pact', 'charisma'], own: [[1, 'Pact Magic'], [2, 'Eldritch Invocations'], [2, 'Agonizing Blast'], [3, 'Pact of the Blade'], [11, 'Mystic Arcanum']], sub: ['The Fiend', [[1, "Dark One's Blessing"], [6, "Dark One's Own Luck"], [10, 'Fiendish Resilience']]] },
   Wizard: { die: 6, scores: [8, 14, 14, 18, 12, 10], saves: [3, 4], race: 'High Elf', species: ['Fey Ancestry', 'Trance'], cast: ['full', 'intelligence'], own: [[1, 'Spellcasting'], [1, 'Arcane Recovery']], sub: ['School of Evocation', [[2, 'Sculpt Spells'], [6, 'Potent Cantrip'], [10, 'Empowered Evocation']]] },
 };
-const SLOTS = { full: { 5: [4, 3, 2], 11: [4, 3, 3, 3, 2, 1] }, half: { 5: [4, 2], 11: [4, 3, 3] }, pact: { 5: [0, 0, 2], 11: [0, 0, 0, 0, 3] } };
+const SLOTS = { full: { 5: [4, 3, 2], 11: [4, 3, 3, 3, 2, 1] }, half: { 5: [4, 2], 11: [4, 3, 3] } };
 const slots = (totals: number[]) => Object.fromEntries(totals.flatMap((total, i) => (total ? [[String(i + 1), { total, expended: 0 }]] : [])));
 
 for (const [cls, c] of Object.entries(CLASSES)) {
@@ -127,7 +127,7 @@ for (const [cls, c] of Object.entries(CLASSES)) {
       // A subspecies's traits are its species' ("High Elf": Elf).
       ...c.species.map((title): [string, FeatureOrigin['kind'], string] => [title, 'species', c.race.split(' ').pop()!]),
       ['Shelter of the Faithful', 'background', 'Acolyte'],
-    ], c.scores, c.saves, c.die, { classes: [{ name: cls, level, ...(level >= 3 && { subclass: c.sub[0] }) }], ...(c.cast && { spellcasting: { class: cls, ability: c.cast[1], slots: slots(SLOTS[c.cast[0]][level]), spells: [] } }) });
+    ], c.scores, c.saves, c.die, { classes: [{ name: cls, level, ...(level >= 3 && { subclass: c.sub[0] }) }], ...(c.cast && { spellcasting: { class: cls, ability: c.cast[1], spells: [], ...(c.cast[0] === 'pact' ? { slots: {}, pactSlots: { level: level === 5 ? 3 : 5, total: level === 5 ? 2 : 3, expended: 0 } } : { slots: slots(SLOTS[c.cast[0]][level]) }) } }) });
   }
 }
 
@@ -138,7 +138,7 @@ CHARACTERS.everyone = classSample('everyone', 'Ode the Many', 'Human', EVERY, [
   ['Shelter of the Faithful', 'background', 'Acolyte'],
 ], [13, 13, 14, 13, 14, 14], [0, 2], 12, {
   spellcasting: {
-    class: 'Bard', ability: 'charisma', slots: slots([4, 3, 3, 3, 2]),
+    class: 'Bard', ability: 'charisma', slots: slots([4, 3, 3, 3, 2]), pactSlots: { level: 1, total: 1, expended: 0 },
     spells: ([['Bard', 'Healing Word'], ['Cleric', 'Guidance'], ['Cleric', 'Bless'], ['Druid', 'Cure Wounds'], ['Paladin', 'Divine Favor'], ['Ranger', 'Detect Magic'], ['Sorcerer', 'Fire Bolt'], ['Sorcerer', 'Magic Missile'], ['Warlock', 'Expeditious Retreat'], ['Wizard', 'Mage Hand'], ['Wizard', 'Shield']] as const)
       .map(([cls, name]) => srdRow(name, { class: cls })),
   },

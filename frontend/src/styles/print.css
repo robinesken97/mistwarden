@@ -229,6 +229,9 @@
 
 /* Type: the app's own, in black. */
 .pp-title {
+  /* A very long single word as a name breaks rather than leaving the frame. */
+  overflow-wrap: anywhere;
+  min-width: 0;
   font-size: 18pt;
   line-height: 1.1;
   font-weight: 700;
