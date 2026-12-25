@@ -34,7 +34,7 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
 
   return (
     <>
-      <RowGroup title="Skills" note="Worked out from your ability scores, proficiency and expertise. The dot chooses proficiency and expertise; the box beside each skill is for anything else that adds to it, such as Jack of All Trades or a magic item.">
+      <RowGroup title="Skills" note="Worked out from your ability scores, proficiency and expertise. The dot chooses proficiency and expertise. The box beside each skill is for anything else that adds to it, such as Jack of All Trades or a magic item.">
         <div aria-hidden="true" className="flex justify-end gap-3 pb-2 text-xs text-ink-muted">
           <span className="w-14 text-center">Other</span><span className="w-10 text-center">Bonus</span>
         </div>
