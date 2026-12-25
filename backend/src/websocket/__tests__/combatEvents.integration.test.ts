@@ -1311,6 +1311,90 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
   });
 });
 
+/**
+ * Dice an effect adds to an attack roll (Bless) or takes off it (Bane): the server's to add from the attacker's effects, once,
+ * each its own part of the event's roll, named only to who may know the effect.
+ */
+describe('the dice effects add to an attack roll', () => {
+  const die = (kind: 'bonus' | 'minusDice', target = 'attack.all') => ({ kind, target, dice: { count: 1, sides: 4 } });
+  const on = (target: { targetCharacterId: string } | { targetTokenId: string }, name: string, modifiers: object[], more: object = {}) =>
+    prisma.activeEffect.create({ data: { campaignId, ...target, effect: toJson({ name, source: { kind: 'spell', name }, modifiers }), ...more } });
+  const attacked = async (who: Who, request: Record<string, unknown> = {}) => {
+    const answer = await ask(who, 'combat.request', { ...attack, mapId, ...request });
+    expect(answer).toMatchObject({ ok: true });
+    await until(() => last('gm', answer.eventId!)?.roll !== undefined, 'the attack');
+    await quiet();
+    const event = last('gm', answer.eventId!)!;
+    const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: event.roll!.rollId! } });
+    return { id: answer.eventId!, event, expression: roll.expression, result: roll.result };
+  };
+  afterEach(async () => { await prisma.activeEffect.deleteMany({ where: { campaignId } }); });
+
+  it('adds Bless and takes off Bane, each its own part of the total', async () => {
+    await on({ targetCharacterId: pcId }, 'Bless', [die('bonus'), die('bonus', 'save.all')]);
+    await on({ targetCharacterId: pcId }, 'Bane', [die('minusDice')]);
+    const { event, expression, result } = await attacked('alice');
+    expect(expression).toBe('1d1+109+1d4-1d4');
+    const [bless, bane] = event.roll!.dice!;
+    expect([bless, bane]).toEqual([{ name: 'Bless', dice: '1d4', total: expect.any(Number), from: 'table' }, { name: 'Bane', dice: '-1d4', total: expect.any(Number), from: 'table' }]);
+    expect(bless.total).toBeGreaterThan(0);
+    expect(bane.total).toBeLessThan(0);
+    expect(event.roll!.total).toBe(110 + bless.total + bane.total);
+    expect(result).toBe(event.roll!.total);
+  });
+
+  it('counts a die the client put in itself once, and one of no effect as the asker sent it', async () => {
+    const roll = { expression: '1d1+1d4+109' };
+    const plain = await attacked('alice', { roll });
+    expect(plain.expression).toBe('1d1+1d4+109');
+    expect(plain.event.roll!.dice).toBeUndefined();
+    await on({ targetCharacterId: pcId }, 'Bless', [die('bonus')]);
+    expect((await attacked('alice', { roll })).expression).toBe('1d1+109+1d4');
+  });
+
+  it('adds only what is for this kind of attack, and a spell\'s own', async () => {
+    await on({ targetCharacterId: pcId }, 'Steady Bow', [die('bonus', 'attack.ranged')]);
+    await on({ targetCharacterId: pcId }, 'Sure Spell', [die('bonus', 'attack.spell')]);
+    const names = async (more: Record<string, unknown>) => (await attacked('alice', more)).event.roll!.dice?.map((d) => d.name);
+    expect(await names({ weaponAttack: { range: 5 } })).toBeUndefined();
+    expect(await names({ weaponAttack: { range: 80 } })).toEqual(['Steady Bow']);
+    expect(await names({ spell: { name: 'Fire Bolt' } })).toEqual(['Sure Spell']);
+  });
+
+  it('names the effect to who is sent the attacker, a sheet\'s own only to who reads that sheet', async () => {
+    await on({ targetTokenId: 'orc' }, 'Bless', [die('bonus')]);
+    const orc = await attacked('gm', { actorTokenId: 'orc', targetTokenId: 'pc' });
+    for (const who of PLAYERS) expect(last(who, orc.id)!.roll!.dice).toEqual([{ name: 'Bless', dice: '1d4', total: orc.event.roll!.dice![0].total }]);
+
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...sheet(NPC_NAME), activeEffects: [{ id: 'a1', name: 'Dark Pact', modifiers: [die('bonus')] }] }) } });
+    const warden = await attacked('gm', { actorTokenId: 'warden', targetTokenId: 'pc' });
+    expect(warden.event.roll!.dice).toEqual([{ name: 'Dark Pact', dice: '1d4', total: expect.any(Number), from: 'sheet' }]);
+    for (const who of PLAYERS) {
+      expect(last(who, warden.id)!.roll!.dice).toEqual([{ dice: '1d4', total: warden.event.roll!.dice![0].total }]);
+      expect(JSON.stringify(heard[who])).not.toContain('Dark Pact');
+    }
+  });
+
+  it('leaves a DM-only effect out of a roll a player reads, and counts it in one the DM alone reads, as a save does', async () => {
+    await on({ targetTokenId: 'orc' }, 'Dread Curse', [die('minusDice'), die('minusDice', 'save.all')], { hidden: true });
+    const open = await attacked('gm', { actorTokenId: 'orc', targetTokenId: 'pc' });
+    expect(open.expression).toBe('1d1+109');
+    expect(open.event.roll!.dice).toBeUndefined();
+    const secret = await attacked('gm', { actorTokenId: 'orc', targetTokenId: 'pc', secret: true });
+    expect(secret.expression).toBe('1d1+109-1d4');
+    expect(secret.event.roll!.dice).toEqual([{ name: 'Dread Curse', dice: '-1d4', total: expect.any(Number), from: 'dm' }]);
+    for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toContain('Dread Curse');
+  });
+
+  it('a save inside an event has them already: Bless and Bane on the target', async () => {
+    await on({ targetTokenId: 'orc' }, 'Bless', [die('bonus', 'save.all')]);
+    await on({ targetTokenId: 'orc' }, 'Bane', [die('minusDice', 'save.all')]);
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: 39 });
+    await until(() => last('gm', eventId!)?.targets[0].roll !== undefined, 'the save');
+    expect((await prisma.diceRoll.findUniqueOrThrow({ where: { id: last('gm', eventId!)!.targets[0].roll!.rollId! } })).expression).toBe('1d20+1d4-1d4+1');
+  });
+});
+
 describe('the re-send after a reload and "Clear history"', () => {
   it('sends again an event made before the clear and applied after it, in the round it was made in', async () => {
     setState(campaignId, { active: true, round: 4, currentTokenId: 'golem', combatants: [{ tokenId: 'golem', mapId, name: 'Golem', imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: 'hostile', characterId: null }] });
