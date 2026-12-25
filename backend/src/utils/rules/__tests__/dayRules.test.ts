@@ -3,8 +3,8 @@ import path from 'path';
 import {
   barding, carryingCapacityOfSize, crafting, craftingLifestyleCost, daysWithoutFoodLimit, foodDay, hirelingCost,
   lifestyleCost, longRestAllowed, longRestInterrupted, LAND_VEHICLES, MOUNT_ANIMALS, needsExhaustionLocked,
-  professionLifestyle, pullingCapacity, recuperating, researchingCost, saddleSuits, SADDLES, staysMountedWithAdvantage,
-  training, waterDay, waterSpeed, WATER_VEHICLES,
+  professionLifestyle, pullingCapacity, recuperating, researchingCost, saddleSuits, SADDLES, spellcastingServiceCost,
+  staysMountedWithAdvantage, training, waterDay, waterSpeed, WATER_VEHICLES,
 } from '../dayRules';
 
 // Values worked out by hand from SRD 5.1.
@@ -40,6 +40,12 @@ describe('food', () => {
 
   it('makes food last twice as long on half a pound', () => {
     expect(levelDays(0.5, 0, 10)).toEqual([8, 10]);
+  });
+
+  it('says too long for every day past the limit, with or without a level', () => {
+    expect(foodDay({ pounds: 0.5, daysWithoutFood: 4, constitutionModifier: 0 }))
+      .toEqual({ daysWithoutFood: 4.5, exhaustionLevels: 0, reason: 'Too long without food' });
+    expect(foodDay({ pounds: 0.5, daysWithoutFood: 2.5, constitutionModifier: 0 }).reason).toBe('Within the days without food');
   });
 
   it('counts less than half a pound as a day and three quarters as half', () => {
@@ -86,6 +92,15 @@ describe('long rests', () => {
     expect(longRestAllowed(0).allowed).toBe(false);
   });
 
+  it('counts from the end of one rest to the end of the next', () => {
+    const hour = (day: number, clock: number) => day * 24 + clock;
+    const lastEnd = hour(1, 6);
+    // Lying down at 22:00 and up at 06:00.
+    expect(longRestAllowed(hour(2, 6) - lastEnd).allowed).toBe(true);
+    // Another eight hours right after the first.
+    expect(longRestAllowed(hour(1, 14) - lastEnd).allowed).toBe(false);
+  });
+
   it('begins again after an hour of strain', () => {
     expect(longRestInterrupted(0.9)).toEqual({ restart: false, reason: null });
     expect(longRestInterrupted(1)).toEqual({ restart: true, reason: 'Strenuous activity' });
@@ -100,6 +115,16 @@ describe('lifestyles and hirelings', () => {
     expect(hirelingCost('skilled', 3, 5)).toEqual({ costCp: 3000, isMinimum: true });
     expect(hirelingCost('untrained', 2, 10)).toEqual({ costCp: 400, isMinimum: false });
     expect(hirelingCost('untrained', 0, 10).costCp).toBe(0);
+  });
+});
+
+describe('spellcasting services', () => {
+  it.each([1, 2])('asks 10 to 50 gp for a spell of level %i, materials on top', (level) => {
+    expect(spellcastingServiceCost(level)).toEqual({ minCp: 1000, maxCp: 5000, plusExpensiveMaterials: true });
+  });
+
+  it.each([0, 1.5, 3, 9])('gives no price for level %s', (level) => {
+    expect(spellcastingServiceCost(level)).toBeNull();
   });
 });
 

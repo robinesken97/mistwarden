@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * SRD 5.1's rules of the passing days as pure functions: food and water, one long rest a day, downtime, lifestyles,
- * hirelings, mounts and vehicles, and what a Tiny creature carries. Results are data; nothing here rolls a die, keeps a
+ * hirelings and spellcasting services, mounts and vehicles, and what a Tiny creature carries. Results are data; nothing here rolls a die, keeps a
  * date or changes a creature. Travel pace and the forced march are in worldRules.ts.
  *
  * Money is in copper pieces (1 sp = 10 cp, 1 gp = 100 cp), so that no price is a fraction.
@@ -51,9 +51,10 @@ export function foodDay(day: { pounds: number; daysWithoutFood: number; constitu
   if (pounds >= FOOD_POUNDS_PER_DAY) return { daysWithoutFood: 0, exhaustionLevels: 0, reason: 'Ate enough' };
   const before = amount(day.daysWithoutFood);
   const after = before + (pounds >= FOOD_POUNDS_PER_DAY / 2 ? 0.5 : 1);
-  const beyond = (count: number) => Math.max(0, Math.floor(count - daysWithoutFoodLimit(day.constitutionModifier)));
+  const limit = daysWithoutFoodLimit(day.constitutionModifier);
+  const beyond = (count: number) => Math.max(0, Math.floor(count - limit));
   const exhaustionLevels = beyond(after) - beyond(before);
-  return { daysWithoutFood: after, exhaustionLevels, reason: exhaustionLevels > 0 ? 'Too long without food' : 'Within the days without food' };
+  return { daysWithoutFood: after, exhaustionLevels, reason: after > limit ? 'Too long without food' : 'Within the days without food' };
 }
 
 export interface WaterDay {
@@ -93,12 +94,14 @@ export const LONG_REST_EVERY_HOURS = 24;
 export const STRENUOUS_HOURS_THAT_BREAK_A_REST = 1;
 
 /**
- * SRD 5.1, Long Rest: no more than one in 24 hours. `hoursSinceLastLongRest` counts from the end of the last one; null
- * where there was none. The 24 hours are the normal rule: under the rest variants a long rest lasts 1 or 168 hours
- * (restMinutes, tableRules.ts) and this does not speak for them.
+ * SRD 5.1, Long Rest: a creature benefits from no more than one in 24 hours, and the benefit comes at a rest's end.
+ * `hoursBetweenRestEnds` counts from the end of the last long rest to the end of the new one (asked before it starts:
+ * the hours since the last one ended plus the new one's length); null where there was none. The 24 hours are the normal
+ * rule: under the rest variants a long rest lasts 1 or 168 hours (restMinutes, tableRules.ts) and this does not speak
+ * for them.
  */
-export function longRestAllowed(hoursSinceLastLongRest: number | null): { allowed: boolean; reason: 'One long rest in 24 hours' | null } {
-  const allowed = hoursSinceLastLongRest === null || hoursSinceLastLongRest >= LONG_REST_EVERY_HOURS;
+export function longRestAllowed(hoursBetweenRestEnds: number | null): { allowed: boolean; reason: 'One long rest in 24 hours' | null } {
+  const allowed = hoursBetweenRestEnds === null || hoursBetweenRestEnds >= LONG_REST_EVERY_HOURS;
   return { allowed, reason: allowed ? null : 'One long rest in 24 hours' };
 }
 
@@ -137,6 +140,14 @@ export const HIRELING_CP_PER_DAY: Readonly<Record<Hireling, number>> = { skilled
 
 export function hirelingCost(kind: Hireling, hirelings = 1, days = 1): Cost {
   return { costCp: HIRELING_CP_PER_DAY[kind] * whole(hirelings) * whole(days), isMinimum: kind === 'skilled' };
+}
+
+/**
+ * SRD 5.1, Spellcasting Services: what a relatively common spell of 1st or 2nd level might cost in a city or town, the
+ * price of any expensive material components on top. No rates are established for other levels: null.
+ */
+export function spellcastingServiceCost(level: number): { minCp: number; maxCp: number; plusExpensiveMaterials: true } | null {
+  return level === 1 || level === 2 ? { minCp: 1000, maxCp: 5000, plusExpensiveMaterials: true } : null;
 }
 
 // ---------------------------------------------------------------------------
