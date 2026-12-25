@@ -1,7 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * A feature's spell modifier that waits for a state carried by an effect of the table: the old sheet's Spells tab, the new
- * sheet's, and a weapon's Cast row count it while the effect is on the character, and not without it.
+ * A feature's spell modifier that waits for a state carried by an effect of the table: the sheet's Spells tab and a weapon's Cast row count it while the effect is on the character, and not without it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -9,7 +8,6 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // First: it and LibraryLink import each other, and loaded the other way round the sheet gets the module without the mock below.
 import '@/components/campaign/SpellLibrary';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { AttacksList } from '../components/AttacksList';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
@@ -52,14 +50,7 @@ beforeEach(() => useGameStore.setState({ effects: [] }));
 describe.each<[string, EffectView[], string]>([['off', [], '8d6'], ['on', [on], '8d6+3'], ['only proposed', [{ ...on, pending: true }], '8d6']])('with the state %s', (_name, effects, dice) => {
   beforeEach(() => useGameStore.setState({ effects }));
 
-  it('the old sheet\'s Spells tab', async () => {
-    wrapped(<FifthEditionCharacterView character={caster} onRoll={vi.fn()} live={live()} />);
-    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Details of Fireball' }));
-    expect(screen.getByRole('button', { name: `Roll Damage ${dice} fire for Fireball` })).toBeInTheDocument();
-  });
-
-  it('the new sheet\'s Spells tab', async () => {
+  it('the sheet\'s Spells tab', async () => {
     wrapped(<Sheet character={caster} onRoll={vi.fn()} live={live()} />);
     await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Fireball' }));
