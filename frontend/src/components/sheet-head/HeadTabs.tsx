@@ -26,15 +26,17 @@ interface HeadTabsProps<Id extends string> {
   label?: string;
   /** Under the shrunk head the band follows at once. */
   flush?: boolean;
+  /** For a page with many tabs: a phone shows them four to a line in a rounded well, the active one a card. */
+  wrap?: boolean;
 }
 
 /** The 12 px round flare on each side of the active tab's foot. */
 const FLARE = 'before:absolute before:right-full before:bottom-0 before:size-3 before:bg-[radial-gradient(circle_at_0_0,transparent_11.5px,rgb(var(--rgb-bg-surface))_12px)] after:absolute after:bottom-0 after:left-full after:size-3 after:-scale-x-100 after:bg-[radial-gradient(circle_at_0_0,transparent_11.5px,rgb(var(--rgb-bg-surface))_12px)]';
 
-export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect, label = 'Sheet', flush }: HeadTabsProps<Id>) {
+export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect, label = 'Sheet', flush, wrap }: HeadTabsProps<Id>) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   return (
-    <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid bg-surface-dark px-3 pt-1.5')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid shrink-0 bg-surface-dark px-3 pt-1.5', wrap && 'max-sm:mx-4 max-sm:grid-cols-4! max-sm:gap-y-1 max-sm:rounded-2xl max-sm:p-1.5')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
       {tabs.map(({ id: tab, label: word, icon: Icon, badge }, index) => {
         const on = tab === active;
         return (
@@ -59,6 +61,7 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
             className={cn(
               'relative flex h-14 min-w-0 flex-col items-center justify-center gap-2 rounded-t-[14px] text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
               on ? cn('bg-surface text-ink', FLARE) : 'text-ink-secondary transition-colors hover:bg-fill-on',
+              wrap && 'max-sm:rounded-[14px] max-sm:before:hidden max-sm:after:hidden',
             )}
           >
             <span className="relative flex h-5 w-5.5 items-center">

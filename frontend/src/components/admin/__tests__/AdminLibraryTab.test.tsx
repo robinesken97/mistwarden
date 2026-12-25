@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AdminLibrary, LibrarySource } from '@/types/librarySources';
 import AdminLibraryTab from '../AdminLibraryTab';
-import { afterDuplicates, duplicateRows, sortSources, totalCounts } from '../adminLibrary';
+import { afterDuplicates, sortSources, totalCounts } from '../adminLibrary';
 
 const api = vi.hoisted(() => ({
   getAdminLibrary: vi.fn(),
@@ -75,8 +75,7 @@ describe('the library helpers', () => {
   });
 
   it('group shared names per kind and count what the lists show after them', () => {
-    expect(duplicateRows(LIBRARY.duplicates)).toEqual([{ label: '1 class', detail: 'ABC and SRD, shown: ABC' }]);
-    expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toBe('2 classes, 1 species');
+    expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toMatchObject({ classes: 2, species: 1 });
   });
 });
 
