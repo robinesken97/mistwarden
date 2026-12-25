@@ -235,6 +235,12 @@ it('keeps the senses of an imported token and drops what is not one', () => {
   for (const key of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'] as const) expect(bad[key]).toBeUndefined();
 });
 
+/** Mistwarden, 2026-12-25: the caster and the clock an archive names are another table's (services/summons.ts). */
+it('imports a summoned token as a plain one', () => {
+  const summon = { casterCharacterId: '3b0f1c1e-6f0e-4b52-9d8d-0a1b2c3d4e5f', casterTokenId: null, spell: 'Conjure Animals', slotLevel: 5, concentration: true, effectId: null, castAt: null };
+  expect(ImportTokenSchema.parse({ name: 'Wolf', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', summon })).not.toHaveProperty('summon');
+});
+
 
 describe("an imported map's glyph on a door (D3)", () => {
   const OLD_DOOR = '0b4f1c1e-5a59-4d36-9d5f-3f0b6f0c2a11';

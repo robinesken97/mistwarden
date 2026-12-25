@@ -416,6 +416,7 @@ model Campaign {
   galleryPictures     GalleryPicture[]
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
+  tables              CampaignTable[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
   triggerCards        TriggerCard[]
@@ -1866,4 +1867,24 @@ model AiDraft {
   createdAt DateTime @default(now())
 
   @@index([campaignId, userId, createdAt])
+}
+
+// Mistwarden, 2026-12-25: a random table of the DM's (routes/campaignTables.ts).
+// The DM's alone: no player is sent a table or its name.
+model CampaignTable {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  name String
+  /// The dice expression that is rolled, e.g. "2d6"
+  die  String
+  /// [{ from, to, text, tableId? }], checked against the die (services/randomTables.ts)
+  rows Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId])
 }

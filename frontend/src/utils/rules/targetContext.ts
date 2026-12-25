@@ -26,6 +26,7 @@
 
 import { calcGridDistance, hexDistance, isHexGrid, type GridType } from '../tokenCentre';
 import type { ContextTag, Effect } from './effects/model';
+import { traitReasons } from './creatureTraits';
 import type { AttackReach } from './effects/attacks';
 import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
 import { COVER_BONUS, coverFrom, coverLabel, oppositeAcross, type CoverLevel, type MapWall, type OptionalRules } from './optionalRules';
@@ -49,8 +50,10 @@ export interface ContextToken {
   /** 'token' | 'spirit' (TokenLayer). */
   layer?: string;
   visible?: boolean;
-  /** Only its `creatureType` line is read. */
+  /** Its `creatureType` line is read, and an attacker's traits (creatureTraits.ts), unless it is bound to a sheet. */
   statBlock?: unknown;
+  /** The stat block of the form it wears (the sheet's `hp.form`), where the caller has it: an attacker's traits are then these. */
+  formStatBlock?: unknown;
   hiddenConditions?: string[];
   elevation?: number;
   /** Only its `current` is read. */
@@ -97,9 +100,17 @@ export interface TargetContext {
   suggestedMode: 'advantage' | 'disadvantage' | 'normal';
   /** Every reason counted: the attacker's conditions ("Poisoned") and the target's ("Target prone"). */
   reasons: RollModeReason[];
-  /** What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"). */
+  /**
+   * What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"), then what the
+   * attacker's traits do. A trait's reason says what holds (TRAIT_REASON), never its name: a public roll names its reasons.
+   */
   against: RollModeReason[];
+  /** The names of the attacker's traits counted in `against` ("Pack Tactics"), for whoever has its stat block: never for a roll's text. */
+  traits: string[];
 }
+
+/** What a public roll says for an attacker's trait (Pack Tactics, the only one of an attack). */
+const TRAIT_REASON = 'Ally within 5 ft of the target';
 
 const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /** Conditions under which a creature cannot act (SRD 5.1: each includes Incapacitated). */
@@ -182,7 +193,7 @@ function isDown(token: ContextToken): boolean {
 
 /**
  * Whether a creature on the attacker's side, other than the attacker, stands within
- * 5 feet of the target and is not incapacitated (Sneak Attack). Only tokens the
+ * 5 feet of the target and is not incapacitated (Sneak Attack, Pack Tactics). Only tokens the
  * client is sent and that are shown count; neutral sides have no allies here.
  */
 export function allyNearTarget(attacker: ContextToken, target: ContextToken, map: ContextMap): boolean {
@@ -235,7 +246,8 @@ export function targetContext(
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
-  const against = effectsAgainst(target, effects);
+  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: tags.includes('allyNearTarget') });
+  const against = [...effectsAgainst(target, effects), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);
   return {
@@ -248,6 +260,7 @@ export function targetContext(
     suggestedMode: ruled.mode,
     reasons: ruled.reasons,
     against,
+    traits: byTrait.map((r) => r.label),
   };
 }
 

@@ -63,6 +63,7 @@ import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
+import { clearStealth } from './stealth';
 import { budgetsOf } from './movement';
 import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
@@ -823,6 +824,7 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
 /** End combat and clear the order. */
 export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
   clearCombatState(actor.campaignId);
+  clearStealth(actor.campaignId);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
   await broadcastInitiativeState(io, actor.campaignId);

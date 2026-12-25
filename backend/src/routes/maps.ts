@@ -65,6 +65,7 @@ import { syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
+import { afterSummonMarked, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
@@ -1737,12 +1738,14 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map,
  * and what a stat block creature spent stays behind too: a copy's are fresh.
+ * A summoned creature's copy is a plain token: the spell holds the one on the
+ * source map, and its end must not reach into the copy (services/summons.ts).
  * Who an obscured token is revealed to is kept only by a plain copy: a scene
  * template is set up to be used again, and a reveal is a moment of play.
  */
 function copiedTokens(tokens: readonly Token[], keepReveals: boolean): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
-  return tokens.map(({ creatureState: _spent, ...t }) => ({
+  return tokens.map(({ creatureState: _spent, summon: _spell, ...t }) => ({
     ...t,
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
@@ -2209,7 +2212,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // footprint is kept on the map, as the client keeps it on a move:
     // placing from a library puts a token at the map's centre, so a large
     // creature on a small map would otherwise hang off the far edge.
-    const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken; sheet: Character | null }>> => {
+    const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken & Pick<Token, 'summon'>; sheet: Character | null; summoned: SummonPlan | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       if (!isOnSnapStep(requested, size) && !mayPlaceFreely('GM', fresh)) {
         return { status: 400, error: 'Validation Error', message: WHOLE_SQUARES_MESSAGE };
@@ -2227,6 +2230,9 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       if (tokens.length >= MAP_LIMITS.maxTokens) {
         return { status: 400, error: 'Limit Exceeded', message: tooManyTokensMessage(tokens.length + 1) };
       }
+      // The spell that summoned it, judged before anything is written (services/summons.ts).
+      const marked = shapes.value.summon ? await planSummon(tx, { campaignId, userId: req.session.userId! }, newToken.id, shapes.value.summon) : { plan: null };
+      if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
       let sheet: Character | null = null;
       let conditions = newToken.conditions;
       if (coupled) {
@@ -2234,12 +2240,14 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
         if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
         ({ conditions, written: sheet } = through);
       }
-      const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)) };
-      return { done: { map: await tx.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens, token]) } }), token, sheet } };
+      await writeSummonClock(tx, campaignId, null, marked.plan);
+      const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) };
+      return { done: { map: await tx.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens, token]) } }), token, sheet, summoned: marked.plan } };
     });
     if (!('done' in appended)) return sendRefusal(res, appended);
-    const { map: updatedMap, token: addedToken, sheet: addedToSheet } = appended.done;
+    const { map: updatedMap, token: addedToken, sheet: addedToSheet, summoned } = appended.done;
     resendSoonIfCurrent(campaignId, mapId);
+    if (summoned) await afterSummonMarked(campaignId, summoned);
     if (addedToSheet) await afterSheetConditions(campaignId, addedToSheet, req.session.userId!);
 
     // A player's spirit-layer token placed on the map the table is on moves
@@ -2406,7 +2414,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2530,6 +2538,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // between this route's read and the lock used to be judged by the old
     // token, leaving it off the map's edge or its metadata written over.
     const requested = shapes.value.position;
+    // The spell that summoned it (services/summons.ts): a new mark, or null to keep the creature. A token's own, sent back, changes nothing.
+    const summon = shapes.value.summon && isStoredSummon(shapes.value.summon) ? undefined : shapes.value.summon;
+    let summoned: SummonPlan | null = null;
     // Conditions sent for a token coupled to its character's sheet are the
     // sheet's to keep (utils/sheetConditions.ts).
     const coupled = shapes.value.conditions ? await coupledCharacter(existingToken.characterId, campaignId) : null;
@@ -2548,6 +2559,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
       const current = tokens[index];
       const before = [...tokens];
+      // Judged before anything is written.
+      if (summon) {
+        const marked = await planSummon(tx, { campaignId, userId }, tokenId, summon);
+        if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
+        summoned = marked.plan;
+      }
 
       // Between squares only where the map and the mover's role allow it, judged here, from the map under the lock.
       if (requested && !isOnSnapStep(requested, shapes.value.size ?? current.size) && !mayPlaceFreely(membership.role, fresh)) {
@@ -2649,6 +2666,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         reserved = speed.reserved;
       }
 
+      if (summon !== undefined) {
+        await writeSummonClock(tx, campaignId, current.summon, summoned);
+        next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
+      }
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
       return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore } };
@@ -2663,6 +2684,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     }
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
+    if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
     // A combatant's own change follows the token. A layer, visibility or

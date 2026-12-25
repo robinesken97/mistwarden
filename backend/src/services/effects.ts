@@ -56,6 +56,7 @@ import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
+import { playerSource } from '../utils/afflictions';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -63,6 +64,8 @@ import { followEffects } from './effectFollow';
 import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
+// A cycle (summons.ts imports this file), used at call time only.
+import { isSummonClock } from './summons';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
@@ -289,6 +292,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       : seen.tokenIds.has(row.targetTokenId ?? '');
     if (!sees && !(row.pending && mine)) continue;
     const sourceKnown = sourceKnownTo(row, viewer, seen, owners);
+    // Help's `source.id` is the ally's token (services/turnEconomy.ts): named only to who is sent it.
+    const allyHidden = effect.source.name === 'Help' && !!effect.source.id && !seen.tokenIds.has(effect.source.id);
     const canEnd = player && !byArea && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
     const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, ...shown } = effect;
     // The mark only where its creature is one they are sent.
@@ -303,7 +308,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, ...target, canEnd, canAccept: false,
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
@@ -799,7 +804,8 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   if (!row) return refuse('Effect not found');
   const effect = readEffects([row.effect])?.[0];
   if (effect?.source.kind === 'area' && !(member.role === 'GM' && readConditionSource(effect.source.id))) return refuse('It ends when the creature leaves the area, or the area ends');
-  if (!(await mayEnd(member, row))) return refuse('You cannot end that effect');
+  // The clock of a summoned creature takes its token with it (services/summons.ts): the DM's alone, whoever controls the creature.
+  if (!(await mayEnd(member, row)) || (member.role !== 'GM' && isSummonClock(row))) return refuse('You cannot end that effect');
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
   if (count > 0) await clearEffectConditions([row]);

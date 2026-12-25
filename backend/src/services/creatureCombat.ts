@@ -14,7 +14,8 @@
  *   one does, and a prompt to the GM where a condition is not data ("isn't in
  *   sunlight") or the text does not say what happens at 0 hit points.
  * - `restCreatures` gives back, after a rest the DM passes (time.pass), what
- *   recharges after it, and Legendary Resistance after a long one.
+ *   recharges after it, and after a long one Legendary Resistance, the uses a
+ *   day, spell slots and spells a day.
  * - `updateCreature` is the GM's change by hand (`token.creature.update`):
  *   mark an entry used or ready, spend a legendary action at its cost, use a
  *   Legendary Resistance, set a count.

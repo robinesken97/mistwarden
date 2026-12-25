@@ -62,6 +62,7 @@ import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../servi
 import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
 import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
+import { clearAllStealth } from '../services/stealth';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
@@ -1525,10 +1526,11 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // connections ended before the load and new ones are refused until the
     // restore ends; ending any that got in regardless is a cheap safety net,
     // since such a socket would keep the identity and campaign role it cached
-    // from the replaced database. The in-memory combat state belonged to the
-    // old data.
+    // from the replaced database. The in-memory combat state and Stealth
+    // totals belonged to the old data.
     await endEveryLiveSocket('The instance was restored from a backup. Sign in again.');
     clearAllCombatState();
+    clearAllStealth();
     // The restored database may be one that was never set up.
     forgetSetupComplete();
 

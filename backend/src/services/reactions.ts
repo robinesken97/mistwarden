@@ -11,6 +11,9 @@
  *   reaction is not spent, that is not incapacitated and not at 0 hit points,
  *   on the other side (players and friendly creatures against hostile ones)
  *   is offered one.
+ * - A mover with Flyby on its stat block, sheet or form provokes none while it
+ *   flies (SRD 5.1). The server does not tell walking from flying: a move
+ *   counts as flight unless the creature is prone.
  * - A surprised combatant (services/turnEconomy.ts surpriseRefusal) is offered
  *   no card and cannot use one until its first turn ends.
  * - A creature under an effect that takes its reactions (a `noReactions`
@@ -48,8 +51,10 @@ import { tokenPublicName } from '../utils/tokenDisplayName';
 import { readEffects } from '../utils/rules/effects/model';
 import { canControlToken } from './permissions';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { changeEconomy, campaignSettings, emitToTokenPeople, mapTokens, modeOf, openContests, surpriseRefusal, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
+import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
+import { formCreatureOf, formOf } from './transform';
+import { collectSheetFeatures } from '../utils/featureEntries';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endRows, inForce, sendEffectsState } from './effects';
 import { economyOf, getState } from '../websocket/initiativeState';
@@ -347,6 +352,22 @@ export function reachesLeft(mover: Token, from: { x: number; y: number }, reacto
   });
 }
 
+// ── Flyby ──
+
+/**
+ * Whether the creature has Flyby (SRD 5.1): a trait or feature of that name on its stat block or sheet. A form has its
+ * creature's traits, and a form that replaces the mind (Polymorph) those only (as combatEvents.ts evadesSave reads them).
+ */
+async function hasFlyby(campaignId: string, token: Token): Promise<boolean> {
+  const named = (list: unknown) => Array.isArray(list) && list.some((f) => typeof f?.name === 'string' && f.name.trim().toLowerCase() === 'flyby');
+  const sheet = await tokenSheet(campaignId, token);
+  if (!sheet) return named((token.statBlock as { traits?: unknown } | null | undefined)?.traits);
+  const form = formOf(sheet);
+  if (form && named(((await formCreatureOf(sheet))?.statBlock as { traits?: unknown } | null | undefined)?.traits)) return true;
+  if (form && form.mind !== 'own') return false;
+  return named(collectSheetFeatures(sheet));
+}
+
 // ── The move hook ──
 
 /** Offer the opportunity attacks a move sets off. */
@@ -365,6 +386,7 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const mover = map?.tokens.find((t) => t.id === event.tokenId);
   // A hidden mover is not named on any card: the DM handles it by hand.
   if (!map || !mover || mover.visible === false) return 0;
+  if (!isProne(mover) && (await hasFlyby(event.campaignId, mover))) return 0;
   // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const foes = reachesLeft(mover, event.from, map.tokens.filter((t) => ids.has(t.id)), map.feetPerSquare);

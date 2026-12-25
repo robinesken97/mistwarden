@@ -127,6 +127,44 @@ export const WHOLE_SQUARES_MESSAGE = 'Invalid token position: must be a whole nu
 /** Which way a token faces, in degrees. */
 export const TokenRotationSchema = z.number().min(0).max(360);
 
+/**
+ * Mistwarden, 2026-12-25: the spell a token was summoned with (services/summons.ts).
+ * What the GM sends: who cast it, with which spell and slot (null for none, a
+ * ritual), whether it needs concentration, and in how many rounds it ends
+ * (null for no clock: the GM ends it).
+ *
+ * `effectId`, `castAt` and `released` are the server's own. They are read, not
+ * refused, because a copy of a token is sent with every field it holds; what
+ * they say is never taken over (services/summons.ts planSummon).
+ */
+export const SummonSchema = z.strictObject({
+  casterCharacterId: z.uuid(),
+  casterTokenId: z.string().min(1).max(100).nullable().optional(),
+  spell: z.string().trim().min(1).max(100),
+  slotLevel: z.number().int().min(1).max(9).nullable().optional(),
+  concentration: z.boolean(),
+  rounds: z.number().int().min(1).max(14400).nullable().optional(),
+  effectId: z.uuid().nullable().optional(),
+  castAt: z.string().max(40).nullable().optional(),
+  released: z.boolean().optional(),
+});
+export type SummonInput = z.infer<typeof SummonSchema>;
+
+/** `summon` as a token stores it. */
+export interface TokenSummon {
+  casterCharacterId: string;
+  casterTokenId: string | null;
+  spell: string;
+  slotLevel: number | null;
+  concentration: boolean;
+  /** The effect row that counts its rounds, on this token; null for no clock. */
+  effectId: string | null;
+  /** When the concentration that holds it began, as the caster's sheet says; null where it says nothing or none is needed. */
+  castAt: string | null;
+  /** The caster has lost it: no concentration holds it and nobody's end of one ends it. */
+  released?: true;
+}
+
 // The same caps the token templates apply to the same fields.
 const TokenNameSchema = z.string().max(200);
 const TokenNotesSchema = z.string().max(5000);
@@ -139,7 +177,7 @@ const IdSchema = z.uuid();
  * Each field is optional, so a partial update is checked only on what it
  * actually carries. `null` is accepted where a token records having none:
  * `hp`, `statBlock`, `sightRadius`, `light`, `notes`, `imageUrl`, `initiative`,
- * `mountedOn`, `icon`, and the three ids.
+ * `mountedOn`, `icon`, `summon`, and the three ids.
  *
  * Returns the parsed values rather than the raw ones, so callers store what the
  * schema produced — a trimmed condition list, a position that is only its
@@ -184,6 +222,8 @@ export type TokenShapes = {
   truesightRadius?: number | null;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  // Mistwarden, 2026-12-25: the spell that summoned it.
+  summon?: SummonInput | null;
 };
 
 export function validateTokenShapes(
@@ -321,6 +361,10 @@ export function validateTokenShapes(
     if ('failed' in flag) return { ok: false, message: flag.failed };
     if (flag.parsed !== undefined) value[field] = flag.parsed ?? undefined;
   }
+
+  const summon = check('summon', SummonSchema, true);
+  if ('failed' in summon) return { ok: false, message: summon.failed };
+  if (summon.parsed !== undefined) value.summon = summon.parsed;
 
   return { ok: true, value };
 }

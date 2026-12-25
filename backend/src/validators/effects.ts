@@ -21,6 +21,7 @@ import {
 import {
   CONTEXT_TAGS,
   DAMAGE_TYPES,
+  DEFENSE_PIERCES,
   DICE_SIDES,
   EFFECT_CONDITIONS,
   FEATURE_TEMP_HP_ON,
@@ -36,6 +37,8 @@ import {
   ATTACK_ONS,
   ATTACK_IGNORES,
   SHEET_TAGS,
+  STATE_ENDS,
+  STATE_KEY,
   SPEED_KINDS,
   SPEED_FACTORS,
   AURA_EFFECTS,
@@ -46,6 +49,7 @@ import {
   type Effect,
   type Formula,
   type Modifier,
+  type StateTag,
   type StatTarget,
 } from '../utils/rules/effects/model';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
@@ -93,7 +97,12 @@ const STAT_TARGET = new RegExp(
   + `|(attack|damage)\\.(melee|ranged|spell|all))$`,
 );
 const statTarget = z.string().regex(STAT_TARGET, 'Not a stat an effect can change').transform((s) => s as StatTarget);
-const when = z.array(z.enum([...SHEET_TAGS, ...CONTEXT_TAGS])).min(1).max(3);
+const stateKey = z.string().regex(STATE_KEY, 'A state key is a lower case letter, then up to 39 letters, digits or dashes');
+/** `state:<key>`: the state a modifier waits for (rules/effects/states.ts). */
+const isStateWhen = (tag: string): tag is StateTag => tag.startsWith('state:') && STATE_KEY.test(tag.slice('state:'.length));
+const when = z.array(z.string().refine((tag) => ([...SHEET_TAGS, ...CONTEXT_TAGS] as readonly string[]).includes(tag) || isStateWhen(tag), { message: 'Not a condition a modifier can wait for' })).min(1).max(3);
+/** The `when` of a modifier that can wait for states alone: no reader asks it anything else. */
+const stateWhen = z.array(z.string().refine(isStateWhen, { message: 'This modifier can only wait for a state (state:<key>)' })).min(1).max(3).optional();
 const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
 const damageType = z.enum(DAMAGE_TYPES);
 
@@ -111,13 +120,13 @@ const auraGrants = z.object({
   hpMaxKept: z.literal(true).optional(),
 }).strict().refine((g) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
-export const modifierSchema = z.discriminatedUnion('kind', [
+const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
   // Dice off a roll (Bane), a floor on the Armor Class (Barkskin), every speed scaled (Haste, Slow), an aura the map works out (Aura of Protection): evaluate.ts.
-  z.object({ kind: z.literal('minusDice'), target: statTarget, dice: diceFormula }).strict(),
-  z.object({ kind: z.literal('acFloor'), value: formulaSchema }).strict(),
-  z.object({ kind: z.literal('speedScale'), factor: z.union(SPEED_FACTORS.map((f) => z.literal(f)) as unknown as [z.ZodLiteral<0>, z.ZodLiteral<0.5>, z.ZodLiteral<2>]) }).strict(),
+  z.object({ kind: z.literal('minusDice'), target: statTarget, dice: diceFormula, when: stateWhen }).strict(),
+  z.object({ kind: z.literal('acFloor'), value: formulaSchema, when: stateWhen }).strict(),
+  z.object({ kind: z.literal('speedScale'), factor: z.union(SPEED_FACTORS.map((f) => z.literal(f)) as unknown as [z.ZodLiteral<0>, z.ZodLiteral<0.5>, z.ZodLiteral<2>]), when: stateWhen }).strict(),
   // An area effect (Aura of Protection), or a generic aura's grants and reach (effects/aura.ts), never both.
   z.object({ kind: z.literal('aura'), feet: formulaSchema, effect: z.enum(AURA_EFFECTS).optional(), grants: auraGrants.optional(), reach: z.enum(AURA_REACHES).optional() }).strict()
     .refine((m) => (m.effect === undefined) !== (m.grants === undefined), { message: 'An aura gives an area effect or grants, not both' })
@@ -130,8 +139,8 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
-  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional() }),
-  z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15) }),
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), when: stateWhen }),
+  z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
@@ -195,11 +204,11 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
-  z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
+  z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: stateWhen }).strict(),
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
-  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS) }).strict(),
-  z.object({ kind: z.literal('attackCount'), count: formulaSchema }).strict(),
-  z.object({ kind: z.literal('magicStrikes') }).strict(),
+  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('attackCount'), count: formulaSchema, when: stateWhen }).strict(),
+  z.object({ kind: z.literal('magicStrikes'), when: stateWhen }).strict(),
   // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.
   z.object({
     kind: z.literal('attackOption'), on: z.enum(ATTACK_ONS), toHit: whole(-10, 10).optional(), damage: whole(1, 20).optional(),
@@ -208,6 +217,8 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
   // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
   z.object({ kind: z.literal('attackIgnore'), on: z.enum(ATTACK_ONS), ignore: z.enum(ATTACK_IGNORES) }).strict(),
+  // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
+  z.object({ kind: z.literal('defensePierce'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), pierce: z.enum(DEFENSE_PIERCES), when: stateWhen }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({
     kind: z.literal('spellMod'),
@@ -217,7 +228,26 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       z.object({ do: z.literal('maximize'), on: z.literal('healing') }).strict(),
     ]),
   }),
-]) as unknown as z.ZodType<Modifier>;
+]);
+
+/** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce'] satisfies Array<Modifier['kind']>;
+
+/** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
+export const modifierSchema = z.preprocess((raw, ctx) => {
+  const { kind, when: waits } = (raw && typeof raw === 'object' ? raw : {}) as { kind?: unknown; when?: unknown };
+  const waitsForState = Array.isArray(waits) && waits.some((tag) => typeof tag === 'string' && tag.startsWith('state:'));
+  if (waitsForState && !WAITS_FOR_STATE.includes(kind)) {
+    ctx.addIssue({ code: 'custom', path: ['when'], message: 'This kind of modifier cannot wait for a state' });
+    return z.NEVER;
+  }
+  // Read off the table's effects without their state (rules/targetContext.ts effectsAgainst): it would always hold.
+  if (kind === 'roll' && waitsForState && (raw as { on?: { kind?: unknown } }).on?.kind === 'attackAgainst') {
+    ctx.addIssue({ code: 'custom', path: ['when'], message: 'A modifier of attack rolls against its holder cannot wait for a state yet' });
+    return z.NEVER;
+  }
+  return raw;
+}, modifierUnion) as unknown as z.ZodType<Modifier>;
 
 const hookAction = z.union([
   z.object({ heal: z.union([formulaSchema, diceFormula]) }).strict(),
@@ -245,6 +275,15 @@ const spellUpcast = z.object({
   rounds: z.array(z.object({ from: whole(2, 9), rounds: whole(1, 14400) }).strict()).min(1).max(4).optional(),
 }).strict();
 
+const stateEnds = z.array(z.enum(STATE_ENDS)).min(1).max(STATE_ENDS.length).optional();
+/** A feature's timed state (model.ts FeatureState): on for rounds or until a rest. */
+const featureState = z.object({
+  key: stateKey,
+  duration: z.object({ rounds: whole(1, 14400).optional(), until: z.enum(['short', 'long']).optional() }).strict()
+    .refine((d) => (d.rounds === undefined) !== (d.until === undefined), { message: 'A state lasts a number of rounds or until a rest, not both' }),
+  ends: stateEnds,
+}).strict();
+
 const effectFields = {
   name: shortText.min(1),
   // An area's effect is the server's to put on and take off (services/areaZones.ts): never sent.
@@ -261,6 +300,9 @@ const effectFields = {
   // The slot level it was cast with (Dispel Magic reads it), and what a higher slot changes.
   spellLevel: whole(0, 9).optional(),
   upcast: spellUpcast.optional(),
+  // A definition's state, and the state an instance puts its creature in (rules/effects/states.ts).
+  state: featureState.optional(),
+  inState: z.object({ key: stateKey, ends: stateEnds }).strict().optional(),
 };
 
 export const effectSchema = z.object({

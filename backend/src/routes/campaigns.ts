@@ -15,6 +15,7 @@ import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import type { LeftForm } from '../services/transform';
 import { broadcastMapData } from '../websocket/shared';
+import { clearStealth } from '../services/stealth';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
@@ -1286,6 +1287,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
       logger.warn('Campaign deleted but its live sockets could not be cleared', { campaignId, err });
     }
     clearCombatState(campaignId);
+    clearStealth(campaignId);
 
     return res.status(200).json({
       message: 'Campaign deleted successfully',

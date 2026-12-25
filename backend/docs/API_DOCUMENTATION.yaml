@@ -4580,6 +4580,191 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/tables:
+    get:
+      tags:
+        - Campaigns
+      summary: List the campaign's random tables
+      description: |
+        GM only, oldest first. No player or spectator is sent a table.
+      operationId: listRandomTables
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The tables.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tables: { type: array, items: { $ref: '#/components/schemas/RandomTable' } }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Campaigns
+      summary: Make a random table
+      description: |
+        GM only. The rows cover every total of the die once. At most 100 tables a
+        campaign and 100 rows a table.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: createRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RandomTableInput' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  table: { $ref: '#/components/schemas/RandomTable' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/tables/{tableId}:
+    patch:
+      tags:
+        - Campaigns
+      summary: Change a random table
+      description: |
+        GM only. Any of name, die and rows; the die and rows are checked together.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: updateRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: tableId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RandomTableInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  table: { $ref: '#/components/schemas/RandomTable' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Campaigns
+      summary: Delete a random table
+      description: |
+        GM only. Rows of other tables that rolled on it keep their text.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: deleteRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: tableId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/tables/{tableId}/roll:
+    post:
+      tags:
+        - Campaigns
+      summary: Roll on a random table
+      description: |
+        GM only. A row that names another table rolls on it too, five tables in all.
+        Dice in a row's text are rolled. Without `share` the result is in this answer
+        alone: nothing is stored or sent over the socket. `share: true` sends the
+        rolled texts (no table name) as a chat message of the GM's, under the chat
+        cooldown.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: rollRandomTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: tableId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                share: { type: boolean }
+      responses:
+        '200':
+          description: The roll.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RandomTableRoll' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/admin/all:
     get:
       tags:
@@ -6136,6 +6321,81 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/xp/preview:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Work out what creature tokens are worth in experience points
+      description: >-
+        GM only, in a 5E campaign that levels by experience (400 otherwise).
+        A creature is worth its stat block's `xp`, else what its challenge
+        rating is worth; a token with neither, or bound to a character, has
+        `points: null` and is left out of the sum. `characterIds` adds the equal
+        share, rounded down. Nothing is written.
+      operationId: previewExperiencePoints
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tokenIds]
+              properties:
+                tokenIds: { type: array, minItems: 1, maxItems: 200, items: { type: string } }
+                characterIds: { type: array, maxItems: 100, items: { type: string } }
+      responses:
+        '200':
+          description: "`creatures`, `sum`, `unknown`, `unknownTokenIds`, `share` (null without characters) and `skipped`"
+        '400':
+          description: Invalid body, not a 5E campaign, or one that levels by milestone
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/xp/award:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Award experience points to several characters
+      description: >-
+        GM only, in a 5E campaign that levels by experience. Give `pointsEach`,
+        or a `total` to split equally (rounded down). NPC sheets, characters of
+        other campaigns and sheets that cannot take points are listed in
+        `skipped`. All sheets are written in one transaction, then sent as
+        `character.updated`. Nobody is levelled up. The same `requestId` sent
+        again within an hour answers as the first time (kept in memory).
+      operationId: awardExperiencePoints
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, characterIds]
+              properties:
+                requestId: { type: string, maxLength: 100 }
+                characterIds: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+                pointsEach: { type: integer, minimum: 1, maximum: 10000000 }
+                total: { type: integer, minimum: 1, maximum: 10000000 }
+      responses:
+        '200':
+          description: "`each`, `rest`, `awarded` (`characterId`, `name`, `experiencePoints`, `reachesLevel`) and `skipped`"
+        '400':
+          description: Invalid body, not a 5E experience campaign, or nobody would get a point
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: That requestId was used for another award
 
   /api/campaigns/{campaignId}/macros:
     get:
@@ -11455,6 +11715,14 @@ paths:
                     Players who are sent this obscured token unmasked, as not obscured. Replaces the
                     list; ids that are not players of the campaign are dropped. GM only (403 for a
                     player); never sent to a player.
+                summon:
+                  allOf:
+                    - $ref: '#/components/schemas/SummonInput'
+                  nullable: true
+                  description: |
+                    Marks the token as summoned by a spell, in place of any mark it has; null takes
+                    the mark off, so the creature stays when the spell ends. The token's own stored
+                    `summon` sent back changes nothing. GM only (403 for a player).
                 type:
                   type: string
                   enum: [player, npc, object]
@@ -14900,6 +15168,82 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /api/items/seed/status:
+    get:
+      tags: [Items]
+      summary: Check the SRD item import
+      description: How many SRD items the server holds (campaigns' overrides not counted), whether an import is running in this process, and whether the caller may run one. Any signed-in user.
+      operationId: getItemSeedStatus
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Import status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  srdCount:
+                    type: integer
+                  seedInProgress:
+                    type: boolean
+                  canSeed:
+                    type: boolean
+                    description: Whether the caller is a platform admin, who alone imports the SRD items.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/items/seed:
+    post:
+      tags: [Items]
+      summary: Import the SRD items
+      description: |
+        Fetch the SRD 5.1 weapons, armor and magic items from Open5e
+        (`/v1/weapons/`, `/v1/armor/`, `/v1/magicitems/`, each
+        `?document__slug=wotc-srd`) and store them with no campaign, which every
+        campaign lists. **Platform admins only.** Pages as the spell import
+        reads them; anything it will not follow answers 502 having written
+        nothing. Safe to run again: a stored SRD item, found by name under a
+        lock, is brought up to date in place rather than added twice.
+        Campaigns' items and other sources are never touched. 409 while an
+        import runs in this process.
+      operationId: seedSrdItems
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Import complete
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  fetched:
+                    type: integer
+                  created:
+                    type: integer
+                  updated:
+                    type: integer
+                  unchanged:
+                    type: integer
+                  rejected:
+                    type: integer
+                    description: Entries that could not be read, not stored.
+                  skipped:
+                    type: integer
+                    description: Armor rows that are no armor (class features, a spell, wearing none).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: Open5e could not be read; nothing was written.
 
   /api/items:
     get:
@@ -19054,6 +19398,64 @@ components:
         hue: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
         effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
         playlistId: { type: string, format: uuid, nullable: true }
+    RandomTableRow:
+      type: object
+      required: [from, to, text]
+      properties:
+        from: { type: integer }
+        to: { type: integer }
+        text: { type: string }
+        tableId: { type: string, format: uuid, description: 'Another table of the campaign that this row rolls on.' }
+    RandomTable:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        die: { type: string, example: 2d6 }
+        min: { type: integer, description: 'The lowest total of the die.' }
+        max: { type: integer, description: 'The highest total of the die.' }
+        rows: { type: array, items: { $ref: '#/components/schemas/RandomTableRow' } }
+    RandomTableInput:
+      type: object
+      description: To make a table, name, die and rows are required; a change may send any of them.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        die: { type: string, maxLength: 50, description: 'Dice and whole numbers, added or subtracted.' }
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Every row has either from and to, or a weight; the weights add up to the number of totals.
+          items:
+            type: object
+            required: [text]
+            properties:
+              from: { type: integer }
+              to: { type: integer }
+              weight: { type: integer, minimum: 1 }
+              text: { type: string, minLength: 1, maxLength: 300 }
+              tableId: { type: string, format: uuid, nullable: true }
+    RandomTableRoll:
+      type: object
+      properties:
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              tableId: { type: string, format: uuid }
+              tableName: { type: string }
+              die: { type: string }
+              roll: { type: integer }
+              rolls: { type: array, items: { type: object } }
+              from: { type: integer }
+              to: { type: integer }
+              text: { type: string, description: 'As the row is written.' }
+              result: { type: string, description: 'With its dice rolled.' }
+              dice: { type: array, items: { type: object } }
+        truncated: { type: boolean, description: 'The depth limit left a further table unrolled.' }
+        shared: { type: boolean }
+        shareError: { type: string, description: 'Why the chat message was refused.' }
     InitiativeState:
       type: object
       description: The initiative order, as `initiative.state` sends it.
@@ -20478,6 +20880,58 @@ components:
             The token this one rides; the two move as one. Sent to a player only when
             they are sent the mount too, so a hidden mount is never named; its rider
             is still sent. Never set by the create route, and left out of exports.
+        summon:
+          type: object
+          nullable: true
+          description: |
+            The spell that summoned the creature, absent on any other token. The token goes when
+            the spell ends (see "Summoned creatures" in the WebSocket documentation). The GM is
+            sent all of it. The player who controls the creature is sent `spell`, `slotLevel` and
+            `concentration` alone, and nobody else any of it. A copied map and an imported
+            campaign hold plain tokens.
+          properties:
+            casterCharacterId: { type: string, format: uuid }
+            casterTokenId: { type: string, nullable: true }
+            spell: { type: string }
+            slotLevel: { type: integer, nullable: true }
+            concentration: { type: boolean }
+            effectId: { type: string, format: uuid, nullable: true, description: 'The effect on the token that counts its rounds, sent to the GM alone; null for no clock.' }
+            castAt: { type: string, nullable: true, description: "When the caster's concentration began, as the sheet says." }
+            released: { type: boolean, description: "True once the caster has lost control and the creature stayed." }
+
+    SummonInput:
+      type: object
+      description: |
+        Who summoned a creature, and with what. 400 when the caster is not a character of the
+        campaign, `casterTokenId` is not a token of theirs, or `concentration` is true and the
+        caster's sheet does not concentrate on this spell now.
+      required: [casterCharacterId, spell, concentration]
+      properties:
+        casterCharacterId:
+          type: string
+          format: uuid
+        casterTokenId:
+          type: string
+          nullable: true
+          description: The caster's token, whose turn the rounds count on.
+        spell:
+          type: string
+          maxLength: 100
+          description: The spell's name as the caster's sheet has it.
+        slotLevel:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 9
+        concentration:
+          type: boolean
+          description: Whether the creature goes with the caster's concentration.
+        rounds:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 14400
+          description: Rounds until the spell ends. Omitted, there is no clock and the GM ends it; Conjure Elemental and Conjure Fey count 600.
 
     CarriedLight:
       type: object
@@ -20539,6 +20993,13 @@ components:
             type: string
             format: uuid
           description: Players who are sent this obscured token unmasked; ids that are not players of the campaign are dropped. Empty when omitted.
+        summon:
+          allOf:
+            - $ref: '#/components/schemas/SummonInput'
+          nullable: true
+          description: |
+            The spell that summoned the creature. A stored `summon` (a copy of a token) is
+            taken with the rounds the first has left while the same cast holds, else dropped.
         sightRadius:
           type: number
           minimum: 0

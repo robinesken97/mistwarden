@@ -686,6 +686,10 @@ describe('the attack rules', () => {
     expect(read('frontend/src/utils/rules/targetContext.ts')).toBe(read('backend/src/utils/rules/targetContext.ts'));
   });
 
+  it('read a stat block\'s traits with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/creatureTraits.ts')).toBe(read('backend/src/utils/rules/creatureTraits.ts'));
+  });
+
   it('decide a hit and its damage with the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/rules/attackAutomation.ts')).toBe(read('backend/src/utils/rules/attackAutomation.ts'));
   });
