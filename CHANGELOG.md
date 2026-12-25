@@ -13,6 +13,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (map tools, Draw and Mapmaker)
 - The cards of DM tools, Draw, Mapmaker, Fit the grid, Display, Spirit Layer and the View menu have the approved look: tools as a grid of symbols, seldom used actions behind "...", Fit the grid as its own window.
+- **Colours** stand in the same six columns on every card. Draw has Brown and Pink, Lights Blood Red, Deep Blue and Rose; Walls no longer lists Yellow, which the wheel still picks.
 
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.

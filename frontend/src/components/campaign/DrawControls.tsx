@@ -142,6 +142,8 @@ const AUDIENCES: SegOption<boolean>[] = [{ value: false, label: 'Everyone' }, { 
 export const drawSwatches = (playerColour: string): Swatch[] => [
   { name: 'Your color', value: playerColour },
   ...DRAWING_LIMITS.namedColors.map((value, i) => ({ name: COLOUR_NAMES[i], value })),
+  { name: 'Brown', value: '#92400e' },
+  { name: 'Pink', value: '#ec4899' },
 ];
 
 /** Draw's card body (the rail's pencil; on a phone the same body as a strip). */
@@ -178,7 +180,6 @@ export default function DrawControls({
         {kind !== 'eraser' && (
           <ColourGrid
             label="Color"
-            columns={5}
             swatches={drawSwatches(playerColour)}
             value={settings.color}
             onChange={(color) => onSettingsChange({ color })}
