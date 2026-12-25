@@ -195,7 +195,7 @@ export default function ThemePicker({
             </Select>
           )}
         />
-        <p className="pt-3 text-xl leading-7 text-ink-secondary" style={{ fontFamily: font.heading }}>
+        <p className="pt-5 text-xl leading-7 text-ink-secondary [text-box:trim-both_cap_alphabetic]" style={{ fontFamily: font.heading }}>
           The quick brown fox jumps over the lazy dog.
         </p>
       </RowGroup>
