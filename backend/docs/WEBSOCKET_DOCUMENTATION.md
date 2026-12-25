@@ -830,6 +830,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `check.roll`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read`, `item.use` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `feature.heal` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.giveBack` | 20 a second | `error` once; through the acknowledgement when there is one |
