@@ -569,11 +569,16 @@ describe('page one of the printed sheet', () => {
     });
     expect(container.querySelector('[aria-label="7 hit dice"]')!.parentElement).toHaveTextContent(/d10.*Paladin/);
     expect(container.querySelector('[aria-label="5 hit dice"]')!.parentElement).toHaveTextContent(/d6.*Sorcerer/);
+    // The head line: each class its own symbol.
+    const classes = [...container.querySelectorAll('.pp-subtitle .pp-parts > span')].find((part) => part.textContent!.includes('Sorcerer'))!;
+    expect(classes).toHaveTextContent('Paladin 7 / Sorcerer 5');
+    expect(classes.querySelectorAll('img, svg')).toHaveLength(2);
   });
 
   it('puts race, class and the rest on one line and leaves fields to write into', () => {
     const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
-    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5 Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500', 'Player Sam']);
+    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5', 'Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500', 'Player Sam']);
+    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].slice(1, 4).map((part) => part.querySelectorAll('img, svg').length)).toEqual([1, 1, 1]);
     const tiles = [...container.querySelectorAll('.pp-tile')];
     expect(tiles.find((t) => t.textContent!.startsWith('Hit Points'))).toHaveTextContent(/^Hit Pointsof 44Temp$/);
     expect(container.querySelector('[aria-label="5 hit dice"]')!.children).toHaveLength(5);

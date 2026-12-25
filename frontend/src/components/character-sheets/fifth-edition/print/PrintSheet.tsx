@@ -10,6 +10,7 @@
 import { Fragment, createElement, type CSSProperties, type ReactNode } from 'react';
 import { Check, Circle, CircleCheckBig, Coins, Eye, Footprints, Heart, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
+import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
 import { FeatureSymbol, usePageOne } from './PrintFeatures';
@@ -171,8 +172,11 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   if ((data.darkvisionFeet ?? 0) > 0) tiles.push(['Darkvision', Eye, `${data.darkvisionFeet} ft`]);
 
   const identity = [
-    <>Level {data.level} {data.race}</>,
-    data.class && <><PrintPicture src={classPicture({ name: classNames[0]! })} />{classNames.length > 1 ? sheetClassLevels(data).map((c) => `${c.name} ${c.level}`).join(' / ') : data.class}</>,
+    <>Level {data.level}</>,
+    data.race && <><PrintPicture src={originSymbol('species', { name: data.race }).src} />{data.race}</>,
+    data.class && (classNames.length > 1
+      ? sheetClassLevels(data).map((c, i) => <Fragment key={c.name}>{i > 0 && ' / '}<PrintPicture src={classPicture({ name: c.name })} />{c.name} {c.level}</Fragment>)
+      : <><PrintPicture src={classPicture({ name: classNames[0]! })} />{data.class}</>),
     data.background && <><Ico>{createElement(optionIcon('background', data.background))}</Ico>{data.background}</>,
     data.alignment,
     data.experiencePoints !== undefined && `XP ${xpText(data.experiencePoints)}`,
