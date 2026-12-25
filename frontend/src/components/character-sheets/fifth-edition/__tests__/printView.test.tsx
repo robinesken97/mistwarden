@@ -13,7 +13,7 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { PrintSheet } from '../print/PrintSheet';
-import { cardText, collectPrintSpells, inPages, packPages, CARD_TEXT_MAX } from '@/utils/printSpells';
+import { cardText, collectPrintSpells, defaultPaper, inPages, packPages, CARD_TEXT_MAX } from '@/utils/printSpells';
 import { contrastRatio } from '@/utils/color';
 import printCss from '@/styles/print.css?raw';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -136,6 +136,18 @@ describe('the artwork of the printed sheet', () => {
     expect(document.querySelector('.print-root')).not.toHaveAttribute('data-art');
     expect(document.querySelector('.pp-framed, .pp-block')).toBeNull();
     expect(document.querySelectorAll('section.print-page')).toHaveLength(2);
+  });
+
+  it('sets the paper and the frame from the address, Letter by default where it is the office paper', async () => {
+    expect(['en-US', 'en-CA', 'es-MX', 'de-DE', 'en-GB', 'en', ''].map(defaultPaper)).toEqual(['letter', 'letter', 'letter', 'a4', 'a4', 'a4', 'a4']);
+    renderPage('?show=sheet&paper=letter');
+    await screen.findByText('Ilsa');
+    const root = () => document.querySelector<HTMLElement>('.print-root')!;
+    expect(document.body.textContent).toContain('size: letter;');
+    expect(root().style.getPropertyValue('--pp-height')).toBe('258mm');
+    fireEvent.click(screen.getByRole('radio', { name: 'A4' }));
+    await waitFor(() => expect(root().style.getPropertyValue('--pp-height')).toBe('279mm'));
+    expect(document.body.textContent).toContain('size: A4;');
   });
 
   it('draws every coloured mark at 3 to 1 or more on white', () => {

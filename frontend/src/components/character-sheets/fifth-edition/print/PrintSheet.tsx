@@ -60,7 +60,7 @@ import { ORDINAL } from '@/utils/featureUses';
 import { inspirationCount } from '@/utils/inspiration';
 import { attackFacts, listedAttacks, sheetDerivedAttacks, type AttackRow } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
-import { otherCastingSheets } from '@/utils/printSpells';
+import { otherCastingSheets, type PaperSize } from '@/utils/printSpells';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { xpText } from '@/utils/sheetMechanics';
 
@@ -133,7 +133,7 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, art = true }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; art?: boolean }) {
+export function PrintSheet({ character, derived, linked, art = true, paper = 'a4' }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; art?: boolean; paper?: PaperSize }) {
   const data = character.data as FifthEditionCharacterData;
   // Weight only where the character's campaign tracks encumbrance (p12).
   const weighs = showsItemWeight(character.campaign);
@@ -438,5 +438,5 @@ export function PrintSheet({ character, derived, linked, art = true }: { charact
         data.treasure?.trim() && (<Fragment key="treasure"><h2 className="pp-h print-heading">Treasure</h2><p className="pp-text">{data.treasure}</p></Fragment>),
   ] : [];
 
-  return <PrintPages art={art} groups={[first, second, story]} />;
+  return <PrintPages art={art} paper={paper} groups={[first, second, story]} />;
 }

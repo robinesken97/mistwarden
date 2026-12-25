@@ -8,13 +8,11 @@
 
 import { useId } from 'react';
 import { LANTERN_BODY, LANTERN_FLAME } from '@/components/common/MistwardenArt';
+import { PAPERS, type PaperSize } from '@/utils/printSpells';
 import { placedDrawing } from './PrintSymbol';
 
-// The box in CSS px: 190 x 250 mm, as .pp-framed in print.css.
-const W = 718;
-const H = 945;
 /** The outer frame line: from the sides, from the top (the lantern stands over it) and from the foot (the symbols stand on it). */
-const X1 = 4, X2 = W - 4, Y1 = 18, Y2 = H - 8, MID = W / 2;
+const X1 = 4, Y1 = 18;
 /** Half the gap the lantern and the foot's symbols leave in the line. */
 const TOP_GAP = 34, FOOT_GAP = 94;
 const FOOT = ['class-swords', 'choice-spell-book', 'd20-20', 'item-scroll', 'item-potion'];
@@ -26,10 +24,14 @@ const TOWER = '8 100,16 22,0 22,0 10,14 10,14 0,30 0,30 10,42 10,42 0,58 0,58 10
 const points = (shape: string, x: number, y: number, w: number, h: number) =>
   shape.split(',').map((pair) => { const [a, b] = pair.split(' ').map(Number); return `${x + (a! * w) / 100},${y + (b! * h) / 100}`; }).join(' ');
 
-/** The corners' inner line, inside which the scene and the hills are cut. */
-const INSIDE = `M${X1 + 6} ${Y1 + 16}a10 10 0 0 0 10-10H${X2 - 16}a10 10 0 0 0 10 10V${Y2 - 16}a10 10 0 0 0-10 10H${X1 + 16}a10 10 0 0 0-10-10z`;
+/** The box in CSS px (as .pp-framed is, from the paper's mm), its right and foot line and its middle. */
+function box(paper: PaperSize) {
+  const px = (mm: number) => Math.round((mm * 96) / 25.4);
+  const W = px(PAPERS[paper].width), H = px(PAPERS[paper].height);
+  return { W, H, X2: W - 4, Y2: H - 8, MID: W / 2 };
+}
 
-function Scene({ first }: { first: boolean }) {
+function Scene({ first, W, Y2 }: { first: boolean; W: number; Y2: number }) {
   const foot = Y2 - 6;
   const k = first ? 0.82 : 0.4;
   return (
@@ -60,12 +62,15 @@ function Scene({ first }: { first: boolean }) {
 }
 
 /** `first`: the whole night scene; else only the pale hills, so that long texts stay easy to read. */
-export function PrintArt({ first }: { first: boolean }) {
+export function PrintArt({ first, paper }: { first: boolean; paper: PaperSize }) {
   const clip = useId();
+  const { W, H, X2, Y2, MID } = box(paper);
+  // The corners' inner line, inside which the scene and the hills are cut.
+  const inside = `M${X1 + 6} ${Y1 + 16}a10 10 0 0 0 10-10H${X2 - 16}a10 10 0 0 0 10 10V${Y2 - 16}a10 10 0 0 0-10 10H${X1 + 16}a10 10 0 0 0-10-10z`;
   return (
     <svg className="pp-art" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false" data-art-scene={first ? 'night' : 'hills'}>
-      <clipPath id={clip}><path d={INSIDE} /></clipPath>
-      <g clipPath={`url(#${clip})`}><Scene first={first} /></g>
+      <clipPath id={clip}><path d={inside} /></clipPath>
+      <g clipPath={`url(#${clip})`}><Scene first={first} W={W} Y2={Y2} /></g>
       <path className="pp-line" d={`M${X1 + 34} ${Y1}H${MID - TOP_GAP}M${MID + TOP_GAP} ${Y1}H${X2 - 34}M${X1} ${Y1 + 34}V${Y2 - 34}M${X2} ${Y1 + 34}V${Y2 - 34}M${X1 + 34} ${Y2}H${MID - FOOT_GAP}M${MID + FOOT_GAP} ${Y2}H${X2 - 34}`} />
       <path className="pp-line-thin" d={`M${X1 + 34} ${Y1 + 6}H${MID - TOP_GAP}M${MID + TOP_GAP} ${Y1 + 6}H${X2 - 34}M${X1 + 6} ${Y1 + 34}V${Y2 - 34}M${X2 - 6} ${Y1 + 34}V${Y2 - 34}M${X1 + 34} ${Y2 - 6}H${MID - FOOT_GAP}M${MID + FOOT_GAP} ${Y2 - 6}H${X2 - 34}`} />
       {([[X1, Y1, 1, 1], [X2, Y1, -1, 1], [X1, Y2, 1, -1], [X2, Y2, -1, -1]] as const).map(([x, y, sx, sy]) => (

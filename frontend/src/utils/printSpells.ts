@@ -70,6 +70,22 @@ export function inPages<T>(items: readonly T[], size: number): T[][] {
 }
 
 /**
+ * The printed paper (mm): its width, the @page margin, and the framed box that fills it, so that the white above and below
+ * the frame is equal. WebKit puts a box on a second page unless it is about 2 mm shorter than the printable height
+ * (measured: A4 at 8 mm holds 279 mm, not 280), which Letter's smaller foot margin allows for.
+ */
+export const PAPERS = {
+  a4: { sheet: 210, margin: '8mm', width: 193, height: 279 },
+  letter: { sheet: 216, margin: '10mm 10mm 8mm', width: 195, height: 258 },
+} as const;
+export type PaperSize = keyof typeof PAPERS;
+
+/** Letter where it is the office paper (United States, Canada, Mexico), else A4. */
+export function defaultPaper(locale: string = navigator.language): PaperSize {
+  try { return ['US', 'CA', 'MX'].includes(new Intl.Locale(locale).region ?? '') ? 'letter' : 'a4'; } catch { return 'a4'; }
+}
+
+/**
  * Blocks of known height onto pages of `room` height (0: not measured, all
  * fit): a block with `starts` opens a new page, a block never splits, and one
  * taller than a page stands alone on a page that is not `framed`.

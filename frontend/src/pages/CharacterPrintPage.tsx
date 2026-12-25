@@ -24,6 +24,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
+import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
@@ -36,6 +37,7 @@ import '@/styles/print.css';
 type Part = 'sheet' | 'spells' | 'both';
 const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both']] as const;
 const LAYOUTS = [['cards', 'Cards'], ['list', 'List']] as const;
+const SIZES = [['a4', 'A4'], ['letter', 'Letter']] as const;
 
 const pick = <T extends string>(value: string | null, options: readonly (readonly [T, string])[], fallback: T): T =>
   (options.find(([v]) => v === value)?.[0] ?? fallback);
@@ -78,6 +80,8 @@ function PrintView({ character }: { character: Character }) {
   const part = pick<Part>(params.get('show'), PARTS, 'sheet');
   const layout = pick<SpellbookLayout>(params.get('layout'), LAYOUTS, 'cards');
   const art = params.get('art') !== 'off';
+  const size = pick<PaperSize>(params.get('paper'), SIZES, defaultPaper());
+  const measures = PAPERS[size];
   const { spells, ready: spellsReady } = usePrintSpells(character);
   // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
   const data = character.data as FifthEditionCharacterData;
@@ -120,7 +124,7 @@ function PrintView({ character }: { character: Character }) {
               </ScenesMenu>
             )}
           />
-          <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:items-end">
+          <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:flex-wrap md:items-end">
             <div className="md:w-80">
               <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
             </div>
@@ -132,6 +136,9 @@ function PrintView({ character }: { character: Character }) {
                 onChange={(v) => set('layout', v)}
                 disabled={part === 'sheet'}
               />
+            </div>
+            <div className="md:w-40">
+              <ChoiceSegments label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} />
             </div>
             <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
               <FieldLabel as="div">Artwork</FieldLabel>
@@ -155,8 +162,14 @@ function PrintView({ character }: { character: Character }) {
           {form.error && <p role="alert" className="mx-4 mt-4 rounded-xl border border-hairline p-4 text-sm text-danger-ink">{form.error}</p>}
         </div>
         <div ref={paper.ref} className={cn('mt-4 bg-surface-dark p-4 md:min-h-0 md:flex-1 md:overflow-y-auto print:contents', scrollFade(paper.more, { axis: 'y' }))}>
-          <div className="print-root" data-art={art || undefined}>
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} art={art} />}
+          {/* The paper's size and the white round it: a @page rule takes no class or variable. */}
+          <style>{`@page { size: ${size === 'a4' ? 'A4' : 'letter'}; margin: ${measures.margin}; }`}</style>
+          <div
+            className="print-root"
+            data-art={art || undefined}
+            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
+          >
+            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} art={art} paper={size} />}
             {part !== 'sheet' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
           </div>
         </div>

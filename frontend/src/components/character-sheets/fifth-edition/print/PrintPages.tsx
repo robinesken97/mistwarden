@@ -8,17 +8,17 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { packPages } from '@/utils/printSpells';
+import { packPages, type PaperSize } from '@/utils/printSpells';
 import { PrintArt } from './PrintArt';
 
 /** `groups`: each starts a new page; its blocks are never split. False and empty blocks are left out. */
-export function PrintPages({ groups, art }: { groups: ReactNode[][]; art: boolean }) {
+export function PrintPages({ groups, art, paper }: { groups: ReactNode[][]; art: boolean; paper: PaperSize }) {
   const kept = groups.map((blocks) => blocks.filter(Boolean)).filter((blocks) => blocks.length > 0);
   if (!art) return kept.map((blocks, i) => <section key={i} className="print-page print-paper" data-print-part="sheet">{blocks}</section>);
-  return <FramedPages groups={kept} />;
+  return <FramedPages groups={kept} paper={paper} />;
 }
 
-function FramedPages({ groups }: { groups: ReactNode[][] }) {
+function FramedPages({ groups, paper }: { groups: ReactNode[][]; paper: PaperSize }) {
   const root = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<{ room: number; heights: number[] }>({ room: 0, heights: [] });
   const blocks = groups.flatMap((group) => group.map((node, i) => ({ node, starts: i === 0 })));
@@ -41,7 +41,7 @@ function FramedPages({ groups }: { groups: ReactNode[][] }) {
       {pages.map((page, i) => (
         <section key={i} className="print-page print-paper" data-print-part="sheet">
           <div className={page.framed ? 'pp-framed' : 'pp-unframed'}>
-            {page.framed && <PrintArt first={i === 0} />}
+            {page.framed && <PrintArt first={i === 0} paper={paper} />}
             {page.blocks.map((at) => <div key={at} data-block={at} className="pp-block">{blocks[at]!.node}</div>)}
           </div>
         </section>
