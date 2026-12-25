@@ -39,7 +39,7 @@ import type { FeatureHeal } from '@/utils/rules/effects/model';
 import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
-import { sending } from '../target/keptIds';
+import { EARLIER_COUNTED, sending } from '../target/keptIds';
 import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
@@ -206,6 +206,7 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
     });
     const lost = !answer.ok && 'local' in answer && !!answer.local;
     kept.answered({ lost, taken: answer.ok });
+    if (answer.ok && answer.repeated) told(`${EARLIER_COUNTED}${answer.points ? `: ${answer.points.left} left` : ''}.`);
     return { answer, lost };
   };
   /** The window's points and cure, for the creature pressed on the map. */

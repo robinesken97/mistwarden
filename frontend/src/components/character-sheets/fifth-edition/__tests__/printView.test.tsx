@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import type { SpellSummary, SpellTemplate } from '@/types/spells';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
 import { collectPrintSpells, deckRows, levelCut, defaultPaper, packPages } from '@/utils/printSpells';
@@ -420,16 +420,18 @@ describe('the print view', () => {
 
 describe('the sheet’s Print / PDF', () => {
   it('opens the print view in a new tab where the sheet offers it', () => {
-    render(<FifthEditionCharacterView character={wizard()} printable />);
-    const link = screen.getByRole('link', { name: /print \/ pdf/i });
+    render(<WideSheet character={wizard()} printable />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    const link = screen.getByRole('menuitem', { name: 'Print' });
     expect(link).toHaveAttribute('href', '/characters/char-1/print');
     expect(link).toHaveAttribute('target', '_blank');
-    expect(link.className).toContain('min-h-11');
   });
 
   it('is not there unless offered (a template)', () => {
-    render(<FifthEditionCharacterView character={wizard()} />);
-    expect(screen.queryByRole('link', { name: /print \/ pdf/i })).toBeNull();
+    render(<WideSheet character={wizard()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('menuitem', { name: 'Print' })).toBeNull();
   });
 });
 

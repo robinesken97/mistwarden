@@ -9,6 +9,9 @@ import type { Modifiers, SheetCore } from './model/core';
 import type { SheetRoll } from './useSheetRoll';
 
 export type SheetProps = ComponentProps<typeof FifthEditionCharacterView> & {
+  /** The player rolls real dice (the sheet's switch): what a roll came to may be typed. */
+  realDice?: boolean;
+
   /** The table's: the token the sheet was opened from, and whom it is shown to. */
   tokenId?: string;
   viewerId?: string;

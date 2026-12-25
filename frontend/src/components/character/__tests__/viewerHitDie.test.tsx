@@ -1,8 +1,7 @@
 // Added for Mistwarden on 2026-12-11.
 /**
  * The campaign dialog spends a hit die as it always did, through the table's socket (the server applies it),
- * never as a saved sheet change (that is the play page's). Play, where the dialog offers it, sits in the strip
- * beside Close and not among the header's chips.
+ * never as a saved sheet change (that is the play page's).
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -19,8 +18,8 @@ vi.mock('@/services/api', () => {
   const api = { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }), updateCharacter: h.updateCharacter, getCharacter: vi.fn() };
   return { api, default: api };
 });
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onSpendHitDie }: { onSpendHitDie?: (i: number, roll: { expression: string; purpose: string }) => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onSpendHitDie }: { onSpendHitDie?: (i: number, roll: { expression: string; purpose: string }) => void }) => (
     <button type="button" onClick={() => onSpendHitDie?.(0, { expression: '1d6', purpose: 'Spend a Hit Die' })}>Spend</button>
   ),
 }));
@@ -45,12 +44,4 @@ describe('the campaign dialog', () => {
     }));
   });
 
-  it('puts Play beside Close when given one, and nowhere when not', () => {
-    const onPlay = vi.fn();
-    const { rerender } = render(<CharacterSheetViewerModal character={character} membership={membership} onPlay={onPlay} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-    expect(onPlay).toHaveBeenCalled();
-    rerender(<CharacterSheetViewerModal character={character} membership={membership} onClose={() => {}} />);
-    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument();
-  });
 });

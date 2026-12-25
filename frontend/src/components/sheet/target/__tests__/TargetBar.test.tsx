@@ -255,6 +255,82 @@ describe('what a hit may use, and only a hit', () => {
     expect(smiteOn()).toBe(true);
   });
 
+  it('asks about undead at the switch where the hit will not ask: by hand, the last slot already marked off', async () => {
+    slots.mode = 'manual';
+    sheet.now = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended: 4 } } as never } };
+    draw();
+    await smiteInRow();
+    expect(screen.getByRole('switch', { name: 'Undead or fiend' })).toBeInTheDocument();
+  });
+
+  const lastSlot = (expended: number) => ({ ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended } } as never } });
+  it.each([
+    ['manual', 'No', '2d8'],
+    ['manual', 'Yes, +1d8', '3d8'],
+    ['suggest', 'No', '2d8'],
+    ['suggest', 'Yes, +1d8', '3d8'],
+  ])('the last slot gone after the switch (%s): the kind is asked before the target, once (%s)', async (mode, answer, dice) => {
+    slots.mode = mode;
+    sheet.now = lastSlot(3);
+    const view = draw();
+    await smiteInRow();
+    if (mode === 'suggest') await userEvent.click(button(/Keep slot/));
+    sheet.now = lastSlot(4);
+    view.rerender(<Sheet />);
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    expect(useTargets.getState().choice).toBeNull();
+    await userEvent.click(button(answer));
+    await act(async () => pressTarget('orc'));
+    expect(asked()).toMatchObject({ damage: { expression: `1d8+3+${dice}` } });
+    await userEvent.click(button(/^Roll Longsword: damage/));
+    expect(roll.damage.mock.lastCall![0]).toBe(`1d8+3+${dice}`);
+  });
+
+  it('a viewer who sees every creature\'s kind is not asked before the target', async () => {
+    slots.mode = 'manual';
+    campaign.userRole = 'GM';
+    useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile', statBlock: { creatureType: 'Medium humanoid' } }) } });
+    sheet.now = lastSlot(3);
+    const view = draw();
+    await smiteInRow();
+    sheet.now = lastSlot(4);
+    view.rerender(<Sheet />);
+    await attackOrc();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(asked()).toMatchObject({ damage: { expression: '1d8+3+2d8' } });
+  });
+
+  it('switching it on asks nothing about undead while a target can still be chosen', async () => {
+    draw();
+    await smiteInRow();
+    expect(smiteOn()).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    sheet.now = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } } as never } };
+    draw();
+    await smiteInRow();
+    expect(screen.getByRole('dialog', { name: 'Divine Smite' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Undead or fiend' })).toBeNull();
+  });
+
+  it.each([
+    ['No', 'No', '1d8+3+2d8'],
+    ['Yes', 'Yes, +1d8', '1d8+3+3d8'],
+  ])('Without target: the kind is asked at the damage roll, one roll and one slot: %s', async (_, answer, dice) => {
+    draw();
+    await smiteInRow();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await userEvent.click(button('Without target'));
+    await userEvent.click(button(/^Roll Longsword: damage/));
+    expect(roll.damage).not.toHaveBeenCalled();
+    expect(spent).toEqual([]);
+    await userEvent.click(button(answer));
+    expect(roll.damage).toHaveBeenCalledTimes(1);
+    expect(roll.damage.mock.lastCall![0]).toBe(dice);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 1 })]);
+    expect(smiteOn()).toBe(false);
+  });
+
   it('a refusal costs nothing', async () => {
     socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Total cover' } as never);
     draw();

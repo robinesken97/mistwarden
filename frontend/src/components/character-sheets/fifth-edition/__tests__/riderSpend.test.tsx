@@ -9,7 +9,7 @@ import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList } from '../components/AttacksList';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import type { DiceRolledEvent } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
@@ -444,6 +444,10 @@ describe('once per turn, in another creature\u2019s turn', () => {
 });
 
 describe('Divine Smite on the whole sheet', () => {
+  const sword = () => document.querySelector('[data-attack-entry="Longsword"]') as HTMLElement;
+  const toggle = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' });
+  const smite = () => userEvent.click(toggle());
+  const hitFor = (expression: string) => userEvent.click(screen.getByRole('button', { name: `Roll Longsword: damage ${expression}` }));
   /** The view over a sheet that is written as useSheetActions writes it. */
   function View({ onRoll, onRollForResult }: { onRoll: () => Promise<boolean>; onRollForResult?: () => Promise<{ made: boolean; result: DiceRolledEvent }> }) {
     const [sheet, setSheet] = React.useState(paladin());
@@ -452,25 +456,22 @@ describe('Divine Smite on the whole sheet', () => {
       slotsOnCast: 'auto', cast: async () => {}, concentrate: () => {}, markSlot: () => {},
       recordRiders: async (uses: readonly RiderSpend[]) => { record(uses); setSheet((now) => recordRiderUses(now, uses)); return true; },
     } as unknown as SheetLive;
-    return <FifthEditionCharacterView character={fifthEditionCharacter(sheet as unknown as Record<string, unknown>)} live={live} onRoll={onRoll} onRollForResult={onRollForResult} />;
+    return <WideSheet character={fifthEditionCharacter(sheet as unknown as Record<string, unknown>)} live={live} onRoll={onRoll} onRollForResult={onRollForResult} />;
   }
-  const tab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
 
-  it('keeps the pick across the Spells tab after a refused roll, says its slot is spent, and the next try spends nothing more', async () => {
+  it('keeps the pick after a refused roll, says its slot is spent, and the next try spends nothing more', async () => {
     let made = false;
     render(<View onRoll={() => Promise.resolve(made)} />, { wrapper: Providers });
-    await add();
+    await smite();
     await pick(1);
-    await damage('1d8+3+2d8');
-    await tab(/^Spells/);
-    await tab(/^Overview/);
-    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
-    expect(row('Longsword').getByText('Slot already spent')).toBeTruthy();
+    await hitFor('1d8+3+2d8');
+    expect(toggle()).toBeChecked();
+    expect(sword().textContent).toContain('Slot already spent');
     made = true;
-    await damage('1d8+3+2d8');
+    await hitFor('1d8+3+2d8');
     expect(left(1)).toBe(3);
-    expect(row('Longsword').queryByText('Added to the next roll')).toBeNull();
-    expect(row('Longsword').queryByText('Slot already spent')).toBeNull();
+    expect(toggle()).not.toBeChecked();
+    expect(sword().textContent).not.toContain('Slot already spent');
   });
 
   it('after a refused critical roll the next try is the critical hit still', async () => {
@@ -478,15 +479,15 @@ describe('Divine Smite on the whole sheet', () => {
     const onRoll = vi.fn(() => Promise.resolve(made));
     const nat20 = { result: 26, breakdown: { rolls: [{ type: 'dice', sides: 20, count: 1, results: [20] }] } } as unknown as DiceRolledEvent;
     render(<View onRoll={onRoll} onRollForResult={async () => ({ made: true, result: nat20 })} />, { wrapper: Providers });
-    await userEvent.click(within(screen.getByRole('list', { name: 'Can be added on Longsword' }).closest('[data-attack-entry]') as HTMLElement).getByRole('button', { name: /To hit/ }));
-    await add();
+    await userEvent.click(screen.getByRole('button', { name: /^Roll Longsword: to hit/ }));
+    await smite();
     await pick(1);
-    const crit = () => userEvent.click(screen.getByRole('button', { name: 'Crit damage 2d8+3+4d8' }));
+    const crit = () => userEvent.click(screen.getByRole('button', { name: 'Roll Longsword: Critical damage 2d8+3+4d8' }));
     await crit();
     made = true;
     await crit();
     expect(onRoll).toHaveBeenLastCalledWith('2d8+3+4d8', expect.stringMatching(/critical\)$/i), expect.anything());
-    expect(screen.queryByRole('button', { name: /^Crit damage/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /: Critical damage/ })).toBeNull();
   });
 });
 

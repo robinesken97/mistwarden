@@ -192,20 +192,30 @@ describe('preparing', () => {
   const prepare = () => userEvent.click(button(/Prepared/));
   const toggle = (name: string) => userEvent.click(screen.getByRole('switch', { name: `Prepare ${name}` }));
 
-  it('saves nothing until Done, which stays off and counts until the choice is full', async () => {
+  it('saves nothing until the closing button, which says the count below the maximum and Done at it', async () => {
     const l = live();
     await open(caster('sp-paladin'), { live: l });
     await prepare();
     expect(screen.queryByRole('switch', { name: 'Prepare Sanctuary' })).toBeNull();
     expect(screen.getAllByRole('img', { name: 'Always prepared' }).length).toBe(4);
     await toggle('Bless');
-    expect(button('4 of 5 chosen')).toBeDisabled();
+    expect(button('Save 4 of 5')).toBeEnabled();
     await toggle('Find Steed');
     expect(l.setPrepared).not.toHaveBeenCalled();
     await userEvent.click(button('Done'));
     expect(l.setPrepared).toHaveBeenCalledTimes(2);
     expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Bless', false);
     expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Find Steed', true);
+  });
+
+  it('saves fewer than the maximum', async () => {
+    const l = live();
+    await open(caster('sp-paladin'), { live: l });
+    await prepare();
+    await toggle('Bless');
+    await userEvent.click(button('Save 4 of 5'));
+    expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Bless', false);
+    expect(screen.queryByRole('switch', { name: 'Prepare Bless' })).toBeNull();
   });
 
   it('takes everything back with Cancel', async () => {
@@ -288,10 +298,13 @@ describe('a list that changes under the tab', () => {
     expect(l.setPrepared).toHaveBeenCalledWith(spells.findIndex((s) => s.name === 'Find Steed'), 'Find Steed', true);
   });
 
-  it('shows no dots for more slots than a level holds, only the count', async () => {
+  it('shows a stepper in place of the dots for more slots than a level holds', async () => {
     const casting = spellsOf('sp-paladin');
-    await open(caster('sp-paladin', { spellcasting: { ...casting, slots: { '1': { total: 25, expended: 0 }, '2': { total: 2, expended: 0 } } } }), { live: live() });
-    expect(screen.getByText('25 of 25')).toBeInTheDocument();
+    const l = live();
+    await open(caster('sp-paladin', { spellcasting: { ...casting, slots: { '1': { total: 25, expended: 0 }, '2': { total: 2, expended: 0 } } } }), { live: l });
+    expect(screen.getByText('25/25')).toBeInTheDocument();
+    await userEvent.click(button('Spend a slot of 1st level'));
+    expect(l.markSlot).toHaveBeenCalledWith(1, true);
     expect(screen.queryByRole('button', { name: /^1st level slot/ })).toBeNull();
     expect(button('2nd level slot 1 of 2, left: mark it used')).toBeInTheDocument();
   });
@@ -303,6 +316,18 @@ describe('a list that changes under the tab', () => {
     await userEvent.click(button('Aid'));
     expect(row('Aid').getByText('A sample text of the spell.')).toBeInTheDocument();
     expect(row('Aid').getByText('Mine: cast before the descent.')).toBeInTheDocument();
+  });
+
+  it('says the growth from the library\u2019s dice where the text has no paragraph of its own', async () => {
+    const aldric = caster('sp-paladin');
+    const key = queryKeys.campaignSpells(aldric.campaignId!);
+    const stored = queryClient.getQueryData<SpellSummary[]>(key)!;
+    const aid = (aldric.data as { spellcasting: { spells: Array<{ name: string; librarySpellId?: string }> } }).spellcasting.spells.find((x) => x.name === 'Aid')!;
+    queryClient.setQueryData(key, stored.map((x) => (x.id === aid.librarySpellId ? { ...x, higherLevel: '5' } : x)));
+    await open(aldric, { live: live() });
+    await userEvent.click(button('Aid'));
+    expect(row('Aid').getByText('+5 per slot level above 2nd')).toBeInTheDocument();
+    queryClient.setQueryData(key, stored);
   });
 
   it('keeps the concentrated spell under any filter', async () => {

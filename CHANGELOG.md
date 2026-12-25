@@ -4,6 +4,22 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (rolls typed by hand)
+- Where the campaign rolls its dice at the table, the server takes the total of a saving throw a spell or feature asks for, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice. The log says that it was typed. The fields show with the sheet's switch for real dice.
+
+### Fixed (characters of several classes)
+- The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
+
+### Fixed (Divine Smite keeps its die)
+- Divine Smite no longer loses its extra die against Undead and Fiends when the target is picked after the smite, or when slots are taken off by hand and none is left to ask about at the hit.
+
+### Changed (the old 5E sheet goes)
+- A 5E sheet opened in its window is the new sheet. It asks about Undead or Fiend for a smite against a target of unknown kind, saves fewer prepared spells than the maximum, and closes a concentration save in every mode.
+- In a form, the new sheet says on the own page in every Equipment slots mode that the own attacks are out of use, and no longer says that the form's page is at the table while the sheet shows it. Preparing asks for "1 spell", not "1 spells".
+
+### Added (the new character sheet)
+- In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
+
 ### Added (artwork on the printed sheet)
 - Every page of the printed sheet has a frame, a lantern and five symbols, the first one a night scene behind the content and later ones pale hills; group heads are lilac and damage symbols coloured. The switch **Artwork** on the print page turns it off for the plain black and white sheet.
 - Page one of the printed sheet has the class features, feats and traits with what is filled in by hand: empty circles for uses, boxes for point pools and foretold rolls, and the dice and save DCs. Each of them is a row with its short sentence underneath. Where page one has no room for all of them, feats and traits start under the attacks, class features run on under them, and the rest opens page two, and the text of an imported book's feature is read from the library. Hit points, hit dice, death saves, exhaustion, inspiration and spell slots are empty fields. The print page has a choice of A4 or Letter.
@@ -12,7 +28,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Equipment prints grouped (worn and held, potions and scrolls, gear, treasure) with coins and load, personality in four boxes, the backstory framed. A long card text stands in two level columns, and a sheet of many classes keeps its head line, hit dice and Spellcasting in order.
 
 ### Fixed (asked once, told only what changed)
-- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After ten minutes, when the server no longer knows the first use, it counts as a new one.
+- A use sent again after a lost answer says that the earlier one counted ("Your earlier use counted: 9 left."), and the next press is a new use.
+- With Action Surge's action still free, a net thrown after another weapon takes that action and is no longer refused.
+- When the turn passes from one hidden creature to another, players are no longer sent anything of it.
+- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After nine minutes, a minute before the server forgets the first use, it counts as a new one.
 - A net thrown after another weapon in the same Attack action is no longer taken silently: a player is asked, the DM is told.
 - A healer's kit can be used on any creature the player is sent, also one shown as unknown.
 - The turn order is sent to a player only when their own view of it changed.

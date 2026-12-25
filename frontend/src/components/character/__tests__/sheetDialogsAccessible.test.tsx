@@ -28,8 +28,8 @@ vi.mock('@/hooks/queries', () => ({
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn(), updateCharacter: vi.fn() },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: () => <p>sheet</p>,
+vi.mock('../../sheet/Sheet', () => ({
+  default: () => <p>sheet</p>,
 }));
 
 const character = {

@@ -21,8 +21,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }) },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string) => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onRoll }: { onRoll?: (expression: string, purpose: string) => void }) => (
     <button type="button" onClick={() => onRoll?.('1d20+3', 'Stealth')}>Stealth</button>
   ),
 }));
