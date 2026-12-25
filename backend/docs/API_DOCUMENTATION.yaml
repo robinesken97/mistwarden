@@ -13598,8 +13598,10 @@ paths:
         legendary creatures that hold the name, else to the one of just that
         name. Words under a `#`, `##` or `####` heading go to the creatures
         that hold its name, those of a group's `#` or `##` heading also to the
-        blocks that follow it. Optional rules under `Variant: ...` go to the
-        creatures of the heading above them, or to those the title names. All
+        blocks that follow it, and those of a chapter without blocks to the
+        later ones that have its name as a tag of their type. Optional rules
+        under `Variant: ...` go to the creatures the title names, else to
+        those of the heading above them. All
         but the two lair lists become the creature's `description`, in the
         order group, kind, creature, lair, optional rules. What names no
         creature is left out.

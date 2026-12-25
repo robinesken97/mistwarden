@@ -130,8 +130,9 @@ function headingOf(line: string): [string, string, string] | null {
 }
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
-/** Optional rules in a box of their own, never a section of the stat block: "Variant: Moulting Gloomwings". */
-const VARIANT_HEADING = /^\**Variants?:\**\s*(\S.*)$/i;
+/** Optional rules in a box of their own, never a section of the stat block: "Variant: Moulting Gloomwings", "Sidebar: Variant: ...". */
+const SIDEBAR = /^Sidebar:\s*(?=Variants?:)/i;
+const VARIANT_HEADING = /^\**(?:Sidebar:\s*)?\**Variants?:\**\s*(\S.*)$/i;
 const PLAIN_ENTRY_NAME = /^([A-Z][A-Za-z' -]{0,60}\((?:[^)]*;\s*)?(?:Recharges? [^)]*|Costs? \d+ Actions?|\d+\/Day)\))\.\s+(\S.*)$/;
 const SPELL_LIST_BULLET = /^[-*]\s+\*\*([^*]+?):?\*\*:?\s*(.+)$/;
 const SPELL_LIST_LABEL = /\bat will\b|\/day\b|\bper day\b|\b\d+(?:st|nd|rd|th) level\b|\bcantrips?\b|\bslots?\b/i;
@@ -225,6 +226,8 @@ interface OpenBlock {
   /** Whether it is a stat block: it has a bold Armor Class. */
   isStatBlock: boolean;
   legendary: boolean;
+  /** Its line of size, type and alignment. */
+  typeLine: string | null;
   /** Its own lair sections, read after its stat block. */
   ownLair: Set<ListKey>;
   /** Its row, with the words and the lair the file gives it elsewhere; `assigned` holds the indexes of all lines given to a creature. */
@@ -556,6 +559,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     stop: i,
     isStatBlock: boldArmorClass > 0,
     legendary: lists.legendaryActions.length > 0,
+    typeLine,
     ownLair: new Set(LAIR_LISTS.filter((key) => lists[key].length)),
     finish,
   };
@@ -633,8 +637,10 @@ const isNamed = (name: Word[], kind: Word[]): boolean => name.length === kind.le
 interface NamedBlock extends OpenBlock {
   words: Word[];
   title: string;
-  /** Whether a heading outside the blocks, or a lair, has just its name. */
-  ownHeading: boolean;
+  /** The chapter (the line of its `#` or `##` heading, -1 before the first) its block stands in. */
+  chapter: number;
+  /** The chapters of the headings outside the blocks, a lair's too, that have just its name. */
+  ownHeadings: Set<number>;
   /** The length of its words so far, and their paragraphs. */
   told: number;
   seen: Set<string>;
@@ -643,11 +649,13 @@ interface NamedBlock extends OpenBlock {
 interface Holders {
   /** The creatures whose name holds a kind's, in the file's order; through the end of a word only those with no heading of their own. */
   (kind: Word[]): NamedBlock[];
+  /** The same for a lair with headings in these chapters, which reaches also a creature with its block or its own heading in one of them. */
+  ofLair: (kind: Word[], chapters: Set<number>) => NamedBlock[];
   /** The creatures of just that name. */
   named: (kind: Word[]) => NamedBlock[];
   /** The creatures with this word anywhere in their name. */
   withWord: (word: Word) => NamedBlock[];
-  /** The most words a name has. */
+  /** The most words a name has, of those looked for in a title. */
   longest: number;
 }
 
@@ -669,10 +677,12 @@ function holdersIn(creatures: NamedBlock[]): Holders {
   const found = new Map<string, NamedBlock[]>();
   const holders = (kind: Word[]): NamedBlock[] => {
     const key = keyOf(kind);
-    const known = found.get(key) ?? candidates(kind).filter((c) => holds(c.words, kind, !c.ownHeading));
+    const known = found.get(key) ?? candidates(kind).filter((c) => holds(c.words, kind, !c.ownHeadings.size));
     found.set(key, known);
     return known;
   };
+  const ofLair = (kind: Word[], chapters: Set<number>): NamedBlock[] =>
+    candidates(kind).filter((c) => holds(c.words, kind, !c.ownHeadings.size || chapters.has(c.chapter) || [...c.ownHeadings].some((at) => chapters.has(at))));
   const byName = new Map<string, NamedBlock[]>();
   const named = (kind: Word[]): NamedBlock[] => {
     const key = keyOf(kind);
@@ -686,22 +696,29 @@ function holdersIn(creatures: NamedBlock[]): Holders {
     byWord.set(word[0], known);
     return known;
   };
-  return Object.assign(holders, { named, withWord, longest: creatures.reduce((most, c) => Math.max(most, c.words.length), 0) });
+  return Object.assign(holders, { ofLair, named, withWord, longest: Math.min(MOST_WORDS, creatures.reduce((most, c) => Math.max(most, c.words.length), 0)) });
 }
 
-/** Whom of `among` a variant's title names, or null: by the whole title, by a creature's full name in it, by its first word. */
+/** The words of a title, and of a name, that are looked at to find the one in the other. */
+const MOST_WORDS = 20;
+
+/**
+ * Whom of `among` a variant's title names, or null: by the whole title, by the longest full name of a creature in it (and
+ * then all that hold that name), by its first word.
+ */
 function variantTargets(title: Word[], among: Set<NamedBlock>, holders: Holders): NamedBlock[] | null {
   const ofThem = (found: NamedBlock[]) => found.filter((c) => among.has(c));
   const whole = ofThem(holders(title));
   if (whole.length) return whole;
   let inTitle: NamedBlock[] = [];
   let length = 0;
-  for (let from = 0; from < title.length; from++) {
-    for (let to = from + 1; to <= Math.min(title.length, from + holders.longest); to++) {
+  const looked = Math.min(title.length, MOST_WORDS);
+  for (let from = 0; from < looked; from++) {
+    for (let to = from + 1; to <= Math.min(looked, from + holders.longest); to++) {
       const name = title.slice(from, to);
       if (lengthOf(name) < length) continue;
-      const found = ofThem(holders.named(name));
-      if (!found.length) continue;
+      if (!ofThem(holders.named(name)).length) continue;
+      const found = ofThem([...new Set([...holders(name), ...holders.named(name)])]);
       inTitle = lengthOf(name) > length ? found : [...new Set([...inTitle, ...found])];
       length = lengthOf(name);
     }
@@ -731,7 +748,7 @@ interface LoreSection {
 }
 
 /** One kind's lair: every lair heading of its name, with the sections under them. */
-interface Lair { kind: Word[]; sections: LoreSection[] }
+interface Lair { kind: Word[]; chapters: Set<number>; sections: LoreSection[] }
 
 function loreSections(lines: string[], blocks: OpenBlock[]): LoreSection[] {
   // A ### variant is read as a section, any other ### heading's words stay out.
@@ -750,7 +767,7 @@ function loreSections(lines: string[], blocks: OpenBlock[]): LoreSection[] {
     const line = lines[i].trim();
     const heading = headingOf(line);
     if (heading) {
-      const title = heading[2].replace(/\*+/g, '').trim();
+      const title = heading[2].replace(/\*+/g, '').trim().replace(SIDEBAR, '');
       const level = heading[1].length;
       const list = level === 4 ? lairListOf(title) : null;
       const variant = level === 3 || level === 4 ? VARIANT_HEADING.exec(title)?.[1] : undefined;
@@ -786,15 +803,20 @@ const lairLines = (lines: string[], at: number[]): string[] =>
  * A lair ("A <name>'s Lair", a `##` or `####` heading, up to the next `##` or `###`) goes to the creatures whose name
  * holds <name> and which have legendary actions, or where none has, to those of just that name; of several lairs, a
  * creature takes the one with the longest name. A name is held in whole words, or from the end of one on ("Emberwyrm" and
- * a wyrm) by a creature that has no heading or lair of just its own name. Its `####` sections that name a creature are words on that creature.
+ * a wyrm) by a creature that has no heading or lair of just its own name; for a lair in the same chapter also by one that
+ * has. Its `####` sections that name a creature are words on that creature.
  *
- * Words under any other heading go to the creatures whose name holds the heading's (K). Those under a `#` or `##`
- * heading that is no creature's exact name and stands before all of K go also to the blocks that follow it, up to the
- * next such heading or the first block outside K with a `#` or `##` heading of its own name.
+ * Words under any other heading go to the creatures whose name holds the heading's (K); a `####` one reaches outside its
+ * chapter only names that begin with it. Those under a `#` or `##` heading that is no creature's exact name go also to
+ * the blocks that follow it, up to the next such heading or the first block outside K with a `#` or `##` heading of its
+ * own name; K is then without the creatures before it. Where none of K follows in the chapter and one stands before it,
+ * they go to K alone. A chapter without blocks ("Demons") goes also to the blocks after it, up to the next `#`, that
+ * have its name as a tag of their type ("fiend (demon)").
  *
- * Optional rules ("Variant: ...", a `####` heading, or a `###` one with no Armor Class) go to the creatures the `#` or
- * `##` heading above them goes to; of those, only to the ones the title names (variantTargets). Where that heading goes to
- * nobody, the whole file's are looked through. `variants` are the lines of the `###` ones whose words all went to a creature.
+ * Optional rules ("Variant: ...", a `####` heading, or a `###` one with no Armor Class) go to the creatures the title names
+ * (variantTargets), of those the `#` or `##` heading above them goes to, or of the whole file where that goes to nobody;
+ * else to the creature whose own `####` heading stands nearest above; else to all that heading goes to. `variants` are
+ * the lines of the `###` ones whose words all went to a creature.
  */
 function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, Lore>; assigned: Set<number>; variants: Set<number> } {
   const lore = new Map<number, Lore>();
@@ -805,7 +827,7 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
     return known;
   };
   const creatures: NamedBlock[] = blocks.filter((b) => b.isStatBlock).map((b) => ({
-    ...b, words: nameWords(b.name), title: b.name.replace(/\*+/g, '').trim().toLowerCase(), ownHeading: false, told: 0, seen: new Set(),
+    ...b, words: nameWords(b.name), title: b.name.replace(/\*+/g, '').trim().toLowerCase(), chapter: -1, ownHeadings: new Set(), told: 0, seen: new Set(),
   }));
   const titles = new Set(creatures.map((c) => c.title));
   /** The place in `creatures` of the first one at or after a line. */
@@ -820,11 +842,36 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
   };
   const sections = loreSections(lines, blocks);
   const holders = holdersIn(creatures);
+  const isChapter = (s: LoreSection): boolean => s.level <= 2 && !s.lair;
+  const chapterLines = sections.filter(isChapter).map((s) => s.line);
+  /** The chapter each section stands in, a chapter's heading in its own. */
+  const chapterOf = new Map<LoreSection, number>();
+  let open = -1;
+  for (const s of sections) {
+    if (isChapter(s)) open = s.line;
+    chapterOf.set(s, open);
+  }
+  let at = -1;
+  for (const c of creatures) {
+    while (at + 1 < chapterLines.length && chapterLines[at + 1] < c.line) at++;
+    c.chapter = at < 0 ? -1 : chapterLines[at];
+  }
+  /** Whom a `####` heading names: outside its own chapter only those whose name begins with its words. */
+  const under4 = new Map<string, NamedBlock[]>();
+  const namedBy = (s: LoreSection): NamedBlock[] => {
+    const kind = kindOf(s.title);
+    if (s.level !== 4) return holders(kind);
+    const chapter = chapterOf.get(s)!;
+    const key = `${chapter} ${keyOf(kind)}`;
+    const known = under4.get(key) ?? holders(kind).filter((c) => c.chapter === chapter || kind.every((word, n) => n < c.words.length && sameWord(c.words[n], word)));
+    under4.set(key, known);
+    return known;
+  };
   // Before any heading is matched: a creature with one of its own takes nothing through the end of a word.
   for (const s of sections) {
     if (s.level === 3 || s.level > 4 || s.variant || lairListOf(s.title)) continue;
     const kind = kindOf(s.lair ?? s.title);
-    for (const c of holders.named(kind)) c.ownHeading = true;
+    for (const c of holders.named(kind)) c.ownHeadings.add(chapterOf.get(s)!);
   }
   /** Add to a creature's words, unless they already fill a description twice over: what follows would be cut. */
   const room = STAT_BLOCK_LIMITS.maxCreatureDescriptionLength * 2;
@@ -854,18 +901,19 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
       const kind = kindOf(section.lair);
       inLair = kind[0]?.flatMap((w) => lairsByWord.get(w) ?? []).find((l) => isNamed(l.kind, kind)) ?? null;
       if (!inLair) {
-        lairs.push(inLair = { kind, sections: [] });
+        lairs.push(inLair = { kind, chapters: new Set(), sections: [] });
         for (const w of kind[0] ?? []) lairsByWord.set(w, [...(lairsByWord.get(w) ?? []), inLair]);
       }
     }
+    if (section.lair) inLair?.chapters.add(chapterOf.get(section)!);
     if (!inLair || section.level > 4 || section.variant) continue;
-    if (!section.lair && !section.parts[0].list && holders(kindOf(section.title)).length) continue;
+    if (!section.lair && !section.parts[0].list && namedBy(section).length) continue;
     inSomeLair.add(section);
     inLair.sections.push(section);
   }
   const lairOf = new Map<NamedBlock, Lair>();
   for (const lair of lairs) {
-    for (const c of holders(lair.kind)) {
+    for (const c of holders.ofLair(lair.kind, lair.chapters)) {
       const other = lairOf.get(c);
       if (!other || lengthOf(lair.kind) > lengthOf(other.kind)) lairOf.set(c, lair);
     }
@@ -913,29 +961,51 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
   }
 
   // The words on groups, kinds and single creatures.
-  const isChapter = (s: LoreSection): boolean => s.level <= 2 && !s.lair;
   const chapterNames = new Set(sections.filter(isChapter).map((s) => s.title.toLowerCase()));
   /** For each section, the line of the next one that is a chapter. */
   const nextChapter: number[] = [];
-  for (let k = sections.length - 1, next = lines.length; k >= 0; k--) {
+  /** And of the next `#` heading. */
+  const nextTop: number[] = [];
+  for (let k = sections.length - 1, [next, top] = [lines.length, lines.length]; k >= 0; k--) {
     nextChapter[k] = next;
+    nextTop[k] = top;
     if (isChapter(sections[k])) next = sections[k].line;
+    if (sections[k].level === 1) top = sections[k].line;
   }
+  /** The creatures by the tags in brackets of their type: "fiend (demon)". */
+  const byTag = new Map<string, Array<{ tag: Word[]; creature: NamedBlock }>>();
+  for (const creature of creatures) {
+    for (const [, tags] of (creature.typeLine ?? '').matchAll(/\(([^()]*)\)/g)) {
+      for (const tag of tags.split(',').map(nameWords)) {
+        for (const form of tag[0] ?? []) byTag.set(form, [...(byTag.get(form) ?? []), { tag, creature }]);
+      }
+    }
+  }
+  const taggedAs = (kind: Word[]): NamedBlock[] => [...new Set((kind[0] ?? []).flatMap((w) => byTag.get(w) ?? []).filter((t) => isNamed(t.tag, kind)).map((t) => t.creature))];
   const words: Array<{ line: number; sub: boolean; title: string; length: number; text: string; named: NamedBlock[]; group: NamedBlock[] }> = [];
   for (const [k, section] of sections.entries()) {
     const { level, line } = section;
     if (inSomeLair.has(section) || section.stats || level === 3 || level > 4 || section.variant || lairListOf(section.title) || (level === 4 && sectionOf(section.title))) continue;
     const kind = kindOf(section.title);
     const title = section.title.toLowerCase();
-    const named = holders(kind);
+    let named = namedBy(section);
     /** The blocks that follow a group's heading and do not hold its name. */
     const group: NamedBlock[] = [];
-    if (level <= 2 && !titles.has(title) && !(named.length && named[0].line < line)) {
-      const holding = new Set(named);
-      for (let n = firstFrom(line); n < creatures.length && creatures[n].line < nextChapter[k]; n++) {
-        if (holding.has(creatures[n])) continue;
-        if (chapterNames.has(creatures[n].title)) break;
-        group.push(creatures[n]);
+    if (level <= 2 && !titles.has(title)) {
+      const leads = named.some((c) => c.chapter === line);
+      // A holder in an earlier chapter is another kind's where one follows here; where none does, the words come after their blocks.
+      if (leads) named = named.filter((c) => c.line > line);
+      if (leads || !named.length || named[0].line > line) {
+        const holding = new Set(named);
+        const first = firstFrom(line);
+        for (let n = first; n < creatures.length && creatures[n].line < nextChapter[k]; n++) {
+          if (holding.has(creatures[n])) continue;
+          if (chapterNames.has(creatures[n].title)) break;
+          group.push(creatures[n]);
+        }
+        // A family whose members have chapters of their own: known by the tag of their type.
+        const none = first === creatures.length || creatures[first].line >= nextChapter[k];
+        if (none) group.push(...taggedAs(kind).filter((c) => c.line > line && c.line < nextTop[k] && !holding.has(c)));
       }
     }
     if (!named.length && !group.length) continue;
@@ -963,21 +1033,30 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
   // Optional rules, last in a description.
   const nobody: NamedBlock[] = [];
   /** For the creatures of each heading above one: whom a title is on. */
-  const variantsOf = new Map<NamedBlock[], { among: Set<NamedBlock>; byTitle: Map<string, NamedBlock[]> }>();
+  const variantsOf = new Map<NamedBlock[], { among: Set<NamedBlock>; byTitle: Map<string, NamedBlock[] | null> }>();
   let chapter: LoreSection | undefined;
+  /** The creatures whose own `####` heading stands nearest above, under the same heading. */
+  let above = nobody;
   for (const section of sections) {
-    if (section.level <= 2) chapter = section;
+    if (section.level <= 2) {
+      chapter = section;
+      above = nobody;
+    }
+    if (section.level === 4 && !section.variant && !section.lair) {
+      const own = holders.named(kindOf(section.title));
+      if (own.length) above = own;
+    }
     if (!section.variant || section.stats) continue;
     const at = section.parts[0].lines;
     const text = proseAt(at);
     if (!text) continue;
     const under = (chapter && matched.get(chapter)) ?? nobody;
-    const known = variantsOf.get(under) ?? { among: new Set(under.length ? under : creatures), byTitle: new Map<string, NamedBlock[]>() };
+    const known = variantsOf.get(under) ?? { among: new Set(under.length ? under : creatures), byTitle: new Map<string, NamedBlock[] | null>() };
     variantsOf.set(under, known);
     const kind = kindOf(section.variant);
     const key = keyOf(kind);
-    const targets = known.byTitle.get(key) ?? variantTargets(kind, known.among, holders) ?? under;
-    known.byTitle.set(key, targets);
+    if (!known.byTitle.has(key)) known.byTitle.set(key, variantTargets(kind, known.among, holders));
+    const targets = known.byTitle.get(key) ?? (above.length ? above : under);
     if (!targets.length) continue;
     matched.set(section, targets);
     for (const n of at) assigned.add(n);
@@ -1020,8 +1099,11 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
     const first = pastLairs.get(stretch) ?? stretch;
     const end = first < lines.length && headingLevel(lines[first]) === 3 ? nextOf2[first] : first;
     const next = creatures[firstFrom(first)];
-    // A lair after its blocks is told of by the one before it.
-    const at = next && next.line < end ? next : left.some((s) => inSomeLair.has(s)) ? creatures[firstFrom(section.line) - 1] : undefined;
+    // A lair after its blocks is told of by the one before it, a chapter without blocks by the next one under the same `#`.
+    const following = creatures[firstFrom(section.line)];
+    const at = next && next.line < end ? next
+      : left.some((s) => inSomeLair.has(s)) ? creatures[firstFrom(section.line) - 1]
+        : isChapter(section) && !matched.has(section) && isLeft(section) && following?.line < nextTop[k] ? following : undefined;
     if (!at) continue;
     loreOf(at).warnings.push(matched.has(section)
       ? `Left out the lair or other sections of the introduction under "${section.title}"`
