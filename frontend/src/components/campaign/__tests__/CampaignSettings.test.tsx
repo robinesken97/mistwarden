@@ -824,4 +824,9 @@ describe('the member rows', () => {
     fireEvent.blur(drafts);
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { aiDraftsPerDay: 100 }));
   });
+
+  it('opens on the tab it is asked for, as a hint that leads to the rules does', () => {
+    render(<CampaignSettings initialTab="rules" onClose={onClose} onDeleted={() => undefined} />);
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
+  });
 });

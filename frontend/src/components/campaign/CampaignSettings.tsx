@@ -208,7 +208,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       setSecondsText(String(campaign.chatCooldownSeconds));
       setDraftsText(String(campaign.aiDraftsPerDay ?? 10));
       setDeleteConfirmName('');
-      setActiveTab('campaign');
+      setActiveTab(initialTab);
       lastSent.current = '';
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- seeds the form for another campaign; a refetch of the same one must keep what the GM typed
