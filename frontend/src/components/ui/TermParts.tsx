@@ -70,6 +70,12 @@ export function WeaponFact({ word }: { word: string }) {
   return Icon ? <span className="whitespace-nowrap">{typeof Icon === 'string' ? <PictureIcon src={Icon} /> : lucide(Icon)}{word}</span> : <>{word}</>;
 }
 
+/** That symbol alone, 16 px, for a menu's row. */
+export function weaponSymbol(word: string) {
+  const Icon = weaponFactIcon(word);
+  return Icon ? <span className="contents [&>*]:size-4">{typeof Icon === 'string' ? <PictureIcon src={Icon} /> : lucide(Icon)}</span> : null;
+}
+
 /** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
 export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability', 'Set by hand'];
 

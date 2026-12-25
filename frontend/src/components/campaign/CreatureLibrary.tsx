@@ -10,6 +10,8 @@
  */
 
 import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
+import { elementSymbol } from '@/components/ui/nameSymbol';
+import { creatureParts } from './identityParts';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
@@ -676,7 +678,7 @@ function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, m
         />
       )}
       title={creature.name}
-      parts={[line.value, ...line.facts].filter(Boolean)}
+      parts={creatureParts([line.value, ...line.facts].filter(Boolean).map(String))}
       trailing={open ? (
         <OpenedRowActions>
           <SheetRowButton onClick={onPlace} disabled={placing} aria-label="Place on map">Place</SheetRowButton>
@@ -978,7 +980,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
             />
           </EditorField>
         ) : model === 'derived' ? (
-          <EditorField label="CR" htmlFor="creature-cr">
+          <EditorField label="CR" icon={elementSymbol('challenge')} htmlFor="creature-cr">
             {/* A select, not free text: CR determines the proficiency bonus, so a
                 typo would silently change every derived save and skill. */}
             <Select
