@@ -296,8 +296,10 @@ describe('Divine Intervention', () => {
   it('takes the action in a fight, and spends one use however many ask at once', async () => {
     await store(cleric(10));
     setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', combatants: [{ tokenId: 'hero', mapId, name: 'hero', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: heroId }] });
-    const both = await Promise.all([pray(), pray()]);
-    expect(both.filter((a) => a.ok)).toHaveLength(1);
+    // The first succeeds, which takes longer to write than the others' failure: whoever is refused gives back no action another took.
+    shows(99).mockReturnValueOnce(0.005);
+    const all = await Promise.all(Array.from({ length: 5 }, () => pray()));
+    expect(all.filter((a) => a.ok)).toHaveLength(1);
     expect([await used(), (await rolls()).length, getState(campaignId).combatants[0].economy?.action]).toEqual([1, 1, true]);
   });
 

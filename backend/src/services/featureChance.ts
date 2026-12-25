@@ -30,7 +30,7 @@ import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
 import { rollForMember } from './dice';
 import { applyEffect, campaignEffectsMode, inForce } from './effects';
-import { featureUser, type HealMember } from './featureHeal';
+import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
 import { NotPaid } from './featureSave';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
@@ -44,7 +44,11 @@ const daysText = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
 
 const once = answeredOnce<ChanceAnswer>();
 export const chanceByFeature = (io: Server, member: HealMember, character: Character, data: FeatureChanceRequest): Promise<ChanceAnswer & Repeated> =>
-  once(member, data.requestId, () => roll(io, member, character, data));
+  once(member, data.requestId, () => oneUseAtATime(member.campaignId, async () => {
+    // As it is when its turn comes: a use before it may have spent the last one.
+    const now = await prisma.character.findUnique({ where: { id: character.id } });
+    return now ? roll(io, member, now, data) : refuse('This character is gone');
+  }));
 
 /** The days a feature still rests after a success, rounded up; 0 where it does not. */
 async function daysLeft(campaignId: string, characterId: string, effectName: string): Promise<number> {
