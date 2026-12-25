@@ -13,6 +13,7 @@ import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import { actionLists } from './PrintActions';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
 import { parseFeaturePointer } from '@/utils/levelUp';
@@ -416,6 +417,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   // A long backstory in pieces of whole paragraphs, so that each holds on a page.
   const framed = (story: string) => chunks(story).map((chunk, i) => <div key={i} className="pp-box print-keep pp-md"><Flow text={chunk} always={story.length >= 600} /></div>);
   const later = joinSections([
+    { blocks: [actionLists(data, { attacks: perAction, casts: casting.blocks.length > 0, speed: Number.parseInt(String(fifthEditionSpeed(data, undefined, mods).value ?? data.speed), 10) || undefined })], heads: new Map() },
     section('features', 'Features & Traits', featureText),
     equipmentSection(character, linked),
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),

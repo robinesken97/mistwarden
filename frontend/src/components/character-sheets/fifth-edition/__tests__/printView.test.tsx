@@ -12,6 +12,8 @@ import type { SpellSummary, SpellTemplate } from '@/types/spells';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import WideSheet from '@/test/wideSheet';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { actionRows } from '../print/PrintActions';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
 import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages, wordStart } from '@/utils/printSpells';
@@ -92,6 +94,27 @@ beforeEach(() => {
   api.getCampaignSpell.mockImplementation(async (_c: string, id: string): Promise<SpellTemplate> => ({
     ...LIBRARY.find((s) => s.id === id)!, description: TEXT[id], createdById: null, createdAt: '2026-12-01T10:00:00.000Z',
   }));
+});
+
+describe('Actions in combat', () => {
+  const data = { level: 5, proficiencyBonus: 3, stats: { strength: { score: 16, modifier: 3 }, dexterity: { score: 14, modifier: 2 } }, skills: { athletics: { proficient: true } } } as unknown as FifthEditionCharacterData;
+  const said = (options: Parameters<typeof actionRows>[1]) => new Map(actionRows(data, options).map((row) => [row.name, `${renderToStaticMarkup(<>{row.field}</>).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}|${row.line}`]));
+
+  it('says the sheet\'s own numbers', () => {
+    const rows = said({ attacks: 2, casts: true, speed: 25 });
+    expect(rows.get('Attack')).toContain('Make 2 ');
+    expect(rows.get('Grapple')).toMatch(/^\+6\|/);
+    expect(rows.get('Hide')).toMatch(/^\+2\|/);
+    expect(rows.get('Stand Up')).toMatch(/^12 ft\|/);
+    expect(rows.get('Jump')).toMatch(/^16 ft 6 ft\|/);
+  });
+
+  it('offers no spell to one who casts none, and no number the sheet lacks', () => {
+    const rows = said({ attacks: 1, casts: false, speed: undefined });
+    expect(rows.has('Cast a Spell')).toBe(false);
+    expect(rows.get('Attack')).toContain('one melee or ranged attack');
+    expect(rows.get('Dash')).toMatch(/^\|/);
+  });
 });
 
 describe('a cut into two columns', () => {

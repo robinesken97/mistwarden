@@ -470,6 +470,10 @@
   gap: 1.5mm;
   white-space: nowrap;
 }
+/* The last part's figure ends where every other field ends. */
+.pp-field .pp-parts {
+  margin-right: -6px;
+}
 .pp-field .pp-write {
   vertical-align: middle;
   /* The box never makes its line taller: "of 35" stays on the baseline of the words beside it. */
