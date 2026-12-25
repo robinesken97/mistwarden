@@ -9,6 +9,7 @@
 // ?cards, ?cards=<state>: the table's cards alone (TableCardsSample.tsx). Names are SRD 5.1 or invented.
 // ============================================
 
+import { api } from '@/services/api';
 import { useState } from 'react';
 import type React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -87,6 +88,9 @@ const HIT_OFFER: ReactionOffer = {
 
 const CHOICE = new URLSearchParams(window.location.search).get('choice');
 const CARDS = new URLSearchParams(window.location.search).get('cards');
+// With real dice a card reads its character's sheet for the bonus; here there is no server to read it from.
+const serverCharacter = api.getCharacter.bind(api);
+if (CARDS !== null) api.getCharacter = async (id: string) => (id === 'char-brann' ? { character: { id, data: SHEET } as never } : serverCharacter(id));
 
 const card = 'rounded-xl border border-ink/12 bg-surface p-4';
 

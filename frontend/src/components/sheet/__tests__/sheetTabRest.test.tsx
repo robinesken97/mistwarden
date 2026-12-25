@@ -150,6 +150,13 @@ describe('the controls of a feature', () => {
 });
 
 describe('Rest and senses', () => {
+  it('writes the hit die whole with real dice, as the number window does', () => {
+    localStorage.setItem(`sheet-view:${character(data).id}`, JSON.stringify({ realDice: true }));
+    show({ ...props, realDice: true } as Partial<SheetProps>, { ...data, hitDice: [{ class: 'Paladin', die: 'd10', remaining: 4, maximum: 5 }] });
+    expect(screen.getByRole('tabpanel').textContent).toContain('1d10 + 2');
+    localStorage.clear();
+  });
+
   it('spends a hit die and asks for a rest', () => {
     show();
     fireEvent.click(tab().getByRole('button', { name: 'Spend one hit die (Paladin): roll 1d10+2' }));
