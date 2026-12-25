@@ -10,16 +10,18 @@ jest.mock('../creatureSeed', () => ({ seedSrdCreatures: jest.fn() }));
 jest.mock('../spellSeed', () => ({ seedSrdSpells: jest.fn() }));
 jest.mock('../classSeed', () => ({ seedSrdClasses: jest.fn() }));
 jest.mock('../characterOptionSeed', () => ({ seedSrdCharacterOptions: jest.fn() }));
+jest.mock('../itemSeed', () => ({ seedSrdItems: jest.fn() }));
 jest.mock('../../utils/logger', () => ({ __esModule: true, default: { info: jest.fn(), error: jest.fn(), warn: jest.fn() } }));
 
 import { seedSrdCreatures } from '../creatureSeed';
 import { seedSrdSpells } from '../spellSeed';
 import { seedSrdClasses } from '../classSeed';
 import { seedSrdCharacterOptions } from '../characterOptionSeed';
+import { seedSrdItems } from '../itemSeed';
 import logger from '../../utils/logger';
 import { importSrdLibrary, startSrdAutoImport } from '../srdAutoImport';
 
-const seeds = [seedSrdCreatures, seedSrdSpells, seedSrdClasses, seedSrdCharacterOptions] as jest.Mock[];
+const seeds = [seedSrdCreatures, seedSrdSpells, seedSrdClasses, seedSrdCharacterOptions, seedSrdItems] as jest.Mock[];
 
 beforeEach(() => {
   for (const seed of seeds) seed.mockReset().mockResolvedValue({});
