@@ -13,7 +13,7 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
+import { spellEffectFor, spellVariantsFor } from '../../utils/rules/effects/srdSpells';
 
 const app = createTestApp();
 const run = randomUUID().slice(0, 8);
@@ -49,7 +49,26 @@ describe('spell mappings', () => {
     expect(spellEffectFor(spell, rows, 5)).toMatchObject({ name: spell, spellLevel: 5, duration: { rounds: 100 } });
   });
 
-  it('refuses a spell with an owner, two effects or another block; a player cannot write one', async () => {
+  it('holds up to six effects of distinct names, the caster picking one; more, or two of one name, are refused', async () => {
+    const admin = await signIn('ADMIN');
+    const named = (name: string) => ({ ...effect, name });
+    const put = (effects: unknown[]) => admin.put('/api/admin/feature-mappings').send({ kind: 'spell', name: spell, mapping: { effects } });
+    expect((await put([named('Test Chill'), named('Test Numbness')])).status).toBe(200);
+    const rows = (await admin.get('/api/feature-mappings')).body.mappings;
+    const variants = spellVariantsFor(spell, rows);
+    expect(variants.map((v) => v.label)).toEqual(['Test Chill', 'Test Numbness']);
+    expect(spellEffectFor(spell, rows)).toBeUndefined();
+    expect(spellEffectFor(variants[1].key, rows, 5)).toMatchObject({ name: 'Test Numbness', spellLevel: 5, duration: { rounds: 100 } });
+    expect((await put(Array.from({ length: 6 }, (_, i) => named(`Test ${i}`)))).status).toBe(200);
+    expect((await put(Array.from({ length: 7 }, (_, i) => named(`Test ${i}`)))).status).toBe(400);
+    expect((await put([named('Test Chill'), named('test chill ')])).status).toBe(400);
+    expect((await put([named('Test Chill'), { ...named('Test Numbness'), source: { kind: 'feature', name: 'x' } }])).status).toBe(400);
+    expect((await put([])).status).toBe(400);
+    // One again: as before.
+    expect((await put([effect])).status).toBe(200);
+  });
+
+  it('refuses a spell with an owner, two effects of one name or another block; a player cannot write one', async () => {
     const admin = await signIn('ADMIN');
     expect((await admin.put('/api/admin/feature-mappings').send({ kind: 'spell', owner: 'wizard', name: spell, mapping: { effects: [effect] } })).status).toBe(400);
     expect((await admin.put('/api/admin/feature-mappings').send({ kind: 'spell', name: spell, mapping: { effects: [effect, effect] } })).status).toBe(400);

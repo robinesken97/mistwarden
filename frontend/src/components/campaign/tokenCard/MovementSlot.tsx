@@ -232,7 +232,7 @@ function DashRow({ dashed, actionUsed, disabled, distance, onUse, onUndo, bonus 
 function BonusDashRow({ characterId, tokenId, say, without, ...row }: DashRowProps & { characterId: string; tokenId: string; say: (problem: string | null) => void; without: { dashed: false; action?: false } }) {
   const economy = useGameStore((s) => s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy) ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const turn = useBonusMoves({ characterId, tokenId, economy, socket, say });
-  const press = (job: () => Promise<void>) => () => { say(null); void job(); };
+  const press = (job: () => Promise<unknown>) => () => { say(null); void job(); };
   const move = turn.moves.dash;
   return (
     <DashRow

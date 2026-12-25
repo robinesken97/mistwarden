@@ -34,7 +34,7 @@ describe('SceneConditions', () => {
 
   it('saves a change onto the stored list, and leaves a typed name alone when the list arrives anew', async () => {
     await open();
-    expect(screen.getByText('CON save DC 10 every 60 min')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.textContent === 'CON save DC 10 every 60 min')).toBeInTheDocument();
     await menu('Rain', 'Edit');
     const dialog = screen.getByRole('dialog', { name: 'Edit condition' });
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Downpour' } });

@@ -145,7 +145,7 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - The **Campaign Roster** showing all players and their characters
 - A small dot beside each person shows whether they're **in session** right now — green if they're connected, grey if not. Handy for telling "thinking" apart from "their internet fell over"
 - A character with hit points on its sheet shows a bar on its card, with the current and maximum beside it. On your own character you can also change them: type the new number into the field (Enter or tapping elsewhere sets it, Escape keeps the old one), or use **−1** and **+1** beside it. Your DM can do this on every character. A typed number is what your hit points are, and your temporary hit points stay as they are. **−1** is damage, so in 5E and Fantasy d20 your temporary hit points go first, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
-- Click a character to read its sheet, which opens in the panel beside the map. Another player's is for reading only. Right-click one for a menu (on a touch screen, press and hold it): **View Character Sheet** for anyone's character, and for your own **Roll...**, **Temporary HP...** (see [Temporary hit points](#temporary-hit-points)), **Edit Character Sheet** and **Remove from Campaign**, which takes the character out of the campaign and keeps it in your library
+- Click a character to read its sheet, which opens in the panel beside the map. Another player's is for reading only. Right-click one for a menu (on a touch screen, press and hold it): **View Character Sheet** for anyone's character, and for your own **Roll**, **Temporary HP...** (see [Temporary hit points](#temporary-hit-points)), **Edit Character Sheet** and **Remove from Campaign**, which takes the character out of the campaign and keeps it in your library
 - If you're curious about your fellow adventurers, it's all here
 - **About Mistwarden**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
 
@@ -262,7 +262,7 @@ Messages and dice are your two most-used tools. They share one tab, **Log**: wha
 
 *Screenshot pending — Log tab with a few rolls and messages.*
 
-**Rolling.** Click one of the seven dice under the list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own, **Advantage**, **Disadvantage**, your saved rolls and the **Secret roll** switch. Your result appears in the list at once, where everyone at the table can see it. A roll you make from your sheet, the roster or the map's **Roll...** menu lands there too; if one doesn't go through, a message says why. A formula typed into the message box, such as `2d6+3`, gets a **Roll it** button beside it.
+**Rolling.** Click one of the seven dice under the list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own, **Advantage**, **Disadvantage**, your saved rolls and the **Secret roll** switch. Your result appears in the list at once, where everyone at the table can see it. A roll you make from your sheet, the roster or the map's **Roll** menu lands there too; if one doesn't go through, a message says why. A formula typed into the message box, such as `2d6+3`, gets a **Roll it** button beside it.
 
 **Messages.** Type in the box at the bottom and press **Enter** to send; **Shift+Enter** starts a new line. The box grows as you type, up to six lines on a computer and four on a phone. Your display name appears above your messages. The log is for everything: in-character dialogue, out-of-character coordination, questions for the DM, celebrations when you roll a nat 20.
 
@@ -330,7 +330,7 @@ that never works.
 
 Nobody else's secret rolls ever reach you. Not hidden in the page — never sent to your browser at all.
 
-One thing to know: if the DM has **paused** the session, your rolls from the **Log** tab are worked out in your own browser and aren't sent anywhere. Handy for messing about between scenes, but those rolls vanish if you refresh. A roll from your sheet, the roster or the map's **Roll...** menu still goes to the table as usual.
+One thing to know: if the DM has **paused** the session, your rolls from the **Log** tab are worked out in your own browser and aren't sent anywhere. Handy for messing about between scenes, but those rolls vanish if you refresh. A roll from your sheet, the roster or the map's **Roll** menu still goes to the table as usual.
 
 ### Rolling from your sheet
 
@@ -376,6 +376,8 @@ Your movement is visible to everyone in real time — your party can watch you c
 
 **Height.** When your character flies, climbs or comes back down, right-click your token (press and hold it on a touch screen) and choose its **Height** in feet, or **On the ground**. In a fight on your turn, the feet up or down count as movement. If your character has a flying or a burrowing speed, **Movement** on its token card has **Fly** and **Burrow** beside **Climb** and **Swim**.
 
+**Taking a grappled creature along.** While your character grapples a creature, moving your token takes the creature with it. On your turn in a fight each foot then usually costs double. To leave it behind, right-click your token and take the check off **Take along**.
+
 **When you can't move your token:**
 - If the session is **Paused**, moving and turning your token are disabled until the DM resumes. If the DM pauses while you are holding your token, it goes back to where it was
 - If your token hasn't been placed by the DM yet, it won't appear on the map
@@ -406,7 +408,7 @@ On a tablet or a phone your finger does what the mouse does, and a little more:
 
 A stylus works as a mouse, and opens no menu by holding: use a finger for that. Tap a token with it to select it; to move your token, press the stylus on it, slide it to the square and lift.
 
-On a phone or a tablet some controls are bigger than on a computer, at least 44 pixels square, so a fingertip hits the one it means: the map's toolbar, the **Spell area** card's buttons, the card's **✕**, the items of the token, door and character menus and of a character sheet's roll menu, the buttons of a sheet's **Roll mode**, the close buttons of messages, dialogs, side panels and the **Roll...** pickers, the icon buttons in the page's header, your character's hit point buttons in the party panel, and the names and your die in the initiative tracker. A menu taller than the screen scrolls. Where a row is too narrow for its buttons, they go onto a line of their own: in a narrow party panel your character's hit point buttons take two lines, **−5** and **−** beside the hit points and **+** and **+5** under them on the right. With a mouse they keep their usual size, and other controls keep the size they have on a computer.
+On a phone or a tablet some controls are bigger than on a computer, at least 44 pixels square, so a fingertip hits the one it means: the map's toolbar, the **Spell area** card's buttons, the card's **✕**, the items of the token, door and character menus and of a character sheet's roll menu, the buttons of a sheet's **Roll mode**, the close buttons of messages, dialogs, side panels and the **Roll** pickers, the icon buttons in the page's header, your character's hit point buttons in the party panel, and the names and your die in the initiative tracker. A menu taller than the screen scrolls. Where a row is too narrow for its buttons, they go onto a line of their own: in a narrow party panel your character's hit point buttons take two lines, **−5** and **−** beside the hit points and **+** and **+5** under them on the right. With a mouse they keep their usual size, and other controls keep the size they have on a computer.
 
 ### Two creatures can't stand in the same square
 
@@ -564,6 +566,8 @@ When you're done, click **End turn** under the turn banner and the focus moves t
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
+**Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts basic poison on a weapon or ammunition you carry. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
+
 **Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll**. At a table with real dice you can type the d20 instead. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use**, or **Skip**.
 
 *Screenshot pending — Your name highlighted in the initiative order.*
@@ -573,7 +577,7 @@ If your DM marked your character **surprised** when the fight started, you can't
 - Check HP totals to gauge how the fight is going
 - Use the log for action narration and out-of-character dice commentary
 
-**Sheets and rolls from the tracker.** Click or tap a character's name in the tracker, or right-click it, and choose **View Character Sheet** to read their sheet in the panel beside the map, or, on your own character, **Roll...** for the same rolls as right-clicking your token on the map. From the keyboard, press **Tab** until the name has the focus and press **Enter** for the menu. Creatures have nothing to open here, and neither does a character whose token you can't see on the map, in the dark for instance: the tracker still lists them, but it offers their sheet only once their token is in your sight.
+**Sheets and rolls from the tracker.** Click or tap a character's name in the tracker, or right-click it, and choose **View Character Sheet** to read their sheet in the panel beside the map, or, on your own character, **Roll** for the same rolls as right-clicking your token on the map. From the keyboard, press **Tab** until the name has the focus and press **Enter** for the menu. Creatures have nothing to open here, and neither does a character whose token you can't see on the map, in the dark for instance: the tracker still lists them, but it offers their sheet only once their token is in your sight.
 
 **Watch the map, too.** Whoever's turn it is gets a pulsing gold ring around their token. That's the fastest way to tell which creature is acting when the DM has several of the same monster on the board — three identical wolves look alike in the list, but only one is ringed on the map.
 
@@ -587,8 +591,8 @@ If a creature is somewhere you haven't explored, you won't see a ring for it —
 
 Once the DM has added your token to the tracker, you roll for yourself — you don't have to wait for the DM to do it for you. There are two ways, and they do the same thing:
 
-- **In the tracker** — a dice icon 🎲 appears beside your own name. You'll only ever see it on your own row; you can't roll for other players or for the DM's monsters. Clicking your name there and choosing **Roll...** offers **Roll Initiative** too
-- **On the map** — right-click your token, choose **Roll...**, and pick **Roll Initiative** at the top of the menu
+- **In the tracker** — a dice icon 🎲 appears beside your own name. You'll only ever see it on your own row; you can't roll for other players or for the DM's monsters. Clicking your name there and choosing **Roll** offers **Roll Initiative** too
+- **On the map** — right-click your token, choose **Roll**, and pick **Roll Initiative** at the top of the menu
 
 Either way the result drops straight into the turn order and the roll appears in the log, so everyone can see what you got.
 
@@ -666,6 +670,8 @@ Change **Level** at the top of the editor and **Proficiency Bonus** moves with i
 
 Every skill and saving throw is worked out for you from your ability scores, your proficiency bonus and the Prof and Exp boxes, so it keeps up as your character grows. Some things add to them that the sheet can't know about: a Bard's **Jack of All Trades**, a Paladin's **Aura of Protection**, a **Ring of Protection**, a feat. In **Edit**, under **Stats & Skills**, each skill and saving throw has a small box beside its total. Type the extra there, `1` for +1 or `-1` for a penalty, and the total, the sheet and the dice all include it.
 
+An item that raises an ability score, such as Gauntlets of Ogre Power, counts while it is worn: in your checks, saves, skills, attacks and carrying capacity. The editor shows and keeps your own score. What a level-up asks of you for a second class is read from your own score too, so an item does not open one.
+
 A character from an earlier version may have totals that already include something like this. The first time you open such a character in the editor, the difference is put in the box for you, so every total stays exactly as it was. If one of those boxes holds a number you don't recognise, the total was out of step with your ability scores; change the box to `0` to use the worked-out total.
 
 ### Skills the sheet doesn't have (5E)
@@ -676,11 +682,26 @@ The bonus is worked out for you from that ability and your proficiency bonus, so
 
 Your own skills show up with the rest on your sheet and in the right-click roll menu, so rolling them is one click.
 
+### Using a feature at the table (5E)
+
+In a campaign, **Use** on a feature's row does what the feature says, and the use is spent for you:
+
+- **Lay on Hands** and **Preserve Life** ask whom to heal and how many points. The list has your party. For another creature, select it on the map first.
+- **Second Wind**, **Wholeness of Body** and **Stillness of Mind** work on you at once.
+- **Turn Undead** and **Turn the Unholy** need your token on the map. Your DM hears what comes of it.
+- **Action Surge** gives you your action back while a fight counts actions.
+
+To only mark a use as spent, open the row and press **Use one**.
+
+**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out.
+
+**Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
+
 ### Spending a hit die on a short rest (5E)
 
 At the end of a short rest you can spend hit dice to get hit points back. Your pool is on the **Combat** tab — `3/5 d10` means you have five d10 hit dice and three of them are unspent.
 
-**Click the pool to spend one.** It rolls a single die plus your Constitution modifier and puts the result in the roll history like any other roll, and the count goes down by one. You can also reach it by right-clicking your token and choosing **Roll...**, where it sits under **Hit Dice**. If the roll doesn't go through (the connection dropped, or too many rolls at once), a message says why and the die is not spent.
+**Click the pool to spend one.** It rolls a single die plus your Constitution modifier and puts the result in the roll history like any other roll, and the count goes down by one. You can also reach it by right-clicking your token and choosing **Roll**, where it sits under **Hit Dice**. If the roll doesn't go through (the connection dropped, or too many rolls at once), a message says why and the die is not spent.
 
 It rolls **one** die, not the whole pool — spending is one die at a time, and the rules let you decide whether to spend another after seeing each result. So click again if you want a second.
 
@@ -773,7 +794,7 @@ The **Appearance** section of your profile lets you pick the color theme and fon
 |--------|--------------|
 | Preparation | No session has been run yet — you can move your token |
 | 🟢 Live | Session is active — you can move your token |
-| 🟡 Paused | DM paused — moving and turning tokens disabled, and your rolls from the Log tab stay in your own browser: the DM and other players don't see them. Rolls from your sheet or a **Roll...** menu still reach the table |
+| 🟡 Paused | DM paused — moving and turning tokens disabled, and your rolls from the Log tab stay in your own browser: the DM and other players don't see them. Rolls from your sheet or a **Roll** menu still reach the table |
 | ⚫ Inactive | The last session has ended — token movement disabled |
 
 The campaign card on the dashboard calls a **Live** campaign **Active**.

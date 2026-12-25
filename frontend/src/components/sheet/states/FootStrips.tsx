@@ -15,6 +15,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import IconButton from '@/components/ui/IconButton';
 import { PartsLine } from '@/components/ui/TermParts';
 import { cn } from '@/utils/cn';
+import DcPart from '@/components/ui/DcPart';
 import type { SheetCore } from '../model/core';
 import type { SheetRoll } from '../useSheetRoll';
 import type { SheetProps } from '../types';
@@ -36,7 +37,7 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
       {check && (
         <Ask ring="border-spirit-ink text-spirit-ink" symbol={<AbilityIcon ability="constitution" size={20} />} title="CON save"
           parts={check.result
-            ? [check.result.passed ? 'Held' : 'Broken', ...(check.dc ? [`${check.result.total} against DC ${check.dc}`] : []), ...(failed && live.concentrationMode === 'auto' ? ['concentration ended'] : [])]
+            ? [check.result.passed ? 'Held' : 'Broken', ...(check.dc ? [<span key="vs">{check.result.total} against <DcPart save dc={check.dc} /></span>] : []), ...(failed && live.concentrationMode === 'auto' ? ['concentration ended'] : [])]
             : [check.dc ? <span key="dc"><ShieldCheck aria-hidden="true" className={cn('-ml-[2.5px] mr-[3px] inline-block size-4.5 [&>*]:[vector-effect:non-scaling-stroke]', ICON_ON_CAPS_18)} strokeWidth={1.6} />{`DC ${check.dc} to keep ${check.spell}`}</span> : `Concentrating on ${check.spell}`, ...(check.damage ? [`${check.damage} damage taken`] : [])]}
           // Where the table rolls its own dice (manual), and for a result read, there is no button that closes: this does.
           {...((check.result || live.concentrationMode === 'manual') && { onClose: live.dismissConcentrationCheck })}>

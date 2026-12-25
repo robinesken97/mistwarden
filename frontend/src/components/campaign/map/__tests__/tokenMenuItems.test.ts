@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
-import type { MenuCommand, MenuItem } from '@/components/ui/menu';
+import { findCommand, submenuRows, type MenuCommand, type MenuItem } from '@/components/ui/menu';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuContext } from '../tokenMenuItems';
 
 function token(extra: Partial<Token> = {}): Token {
@@ -21,12 +21,12 @@ function token(extra: Partial<Token> = {}): Token {
 /** A spy that stands in for any of the actions. */
 const spy = () => vi.fn<(...args: unknown[]) => void>();
 
-function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock' | 'applyEffect'>, Mock<(...args: unknown[]) => void>> {
+function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock'>, Mock<(...args: unknown[]) => void>> {
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
     setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), push: spy(),
-    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(),
+    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), senseTraps: spy(), setTakeAlong: spy(),
   };
 }
 
@@ -45,25 +45,42 @@ function context(extra: Partial<TokenMenuContext> = {}): TokenMenuContext {
   };
 }
 
-/** Each row as its label, a rule as ---. */
-const labels = (items: MenuItem[]) => items.map((i) => (i.kind === 'separator' ? '---' : i.label));
+/** Each row as its label, a rule as ---, a submenu with its choices in brackets. */
+const labels = (items: MenuItem[]) => items.map((i) => {
+  if (i.kind === 'separator') return '---';
+  if (i.kind !== 'command' || !i.children) return i.label;
+  return `${i.label} [${i.children.map((c) => c.label).join(', ')}]`;
+});
 const ids = (items: MenuItem[]) => items.map((i) => i.id);
+/** The ids with each submenu's choices in place of its row. */
+const allIds = (items: MenuItem[]) => items.flatMap((i) => (i.kind === 'command' && i.children ? i.children.map((c) => c.id) : [i.id]));
 function commandOf(items: MenuItem[], id: string): MenuCommand {
   const item = items.find((i) => i.id === id);
   if (!item || item.kind !== 'command') throw new Error(`no command ${id}`);
   return item;
 }
+/** Presses a command or a submenu's choice, wherever it stands. */
+function press(items: MenuItem[], id: string): void {
+  const found = findCommand(items, id);
+  if (!found) throw new Error(`no command ${id}`);
+  found.run();
+}
+/** A submenu's choices as rows, to look at one. */
+const rowsOf = (items: MenuItem[], id: string) => submenuRows(commandOf(items, id).children ?? []);
 
-const GM_ITEMS = [
-  'Edit Token', 'Add to Initiative', 'Duplicate Token', 'Save as Template', 'Hide from Players', 'Obscure Identity', 'Hide Name from Players',
-  'Send to Spirit Realm', '---', 'Move to Map…', '---', 'Remove from Map',
-];
+const TURNS = 'Rotate [Rotate Left, Rotate Right]';
+const SIZES = 'Size [0.5 × 0.5, 1 × 1, 2 × 2, 3 × 3, 4 × 4]';
+const MOVE = 'Move to Map [Map B, Map C]';
+const SEEN = 'Players see [Hide from Players, Obscure Identity, Hide Name]';
+const MORE = 'More [Sense traps, Spirit Realm, Duplicate, Save as Template]';
+/** A creature's menu for the DM, after its play group's first row. */
+const GM_REST = ['---', 'Add to Initiative', '---', TURNS, SIZES, MOVE, '---', SEEN, '---', 'Edit', MORE, '---', 'Remove from Map'];
 
 describe('what a viewer who is not the DM is offered', () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: the sheet, its rolls and the turns, as allowed', (role) => {
     const pc = token({ characterId: 'char-1', type: TokenType.PLAYER });
     expect(labels(tokenMenuItems(pc, context({ role, mayViewSheet: true, mayRoll: true, mayRotate: true }))))
-      .toEqual(['View Character Sheet', 'Roll...', 'Rotate Left', 'Rotate Right']);
+      .toEqual(['View Character Sheet', 'Roll', '---', TURNS]);
     expect(labels(tokenMenuItems(pc, context({ role, mayViewSheet: true, mayRoll: false, mayRotate: false }))))
       .toEqual(['View Character Sheet']);
     expect(tokenMenuItems(token(), context({ role, mayRotate: false }))).toEqual([]);
@@ -74,7 +91,7 @@ describe('what a viewer who is not the DM is offered', () => {
     const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayTeleport: true });
     const items = tokenMenuItems(pc, ctx);
     expect(labels(items)).toEqual(['Teleport']);
-    commandOf(items, 'teleport').run?.();
+    press(items, 'teleport');
     expect(ctx.actions.teleport).toHaveBeenCalledWith(pc);
     expect(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayRotate: false }))).toEqual([]);
   });
@@ -83,8 +100,8 @@ describe('what a viewer who is not the DM is offered', () => {
     const goblin = token();
     const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayTeleport: true, mayPush: true });
     const items = tokenMenuItems(goblin, ctx);
-    expect(labels(items)).toEqual(['Teleport', 'Push or pull...']);
-    commandOf(items, 'push').run?.();
+    expect(labels(items)).toEqual(['Teleport', 'Push or pull']);
+    press(items, 'push');
     expect(ctx.actions.push).toHaveBeenCalledWith(goblin);
     expect(labels(tokenMenuItems(goblin, context({ role: CampaignRole.PLAYER, mayRotate: false })))).toEqual([]);
   });
@@ -96,70 +113,83 @@ describe('what a viewer who is not the DM is offered', () => {
 });
 
 describe("the DM's items", () => {
-  it('on a creature: the turns, its Roll..., then every DM item with the rules between', () => {
+  it('on a creature: its play, the fight, its place, what players see, the token and Remove, ruled between', () => {
     const items = tokenMenuItems(token(), context());
-    expect(labels(items)).toEqual(['Rotate Left', 'Rotate Right', 'Size', 'Roll...', ...GM_ITEMS]);
-    expect(ids(items)).toEqual([
-      'rotate-left', 'rotate-right', 'size', 'roll-creature', 'edit', 'add-to-initiative', 'duplicate', 'save-as-template',
-      'visibility', 'identity', 'name', 'plane', 'separator-moves', 'move-to-map', 'separator-remove', 'remove',
+    expect(labels(items)).toEqual(['Roll', 'Apply effect', ...GM_REST]);
+    expect(allIds(items)).toEqual([
+      'roll-creature', 'apply-effect', 'separator-fight', 'add-to-initiative', 'separator-place', 'rotate-left', 'rotate-right',
+      'size:0.5', 'size:1', 'size:2', 'size:3', 'size:4', 'map:map-b', 'map:map-c', 'separator-see', 'visibility', 'identity', 'name',
+      'separator-token', 'edit', 'sense-traps', 'plane', 'duplicate', 'save-as-template', 'separator-remove', 'remove',
     ]);
   });
 
-  it("on a character: its sheet and Roll... first, and no creature's Roll..., whatever the token's type", () => {
+  it("on a character: its sheet and Roll first, and no creature's Roll, whatever the token's type", () => {
     for (const type of [TokenType.PLAYER, TokenType.NPC, undefined]) {
       const items = tokenMenuItems(token({ characterId: 'char-1', type }), context({ mayViewSheet: true, mayRoll: true }));
-      expect(labels(items)).toEqual(['View Character Sheet', 'Roll...', 'Rotate Left', 'Rotate Right', 'Size', ...GM_ITEMS]);
+      expect(labels(items)).toEqual(['View Character Sheet', 'Roll', 'Apply effect', ...GM_REST]);
       expect(ids(items).slice(0, 2)).toEqual(['view-sheet', 'roll']);
+      expect(allIds(items)).not.toContain('roll-creature');
     }
   });
 
   it('takes a token with no type for a creature, and for a player with a character', () => {
-    expect(labels(tokenMenuItems(token({ type: undefined }), context()))).toContain('Roll...');
-    expect(labels(tokenMenuItems(token({ type: undefined, characterId: 'gone' }), context()))).not.toContain('Roll...');
+    expect(labels(tokenMenuItems(token({ type: undefined }), context()))).toContain('Roll');
+    expect(labels(tokenMenuItems(token({ type: undefined, characterId: 'gone' }), context()))).not.toContain('Roll');
   });
 
-  it('offers no Roll... for a player token or an object without a character', () => {
+  it('offers no Roll for a player token or an object without a character', () => {
     for (const type of [TokenType.PLAYER, TokenType.OBJECT]) {
-      expect(labels(tokenMenuItems(token({ type }), context()))).not.toContain('Roll...');
+      expect(labels(tokenMenuItems(token({ type }), context()))).not.toContain('Roll');
     }
   });
 
   it('keeps an object on its plane', () => {
-    expect(labels(tokenMenuItems(token({ type: TokenType.OBJECT }), context())))
-      .toEqual(['Rotate Left', 'Rotate Right', 'Size', ...GM_ITEMS.filter((l) => l !== 'Send to Spirit Realm')]);
+    expect(labels(tokenMenuItems(token({ type: TokenType.OBJECT }), context()))).toContain('More [Duplicate, Save as Template]');
   });
 
   it('offers Add to Initiative only on a map', () => {
     expect(labels(tokenMenuItems(token(), context({ mapId: null })))).not.toContain('Add to Initiative');
   });
 
-  it('names each switch by what it would do', () => {
+  it('keeps each switch under its name and checks what is on', () => {
     const items = tokenMenuItems(token({ visible: false, obscured: true, layer: TokenLayer.SPIRIT }), context());
-    expect(labels(items)).toEqual(expect.arrayContaining(['Reveal to Players', 'Reveal Identity', 'Return to Material Plane']));
+    expect(rowsOf(items, 'players-see').map((i) => i.kind === 'command' && [i.label, i.checked]))
+      .toEqual([['Hide from Players', true], ['Obscure Identity', true], ['Hide Name', false]]);
+    expect(findCommand(items, 'plane')).toMatchObject({ label: 'Spirit Realm', checked: true });
+    expect(findCommand(tokenMenuItems(token(), context()), 'plane')).toMatchObject({ label: 'Spirit Realm', checked: false });
   });
 
-  it('draws one rule above Remove from Map when there is no other map to move to', () => {
+  it('draws one rule above Remove from Map', () => {
     expect(labels(tokenMenuItems(token(), context({ maps: [{ id: 'map-a', name: 'Map A' }] }))).slice(-3))
-      .toEqual(['Send to Spirit Realm', '---', 'Remove from Map']);
+      .toEqual([MORE, '---', 'Remove from Map']);
   });
 
   it('leaves the DM items out for anyone else, even with every permission', () => {
-    expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toEqual(['Rotate Left', 'Rotate Right']);
+    expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toEqual([TURNS]);
+  });
+
+  it('opens Apply effect for the DM alone, and only where the map can', () => {
+    const ctx = context();
+    const goblin = token();
+    press(tokenMenuItems(goblin, ctx), 'apply-effect');
+    expect(ctx.actions.applyEffect).toHaveBeenCalledWith(goblin);
+    expect(allIds(tokenMenuItems(goblin, context({ role: CampaignRole.PLAYER })))).not.toContain('apply-effect');
+    expect(allIds(tokenMenuItems(goblin, context({ actions: { ...actions(), applyEffect: undefined as never } })))).not.toContain('apply-effect');
   });
 });
 
 // Granted to the character's sheet on a character's token, and to the
 // token's own hit points on a creature's (utils/temporaryHp decides who).
-describe('Temporary HP...', () => {
+describe('Temporary HP', () => {
   it("follows a character's rolls, for a player on their own character", () => {
     const pc = token({ characterId: 'char-1', type: TokenType.PLAYER });
     expect(labels(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayViewSheet: true, mayRoll: true, mayGrantTemporaryHp: true }))))
-      .toEqual(['View Character Sheet', 'Roll...', 'Temporary HP...', 'Rotate Left', 'Rotate Right']);
+      .toEqual(['View Character Sheet', 'Roll', 'Temporary HP', '---', TURNS]);
   });
 
-  it("follows a creature's Roll... for the DM", () => {
+  it("follows a creature's Roll for the DM", () => {
     expect(labels(tokenMenuItems(token(), context({ mayGrantTemporaryHp: true }))))
-      .toEqual(['Rotate Left', 'Rotate Right', 'Size', 'Roll...', 'Temporary HP...', ...GM_ITEMS]);
+      .toEqual(['Roll', 'Apply effect', 'Temporary HP', ...GM_REST]);
   });
 
   it("is never a player's on a creature, whatever the context says", () => {
@@ -169,7 +199,7 @@ describe('Temporary HP...', () => {
   it('grants them to the token the menu is open on', () => {
     const ctx = context({ mayGrantTemporaryHp: true });
     const wolf = token();
-    commandOf(tokenMenuItems(wolf, ctx), 'temporary-hp').run?.();
+    press(tokenMenuItems(wolf, ctx), 'temporary-hp');
     expect(ctx.actions.grantTemporaryHp).toHaveBeenCalledWith(wolf);
   });
 });
@@ -197,84 +227,73 @@ describe('Stat block and Apply effect', () => {
 
   it('are nobody else’s', () => {
     for (const role of [CampaignRole.PLAYER, CampaignRole.SPECTATOR]) {
-      expect(labels(tokenMenuItems(token({ statBlock: block }), withBoth({ role })))).toEqual(['Rotate Left', 'Rotate Right']);
+      expect(labels(tokenMenuItems(token({ statBlock: block }), withBoth({ role })))).toEqual([TURNS]);
     }
   });
 });
 
 describe('how the items look', () => {
-  it('gives each its tone, Edit Token its weight and Rotate its tooltips, the rest plain', () => {
-    const items = tokenMenuItems(token({ characterId: 'char-1' }), context({ mayViewSheet: true, mayRoll: true }));
-    const looks = items.filter((i) => i.kind === 'command').map((i) => [i.label, i.tone ?? 'plain', i.strong ?? false, i.title ?? null]);
-    expect(looks).toEqual([
-      ['View Character Sheet', 'plain', false, null],
-      ['Roll...', 'plain', false, null],
-      ['Rotate Left', 'plain', false, 'Turn 45 degrees anticlockwise'],
-      ['Rotate Right', 'plain', false, 'Turn 45 degrees clockwise'],
-      ['Edit Token', 'brand', true, null],
-      ['Add to Initiative', 'accent', false, null],
-      ['Duplicate Token', 'plain', false, null],
-      ['Save as Template', 'plain', false, null],
-      ['Hide from Players', 'plain', false, null],
-      ['Obscure Identity', 'plain', false, null],
-      ['Hide Name from Players', 'plain', false, null],
-      ['Send to Spirit Realm', 'spirit', false, null],
-      ['Move to Map…', 'accent', false, null],
-      ['Remove from Map', 'danger', false, null],
-    ]);
+  const everything = (items: MenuItem[]) => items.flatMap((i) => (i.kind === 'command' ? [i, ...(i.children ? rowsOf(items, i.id) : [])] : []))
+    .filter((i) => i.kind === 'command');
+
+  it('gives each a symbol, and a colour to Remove from Map alone', () => {
+    const items = tokenMenuItems(token({ characterId: 'char-1' }), context({ mayViewSheet: true, mayRoll: true, mayTeleport: true, mayPush: true }));
+    for (const row of everything(items)) {
+      if (row.id.startsWith('size:') || row.id.startsWith('map:')) continue;
+      expect(row.icon, row.label).toBeDefined();
+    }
+    expect(everything(items).filter((i) => i.tone).map((i) => [i.label, i.tone])).toEqual([['Remove from Map', 'danger']]);
   });
 
-  it('gives the way back from the spirit realm the brand tone', () => {
-    expect(commandOf(tokenMenuItems(token({ layer: TokenLayer.SPIRIT }), context()), 'plane').tone).toBe('brand');
+  it('gives Rotate its tooltips', () => {
+    const items = tokenMenuItems(token(), context());
+    expect(rowsOf(items, 'rotate').map((i) => i.kind === 'command' && i.title))
+      .toEqual(['Turn 45 degrees anticlockwise', 'Turn 45 degrees clockwise']);
   });
 
-  it('keeps the menu open for the turns alone', () => {
+  it('keeps the menu open for the turns and the sizes alone', () => {
     const items = tokenMenuItems(token({ characterId: 'char-1' }), context({ mayViewSheet: true, mayRoll: true }));
-    expect(items.filter((i) => i.kind === 'command' && i.keepsOpen).map((i) => i.id)).toEqual(['rotate-left', 'rotate-right']);
+    expect(everything(items).filter((i) => i.kind === 'command' && i.keepsOpen).map((i) => i.id))
+      .toEqual(['rotate-left', 'rotate-right', 'size:0.5', 'size:1', 'size:2', 'size:3', 'size:4']);
   });
 });
 
 describe('the waits', () => {
-  it('says Moving… on the crossing while one is on its way, and only then', () => {
-    expect(commandOf(tokenMenuItems(token(), context()), 'plane').busy).toEqual({ active: false, label: 'Moving…' });
-    expect(commandOf(tokenMenuItems(token(), context({ busy: { crossing: true, moving: false } })), 'plane').busy)
-      .toEqual({ active: true, label: 'Moving…' });
+  const plane = (items: MenuItem[]) => rowsOf(items, 'more').find((i) => i.id === 'plane');
+
+  it('says Moving on the crossing while one is on its way, and only then', () => {
+    expect(plane(tokenMenuItems(token(), context()))).toMatchObject({ busy: { active: false, label: 'Moving' } });
+    expect(plane(tokenMenuItems(token(), context({ busy: { crossing: true, moving: false } }))))
+      .toMatchObject({ busy: { active: true, label: 'Moving' } });
   });
 
-  it('says Moving… in place of the maps while a move is on its way', () => {
-    expect(commandOf(tokenMenuItems(token(), context()), 'move-to-map').busy).toEqual({ active: false, label: 'Moving…' });
+  it('says Moving in place of the maps while a move is on its way', () => {
+    expect(commandOf(tokenMenuItems(token(), context()), 'move-to-map').busy).toEqual({ active: false, label: 'Moving' });
     expect(commandOf(tokenMenuItems(token(), context({ busy: { crossing: false, moving: true } })), 'move-to-map').busy)
-      .toEqual({ active: true, label: 'Moving…' });
-  });
-
-  it('leaves every other item without a wait', () => {
-    const items = tokenMenuItems(token({ characterId: 'char-1' }), context({ mayViewSheet: true, mayRoll: true }));
-    expect(items.filter((i) => i.kind === 'command' && i.busy).map((i) => i.id)).toEqual(['plane', 'move-to-map']);
+      .toEqual({ active: true, label: 'Moving' });
   });
 });
 
 describe('Size', () => {
-  const sizeOf = (items: MenuItem[]) => {
-    const item = items.find((i) => i.id === 'size');
-    if (!item || item.kind !== 'select') throw new Error('no Size select');
-    return item;
-  };
+  const sizes = (items: MenuItem[]) => rowsOf(items, 'size') as MenuCommand[];
 
-  it('offers the DM 0.5 × 0.5 (Tiny) to 4 × 4 at the token’s size, and resizes on a change', () => {
+  it('offers the DM 0.5 × 0.5 (Tiny) to 4 × 4, the token’s size checked and on the row, and resizes on a change', () => {
     const ctx = context();
-    const size = sizeOf(tokenMenuItems(token({ size: { width: 2, height: 2 } }), ctx));
-    expect(size.options.map((o) => o.label)).toEqual(['0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
-    expect(size.value).toBe('2');
-    size.onChange('2');
+    const items = tokenMenuItems(token({ size: { width: 2, height: 2 } }), ctx);
+    expect(sizes(items).map((o) => o.label)).toEqual(['0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(sizes(items).filter((o) => o.checked).map((o) => o.id)).toEqual(['size:2']);
+    expect(commandOf(items, 'size').value).toBe('2 × 2');
+    press(items, 'size:2');
     expect(ctx.actions.resize).not.toHaveBeenCalled();
-    size.onChange('3');
+    press(items, 'size:3');
     expect(ctx.actions.resize).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }), 3);
   });
 
   it('shows a size it does not offer as it is, first', () => {
-    const size = sizeOf(tokenMenuItems(token({ size: { width: 5, height: 5 } }), context()));
-    expect(size.options.map((o) => o.label)).toEqual(['5 × 5', '0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
-    expect(size.value).toBe('5 × 5');
+    const items = tokenMenuItems(token({ size: { width: 5, height: 5 } }), context());
+    expect(sizes(items).map((o) => o.label)).toEqual(['5 × 5', '0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(sizes(items)[0].checked).toBe(true);
+    expect(commandOf(items, 'size').value).toBe('5 × 5');
   });
 
   it('is never a player’s', () => {
@@ -282,7 +301,7 @@ describe('Size', () => {
   });
 });
 
-describe('Move to Map…', () => {
+describe('Move to Map', () => {
   it('holds the other maps in the campaign’s order, each moving the token there', () => {
     const ctx = context();
     const move = commandOf(tokenMenuItems(token(), ctx), 'move-to-map');
@@ -325,7 +344,7 @@ describe('what each item does', () => {
     ['remove', 'remove', []],
   ] as const)('%s calls %s with the token and nothing else', (id, action, args) => {
     const ctx = context({ mayViewSheet: true, mayRoll: true });
-    commandOf(tokenMenuItems(goblin, ctx), id).run?.();
+    press(tokenMenuItems(goblin, ctx), id);
 
     expect(ctx.actions[action]).toHaveBeenCalledTimes(1);
     expect(ctx.actions[action]).toHaveBeenCalledWith(goblin, ...args);
@@ -333,16 +352,16 @@ describe('what each item does', () => {
     for (const [, fn] of others) expect(fn).not.toHaveBeenCalled();
   });
 
-  it("rolls a creature's dice from a creature's Roll...", () => {
+  it("rolls a creature's dice from a creature's Roll", () => {
     const ctx = context();
-    commandOf(tokenMenuItems(token(), ctx), 'roll-creature').run?.();
+    press(tokenMenuItems(token(), ctx), 'roll-creature');
     expect(ctx.actions.rollCreature).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }));
   });
 
   it('turns each switch back', () => {
     const ctx = context();
     const items = tokenMenuItems(token({ visible: false, obscured: true, nameHidden: true, layer: TokenLayer.SPIRIT }), ctx);
-    for (const id of ['visibility', 'identity', 'name', 'plane']) commandOf(items, id).run?.();
+    for (const id of ['visibility', 'identity', 'name', 'plane']) press(items, id);
     expect(ctx.actions.setNameHidden).toHaveBeenCalledWith(expect.anything(), false);
     expect(ctx.actions.setVisible).toHaveBeenCalledWith(expect.anything(), true);
     expect(ctx.actions.setObscured).toHaveBeenCalledWith(expect.anything(), false);
@@ -385,10 +404,10 @@ describe('whether there is a menu', () => {
 });
 
 describe('riding', () => {
-  it('offers a player Mount on… with the mounts they may use, and runs the one picked', () => {
+  it('offers a player Mount on with the mounts they may use, and runs the one picked', () => {
     const ctx = context({ role: CampaignRole.PLAYER, mounts: [{ id: 'pony', name: 'Pony' }] });
     const items = tokenMenuItems(token(), ctx);
-    expect(labels(items)).toEqual(['Rotate Left', 'Rotate Right', 'Mount on…']);
+    expect(labels(items)).toEqual([TURNS, 'Mount on [Pony]']);
     const mountOn = commandOf(items, 'mount-on');
     expect(mountOn.children?.map((c) => c.label)).toEqual(['Pony']);
     mountOn.children?.[0].run();
@@ -400,12 +419,12 @@ describe('riding', () => {
     const items = tokenMenuItems(token({ mountedOn: 'horse' }), ctx);
     expect(ids(items)).toContain('dismount');
     expect(ids(items)).not.toContain('mount-on');
-    commandOf(items, 'dismount').run?.();
+    press(items, 'dismount');
     expect(ctx.actions.dismount).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }));
   });
 
   it('offers neither with nothing to mount', () => {
-    expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toEqual(['Rotate Left', 'Rotate Right']);
+    expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toEqual([TURNS]);
   });
 });
 
@@ -413,28 +432,30 @@ describe('the rare actions on a creature', () => {
   const all = { groupIds: ['tok-1', 'tok-2'], inLair: false, mayRunOutOfBreath: true, weaknesses: ['sunlight', 'runningWater', 'stake'] as const, mayAfflict: true };
   const creature = { ...all, weaknesses: [...all.weaknesses] };
 
-  it('stand after Add to Initiative, each asking for its own', () => {
+  it('stand with their groups, the seldom ones in More, each asking for its own', () => {
     const goblin = token();
     const ctx = context({ creature });
     const items = tokenMenuItems(goblin, ctx);
-    const at = labels(items).indexOf('Add to Initiative');
-    expect(labels(items).slice(at, at + 7)).toEqual(['Add to Initiative', 'Roll initiative as group', 'Mark as in Lair', 'Out of breath', 'Weakness', 'Affliction', 'Duplicate Token']);
-    for (const id of ['roll-group', 'lair', 'breath', 'affliction']) commandOf(items, id).run?.();
+    expect(labels(items).slice(0, 6)).toEqual([
+      'Roll', 'Apply effect', 'Weakness [Sunlight, Running water, Stake to the heart]', '---', 'Add to Initiative', 'Roll initiative as group',
+    ]);
+    expect(commandOf(items, 'more').children?.map((c) => [c.label, !!c.rule])).toEqual([
+      ['Affliction', true], ['Out of breath', false], ['Sense traps', false], ['Mark as in Lair', true], ['Spirit Realm', true], ['Duplicate', true], ['Save as Template', false],
+    ]);
+    for (const id of ['roll-group', 'lair', 'breath', 'affliction']) press(items, id);
     expect(ctx.actions.rollGroup).toHaveBeenCalledWith(['tok-1', 'tok-2']);
     expect(ctx.actions.setInLair).toHaveBeenCalledWith(goblin, true);
     expect(ctx.actions.outOfBreath).toHaveBeenCalledWith(goblin);
     expect(ctx.actions.afflict).toHaveBeenCalledWith(goblin);
-    const choices = commandOf(items, 'weakness').children!;
-    expect(choices.map((c) => c.label)).toEqual(['Sunlight', 'Running water', 'Stake to the heart']);
-    choices[1].run();
+    press(items, 'weakness:runningWater');
     expect(ctx.actions.weakness).toHaveBeenCalledWith(goblin, 'runningWater');
   });
 
   it('take the mark of a lair off again', () => {
     const ctx = context({ creature: { inLair: true } });
     const items = tokenMenuItems(token(), ctx);
-    expect(commandOf(items, 'lair').label).toBe('Unmark as in Lair');
-    commandOf(items, 'lair').run?.();
+    expect(rowsOf(items, 'more').find((i) => i.id === 'lair')).toMatchObject({ label: 'Mark as in Lair', checked: true });
+    press(items, 'lair');
     expect(ctx.actions.setInLair).toHaveBeenCalledWith(expect.anything(), false);
   });
 
@@ -448,23 +469,54 @@ describe('the rare actions on a creature', () => {
 });
 
 describe("a player's Height", () => {
-  const height = (items: MenuItem[]) => items.find((i) => i.id === 'height');
-
   it('offers the heights, with one set elsewhere in its place, and asks only for another', () => {
     const own = token({ elevation: 35 });
     const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayRaise: true });
-    const item = height(tokenMenuItems(own, ctx));
-    if (item?.kind !== 'select') throw new Error('no Height');
-    expect(item.value).toBe('35');
-    expect(item.options.map((o) => o.label).slice(0, 9)).toEqual(['On the ground', '5 ft', '10 ft', '15 ft', '20 ft', '25 ft', '30 ft', '35 ft', '40 ft']);
-    item.onChange('35');
+    const items = tokenMenuItems(own, ctx);
+    const rows = rowsOf(items, 'height') as MenuCommand[];
+    expect(commandOf(items, 'height').value).toBe('35 ft');
+    expect(rows.filter((r) => r.checked).map((r) => r.label)).toEqual(['35 ft']);
+    expect(rows.map((o) => o.label).slice(0, 9)).toEqual(['On the ground', '5 ft', '10 ft', '15 ft', '20 ft', '25 ft', '30 ft', '35 ft', '40 ft']);
+    press(items, 'height:35');
     expect(ctx.actions.setHeight).not.toHaveBeenCalled();
-    item.onChange('0');
+    press(items, 'height:0');
     expect(ctx.actions.setHeight).toHaveBeenCalledWith(own, 0);
   });
 
   it("is not there on another's token, nor for the DM or a spectator", () => {
-    expect(height(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toBeUndefined();
-    for (const role of [CampaignRole.GM, CampaignRole.SPECTATOR]) expect(height(tokenMenuItems(token(), context({ role, mayRaise: true })))).toBeUndefined();
+    expect(ids(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).not.toContain('height');
+    for (const role of [CampaignRole.GM, CampaignRole.SPECTATOR]) expect(ids(tokenMenuItems(token(), context({ role, mayRaise: true })))).not.toContain('height');
+  });
+});
+
+describe('Sense traps', () => {
+  it('asks for the creature the DM opened the menu on', () => {
+    const ctx = context();
+    const goblin = token();
+    press(tokenMenuItems(goblin, ctx), 'sense-traps');
+    expect(ctx.actions.senseTraps).toHaveBeenCalledWith(goblin);
+  });
+
+  it('is offered to nobody but the DM, and on no object', () => {
+    for (const role of [CampaignRole.PLAYER, CampaignRole.SPECTATOR, null]) {
+      expect(allIds(tokenMenuItems(token({ characterId: 'c', type: TokenType.PLAYER }), context({ role, mayViewSheet: true })))).not.toContain('sense-traps');
+    }
+    expect(allIds(tokenMenuItems(token({ type: TokenType.OBJECT }), context()))).not.toContain('sense-traps');
+  });
+});
+
+describe('Take along', () => {
+  it('is a check on a token that grapples a creature, keeps the menu open and asks for the other way', () => {
+    for (const on of [true, false]) {
+      const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, takesAlong: on });
+      const item = commandOf(tokenMenuItems(token(), ctx), 'take-along');
+      expect(item).toMatchObject({ checked: on, keepsOpen: true });
+      item.run?.();
+      expect(ctx.actions.setTakeAlong).toHaveBeenCalledWith(expect.anything(), !on);
+    }
+  });
+
+  it('is not there on one that holds nobody', () => {
+    expect(allIds(tokenMenuItems(token(), context()))).not.toContain('take-along');
   });
 });

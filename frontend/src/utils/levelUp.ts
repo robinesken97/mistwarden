@@ -25,12 +25,9 @@ import type {
 import {
   ABILITY_LABELS,
   type AbilityKey,
-  FIFTH_EDITION_SKILLS,
   abilityModifier,
   classCastingOf,
   highestSpellLevelFor,
-  fifthEditionSpellAttackBonus,
-  fifthEditionSpellSaveDC,
   proficiencyBonusForLevel,
   slotEditionOf,
   spellSlotPools,
@@ -38,7 +35,7 @@ import {
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
 import { classSpellAbility, sheetSpellAbility } from '@/utils/rules/spellAbility';
-import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
+import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
@@ -417,49 +414,6 @@ export function sheetChanges(before: unknown, after: unknown, path = ''): LevelU
 // ---------------------------------------------------------------------------
 
 /**
- * Totals the sheet stores beside their inputs, moved by what the level-up
- * changed in those inputs (ability modifiers, proficiency bonus) and nothing
- * else: a stored total the editor would read as holding an extra bonus keeps
- * it, as the editor keeps it.
- */
-function withDerivedTotals(before: FifthEditionCharacterData, after: FifthEditionCharacterData): FifthEditionCharacterData {
-  const out = { ...after };
-  const modDelta = (ability: string) => {
-    const key = ability as keyof FifthEditionCharacterData['stats'];
-    return (after.stats?.[key]?.modifier ?? 0) - (before.stats?.[key]?.modifier ?? 0);
-  };
-  const pbDelta = after.proficiencyBonus - before.proficiencyBonus;
-  if (out.savingThrows) {
-    out.savingThrows = Object.fromEntries(Object.entries(out.savingThrows).map(([ability, save]) => [
-      ability, { ...save, bonus: save.bonus + modDelta(ability) + (save.proficient ? pbDelta : 0) },
-    ])) as typeof out.savingThrows;
-  }
-  if (out.skills) {
-    const skills = { ...out.skills } as Record<string, { proficient: boolean; expertise: boolean; bonus: number }>;
-    let perceptionDelta = 0;
-    for (const def of FIFTH_EDITION_SKILLS) {
-      const skill = skills[def.key];
-      if (!skill) continue;
-      const delta = modDelta(ABILITY_LABELS[def.ability].toLowerCase()) + (skill.expertise ? 2 : skill.proficient ? 1 : 0) * pbDelta;
-      skills[def.key] = { ...skill, bonus: skill.bonus + delta };
-      if (def.key === 'perception') perceptionDelta = delta;
-    }
-    out.skills = skills as unknown as typeof out.skills;
-    if (typeof out.passivePerception === 'number') out.passivePerception += perceptionDelta;
-  }
-  if (typeof out.initiative === 'number') out.initiative += fifthEditionInitiativeModifier(after, []) - fifthEditionInitiativeModifier(before, []);
-  const sc = out.spellcasting;
-  if (sc) {
-    out.spellcasting = {
-      ...sc,
-      ...(typeof sc.spellSaveDC === 'number' ? { spellSaveDC: sc.spellSaveDC + fifthEditionSpellSaveDC(after) - fifthEditionSpellSaveDC(before) } : {}),
-      ...(typeof sc.spellAttackBonus === 'number' ? { spellAttackBonus: sc.spellAttackBonus + fifthEditionSpellAttackBonus(after) - fifthEditionSpellAttackBonus(before) } : {}),
-    };
-  }
-  return out;
-}
-
-/**
  * The spellcasting with spells added as rows, the class's (`className`) with its `ability` where the SRD does not say
  * it. Without a class a cantrip goes to the list of names, unless it has a description or an ability, which a name cannot carry.
  */
@@ -803,7 +757,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
     ...(!existing && before.length > 0 ? [multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from, prog.multiclass?.proficiencies)] : []),
     ...grantSources(features, choices.mappings ?? [], kept),
   ].filter((s): s is NonNullable<typeof s> => !!s);
-  const derived = withDerivedTotals(sheet, out);
+  const derived = withStoredTotals(sheet, out);
   const offers = grantOffers(derived, sources, choices.grantPicks);
   const result = applyGrants(derived, sources, choices.grantPicks);
   const entry: LevelUpEntry = {

@@ -9,6 +9,9 @@ export const FIELD_BOX =
 /** A select on the same box: the shared select is transparent, and its chevron is 20 px where the sketch draws 18. */
 export const SELECT_BOX = `${FIELD_BOX} w-full bg-surface-dark! pr-3! hover:bg-fill! aria-expanded:bg-fill! [&>svg]:size-4.5!`;
 
+/** Several lines of text in the same box. */
+export const AREA_BOX = 'block min-h-22 w-full resize-y rounded-xl border border-ink/20 bg-surface-dark p-3 text-sm leading-5 text-ink outline-none placeholder:text-ink-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand';
+
 export const NUMBER_BOX = `${FIELD_BOX} input-field-number text-center font-bold tabular-nums placeholder:font-normal`;
 
 /** The "..." button of a row. */

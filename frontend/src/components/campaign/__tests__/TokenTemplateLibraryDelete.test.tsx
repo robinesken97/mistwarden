@@ -61,7 +61,7 @@ describe('deleting a token template', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.deleteTokenTemplate).not.toHaveBeenCalled();
-    expect(screen.getByText('Torch Prop')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More for Torch Prop' })).toBeInTheDocument();
   });
 
   it('deletes it once confirmed', async () => {

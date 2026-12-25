@@ -102,3 +102,25 @@ it('shows no lock for a selection that is no single door', () => {
   expect(screen.queryByRole('combobox', { name: 'Lock DC' })).toBeNull();
   expect(screen.queryByRole('switch', { name: 'Arcane Lock' })).toBeNull();
 });
+
+it('sets a door secret or stuck and its DCs, the Find DC only for a secret one', () => {
+  const plain = { lockDc: null, arcaneLock: false, suppressedRounds: 0 };
+  const change = vi.fn();
+  const at = { wallMode: 'wall-select' as const, selectedCount: 1, selectedSegmentType: 'door-locked' as const, onSelectedDoorLockChange: change };
+  renderTab({ ...at, selectedDoorLock: plain });
+  expect(screen.queryByRole('combobox', { name: 'Find DC' })).toBeNull();
+  fireEvent.click(screen.getByRole('switch', { name: 'Secret' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Stuck' }));
+  chooseOption(screen.getByRole('combobox', { name: 'Break DC' }), '18');
+  expect(change.mock.calls).toEqual([[{ secret: true }], [{ stuck: true }], [{ breakDc: 18 }]]);
+});
+
+it('takes the DCs of a secret, stuck door off again', () => {
+  const change = vi.fn();
+  renderTab({ wallMode: 'wall-select', selectedCount: 1, selectedSegmentType: 'door-locked', onSelectedDoorLockChange: change, selectedDoorLock: { lockDc: 12, arcaneLock: false, suppressedRounds: 0, breakDc: 18, stuck: true, secret: true, findDc: 15 } });
+  chooseOption(screen.getByRole('combobox', { name: 'Find DC' }), 'No DC');
+  chooseOption(screen.getByRole('combobox', { name: 'Break DC' }), 'As the lock');
+  fireEvent.click(screen.getByRole('switch', { name: 'Secret' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Stuck' }));
+  expect(change.mock.calls).toEqual([[{ findDc: null }], [{ breakDc: null }], [{ secret: false }], [{ stuck: false }]]);
+});

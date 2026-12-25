@@ -8,7 +8,7 @@ import type { LucideIcon } from 'lucide-react';
  * offers once and any container draws it: a popover at the pointer, or a
  * list of rows on a phone.
  */
-export type MenuItem = MenuCommand | MenuSeparator | MenuHeading | MenuText | MenuSelect;
+export type MenuItem = MenuCommand | MenuSeparator | MenuHeading | MenuText;
 
 /** How a command is coloured; plain is the menu's ordinary text. */
 export type MenuTone = 'plain' | 'brand' | 'accent' | 'spirit' | 'danger';
@@ -31,8 +31,10 @@ export interface MenuCommandBase {
   note?: string;
   /** Drawn dimmed and cannot be pressed, its label unchanged (Move up on the first row); `busy` swaps the label instead. */
   disabled?: boolean;
-  /** An on/off command: a check at the row's end while it is on (ScenesMenu). */
+  /** An on/off command: a check at the row's end while it is on (ScenesMenu, the map's menus). */
   checked?: boolean;
+  /** Muted at the row's end: what a submenu is set to (the token menu's Size; drawn by the map's menus). */
+  value?: string;
   /**
    * For a command whose work takes a moment. While `active` an action shows
    * `label` in its own label's place and cannot be pressed, and a submenu
@@ -64,12 +66,32 @@ export interface MenuSubmenu extends MenuCommandBase {
 /** A row that does something when pressed, or opens a submenu: always one of the two. */
 export type MenuCommand = MenuAction | MenuSubmenu;
 
-/** One choice in a submenu, as the popover draws it. Pressing it closes the menu. */
-export interface SubmenuChoice {
-  /** Unique within its submenu: the row's key. */
-  id: string;
-  label: string;
+/** One choice in a submenu, as the popover draws it. Pressing it closes the menu, unless it keeps it open. */
+export interface SubmenuChoice extends Pick<MenuCommandBase, 'id' | 'label' | 'icon' | 'checked' | 'title' | 'busy'> {
   run: () => void;
+  keepsOpen?: boolean;
+  /** A hairline over this choice: another group starts. */
+  rule?: boolean;
+}
+
+/** A submenu's choices as rows of their own, for a menu that draws a submenu as it draws itself (the map's menus). */
+export function submenuRows(choices: readonly SubmenuChoice[]): MenuItem[] {
+  return choices.flatMap(({ rule, ...choice }, i): MenuItem[] => [
+    ...(rule && i > 0 ? [{ kind: 'separator' as const, id: `rule:${choice.id}` }] : []),
+    { kind: 'command', ...choice },
+  ]);
+}
+
+/** The command or submenu choice with this id, wherever in the menu it stands. */
+export function findCommand(items: readonly MenuItem[], id: string): Pick<MenuAction, 'label' | 'run'> | undefined {
+  for (const item of items) {
+    if (item.kind !== 'command') continue;
+    if (item.children) {
+      const choice = item.children.find((c) => c.id === id);
+      if (choice) return choice;
+    } else if (item.id === id) return item;
+  }
+  return undefined;
 }
 
 /** A rule between groups of rows. */
@@ -83,6 +105,7 @@ export interface MenuHeading {
   kind: 'heading';
   id: string;
   label: string;
+  icon?: LucideIcon;
 }
 
 /** A line of text that is not a command. */
@@ -92,21 +115,8 @@ export interface MenuText {
   label: string;
 }
 
-/**
- * A choice of several values under its caption, drawn as the app's select
- * (the token menu's Size). Choosing leaves the menu open.
- */
-export interface MenuSelect {
-  kind: 'select';
-  id: string;
-  label: string;
-  value: string;
-  options: ReadonlyArray<{ value: string; label: string }>;
-  onChange: (value: string) => void;
-}
-
-/** A menu's rows with no submenu or select, for a menu that draws neither (the character menu). */
-export type FlatMenuItem = Exclude<MenuItem, MenuSubmenu | MenuSelect>;
+/** A menu's rows with no submenu, for a menu that draws none (the character menu). */
+export type FlatMenuItem = Exclude<MenuItem, MenuSubmenu>;
 
 /** The classes a popover draws a rule, a heading and a line of text with. */
 export const MENU_ROW_CLASSES = {

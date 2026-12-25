@@ -32,6 +32,8 @@ const seat = vi.hoisted(() => ({
 }));
 const getCharacter = vi.hoisted(() => vi.fn());
 
+// It reads the server (EncounterLine.test.tsx).
+vi.mock('../EncounterLine', () => ({ default: () => null }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     userRole: seat.role,

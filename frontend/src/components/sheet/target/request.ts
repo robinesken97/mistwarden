@@ -80,7 +80,7 @@ export interface EffectInput extends Pick<SpellCastInput, 'spell' | 'linked' | '
  */
 export function effectRequest(ctx: RequestContext, { spell, linked, slotLevel, casting, targets, mappings }: EffectInput): Built<CombatEffectRequest> {
   if (!linked) return refused(NO_ROW);
-  const bar = spellBar(spell.name, linked);
+  const bar = spellBar(spell.name, linked, mappings);
   if (bar) return refused(bar);
   if (linked.saveAbility || linked.attackType) return refused('The spell makes an attack or asks for a save');
   if (linked.damage && !noDamageOnCast(linked.name, linked.noCastDamage)) return refused('The damage beside the effect is not carried');
@@ -207,7 +207,7 @@ export function spellPress(ctx: RequestContext, i: SpellPressInput, situationOf:
   if (!rolls) {
     if (i.heal !== undefined) {
       const { heal } = i;
-      const bar = spellBar(spell.name, linked);
+      const bar = spellBar(spell.name, linked, i.mappings);
       if (bar) return plain(bar);
       // The server heals the creatures named, never those in an area; how many those may be only the text says.
       if (linked.area && !i.targets) return plain('Healing over an area is not a request');
@@ -215,10 +215,10 @@ export function spellPress(ctx: RequestContext, i: SpellPressInput, situationOf:
     }
     if (linked.area && !i.targets) return plain('An area without a save is only placed', true);
     const tried = effectRequest(ctx, { ...i, targets: [STAND_IN] });
-    if (!tried.ok) return plain(tried.reason, !linked.damage && !spellBar(spell.name, linked));
+    if (!tried.ok) return plain(tried.reason, !linked.damage && !spellBar(spell.name, linked, i.mappings));
     return { need: several > 1 ? { kind: 'several', max: several } : { kind: 'one' }, self: true, attack: false, build: (targets) => one(effectRequest(ctx, { ...i, targets })) };
   }
-  const { targets: _count, heal: _heal, mappings: _mappings, ...cast } = i;
+  const { targets: _count, heal: _heal, ...cast } = i;
   if (linked.attackType) {
     const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * above : 1;
     const attacks = (targets: readonly string[], picked?: SendHow['mode']) => spellRequests(ctx, { ...cast, targets, situations: Object.fromEntries(targets.flatMap((id) => (id === STAND_IN ? [] : [[id, situationOf(id, picked) ?? {}]]))) });

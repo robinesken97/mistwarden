@@ -28,7 +28,9 @@ import {
   resolveStatBlockInitiative,
   DEFAULT_INITIATIVE_EXPRESSION,
 } from '../utils/rules/initiative';
-import { rerollLogText, rerollReason, rerollsFor } from '../utils/rules/fifthEdition';
+import { formatModifier, rerollLogText, rerollReason, rerollsFor } from '../utils/rules/fifthEdition';
+import { auraHolderOf } from '../utils/rules/effects/aura';
+import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -455,6 +457,30 @@ const isUnnamed = (token: MapToken): boolean => token.obscured === true || token
 interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterInitiative>; hiddenCounts: boolean; /** The character's reroll rules for the d20 (Lucky), named as whoever reads the roll may. */ rerolls: ReturnType<typeof rerollsFor> }
 
 /**
+ * What auras add to these tokens' initiative (a generic aura's `initiative`, effects/aura.ts), by token id. `hidden`: one comes
+ * from a holder that not every player is sent, so the dice would tell of it.
+ * shortcut: any other table effect's bonus is not counted, as before; read every row here once that is wanted.
+ */
+async function initiativeAuras(campaignId: string, mapId: string, tokens: readonly MapToken[], onMap: readonly MapToken[]): Promise<Map<string, { bonus: number; hidden: boolean }>> {
+  const rows = await prisma.activeEffect.findMany({
+    where: { campaignId, pending: false, effect: { path: ['source', 'kind'], equals: 'area' } }, select: { effect: true, targetTokenId: true, targetCharacterId: true },
+  });
+  const giving = rows.flatMap((row) => {
+    const [effect] = readEffects([row.effect]) ?? [];
+    const holder = effect && auraHolderOf(effect);
+    const bonus = (effect?.modifiers ?? []).reduce((sum, m) => (m.kind === 'bonus' && m.target === 'initiative' && typeof m.amount === 'number' ? sum + m.amount : sum), 0);
+    return holder && bonus !== 0 ? [{ ...row, holder, bonus }] : [];
+  });
+  if (giving.length === 0) return new Map();
+  const sent = await everyPlayersSight(campaignId, mapId).then((sentOf) => sentOf(onMap.filter((t) => giving.some((g) => g.holder === t.id))), () => new Set<string>());
+  return new Map(tokens.flatMap((token) => {
+    const own = giving.filter((g) => g.targetTokenId === token.id || (!!token.characterId && g.targetCharacterId === token.characterId));
+    const bonus = own.reduce((sum, g) => sum + g.bonus, 0);
+    return bonus === 0 ? [] : [[token.id, { bonus, hidden: own.some((g) => !sent.has(g.holder)) }] as const];
+  }));
+}
+
+/**
  * Work out what initiative actually means for these tokens.
  *
  * The server decides, not the client. It has to: this is the only side
@@ -464,7 +490,7 @@ interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterIni
  * die and the map menu produce the same number by construction rather
  * than by both remembering to compute it the same way.
  */
-async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapToken[]): Promise<Map<string, ResolvedInitiative>> {
+async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: readonly MapToken[], onMap: readonly MapToken[]): Promise<Map<string, ResolvedInitiative>> {
   const { campaignId } = actor;
   const characterIds = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
   const [campaign, characters] = await Promise.all([
@@ -476,6 +502,7 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
     characterIds.length ? prisma.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } }) : [],
   ]);
   const resolved = new Map<string, ResolvedInitiative>();
+  const auras = await initiativeAuras(campaignId, mapId, tokens, onMap);
   for (const token of tokens) {
     const tokenConditions = Array.isArray(token.conditions) ? token.conditions : [];
     const table = { automation: campaign?.automation, rules: campaign?.rules, tokenConditions };
@@ -502,6 +529,11 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
       resolution = resolve(actor.role === 'GM' ? tokenConditions : shown);
       // The others are sent no condition of an obscured token (utils/tokenMask.ts maskObscuredToken).
       hiddenCounts = resolution?.label !== resolve(token.obscured === true ? [] : shown)?.label;
+    }
+    const aura = auras.get(token.id);
+    if (aura && resolution?.kind === 'roll') {
+      resolution = { ...resolution, expression: `${resolution.expression}${formatModifier(aura.bonus)}`, label: `${resolution.label}${formatModifier(aura.bonus)}` };
+      hiddenCounts ||= aura.hidden;
     }
     resolved.set(token.id, { resolution, hiddenCounts, rerolls });
   }
@@ -690,7 +722,7 @@ export async function rollInitiative(
     if (refusal) return refuse(403, refusal);
   }
 
-  const what = (await resolveInitiative(actor, [token])).get(tokenId)!;
+  const what = (await resolveInitiative(actor, mapId, [token], tokens)).get(tokenId)!;
   // Nothing system-specific applies (a flexible sheet, a bare NPC token).
   //
   // A client-supplied expression is honoured only for the GM, who can set
@@ -752,7 +784,7 @@ export async function rollInitiativeGroup(
   if (tokens.length === 0) return refuse(404, 'Token not found');
   const inOrder = new Set(getCombatState(campaignId).combatants.map((c) => c.tokenId));
 
-  const what = await resolveInitiative(actor, tokens);
+  const what = await resolveInitiative(actor, data.mapId, tokens, [...onMap.values()]);
   const members = tokens.map((token) => {
     const { resolution, hiddenCounts, rerolls } = what.get(token.id)!;
     const expression = resolution?.kind === 'fixed' ? resolution.label : resolution?.expression ?? DEFAULT_INITIATIVE_EXPRESSION;

@@ -9,8 +9,10 @@ import { act, render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@/contexts/ToastContext';
+import ToastContainer from '@/components/common/ToastContainer';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import type { AreaDamageEvent, TriggerFiredEvent } from '@/types/areas';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { TableTriggerPrompts } from '../TriggerPrompts';
 
 const listeners = new Map<string, (data: unknown) => void>();
@@ -18,10 +20,16 @@ const socket = {
   onTriggerFired: (cb: (d: unknown) => void) => listeners.set('trigger.fired', cb),
   onTriggerResolved: (cb: (d: unknown) => void) => listeners.set('trigger.resolved', cb),
   onAreaDamage: (cb: (d: unknown) => void) => listeners.set('area.damage', cb),
+  onTrapNoticed: (cb: (d: unknown) => void) => listeners.set('trap.noticed', cb),
+  onAreasState: (cb: (d: unknown) => void) => listeners.set('areas:state', cb),
+  onAreaAdded: (cb: (d: unknown) => void) => listeners.set('area:added', cb),
+  onAreaRemoved: (cb: (d: unknown) => void) => listeners.set('area:removed', cb),
+  onAreasCleared: (cb: (d: unknown) => void) => listeners.set('areas:cleared', cb),
   off: vi.fn(),
+  isConnected: vi.fn(() => true),
   resolveTrigger: vi.fn(async ({ id }: { id: string }) => ({ ok: true as const, id })),
-  emitCharacterHpUpdate: vi.fn(),
-  emitTokenDamage: vi.fn(async () => ({ ok: true })),
+  changeCharacterHp: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true })),
+  emitTokenDamage: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true })),
 };
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }), useOptionalWebSocket: () => ({ socket }) }));
 
@@ -39,7 +47,7 @@ beforeEach(() => {
   cleanup();
   listeners.clear();
   vi.clearAllMocks();
-  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TableNoticeHost /><TableTriggerPrompts /></ToastProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TableNoticeHost /><ToastContainer /><TableTriggerPrompts /></ToastProvider></QueryClientProvider>);
 });
 
 describe('the DM\'s trigger card', () => {
@@ -49,7 +57,7 @@ describe('the DM\'s trigger card', () => {
     expect(screen.getAllByRole('region', { name: 'Trigger Glyph of Warding' })).toHaveLength(1);
     expect(screen.getByText('Brann')).toBeTruthy();
     expect(screen.getByText('Hidden')).toBeTruthy();
-    expect(screen.getByText('DC 14 DEX')).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.textContent === 'DC 14 DEX')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(socket.resolveTrigger).toHaveBeenCalledWith({ id: 'c1', choice: 'skip' });
     send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'skip' });
@@ -68,7 +76,7 @@ describe('the DM\'s trigger card', () => {
     expect(card.querySelector('[data-save-parts]')?.textContent).toBe('DC 14 DEX9Fail');
     expect(card).toHaveTextContent('Glyph of Warding is gone, it was once only.');
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-brann', delta: -26, damageType: 'fire', magical: true });
+    expect(socket.changeCharacterHp).toHaveBeenCalledWith({ characterId: 'char-brann', delta: -26, damageType: 'fire', magical: true });
     expect(screen.queryByRole('region', { name: /Trigger Glyph of Warding/ })).toBeNull();
   });
 
@@ -126,5 +134,117 @@ describe('the DM\'s trigger card', () => {
     send('trigger.resolved', { id: 'y', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
     send('area.damage', { ...dealt, tokenId: 'brann' });
     expect(screen.getByRole('region', { name: 'Crossed Moonbeam, resolved' })).toHaveTextContent('Goblin crossed Moonbeam and would take 26.');
+  });
+});
+
+describe('a fired trap with attacks, two kinds of damage or a condition', () => {
+  const darts: TriggerFiredEvent = { ...fired, id: 'd1', name: 'Dart Trap', dice: '1d4', damageType: 'piercing', save: undefined, extra: { dice: '1d6', damageType: 'poison' }, attack: { bonus: 8, count: 3, targets: 'trigger' } };
+  const roll = (face: number, outcome: 'hit' | 'miss' | null) => ({ tokenId: 'brann', name: 'Brann', face, total: face + 8, ac: outcome === null ? null : 15, outcome });
+  const hit = (amounts: [number, number], over: Partial<AreaDamageEvent> = {}): AreaDamageEvent => ({
+    ...dealt, name: 'Dart Trap', damageType: 'piercing', save: undefined, amount: amounts[0] + amounts[1], magical: false,
+    parts: [{ type: 'piercing', amount: amounts[0], dice: '1d4' }, { type: 'poison', amount: amounts[1], dice: '1d6' }], ...over,
+  });
+  const resolve = (event: TriggerFiredEvent, attacks?: unknown[]) => {
+    send('trigger.fired', event);
+    send('trigger.resolved', { id: event.id, areaId: 'a1', mapId: 'm1', choice: 'resolve', ...(attacks && { attacks }) });
+  };
+  const rows = () => screen.getAllByRole('listitem');
+
+  it('says of a stored spell\'s area that a spell dealt it, so that its defenses are met as a spell\'s', async () => {
+    const goblin = { tokenId: 'goblin', characterId: undefined };
+    resolve({ ...darts, attack: undefined, extra: undefined, spellId: 'spell-1', tokenId: 'goblin', tokenName: 'Goblin', characterId: undefined, dice: '1d6', damageType: 'fire' });
+    send('area.damage', hit([3, 4], goblin));
+    await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+    expect(socket.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'goblin', spell: true }));
+  });
+
+  it('has a row per attack roll, the miss with nothing to apply, and deals each hit once', async () => {
+    const goblin = { tokenId: 'goblin', characterId: undefined };
+    resolve({ ...darts, tokenId: 'goblin', tokenName: 'Goblin', characterId: undefined }, [{ ...roll(12, 'hit'), ...goblin }, { ...roll(2, 'miss'), ...goblin }, { ...roll(20, 'hit'), ...goblin }]);
+    send('area.damage', hit([3, 4], goblin));
+    send('area.damage', hit([5, 6], { ...goblin, critical: true }));
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]).toHaveTextContent('20 against AC 15');
+    expect(rows()[1]).toHaveTextContent('Miss');
+    expect(rows()[2]).toHaveTextContent('Critical hit');
+    expect(screen.getAllByRole('button', { name: /^Apply/ })).toHaveLength(2);
+    await userEvent.dblClick(screen.getAllByRole('button', { name: /^Apply/ })[0]);
+    expect(socket.emitTokenDamage).toHaveBeenCalledTimes(1);
+    expect(socket.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'm1', tokenId: 'goblin', parts: [{ amount: 3, type: 'piercing' }, { amount: 4, type: 'poison' }], magical: false });
+    expect(rows()[0]).toHaveTextContent('Applied');
+    expect(screen.getAllByRole('button', { name: /^Apply/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('region', { name: /Dart Trap/ })).toBeNull();
+  });
+
+  it('deals a character a hit of two types as one change, the critical hit said', async () => {
+    resolve(darts, [roll(20, 'hit')]);
+    send('area.damage', hit([5, 6], { critical: true }));
+    expect(rows()).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply 5 piercing and 6 poison to Brann' }));
+    expect(socket.changeCharacterHp.mock.calls.map(([data]) => data)).toEqual([
+      { characterId: 'char-brann', parts: [{ amount: 5, type: 'piercing' }, { amount: 6, type: 'poison' }], magical: false, critical: true },
+    ]);
+    expect(rows()[0]).toHaveTextContent('Applied');
+    expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
+  });
+
+  it('steps aside for the player preview, and comes back with what was applied still applied', async () => {
+    resolve(darts, [roll(12, 'hit'), roll(13, 'hit')]);
+    send('area.damage', hit([3, 4]));
+    send('area.damage', hit([1, 2]));
+    await userEvent.click(screen.getAllByRole('button', { name: /^Apply/ })[0]);
+    act(() => useTableChrome.setState({ playerPreview: true }));
+    expect(screen.queryByRole('region', { name: /Dart Trap/ })).toBeNull();
+    // One that comes meanwhile waits as well.
+    send('trigger.fired', { ...fired, id: 'later' });
+    expect(screen.queryByRole('region')).toBeNull();
+    act(() => useTableChrome.setState({ playerPreview: false }));
+    expect(screen.getByRole('region', { name: 'Trigger Glyph of Warding' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^Open: Trigger Dart Trap/ }));
+    expect(screen.getAllByRole('button', { name: /^Apply/ })).toHaveLength(1);
+    expect(socket.changeCharacterHp).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the row on offer after a refusal and says it, and takes it off where no answer came', async () => {
+    const goblin = { tokenId: 'goblin', characterId: undefined };
+    resolve({ ...darts, tokenId: 'goblin', characterId: undefined }, [{ ...roll(12, 'hit'), ...goblin }]);
+    send('area.damage', hit([3, 4], goblin));
+    socket.emitTokenDamage.mockResolvedValueOnce({ ok: false, error: 'That token is gone' });
+    await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+    expect(screen.getByText('That token is gone')).toBeTruthy();
+    socket.isConnected.mockReturnValueOnce(false);
+    await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+    expect(socket.emitTokenDamage).toHaveBeenCalledTimes(1);
+    socket.emitTokenDamage.mockResolvedValueOnce({ ok: false, error: 'No answer', local: true });
+    await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+    expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
+    expect(rows()[0]).toHaveTextContent('No answer, check the hit points');
+  });
+
+  it('shows the condition that always applies as a chip with the DC to get free, with nothing dealt', () => {
+    resolve({ ...fired, id: 'n1', name: 'Falling Net', dice: null, damageType: null, save: undefined, conditionAlways: 'restrained', escape: { ability: 'str', dc: 10 } });
+    expect(rows()[0]).toHaveTextContent('Restrained, DC 10 STR to get free');
+    expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
+  });
+
+  it('closes a trap skipped on another page', () => {
+    send('trigger.fired', darts);
+    expect(screen.getByRole('region', { name: 'Trigger Dart Trap' })).toHaveTextContent('3 attacks at +8');
+    send('trigger.resolved', { id: 'd1', areaId: 'a1', mapId: 'm1', choice: 'skip' });
+    expect(screen.queryByRole('region', { name: 'Trigger Dart Trap' })).toBeNull();
+  });
+
+  it("passes on that no attack roll dealt it, so a defense against nonmagical attacks does not hold", async () => {
+    resolve({ ...fired, id: 'p1', name: 'Pit', dice: null, damageType: null, save: undefined, fallFt: 20, tokenId: 'goblin', characterId: undefined });
+    send('area.damage', { ...dealt, tokenId: 'goblin', characterId: undefined, name: 'Pit', dice: '2d6', damageType: 'bludgeoning', save: undefined, amount: 7, magical: false, attack: false });
+    expect(rows()[0]).toHaveTextContent('Falls 20 ft');
+    await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+    expect(socket.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'm1', tokenId: 'goblin', parts: [{ amount: 7, type: 'bludgeoning' }], magical: false, attack: false });
+  });
+
+  it('says what to roll by hand in manual', () => {
+    resolve({ ...darts, mode: 'manual' });
+    expect(screen.getByRole('region', { name: 'Trigger Dart Trap, resolved' })).toHaveTextContent('Roll 3 attacks at +8, and the damage of each hit.');
   });
 });

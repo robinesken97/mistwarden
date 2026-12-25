@@ -102,6 +102,8 @@ export const rerollRuleSchema = z
     on: rollKinds,
     atMost: whole(1, 19).optional(),
     weaponOnly: z.boolean().optional(),
+    // Mistwarden (2026-12-25): on damage, only the dice of this type.
+    damageType: z.enum(DAMAGE_TYPES).optional(),
   })
   .refine((r) => (r.type === 'reroll' ? r.atMost !== undefined : !r.on.includes('damage')), { message: 'A reroll needs atMost; an extra d20 is for attacks, checks and saves' });
 

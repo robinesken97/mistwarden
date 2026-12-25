@@ -50,11 +50,12 @@ export default function ConditionsSection({ token, gmView, interactive, stands }
               key={`${token.id}:${condition}`}
               icon={<StateDisc icon={state.icon} kind={ring} />}
               ring={KIND_RING[ring]}
+              bare
               name={condition}
               parts={[summary, stand].filter(Boolean)}
               actions={up ? [{ label: 'Stand up', ariaLabel: 'Stand up', onClick: up.stand, disabled: up.pending, reason: up.refusal ?? undefined }] : undefined}
               slotWidth={96}
-              chips={sourced ? <>{pill}<ConditionSource token={token} condition={sourced} /></> : pill || undefined}
+              chips={sourced ? <ConditionSource token={token} condition={sourced} before={pill} /> : pill || undefined}
             />
           );
         })}
