@@ -15,12 +15,12 @@ import { RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
-import { ABILITIES, asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
+import { asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding } from '@/utils/featPrerequisite';
-import { SHORT } from './originSteps';
+import RaiseTiles from '../RaiseTiles';
 import { AddRow, PROSE } from './lists';
 
 // Where the sketch's words would take a second line (a phone, two columns on an iPad), the last word goes.
@@ -139,23 +139,14 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
     // The scores without this slot: one at 20 takes no more.
     const { [level]: _own, ...others } = state.improvements;
     const scores = finalScores({ ...state, improvements: others }, numbers, prog, feats);
-    const abilitySelect = (i: 0 | 1, bonus: string, label: string, aria: string) => (
-      <EditorField label={label}>
-        <Select aria-label={`Level ${level}: ${aria}`} value={chosen.abilities[i] ?? ''} className={SELECT_BOX} display={chosen.abilities[i] ? SHORT[chosen.abilities[i] as Ability] : undefined}
-          onChange={(e) => { const next: Improvement['abilities'] = chosen.mode === 'one' ? [] : [chosen.abilities[0] ?? '', chosen.abilities[1] ?? '']; next[i] = e.target.value as Ability | ''; change({ abilities: next }); }}>
-          <option value="">Choose an ability</option>
-          {ABILITIES.filter((a) => chosen.mode === 'one' || a !== chosen.abilities[1 - i])
-            .map((a) => <option key={a} value={a} disabled={scores[a] >= 20 && chosen.abilities[i] !== a}>{bonus} {capital(a)}</option>)}
-        </Select>
-      </EditorField>
-    );
+    const places = chosen.mode === 'one' ? 1 : 2;
+    const picked = chosen.abilities.filter((a): a is Ability => !!a).slice(0, places);
     return (
       <div key={level} role="group" aria-label={`Level ${level}`} className="flex flex-col gap-6">
         {/* One slot needs no caption of its own: the group head names the class and its level. */}
         <ChoiceSegments label={`Level ${level}`} className="@container" hideLabel={levels.length === 1} wraps options={modes} value={chosen.mode} onChange={(mode) => change({ mode })} />
         {chosen.mode === 'feat' ? featField('Feat', chosen.feat, (feat) => change({ feat }))
-          : chosen.mode === 'one' ? abilitySelect(0, '+2', '+2 to', '+2 to')
-            : <div className="fields-mid field-row grid grid-cols-2 gap-2">{abilitySelect(0, '+1', '+1 to', 'first +1 to')}{abilitySelect(1, '+1', 'and +1 to', 'second +1 to')}</div>}
+          : <RaiseTiles scores={scores} picked={picked} places={places} label={`Level ${level}`} onPick={(abilities) => change({ abilities })} />}
       </div>
     );
   };
