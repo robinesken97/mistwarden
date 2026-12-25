@@ -72,7 +72,7 @@ import { takeOffCondition } from './effectConditions';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '../utils/movementCost';
 import { rollForMember } from './dice';
-import { skillCheckExpression } from './effectClock';
+import { skillCheck } from './effectClock';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
@@ -582,15 +582,16 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   // players who are, by sight (utils/logVisibility.ts), as a zone's dice do (services/areaZones.ts zoneDamage).
   const sight = token.visible === false ? null : await playersSeeing(actor.campaignId, token.id);
   const kept = !!sight && !sight.every;
+  const { expression, floor } = await skillCheck(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression);
   const rolled = await rollForMember(io, actor, {
-    expression: await skillCheckExpression(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression),
+    expression,
     characterName: token.name,
     purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})`,
     kind: 'check',
     tokenId: token.id,
     mapId: contest.mapId,
     ...(kept && { secret: true }),
-  }, undefined, undefined, undefined, kept ? sightAudience(sight) : undefined);
+  }, undefined, undefined, undefined, kept ? sightAudience(sight) : undefined, floor);
   if (!rolled.ok) return refuse(rolled.error);
   // Read again: the other side may have rolled while this one did.
   if (!contests.has(contest.id) || side.total !== null) return refuse('That side has rolled already');
