@@ -57,7 +57,8 @@ async function openEditor(t: TokenTemplate) {
   render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
   await waitForDialogFocus();
   await userEvent.click(await screen.findByText(t.name));
-  await userEvent.click(screen.getByTitle('Edit template'));
+  await userEvent.click(screen.getByRole('button', { name: `More for ${t.name}` }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
 }
 
 async function rename(to: string) {

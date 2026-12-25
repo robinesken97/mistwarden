@@ -13,6 +13,7 @@ import type { CreatureTemplate } from '@/types';
 import CreatureLibrary from '../CreatureLibrary';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: null }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -52,10 +53,16 @@ async function expandBat() {
   await userEvent.click(await screen.findByText('Boss Bat'));
 }
 
+/** The open row's "..." menu, then its Delete. */
+async function pickDelete() {
+  await userEvent.click(screen.getAllByRole('button', { name: 'More for Boss Bat' })[0]);
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+}
+
 describe('deleting a custom creature', () => {
   it('asks first, naming the creature, and Cancel keeps it', async () => {
     await expandBat();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Boss Bat' }));
+    await pickDelete();
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete creature' });
     expect(dialog).toHaveTextContent('Boss Bat');
@@ -63,16 +70,15 @@ describe('deleting a custom creature', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.deleteCreature).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Delete Boss Bat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More for Boss Bat' })).toBeInTheDocument();
   });
 
   it('deletes it once confirmed', async () => {
     await expandBat();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Boss Bat' }));
+    await pickDelete();
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete creature' })).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.deleteCreature).toHaveBeenCalledWith('campaign-1', 'c1'));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete Boss Bat' })).not.toBeInTheDocument());
     await waitFor(() => expect(screen.queryByText('Boss Bat')).not.toBeInTheDocument());
   });
 
@@ -84,7 +90,7 @@ describe('deleting a custom creature', () => {
     await waitFor(() => expect(screen.getByText('Favorites')).toBeInTheDocument());
     const [inFavorites] = await screen.findAllByText('Boss Bat');
     await userEvent.click(inFavorites);
-    await userEvent.click(screen.getAllByRole('button', { name: 'Delete Boss Bat' })[0]);
+    await pickDelete();
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete creature' })).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.deleteCreature).toHaveBeenCalledWith('campaign-1', 'c1'));
@@ -95,6 +101,8 @@ describe('deleting a custom creature', () => {
   it('offers no delete for an SRD creature', async () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByText('Goblin'));
-    expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+    expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
 });
