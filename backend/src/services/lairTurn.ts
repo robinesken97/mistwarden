@@ -114,6 +114,21 @@ export async function sendLairNotice(io: Server, campaignId: string, notice: Lai
   });
 }
 
+/**
+ * After combatants left the order: where that ended a round whose count 20 was still to come (the last creature gone on
+ * its own turn, everyone at 20 or higher), the DMs are told of it as Next round tells them. `before`: `lairRound` as the
+ * order was before.
+ */
+export async function tellCountPassed(io: Server, campaignId: string, before: number | undefined): Promise<void> {
+  await bestEffort('initiative.lair after a removal', async () => {
+    const state = getState(campaignId);
+    const round = state.lairRound;
+    if (!state.active || !state.lairs || round === undefined || round <= (before ?? 0)) return;
+    const notice = lairNotice(state, await lairTokens(campaignId, state), round, false, null);
+    if (notice) await sendLairNotice(io, campaignId, notice);
+  });
+}
+
 /** The turn is held at count 20, stored already: the DMs are sent the order with the stop, the lairs, and who has legendary actions left. */
 export async function tellHeld(io: Server, campaignId: string, notice: LairNotice): Promise<void> {
   await sendToGms(io, campaignId);

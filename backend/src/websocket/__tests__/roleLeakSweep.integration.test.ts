@@ -2120,6 +2120,7 @@ describe('a round with a hidden creature in its lair, and the same without', () 
   const LAIR = `Soot falls ${runId}`;
   const runs = { lair: {}, plain: {} } as Record<'lair' | 'plain', Record<Who, Array<[string, unknown]>>>;
   const presses = { lair: 0, plain: 0 };
+  const pressesARound = { lair: 0, plain: 0 };
   let before: unknown;
   let fight: ReturnType<typeof getState>;
   /** Ids and times taken out; the rolls that mark the end of a stretch are the test's own. */
@@ -2149,6 +2150,17 @@ describe('a round with a hidden creature in its lair, and the same without', () 
     }
     for (let i = 0; i < 3; i++) await next();
     expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'pc' });
+    pressesARound[which] = presses[which];
+    // Again on Alice's turn, held this time by the DM's press: Bob's and Alice's End turn are answered as without a stop.
+    if (which === 'lair') {
+      await next();
+      expect(getState(campaignId).lairStop).toBeDefined();
+    }
+    const { turnId } = getState(campaignId);
+    expect(await ask('bob', 'initiative.endTurn', { tokenId: 'pc', turnId })).toEqual({ ok: false, error: 'You can only end your own turn' });
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId })).toEqual({ ok: true, advanced: true });
+    if (which === 'lair') await next();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'orc' });
     await barrier();
     for (const who of WHO) runs[which][who] = [...heard[who]];
   }
@@ -2169,7 +2181,7 @@ describe('a round with a hidden creature in its lair, and the same without', () 
   });
 
   it('the DM presses once more and is told of the lair and the legendary actions, so their absence below is meaningful', () => {
-    expect(presses.lair - presses.plain).toBe(1);
+    expect(pressesARound.lair - pressesARound.plain).toBe(1);
     const events = runs.lair.gm.map(([e]) => e);
     expect(events).toEqual(expect.arrayContaining(['initiative.lair', 'initiative.legendary']));
     expect(JSON.stringify(runs.lair.gm)).toContain(LAIR);

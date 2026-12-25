@@ -75,7 +75,7 @@ import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 // Cycles (both import this file), used at call time only.
-import { lairNotice, lairRoundDue, lairTokens, sendLairNotice, startsBelow, tellHeld, tellLegendary } from './lairTurn';
+import { lairNotice, lairRoundDue, lairTokens, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { turnPassRefusal } from './combatEvents';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -379,11 +379,12 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
 
   // The turn passes on, and an emptied order ends the fight, as when a
   // combatant's token is deleted (withoutCombatants).
-  const { currentTokenId: before, round: roundBefore } = getCombatState(actor.campaignId);
+  const { currentTokenId: before, round: roundBefore, lairRound } = getCombatState(actor.campaignId);
   const next = withoutCombatants(getCombatState(actor.campaignId), (c) => c.tokenId === tokenId);
   if (next) setCombatState(actor.campaignId, next);
   await broadcastInitiativeState(io, actor.campaignId);
   if (next && next.currentTokenId !== before) {
+    await tellCountPassed(io, actor.campaignId, lairRound);
     await onTurnChange(io, actor.campaignId, { prev: before, next: next.currentTokenId, roundWrapped: next.round > roundBefore });
     await promptDeathSave(io, actor.campaignId);
   }
@@ -812,7 +813,8 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
  * GM's `skipCards` closes those as Skip). Null where it may, or where it is no longer the turn now: passTurn then passes nothing.
  */
 async function cardsRefusal(actor: InitiativeActor, turnId: string | undefined, skipCards: boolean | undefined): Promise<string | null> {
-  if (turnId !== undefined && turnId !== turnIdNow(getCombatState(actor.campaignId))) return null;
+  const now = getCombatState(actor.campaignId);
+  if (turnId !== undefined && turnId !== (actor.role === 'GM' ? turnIdNow(now) : now.turnId)) return null;
   return turnPassRefusal(actor, skipCards === true);
 }
 
@@ -856,18 +858,25 @@ export async function nextRound(io: Server, actor: InitiativeActor, data: { turn
  * A combatant's own End turn: allowed to the GM, and to the player who controls the token whose turn it is
  * (canControlToken, as for moving it). `turnId` is the turn the client saw: once it has passed, the request ends
  * nothing (`advanced` false), so a second tap or a late request never ends the next combatant's turn.
+ *
+ * While the turn is held at count 20 (services/lairTurn.ts) only a GM knows of it and names the stop. Everyone else is
+ * answered by the turn as they see it: refused where it is not theirs, else as if it had passed, which the GM's next
+ * press does.
  */
 export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const state = getCombatState(actor.campaignId);
   if (!state.active) return refuse(409, 'Combat is not active');
-  if (turnIdNow(state) !== data.turnId || state.currentTokenId !== data.tokenId) return { ok: true, advanced: false };
-  if (actor.role !== 'GM') {
+  const isGM = actor.role === 'GM';
+  if ((isGM ? turnIdNow(state) : state.turnId) !== data.turnId || state.currentTokenId !== data.tokenId) return { ok: true, advanced: false };
+  if (!isGM) {
     const entry = state.combatants.find((c) => c.tokenId === data.tokenId);
     const token = entry ? (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === data.tokenId) : undefined;
     if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse(403, 'You can only end your own turn');
   }
   const open = await cardsRefusal(actor, data.turnId, data.skipCards);
   if (open) return refuse(409, open);
+  const held = getCombatState(actor.campaignId);
+  if (!isGM && held.lairStop && held.turnId === data.turnId) return { ok: true, advanced: true };
   // Checked again in the pass itself: the turn may have passed while the token was read.
   return passTurn(io, actor, { turnId: data.turnId });
 }

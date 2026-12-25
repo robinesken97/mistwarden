@@ -20178,6 +20178,7 @@ components:
           properties:
             turnId: { type: string }
             round: { type: integer }
+            ofTurn: { type: string, description: The turn's own id. }
         combatants:
           type: array
           description: Highest initiative first, the unrolled last.

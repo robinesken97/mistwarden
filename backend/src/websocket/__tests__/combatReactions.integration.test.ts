@@ -548,6 +548,11 @@ describe('a turn with a card open (#434 vs the reaction window)', () => {
     const refused = await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' });
     expect(refused).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
     expect(refused.error).not.toMatch(/Brannoc|Uncanny|reaction|card/i);
+    // The same while the DM holds the turn at count 20: the card is one of the turn itself, not of the stop.
+    const state = getState(campaignId);
+    state.lairStop = { turnId: 'stop', round: state.round };
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' })).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
+    delete state.lairStop;
     // A player's skipCards changes nothing.
     expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc', skipCards: true })).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
     expect(offerOpenFor('bob')).toBe(true);

@@ -180,8 +180,8 @@ export interface CombatState {
    * player's order. The GM's copy alone has it and `lairStop`.
    */
   lairs?: Record<string, LairMark>;
-  /** The turn is held at initiative count 20 of `round`: the acting combatant's turn goes on, and requests to pass it name this id (turnIdNow). */
-  lairStop?: { turnId: string; round: number };
+  /** The turn is held at initiative count 20 of `round`: the acting combatant's turn goes on, and requests to pass it name this id (turnIdNow). `ofTurn`: only on the GM's projected copy, the turn's own id, for what is used once a turn. */
+  lairStop?: { turnId: string; round: number; ofTurn?: string };
   /** The last round whose count 20 has passed; absent for none. Server only. */
   lairRound?: number;
 }
@@ -600,7 +600,10 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
       currentTokenId = kept[0].tokenId;
       if (state.active) round += 1;
     }
-    return startTurn({ ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round });
+    const next = startTurn({ ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round });
+    // The round ended with its count 20 still to come (everyone at 20 or higher): it has passed now, unheld (services/lairTurn.ts tellCountPassed).
+    if (round > state.round && (state.lairRound ?? 0) < state.round) next.lairRound = state.round;
+    return next;
   }
   return { ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round };
 }
@@ -695,6 +698,6 @@ export function projectCombatState(
     ...(state.active && deathSavesOwed.length > 0 && { deathSavesOwed: [...deathSavesOwed] }),
     ...(state.active && state.turnId && { turnId: isGM ? turnIdNow(state) : state.turnId }),
     ...(isGM && state.lairs && { lairs: state.lairs }),
-    ...(isGM && state.active && state.lairStop && { lairStop: state.lairStop }),
+    ...(isGM && state.active && state.lairStop && { lairStop: { ...state.lairStop, ...(state.turnId && { ofTurn: state.turnId }) } }),
   };
 }

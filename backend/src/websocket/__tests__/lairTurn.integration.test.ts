@@ -8,8 +8,11 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { initiativeForGM, sendInitiativeState } from '../../services/initiative';
@@ -27,6 +30,8 @@ let campaignId: string;
 let mapId: string;
 let charId: string;
 let gm: ClientSocket;
+let gmEmail: string;
+const app = createTestApp();
 let player: ClientSocket;
 const toGm: Array<[string, unknown]> = [];
 const toPlayer: Array<[string, unknown]> = [];
@@ -92,9 +97,9 @@ async function fight(order: Array<[string, number | null]>, lairs: string[] = ['
 const MIXED: Array<[string, number | null]> = [['brann', 25], ['gob', 20], ['wyrm', 15], ['ogre', 10]];
 
 beforeAll(async () => {
-  const users = await Promise.all(['gm', 'p'].map((name) =>
-    prisma.user.create({ data: { email: `lair-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Belfry ${name}` } })));
-  [gmId, playerId] = users.map((u) => u.id);
+  const dm = await createTestUser({ displayName: 'Belfry gm' });
+  [gmId, gmEmail] = [dm.id, dm.email];
+  playerId = (await prisma.user.create({ data: { email: `belfry-p-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Belfry p' } })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Belfry ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
   charId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } }) } })).id;
   await prisma.campaignMembership.createMany({ data: [
@@ -215,6 +220,34 @@ describe('where the stop falls', () => {
     expect(await walk(2)).toEqual(['1 ogre', '2 brann']);
   });
 
+  it.each<[string, () => Promise<unknown>]>([
+    ['the order', async () => { gm.emit('initiative.remove', { tokenId: 'gob' }); }],
+    ['the map', async () => {
+      const agent = request.agent(app);
+      await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
+      await agent.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/gob`).expect(200);
+    }],
+  ])('is told of unheld where the last creature leaves %s on its own turn before count 20, once', async (_from, remove) => {
+    await fight([['brann', 25], ['wyrm', 22], ['gob', 21]]);
+    await walk(2);
+    expect(at()).toBe('1 gob');
+    toGm.length = 0;
+    await remove();
+    for (let i = 0; i < 100 && now().round === 1; i++) await new Promise((r) => setTimeout(r, 25));
+    await settle();
+    expect(at()).toBe('2 brann');
+    expect(lairNotices()).toEqual([expect.objectContaining({ round: 1, held: false, lairs: [expect.objectContaining({ tokenId: 'wyrm' })] })]);
+    expect(JSON.stringify(toPlayer)).not.toMatch(/lair/i);
+    expect(await walk(2)).toEqual(['2 wyrm', '2 wyrm +20']);
+    // Removed while it is held: told already.
+    toGm.length = 0;
+    gm.emit('initiative.add', { tokenId: 'ogre', mapId });
+    await settle();
+    gm.emit('initiative.remove', { tokenId: 'ogre' });
+    await settle();
+    expect(lairNotices()).toEqual([]);
+  });
+
   it('is one stop for several lairs, all of them named, and those that cannot act left out', async () => {
     await place(wyrm(), tok('moth', { statBlock: block({ lairActions: [{ name: 'Lair Actions', description: '- Dust.' }] }) }), tok('hag', { statBlock: block(), conditions: ['paralyzed'] }));
     await fight([['brann', 25], ['wyrm', 15], ['moth', 12], ['hag', 5]], ['wyrm', 'moth', 'hag']);
@@ -273,7 +306,7 @@ describe('while the turn is held', () => {
     expect(heard<{ effect: string }>(toGm, 'effect.hook').filter((h) => h.effect === 'Hold')).toHaveLength(1);
   });
 
-  it('is passed by the stop\'s id alone: a double press holds once, a stale id and the player\'s old one pass nothing', async () => {
+  it('is passed by the stop\'s id alone: a double press holds once, a stale id passes nothing', async () => {
     await fight([['brann', 25], ['wyrm', 15], ['ogre', 10]]);
     const old = now().turnId!;
     const pressed = await Promise.all([call(gm, 'initiative.next', { turnId: old }), call(gm, 'initiative.next', { turnId: old })]);
@@ -282,7 +315,9 @@ describe('while the turn is held', () => {
     const stop = now().lairStop!.turnId;
     expect(stop).not.toBe(old);
     for (const event of ['initiative.next', 'initiative.nextRound']) expect(await call(gm, event, { turnId: old })).toEqual({ ok: true, advanced: false });
-    expect(await call(player, 'initiative.endTurn', { tokenId: 'brann', turnId: old })).toEqual({ ok: true, advanced: false });
+    // The acting player sees their own turn still, and is answered as on any turn: it passes with the DM's next press.
+    expect(await call(player, 'initiative.endTurn', { tokenId: 'brann', turnId: old })).toEqual({ ok: true, advanced: true });
+    expect(await call(player, 'initiative.endTurn', { tokenId: 'brann', turnId: 'gone' })).toEqual({ ok: true, advanced: false });
     expect(at()).toBe('1 brann +20');
     // The DM's End turn names the stop too.
     expect(await call(gm, 'initiative.endTurn', { tokenId: 'brann', turnId: stop })).toEqual({ ok: true, advanced: true });
@@ -302,7 +337,7 @@ describe('while the turn is held', () => {
     const [copy] = heard<CombatState>(toPlayer, 'initiative.state');
     expect(copy).toMatchObject({ currentTokenId: 'brann', turnId: old });
     expect(JSON.stringify(copy)).not.toMatch(/lair/i);
-    expect(heard<CombatState>(toGm, 'initiative.state').at(-1)).toMatchObject({ currentTokenId: 'brann', turnId: now().lairStop!.turnId, lairStop: { round: 1 }, lairs: { wyrm: {} } });
+    expect(heard<CombatState>(toGm, 'initiative.state').at(-1)).toMatchObject({ currentTokenId: 'brann', turnId: now().lairStop!.turnId, lairStop: { round: 1, ofTurn: old }, lairs: { wyrm: {} } });
   });
 
   it('does not lose a send to the table that was on its way', async () => {

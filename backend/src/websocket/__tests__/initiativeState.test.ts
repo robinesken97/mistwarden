@@ -36,7 +36,7 @@ describe('projectCombatState', () => {
 
   it('gives the lairs, the stop and its id to the DM alone', () => {
     const held = { ...state, active: true, turnId: 'turn', lairs: { [state.combatants[0].tokenId]: { used: [{ round: 1, action: 'Soot' }] } }, lairStop: { turnId: 'stop', round: 1 }, lairRound: 1 };
-    expect(projectCombatState(held, new Map(), true)).toMatchObject({ turnId: 'stop', lairs: held.lairs, lairStop: held.lairStop });
+    expect(projectCombatState(held, new Map(), true)).toMatchObject({ turnId: 'stop', lairs: held.lairs, lairStop: { ...held.lairStop, ofTurn: 'turn' } });
     const sent = projectCombatState(held, new Map(), false);
     expect(sent.turnId).toBe('turn');
     expect(JSON.stringify(sent)).not.toMatch(/lair|stop/i);
