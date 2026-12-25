@@ -45,6 +45,8 @@ import { TokenSymbolAvatar } from './TokenSymbol';
 import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
 import { OnOff, SettingsRow, FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block, BlockHeader } from '@/components/ui/Block';
+import Modal from '@/components/ui/Modal';
+import { RowGroup } from '@/components/ui/Row';
 import { LIBRARY_ICONS } from './libraryIcons';
 
 // ============================================
@@ -69,6 +71,8 @@ const SIZE_OPTIONS = [
 
 interface TokenManagerProps {
   isOpen: boolean;
+  /** The "Add token" window alone, for the Scenes panel's Tokens tab; closing it calls onClose. */
+  addOnly?: boolean;
   onClose: () => void;
 }
 
@@ -76,7 +80,7 @@ interface TokenManagerProps {
 // Component
 // ============================================
 
-export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
+export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerProps) {
   const { campaign, viewedMap } = useCampaign();
   // Manager lists tokens by name/flags — no need to re-render on moves.
   const tokens = useTokenListIgnoringMovement();
@@ -131,6 +135,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   const [showAdd, setShowAdd] = useState(false);
   const [openTokenId, setOpenTokenId] = useState<string | null>(null);
   const rowsRef = useLibraryColumns<HTMLUListElement>({ line2: [TOKEN_PLANES] });
+  const closeAdd = useCallback(() => { setShowAdd(false); if (addOnly) onClose(); }, [addOnly, onClose]);
 
   // Cleared each time the manager opens, as it was when it fetched itself.
   useEffect(() => {
@@ -295,12 +300,13 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
       setSightRadius(0);
       setLight(null);
       setPlaceHidden(tokenType === TokenType.OBJECT);
+      closeAdd();
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to add token to map.');
     } finally {
       setIsAdding(false);
     }
-  }, [campaign, viewedMap, selectedAsset, pickedCharacter, tokenName, tokenSize, tokenLayer, assignTo, tokenType, displayMode, disposition, hpMax, tokenNotes, showHpBar, initiative, sightRadius, light, placeHidden]);
+  }, [campaign, viewedMap, selectedAsset, pickedCharacter, tokenName, tokenSize, tokenLayer, assignTo, tokenType, displayMode, disposition, hpMax, tokenNotes, showHpBar, initiative, sightRadius, light, placeHidden, closeAdd]);
 
   // ============================================
   // Token List Actions
@@ -384,33 +390,23 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   // Render
   // ============================================
 
-  return (
-    <>
-    <SlideOver
+  const addDialog = (showAdd || addOnly) && (
+    <Modal
       open={isOpen}
-      onClose={onClose}
-      className="max-w-sm bg-paper-white shadow-2xl flex h-full flex-col overflow-hidden"
+      onClose={closeAdd}
+      size="sm"
+      title="Add token"
+      icon={Plus}
+      subtitle={viewedMap?.name}
+      footer={(
+        <>
+          <Button variant="soft" onClick={closeAdd}>Cancel</Button>
+          <Button onClick={handleAddToken} disabled={!canAdd} loading={isAdding}>Create</Button>
+        </>
+      )}
     >
-      <SlideOverHeader icon={LIBRARY_ICONS.tokens} title="Token Manager" />
-
-      {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
-      <LibraryScroll className="scroll-py-u8 p-u16 space-y-u24">
-        {/* Error */}
-        {error && (
-          <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">
-            {error}
-          </div>
-        )}
-
-        <button type="button" className={PANEL_ACTION} aria-expanded={showAdd} onClick={() => setShowAdd(!showAdd)}>
-          <Plus className="w-3 h-3" aria-hidden="true" /> New token
-        </button>
-
-        {/* ── Section 1: Add Token ── */}
-        {showAdd && (
-        <section>
-          <BlockHeader tone="sub">Add Token</BlockHeader>
-
+      {error && <p role="alert" className="mb-u16 text-sm text-danger-ink">{error}</p>}
+      <RowGroup as="div" title="Basics">
           {/* Token Type Selector */}
           <div className="mb-u24">
             <ChoiceSegments
@@ -544,6 +540,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               {displayMode === 'full-art' && 'Shows full image including transparency — great for standees and monsters.'}
             </p>
           </div>
+      </RowGroup>
+
+      {tokenType === TokenType.NPC && (
+        <RowGroup as="div" title="In a fight">
 
           {/* NPC-specific fields */}
           {tokenType === TokenType.NPC && (
@@ -559,33 +559,24 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 />
               </div>
 
-              {/* HP Max */}
+              {/* HP and initiative, side by side */}
               <Block className="mb-u24">
-                <FieldLabel>HP Max <span className="font-normal text-ink-muted">(0 = no HP bar)</span></FieldLabel>
-                <input
-                  type="number"
-                  min={0}
-                  value={hpMax}
-                  onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="input-field input-field-number w-full text-sm"
-                />
+                <div className="flex gap-3">
+                  <label className="flex flex-col gap-3">
+                    <span className="field-label text-sm">HP max</span>
+                    <input type="number" min={0} aria-label="HP max" value={hpMax} onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))} className="input-field input-field-number w-18 text-center text-sm" />
+                  </label>
+                  <label className="flex flex-col gap-3">
+                    <span className="field-label text-sm"><span>Initiative <span className="font-normal text-ink-muted">(optional)</span></span></span>
+                    <input type="number" aria-label="Initiative" value={initiative} onChange={(e) => setInitiative(e.target.value)} className="input-field input-field-number w-18 text-center text-sm" />
+                  </label>
+                </div>
+                <p className="mt-3 text-sm text-ink-muted">HP max 0 means no HP bar.</p>
                 {hpMax > 0 && (
-                  <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone">
+                  <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone.">
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
                   </SettingsRow>
                 )}
-              </Block>
-
-              {/* Initiative */}
-              <Block className="mb-u24">
-                <FieldLabel>Initiative <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
-                <input
-                  type="number"
-                  value={initiative}
-                  onChange={(e) => setInitiative(e.target.value)}
-                  placeholder="e.g. 14"
-                  className="input-field input-field-number w-full text-sm"
-                />
               </Block>
 
               {/* GM Notes */}
@@ -601,33 +592,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               </Block>
             </>
           )}
+        </RowGroup>
+      )}
 
-          {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
-          {gmTokenControls(tokenType).placeHidden && (
-            <div className="mb-u24">
-              <SettingsRow bare label="Hidden from players on placement" hint="Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest." hintId="token-place-hidden-help">
-                <OnOff label="Hidden from players on placement" checked={placeHidden} onChange={setPlaceHidden} describedBy="token-place-hidden-help" />
-              </SettingsRow>
-            </div>
-          )}
-
-          {/* Object-specific fields */}
-          {tokenType === TokenType.OBJECT && (
-            <>
-              {/* GM Notes */}
-              <Block className="mb-u24">
-                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
-                <textarea
-                  value={tokenNotes}
-                  onChange={(e) => setTokenNotes(e.target.value)}
-                  placeholder="Locked with iron key…"
-                  rows={2}
-                  className="input-field w-full text-sm resize-none"
-                />
-              </Block>
-            </>
-          )}
-
+      <RowGroup as="div" title="On the map">
           {/* Size */}
           <div className="mb-u24">
             {/* The segments say the size, the line under them its squares (a segment holds one line). */}
@@ -654,6 +622,32 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 chosenClass={{ [TokenLayer.SPIRIT]: 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' }}
               />
             </div>
+          )}
+
+          {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
+          {gmTokenControls(tokenType).placeHidden && (
+            <div className="mb-u24">
+              <SettingsRow bare label="Hidden from players on placement" hint="Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest." hintId="token-place-hidden-help">
+                <OnOff label="Hidden from players on placement" checked={placeHidden} onChange={setPlaceHidden} describedBy="token-place-hidden-help" />
+              </SettingsRow>
+            </div>
+          )}
+
+          {/* Object-specific fields */}
+          {tokenType === TokenType.OBJECT && (
+            <>
+              {/* GM Notes */}
+              <Block className="mb-u24">
+                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
+                <textarea
+                  value={tokenNotes}
+                  onChange={(e) => setTokenNotes(e.target.value)}
+                  placeholder="Locked with iron key…"
+                  rows={2}
+                  className="input-field w-full text-sm resize-none"
+                />
+              </Block>
+            </>
           )}
 
           {/* Darkvision (NPC and Player only; objects do not see) */}
@@ -684,26 +678,36 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             </Block>
           )}
 
-          {!viewedMap && (
-            <p className="text-xs text-warning-ink mb-u8">
-              No map is currently loaded — load a map first.
-            </p>
-          )}
+        {!viewedMap && <p className="mb-u8 text-sm text-warning-ink">No map is currently loaded — load a map first.</p>}
+        <p className="text-sm leading-5 text-ink-muted">The token is placed in the middle of the map. Drag it into position afterwards.</p>
+      </RowGroup>
+    </Modal>
+  );
 
-          <Button
-            onClick={handleAddToken}
-            disabled={!canAdd}
-            loading={isAdding}
-            icon={Plus}
-            className="w-full"
-          >
-            {isAdding ? 'Placing…' : 'Place on Map'}
-          </Button>
-          <p className="text-xs text-stone-gray mt-u8 text-center">
-            Token is placed at the map center — drag it into position afterwards.
-          </p>
-        </section>
+  if (addOnly) return <>{addDialog}</>;
+
+  return (
+    <>
+    {addDialog}
+    <SlideOver
+      open={isOpen}
+      onClose={onClose}
+      className="max-w-sm bg-paper-white shadow-2xl flex h-full flex-col overflow-hidden"
+    >
+      <SlideOverHeader icon={LIBRARY_ICONS.tokens} title="Token Manager" />
+
+      {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
+      <LibraryScroll className="scroll-py-u8 p-u16 space-y-u24">
+        {/* Error */}
+        {error && !showAdd && (
+          <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">
+            {error}
+          </div>
         )}
+
+        <button type="button" className={PANEL_ACTION} aria-haspopup="dialog" onClick={() => setShowAdd(true)}>
+          <Plus className="w-3 h-3" aria-hidden="true" /> New token
+        </button>
 
         {/* ── Section 2: Tokens on This Map ── */}
         <section>

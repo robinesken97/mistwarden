@@ -16,6 +16,8 @@ export interface HeadTab<Id extends string> {
   label: string;
   icon: ElementType;
   badge?: number;
+  /** A quiet number after the word. */
+  count?: number;
   /** The tour's anchor. */
   tour?: string;
 }
@@ -41,7 +43,7 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   return (
     <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid shrink-0 bg-surface-dark px-3 pt-1.5', wrap && 'max-sm:mx-4 max-sm:grid-cols-4! max-sm:gap-y-1 max-sm:rounded-2xl max-sm:px-1 max-sm:py-1.5')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-      {tabs.map(({ id: tab, label: word, icon: Icon, badge, tour }, index) => {
+      {tabs.map(({ id: tab, label: word, icon: Icon, badge, tour, count }, index) => {
         const on = tab === active;
         return (
           <button
@@ -53,7 +55,7 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
             aria-selected={on}
             aria-controls={controls === null ? undefined : controls ?? `${id}-panel`}
             data-tour={tour}
-            aria-label={badge ? `${word}, ${badge}` : undefined}
+            aria-label={badge || count !== undefined ? `${word}, ${badge || count}` : undefined}
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(tab)}
             onKeyDown={(e) => {
@@ -77,7 +79,7 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
                 </span>
               )}
             </span>
-            <span className={cn(INK_ROW, 'whitespace-nowrap')}><span className={INK}>{word}</span></span>
+            <span className={cn(INK_ROW, 'whitespace-nowrap')}><span className={INK}>{word}{count !== undefined && <span className="ml-1.5 font-normal text-ink-muted">{count}</span>}</span></span>
           </button>
         );
       })}

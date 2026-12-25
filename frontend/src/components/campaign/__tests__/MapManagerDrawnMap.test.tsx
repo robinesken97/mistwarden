@@ -69,6 +69,7 @@ beforeEach(() => {
 async function make(onClose = vi.fn()) {
   render(<MapManager isOpen onClose={onClose} />);
   fireEvent.click(await screen.findByRole('button', { name: 'New scene' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'New scene' }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Made' })); });
   return onClose;
 }
@@ -99,7 +100,7 @@ describe('a map just made', () => {
     expect(h.openToPrepare).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(usePaintStore.getState().openOnMapId).toBeNull();
-    expect(await screen.findByRole('heading', { name: 'Crypt' })).toBeInTheDocument();
+    expect((await screen.findAllByText('Crypt', { selector: '.row *' }))[0]).toBeInTheDocument();
   });
 });
 
@@ -109,7 +110,7 @@ describe("a drawn map's card", () => {
   it("loads its thumbnail with the version the map's picture address carries", async () => {
     h.created = { map: { ...crypt, imageUrl: '/api/assets/maps/upload-2?v=1730000000000' } };
     await make();
-    const card = (await screen.findByRole('heading', { name: 'Crypt' })).closest('div.rounded-xl') as HTMLElement;
+    const card = (await screen.findAllByText('Crypt', { selector: '.row *' })).slice(-1)[0].closest('.row') as HTMLElement;
     expect(card.querySelector('img')?.getAttribute('src')).toMatch(/\/api\/assets\/maps\/upload-2\/thumbnail\?v=1730000000000$/);
   });
 });

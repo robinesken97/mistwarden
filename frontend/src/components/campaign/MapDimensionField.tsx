@@ -1,13 +1,13 @@
 // ============================================
 // MapDimensionField
-// Number input paired with a range slider for easier adjustment,
-// in Create Map and Edit Map. The label names the number box; the
-// slider is named "<label> slider".
+// A labelled number box, in Create scene and Edit scene.
 // ============================================
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Block } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { NUMBER_BOX } from './npcEditor/shared';
+import { cn } from '@/utils/cn';
 
 export default function MapDimensionField({
   label,
@@ -26,6 +26,13 @@ export default function MapDimensionField({
   decimals?: boolean;
 }) {
   const boxId = useId();
+  // What is typed stays as typed: "7" on the way to "70" must not jump to the smallest size.
+  const [text, setText] = useState(String(value));
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    setShown(value);
+    setText(String(value));
+  }
   const clamp = (v: number) => Math.max(min, Math.min(max, v));
   const read = (raw: string) => (decimals ? Math.round(parseFloat(raw) * 100) / 100 : parseInt(raw));
   return (
@@ -34,22 +41,25 @@ export default function MapDimensionField({
       <input
         id={boxId}
         type="number"
-        value={value}
-        onChange={(e) => onChange(clamp(read(e.target.value) || min))}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const typed = read(e.target.value);
+          if (!Number.isFinite(typed) || clamp(typed) !== typed) return;
+          setShown(typed);
+          onChange(typed);
+        }}
+        onBlur={() => {
+          const typed = read(text);
+          const next = Number.isFinite(typed) ? clamp(typed) : value;
+          setShown(next);
+          setText(String(next));
+          if (next !== value) onChange(next);
+        }}
         min={min}
         max={max}
         step={decimals ? 'any' : undefined}
-        className="input-field"
-      />
-      <input
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        step={decimals ? 'any' : undefined}
-        onChange={(e) => onChange(decimals ? Math.round(parseFloat(e.target.value) * 100) / 100 : parseInt(e.target.value))}
-        className="w-full pointer-coarse:h-11 accent-moss-green cursor-pointer"
-        aria-label={`${label} slider`}
+        className={cn(NUMBER_BOX, 'w-18!')}
       />
     </Block>
   );

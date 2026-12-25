@@ -13,7 +13,7 @@
 
 import { useState, type ReactNode, type RefObject } from 'react';
 import { create } from 'zustand';
-import { Loader2, Wand, X } from 'lucide-react';
+import { WandSparkles, X } from 'lucide-react';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -21,13 +21,15 @@ import { PHONE_SHEET_EDGES, SHEET_MAX_HEIGHT_CLASS, SIDEWAYS_QUERY, SIDEWAYS_SHE
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import Markdown from '@/components/common/Markdown';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
-import { ButtonRow, Seg } from './map/cardParts';
+import { Seg } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
 import { useDismiss } from './TopBarMenu';
-import { CLOSE_BUTTON } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
+import Button from '@/components/ui/Button';
+import { RowGroup } from '@/components/ui/Row';
 import TitleTile from '@/components/ui/TitleTile';
 import '@/styles/note-markdown.css';
-import { CARD_TITLE_CLASS, TITLE_FACE } from '@/components/ui/PanelHeader';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export type AiKind = 'npc' | 'read-aloud' | 'note';
 
@@ -53,9 +55,6 @@ export function writtenTitle(kind: AiKind, text: string, prompt: string): string
   const title = KINDS.find((k) => k.value === kind)!.title;
   return `${title}: ${(first ?? prompt).slice(0, 60)}`.slice(0, 120);
 }
-
-const PRIMARY = 'inline-flex h-10 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-xl border border-brand bg-brand px-3 text-sm font-semibold text-brand-text hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
-const SECONDARY = 'inline-flex h-10 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink/5 px-3 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 
 interface AiWriteCardProps {
   open: boolean;
@@ -120,6 +119,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
     <>
       <Seg<AiKind>
         label="What to write"
+        caption={null}
         options={KINDS.map((k) => ({ value: k.value, label: k.label }))}
         value={kind}
         onChange={(v) => { if (v) setKind(v); }}
@@ -131,32 +131,34 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         aria-label="What the text is about"
         maxLength={2000}
         rows={3}
-        className="input-field mt-1 w-full shrink-0 resize-none text-sm pointer-coarse:text-base"
+        className="input-field bg-surface-dark! h-20 px-u12! py-u12! w-full shrink-0 resize-none text-sm pointer-coarse:text-base"
       />
       <Hint>Sent to the AI this server is set up with: your request, the campaign&apos;s name and its game system.</Hint>
-      <button type="button" onClick={() => { void generate(); }} disabled={busy !== null || !prompt.trim()} className={PRIMARY}>
-        {busy === 'write' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Wand className="size-4" aria-hidden="true" />}
-        {busy === 'write' ? 'Writing…' : 'Generate'}
-      </button>
+      {/* Off it is the quiet fill, as every button that cannot be pressed yet. */}
+      <Button variant={busy !== null || !prompt.trim() ? 'soft' : 'soft-accent'} icon={WandSparkles} className="w-full shrink-0" disabled={busy !== null || !prompt.trim()} onClick={() => { void generate(); }}>
+        {busy === 'write' ? 'Writing' : 'Generate'}
+      </Button>
+      {status?.error && <p role="alert" className="hint text-sm text-danger-ink">{status.text}</p>}
       {preview && (
-        <section aria-label="Preview" className="max-h-60 shrink-0 overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-ink/5 px-3 py-2">
-          <h4 className={cn('m-0 text-base leading-6', TITLE_FACE)}>Preview · {preview.title}</h4>
-          {/* A heading the title is made of is not said twice. */}
-          <div className="note-markdown text-sm text-ink"><Markdown>{preview.text.replace(/^#{1,6} [^\n]*\n+/, '')}</Markdown></div>
-        </section>
+        <RowGroup title="Preview" className="shrink-0">
+          <h4 className="m-0 font-body text-[1rem] font-bold leading-6 text-ink">{preview.title}</h4>
+          {/* The end of a long text fades out; the air under it lets the last line scroll clear of the fade. */}
+          <div className="max-h-28 overflow-y-auto overscroll-contain pb-u24 [mask-image:linear-gradient(#000_70%,transparent)]">
+            {/* A heading the title is made of is not said twice. */}
+            <div className="note-markdown text-sm text-ink"><Markdown>{preview.text.replace(/^#{1,6} [^\n]*\n+/, '')}</Markdown></div>
+          </div>
+        </RowGroup>
       )}
-      {preview && (
-        <ButtonRow>
-          <button type="button" onClick={insert} disabled={!openNote || busy !== null} className={SECONDARY}>Insert into note</button>
-          <button type="button" onClick={() => { void save(); }} disabled={busy !== null} className={PRIMARY}>
-            {busy === 'save' ? 'Saving…' : 'Save as note'}
-          </button>
-        </ButtonRow>
-      )}
-      {status ? (
-        <p role={status.error ? 'alert' : 'status'} className={cn('hint text-sm', status.error ? 'text-danger-ink' : 'text-ink-muted')}>{status.text}</p>
-      ) : preview && (
+      {status && !status.error ? (
+        <p role="status" className="hint text-sm text-ink-muted">{status.text}</p>
+      ) : preview && !status && (
         <Hint>{openNote ? `Inserts at the cursor in “${openNote.title}”, open in Notes.` : 'No note open in Notes. Open one to insert into it.'}</Hint>
+      )}
+      {preview && (
+        <div className="mt-u4 grid shrink-0 grid-cols-2 gap-u8">
+          <Button variant="soft" onClick={insert} disabled={!openNote || busy !== null}>Insert into note</Button>
+          <Button variant="soft-accent" loading={busy === 'save'} onClick={() => { void save(); }} disabled={busy !== null}>Save as note</Button>
+        </div>
       )}
     </>
   );
@@ -166,13 +168,13 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
       <BottomSheet
         open={open}
         title="AI writing help"
-        icon={Wand}
+        icon={WandSparkles}
         height={height}
         onHeightChange={setHeight}
         onClose={onClose}
         edges={sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES}
       >
-        <div className="flex flex-col gap-2 px-4 pb-4">{body}</div>
+        <div className="flex flex-col gap-u12 px-4 pb-4">{body}</div>
       </BottomSheet>
     );
   }
@@ -186,17 +188,17 @@ function Card({ open, onClose, children }: { open: boolean; onClose: () => void;
     <section
       aria-label="AI writing help"
       hidden={!open}
-      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-xl border border-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]"
+      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-2xl ring-1 ring-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]"
     >
-      <div className="flex min-h-10 items-center gap-u12 pt-u16">
-        <TitleTile icon={Wand} />
+      <div className={cn('flex items-center gap-u12 pt-u16', DIALOG_HEAD_LINE)}>
+        <TitleTile icon={WandSparkles} />
         <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>AI writing help</h3>
         <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>
       </div>
       {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
-      <div className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-u24 pb-4`}>{children}</div>
+      <div className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</div>
     </section>
   );
 }
