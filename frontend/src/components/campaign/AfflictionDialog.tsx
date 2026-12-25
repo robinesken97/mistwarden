@@ -12,7 +12,7 @@
 // ============================================
 
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ShieldCheck, Skull } from 'lucide-react';
 import type { Token } from '@/types';
 import type { AfflictedTarget } from '@/types/creatureActions';
@@ -30,12 +30,16 @@ import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { Row } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
-import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { CAP, FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import EffectTargets, { TARGETS_MAX, targetRefs } from './EffectTargets';
 import { SymbolDisc, TokenSymbolAvatar } from './TokenSymbol';
-import { elementSymbol } from '@/components/ui/nameSymbol';
+import { elementSymbol, nameSymbol } from '@/components/ui/nameSymbol';
 
-const KINDS = [['disease', 'Disease'], ['poison', 'Poison'], ['madness', 'Madness']] as const;
+/** A kind's word behind its symbol; madness has none. */
+function KindWord({ symbol, children }: { symbol: ReactNode; children: string }) {
+  return <span className="flex items-center justify-center gap-1">{symbol}<span className={CAP}>{children}</span></span>;
+}
+const KINDS = [['disease', <KindWord symbol={elementSymbol('disease')}>Disease</KindWord>], ['poison', <KindWord symbol={nameSymbol('Poisoned')}>Poison</KindWord>], ['madness', 'Madness']] as const;
 const ofKind = (kind: AfflictionKind) => AFFLICTION_LIST.filter((a) => a.kind === kind);
 
 export interface AfflictionDialogProps {
