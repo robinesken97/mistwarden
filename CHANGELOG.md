@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (three table rules, on the server)
+- A campaign can play **instant death** (damage with the hit point maximum left over kills), ask for **material components** at a cast (costly ones, or all; a consumed one leaves the inventory) and count the **weight of coins** (fifty to a pound). All three are off by default. No switch in the Rules tab yet.
+
+### Fixed (Lucky on the sheet's initiative)
+- A click on Initiative on the sheet rolls a 1 again with Lucky, as the server's own initiative roll does. What the app says of a cast (a second spell in a turn, a missing material) no longer disappears as the cast is saved.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 

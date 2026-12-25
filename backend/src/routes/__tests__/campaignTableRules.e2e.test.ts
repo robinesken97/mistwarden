@@ -252,6 +252,15 @@ describe('the table rules of a campaign', () => {
       expect(await walkSpeed()).toBe(10);
     });
 
+    it('counts the coins where the table does: 500 weigh 10 pounds', async () => {
+      await prisma.character.update({ where: { id: characterId }, data: { data: sheet({ inventory: [{ name: 'Crate', weight: 75, quantity: 1 }], currency: { cp: 0, sp: 0, ep: 0, gp: 500, pp: 0 } }) } });
+      expect(await walkSpeed()).toBe(30);
+      expect((await setRules({ coinWeight: true })).status).toBe(200);
+      expect(await walkSpeed()).toBe(20);
+      expect((await playerAgent.put(`/api/campaigns/${campaignId}`).send({ rules: { coinWeight: false, instantDeath: true, materialComponents: 'all' } })).status).toBe(403);
+      expect(tableRulesOf((await gmAgent.get(`/api/campaigns/${campaignId}`)).body.campaign.rules)).toMatchObject({ coinWeight: true, instantDeath: false, materialComponents: 'off' });
+    });
+
     it('is the SRD speed again where the campaign tracks no weight', async () => {
       await prisma.campaign.update({ where: { id: campaignId }, data: { trackEncumbrance: false } });
       expect(await walkSpeed()).toBe(30);

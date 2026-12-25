@@ -702,6 +702,7 @@
         "range": "range 3197",
         "duration": "duration 3198",
         "school": "school 3199",
+        "components": "components 9199",
         "fromChoice": {
           "feature": "from choice feature 3211",
           "option": "from choice option 3212"

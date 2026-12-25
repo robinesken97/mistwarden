@@ -488,8 +488,8 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
       const formDexterity = (await formViewOf(sheet))?.abilities.dex.score;
       const resolve = (data: unknown, conditions: readonly string[]) => resolveCharacterInitiative(character.gameSystem, data, { ...table, tokenConditions: conditions, trackEncumbrance: campaign?.trackEncumbrance }, formDexterity);
       resolution = resolve(sheet, tokenConditions);
-      // An initiative roll is a Dexterity check (SRD 5.1). The rule's name tells of the sheet: kept as services/dice.ts keeps it.
-      if (character.gameSystem === 'FIFTH_EDITION') rerolls = rerollsFor(collectSheetFeatures(sheet), 'check');
+      // The rule's name tells of the sheet: kept as services/dice.ts keeps it.
+      if (character.gameSystem === 'FIFTH_EDITION') rerolls = rerollsFor(collectSheetFeatures(sheet), 'initiative');
       if (rerolls.length > 0 && (isUnnamed(token) || !(await sheetReadByAll(campaignId, character)))) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
       hiddenCounts = token.obscured === true && resolution?.label !== resolve({ ...(sheet as object), conditions: [] }, [])?.label;
     }

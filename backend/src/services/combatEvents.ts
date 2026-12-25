@@ -163,6 +163,7 @@ import { againstCharmer, attackInFear } from './bindingSources';
 import { tellGms } from './falls';
 import { endHelp, helpStands, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
+import { castComponents } from './castComponents';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, sideOf, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -188,7 +189,8 @@ import type { Token } from '../websocket/shared';
 
 /** Who asks: a member's socket. */
 export interface CombatMember { campaignId: string; userId: string; role: string | undefined }
-export type CombatOutcomeOf<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
+/** `anyway`: the same request sent again with `anyway: true` goes on (services/castComponents.ts). */
+export type CombatOutcomeOf<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string; anyway?: true };
 
 const refuse = (error: string) => ({ ok: false as const, error });
 const NOT_FOUND = 'Token not found';
@@ -947,6 +949,14 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       else if (cast.heightened === target.creature.tokenId && request.kind === 'save') target.disadvantage = 'Heightened Spell';
     }
   }
+  // A new cast: not one gone on with, nor a later attack of it.
+  const newCast = !!request.spell && !request.goesOn && !(request.kind === 'attack' && request.groupId);
+  // The materials of a new cast; one made as a reaction has its card's answer (Shield, Hellish Rebuke: none in SRD 5.1).
+  const materials = newCast && !asReaction && actorSheet && request.spell ? castComponents({
+    sheet: actorSheet, spell: request.spell, row: await spellRowOf(campaignId, request.spell), rules: settings.rules,
+    effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM', anyway: request.anyway === true, castFrom: request.castFrom,
+  }) : null;
+  if (materials && !materials.ok) return materials;
   if (ask) for (const [i, { token }] of targets.entries()) {
     const why = await ask.leftOutBy(token);
     if (why) event.targets[i].leftOut = why;
@@ -970,14 +980,21 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return counted;
   if (counted.undo) await resendInitiativeState(io, campaignId);
-  const warnings = [...[warning, charm.warning, raging, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
+  const warnings = [...[warning, charm.warning, raging, materials?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
-  // The use is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
+  const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
+  if (reacting) {
+    const taken = await takeReaction(campaignId, reacting, !unseen);
+    if (!taken.ok) return taken;
+    await resendInitiativeState(io, campaignId);
+  }
+  // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
-  if (ask) {
+  const pay = ask?.pay ?? materials?.pay;
+  if (pay) {
     try {
       const written = await prisma.$transaction(async (tx) => {
-        const sheet = await ask.pay(tx);
+        const sheet = await pay(tx);
         if (!empty) await storeEvent(campaignId, event, tx);
         return sheet;
       });
@@ -985,6 +1002,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
     } catch (error) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);
+      if (reacting) await giveReactionBack(io, campaignId, reacting.id);
       if (error instanceof NotPaid) return refuse(error.message);
       throw error;
     }
@@ -996,8 +1014,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     request: carried, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' }, ...at,
     ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }), ...(claim?.frenzy && { frenzy: true as const }),
   };
-  // A cast somebody may see being made: not one gone on with, nor a later attack of it.
-  const isCast = !!request.spell && !request.goesOn && !(request.kind === 'attack' && request.groupId) && !request.casting?.metamagic?.includes('Subtle Spell');
+  const isCast = newCast && !request.casting?.metamagic?.includes('Subtle Spell');
   if (empty) {
     // Told to nobody, and offered as any other cast is: that no window opens would say that nobody was there.
     if (isCast) {
@@ -1007,12 +1024,6 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
     }
     return { ok: true, eventId: event.id, groupId: null, ...told };
-  }
-  const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
-  if (reacting) {
-    const taken = await takeReaction(campaignId, reacting, !unseen);
-    if (!taken.ok) return taken;
-    await resendInitiativeState(io, campaignId);
   }
   if (asReaction) {
     const spent = await asReaction.pay();
@@ -1140,7 +1151,7 @@ async function attackKindOf(campaignId: string, table: Asked['table'], request: 
   return known ? (known.ranged ? 'ranged' : 'melee') : null;
 }
 
-/** A feature whose use is taken could not be resolved to the end: the request stands all the same, or sent again it would cost another, and what is open waits for the DM (`combat.resolve`, `combat.apply`). */
+/** A feature or a cast whose use or material is taken could not be resolved to the end: the request stands all the same, or sent again it would cost another, and what is open waits for the DM (`combat.resolve`, `combat.apply`). */
 async function leaveToDm(io: Server, campaignId: string, event: CombatEvent, err: unknown): Promise<void> {
   logger.error('combat event: a feature was left to the DM', { err, campaignId, eventId: event.id });
   if (event.stage !== 'rolled') return;
@@ -1591,14 +1602,14 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   const before = token ? await hitPointsOf(campaignId, token) : null;
   // Read before the change: its transaction holds one connection and must not wait for another.
   const rule = token && (await zeroRuleOf(campaignId, token));
-  const dealt = (tx: Prisma.TransactionClient, amount: number, told = amount, keptBy: string | null = null) => landed(tx, event.id, (stored) => {
+  const dealt = (tx: Prisma.TransactionClient, amount: number, told = amount, keptBy: string | null = null, outright = false) => landed(tx, event.id, (stored) => {
     const t = stored.targets[index];
     if (t.damage?.applied !== false) throw new Error('that damage is dealt already');
     t.damage = { ...t.damage, applied: true, amount, ...(told !== amount && { told }) };
     if (keptBy) t.byTraits = [...(t.byTraits ?? []), keptBy];
     if (!rule) return;
     // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
-    const zero = keptBy ? null : zeroOf(before, amount, rule, t.consequences?.some((c) => c.kind === 'down') === true);
+    const zero = keptBy ? null : outright ? 'killed' : zeroOf(before, amount, rule, t.consequences?.some((c) => c.kind === 'down') === true);
     // A creature just killed takes no condition: what was proposed while it was well is dropped.
     const rest: CombatConsequence[] = (t.consequences ?? []).filter((c) => !isZero(c) && !(zero === 'killed' && putsOn(c)));
     if (zero) rest.unshift({ kind: zero, status: 'applied' });
@@ -1609,7 +1620,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   if (damage.amount === 0) {
     await prisma.$transaction((tx) => dealt(tx, 0));
   } else if (creature.characterId) {
-    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy }) => dealt(tx, taken, told, keptBy));
+    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed }) => dealt(tx, taken, told, keptBy, killed));
   } else {
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));

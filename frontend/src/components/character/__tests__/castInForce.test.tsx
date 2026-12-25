@@ -21,12 +21,12 @@ const data = (expended = 0) => ({
   spellcasting: { slots: { '1': { total: 4, expended }, '3': { total: 2, expended: 0 } } },
 }) as unknown as FifthEditionCharacterData;
 
-function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean; gm?: boolean } = {}) {
+function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean; gm?: boolean; rules?: Record<string, unknown>; inventory?: unknown[] } = {}) {
   /** What happened, in order. */
   const order: string[] = [];
   /** The chat lines, each with whether it went to the DMs only. */
   const lines: [string, boolean][] = [];
-  let stored = { id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data: data(opts.expended) } as unknown as Character;
+  let stored = { id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data: { ...data(opts.expended), ...(opts.inventory && { inventory: opts.inventory }) } } as unknown as Character;
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => { order.push('saved'); stored = { ...stored, data: body.data } as unknown as Character; return { character: stored }; });
   const emitEffectApply = vi.fn(async (_request: EffectApplyRequest): Promise<EffectApplyAck> => { order.push('applied'); return opts.answer ?? { ok: true, applied: ['fx'], pending: [] }; });
@@ -34,7 +34,7 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
   const hook = renderHook(() => {
     const [held, setCharacter] = useState(stored);
     return useSheetActions({
-      character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation } as never,
+      character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation, rules: opts.rules } as never,
       logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; },
       socket: opts.noTable ? null : socket as never,
     });
@@ -43,7 +43,7 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
     await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
   };
   const asks = () => hook.result.current.sheetProps.live!.effectAsks!({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
-  return { hook, order, lines, emitEffectApply, cast, asks, problem: () => hook.result.current.sheetProblem };
+  return { hook, order, lines, emitEffectApply, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
 }
 const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
 const select = (t: Token) => useGameStore.setState({ tokens: { [t.id]: t }, selectedTokenId: t.id });
@@ -193,5 +193,33 @@ describe('a spell the DM runs hidden, cast again from the sheet', () => {
     await cast(mark);
     expect(emitEffectApply.mock.calls[0][0]).not.toHaveProperty('hidden');
     expect(lines.map((l) => l[1])).toEqual([false]);
+  });
+});
+
+describe('a cast that uses up a material component', () => {
+  const material = { spell: { name: 'Opal Mending', components: 'V, S, M (a blue opal worth 300 gp, which the spell consumes)' } };
+  const mending = { name: 'Opal Mending', concentration: undefined, material };
+  const inventory = [{ name: 'Blue opal', value: 300, quantity: 2 }];
+  const costly = { materialComponents: 'costly' };
+
+  it('takes it once, in the same save as the slot', async () => {
+    const { cast, order, inventory: now } = setup({ rules: costly, inventory });
+    await cast(mending);
+    expect(order).toEqual(['saved', 'said']);
+    expect(now()).toEqual([{ name: 'Blue opal', value: 300, quantity: 1 }]);
+  });
+
+  it('takes nothing by hand (and says so), with the rule off, or where it was missing', async () => {
+    const manual = setup({ rules: costly, inventory, automation: { effects: 'manual' } });
+    await manual.cast(mending);
+    expect(manual.inventory()).toEqual(inventory);
+    expect(manual.problem()).toBe('Opal Mending uses up its material component: take it off the sheet.');
+    const off = setup({ inventory });
+    await off.cast(mending);
+    expect([off.inventory(), off.problem()]).toEqual([inventory, null]);
+    const lacking = setup({ rules: costly, inventory: [{ name: 'Rope' }] });
+    await lacking.cast(mending);
+    expect(lacking.inventory()).toEqual([{ name: 'Rope' }]);
+    expect(lacking.problem()).toMatch(/^Missing material component: a blue opal/);
   });
 });

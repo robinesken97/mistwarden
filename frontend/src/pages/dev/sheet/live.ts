@@ -27,6 +27,7 @@ export const DEV_LIVE: Required<SheetLive> = {
   setInnateUsed: log('setInnateUsed'),
   changeSpells: log('changeSpells'),
   slotsOnCast: 'auto',
+  materials: { asked: 'off', rule: 'suggest', dm: false },
   recordRiders: logTrue('recordRiders'),
   resetRider: log('resetRider'),
   concentrationMode: 'suggest',

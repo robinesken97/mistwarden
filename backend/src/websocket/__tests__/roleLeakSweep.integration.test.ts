@@ -5472,6 +5472,49 @@ describe('a creature with traits, controlled by a player who is not sent its sta
 });
 
 /**
+ * Alice's cast without its material component, refused with an offer to pass it (services/castComponents.ts), then one that
+ * uses a material up; and Alice's character killed outright where the campaign leaves that to the GM.
+ */
+describe('a cast that lacks a material component, and a death the GM is told of', () => {
+  const MATERIAL_FORMS: Forms = { missing: /missing material/i, text: /blue opal worth/i, anyway: /"anyway"/, instant: /instant death/i };
+  const spell = { name: `Opal Mending ${runId}`, slotLevel: 3 };
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  let rulesBefore: Prisma.JsonValue;
+
+  beforeAll(async () => {
+    rulesBefore = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).rules;
+    await prisma.spellTemplate.create({ data: { name: spell.name, campaignId, level: 3, school: 'Necromancy', components: 'V, S, M (a blue opal worth 300 gp, which the spell consumes)' } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { materialComponents: 'costly', instantDeath: true }, automation: { effects: 'suggest', deathSaves: 'suggest' } } });
+    const cast = (over: object = {}) => ask('alice', 'combat.request', { mapId, kind: 'effect', actorTokenId: 'pc', targetTokenIds: ['bob'], spell, ...over });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await cast()).toEqual({ ok: false, error: expect.stringMatching(/^Missing material component: a blue opal worth/), anyway: true });
+    expect(await cast({ anyway: true })).toMatchObject({ ok: true });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { maximum: 30, current: 10, temporary: 0 }, inventory: [{ name: 'Blue opal', value: 300 }] }) } });
+    expect(await cast()).toMatchObject({ ok: true });
+    expect(await ask('gm', 'character.hp.update', { characterId: wizardId, delta: -40 })).toMatchObject({ ok: true });
+    await until(() => of('gm', 'effect.hook').length > 0, 'the notice of the death');
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.spellTemplate.deleteMany({ where: { name: spell.name } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: rulesBefore ?? {}, automation: {} } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  });
+
+  it('answers Alice and tells the GM, so the checks below are meaningful', () => {
+    expect(found(JSON.stringify(acted.alice), MATERIAL_FORMS)).toEqual(['missing', 'text', 'anyway']);
+    expect(found(JSON.stringify(acted.gm), MATERIAL_FORMS)).toEqual(['instant']);
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'alice'))('%s reads neither', (who) => {
+    expect(found(JSON.stringify(acted[who]), MATERIAL_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * SRD 5.1's Fey Ancestry and Relentless Endurance: a Sleep that does not take, put on by hand and cast in an event, on an
  * orc Alice controls and on the Warden's NPC sheet; a Small orc's swing with a heavy weapon; and a hit that leaves the
  * Warden 1 hit point.

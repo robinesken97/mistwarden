@@ -1057,6 +1057,19 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(await sheetHp(bobPcId)).toBe(0);
   });
 
+  it('a hit that kills a character outright says so in the event once it lands, and only where the table plays instant death', async () => {
+    const hit = async (instantDeath: boolean) => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' }, rules: { instantDeath } } });
+      await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), hp: { maximum: 10, current: 10, temporary: 0 } }) } });
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'bob' });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      const { deathSaves } = (await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data as { deathSaves: { failures: number } };
+      return [last('gm', eventId!)!.targets[0].consequences, deathSaves.failures];
+    };
+    expect(await hit(true)).toEqual([[{ kind: 'killed', status: 'applied' }], 3]);
+    expect(await hit(false)).toEqual([[{ kind: 'down', status: 'applied' }], 0]);
+  });
+
   it('Improved Critical makes a 19 critical on a weapon attack, not on a spell attack; a spell attack\'s 20 stays one', async () => {
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Improved Critical'] }) } });
     const natural = async (face: number, spell?: { name: string }) => {
