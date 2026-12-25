@@ -120,10 +120,10 @@ export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'pla
 export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 'text'>;
 
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
-interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true }
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number; /** The card costs no reaction. */ free?: true }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -173,7 +173,7 @@ export async function offerReaction(io: Server, campaignId: string, controlledBy
 }
 
 /** An opportunity attack whose card was used and whose attack or spell has not come yet: against whom, in which turn, and whether a spell was chosen. In memory, as the cards are. */
-interface Opportunity { moverId: string; turnId?: string; spell: boolean }
+export interface Opportunity { moverId: string; turnId?: string; spell: boolean }
 const opportunities = new Map<string, Opportunity>();
 const opportunityKey = (campaignId: string, tokenId: string) => JSON.stringify([campaignId, tokenId]);
 /** The opportunity attack this creature still has to make in the turn now, or null. */
@@ -184,6 +184,8 @@ export function opportunityOf(campaignId: string, tokenId: string): Opportunity 
   return opportunities.get(key) ?? null;
 }
 export const endOpportunity = (campaignId: string, tokenId: string): boolean => opportunities.delete(opportunityKey(campaignId, tokenId));
+/** The attack or the spell that took it could not be rolled: it is still to make. */
+export const giveOpportunityBack = (campaignId: string, tokenId: string, chance: Opportunity): void => { opportunities.set(opportunityKey(campaignId, tokenId), chance); };
 
 /** What an opportunity attack's card lists where its holder may cast instead. */
 const ATTACK_OPTION = 'attack';
@@ -232,6 +234,9 @@ export async function resolveReaction(io: Server, actor: EconomyActor, id: strin
   if (!canControlToken(actor.role, held.controlledBy, actor.userId)) return { ok: false, error: 'Only the creature\'s player or the DM can answer this' };
   return finish(io, held, choice, actor.role === 'GM' ? 'dm' : 'player', answer, actor);
 }
+
+/** Whether an open card offers an attack in answer (CardMoment `attack`). */
+export const offersAttack = (id: string): boolean => offers.get(id)?.attack === true;
 
 /** Whether a card is still open. */
 export const offerOpen = (id: string): boolean => offers.has(id);
