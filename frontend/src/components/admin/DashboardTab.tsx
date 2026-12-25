@@ -105,16 +105,17 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
                 line={uploads && <span className={cn(uploads.warning && 'text-danger-ink')}>{formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free on disk</span>}
               />
             </RowGroup>
-            <div>
+            {/* Stacked on a phone: the air of the row above counts towards the head's 28 px. */}
+            <div className="max-md:[&>.row-group:first-child>.group-head]:[--sub-above:var(--row-air)]">
               <HealthCard health={health} failed={healthFailed} answers={healthAnswers} />
               {stats && stats.assetBreakdown.length > 0 && (
                 <RowGroup title="Assets by type" icon={Layers} headAs="h2">
                   <table className="w-full text-sm text-ink tabular-nums">
                     <thead className="text-ink-muted">
                       <tr className="border-b border-hairline">
-                        <th scope="col" className="py-3 text-left font-normal">Type</th>
-                        <th scope="col" className="w-20 py-3 text-right font-normal">Count</th>
-                        <th scope="col" className="w-24 py-3 text-right font-normal">Storage</th>
+                        <th scope="col" className="pb-3 text-left font-normal [text-box:trim-both_cap_alphabetic]">Type</th>
+                        <th scope="col" className="w-20 pb-3 text-right font-normal [text-box:trim-both_cap_alphabetic]">Count</th>
+                        <th scope="col" className="w-24 pb-3 text-right font-normal [text-box:trim-both_cap_alphabetic]">Storage</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -207,8 +208,8 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
 
   return (
     <RowGroup title="Health" icon={Shield} headAs="h2">
-      <p role="status" className="sr-only">{heard ? `WS: ${PART_TEXT[heard]}` : ''}</p>
-      <Row title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined} trailing={word(status, tone)} />
+      <Row title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined}
+        trailing={<>{word(status, tone)}<span role="status" className="sr-only">{heard ? `WS: ${PART_TEXT[heard]}` : ''}</span></>} />
       {parts.map(([label, state]) => (
         <Row
           key={label}

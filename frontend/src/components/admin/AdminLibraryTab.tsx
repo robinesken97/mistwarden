@@ -161,7 +161,7 @@ export default function AdminLibraryTab() {
         {library.isPending && <LoadingRows label="Loading the library" />}
         {library.data && (wide ? (
           <div role="table" aria-label="Books">
-            <div role="row" className="grid h-8 items-center text-sm text-ink-muted" style={columns}>
+            <div role="row" className="grid pb-3 text-sm text-ink-muted [&>[role=columnheader]]:[text-box:trim-both_cap_alphabetic]" style={columns}>
               <span />
               <span role="columnheader"><span className="sr-only">Book</span></span>
               {kinds.map((k) => <span key={k} role="columnheader" className="text-center">{kindLabel(k)}</span>)}
