@@ -1,0 +1,127 @@
+// Added for Mistwarden on 2026-12-25.
+// What the sheet editor's sections share: the form they write to, and the rows of a list.
+
+import type { ReactNode } from 'react';
+import { Trash2 } from 'lucide-react';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+import SheetRow from '@/components/sheet/SheetRow';
+import { AddLine } from '@/components/sheet/tab-effects/AddRows';
+import Button from '@/components/ui/Button';
+import { BlockStack } from '@/components/ui/Block';
+import { EditorField } from '@/components/campaign/EditorWindow';
+import NumberField from '@/components/ui/NumberField';
+
+type NumberFieldProps = React.ComponentProps<typeof NumberField>;
+import { AREA_BOX, NUMBER_BOX, FIELD_BOX } from '@/components/campaign/npcEditor/shared';
+import { cn } from '@/utils/cn';
+
+export interface EditorForm {
+  data: FifthEditionCharacterData;
+  errors: Record<string, string>;
+  update: (path: string, value: unknown) => void;
+  /** What Save said about a box, under it. */
+  fieldError: (key: string) => ReactNode;
+  newRow: <T extends object>(row: T) => T;
+  campaignId: string | null;
+}
+
+/** A label over a number box. */
+export function NumberEntry({ label, id, hint, hintId, icon, className, children, ...props }: NumberFieldProps & {
+  label: ReactNode; id: string; hint?: ReactNode; hintId?: string; icon?: ReactNode; children?: ReactNode;
+}) {
+  return (
+    <EditorField label={label} htmlFor={id} icon={icon} hint={hint} hintId={hintId}>
+      <NumberField id={id} {...props} className={cn(NUMBER_BOX, 'w-full', className)} />
+      {children}
+    </EditorField>
+  );
+}
+
+/** A label over a text box. */
+export function TextEntry({ label, id, value, onChange, hint, error, ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'id'> & {
+  label: string; id: string; value: string; onChange: (value: string) => void; hint?: ReactNode; error?: string;
+}) {
+  return (
+    <EditorField label={label} htmlFor={id} hint={hint}>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        {...input}
+        className={cn(FIELD_BOX, 'w-full', error && 'border-danger-ink!', input.className)}
+      />
+      {error && <p id={`${id}-error`} className="text-sm leading-5 text-danger-ink">{error}</p>}
+    </EditorField>
+  );
+}
+
+/** A label over several lines of text, which stay left. */
+export function AreaEntry({ label, id, value, onChange, hint, rows = 3, ...rest }: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'value' | 'id'> & {
+  label: string; id: string; value: string; onChange: (value: string) => void; hint?: ReactNode;
+}) {
+  return (
+    <EditorField label={label} htmlFor={id} hint={hint}>
+      <textarea id={id} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} {...rest} className={AREA_BOX} />
+    </EditorField>
+  );
+}
+
+/** A worked-out number standing where a box would: muted, not to be typed in. */
+export function Worked({ label, id, value, title, icon }: { label: string; id: string; value: ReactNode; title?: string; icon?: ReactNode }) {
+  return (
+    <EditorField label={label} icon={icon}>
+      <output aria-label={label} id={id} title={title} className={cn(NUMBER_BOX, 'flex w-full items-center justify-center text-ink-muted')}>{value}</output>
+    </EditorField>
+  );
+}
+
+/** A row of a list: closed, a press opens its fields in place, Remove stands under them. */
+export function ListRow({ tone, symbol, title, parts, open, onToggle, onRemove, removeLabel, children }: {
+  tone?: React.ComponentProps<typeof SheetRow>['tone']; symbol: ReactNode; title: string; parts?: ReactNode[]; open: boolean; onToggle: () => void; onRemove: () => void; removeLabel: string; children: ReactNode;
+}) {
+  return (
+    <SheetRow
+      symbol={symbol}
+      tone={tone}
+      title={title}
+      parts={parts}
+      chevron
+      open={open}
+      onToggle={onToggle}
+      details={{
+        body: (
+          <BlockStack>
+            {children}
+            <Button type="button" variant="soft" className="w-full text-danger-ink!" aria-label={removeLabel} onClick={onRemove}>
+              <Trash2 aria-hidden="true" className="size-4" /> Remove
+            </Button>
+          </BlockStack>
+        ),
+      }}
+    />
+  );
+}
+
+/** The row that adds the next, at the end of a list. */
+export function AddRow({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return (
+    <div data-row-item="">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onClick}
+        className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
+      >
+        <AddLine>{children}</AddLine>
+      </button>
+    </div>
+  );
+}
+
+/** A list that has nothing yet says so above its add row. */
+export function NoRows({ children }: { children: ReactNode }) {
+  return <p className="py-3 text-center text-sm leading-5 text-ink-muted">{children}</p>;
+}

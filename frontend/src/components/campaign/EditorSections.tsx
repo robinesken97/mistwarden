@@ -5,18 +5,20 @@ import type { ReactNode } from 'react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { BlockStack } from '@/components/ui/Block';
 
-export default function EditorSections<T extends string>({ label, sections, value, onChange, children }: {
+export default function EditorSections<T extends string>({ label, sections, value, onChange, segmentsClassName, children }: {
   /** What the segments name, for screen readers. */
   label: string;
   sections: readonly (readonly [T, string])[];
   value: T;
   onChange: (section: T) => void;
+  /** For a choice that needs more than one row. */
+  segmentsClassName?: string;
   /** The chosen section's blocks. */
   children: ReactNode;
 }) {
   return (
     <BlockStack>
-      <ChoiceSegments hideLabel label={label} value={value} options={sections} onChange={onChange} />
+      <ChoiceSegments hideLabel label={label} value={value} options={sections} onChange={onChange} className={segmentsClassName} />
       {/* Its own stack. A first group head that stands a box or two deep counts the 24 px above it in its own 28. */}
       <BlockStack className="[&>:first-child>.group-head:first-child]:[--sub-above:1.5rem] [&>:first-child>:first-child>.group-head:first-child]:[--sub-above:1.5rem]">{children}</BlockStack>
     </BlockStack>

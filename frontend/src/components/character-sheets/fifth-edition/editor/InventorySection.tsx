@@ -1,0 +1,76 @@
+// Added for Mistwarden on 2026-12-25.
+// The sheet editor's "Inventory" section: the purse, then the items.
+
+import { useState } from 'react';
+import { BookOpen, Weight } from 'lucide-react';
+import { UnitCoin, type Coin } from '@/components/ui/Price';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { RowGroup } from '@/components/ui/Row';
+import { EditorHead } from '@/components/campaign/EditorWindow';
+import { carriedGlyph } from '@/utils/libraryRowContent';
+import ListLimitNote, { listIsFull } from '../../ListLimitNote';
+import ItemFields, { NEW_ITEM } from '../components/ItemFields';
+import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, type EditorForm } from './shared';
+
+const COINS: readonly [Coin, string][] = [['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']];
+
+interface Props {
+  form: EditorForm;
+  onRemove: (index: number) => void;
+  onAddFromLibrary: () => void;
+}
+
+export default function InventorySection({ form, onRemove, onAddFromLibrary }: Props) {
+  const { data, errors, update, newRow, campaignId } = form;
+  const [open, setOpen] = useState<number | null>(null);
+  const items = data.inventory ?? [];
+
+  return (
+    <>
+      <EditorHead>Coins</EditorHead>
+      <div className="field-row grid grid-cols-5 gap-x-2">
+        {COINS.map(([coin, name]) => (
+          <NumberEntry key={coin} label={<UnitCoin coin={coin} size={24} />} id={`currency-${coin}`} aria-label={`${name} (${coin.toUpperCase()})`} title={name}
+            min={0} fallback={0} value={data.currency?.[coin] ?? 0}
+            onChange={(v) => update(`currency.${coin}`, v)} />
+        ))}
+      </div>
+
+      <RowGroup title="Items">
+        {items.length === 0 && <NoRows>No items in inventory yet.</NoRows>}
+        {items.map((item, index) => {
+          const error = errors[`inventory.${index}.name`];
+          return (
+            <ListRow key={index}
+              symbol={<SymbolGlyph src={carriedGlyph(item)} />}
+              title={item.name || 'New item'}
+              parts={[
+                `Quantity ${item.quantity ?? 1}`,
+                item.weight ? <span key="w" className="inline-flex items-center gap-1.5"><Weight aria-hidden="true" className="size-3.5" />{`${item.weight} lb`}</span> : null,
+                item.equipped ? 'Equipped' : null,
+              ].filter(Boolean)}
+              open={open === index || !!error}
+              onToggle={() => setOpen(open === index ? null : index)}
+              removeLabel={`Remove ${item.name || 'item'}`}
+              onRemove={() => { setOpen(null); onRemove(index); }}
+            >
+              <TextEntry label="Name" id={`item-${index}-name`} aria-label={`Name of item ${index + 1}`} placeholder="Item Name"
+                autoFocus={!item.name} value={item.name || ''} onChange={(value) => update(`inventory.${index}.name`, value)} error={error} />
+              <ItemFields item={item} id={`item-${index}`} campaignId={campaignId} inWindow
+                set={(path, value) => update(path ? `inventory.${index}.${path}` : `inventory.${index}`, value)} />
+            </ListRow>
+          );
+        })}
+        {campaignId && (
+          <AddRow onClick={onAddFromLibrary}>
+            <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
+          </AddRow>
+        )}
+        <AddRow disabled={listIsFull(data.inventory)} onClick={() => { setOpen(items.length); update('inventory', [...items, newRow({ ...NEW_ITEM })]); }}>
+          Add an item
+        </AddRow>
+        <ListLimitNote full={listIsFull(data.inventory)} />
+      </RowGroup>
+    </>
+  );
+}
