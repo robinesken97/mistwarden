@@ -4,6 +4,7 @@ import Travel from './Travel';
 import Trap from './Trap';
 import Tables from './Tables';
 import Effects from './Effects';
+import Summon from './Summon';
 
 export default function Flows() {
   const params = new URLSearchParams(window.location.search);
@@ -15,6 +16,7 @@ export default function Flows() {
         {params.get('f') === 'trap' && <Trap state={state} />}
         {params.get('f') === 'tables' && <Tables state={state} />}
         {params.get('f') === 'effects' && <Effects state={state} />}
+        {params.get('f') === 'summon' && <Summon state={state} />}
       </div>
     </WebSocketContext.Provider>
   );
