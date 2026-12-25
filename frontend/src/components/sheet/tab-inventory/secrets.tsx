@@ -205,7 +205,7 @@ export function CurseWindow({ name, target, start, shown, campaignId, characterI
         <Field label="What it does" error={problem ?? undefined} hint={shown ? 'The player reads this.' : 'The player reads this once the curse shows itself.'}>
           {(props) => <Textarea {...props} className={AREA_BOX} rows={4} maxLength={CURSE_TEXT_MAX} value={curse.text} onChange={(e) => { setProblem(null); setCurse({ ...curse, text: e.target.value }); }} />}
         </Field>
-        <EditorSwitch label="Holds the attunement" hint="The attunement cannot be ended." checked={curse.bindsAttunement} onChange={(bindsAttunement) => setCurse({ ...curse, bindsAttunement })} />
+        <EditorSwitch label="Holds the attunement" hint={`Only the ${DM} can end the attunement.`} checked={curse.bindsAttunement} onChange={(bindsAttunement) => setCurse({ ...curse, bindsAttunement })} />
         <EditorSwitch label="Cannot be taken off" hint="Once worn or held, it stays on." checked={curse.bindsWearing} onChange={(bindsWearing) => setCurse({ ...curse, bindsWearing })} />
         {!shown && (
           <Field label="Shows itself">
