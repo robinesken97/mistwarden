@@ -422,12 +422,14 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     section('traits', 'Personality', traits.length > 0 ? [
       <div key="traits" className="pp-quad print-keep">
         {traits.map(([key, label, Glyph]) => {
-          // Several entries, one under the other; more than about two lines of a tile read from the left.
-          const entries = data.personality![key]!.split(/\n+/).filter((entry) => entry.trim());
+          // Several entries are a list; one of more than about two lines of a tile reads from the left.
+          const entries = data.personality![key]!.split(/\n+/).map((entry) => entry.replace(/^\s*[-*•]\s+/, '').trim()).filter(Boolean);
           return (
             <div key={key} className="pp-box pp-tile">
               <div className="pp-label"><Glyph aria-hidden="true" />{label}</div>
-              <div className="pp-text" data-long={entries.length > 2 || entries.join('').length > 110 || undefined}>{entries.map((entry, i) => <div key={i}>{entry}</div>)}</div>
+              {entries.length > 1
+                ? <ul className="pp-text pp-entries">{entries.map((entry, i) => <li key={i}>{entry}</li>)}</ul>
+                : <div className="pp-text" data-long={entries.join('').length > 110 || undefined}>{entries}</div>}
             </div>
           );
         })}

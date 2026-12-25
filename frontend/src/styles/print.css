@@ -286,6 +286,10 @@
   /* 12 px of ink to the first line under it; boxes and two-line rows start at another height. */
   margin: 4mm 0 1.3mm;
 }
+/* The small words of a head stand on the middle of its capitals: half of 11 pt less 8 pt, at 0.727 em a capital. */
+.pp-h .pp-small {
+  vertical-align: 1.1pt;
+}
 .pp-h:has(+ .pp-abilities) {
   margin-bottom: 2mm;
 }
@@ -574,8 +578,17 @@ p > strong + .pp-parts {
   white-space: pre-line;
 }
 
-.pp-quad .pp-text > div + div {
+.pp-entries {
+  margin: 0;
+  padding-left: 3.5mm;
+  list-style: disc;
+  text-align: left;
+}
+.pp-entries li + li {
   margin-top: 1mm;
+}
+.pp-entries li::marker {
+  color: var(--pp-head);
 }
 .pp-quad .pp-text[data-long] {
   text-align: left;

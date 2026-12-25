@@ -602,11 +602,11 @@ describe('page one of the printed sheet', () => {
     expect(rows.slice(0, 2).map((row) => [row.lastElementChild!.textContent, row.lastElementChild!.querySelectorAll('img, svg').length])).toEqual([['Paladin', 1], ['Sorcerer', 1]]);
   });
 
-  it('sets several traits of a tile one under the other, from the left once they are long', () => {
-    const container = printed({ personality: { traits: 'I hum.\n\nI count steps.', ideals: 'Charity.', bonds: 'x '.repeat(80), flaws: '' } });
+  it('sets several traits of a tile as a list, a single one from the left once it is long', () => {
+    const container = printed({ personality: { traits: '- I hum.\n\n• I count steps.', ideals: 'Charity.', bonds: 'x '.repeat(80), flaws: '' } });
     const [traits, ideals, bonds] = [...container.querySelectorAll('.pp-quad .pp-text')];
-    expect([...traits!.children].map((entry) => entry.textContent)).toEqual(['I hum.', 'I count steps.']);
-    expect(traits).not.toHaveAttribute('data-long');
+    expect([...traits!.children].map((entry) => [entry.tagName, entry.textContent])).toEqual([['LI', 'I hum.'], ['LI', 'I count steps.']]);
+    expect(ideals!.querySelector('li')).toBeNull();
     expect(ideals).not.toHaveAttribute('data-long');
     expect(bonds).toHaveAttribute('data-long');
   });
