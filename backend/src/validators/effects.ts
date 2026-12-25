@@ -49,6 +49,7 @@ import {
   STATE_KEY,
   WEAPON_MARKS,
   CURE_CONDITIONS,
+  ONCE_PER,
   SPEED_KINDS,
   SPEED_FACTORS,
   AURA_EFFECTS,
@@ -159,13 +160,15 @@ const saveAttack = z.object({
   }).strict().optional(),
   allies: z.literal(true).optional(), only: creatureTypes, notOn: creatureTypes, senses: z.enum(SAVE_ATTACK_SENSES).optional(), notCharmImmune: z.literal(true).optional(),
   immuneRounds: whole(1, 14400).optional(), action: z.enum(['action', 'bonus']), cost: fromReader(readFeatureCost, 'cost').optional(), atWill: z.literal(true).optional(),
+  oncePerTarget: z.enum(ONCE_PER).optional(),
 }).strict()
   .refine((m) => (m.by === undefined) === (m.area !== undefined && m.ability !== undefined) && (m.by === undefined || (m.area === undefined && m.ability === undefined)), { message: 'A feature\'s save has an area and an ability, or what decides them' })
   .refine((m) => m.damage !== undefined || m.condition !== undefined, { message: 'A feature\'s save deals damage or gives a condition' })
   .refine((m) => m.half === undefined || m.damage !== undefined, { message: 'Half is of its damage' })
   .refine((m) => m.class === undefined || m.dc === 'spellDC', { message: 'A class is named for its spell save DC' })
   .refine((m) => !(m.atWill && m.cost), { message: 'A feature at will costs nothing' })
-  .refine((m) => !m.condition?.extend || m.area?.shape === 'one', { message: 'Only a feature against one creature is extended' });
+  .refine((m) => !m.condition?.extend || m.area?.shape === 'one', { message: 'Only a feature against one creature is extended' })
+  .refine((m) => !m.oncePerTarget || (m.area?.shape === 'one' && !m.condition?.extend), { message: 'Only a feature against one creature, not extended, is once per creature' });
 
 /** A generic aura's grants (model.ts AuraGrants): at least one. */
 const auraGrants = z.object({
@@ -260,6 +263,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     to: z.enum(HEAL_TARGETS), feet: whole(5, 1000).optional(), atMostHalf: z.literal(true).optional(),
     notOn: z.array(z.enum(HEAL_NOT_ON)).min(1).max(HEAL_NOT_ON.length).optional(), temp: z.literal(true).optional(), action: z.enum(['action', 'bonus']),
     cost: fromReader(readFeatureCost, 'cost').optional(), cure: z.union([whole(1, 100), z.array(z.enum(CURE_CONDITIONS)).min(1).max(CURE_CONDITIONS.length)]).optional(),
+    oncePerTarget: z.enum(ONCE_PER).optional(),
   }).strict()
     .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined) || (Array.isArray(m.cure) && m.points === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
     .refine((m) => m.points !== undefined || (m.to !== 'several' && typeof m.cure !== 'number'), { message: 'Only chosen points are shared out or end a disease' }),

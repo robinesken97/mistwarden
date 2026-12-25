@@ -164,6 +164,7 @@ import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags, skillCheck } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
+import { tellMarks } from './oncePerTarget';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
@@ -1019,6 +1020,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         return sheet;
       });
       spent = true;
+      if (ask?.once) {
+        await bestEffort('combat.once', () => tellMarks(io, campaignId));
+        if (ask.once.tellGm) await tellGms(campaignId, ask.name, `${ask.name}: ${ask.once.tellGm}. It was used on this creature before, through another token`);
+      }
       if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
     } catch (error) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);

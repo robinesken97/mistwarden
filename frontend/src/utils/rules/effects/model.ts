@@ -333,6 +333,10 @@ export type SpellMod =
   | { do: 'maximize'; on: 'healing'; atZeroHp?: true }
   | { do: 'saveHalf'; cantrip: true };
 
+/** "Once per creature until it finishes": a short or long rest, or a long one (services/oncePerTarget.ts keeps the mark on the creature). */
+export const ONCE_PER = ['short', 'long'] as const;
+export type OncePer = (typeof ONCE_PER)[number];
+
 /** Whom a feature heals: its holder, one creature, or several the points are shared out among. */
 export const HEAL_TARGETS = ['self', 'one', 'several'] as const;
 /** The conditions a feature's `cure` can end. */
@@ -347,7 +351,7 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * no effect on these. `temp`: temporary hit points instead. `action`: what it takes of the turn. A use costs `cost` where
  * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
  * points end one disease or one poison instead; a list of conditions: the use ends one effect that gives one of them
- * (Stillness of Mind), and costs nothing but its action where it heals nothing.
+ * (Stillness of Mind), and costs nothing but its action where it heals nothing. `oncePerTarget`: once per creature until it rests.
  */
 export interface FeatureHeal {
   dice?: DiceFormula;
@@ -361,6 +365,7 @@ export interface FeatureHeal {
   action: 'action' | 'bonus';
   cost?: FeatureCost;
   cure?: number | CureCondition[];
+  oncePerTarget?: OncePer;
 }
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
@@ -399,7 +404,8 @@ export interface Apart { feet?: number; outOfSight?: true }
  * `half` of it on a success, else none. `condition` on a failure. Left out: `allies` the user's side, creatures not of
  * the types in `only` or of those in `notOn`, those without `senses`, those immune to being charmed (`notCharmImmune`).
  * `immuneRounds`: a creature that succeeds is safe from this user's feature that long. `action`: what it takes of the turn. A use
- * costs `cost` where given, else one of the feature's own uses; `atWill`: nothing.
+ * costs `cost` where given, else one of the feature's own uses; `atWill`: nothing. `oncePerTarget`, for an area of one creature:
+ * once per creature until it rests, whatever its save came to.
  */
 export interface FeatureSaveAttack {
   area?: SaveAttackArea;
@@ -419,6 +425,7 @@ export interface FeatureSaveAttack {
   action: 'action' | 'bonus';
   cost?: FeatureCost;
   atWill?: true;
+  oncePerTarget?: OncePer;
 }
 
 /**

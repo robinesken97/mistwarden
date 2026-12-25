@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * Building blocks for features and items of a table's own books, end to end over real sockets: what a weapon does to its
- * holder on a natural 1 (services/hitFollowUps.ts onNaturalOne). Every feature and item is invented.
+ * holder on a natural 1 (services/hitFollowUps.ts onNaturalOne), and a feature that works once on a creature until it rests
+ * (services/oncePerTarget.ts). Every feature and item is invented.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -161,5 +162,78 @@ describe('a weapon with a drawback on a natural 1', () => {
     await swing('Cinder Blade');
     expect((await heroNow()).hp.current).toBe(59);
     expect(hooks('alice')).toHaveLength(1);
+  });
+});
+
+describe('a feature that works once on a creature until it finishes a long rest', () => {
+  const feature = (name: string, modifier: object, uses = 5) => ({
+    name, description: '', uses: { max: uses, used: 0, recharge: 'long' },
+    effects: [{ name, source: { kind: 'feature', name }, modifiers: [modifier] }], blocksMode: { effects: 'manual' },
+  });
+  const BALM = feature('Lantern Balm', { kind: 'heal', amount: 3, to: 'one', feet: 30, action: 'action', oncePerTarget: 'long' });
+  const STARE = feature('Lantern Stare', { kind: 'saveAttack', area: { shape: 'one', feet: 60 }, ability: 'wis', dc: 30, condition: { gives: 'frightened', rounds: 1 }, action: 'action', oncePerTarget: 'long' });
+  const heal = (tokenId: string, who: Who = 'alice') => ask('feature.heal', { requestId: randomUUID(), characterId: heroId, featureIndex: 0, featureName: 'Lantern Balm', targets: [{ tokenId }] }, who) as Promise<Answer & { warning?: string }>;
+  const stare = (tokenId: string, who: Who = 'alice') => ask('combat.request', { kind: 'save', mapId, actorTokenId: 'hero', targetTokenIds: [tokenId], feature: { index: 0, name: 'Lantern Stare' }, requestId: randomUUID() }, who) as Promise<Answer & { warning?: string }>;
+  const used = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+  const marks = async () => (await prisma.activeEffect.findMany({ where: { campaignId } })).filter((r) => (r.effect as unknown as Effect).source.id?.startsWith('once:'));
+  const rest = (kind: 'short' | 'long') => ask('time.pass', { rest: kind });
+
+  it('heals it once, refuses the second and takes no use for it, and works on another creature', async () => {
+    await sheet({ featuresAndTraits: [BALM] });
+    expect(await heal('guard')).toMatchObject({ ok: true });
+    expect(await heal('guard')).toEqual({ ok: false, error: 'Lantern Balm works once on a creature until it finishes a long rest' });
+    expect(await used()).toBe(1);
+    expect(await heal('hero')).toMatchObject({ ok: true });
+    expect(await used()).toBe(2);
+  });
+
+  it('works again after a long rest, not after a short one', async () => {
+    await sheet({ featuresAndTraits: [BALM] });
+    await heal('guard');
+    await rest('short');
+    expect((await heal('guard')).ok).toBe(false);
+    await rest('long');
+    expect(await heal('guard')).toMatchObject({ ok: true });
+  });
+
+  it('leaves a mark only the DM is sent, and tells the DM instead of refusing', async () => {
+    await sheet({ featuresAndTraits: [BALM] });
+    await heal('guard');
+    await quiet();
+    expect(await marks()).toMatchObject([{ targetTokenId: 'guard', sourceCharacterId: heroId, hidden: true }]);
+    const names = (who: Who) => JSON.stringify(heard[who].filter(([e]) => e === 'effects.state')).includes('Lantern Balm used');
+    expect(WHO.map(names)).toEqual([true, false, false]);
+    expect(await heal('guard', 'gm')).toMatchObject({ ok: true, warning: 'Lantern Balm works once on a creature until it finishes a long rest' });
+  });
+
+  it('asks a creature for a save once, whether it made it or not, also when asked twice at once', async () => {
+    await sheet({ featuresAndTraits: [STARE] });
+    const both = await Promise.all([stare('guard'), stare('guard')]);
+    expect(both.map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(await used()).toBe(1);
+    expect(await stare('guard')).toMatchObject({ ok: false, error: expect.stringContaining('works once on a creature') });
+    await rest('long');
+    expect(await stare('guard')).toMatchObject({ ok: true });
+  });
+
+  it('does not tell a player that two tokens are one creature: it works, and the DM is told', async () => {
+    await sheet({ featuresAndTraits: [BALM] });
+    const other = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Two Faces', gameSystem: 'FIFTH_EDITION', data: toJson(hero()) } })).id;
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    const twin = (id: string, x: number) => ({ ...base, id, name: id, position: { x, y: 3 }, characterId: other, hp: null });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...(tokens as object[]), twin('beggar', 2), twin('noble', 3)]) } });
+    try {
+      expect(await heal('beggar')).toMatchObject({ ok: true });
+      heard.alice = [];
+      const second = await heal('noble');
+      await quiet();
+      expect([second.ok, second.warning]).toEqual([true, undefined]);
+      expect(hooks('gm').some((t) => t.includes('through another token'))).toBe(true);
+      expect(hooks('alice').some((t) => t.includes('through another token'))).toBe(false);
+      expect((await heal('noble')).ok).toBe(false);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+      await prisma.character.delete({ where: { id: other } });
+    }
   });
 });

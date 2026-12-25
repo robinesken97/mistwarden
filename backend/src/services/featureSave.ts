@@ -38,6 +38,7 @@ import { sideOf } from './areaZones';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { sheetOf, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { inForce } from './effects';
+import { markUsedOn, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { inLineOfSight } from './stealth';
 import { formOf } from './transform';
 
@@ -62,6 +63,8 @@ export interface FeatureAsk {
   /** What the DM is told instead of being refused. */
   warnings: string[];
   leftOutBy: (token: Token) => Promise<CombatTarget['leftOut'] | null>;
+  /** Marks were left on the creatures for the DM, and what the DM alone is to know of them. */
+  once?: { tellGm: string | null };
   /** Take the use or the cost from the sheet read afresh; the sheet as written, null where nothing is taken. */
   pay: (tx: Prisma.TransactionClient) => Promise<Character | null>;
 }
@@ -95,6 +98,8 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
   const others = named.filter((t) => t.id !== actor.id);
   let area: CombatArea | undefined;
   let extending = false;
+  /** Used before through another token of the creature: the DM's to know (services/oncePerTarget.ts). */
+  let tellGm: string | null = null;
   if (reach.shape === 'one') {
     if (place) return refuse(`${name} is used against one creature: it has no area`);
     if (others.length !== 1 || named.length !== 1) return refuse(`Name one other creature for ${name}`);
@@ -105,6 +110,10 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       const refused = (feet > reach.feet && against(`${name} reaches ${reach.feet} feet, and the target is ${feet} feet away`))
         || (attack.immuneRounds && await isSafe(campaignId, character.id, actor, target, name) && against(`The target succeeded against ${name}: it cannot be used on it again yet`));
       if (refused) return refused;
+      const before = attack.oncePerTarget && await usedOnBefore(campaignId, character.id, name, onceTarget(target));
+      const again = before && (before === 'known' || gm) && against(usedOnceText(name, attack.oncePerTarget!));
+      if (again) return again;
+      if (before === 'unknown' && !gm) tellGm = usedOnceText(name, attack.oncePerTarget!);
     }
   } else {
     const about = reach.shape === 'sphere' && reach.range === undefined;
@@ -148,7 +157,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       ...(dice && { damage: { expression: dice, parts: [{ expression: dice, type }] } }),
     },
     named: others, notOn: reach.shape === 'sphere' && reach.range !== undefined ? null : actor.id,
-    name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings,
+    name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, ...(attack.oncePerTarget && { once: { tellGm } }),
     leftOutBy: (token) => (extending ? Promise.resolve(null) : leftOutBy(campaignId, request.mapId, attack, user, token)),
     pay: async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
@@ -158,12 +167,18 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       if (current[index]?.name !== entry.name) throw new NotPaid(`The features changed meanwhile: ${entry.name} is no longer there`);
       const after = saveAttackSpent(current, index, attack, now);
       if ('problem' in after && !gm) throw new NotPaid(after.problem);
+      // Asked again under the sheet's lock: of two uses at once, one stands.
+      const again = attack.oncePerTarget && !gm && await Promise.all(others.map((t) => usedOnBefore(campaignId, character.id, name, onceTarget(t), tx)));
+      if (again && again.includes('known')) throw new NotPaid(usedOnceText(name, attack.oncePerTarget!));
+      if (attack.oncePerTarget) await markUsedOn(tx, campaignId, { characterId: character.id, userId: member.userId }, name, attack.oncePerTarget, others.map(onceTarget));
       if ('problem' in after || !after.features) return null;
       const { features: _templates, ...rest } = now;
       return tx.character.update({ where: { id: character.id }, data: { data: toJson({ ...rest, featuresAndTraits: after.features }) } });
     },
   } };
 }
+
+const onceTarget = (token: Token): OnceTarget => ({ characterId: token.characterId ?? null, tokenId: token.id });
 
 /** The rows on a creature that this user's feature put there, by the effect's name. */
 const rowsFrom = (campaignId: string, userId: string, target: Token, effectName: string) => prisma.activeEffect.findMany({

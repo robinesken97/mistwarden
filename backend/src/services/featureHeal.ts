@@ -52,6 +52,7 @@ import { answeredOnce } from './answeredOnce';
 import { endRows, inForce, resolveTargets, seenBy, sendEffectsState } from './effects';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
+import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { sheetReadRule } from './sheetHp';
 import { formOf } from './transform';
 import { campaignSettings, incapacitatedRefusal, mapTokens, surpriseRefusal } from './turnEconomy';
@@ -88,6 +89,8 @@ export const healByFeature = (io: Server, member: HealMember, character: Charact
   void queued.then(() => { if (queues.get(member.campaignId) === queued) queues.delete(member.campaignId); });
   return answer;
 });
+
+const onceTarget = ({ characterId, named }: Patient): OnceTarget => ({ characterId, tokenId: named.find((n) => n.tokenId)?.tokenId ?? null });
 
 /** What a creature got; `reached`: its healing was written, or there was none to write. */
 interface Healed { gained: number; told: number; reached: boolean; dead?: boolean }
@@ -134,6 +137,16 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   const could = healSpent(features, data.featureIndex, feature, chosen, sheet);
   if ('problem' in could) return refuse(could.problem);
 
+  // Once per creature: a player is refused what they may know, the GM told the rest (services/oncePerTarget.ts).
+  const onceNote: string[] = [];
+  for (const patient of feature.oncePerTarget ? patients : []) {
+    const before = await usedOnBefore(campaignId, healerId, entry.name, onceTarget(patient));
+    if (!before) continue;
+    if (before === 'known' && !gm) return refuse(usedOnceText(entry.name, feature.oncePerTarget!));
+    if (gm) warnings.push(usedOnceText(entry.name, feature.oncePerTarget!));
+    else onceNote.push(`${nameOf(patient)} had it before, through another token, and ${usedOnceText(entry.name, feature.oncePerTarget!)}`);
+  }
+
   const asked = await questions(member, feature, patients, own);
   if (asked && !gm && !data.anyway) return asked;
   if (asked && gm) warnings.push(asked.error);
@@ -165,6 +178,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     ended.length = 0;
     cured = [];
     for (const patient of patients) if (patient.cures > 0) cured.push({ patient, over: works(feature, patient) ? await endAilments(tx, campaignId, feature, patient, ended) : [] });
+    if (feature.oncePerTarget) await markUsedOn(tx, campaignId, { characterId: healerId, userId: member.userId }, entry.name, feature.oncePerTarget, patients.map(onceTarget));
     const { features: _templates, ...rest } = now;
     return tx.character.update({ where: { id: healerId }, data: { data: toJson({ ...rest, featuresAndTraits: after.features }) } });
   };
@@ -214,6 +228,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
       ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId }), ...(own?.token.visible === false && { secret: true }),
     }, undefined, () => replay.shift() ?? Math.random());
   }
+  if (feature.oncePerTarget) await tellMarks(io, campaignId);
+  for (const note of onceNote) await say(io, campaignId, healer, entry.name, note, true);
   if (cured.length > 0) {
     // Sent whether or not anything ended: that it was sent says nothing.
     await sendEffectsState(io, campaignId);
