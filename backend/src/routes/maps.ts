@@ -61,7 +61,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
-import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
+import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
@@ -2550,6 +2550,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // A player's move here is a move on the creature's turn as a drop is, getting on a mount included: counted and held
     // to its speed (services/movement.ts). The GM's puts the token there and counts nothing.
     let reserved: ReservedMove | null = null;
+    let told: MoveNotice | undefined;
+    const movesToken = requested !== undefined || !!shapes.value.mountedOn || shapes.value.elevation !== undefined;
+    const sight = !isGM && movesToken ? await moveSight(campaignId, mapId, { userId, role: membership.role }, [tokenId]) : null;
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
     const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
@@ -2663,10 +2666,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
       if (!isGM) {
-        const speed = await reserveMove(tx, campaignId, mapId, before, next);
+        const speed = await reserveMove(tx, campaignId, mapId, before, next, sight);
         // Thrown, so the conditions written to a sheet above go back with it.
         if ('refused' in speed) throw new PastSpeed(speed.refused);
-        reserved = speed.reserved;
+        ({ reserved, told } = { told: undefined, ...speed });
       }
 
       if (summon !== undefined) {
@@ -2720,9 +2723,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
     // Stored and told; a mount's riders move with it, each its own move.
     const group = moves.map((m) => m.token.id);
-    for (const { token: t, from } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: isGM ? 'put' : 'move', group });
+    for (const { token: t, from, fromElevation } of moves) {
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group });
     }
+    await tellMove(campaignId, told);
 
     // Answered as the map fetch answers, never with the stored row: that row
     // carries every token, hidden ones included, with notes, stat blocks and

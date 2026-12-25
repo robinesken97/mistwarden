@@ -37,7 +37,7 @@ import logger from '../utils/logger';
 import type { WallSegment } from '../types/walls';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { afterTokenMoved } from './tokenMoved';
-import { withinReach } from './reactions';
+import { withinReach, type ReachMap } from './reactions';
 import { resendInitiativeState } from './initiative';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { getState } from '../websocket/initiativeState';
@@ -99,12 +99,12 @@ export function checkTeleport(token: Token, to: { x: number; y: number }, map: G
 }
 
 /** Why a creature cannot come along, or null when it can. */
-function takeAlongRefusal(actor: EconomyActor, token: Token, other: Token | undefined, feetPerSquare: number): string | null {
+function takeAlongRefusal(actor: EconomyActor, token: Token, other: Token | undefined, grid: ReachMap): string | null {
   const gm = actor.role === 'GM';
   if (!other || other.id === token.id || (!gm && other.visible === false)) return 'Token not found';
   if (other.layer !== token.layer) return `${tokenPublicName(other)} is on another plane`;
   if (!gm && other.disposition === 'hostile') return `${tokenPublicName(other)} is not willing: the DM can take it along`;
-  if (!withinReach(token, other, TAKE_ALONG_REACH_FT, feetPerSquare)) return `${tokenPublicName(other)} is not within ${TAKE_ALONG_REACH_FT} feet`;
+  if (!withinReach(token, other, TAKE_ALONG_REACH_FT, grid)) return `${tokenPublicName(other)} is not within ${TAKE_ALONG_REACH_FT} feet`;
   return null;
 }
 
@@ -155,7 +155,7 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
     const moves: Array<{ id: string; from: { x: number; y: number }; to: { x: number; y: number } }> = [{ id: self.id, from: self.position, to: data.to }];
     for (const otherId of takeAlong) {
       const other = next.find((t) => t.id === otherId);
-      const why = takeAlongRefusal(actor, self, other, fresh.feetPerSquare || 5);
+      const why = takeAlongRefusal(actor, self, other, { ...fresh, gridType: fresh.gridType as ReachMap['gridType'], feetPerSquare: fresh.feetPerSquare || 5 });
       if (why) return { refused: why };
       const to = { x: other!.position.x + shift.x, y: other!.position.y + shift.y };
       if (!fitsOnMap(to, other!.size, fresh)) return { refused: `There is no room for ${tokenPublicName(other!)} beside the destination` };

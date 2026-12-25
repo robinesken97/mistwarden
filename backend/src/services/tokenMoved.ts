@@ -7,6 +7,8 @@ export type TokenMovedEvent = {
   tokenId: string;
   from: { x: number; y: number };
   to: { x: number; y: number };
+  /** The feet above the ground it started from, where the move changed its height; `from` and `to` are the same square where it only rose or sank. */
+  fromElevation?: number;
   path?: Array<{ x: number; y: number }>;
   byUserId?: string;
   /** Every token that moved in this same action (a take-along teleport, a mount and its riders), this one included. One event is sent per token, and the first listener run settles the zones for all of them. */
@@ -45,11 +47,14 @@ export async function afterTokenMoved(event: TokenMovedEvent): Promise<void> {
   }
 }
 
-/** The tokens of `after` that stand somewhere else than in `before`, each with where it was; a token only in one list is no move. */
-export function changedPositions(before: readonly Token[], after: readonly Token[]): Array<{ token: Token; from: { x: number; y: number } }> {
-  const was = new Map(before.map((t) => [t.id, t.position]));
+/** The tokens of `after` that stand somewhere else than in `before`, at another height included, each with where it was; a token only in one list is no move. */
+export function changedPositions(before: readonly Token[], after: readonly Token[]): Array<{ token: Token; from: { x: number; y: number }; fromElevation?: number }> {
+  const was = new Map(before.map((t) => [t.id, t]));
   return after.flatMap((token) => {
-    const from = was.get(token.id);
-    return from && (from.x !== token.position.x || from.y !== token.position.y) ? [{ token, from }] : [];
+    const old = was.get(token.id);
+    if (!old) return [];
+    const rose = (old.elevation ?? 0) !== (token.elevation ?? 0);
+    const shifted = old.position.x !== token.position.x || old.position.y !== token.position.y;
+    return shifted || rose ? [{ token, from: old.position, ...(rose && { fromElevation: old.elevation ?? 0 }) }] : [];
   });
 }
