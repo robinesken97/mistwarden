@@ -5,7 +5,8 @@
 // symbol in a ring of its kind's colour, its name as the token carries it,
 // and the condition's few words (constants/conditionTexts.ts) as its line 2.
 // One the GM keeps from the players carries a Hidden chip; a player is never
-// sent it (utils/tokenMask.ts).
+// sent it (utils/tokenMask.ts). Under Charmed and Frightened the DM's open
+// card has From, who did it (ConditionSource.tsx).
 // ============================================
 
 import { conditionKey } from '@/utils/conditions';
@@ -16,13 +17,14 @@ import EffectRow from '@/components/ui/EffectRow';
 import StatusPill from '@/components/ui/StatusPill';
 import { KIND_RING } from '@/utils/spellKinds';
 import { StateDisc } from './stateTone';
+import ConditionSource, { sourcedCondition } from './ConditionSource';
 import type { TokenCardSlotProps } from './slotProps';
 
 /** A condition's few words, by its name in any spelling ("poisoned", "Exhaustion"). */
 const SUMMARIES = new Map(Object.entries(CONDITION_TEXTS).map(([name, { summary }]) => [conditionKey(name), summary]));
 SUMMARIES.set('exhaustion', CONDITION_TEXTS.Exhausted.summary);
 
-export default function ConditionsSection({ token }: TokenCardSlotProps) {
+export default function ConditionsSection({ token, gmView, interactive }: TokenCardSlotProps) {
   const conditions = (token.conditions ?? []).filter((c) => c.trim() !== '');
   if (conditions.length === 0) return null;
   const hidden = new Set((token.hiddenConditions ?? []).map(conditionKey));
@@ -34,14 +36,17 @@ export default function ConditionsSection({ token }: TokenCardSlotProps) {
           const state = conditionState(condition, hidden.has(conditionKey(condition)));
           const ring = state.ring;
           const summary = SUMMARIES.get(conditionKey(condition));
+          const sourced = gmView && interactive ? sourcedCondition(conditionKey(condition)) : null;
+          const pill = state.dmOnly && <StatusPill size="md" tone="warn">Hidden</StatusPill>;
           return (
             <EffectRow
-              key={condition}
+              // With the token: a refusal said of one creature does not stay for the next.
+              key={`${token.id}:${condition}`}
               icon={<StateDisc icon={state.icon} kind={ring} />}
               ring={KIND_RING[ring]}
               name={condition}
               parts={summary ? [summary] : []}
-              chips={state.dmOnly ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
+              chips={sourced ? <>{pill}<ConditionSource token={token} condition={sourced} /></> : pill || undefined}
             />
           );
         })}

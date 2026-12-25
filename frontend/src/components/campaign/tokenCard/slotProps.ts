@@ -16,6 +16,6 @@ export interface TokenCardSlotProps {
   docked: boolean;
   /** The viewer may move the token (the GM, or the player who controls it), so may act for it: the movement block's Dash (p08). */
   mayMove?: boolean;
-  /** The climbing and swimming speeds of the form the token is in, in feet; the movement block shows them in place of the double cost. */
-  formSpeeds?: { climb?: number | null; swim?: number | null };
+  /** The speeds of the form the token is in, in feet; the movement block shows climbing and swimming in place of the double cost, and offers Fly and Burrow by them. */
+  formSpeeds?: { climb?: number | null; swim?: number | null; fly?: number | null; burrow?: number | null };
 }

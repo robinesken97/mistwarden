@@ -8,6 +8,7 @@ import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
+import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
@@ -1008,6 +1009,31 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('time.pass', request);
   }
 
+  /** The DM puts a disease, a poison or a madness on creatures; answered with what became of each. */
+  applyAffliction(request: AfflictionApplyRequest): Promise<AfflictionApplyAck> {
+    return this.askFor<AfflictionApplyAck>('affliction.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM steps one creature's affliction on: a rest, or the next save, which the server rolls. */
+  advanceAffliction(request: AfflictionAdvanceRequest): Promise<AfflictionAdvanceAck> {
+    return this.askFor<AfflictionAdvanceAck>('affliction.advance', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM marks a creature as out of breath: an effect counts its last rounds. */
+  markOutOfBreath(tokenId: string): Promise<BreathOutAck> {
+    return this.askFor<BreathOutAck>('breath.out', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says sunlight, running water or a stake befalls a creature; answered with what it did. */
+  setOffWeakness(request: WeaknessRequest): Promise<WeaknessAck> {
+    return this.askFor<WeaknessAck>('undead.weakness', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says which creature a Charmed or Frightened set by hand comes from; it comes back as a DM-only effect. */
+  setConditionSource(request: ConditionSourceRequest): Promise<DoneAck> {
+    return this.askFor<DoneAck>('condition.source', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   emitEffectsRequestState() {
     this.socket?.emit('effects.request_state');
   }
@@ -1069,6 +1095,16 @@ class SocketClient {
 
   emitInitiativeRoll(data: InitiativeRollEvent) {
     this.socket?.emit('initiative.roll', data);
+  }
+
+  /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. */
+  rollInitiativeGroup(data: { mapId: string; tokenIds: string[] }): Promise<GroupRollAck> {
+    return this.askFor<GroupRollAck>('initiative.rollGroup', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says that a creature of the order is in its lair, or is not; the DMs' `initiative.state` has it. */
+  setInLair(data: { tokenId: string; inLair: boolean }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('initiative.lair.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   emitInitiativeReorder(data: InitiativeReorderEvent) {

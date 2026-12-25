@@ -210,6 +210,7 @@ import path from 'path';
 import { RESTORE_TRAILER } from '../utils/pgRestore';
 import { sessionSecretProblem } from '../config/sessionSecret';
 import { SOCKET_CEILINGS, SOCKET_EVENTS_PER_SECOND, type CeilingWindow } from '../websocket/shared';
+import { AFFLICTIONS } from '../utils/afflictions';
 import { MAX_QUEUED_PACKETS, MAX_QUEUED_BYTES, MAX_QUEUED_BYTES_PER_USER } from '../websocket/outgoingQueue';
 import { REVEALS_PER_SECOND } from '../websocket/handlers/exploration';
 import { THEME_IDS, FONT_IDS, RETIRED_THEME_IDS } from '../validators/appearance';
@@ -1575,4 +1576,24 @@ it('seeds the SRD spells the sheet names with the same columns', () => {
   const summed = Object.entries(SRD_SPELL_OVERRIDES).filter(([, o]) => o.damageAddsUp).map(([name, o]) => [name.toLowerCase(), o.scaledDamage?.split(', ') ?? []]);
   const listed = [...source.match(/ADDITIVE_SPELLS[^=]*= new Map\((.*)\);/)![1].matchAll(/\['([^']+)', \[([^\]]*)\]\]/g)].map((m) => [m[1], names(m[2])]);
   expect(summed.sort()).toEqual(listed.sort());
+});
+
+// The DM's Affliction window lists what `affliction.apply` takes, and offers what the server would do with each.
+it('lists the diseases, poisons and madness tables in the browser as the server has them', () => {
+  const list = read('frontend/src/constants/afflictions.ts').match(/AFFLICTION_LIST[^=]*= \[\n([\s\S]*?)\n\];/);
+  if (!list) throw new Error('frontend/src/constants/afflictions.ts no longer declares AFFLICTION_LIST as a list');
+  const field = (row: string, name: string) => new RegExp(`\\b${name}: (?:'([^']*)'|"([^"]*)"|(\\w+))`).exec(row)?.slice(1).find((v) => v !== undefined);
+  const listed = list[1].split('\n').map((row) => ({
+    id: field(row, 'id'), name: field(row, 'name'), kind: field(row, 'kind'), dc: field(row, 'dc'), hidden: field(row, 'hidden'), failedByFive: field(row, 'failedByFive'), step: field(row, 'step'),
+  }));
+  expect(listed).toEqual(AFFLICTIONS.map((a) => ({
+    id: a.id,
+    name: a.name,
+    kind: a.kind,
+    dc: a.kind === 'disease' ? String(a.infectionDc) : a.kind === 'poison' ? String(a.dc) : undefined,
+    // services/afflictions.ts applyAffliction's own default.
+    hidden: a.kind === 'disease' || a.id === 'midnight-tears' ? 'true' : undefined,
+    failedByFive: a.kind === 'poison' && a.failedByFive ? 'true' : undefined,
+    step: a.kind === 'disease' ? (a.longRestSave ? 'save' : 'rest') : a.kind === 'poison' && a.repeat ? 'save' : undefined,
+  })));
 });
