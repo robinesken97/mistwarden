@@ -156,7 +156,8 @@ export function useAreaChoices() {
     setEffect(preset === 'slowed' ? 'slowed' : preset === 'none' || !damage ? 'none' : 'damage');
     setDice(damage ?? '');
     if (aoe.zone.damageType) setDamageType(aoe.zone.damageType);
-    setSaveAbility(aoe.zone.saveAbility ?? saveOfSpell(aoe.label));
+    // A condition spell's save is its own, whatever the library row says (the server fills it so).
+    setSaveAbility(saveOfSpell(aoe.label) ?? aoe.zone.saveAbility);
     // A wand casts with its own DC (utils/itemAreas.ts).
     setSaveDc(aoe.zone.saveDc ?? null);
   };
@@ -170,7 +171,8 @@ export function useAreaChoices() {
     if (effect === 'damage' && !DICE.test(typed)) return 'Type the damage dice first, as 3d8';
     const deals = effect !== 'none' && DICE.test(typed);
     // No dice, but a condition to save against: the typed DC goes with its save.
-    const conditionDc = !deals && conditionSave !== null && saveDc !== null;
+    // "None" drops it.
+    const conditionDc = !deals && conditionSave !== null && saveAbility !== null && saveDc !== null;
     return {
       followTokenId,
       remainingRounds: unit === 'none' ? null : Math.min(AREA_LIMITS.maxRounds, Math.max(1, count) * UNITS[unit]),
@@ -546,6 +548,8 @@ export default function SpellAreaCard({
  * area left alone), there is no DC to fall back to: "Type the DC".
  */
 export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaChoices; caster?: Token; /** The caster's spell save DC (useCasterDc); none for a trigger. */ casterDc?: number | null }) {
+  // An area of a spell that gives a condition saves with that spell's ability: only it, or none.
+  const locked = choices.kind === 'area' ? choices.conditionSave : null;
   // Short enough for one line at 360 beside the select and the DC.
   const hint = !choices.saveAbility ? 'Full damage'
     : choices.saveDc !== null ? (choices.effect === 'none' && choices.kind === 'area' ? 'On a failure' : 'Half damage')
@@ -570,7 +574,7 @@ export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaCho
         <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
           <option value="">None</option>
           {/* The code, as the meta line writes the save, so Constitution and its DC leave "Half damage" one line at 360; the name in the menu. */}
-          {ABILITY_KEYS.map((k) => <option key={k} value={k} data-hint={ABILITY_LABELS[k]}>{k.toUpperCase()}</option>)}
+          {ABILITY_KEYS.filter((k) => !locked || k === locked).map((k) => <option key={k} value={k} data-hint={ABILITY_LABELS[k]}>{k.toUpperCase()}</option>)}
         </Select>
       </>
     </BlockRow>

@@ -804,8 +804,10 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const turn = turnKey(getCombatState(event.campaignId));
   const landing = turn === null || event.kind === 'teleport' || event.kind === 'put';
   const pathKnown = (event.path?.length ?? 0) > 0;
-  // Web asks a creature that enters during its own turn: a shove on another's turn asks nothing.
-  const othersTurn = turn !== null && getCombatState(event.campaignId).currentTokenId !== token.id;
+  // Web asks a creature that enters during its own turn: a shove on another's turn asks nothing. One outside the initiative
+  // order has no turn of its own, so entering asks it.
+  const fight = getCombatState(event.campaignId);
+  const othersTurn = turn !== null && fight.currentTokenId !== token.id && fight.combatants.some((c) => c.tokenId === token.id);
   const unasked = new Set<string>();
   for (const area of othersTurn ? areas.filter((a) => a.condition) : []) {
     if (spellAreaCondition(await areaSpellName(prisma, area))?.ownTurnOnly) unasked.add(area.id);
@@ -966,6 +968,22 @@ export async function aurasAfterCharacter(io: Server, campaignId: string, charac
     if (!rows.some((r) => { const id = sourceArea(r); return !!id && id.startsWith(AURA_PREFIX) && tokenIds.has(id.split(':')[2]); })) return;
   }
   for (const map of holding) await syncZones(io, campaignId, map.id);
+}
+
+/**
+ * A map was deleted, and its areas with it (routes/maps.ts): a condition that lasts only as long as one of them ends on
+ * the creatures that live on, a character's sheet among them. No map is left to work its zones out on.
+ */
+export async function endOrphanedConditions(io: Server, campaignId: string): Promise<void> {
+  const ended: EndedRow[] = [];
+  const areas = new Set((await prisma.mapArea.findMany({ where: { map: { campaignId } }, select: { id: true } })).map((a) => a.id));
+  const orphaned = (await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId) })).filter((r) => {
+    const from = readConditionSource(sourceArea(r));
+    return !!from && from.bond !== 'free' && !areas.has(from.areaId);
+  });
+  if (orphaned.length === 0 || (await endRows(prisma, { id: { in: orphaned.map((r) => r.id) } }, ended)) === 0) return;
+  await resendEffects(campaignId, io);
+  await clearEffectConditions(ended);
 }
 
 /**

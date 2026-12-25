@@ -31,6 +31,7 @@ let campaignId: string;
 let mapId: string;
 let wizard: string;
 let gm: ClientSocket;
+let player: ClientSocket;
 const spells: Record<string, string> = {};
 
 type Answer = { ok: boolean; error?: string; id?: string };
@@ -89,10 +90,10 @@ const place = async (over: Record<string, unknown>) => {
   expect(placed.error).toBeUndefined();
   return placed.id!;
 };
-async function move(tokenId: string, x: number, y: number): Promise<void> {
+async function move(tokenId: string, x: number, y: number, on = mapId): Promise<void> {
   const moved = waitForEvent(gm, 'token.moved');
-  gm.emit('token.move.start', { tokenId, mapId });
-  gm.emit('token.move.end', { tokenId, mapId, x, y });
+  gm.emit('token.move.start', { tokenId, mapId: on });
+  gm.emit('token.move.end', { tokenId, mapId: on, x, y });
   await moved;
 }
 const setMode = (effects: 'auto' | 'suggest' | 'manual') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects, attackDamage: effects } } });
@@ -120,6 +121,7 @@ beforeAll(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
 });
 
 beforeEach(async () => {
@@ -138,6 +140,7 @@ beforeEach(async () => {
 afterAll(async () => {
   clearState(campaignId);
   gm?.disconnect();
+  player?.disconnect();
   await server?.close();
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   await prisma.triggerCard.deleteMany({ where: { campaignId } });
@@ -371,6 +374,82 @@ describe('a row and the creature', () => {
     await onAreaTurn(server.io, campaignId, { prev: null, next: 'goblin', roundWrapped: false });
     await has('goblin', 'Restrained');
     expect(await rowsOn('goblin')).toHaveLength(1);
+  });
+});
+
+describe('who ends what', () => {
+  it('lets the DM free a creature from a condition, and no player', async () => {
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
+    const [row] = await rowsOn('goblin');
+    expect((await call(player, 'effect.end', { id: row.id })).ok).toBe(false);
+    expect(await call(gm, 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    await lacks('goblin', 'Restrained');
+  });
+
+  it('lets no player end a summoned creature\'s clock, their own summon\'s included', async () => {
+    const clock = await prisma.activeEffect.create({ data: {
+      id: randomUUID(), campaignId, targetTokenId: 'goblin', sourceCharacterId: wizard, appliedById: playerId, remainingRounds: 600,
+      effect: { name: 'Conjure Animals', source: { kind: 'spell', name: 'Conjure Animals', id: 'summon:goblin' }, modifiers: [] },
+    } });
+    expect(await call(player, 'effect.end', { id: clock.id })).toEqual({ ok: false, error: 'You cannot end that effect' });
+    expect(await prisma.activeEffect.count({ where: { id: clock.id } })).toBe(1);
+  });
+});
+
+describe('a creature that leaves the map', () => {
+  const conditionRows = async () => (await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: wizard } }))
+    .filter((r) => String((r.effect as { source?: { id?: string } }).source?.id).startsWith('cond:'));
+  const sheetConditionsNow = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizard } })).data as { conditions?: string[] }).conditions?.map((c) => c.toLowerCase()) ?? [];
+  const aldra = () => toJson([tok('aldra', 2, 2, { characterId: wizard, type: 'player' })]);
+  const newMap = async (tokens: ReturnType<typeof toJson>) => (await prisma.map.create({ data: {
+    campaignId, name: 'Other', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens,
+  } })).id;
+  async function dm() {
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD })).status).toBe(200);
+    return agent;
+  }
+  let sheetBefore: unknown;
+  beforeAll(async () => { sheetBefore = (await prisma.character.findUniqueOrThrow({ where: { id: wizard } })).data; });
+  afterEach(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+    await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
+    await prisma.character.update({ where: { id: wizard }, data: { data: toJson(sheetBefore) } });
+  });
+
+  it('loses a while-inside condition as the DM moves it to another map', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: aldra() } });
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('aldra', 10, 10);
+    await eventually(sheetConditionsNow, (c) => c.includes('restrained'));
+    const other = await newMap(toJson([]));
+    const res = await (await dm()).post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/move`).send({ tokenIds: ['aldra'], targetMapId: other });
+    expect(res.status).toBe(200);
+    await eventually(conditionRows, (r) => r.length === 0);
+    await eventually(sheetConditionsNow, (c) => !c.includes('restrained'));
+  });
+
+  it('loses it as the map with the area is deleted', async () => {
+    const other = await newMap(aldra());
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: other } });
+    expect(await call(gm, 'area:add', { mapId: other, area: square({ spellId: spells.Web, label: 'Web', saveAbility: 'dex', saveDc: HARD }) })).toMatchObject({ ok: true });
+    await move('aldra', 10, 10, other);
+    await eventually(sheetConditionsNow, (c) => c.includes('restrained'));
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+    expect((await (await dm()).delete(`/api/campaigns/${campaignId}/maps/${other}`)).status).toBe(200);
+    await eventually(conditionRows, (r) => r.length === 0);
+    await eventually(sheetConditionsNow, (c) => !c.includes('restrained'));
+  });
+});
+
+describe('Web and the initiative order', () => {
+  it('asks a creature that is not in it, which has no turn of its own', async () => {
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'ooze', combatants: [{ tokenId: 'ooze', name: 'ooze', initiative: 5 }], turnsBegun: { ooze: 1 }, turnId: 'one' } as never);
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
   });
 });
 
