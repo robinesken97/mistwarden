@@ -8,15 +8,18 @@
  * once and only on an answer that says it was used.
  */
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Button from '@/components/ui/Button';
-import { Hint } from '@/components/ui/Block';
+import CombatantPicture, { tokenPictureEntry, type CombatantPictureEntry } from '@/components/campaign/CombatantPicture';
+import { EditorField, EditorSwitch } from '@/components/campaign/EditorWindow';
+import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { BlockStack, Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -24,6 +27,7 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import api from '@/services/api';
 import type { socketClient } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
+import { TokenType, type Token } from '@/types';
 import type { FeatureHealTarget } from '@/types/featureHeal';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries';
@@ -208,18 +212,8 @@ function HealUse({ table, sheet, index, feature, icon, heal, off }: UseProps & {
     <>
       <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : setChoosing(true))}>Use</SheetRowButton>
       {(choosing || question) && (
-        <Modal open onClose={question && choosing ? () => setQuestion(null) : close} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
-          footer={question && (
-            <>
-              <Button type="button" variant="soft" disabled={busy} onClick={choosing ? () => setQuestion(null) : close}>{choosing ? 'Back' : 'Cancel'}</Button>
-              <Button type="button" variant="soft-accent" disabled={busy} onClick={() => void send(question.targets, true)}>Use anyway</Button>
-            </>
-          )}>
-          {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
-          {question && <Hint role="alert" className="text-ink">{question.text}</Hint>}
-          {/* Stays under a question, so that Back finds what was chosen. */}
-          {choosing && <div hidden={!!question}><HealChoice table={table} sheet={sheet} feature={feature} heal={heal} busy={busy} onHeal={(targets) => void send(targets)} /></div>}
-        </Modal>
+        <HealWindow table={table} sheet={sheet} feature={feature} heal={heal} icon={icon} busy={busy} choosing={choosing} question={question} problem={problem}
+          onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway) => void send(targets, anyway)} />
       )}
     </>
   );
@@ -227,21 +221,37 @@ function HealUse({ table, sheet, index, feature, icon, heal, off }: UseProps & {
 
 /** A whole number typed, 0 for nothing, null for anything else. */
 const pointsIn = (text: string | undefined) => (!text?.trim() ? 0 : /^\s*\d+\s*$/.test(text) ? Number(text) : null);
-const POINTS_FIELD = 'h-11 w-18! text-center';
+const POINTS_FIELD = `${NUMBER_BOX} w-18!`;
+
+interface HealWindowProps extends Pick<UseProps, 'table' | 'sheet' | 'feature' | 'icon'> {
+  heal: FeatureHeal;
+  busy: boolean;
+  /** Whom and how many is asked here; false where only the server's question is. */
+  choosing: boolean;
+  question: Question | null;
+  problem: string | null;
+  onBack: () => void;
+  onClose: () => void;
+  onSend: (targets?: FeatureHealTarget[], anyway?: true) => void;
+}
 
 /**
  * Whom, and how many points. The party as the roster names it to this viewer, and the creature selected on the map, so that
  * no list tells of one that is not in sight.
  */
-function HealChoice({ table, sheet, feature, heal, busy, onHeal }: Pick<UseProps, 'table' | 'sheet' | 'feature'> & { heal: FeatureHeal; busy: boolean; onHeal: (targets: FeatureHealTarget[]) => void }) {
+function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, question, problem, onBack, onClose, onSend }: HealWindowProps) {
   const { characterId, campaignId } = table;
+  const formId = useId();
   const roster = useQuery({ queryKey: ['campaign-roster', campaignId], queryFn: () => api.getCampaignCharacters(campaignId), enabled: heal.to !== 'self' });
   const selected = useAttackTarget(characterId);
-  const party = heal.to === 'self' ? [] : (roster.data?.roster ?? []).filter((m) => m.role === 'PLAYER').flatMap((m) => m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION' && c.id !== characterId));
-  const choices: Array<{ id: string; name: string; target: FeatureHealTarget }> = [
-    { id: characterId, name: sheet.characterName || 'This character', target: { characterId } },
-    ...party.map((c) => ({ id: c.id, name: c.name, target: { characterId: c.id } })),
-    ...(heal.to !== 'self' && selected?.tokenId && !party.some((c) => c.id === selected.characterId) ? [{ id: selected.tokenId, name: selected.name, target: { tokenId: selected.tokenId } }] : []),
+  const token = useGameStore((s) => (selected?.tokenId ? s.tokens[selected.tokenId] : undefined));
+  const members = heal.to === 'self' ? [] : (roster.data?.roster ?? []);
+  const party = members.filter((m) => m.role === 'PLAYER').flatMap((m) => m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION' && c.id !== characterId));
+  const character = (id: string, name: string, imageUrl: string | null) => ({ id, name, target: { characterId: id }, token: undefined, picture: { name, imageUrl: imageUrl ?? '', type: TokenType.PLAYER, disposition: null, characterId: id } });
+  const choices: Array<{ id: string; name: string; target: FeatureHealTarget; token?: Token; picture: CombatantPictureEntry }> = [
+    character(characterId, sheet.characterName || 'This character', members.flatMap((m) => m.characters).find((c) => c.id === characterId)?.tokenImageUrl ?? null),
+    ...party.map((c) => character(c.id, c.name, c.tokenImageUrl)),
+    ...(heal.to !== 'self' && selected?.tokenId && token && !party.some((c) => c.id === selected.characterId) ? [{ id: selected.tokenId, name: selected.name, target: { tokenId: selected.tokenId }, token, picture: tokenPictureEntry(token) }] : []),
   ];
   const several = heal.to === 'several';
   const [picked, setPicked] = useState<string | null>(null);
@@ -259,33 +269,64 @@ function HealChoice({ table, sheet, feature, heal, busy, onHeal }: Pick<UseProps
   const ready = !wrong && (left === null || total > 0);
   const submit = () => {
     if (!ready || busy) return;
-    onHeal(given.filter((c) => left === null || c.points! > 0 || cured).map((c) => ({ ...c.target, ...(c.points! > 0 && { points: c.points! }), ...(cured && { cures: 1 }) })));
+    onSend(given.filter((c) => left === null || c.points! > 0 || cured).map((c) => ({ ...c.target, ...(c.points! > 0 && { points: c.points! }), ...(cured && { cures: 1 }) })));
   };
   const field = (id: string, label: string) => (
     <Input aria-label={label} inputMode="numeric" autoComplete="off" value={points[id] ?? ''} placeholder="0" className={POINTS_FIELD} onChange={(e) => setPoints((now) => ({ ...now, [id]: e.target.value }))} />
   );
+  const notes = [
+    roster.isError && <span key="roster" role="alert" className="block">The characters could not be loaded.</span>,
+    heal.to !== 'self' && <span key="map" className="block">For another creature, select it on the map.</span>,
+    heal.atMostHalf && <span key="half" className="block">It heals nobody above half of their hit points.</span>,
+    wrong && <span key="wrong" role="alert" className="block text-danger-ink">{wrong}</span>,
+  ].filter(Boolean);
   return (
-    <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <div>
-        {several ? choices.map((c) => <SettingsRow key={c.id} label={c.name}>{field(c.id, `Points for ${c.name}`)}</SettingsRow>) : (
-          <>
-            {heal.to === 'one' && (
-              <SettingsRow label="Target" stacked>
-                <Select aria-label="Target" value={chosen.id} onChange={(e) => setPicked(e.target.value)}>
-                  {choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-              </SettingsRow>
+    <Modal open onClose={question && choosing ? onBack : onClose} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
+      footer={question ? (
+        <>
+          <Button type="button" variant="soft" disabled={busy} onClick={choosing ? onBack : onClose}>{choosing ? 'Back' : 'Cancel'}</Button>
+          <Button type="button" variant="soft-accent" disabled={busy} onClick={() => onSend(question.targets, true)}>Use anyway</Button>
+        </>
+      ) : (
+        <>
+          <Button type="button" variant="soft" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>Heal</Button>
+        </>
+      )}>
+      {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
+      {question && <Hint role="alert" className="text-ink">{question.text}</Hint>}
+      {/* Stays under a question, so that Back finds what was chosen. */}
+      {choosing && (
+        <form id={formId} hidden={!!question} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <RowGroup as="div" title={several ? 'Creatures' : 'Healing'} count={left === null ? undefined : `${total} of ${left} points`} note={notes.length > 0 ? notes : undefined}>
+            {several ? (
+              <ul aria-label="Creatures">
+                {choices.map((c) => (
+                  <li key={c.id} data-row-item="">
+                    <Row lead={<CombatantPicture entry={c.picture} token={c.token} down={false} slot decorative />} title={c.name} trailing={field(c.id, `Points for ${c.name}`)} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <BlockStack>
+                <div className="flex items-start gap-2">
+                  {heal.to === 'one' && (
+                    <div className="min-w-0 flex-1">
+                      <EditorField label="Target">
+                        <Select aria-label="Target" className={SELECT_BOX} value={chosen.id} onChange={(e) => setPicked(e.target.value)}>
+                          {choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </Select>
+                      </EditorField>
+                    </div>
+                  )}
+                  {left !== null && <EditorField label="Points">{field('one', 'Points')}</EditorField>}
+                </div>
+                {cureCost !== null && <EditorSwitch label="End a disease or poison" hint={`Costs ${cureCost} points.`} checked={cure} onChange={setCure} />}
+              </BlockStack>
             )}
-            {left !== null && <SettingsRow label="Points">{field('one', 'Points')}</SettingsRow>}
-          </>
-        )}
-        {cureCost !== null && !several && <SettingsRow label="End a disease or poison" hint={`Costs ${cureCost} points.`}><OnOff label="End a disease or poison" checked={cure} onChange={setCure} /></SettingsRow>}
-      </div>
-      {roster.isError && <Hint role="alert">The characters could not be loaded.</Hint>}
-      {heal.to !== 'self' && <Hint>For another creature, select it on the map.</Hint>}
-      {heal.atMostHalf && <Hint>It heals nobody above half of their hit points.</Hint>}
-      {wrong ? <p role="alert" className="text-sm text-danger-ink">{wrong}</p> : left !== null && <Hint>{total} of {left} points.</Hint>}
-      <Button type="submit" variant="soft-accent" disabled={!ready || busy}>Heal</Button>
-    </form>
+          </RowGroup>
+        </form>
+      )}
+    </Modal>
   );
 }

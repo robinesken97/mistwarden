@@ -1,48 +1,86 @@
 // Added for Mistwarden on 2026-12-26.
 /**
- * The DM's Compare Stealth window (`stealth.compare`): one row per creature that has rolled Stealth on the map shown, with its
- * total, who notices it and what each passive Perception counts. "Clear" forgets a total. It only shows: nothing here hides
+ * The DM's Compare Stealth window (`stealth.compare`): one group per creature that has rolled Stealth on the map shown, with its
+ * total, and a row for each opponent: who notices it and what its passive Perception counts. "Clear" forgets a total. It only shows: nothing here hides
  * or reveals a token, and nobody else is sent any of it.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EyeOff } from 'lucide-react';
-import { ListScroll, PictureGroup, Value } from '@/components/common/ChangeList';
+import { EyeOff, X } from 'lucide-react';
+import FramedPicture from '@/components/assets/FramedPicture';
+import { ListScroll, Value } from '@/components/common/ChangeList';
 import Button from '@/components/ui/Button';
-import { Hint } from '@/components/ui/Block';
+import IconButton from '@/components/ui/IconButton';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import Modal, { ModalLead, OVER_FOOTER } from '@/components/ui/Modal';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { CAP } from '@/components/ui/SettingsBlocks';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { usePending } from '@/hooks/usePending';
 import { useGameStore } from '@/stores/gameStore';
+import type { Token } from '@/types';
 import type { HiddenCreature, StealthCompareAck, StealthOpponent } from '@/types/initiativeTools';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import CombatantPicture, { tokenPictureEntry } from './CombatantPicture';
+import { TokenSymbolAvatar } from './TokenSymbol';
 
-/** "A", "A and B", "A, B and C". */
-const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
-
-/** Who notices it, as one or two sentences. */
-export function noticedBy({ opponents }: HiddenCreature): string {
-  if (opponents.length === 0) return 'No opponent on this map.';
-  const noticing = opponents.filter((o) => o.notices).map((o) => o.name);
-  const unknown = opponents.filter((o) => o.notices === null).map((o) => o.name);
-  return [
-    noticing.length ? `Noticed by ${listed(noticing)}.` : unknown.length < opponents.length && 'Noticed by nobody.',
-    unknown.length > 0 && `Not known for ${listed(unknown)}.`,
-  ].filter(Boolean).join(' ');
+/** What one opponent makes of the hidden creature: the outcome word with its colour, the passive value and what counts. */
+export function outcomeOf({ passive, mode, unaware, byHearingOnly, reasons, notices }: StealthOpponent) {
+  const [word, ink] = unaware || notices === false ? ['Unaware', 'text-ink-muted'] : notices ? ['Noticed', 'text-success-ink'] : ['Unclear', 'text-warning-ink'];
+  // Nothing is counted for one that notices nothing.
+  const facts = unaware ? ['Unconscious or petrified']
+    : [notices === null && 'Perception unknown', mode === 'advantage' && 'Advantage', mode === 'disadvantage' && 'Disadvantage', ...(reasons ?? []), byHearingOnly && 'By hearing only']
+      .filter((fact): fact is string => !!fact);
+  return { word, ink, value: unaware ? null : passive, facts };
 }
 
-/** What one opponent's passive Perception is and counts; nothing where it is unknown, which noticedBy says. */
-export function perceptionOf({ name, passive, mode, unaware, byHearingOnly, reasons }: StealthOpponent): string {
-  if (unaware) return `${name} is unaware.`;
-  if (passive === null) return '';
-  const counted = [mode !== 'normal' && mode, ...(reasons ?? []), byHearingOnly && 'by hearing only'].filter(Boolean);
-  return `${name} ${passive}${counted.length ? ` (${counted.join(', ')})` : ''}.`;
+/** The hidden creature's picture before its name in the group head, at the head's symbol size. */
+function HeadPicture({ token }: { token: Token }) {
+  return token.imageUrl
+    ? <FramedPicture src={token.imageUrl} alt="" className="size-4.5 rounded-full object-cover" />
+    : <TokenSymbolAvatar token={token} name={tokenDisplayName(token)} type={token.type ?? 'npc'} disposition={token.disposition ?? null} characterId={token.characterId ?? null} className="size-4.5" />;
+}
+
+/** One hidden creature as a group, one row per opponent. */
+function HiddenGroup({ hidden, busy, onClear }: { hidden: HiddenCreature; busy: boolean; onClear: () => void }) {
+  const tokens = useGameStore((s) => s.tokens);
+  const token = tokens[hidden.tokenId];
+  return (
+    // flow-root: without it the head's top margin collapses into the lead's and the group stands 24, not 28, under it.
+    <RowGroup aria-label={hidden.name} className="flow-root">
+      <BlockHeader
+        tone="sub"
+        icon={token && <HeadPicture token={token} />}
+        count={`Stealth ${hidden.total}`}
+        end={<IconButton ghost size="hit" icon={X} label={`Clear ${hidden.name}`} className="-mx-3 -my-2.5" disabled={busy} onClick={onClear} />}
+      >
+        {hidden.name}
+      </BlockHeader>
+      {hidden.opponents.length === 0 ? <p className="group-note text-sm text-ink-muted">No opponent on this map.</p> : (
+        <ul aria-label={`Who notices ${hidden.name}`}>
+          {hidden.opponents.map((o) => {
+            const seer = tokens[o.tokenId];
+            const { word, ink, value, facts } = outcomeOf(o);
+            return (
+              <li key={o.tokenId} data-row-item="">
+                <Row
+                  lead={seer ? <CombatantPicture entry={tokenPictureEntry(seer)} token={seer} down={false} slot decorative /> : <span aria-hidden="true" />}
+                  title={o.name}
+                  line={facts.length > 0 ? <span className="library-row-parts">{facts.map((fact) => <span key={fact}>{fact}</span>)}</span> : undefined}
+                  trailing={<><Value>{value}</Value><span className={cn('min-w-18 text-center text-sm font-bold', CAP, ink)}>{word}</span></>}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </RowGroup>
+  );
 }
 
 export default function StealthWindow({ onClose }: { onClose: () => void }) {
   const { socket } = useWebSocket();
-  const tokens = useGameStore((s) => s.tokens);
   const [answer, setAnswer] = useState<StealthCompareAck | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const clearing = usePending();
@@ -88,25 +126,7 @@ export default function StealthWindow({ onClose }: { onClose: () => void }) {
         <ModalLead>Each Stealth total against the passive Perception of its opponents on the table’s map. A tie is not noticed. Only you see this.</ModalLead>
         {!answer && <Hint role="status" className="mt-4">Comparing.</Hint>}
         {answer?.ok && hidden.length === 0 && <Hint className="mt-4">No creature on this map has a Stealth total.</Hint>}
-        <PictureGroup
-          name="Hiding"
-          count={hidden.length}
-          rows={hidden.map((h) => {
-            const token = tokens[h.tokenId];
-            return {
-              id: h.tokenId,
-              lead: token ? <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative /> : undefined,
-              title: h.name,
-              line: <>{noticedBy(h)} {h.opponents.map(perceptionOf).filter(Boolean).join(' ')}</>,
-              trailing: (
-                <>
-                  <Value>{h.total}</Value>
-                  <Button variant="soft" className="h-11" aria-label={`Clear ${h.name}`} disabled={clearing.pending()} onClick={() => clear(h.tokenId)}>Clear</Button>
-                </>
-              ),
-            };
-          })}
-        />
+        {hidden.map((h) => <HiddenGroup key={h.tokenId} hidden={h} busy={clearing.pending()} onClear={() => clear(h.tokenId)} />)}
         {answer?.ok && answer.hints?.map((hint) => <Hint key={hint} className="mt-4 mb-2">{hint.replace(/\.?$/, '.')}</Hint>)}
       </ListScroll>
       {refused && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{refused}</p>}
