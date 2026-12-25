@@ -17,6 +17,7 @@
  * - Safe for 24 hours after a success: a DM-only effect on the creature, from that one source.
  */
 
+import { createHash } from 'crypto';
 import type { Server } from 'socket.io';
 import type { MapArea } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -59,6 +60,9 @@ const isUp = (t: Token) => !(t.hp && t.hp.current <= 0);
 const canBeMet = (t: Token, source: Token) => t.id !== source.id && t.type !== 'object' && t.layer === source.layer && (!!t.characterId || isUp(t));
 const inReach = (source: Token, token: Token, map: TraitMap, { rider }: Trait) => tokenDistanceFt(source, token, map) <= rider.area!.feet!;
 
+/** The area's id stands in the source of the effect it gives, which players are sent: it names neither the creature nor the trait. */
+const areaId = (source: Token, { name }: CreatureRider): string => `trait-${createHash('sha256').update(`${source.id}|${name}`).digest('hex').slice(0, 24)}`;
+
 /** The area a rider acts as; null where an area cannot hold what it gives. */
 function areaOf(mapId: string, map: TraitMap, source: Token, rider: CreatureRider): MapArea | null {
   const { save, conditions, damage, duration, repeatSave } = rider;
@@ -70,7 +74,7 @@ function areaOf(mapId: string, map: TraitMap, source: Token, rider: CreatureRide
   const [first, second] = damage.map((d) => ({ dice: d.dice ?? String(d.average), type: d.type }));
   const onSave = save!.half ? 'half' : 'none';
   return {
-    ...unstoredArea(mapId, `trait:${source.id}:${rider.name}`, source, tokenCentre(source, map as GridFrame), rider.area!.feet!),
+    ...unstoredArea(mapId, areaId(source, rider), source, tokenCentre(source, map as GridFrame), rider.area!.feet!),
     saveAbility: save!.ability, saveDc: save!.dc,
     ...(first && { damage: first.dice, damageType: first.type, damageOnSave: onSave }),
     ...(second && { extraDamage: second.dice, extraDamageType: second.type, extraDamageOnSave: onSave }),

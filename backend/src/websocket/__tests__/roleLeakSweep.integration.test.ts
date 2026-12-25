@@ -56,6 +56,7 @@ import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
 import { getSocketInstance } from '../utils';
+import { onTurnChange } from '../../services/effectClock';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(120000);
@@ -2753,6 +2754,64 @@ describe('saves a player\'s feature asks for, a disguised fiend and a hidden cre
   it('Bob\'s prompt names the feature of the creature he sees', () => {
     expect(got.bob.filter(([e]) => e === 'combat.save.prompt').map(([, p]) => p)).toEqual([expect.objectContaining({ feature: CRY, spell: null, tokenId: 'bob' })]);
     for (const who of ['alice', 'carl', 'spec'] as const) expect(got[who].filter(([e]) => e === 'combat.save.prompt')).toEqual([]);
+  });
+});
+
+/**
+ * Traits that act by themselves (services/monsterTraits.ts) of creatures the players do not know of: a hidden ghast beside
+ * Alice's character as its turn starts, and a hidden mephit that dies beside it, with `effects` auto. Both are said to the GM
+ * alone: no member reads the creature, the trait, its save, nor that anything happened.
+ */
+describe('a hidden creature\'s stench at a turn\'s start, and another\'s burst as it dies', () => {
+  const STENCH = `Fume ${runId}`;
+  const BURST = `Shards ${runId}`;
+  const MEPHIT = `mephit-${runId}`;
+  const FORMS: Forms = { 'the ghast': new RegExp(`${HIDDEN_NAME}|${HIDDEN_TOKEN}`), 'the mephit': new RegExp(`Cindermote|${MEPHIT}`), 'the traits': new RegExp(`${STENCH}|${BURST}`), 'their saves': /saving throw, DC 1[01]/ };
+  const got = {} as Record<Who, Array<[string, unknown]>>;
+  let from = new Date();
+  let fight: ReturnType<typeof getState>;
+  let before: { tokens: unknown; automation: unknown };
+
+  beforeAll(async () => {
+    before = {
+      tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens,
+      automation: (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation,
+    };
+    const now = tokens();
+    const creature = (trait: { name: string; description: string }) => ({ characterId: null, hp: { current: 4, max: 4, temp: 0 }, statBlock: { ...block, creatureType: 'Medium undead', traits: [trait] } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      now.find((t) => t.id === 'pc')!, now.find((t) => t.id === 'bob')!,
+      { ...now.find((t) => t.id === HIDDEN_TOKEN)!, position: { x: 1, y: 2 }, ...creature({ name: STENCH, description: 'Any creature that starts its turn within 5 ft. of the ghast must succeed on a DC 10 Constitution saving throw or be poisoned until the start of its next turn.' }) },
+      { ...now.find((t) => t.id === HIDDEN_TOKEN)!, id: MEPHIT, name: 'Cindermote', position: { x: 0, y: 1 }, ...creature({ name: BURST, description: 'When the mephit dies, it explodes in a burst of jagged ice. Each creature within 5 ft. of it must make a DC 11 Dexterity saving throw, taking 4 (1d8) slashing damage on a failed save, or half as much damage on a successful one.' }) },
+    ]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    fight = getState(campaignId);
+    clearState(campaignId);
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', turnId: randomUUID(), combatants: ['pc', 'bob'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'player' as const, disposition: null, characterId: null })) });
+    await onTurnChange(getSocketInstance(), campaignId, { prev: 'bob', next: 'pc', roundWrapped: false });
+    expect(await ask('gm', 'token.damage', { mapId, tokenId: MEPHIT, parts: [{ amount: 4 }] })).toMatchObject({ ok: true });
+    await until(() => JSON.stringify(of('gm', 'effect.hook')).includes(BURST), 'the GM\'s line of the burst');
+    await barrier();
+    for (const who of WHO) got[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.tokens) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(before.automation) } });
+  });
+
+  it('the GM is told both, in every form the checks below look for', () => {
+    expect(found(JSON.stringify(got.gm), FORMS)).toEqual(every(FORMS));
+  });
+
+  it.each(MEMBERS)('%s reads nothing of either, live or in the log', async (who) => {
+    expect(found(JSON.stringify(got[who]), FORMS)).toEqual([]);
+    expect(got[who].filter(([e, p]) => e === 'effect.hook' || e === 'area.damage' || (e.startsWith('dice.rolled') && !/barrier/.test(JSON.stringify(p))))).toEqual([]);
+    expect(found(await visibleLog(campaignId, ids[who], false, from, new Date()), FORMS)).toEqual([]);
   });
 });
 

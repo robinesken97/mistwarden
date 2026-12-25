@@ -31,6 +31,8 @@ const FAILS = -50;
 const PASSES = 50;
 const TRAITS = {
   stench: { name: 'Stench', description: "Any creature that starts its turn within 5 ft. of the ghast must succeed on a DC 10 Constitution saving throw or be poisoned until the start of its next turn. On a successful saving throw, the creature is immune to the ghast's Stench for 24 hours." },
+  /** As Stench, past any die's reach. */
+  reek: { name: 'Stench', description: 'Any creature that starts its turn within 5 ft. of the ghast must succeed on a DC 30 Constitution saving throw or be poisoned until the start of its next turn.' },
   gaze: { name: 'Petrifying Gaze', description: "If a creature starts its turn within 30 ft. of the basilisk and the two of them can see each other, the basilisk can force the creature to make a DC 12 Constitution saving throw if the basilisk isn't incapacitated. On a failed save, the creature magically begins to turn to stone and is restrained. It must repeat the saving throw at the end of its next turn. On a success, the effect ends. On a failure, the creature is petrified until freed by the greater restoration spell or other magic." },
   magma: { name: 'Death Burst', description: 'When the mephit dies, it explodes in a burst of lava. Each creature within 5 ft. of it must make a DC 11 Dexterity saving throw, taking 7 (2d6) fire damage on a failed save, or half as much damage on a successful one.' },
   steam: { name: 'Death Burst', description: 'When the mephit dies, it explodes in a cloud of steam. Each creature within 5 ft. of the mephit must succeed on a DC 10 Dexterity saving throw or take 4 (1d8) fire damage.' },
@@ -44,8 +46,8 @@ const tok = (id: string, x: number, save = FAILS, extra: Extra = {}, traits: obj
 const monster = (id: string, trait: keyof typeof TRAITS, x: number, extra: Extra = {}) => tok(id, x, PASSES, { hp: { current: 5, max: 5, temp: 0 }, ...extra }, [TRAITS[trait]]);
 const hero = (x: number) => ({ ...tok('hero', x), type: 'player', disposition: 'friendly', controlledBy: ids.player, characterId: heroId, hp: null, statBlock: null });
 const place = (...tokens: Extra[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-const setHero = (con = 10) => prisma.character.update({ where: { id: heroId }, data: { data: toJson({
-  characterName: 'Hero', level: 1, classes: [{ name: 'Fighter', level: 1 }], hp: { current: 40, maximum: 40, temporary: 0 }, stats: { constitution: { score: con, modifier: Math.floor((con - 10) / 2) }, dexterity: { score: 10, modifier: 0 } },
+const setHero = () => prisma.character.update({ where: { id: heroId }, data: { data: toJson({
+  characterName: 'Hero', level: 1, classes: [{ name: 'Fighter', level: 1 }], hp: { current: 40, maximum: 40, temporary: 0 }, stats: { constitution: { score: 10, modifier: 0 }, dexterity: { score: 10, modifier: 0 } },
 }) } });
 const mode = (effects: string) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects } } });
 const token = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!;
@@ -115,10 +117,10 @@ describe('Stench', () => {
     await place(monster('ghast', 'stench', 5), tok('wolf', 6), tok('far', 7));
     await turn('wolf');
     expect(await rows()).toEqual([{ name: 'Poisoned', on: 'wolf', hidden: false, pending: false, rounds: 1 }]);
-    expect((await token('wolf')).conditions).toEqual(['poisoned']);
+    expect((await token('wolf')).conditions).toEqual(['Poisoned']);
     await turn('far');
     expect(await saves()).toBe(1);
-    await place(monster('ghast', 'stench', 5), tok('wolf', 9, FAILS, { conditions: ['poisoned'] }));
+    await place(monster('ghast', 'stench', 5), tok('wolf', 9, FAILS, { conditions: ['Poisoned'] }));
     await turn('wolf');
     expect(await rows()).toEqual([]);
     expect((await token('wolf')).conditions).toEqual([]);
@@ -158,13 +160,14 @@ describe('Stench', () => {
   });
 
   it('a player\'s character saves in the open against a ghast it sees, by the condition\'s name; a hidden one is the DM\'s alone', async () => {
-    await setHero(1);
-    await place(monster('ghast', 'stench', 5), hero(6));
+    await place(monster('ghast', 'reek', 5), hero(6));
     await turn('hero');
     expect(await saves()).toBe(1);
-    expect(JSON.stringify(heard.player)).not.toMatch(/Stench|DC 10/);
+    expect(await rows()).toMatchObject([{ name: 'Poisoned', on: heroId, hidden: false }]);
+    expect(heard.player.some(([e, p]) => e === 'effects.state' && JSON.stringify(p).includes('Poisoned'))).toBe(true);
+    expect(JSON.stringify(heard.player)).not.toMatch(/Stench|DC 30|cond:[a-z]+:[^"]*ghast/);
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
-    await place(monster('ghast', 'stench', 5, { visible: false }), hero(6));
+    await place(monster('ghast', 'reek', 5, { visible: false }), hero(6));
     heard.player = [];
     heard.gm = [];
     await turn('ghast');
