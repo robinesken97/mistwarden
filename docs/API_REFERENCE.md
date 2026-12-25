@@ -706,6 +706,20 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `POST /api/campaigns/:campaignId/initiative/roll` | `{ tokenId, mapId, expression? }` | the GM's `initiative.roll` | `200 { value, rolled, state }`; the server rolls from the sheet or stat block, `expression` only when neither applies; a token not in the order joins it |
 | `PUT /api/campaigns/:campaignId/initiative/order` | `{ tokenIds }` | `initiative.reorder` | `200 { state }`; combatants left out keep their places after those named |
 
+### Random tables
+
+The DM's alone (`403` for players and spectators). Writes and rolls share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `GET /api/campaigns/:campaignId/tables` | | `200 { tables }`, each `{ id, name, die, min, max, rows }` |
+| `POST /api/campaigns/:campaignId/tables` | `{ name, die, rows }`; a row is `{ from, to, text, tableId? }` or `{ weight, text, tableId? }` | `201 { table }`; `400` with a message where the rows do not cover the die |
+| `PATCH /api/campaigns/:campaignId/tables/:tableId` | any of `name`, `die`, `rows` | `200 { table }` |
+| `DELETE /api/campaigns/:campaignId/tables/:tableId` | | `204` |
+| `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share? }` | `200 { steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat |
+
+A campaign export carries the tables.
+
 ### Your own playlists
 
 A user's own playlists, kept in the Dashboard and played by reference in every campaign where that user is the GM (`atmosphere.control` `{ action: 'play', playlistId }`, or a mood naming one). Each is its owner's alone: anyone else gets `404`. Writes share the table-action limit.
@@ -1352,6 +1366,10 @@ SRD creatures stored before hit points were tracked are updated in place with `h
 ```
 
 ---
+
+### `GET /api/items/seed/status`, `POST /api/items/seed`
+
+The SRD 5.1 weapons, armor and magic items. The status (any signed-in user) is `{ srdCount, seedInProgress, canSeed }`. The import (administrators only) fetches them from Open5e and answers `{ message, fetched, created, updated, unchanged, rejected, skipped }`; running it again adds nothing twice and leaves campaigns' items and other sources alone. `409` while one runs, `502`, having written nothing, when Open5e cannot be read.
 
 ## Asset Endpoints
 

@@ -18,6 +18,7 @@
  * - a class feature with a named class: while the sheet has that class, from
  *   `level` where given (the class line or class levels, as the Armor Class
  *   and speed always read them), whether or not the feature is listed;
+ * - a subclass feature of SRD_UNLISTED_FEATURES: also while the sheet has that class at that level with this subclass, listed or not;
  * - anything else: while the sheet lists a feature (or, for an item, holds an
  *   equipped row, attuned where it asks) of that name.
  */

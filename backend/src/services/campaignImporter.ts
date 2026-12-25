@@ -34,6 +34,7 @@ import path from 'path';
 import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets';
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
+import { MAX_TABLES } from '../validators/randomTables';
 import { defaultContentPolicy } from '../validators/campaigns';
 import { cutText } from '../utils/cutText';
 import { removeNulCharacters } from '../validators/nulCharacter';
@@ -60,6 +61,7 @@ import {
   prepareClass,
   prepareCharacterOption,
   prepareItem,
+  prepareTables,
   importedGameSystem,
   label,
   type SkippedItem,
@@ -1031,6 +1033,14 @@ export async function importCampaign(
                 return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null;
               }, (data: Prisma.SpellTemplateCreateManyInput[]) => tx.spellTemplate.createMany({ data }));
             }
+          }
+
+          // The DM's random tables (Mistwarden, 2026-12-25). An archive without them has no such file.
+          const tablesEntry = directory.files.find((f) => f.path === 'tables/tables.json');
+          if (tablesEntry) {
+            const tablesRaw = await readListEntry(archivePath, tablesEntry, total, null, 'Random tables', report,
+              { max: MAX_TABLES, one: 'random table', many: 'random tables' });
+            if (Array.isArray(tablesRaw)) await tx.campaignTable.createMany({ data: prepareTables(tablesRaw, report, newCampaignId) });
           }
 
           // The campaign's own classes and subclasses, each keeping its source (Mistwarden, 2026-12-06).

@@ -18,6 +18,7 @@ import { collectModifiers } from './evaluate';
 import { formulaValue } from './formula';
 import type { FeatureTurnHook } from './model';
 import { baseFeatureName } from './srdFeatures';
+import { isRageName } from './states';
 import { readFormHp } from '../../characterHp';
 
 type TurnHookOf<D extends FeatureTurnHook['do']> = Extract<FeatureTurnHook, { do: D }>;
@@ -44,7 +45,7 @@ export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: 
 
 /** Whether the sheet lists a Rage among its active effects, by name as a player puts the state on. */
 export const isRaging = (sheet: unknown): boolean =>
-  Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => /^rag(e|ing)$/i.test(String(rec(e).name ?? '').trim()));
+  Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => isRageName(rec(e).name));
 
 /** The line (after "Rage: ") for the end of a raging character's turn, or null: not raging, or a rage that only ends by choice. */
 export function rageEndHint(sheet: unknown): string | null {

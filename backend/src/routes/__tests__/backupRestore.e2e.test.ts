@@ -59,6 +59,7 @@ import {
   getState as getCombatState,
   setState as setCombatState,
 } from '../../websocket/initiativeState';
+import * as stealth from '../../services/stealth';
 import logger from '../../utils/logger';
 import * as setupGate from '../../middleware/setup';
 import { LEFT_OUT_OF_BACKUP, NAME_LEFT_OUT_OF_BACKUP } from '../admin';
@@ -688,6 +689,7 @@ describe('POST /api/admin/backups/restore', () => {
     // or not the migrations succeed, and a socket left open would keep the
     // identity and role it cached from the database that was replaced.
     const ws = await createWsTestServer();
+    const stealthCleared = jest.spyOn(stealth, 'clearAllStealth');
     const campaignId = `restore-combat-${Date.now()}`;
     setCombatState(campaignId, { active: true, round: 3, currentTokenId: null, combatants: [] });
     try {
@@ -707,7 +709,9 @@ describe('POST /api/admin/backups/restore', () => {
       expect(await told).toMatchObject({ reason: 'signed-out', message: 'The instance is being restored from a backup. Sign in again once it has finished.' });
       expect(await dropped).toBe('io server disconnect');
       expect(getCombatState(campaignId).active).toBe(false);
+      expect(stealthCleared).toHaveBeenCalled();
     } finally {
+      stealthCleared.mockRestore();
       clearCombatState(campaignId);
       await ws.close();
     }
