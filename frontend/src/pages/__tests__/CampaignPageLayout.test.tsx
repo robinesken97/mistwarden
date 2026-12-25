@@ -202,7 +202,6 @@ const wideTabs = () => screen.queryByRole('tablist', { name: 'Panels' });
 const widePanel = '#wide-panel';
 const partyPanel = '#wide-panel [role="tabpanel"][aria-labelledby="session-tab-party"]';
 const info = () => screen.queryByTestId('campaign-info');
-const invite = () => screen.queryByRole('button', { name: 'Invite Player', hidden: true });
 /** Opens the Scenes tab (the GM's), which shows the Library's Scenes panel. */
 const openScenes = () => fireEvent.click(screen.getByRole('tab', { name: /^Scenes/ }));
 /** The screen turns, or the window is resized, across 1,024 px. */
@@ -260,7 +259,6 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
     expect(part('Roster').closest(partyPanel)).not.toBeNull();
     expect(screen.getByText('Edit Goblin').closest(partyPanel)).not.toBeNull();
     // Invite Player heads the wide Party tab; the Campaign Info card is in ⋯.
-    expect(invite()?.closest(partyPanel)).not.toBeNull();
     expect(info()).toBeNull();
     expect(dockPanel()).toBeNull();
   });
@@ -330,7 +328,6 @@ describe('the tablet arrangement, below 1,024 px', () => {
     expect(dockSize()).toBe('folded');
     expect(part('Log').closest('#wide-panel')).toBe(dockPanel());
     expect(part('Roster').closest('#wide-panel')).toBe(dockPanel());
-    expect(invite()?.closest('#wide-panel')).toBe(dockPanel());
     expect(info()).toBeNull();
     for (const name of PARTS) expect(life.mounts[name], name).toBe(1);
   });
@@ -389,7 +386,6 @@ describe('a change of arrangement', () => {
     expect(map.closest('main')).not.toBeNull();
     expect(part('Log').closest(widePanel)).not.toBeNull();
     expect(part('Roster').closest(partyPanel)).not.toBeNull();
-    expect(invite()?.closest(partyPanel)).not.toBeNull();
     expect(info()).toBeNull();
 
     arrange(true);

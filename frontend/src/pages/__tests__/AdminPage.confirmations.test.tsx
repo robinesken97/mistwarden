@@ -103,11 +103,20 @@ function renderPage() {
   );
 }
 
-describe('the asset bin in the Admin Panel', () => {
+/** A row's "..." and the command in it. */
+async function fromMenu(name: string, command: string) {
+  await userEvent.click(await screen.findByRole('button', { name: `More for ${name}` }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: command }));
+}
+
+/** The asset's row by its "...", as the dialogs name the asset too. */
+const assetTitle = () => screen.queryByLabelText('More for Goblin Cave');
+
+describe('deleting an asset in the Admin Panel', () => {
   it('asks first, naming the asset, its uploader and its campaign, and Cancel deletes nothing', async () => {
     renderPage();
     await openTab('Assets');
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete asset Goblin Cave' }));
+    await fromMenu('Goblin Cave', 'Delete asset');
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Goblin Cave');
@@ -119,18 +128,18 @@ describe('the asset bin in the Admin Panel', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.deleteAsset).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByText('Goblin Cave')).toBeInTheDocument());
+    await waitFor(() => expect(assetTitle()).toBeInTheDocument());
   });
 
   it('deletes after Delete is confirmed, and removes the row', async () => {
     renderPage();
     await openTab('Assets');
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete asset Goblin Cave' }));
+    await fromMenu('Goblin Cave', 'Delete asset');
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.deleteAsset).toHaveBeenCalledWith('asset-1'));
-    await waitFor(() => expect(screen.queryByText('Goblin Cave')).not.toBeInTheDocument());
+    await waitFor(() => expect(assetTitle()).not.toBeInTheDocument());
   });
 
   it('shows where an asset in use is used and forces the delete only after a second yes', async () => {
@@ -151,19 +160,19 @@ describe('the asset bin in the Admin Panel', () => {
     });
     renderPage();
     await openTab('Assets');
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete asset Goblin Cave' }));
+    await fromMenu('Goblin Cave', 'Delete asset');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
 
     const inUse = await screen.findByRole('dialog', { name: 'Asset is in use' });
     expect(inUse).toHaveTextContent(/Goblin Cave.*Map.*The Hollow Crown/);
     expect(inUse).toHaveTextContent(/Ambush Road.*Tokens on this map.*The Hollow Crown.*3/);
     expect(api.deleteAsset).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Goblin Cave', { selector: 'p' })).toBeInTheDocument();
+    expect(assetTitle()).toBeInTheDocument();
 
     await userEvent.click(within(inUse).getByRole('button', { name: 'Delete anyway' }));
 
     await waitFor(() => expect(api.deleteAsset).toHaveBeenLastCalledWith('asset-1', { force: true }));
-    await waitFor(() => expect(screen.queryByText('Goblin Cave', { selector: 'p' })).not.toBeInTheDocument());
+    await waitFor(() => expect(assetTitle()).not.toBeInTheDocument());
   });
 
   it('leaves the asset alone when the in-use warning is cancelled', async () => {
@@ -172,31 +181,31 @@ describe('the asset bin in the Admin Panel', () => {
     });
     renderPage();
     await openTab('Assets');
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete asset Goblin Cave' }));
+    await fromMenu('Goblin Cave', 'Delete asset');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     const inUse = await screen.findByRole('dialog', { name: 'Asset is in use' });
     await userEvent.click(within(inUse).getByRole('button', { name: 'Cancel' }));
 
     expect(api.deleteAsset).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Goblin Cave', { selector: 'p' })).toBeInTheDocument();
+    expect(assetTitle()).toBeInTheDocument();
   });
 
   it('says so when the server refuses for another reason', async () => {
     api.deleteAsset.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Failed to delete asset' } } });
     renderPage();
     await openTab('Assets');
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete asset Goblin Cave' }));
+    await fromMenu('Goblin Cave', 'Delete asset');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Failed to delete asset', 'error'));
   });
 });
 
-describe('the bin on a backup', () => {
+describe('deleting a backup', () => {
   it('asks first, naming the file, and Cancel deletes nothing', async () => {
     renderPage();
     await openTab('Backups');
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete backup cozyvtt-backup-2026-01-01.zip' }));
+    await fromMenu('cozyvtt-backup-2026-01-01.zip', 'Delete backup');
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('cozyvtt-backup-2026-01-01.zip');
@@ -210,7 +219,7 @@ describe('the bin on a backup', () => {
   it('deletes the backup once confirmed', async () => {
     renderPage();
     await openTab('Backups');
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete backup cozyvtt-backup-2026-01-01.zip' }));
+    await fromMenu('cozyvtt-backup-2026-01-01.zip', 'Delete backup');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete Backup' }));
 
     await waitFor(() => expect(adminService.deleteBackup).toHaveBeenCalledWith('cozyvtt-backup-2026-01-01.zip'));

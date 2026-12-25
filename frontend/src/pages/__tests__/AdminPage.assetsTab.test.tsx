@@ -77,7 +77,7 @@ beforeEach(() => {
 });
 
 /** The scope filter above the table (each row has a scope picker of its own). */
-const scopeFilter = () => screen.getAllByRole('combobox').find((c) => optionLabels(c).includes('All Scopes')) as HTMLButtonElement;
+const scopeFilter = () => screen.getAllByRole('combobox').find((c) => optionLabels(c).includes('All scopes')) as HTMLButtonElement;
 
 async function openAssets() {
   render(

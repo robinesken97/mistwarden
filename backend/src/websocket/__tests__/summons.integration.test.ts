@@ -136,6 +136,119 @@ beforeEach(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+describe('a cast placed in one step', () => {
+  const ids: Record<string, string> = {};
+  const creature = async (key: string, name: string, creatureType: string | null, challengeRating: string | null, more: object = {}) => {
+    ids[key] = (await prisma.creatureTemplate.create({ data: { campaignId, name, creatureType, challengeRating, gameSystem: 'FIFTH_EDITION', statBlock: { ac: 10 }, ...more } })).id;
+  };
+  beforeAll(async () => {
+    await creature('wolf', 'Wolf', 'Medium beast', '1/4');
+    await creature('bear', 'Brown Bear', 'Large beast', '1');
+    await creature('sprite', 'Sprite', 'Tiny fey', '1/4');
+    // Its rating and type in the stat block alone.
+    await creature('elemental', 'Fire Elemental', null, null, { statBlock: { creatureType: 'Large elemental', challengeRating: '5' } });
+    await creature('unrated', 'Odd Beast', 'Medium beast', null);
+    await creature('skeleton', 'Skeleton', 'Medium undead', '1/4');
+    await creature('horse', 'Warhorse Skeleton', 'Large undead', '1/2');
+    await creature('wight', 'Wight', 'Medium undead', '3');
+    await creature('ghast', 'Ghast', 'Medium undead', '2');
+  });
+  const body = (key: string, more: object = {}) => ({ name: `A ${key}`, position: { x: 3, y: 3 }, creatureTemplateId: ids[key], disposition: 'friendly', ...more });
+  const some = (n: number, key: string, more: object = {}) => Array.from({ length: n }, () => body(key, more));
+  const cast = (tokens: object[], more: object = {}, agent = gmHttp, mapId = table) =>
+    agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/summons`).send({ casterCharacterId: caster, casterTokenId: 'caster', spell: 'Conjure Animals', slotLevel: 3, tokens, ...more });
+  const refused = async (tokens: object[], more: object, message: RegExp) => {
+    const before = await tokensOn();
+    const res = await cast(tokens, more);
+    expect([res.status, res.body.message]).toEqual([400, expect.stringMatching(message)]);
+    expect(await tokensOn()).toEqual(before);
+    expect(await clocks()).toEqual([]);
+  };
+
+  it('brings as many as the slot and the choice say: Conjure Animals twice as many at 5th', async () => {
+    const LAST = { option: 3 };
+    await refused(some(9, 'wolf'), LAST, /at most 8/);
+    const eight = await cast(some(8, 'wolf'), LAST);
+    expect(eight.status).toBe(201);
+    expect(Object.keys(eight.body).sort()).toEqual(['message', 'tokenIds']);
+    expect(eight.body.tokenIds).toHaveLength(8);
+    for (const id of eight.body.tokenIds) {
+      expect(await find(id)).toMatchObject({ name: 'A wolf', creatureTemplateId: ids.wolf, summon: { casterCharacterId: caster, spell: 'Conjure Animals', slotLevel: 3, concentration: true, castAt: CAST } });
+    }
+    expect((await clocks()).map((c) => [c.remainingRounds, c.hidden])).toEqual(Array.from({ length: 8 }, () => [600, true]));
+    expect((await cast(some(16, 'wolf'), { ...LAST, slotLevel: 5 })).status).toBe(201);
+    expect((await cast(some(17, 'wolf'), { ...LAST, slotLevel: 5 })).body.message).toMatch(/at most 16/);
+  });
+
+  it('refuses what the spell does not bring, by the library row and not by what the token says', async () => {
+    await refused([body('bear')], { option: 2 }, /Brown Bear is above challenge rating 1\/2/);
+    await refused([body('bear', { statBlock: { ac: 10, challengeRating: '0', creatureType: 'Tiny beast' } })], { option: 3 }, /above challenge rating 1\/4/);
+    await refused([body('sprite')], {}, /Sprite is no beast/);
+    await refused([body('unrated')], {}, /no challenge rating/);
+    await refused([body('wolf'), { ...body('wolf'), creatureTemplateId: undefined }], { option: 1 }, /creatureTemplateId/);
+    await refused([{ ...body('wolf'), creatureTemplateId: randomUUID() }], {}, /not in this campaign's library/);
+    await refused([body('wolf')], { slotLevel: 2 }, /cannot be cast with a slot of level 2/);
+    await refused([body('wolf')], { spell: 'Fireball' }, /brings no creatures/);
+    await refused([body('wolf')], { option: 4 }, /4 choices/);
+    await refused([body('wolf')], { spell: 'Conjure Elemental', slotLevel: 5 }, /Wolf is no elemental/);
+    await refused([], {}, /at least one/);
+    // The caster's sheet holds Conjure Animals.
+    await refused([body('sprite')], { spell: 'Conjure Woodland Beings', slotLevel: 4 }, /not concentrating on Conjure Woodland Beings/);
+    await refused([body('wolf')], { casterCharacterId: randomUUID(), casterTokenId: null }, /not a character of this campaign/);
+    // What the add route refuses, this one does.
+    await refused([body('wolf', { position: { x: 99, y: 1 } })], {}, /within map bounds/);
+  });
+
+  it('takes a beast for Conjure Fey, and an elemental of the slot\'s level', async () => {
+    await concentrate(caster, holds('Conjure Fey'));
+    expect((await cast([body('wolf')], { spell: 'Conjure Fey', slotLevel: 6 })).status).toBe(201);
+    await concentrate(caster, holds('Conjure Elemental'));
+    expect((await cast([body('elemental')], { spell: 'Conjure Elemental', slotLevel: 5 })).status).toBe(201);
+  });
+
+  it('raises the dead without concentration, for a day, in their forms alone', async () => {
+    await concentrate(caster, null);
+    const dead = { spell: 'Animate Dead' };
+    await refused([body('horse')], dead, /does not make a Warhorse Skeleton: skeleton or zombie only/);
+    await refused(some(2, 'skeleton'), dead, /at most 1/);
+    const res = await cast(some(3, 'skeleton'), { ...dead, slotLevel: 4 });
+    expect(res.status).toBe(201);
+    expect((await find(res.body.tokenIds[0]))?.summon).toMatchObject({ concentration: false, castAt: null });
+    expect((await clocks()).map((c) => c.remainingRounds)).toEqual([14400, 14400, 14400]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await refused([body('wight')], { spell: 'Create Undead', slotLevel: 8 }, /ghoul only/);
+    expect((await cast([body('wight'), body('ghast')], { spell: 'Create Undead', slotLevel: 8, option: 1 })).status).toBe(201);
+  });
+
+  it('all go when the concentration is lost', async () => {
+    const res = await cast(some(4, 'wolf'), { option: 2 });
+    expect(res.body.tokenIds).toHaveLength(4);
+    await saveSheet(null);
+    for (const id of res.body.tokenIds) await gone(id);
+    expect((await tokensOn()).map((t) => t.id).sort()).toEqual(['caster', 'plain']);
+  });
+
+  it('all are placed or none: at the map\'s limit, and where one of them is refused', async () => {
+    const full = Array.from({ length: 997 }, (_, i) => token(`t${i}`));
+    await prisma.map.update({ where: { id: prepared }, data: { tokens: toJson(full) } });
+    const res = await cast(some(4, 'wolf'), { option: 2 }, gmHttp, prepared);
+    expect([res.status, res.body.error]).toEqual([400, 'Limit Exceeded']);
+    expect(await tokensOn(prepared)).toHaveLength(997);
+    expect(await clocks()).toEqual([]);
+    expect((await cast(some(3, 'wolf'), { option: 2 }, gmHttp, prepared)).status).toBe(201);
+    expect(await tokensOn(prepared)).toHaveLength(1000);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await refused([body('wolf'), body('wolf', { position: { x: 99, y: 1 } })], { option: 2 }, /within map bounds/);
+  });
+
+  it('is the DM\'s, on a map of the campaign, and the mark is the route\'s', async () => {
+    expect((await cast([body('wolf')], {}, ownerHttp)).status).toBe(403);
+    expect((await cast([body('wolf')], {}, gmHttp, randomUUID())).status).toBe(404);
+    const res = await cast([body('wolf', { summon: { casterCharacterId: second, spell: 'Find Familiar', concentration: false } })]);
+    expect((await find(res.body.tokenIds[0]))?.summon).toMatchObject({ casterCharacterId: caster, spell: 'Conjure Animals' });
+  });
+});
+
 describe('marking a token', () => {
   it('stores the spell, and counts its rounds in an effect only the DM is sent, on the caster\'s turn', async () => {
     const id = await place(mark('Conjure Animals', { rounds: 600 }));
