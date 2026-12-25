@@ -2899,6 +2899,62 @@ describe('a creature\'s stat block action named by the action, one secret, one b
 });
 
 /**
+ * The traits of a stat block (utils/rules/creatureTraits.ts) on an orc Alice controls, whose stat block she is not sent:
+ * its attack with an ally beside the target, its save against a spell, its save at 0 hit points, then a hit by hand.
+ */
+describe('a creature with traits, controlled by a player who is not sent its stat block', () => {
+  const TRAITS = ['Pack Tactics', 'Magic Resistance', 'Undead Fortitude'];
+  const TRAIT_FORMS: Forms = Object.fromEntries(TRAITS.map((name) => [name, new RegExp(name, 'i')]));
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made4 = { attack: '', save: '' };
+  let from = new Date();
+
+  beforeAll(async () => {
+    const orc = { position: { x: 3, y: 1 }, controlledBy: ids.alice, hp: { current: 20, max: 20, temp: 0 }, statBlock: { ...block, savingThrows: { dex: -30, con: 90 }, traits: TRAITS.map((name) => ({ name, description: PROSE })) } };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...orc } : t.id === 'warden' ? { ...t, position: { x: 2, y: 2 } } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    const bite = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'bob', roll: { expression: '1d20-30' }, damage: { expression: '1d1' } });
+    expect(bite).toMatchObject({ ok: true });
+    const save = await ask('gm', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 },
+      damage: { expression: '1d1+29', parts: [{ expression: '1d1+29', type: 'fire' }] },
+    });
+    expect(save).toMatchObject({ ok: true });
+    Object.assign(made4, { attack: bite.eventId!, save: save.eventId! });
+    expect(await ask('alice', 'combat.save', { eventId: made4.save, tokenId: 'orc', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => last(who, made4.save)?.stage === 'applied'), 'the applied Fireball');
+    expect(await ask('gm', 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 5, type: 'fire' }] })).toMatchObject({ ok: true, hp: { current: 1 } });
+    await until(() => of('gm', 'effect.hook').length === 2, 'both notices of the trait');
+    await barrier();
+    await reload(made4.save);
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  it('counts each trait and names it to the GM, so the checks below are meaningful', () => {
+    expect(last('gm', made4.attack)).toMatchObject({ roll: { mode: 'advantage' }, targets: [{ byTraits: ['Pack Tactics'] }] });
+    expect(last('gm', made4.save)!.targets[0].byTraits).toEqual(['Magic Resistance', 'Undead Fortitude']);
+    expect(found(JSON.stringify(acted.gm), TRAIT_FORMS)).toEqual(TRAITS);
+  });
+
+  it.each(MEMBERS)('%s reads no trait by any event, in the history or in the AI summary', async (who) => {
+    expect(found(JSON.stringify(acted[who]), TRAIT_FORMS)).toEqual([]);
+    expect(JSON.stringify(acted[who])).not.toContain('byTraits');
+    expect(acted[who].filter(([e]) => e === 'effect.hook' || e === 'dice.rolled.secret')).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(found(await historyText(agent), TRAIT_FORMS)).toEqual([]);
+    expect(found(JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who])), TRAIT_FORMS)).toEqual([]);
+    expect(found(await visibleLog(campaignId, ids[who], false, from, new Date()), TRAIT_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * What a creature casts and what decided a result (services/combatEventView.ts), on the lit map with the wall: the orc
  * east of it casts a named spell on Alice's wizard, Bob and a ghoul west of it with a DM-only condition that fails the
  * save, then a visible condition's ghoul. Alice is sent the targets, not the orc. No member reads the spell's name, its
