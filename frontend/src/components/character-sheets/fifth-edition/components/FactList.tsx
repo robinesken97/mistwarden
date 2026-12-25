@@ -50,12 +50,18 @@ export function Fact({ icon, label, children, parts = false, bare = false }: { i
 const MOVES = ['fly', 'swim', 'climb', 'burrow'] as const;
 const MOVE_WORD = { fly: 'Fly', swim: 'Swim', climb: 'Climb', burrow: 'Burrow' };
 
-/** A printed speed ("40 ft., climb 30 ft.") as one part a movement, each with its symbol (burrowing has none: its word alone). */
+/** One comma part of a printed speed that the parts below say in full. */
+const PLAIN_MOVE = /^\s*(?:(?:walk\s+)?\d+\s*(?:ft\.?|feet)?|(?:swim|climb|burrow)\s+\d+\s*(?:ft\.?|feet)?|fly\s+\d+\s*(?:ft\.?|feet)?(?:\s*\(hover\))?)\s*$/i;
+
+/**
+ * A printed speed ("40 ft., climb 30 ft.") as one part a movement, each with its symbol (burrowing has none: its word alone).
+ * Empty for a speed that says more than that ("40 ft. in wolf form"): the caller shows the whole text.
+ */
 export function speedParts(speed: string | null | undefined, symbol: string, size: number): ReactNode[] {
-  if (!speed) return [];
+  if (!speed || !speed.split(',').every((part) => PLAIN_MOVE.test(part))) return [];
   const walk = npcWalkSpeed(speed);
   const moves = [
-    ...(walk ? [{ word: 'Walk', feet: walk, icon: <Footprints className={symbol} strokeWidth={2} aria-hidden="true" /> }] : []),
+    ...(walk != null ? [{ word: 'Walk', feet: walk, icon: <Footprints className={symbol} strokeWidth={2} aria-hidden="true" /> }] : []),
     ...MOVES.flatMap((kind) => {
       const feet = npcSpeedOf(speed, kind);
       return feet ? [{ word: MOVE_WORD[kind], feet, icon: kind === 'burrow' ? null : <ActionIcon name={kind} size={size} className={symbol} /> }] : [];

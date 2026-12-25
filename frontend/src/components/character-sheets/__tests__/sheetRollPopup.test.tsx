@@ -376,3 +376,12 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('the head', () => {
+  it.each(['Dexterity Save', 'Stealth Check', 'Shortsword Attack', 'Initiative'])('shows the symbol of %s in a dialog head', (purpose) => {
+    render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose={purpose} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={vi.fn()} />);
+    const head = popup(purpose)!.querySelector('[data-modal-head]')!;
+    expect(head.querySelector('[data-title-tile] > svg, [data-title-tile] > [data-symbol]')).not.toBeNull();
+    expect(head).toHaveTextContent(purpose);
+  });
+});

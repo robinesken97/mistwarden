@@ -84,7 +84,7 @@ describe('the worked examples in docs/API_REFERENCE.md', () => {
     campaignId = campaign.id;
     await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
     const character = await prisma.character.create({
-      data: { userId: playerId, campaignId, name: 'Reference Hero', gameSystem: 'FIFTH_EDITION', data: { hp: { current: 24, maximum: 31, temporary: 0 } } },
+      data: { userId: playerId, campaignId, name: 'Reference Hero', gameSystem: 'FIFTH_EDITION', data: { classes: [{ name: 'Wizard', level: 5 }], hp: { current: 24, maximum: 31, temporary: 0 } } },
     });
     await prisma.campaignMembership.create({ data: { userId: playerId, campaignId, role: 'PLAYER', characterIds: [character.id] } });
     assetId = (

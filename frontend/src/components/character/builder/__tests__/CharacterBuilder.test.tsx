@@ -5,7 +5,7 @@
  * step creates a plain 5E character in that campaign.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameSystem, type Campaign } from '@/types';
@@ -264,6 +264,24 @@ describe('New character', () => {
 });
 
 describe('closing the builder', () => {
+  it('asks when the only thing typed is for the AI writing help', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getAiHelpStatus.mockResolvedValue({ serverEnabled: true, allowed: true, limit: 10, used: 0, left: 10 });
+    const onClose = vi.fn();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={onClose} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /Details/ }));
+    const trigger = await within(dialog).findByRole('button', { name: 'Write with AI' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await userEvent.click(trigger);
+    await userEvent.type(within(dialog).getByLabelText('Keywords (optional)'), 'lost a brother');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Leave the builder?' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    api.getAiHelpStatus.mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 });
+  });
+
   it('closes at once while nothing is chosen, and asks once something is', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });

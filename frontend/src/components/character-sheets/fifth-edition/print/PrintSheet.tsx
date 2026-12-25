@@ -8,13 +8,15 @@
  */
 
 import { Fragment, createElement, type CSSProperties } from 'react';
-import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Smile, Star, Trophy, X, Zap } from 'lucide-react';
+import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Skull, Smile, Star, Trophy, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
+import { parseFeaturePointer } from '@/utils/levelUp';
+import { innateEntries } from '../components/SpellcastingBlock';
 import { joinSections, PrintPages, section } from './PrintPages';
 import { equipmentSection } from './PrintEquipment';
 import { Flow } from './PrintFlow';
@@ -171,23 +173,35 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
       // A condition the app has no symbol for (magical sleep) stands as words.
       ...(level === 'immunity' ? immune : []).map((name) => <span key={name} className="pp-one">{conditionState(name).icon !== conditionState('').icon && <Ico><StateIcon name={conditionState(name).icon} /></Ico>}{name}</span>),
     ];
-    return names.length ? [<><strong>{word} </strong>{names.map((name, i) => <Fragment key={i}>{i > 0 && ', '}{name}</Fragment>)}</>] : [];
+    return names.length ? [{ word, symbol: level === 'resistance' ? <Shield /> : <ElementIcon name={level === 'immunity' ? 'immune' : 'vulnerable'} />, names }] : [];
   });
   const perAction = attacksPerActionOf(mods, data)?.count ?? 1;
   const speeds = fifthEditionOtherSpeeds(data, undefined, mods).map(({ kind, feet }) => `${kind} ${feet}`).join(', ');
   const feats = printFeatures(data, texts);
+  // With no spellbook printed, the spells a feature or species gives are listed with the feats, their uses to tick.
+  if (!spells) {
+    const rows = [...feats.own, ...feats.other];
+    feats.other.push(...innateEntries(data).map((i, n) => {
+      const max = i.uses?.max;
+      return { index: -1 - n, name: i.spell!, group: rows.find((r) => r.name === i.source)?.group, ...(max && (max > 6 ? { of: max } : { circles: max })), per: i.uses?.recharge };
+    }));
+  }
   const said = (value: string) => !/^(none)?$/i.test(value.trim());
-  // Armor, weapons, tools and languages in one line, on page one only.
+  // Armor, weapons, tools and languages, a row each, on page one only.
   const trained = [
     ...([['Armor', 'shield', proficiencies.armor], ['Weapons', 'weapon', proficiencies.weapons], ['Tools', 'tool', proficiencies.tools]] as const)
       .filter(([, , value]) => said(value))
-      .map(([label, kind, value]) => <><PrintPicture src={itemSymbol(kind).src} /><strong>{label} </strong>{value}</>),
-    ...(said(proficiencies.languages) ? [<><Ico><ElementIcon name="languages" /></Ico><strong>Languages </strong>{proficiencies.languages}</>] : []),
+      .map(([label, kind, value]) => ({ label, symbol: <PrintPicture src={itemSymbol(kind).src} />, value })),
+    ...(said(proficiencies.languages) ? [{ label: 'Languages', symbol: <Ico><ElementIcon name="languages" /></Ico>, value: proficiencies.languages }] : []),
   ];
   const trainedBlock = trained.length > 0 ? (
     <>
       <h2 className="pp-h print-heading">{said(proficiencies.languages) ? 'Proficiencies and languages' : 'Proficiencies'}</h2>
-      <div className="pp-center"><Parts parts={trained} /></div>
+      <div className="pp-crows">
+        {trained.map(({ label, symbol, value }) => (
+          <div key={label} className="pp-crow">{symbol}<strong>{label}</strong><span>{value}</span></div>
+        ))}
+      </div>
     </>
   ) : null;
 
@@ -195,7 +209,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const tiles: Array<[string, typeof Shield, string | null, string?]> = [];
   if (data.armorClass !== undefined) tiles.push(['Armor Class', Shield, String(fifthEditionArmorClass(data).value ?? data.armorClass)]);
   if (data.hp) tiles.push(['Hit Points', Heart, null, `of ${data.hp.maximum}`]);
-  if (data.speed !== undefined) tiles.push(['Speed', Footprints, `${fifthEditionSpeed(data).value ?? data.speed} ft`, speeds || undefined]);
+  if (data.speed !== undefined) tiles.push(['Speed', Footprints, `${fifthEditionSpeed(data, undefined, mods).value ?? data.speed} ft`, speeds || undefined]);
   if (stats?.dexterity) tiles.push(['Initiative', Zap, formatModifier(fifthEditionInitiativeModifier(data))]);
   tiles.push(['Proficiency', CircleCheckBig, formatModifier(data.proficiencyBonus)]);
   tiles.push(['Passive Perc.', SKILL_ICONS.perception!, String(passive)]);
@@ -232,10 +246,10 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
                 {value === null ? (
                   <div className="pp-fields pp-muted pp-small"><span>{note}</span><span>Temp</span></div>
                 ) : (
-                  <>
+                  <div className="pp-tile-mid">
                     <div className="pp-tile-value">{value}</div>
                     {note && <div className="pp-muted pp-small">{note}</div>}
-                  </>
+                  </div>
                 )}
               </div>
             ))}
@@ -302,20 +316,30 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const combatColumn = (
     <>
             <h2 className="pp-h print-heading">Combat</h2>
-            <div className="print-keep pp-mid">
-              <p className="pp-castline">
-                  {hitDiceRows(data, classNames.length).map(({ die, max, of }, i, rows) => {
-                    const size = hitDieSize(die);
-                    const face = ([4, 6, 8, 10, 12, 20] as const).find((n) => n === size);
-                    return <span key={i}>{i === 0 && <strong>Hit dice </strong>}{face && <Ico><DieIcon face={face} /></Ico>}{die} <Circles count={max} label="hit dice" />{(rows.length > 1 && of) ? ` ${of}` : ''}</span>;
-                  })}
-                  <span><strong>Death saves </strong><Ico><Check /></Ico><Circles count={3} label="successes" /> <Ico><X /></Ico><Circles count={3} label="failures" /></span>
-              </p>
-              <p className="pp-castline">
-                  <span><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><strong>Exhaustion </strong><Circles count={6} label="levels of exhaustion" /></span>
-                  <span><Ico><Star /></Ico><strong>Inspiration </strong><Circles count={1} label="inspiration" /></span>
-              </p>
-              {defences.length > 0 && <p><Parts parts={defences} /></p>}
+            {/* As the Skills beside it: symbol, name, then every circle from one line; rows as high as the Skills'. */}
+            <div className="print-keep pp-crows">
+              {hitDiceRows(data, classNames.length).map(({ die, max, of }, i, rows) => {
+                const size = hitDieSize(die);
+                const face = ([4, 6, 8, 10, 12, 20] as const).find((n) => n === size);
+                return (
+                  <div key={i} className="pp-crow">
+                    <Ico>{face && <DieIcon face={face} />}</Ico>
+                    <span><strong>Hit dice</strong> {die}</span>
+                    <Circles count={max} label="hit dice" />
+                    {rows.length > 1 && of && <span className="pp-muted"><PrintPicture src={classPicture({ name: of })} />{of}</span>}
+                  </div>
+                );
+              })}
+              <div className="pp-crow">
+                <Ico><Skull /></Ico>
+                <strong>Death saves</strong>
+                <span className="pp-marked"><Circles count={3} label="successes" /><Ico><Check /></Ico><Circles count={3} label="failures" /><Ico><X /></Ico></span>
+              </div>
+              <div className="pp-crow"><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><strong>Exhaustion</strong><Circles count={6} label="levels of exhaustion" /></div>
+              <div className="pp-crow"><Ico><Star /></Ico><strong>Inspiration</strong><Circles count={1} label="inspiration" /></div>
+              {defences.map(({ word, symbol, names }) => (
+                <div key={word} className="pp-crow"><Ico>{symbol}</Ico><strong>{word}</strong><span>{names.map((name, i) => <Fragment key={i}>{i > 0 && ', '}{name}</Fragment>)}</span></div>
+              ))}
             </div>
             <h2 className="pp-h print-heading">{perAction > 1 ? <span>Attacks <span className="pp-muted pp-small">{perAction} per action</span></span> : 'Attacks'}</h2>
             {attacks.length > 0 ? (
@@ -373,12 +397,15 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const toldOnPageOne = (idx: number, text: string) => {
     const row = onPageOne.get(idx);
     // A short line that only writes the feet short says it all.
-    const bare = (words: string) => words.toLowerCase().replace(/\b(feet|foot)\b/g, 'ft').replace(/[^a-z0-9]+/g, ' ').trim();
-    return !!row && bare(text) === bare(row.line ?? '');
+    const bare = (words: string) => words.toLowerCase().replace(/\b(feet|foot)\b/g, 'ft').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    // Two texts with nothing left to compare (a script without letters we know) are not the same text.
+    return !!row && !!bare(text) && bare(text) === bare(row.line ?? '');
   };
   const featureText = features.flatMap((feature, idx) => {
     const text = paperText(texts[idx], feature.description ?? '');
-    return !text.trim() || toldBySpellcasting(data, feature.name) || toldOnPageOne(idx, text) ? [] : [
+    // The Spellcasting block replaces the rules' own text alone: one the player typed stays.
+    const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!feature.origin || !!parseFeaturePointer(feature.description));
+    return !text.trim() || told || toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
         <Flow text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />
       </div>,
@@ -394,9 +421,18 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
     section('traits', 'Personality', traits.length > 0 ? [
       <div key="traits" className="pp-quad print-keep">
-        {traits.map(([key, label, Glyph]) => (
-          <div key={key} className="pp-box pp-tile"><div className="pp-label"><Glyph aria-hidden="true" />{label}</div><div className="pp-text">{data.personality![key]}</div></div>
-        ))}
+        {traits.map(([key, label, Glyph]) => {
+          // Several entries are a list; one of more than about two lines of a tile reads from the left.
+          const entries = data.personality![key]!.split(/\n+/).map((entry) => entry.replace(/^\s*[-*•]\s+/, '').trim()).filter(Boolean);
+          return (
+            <div key={key} className="pp-box pp-tile">
+              <div className="pp-label"><Glyph aria-hidden="true" />{label}</div>
+              {entries.length > 1
+                ? <ul className="pp-text pp-entries">{entries.map((entry, i) => <li key={i}>{entry}</li>)}</ul>
+                : <div className="pp-text" data-long={entries.join('').length > 110 || undefined}>{entries}</div>}
+            </div>
+          );
+        })}
       </div>,
     ] : []),
     section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : []),

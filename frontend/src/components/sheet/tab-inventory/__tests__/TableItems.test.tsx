@@ -15,6 +15,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import type { Token } from '@/types';
 import type { ItemSecretEntry } from '@/types/itemSecrets';
 import { aldric, character } from '../../__tests__/fixtures';
@@ -51,17 +52,21 @@ const fake = (over: Partial<SheetLive> = {}) => ({
 const list = vi.spyOn(api, 'listItemSecrets');
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 interface At { role?: 'GM' | 'PLAYER' | 'SPECTATOR'; live?: SheetLive | undefined; table?: boolean; queries?: QueryClient; rows?: object[]; realDice?: boolean }
-const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory, realDice }: At = {}) => (
+// Real dice is the sheet's own switch (its menu, kept per character), and a sheet that cannot roll has none.
+const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory, realDice }: At = {}) => {
+  const shown = character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' });
+  localStorage.setItem(`sheet-view:${shown.id}`, JSON.stringify({ realDice }));
+  return (
   <QueryClientProvider client={queries}><ToastProvider><ToastContainer />
     <WebSocketContext.Provider value={{ socket } as unknown as React.ContextType<typeof WebSocketContext>}>
       <CampaignContext.Provider value={(table ? { campaign: { id: 'k1', automation: {}, characters: [{ id: 'c1', userId: 'u1' }, { id: 'c2', userId: 'u1' }, { id: 'c3', userId: 'u2' }] }, userRole: role } : undefined) as unknown as React.ContextType<typeof CampaignContext>}>
-        <Sheet character={character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' })} live={live} onRoll={realDice === undefined ? undefined : vi.fn()} />
+        <Sheet character={shown} live={live} onRoll={realDice ? () => {} : undefined} />
       </CampaignContext.Provider>
     </WebSocketContext.Provider>
   </ToastProvider></QueryClientProvider>
-);
-/** Real dice are the sheet's own switch, kept in the browser (useSheetView). */
-const show = (at: At = {}) => { if (at.realDice !== undefined) localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: at.realDice })); const made = render(page(at)); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); return made; };
+  );
+};
+const show = (at: At = {}) => { const made = render(page(at)); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); return made; };
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const open = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
 const menu = (name: string) => { press(`More for ${name}`); return screen.getAllByRole('menuitem').map((i) => i.textContent); };
@@ -355,5 +360,37 @@ describe('a row', () => {
     item('Use on');
     expect(screen.getByRole('button', { name: "Healer's Kit" })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('combobox', { name: 'Target' })).toBeInTheDocument();
+  });
+});
+
+describe('the DM looking through a player\'s eyes', () => {
+  it('has "Ask DM" off, with the reason', () => {
+    useTableChrome.setState({ playerPreview: true });
+    try {
+      show({ role: 'GM' });
+      open('Club');
+      press('More for Club');
+      const ask = screen.getByRole('menuitem', { name: /^Ask DM/ });
+      expect(ask).toBeDisabled();
+      expect(ask).toHaveTextContent(PREVIEW_OFF);
+      fireEvent.click(ask);
+      expect(socket.askAboutItem).not.toHaveBeenCalled();
+    } finally {
+      useTableChrome.setState({ playerPreview: false });
+    }
+  });
+
+  it('asks for none of the hidden notes and draws none', async () => {
+    useTableChrome.setState({ playerPreview: true });
+    try {
+      show({ role: 'GM' });
+      open('Club');
+      await act(async () => {});
+      expect(list).not.toHaveBeenCalled();
+      expect(document.body.textContent).not.toContain('It turns on you.');
+      expect(document.body.textContent).not.toContain('Cloak of Protection');
+    } finally {
+      useTableChrome.setState({ playerPreview: false });
+    }
   });
 });

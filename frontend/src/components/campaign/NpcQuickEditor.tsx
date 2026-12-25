@@ -5,6 +5,7 @@
 // Its parts are in ./npcEditor; the saves are here.
 // ============================================
 
+import { creatureParts } from '@/components/campaign/identityParts';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Zap } from 'lucide-react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -501,7 +502,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               <StatBlockRow
                 key={token.id}
                 has={Boolean(statBlock)}
-                parts={[creature?.name, statBlock?.challengeRating && `CR ${statBlock.challengeRating}`].filter((p): p is string => Boolean(p))}
+                parts={creatureParts([creature?.name, statBlock?.challengeRating && `CR ${statBlock.challengeRating}`].filter((p): p is string => Boolean(p)))}
                 open={statOpen}
                 onOpen={(next) => { flushStatBlock(); setStatOpen(next); }}
                 onAdd={() => void handleCreateStatBlock()}

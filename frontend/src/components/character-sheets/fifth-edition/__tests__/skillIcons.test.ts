@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-16.
 import { describe, it, expect } from 'vitest';
-import { Anchor, Bell, Binoculars, CheckCheck, CircleCheckBig, Clock, Handshake, Palette, Rabbit, Shield, ShieldCheck, Sparkles, VenetianMask } from 'lucide-react';
+import { Anchor, Bell, Binoculars, CheckCheck, CircleCheckBig, Clock, Handshake, Palette, Rabbit, Shield, Sparkles, VenetianMask } from 'lucide-react';
 import { SKILL_NAMES } from '../components/SkillsList';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '../components/skillIcons';
 
@@ -17,7 +17,7 @@ describe('the sheet’s skill symbols', () => {
   });
 
   it('use none of the glyphs the actions, heads and tabs already mean something with', () => {
-    const taken = [Handshake, VenetianMask, Rabbit, Binoculars, Anchor, Bell, Shield, ShieldCheck, Sparkles, Clock, Palette];
+    const taken = [Handshake, VenetianMask, Rabbit, Binoculars, Anchor, Bell, Shield, Sparkles, Clock, Palette];
     for (const glyph of [...Object.values(SKILL_ICONS), PROFICIENCY_ICON, EXPERTISE_ICON, SAVE_ICON]) expect(taken).not.toContain(glyph);
   });
 });

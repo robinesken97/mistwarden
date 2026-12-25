@@ -4,6 +4,35 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (rules at the table)
+- An attack, a grapple or a shove, hit or miss, ends hiding, and so does a spell spoken aloud. The DM alone is told. By **Standard actions**: on **Suggest** a spell only reminds the DM, by hand nothing happens.
+- A creature in an area of Silence, or marked as gagged or unable to speak, cannot cast a spell with a verbal component. By **Effects**: refused for players on **Auto**, a warning on **Suggest** and for the DM.
+- A weapon with the loading property shoots once an action, however many attacks its wielder has. Haste's action and Action Surge's each give another shot.
+- A lance has disadvantage against a target within 5 feet.
+- On a map with walls, a spell's area no longer reaches the squares wholly behind a wall, a closed door or a raised wall that nothing passes (Wall of Force), and the map shows it so. Spells that spread around corners still do. The Rules tab's **Walls stop spell areas** switches it off.
+
+### Fixed (small points in the browser)
+- While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
+- The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.
+- Picking another category in the Library starts its list at the top. A creature list sorted by challenge rating says how many there are in all, and "Load more" how many are left.
+- Token menu: the arrow keys no longer move the token while a submenu is open, and in a low window the menu scrolls.
+- A screen reader no longer hears "save" twice in a scene condition's save.
+- On touch, "Back" from a submenu returns the focus to the entry it was opened from.
+- With two tokens of one character on a map, a move takes along only what the moved token can reach.
+
+### Added (class features up to 10th level)
+- **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
+- **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
+- **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
+
+### Fixed (small server points)
+- A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples, shoves and pushes. A Perception check at it says nothing of the light there, and the chat names a pushed creature only where every player is shown it. Their own characters stay free to choose, and so does everything for the DM.
+- The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.
+- A travel day whose answer was lost survives a reload of the page and still counts once. Sent again with other hours, the window says that the day is already rolled.
+- Deleting an item no longer brings back effects that were taken off an item below it, and no longer gives one item the effects of another with the same name. Where two items differ in nothing but their effects and one is deleted by a page that does not know of effects, the other is left without any, to be set again.
+
 ### Fixed (more shapes of text in a book import)
 - A creature whose hit points, challenge or Armor Class are a sentence is imported with the sentence among its traits and no number; the check names it. One without actions or hit points, and a spell without classes, is named too.
 - Read as they are printed: names ending in "?" or "!" or with a comma, "Juggler Actions" as ordinary actions, a bonus action with its options, "Reaction" in the singular, challenge and proficiency bonus on one line, lore above the size line, and an object with its fields on one line.
@@ -13,6 +42,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. A check or save the DM or a combat event asks for, the roll menu of a character (map, initiative list, party), a grapple or shove and the attack of a reaction ask for the number too. A second smite in the same turn has **Again**. The app still rolls what it resolves on its own (traps, automatic saves), the DM's creatures and what is asked for in the dice log. A tap that cannot be saved or read back is taken back.
+
+### Changed (symbols)
+- The roll menus show each element's own symbol, and the head of a sheet or creature shows the symbols of species, classes, creature type and challenge rating. From four classes on the head shows symbol and level only, the names on a press.
+- In the DM's windows the choices of a skill, ability, condition, spell or disease show its symbol.
+- The sheet editor shows the symbols of class, species, background, XP, ability scores, skills, spells, features and weapon properties. Opened items and options list their properties as parts with symbols, and Multiattack shows each attack's symbol. Symbols in choice menus are a step larger than in the closed box. Loading lines end with a period.
+- The "Roll for ..." windows have the same head as the other dialogs, with the symbol of what is rolled. The read distance and Advantage carry their symbols.
+- Apply effect: the control switches stand in rows with a symbol, and the notes end with a period. A token menu separates owner and hit points with a short line, no dot.
 
 ### Added (rolls typed by hand)
 - The server takes the total of a check or saving throw that is asked for, of a grapple or shove, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice, in every campaign. The log says that it was typed. The fields show with the sheet's switch for real dice.
@@ -67,10 +103,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the guides)
 - The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
 
-### Added (one line per feature)
-- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
-- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
-
 ### Added (first the spell, then the target)
 - A bard, ranger, sorcerer or warlock can replace one spell it knows at each level-up, from the class list and undone with the level. Skills, tools, weapons and armor offered there and in the builder carry their symbols, and a rolled hit die can be typed.
 - In level-up every symbol of one place has one size, offered skills and proficiencies look as they do in the builder, and a feat's ability point shows in the level-up summary. A choice a feature gives stands under a group head, and the summary lists new features and proficiencies one under the other.
@@ -87,10 +119,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the character builder)
 - The builder and New character have the look of the rest of the app: a rail of steps with the choices still open, what is chosen in the head, rows instead of cards, and closing with something chosen asks whether to save a draft first.
-
-### Added (one line per feature)
-- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. The printed sheet shows it under each feature on page one.
-- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
 - An ability score improvement is chosen on six tiles that are pressed, each with the score before and after, in place of a select. On a phone on its side head and foot are one line high, so the six scores stand whole.
 
 ### Added (symbols for species and feats)

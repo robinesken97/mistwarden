@@ -4,6 +4,7 @@
  * bogen-zustaende; what the buttons do is the old view's (F/ActiveEffects, LivePanels), through `live` and the table's socket.
  */
 
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { useState, type FC, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Heart, Hourglass, PawPrint, Star } from 'lucide-react';
@@ -104,6 +105,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   });
   const fighter = useGameStore((s) => (fighterId ? s.tokens[fighterId] : undefined));
   const standUp = useStandUp(fighterId);
+  const previewing = useTableChrome((s) => s.playerPreview);
   const role = useOptionalCampaign()?.userRole;
   // As the server checks it (canControlToken): the DM, or the player the token names.
   const mayStand = !!gm || (!!fighter && controlsToken(fighter, props.viewerId, role));
@@ -145,7 +147,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
       // In the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
       actions: (
         <div className="flex flex-col gap-3">
-          {read?.isLoading && <p className="text-ink-muted">Loading description...</p>}
+          {read?.isLoading && <p className="text-ink-muted">Loading description.</p>}
           {read?.data?.description && <div className="prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0 last:[text-box:trim-end_cap_alphabetic]"><Markdown terms>{read.data.description}</Markdown></div>}
           {own && <p className="whitespace-pre-wrap"><RuleText text={own} /></p>}
           {read?.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
@@ -153,8 +155,8 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
       ),
     };
   };
-  const trailing = (label: string, name: string, onClick: () => void, pending = false) => (
-    <SheetRowButton className={slot} loading={pending} aria-label={`${label} ${name}`} onClick={onClick}>{label}</SheetRowButton>
+  const trailing = (label: string, name: string, onClick: () => void, pending = false, disabled = false) => (
+    <SheetRowButton className={slot} loading={pending} disabled={disabled} aria-label={`${label} ${name}`} onClick={onClick}>{label}</SheetRowButton>
   );
   /** Moving a mark (Hunter's Mark, Hex), in the opened row of the effect that holds it. */
   const movable = (view: EffectView) => actions.connected && marksTarget(view.effect) && view.canEnd && !view.pending;
@@ -200,7 +202,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const free = !props.realDice && escape?.can(view) ? escape : undefined;
     // What frees from it comes first: the DC, with its ability where only that one does.
     const dc = effect.escape && <DcPart key="escape" dc={effect.escape.dc} ability={effect.escape.ability && ABILITY_NAME[effect.escape.ability]} />;
-    const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [dc, ...said, clock].filter(Boolean);
+    const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [dc, ...said, clock, previewing && view.canGiveBack && PREVIEW_OFF].filter(Boolean);
     const connected = actions.connected;
     const move = movable(view);
     const step = gm && connected && !view.pending ? afflictionStep(effect.source.id) : null;
@@ -247,7 +249,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const first = step && <div className="flex flex-wrap gap-3"><AfflictionSteps id={view.id} name={effect.name} step={step} say={(said) => setAnswer(said && { ...said, characterId })} /></div>;
     const details = hasExtra || first ? { ...own, first, facts: own?.facts ?? facts, actions: hasExtra ? <div className="flex flex-col gap-3">{own?.actions}{extra}</div> : own?.actions } : own;
     const action = !connected ? idle
-      : givesBack ? trailing('Give back', effect.name, () => { if (!open) openRow.toggle(key); actions.giveBack(view); }, actions.pending('giveBack', view.id))
+      : givesBack ? trailing('Give back', effect.name, () => { if (!open) openRow.toggle(key); actions.giveBack(view); }, actions.pending('giveBack', view.id), previewing)
       : view.canAccept ? trailing('Accept', effect.name, () => actions.accept(view), actions.pending('accept', view.id))
         : free ? trailing('Escape', effect.name, () => { if (!open) openRow.toggle(key); free.escape(view); }, free.pending)
         : view.canEnd ? trailing(endLabel, effect.name, () => actions.end(view), actions.pending('end', view.id))

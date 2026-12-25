@@ -17,6 +17,9 @@ export type StandardAction = (typeof STANDARD_ACTIONS)[number];
 /** What else `economy.use` takes that is no action: standing up from prone (half the speed, from the movement), and Action Surge (the action free again, once a turn; its use is the sheet's to spend). */
 export const MOVE_ACTIONS = ['standUp', 'actionSurge'] as const;
 
+/** What no standard action is and a feature lets its holder do as a bonus action (Fast Hands: rules/effects/bonusAttacks.ts BONUS_ACTION_MOVES): with `slot` bonus alone, the check itself is rolled as any. */
+export const FEATURE_ACTIONS = ['sleightOfHand', 'thievesTools'] as const;
+
 /** The longest trigger Ready stores. */
 export const READY_TRIGGER_MAX = 200;
 
@@ -27,7 +30,7 @@ export const READY_TRIGGER_MAX = 200;
  */
 export const EconomyUseSchema = z.object({
   tokenId: id,
-  action: z.enum([...STANDARD_ACTIONS, ...MOVE_ACTIONS], { error: `action must be one of ${[...STANDARD_ACTIONS, ...MOVE_ACTIONS].join(', ')}` }),
+  action: z.enum([...STANDARD_ACTIONS, ...MOVE_ACTIONS, ...FEATURE_ACTIONS], { error: `action must be one of ${[...STANDARD_ACTIONS, ...MOVE_ACTIONS, ...FEATURE_ACTIONS].join(', ')}` }),
   slot: z.enum(['action', 'bonus']).optional(),
   spend: z.boolean().optional(),
   trigger: z.string().trim().min(1).max(READY_TRIGGER_MAX).optional(),
@@ -36,6 +39,7 @@ export const EconomyUseSchema = z.object({
   help: z.enum(['attack', 'check']).optional(),
   allyTokenId: id.optional(),
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' })
+  .refine((d) => d.slot === 'bonus' || !(FEATURE_ACTIONS as readonly string[]).includes(d.action), { error: 'That is taken as a bonus action only' })
   .refine((d) => d.action === 'help' || (!d.targetTokenId && !d.help && !d.allyTokenId), { error: 'Only Help names a creature' })
   .refine((d) => !!d.targetTokenId === !!d.help, { error: 'Help names a creature and says what it helps with: attack or check' })
   .refine((d) => !!d.allyTokenId === (d.help === 'attack'), { error: 'Help with an attack, and only that, names the ally who attacks' });

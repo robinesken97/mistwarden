@@ -40,17 +40,22 @@ export { SymbolGlyph };
  * else the name's. The first word may break anywhere: a very long one then starts beside its symbol instead of leaving it alone on a line.
  */
 export function OriginGlyph({ kind, name, symbol, children }: { kind: OptionKind; name: string; symbol?: { src: string; ink: [number, number] }; children: string }) {
-  const box = cn('inline-block size-[1.125rem]', 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem_-_.0625rem)]',
-    '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]');
   const origin = kind === 'species' || kind === 'feat' ? symbol ?? originSymbol(kind, { name }) : undefined;
   const src = origin?.src ?? (kind === 'class' ? classPicture({ name }) : undefined);
-  // A picture is a mask with no geometry to measure: its insets come from the table; a line icon measures its own.
-  const [lead, tail] = origin?.ink ?? (src && classPictureInk({ name })) ?? [0, 0];
+  return <InlineGlyph src={src} ink={origin?.ink ?? (src ? classPictureInk({ name }) : undefined)} icon={src ? undefined : optionIcon(kind, name)}>{children}</InlineGlyph>;
+}
+
+/** That symbol before its word for any drawing: `src` with its ink insets (fractions of the box), or a line `icon`, which measures its own. */
+export function InlineGlyph({ src, ink, icon, children }: { src?: string; ink?: [number, number]; icon?: Icon; children: string }) {
+  const box = cn('inline-block size-[1.125rem]', 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem_-_.0625rem)]',
+    '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]');
+  // A picture is a mask with no geometry to measure: its insets come from a table.
+  const [lead, tail] = ink ?? [0, 0];
   const [first] = /^\s*\S*/.exec(children)!;
   return (
     <>
       <span className="mr-1.5" style={src ? { '--ink-lead': lead, '--ink-tail': tail } as CSSProperties : undefined}>
-        {src ? <SymbolGlyph src={src} className={box} /> : createElement(optionIcon(kind, name), { ref: inkRef, strokeWidth: 1.8, className: box })}
+        {src ? <SymbolGlyph src={src} className={box} /> : createElement(icon!, { ref: inkRef, strokeWidth: 1.8, className: box })}
       </span>
       <span className="break-all">{first}</span>{children.slice(first.length)}
     </>

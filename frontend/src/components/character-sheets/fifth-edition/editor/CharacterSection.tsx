@@ -12,7 +12,11 @@ import { SHEET_NAME_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { cn } from '@/utils/cn';
 import PortraitNotes from '../../PortraitNotes';
 import { COLOR_PRESETS } from '../colorPresets';
-import { NumberEntry, TextEntry, type EditorForm } from './shared';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { elementSymbol } from '@/components/ui/nameSymbol';
+import { useOriginSymbol } from '@/hooks/useOriginSymbol';
+import { optionSymbol } from '@/utils/libraryRowContent';
+import { classIcon, NumberEntry, TextEntry, type EditorForm } from './shared';
 
 type Preset = (typeof COLOR_PRESETS)[number];
 
@@ -81,6 +85,7 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
   const { data, errors, update } = form;
   const id = useId();
   const current = colour.isCustom ? colour.hex : colour.selected.name;
+  const origin = useOriginSymbol(form.campaignId);
 
   return (
     <>
@@ -104,7 +109,7 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
         hint={`Player: ${data.playerName || '—'}`} />
 
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Class" id="fifth-edition-class" placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
         <EditorField label="Level" htmlFor="fifth-edition-level">
           <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
@@ -115,15 +120,15 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
         </EditorField>
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Race" id="fifth-edition-race" placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Race" id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
-        <TextEntry label="Background" id="fifth-edition-background" placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.background || ''} onChange={(value) => update('background', value)} />
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
         <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g., Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.alignment || ''} onChange={(value) => update('alignment', value)} />
-        <NumberEntry label="Experience Points" id="fifth-edition-experience" min={0} fallback={0} value={data.experiencePoints ?? 0}
+        <NumberEntry label="Experience Points" icon={elementSymbol('xp')} id="fifth-edition-experience" min={0} fallback={0} value={data.experiencePoints ?? 0}
           onChange={(value) => update('experiencePoints', value)} />
       </div>
 

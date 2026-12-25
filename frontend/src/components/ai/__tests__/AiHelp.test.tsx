@@ -111,6 +111,69 @@ describe('backstory help', () => {
   });
 });
 
+describe('a written backstory draft', () => {
+  const drafted = async (onUse = vi.fn()) => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    backstory(onUse);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    fireEvent.change(await screen.findByLabelText('Draft'), { target: { value: 'My own words.' } });
+  };
+  const keep = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+  };
+
+  it('asks before Escape or the trigger throws it away', async () => {
+    await drafted();
+    fireEvent.keyDown(screen.getByLabelText('Draft'), { key: 'Escape' });
+    await keep();
+    fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
+    await keep();
+    fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+    await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
+    // A fresh panel has nothing to lose.
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('button', { name: 'Write draft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull();
+  });
+
+  it('lets Escape close the open question, keeping the draft', async () => {
+    await drafted();
+    fireEvent.keyDown(screen.getByLabelText('Draft'), { key: 'Escape' });
+    const keepButton = await screen.findByRole('button', { name: 'Keep editing' });
+    fireEvent.keyDown(keepButton, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull());
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+  });
+
+  it.each(['Use draft', 'Discard'])('counts the typed keywords as written no longer after "%s"', async (button) => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    const onWritten = vi.fn();
+    render(<BackstoryHelp campaignId="c1" fieldId="bs" facts={FACTS} onUse={vi.fn()} onWritten={onWritten} />);
+    await open();
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'lost a brother' } });
+    expect(onWritten).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    await screen.findByLabelText('Draft');
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(onWritten).toHaveBeenLastCalledWith(false);
+    // Typed anew they count again.
+    await open();
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'an old debt' } });
+    expect(onWritten).toHaveBeenLastCalledWith(true);
+  });
+
+  it('asks nothing on its own Discard', async () => {
+    await drafted();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByLabelText('Draft')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull();
+  });
+});
+
 describe('session summary help', () => {
   const summary = (props: Partial<React.ComponentProps<typeof SessionSummaryHelp>> = {}) =>
     render(<SessionSummaryHelp campaignId="c1" noteId="n1" beforeWrite={async () => undefined} onAdd={() => undefined} {...props} />);

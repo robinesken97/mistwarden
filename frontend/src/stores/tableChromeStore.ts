@@ -23,6 +23,9 @@ export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'te
 export interface MapCover { top: number; right: number; bottom: number; left: number }
 export const NO_COVER: MapCover = { top: 0, right: 0, bottom: 0, left: 0 };
 
+/** Said where something that would act as the DM is off while the DM looks through a player's eyes. */
+export const PREVIEW_OFF = 'Off while you look as a player.';
+
 interface TableChromeState {
   /** The top bar's place for As player ▾, between AI and ⋯. */
   asPlayerSlot: HTMLElement | null;

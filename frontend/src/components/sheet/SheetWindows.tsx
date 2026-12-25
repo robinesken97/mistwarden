@@ -5,9 +5,10 @@
  */
 
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Dices, Footprints, Heart, Image, NotebookPen, Sparkles, UserRound } from 'lucide-react';
+import { Dices, Footprints, Heart, Image, NotebookPen, UserRound, Trophy } from 'lucide-react';
 import { RollModeControl } from '@/components/character-sheets/RollModeControl';
 import { Button, Input, Modal } from '@/components/ui';
+import { elementSymbol } from '@/components/ui/nameSymbol';
 import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
@@ -153,7 +154,7 @@ function XpWindow({ props, core, head, onClose }: WindowProps) {
   const xp = core.data.experiencePoints ?? 0;
   const next = nextLevelXp(core.data.level);
   return (
-    <FieldWindow title="Add XP" icon={Sparkles} label="XP to award" done="Award" ready={(text) => (whole(text) ?? 0) >= 1} start="" onClose={onClose}
+    <FieldWindow title="Add XP" icon={Trophy} label="XP to award" done="Award" ready={(text) => (whole(text) ?? 0) >= 1} start="" onClose={onClose}
       hint={`${head.name} has ${xpText(xp)}${next === null ? '' : ` of ${xpText(next)}`} XP.`}
       onDone={(text) => {
         const value = whole(text);
@@ -222,7 +223,7 @@ export function NotesContent({ props, core, title }: { props: SheetProps; core: 
       <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5 [&>:first-child>*]:[text-box:trim-start_cap_alphabetic] [&>:last-child>*]:[text-box:trim-end_cap_alphabetic] [&>:only-child>*]:[text-box:trim-both_cap_alphabetic]">
         {facts.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-ink-muted">{label}</dt>
+            <dt className="flex items-center gap-1.5 text-ink-muted">{label === 'XP' && elementSymbol('xp')}{label}</dt>
             <dd className="break-words">{value}</dd>
           </div>
         ))}

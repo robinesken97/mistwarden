@@ -24,6 +24,7 @@
 // either there is no block.
 // ============================================
 
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { useState, type ReactNode } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, movementRule } from '@/utils/movementCost';
@@ -67,6 +68,8 @@ export default function MovementSlot(props: TokenCardSlotProps) {
 
 function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
+  // In the player preview the rows stand as the player would have them, off: a press would act as the DM.
+  const previewing = useTableChrome((s) => s.playerPreview);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   // The speed the budget is made of: Dash gives it again.
@@ -93,7 +96,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
   const undoDash = () => send(() => socket.setEconomy({ tokenId: token.id, patch: { dashed: false, ...(!bonusUsed && { action: false }) } }));
   const takeDash = () => send(() => socket.takeStandardAction({ tokenId: token.id, action: 'dash' }));
   const dash = {
-    dashed: !!dashed, actionUsed, disabled: !canDash || busy, distance: speed === null ? 'Double speed' : `${dashed ? budgetFt : speed * 2} ft`,
+    dashed: !!dashed, actionUsed, disabled: !canDash || busy || previewing, distance: speed === null ? 'Double speed' : `${dashed ? budgetFt : speed * 2} ft`,
     onUse: () => void takeDash(), onUndo: () => void undoDash(),
   };
   const setMoving = (mode: CardMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
@@ -104,7 +107,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       title={MOVE_LABEL[mode]}
       line={<Parts parts={mode === 'fly' || mode === 'burrow' ? [`Uses the ${MOVE_SPEED[mode]} speed`]
         : formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
-      trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
+      trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy || previewing} onChange={(on) => void setMoving(mode, on)} />}
     />
   );
   const standRow = canDash && prone && (
@@ -112,7 +115,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       lead={<ActionDisc name="standUp" />}
       title="Stand up"
       line={<Parts parts={stand.refusal ? [stand.refusal] : ['Prone', ...(stand.cost ? [stand.cost] : [])]} />}
-      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!stand.refusal} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
+      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || previewing || !!stand.refusal} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
     />
   );
   const surprisedRow = (gmView || surprised) && (
@@ -120,19 +123,20 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       lead={<ActionDisc name="surprised" />}
       title="Surprised"
       line={<Parts parts={['Loses the first turn', 'No reaction']} />}
-      trailing={<OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />}
+      trailing={<OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy || previewing} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />}
     />
   );
   // Who may not move the token sees what it is doing, never a switch it cannot press.
   const shownModes = canDash ? ALWAYS_MODES : ALWAYS_MODES.filter((mode) => mode === moving);
   const problem = refused && <Hint className="text-danger-ink">{refused}</Hint>;
+  const offNote = previewing && canDash && <Hint>{PREVIEW_OFF}</Hint>;
   if (!counted) {
     if (!standRow && !surprisedRow) return null;
     return (
       <Block aria-label="Turn">
         <BlockHeader tone="sub" as="div">Turn</BlockHeader>
         <BlockRows>{standRow}{surprisedRow}</BlockRows>
-        {problem && <div className={AFTER_ROWS}>{problem}</div>}
+        {(problem || offNote) && <div className={AFTER_ROWS}>{problem}{offNote}</div>}
       </Block>
     );
   }
@@ -177,6 +181,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       {canDash && (
         <div className={AFTER_ROWS}>
           {problem}
+          {offNote}
           <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
         </div>
       )}

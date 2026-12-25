@@ -75,7 +75,7 @@ beforeAll(async () => {
   const row = { campaignId, school: 'Conjuration', classes: ['Druid'], range: '10 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'constitution', saveEffect: 'none' };
   await prisma.spellTemplate.createMany({ data: [{ ...row, name: SPRAY, level: 0 }, { ...row, name: BOLT, level: 1 }] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([
       token('pc', 1, { characterId: wizardId, controlledBy: aliceId, type: 'player', hp: null, statBlock: undefined }),
       token('mage', 2, { characterId: npcId, controlledBy: aliceId, hp: null, statBlock: undefined }),

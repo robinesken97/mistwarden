@@ -172,7 +172,7 @@ describe('real dice at a table', () => {
     // The sweep reached the rows that would roll.
     for (const name of [/Longsword/, /Grapple/, /Initiative/, /Spend one hit die/, /Use Second Wind/]) expect([...pressed].some((n) => name.test(n))).toBe(true);
     expect(rolled()).toEqual([]);
-  }, 20_000); // presses every control: past the default 5 s on a loaded machine
+  }, 20_000); // presses every control of every tab: past the default 5 s on a loaded machine
 
   it('would send them with the switch off', async () => {
     table();

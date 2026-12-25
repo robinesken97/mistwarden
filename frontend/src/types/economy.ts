@@ -27,6 +27,8 @@ export interface TurnEconomy {
   budgetFt?: number | null;
   /** The walking speed, sent beside `budgetFt` to the same readers: half of it is what standing up costs (utils/movementCost.ts standUpSpeedFt). */
   walkFt?: number | null;
+  /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride). */
+  strides?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
@@ -121,8 +123,8 @@ export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 
  */
 export interface EconomyUseRequest {
   tokenId: string;
-  /** `actionSurge`: the action free again, once a turn. `standUp`: no action; half the walking speed from the movement, and prone comes off (backend services/turnEconomy.ts). */
-  action: StandardAction | 'standUp' | 'actionSurge';
+  /** `actionSurge`: the action free again, once a turn. `standUp`: no action; half the walking speed from the movement, and prone comes off (backend services/turnEconomy.ts). `sleightOfHand`, `thievesTools`: with `slot: 'bonus'` alone, for who has Fast Hands; the check is rolled as any. */
+  action: StandardAction | 'standUp' | 'actionSurge' | 'sleightOfHand' | 'thievesTools';
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;

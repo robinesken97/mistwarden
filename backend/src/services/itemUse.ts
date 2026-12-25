@@ -50,7 +50,7 @@ import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
-import { slotClaim, takeClaim } from './combatCosts';
+import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN } from '../utils/rules/gearRules';
@@ -429,7 +429,7 @@ async function putOnAndTake(io: Server, actor: ItemActor, character: Character, 
   return taken;
 }
 
-/** Coat a weapon or ammunition of the same inventory with basic poison: the action of the character's turn, where a fight counts it, and one vial. */
+/** Coat a weapon or ammunition of the same inventory with basic poison: the action of the character's turn (or its bonus action: combatCosts.ts objectSlot), where a fight counts it, and one vial. */
 async function coatWeapon(io: Server, actor: ItemActor, character: Character, data: ItemUse, spending: boolean, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
   const sheet = sheetOf(character.data);
   const before = takeGear(actor, sheet, data, false);
@@ -438,7 +438,10 @@ async function coatWeapon(io: Server, actor: ItemActor, character: Character, da
   if (!row) return refuse(`${data.weapon} is not in the inventory`);
   const coat = basicPoisonEffect(row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType);
   if (!coat.ok) return coat;
-  const claim = tokenId ? slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), 'action', data.spend) : null;
+  const token = tokenId ? await campaignToken(actor.campaignId, tokenId) : undefined;
+  const slot = token ? await objectSlot(actor.campaignId, token, data.slot) : 'action';
+  if (typeof slot === 'object') return refuse(slot.error);
+  const claim = tokenId ? slotClaim(actor.role, character.gameSystem, await campaignSettings(actor.campaignId), slot, data.spend) : null;
   const action = claim ? takeClaim(actor.campaignId, tokenId!, randomUUID(), claim) : { ok: true as const, warnings: [], undo: null };
   if (!action.ok) return action;
   const done = await putOnAndTake(io, actor, character, data, { characterId: character.id }, coat.effect, { item: 'basicPoison', spent: false, left: before.left }, spending);

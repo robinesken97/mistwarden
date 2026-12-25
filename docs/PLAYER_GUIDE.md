@@ -694,12 +694,19 @@ In a campaign, **Use** on a feature's row does what the feature says, and the us
 - **Second Wind**, **Wholeness of Body** and **Stillness of Mind** work on you at once.
 - **Turn Undead** and **Turn the Unholy** need your token on the map. Your DM hears what comes of it.
 - **Action Surge** gives you your action back while a fight counts actions.
+- **Divine Intervention** rolls the percentile dice against your cleric level, and the roll in the log says whether your deity answers. After a success it rests for seven days of the campaign's time.
+
+Some features need no press:
+
+- **Land's Stride**: difficult ground that is not magical costs you no extra movement in a fight, and you save with advantage against Entangle and Wall of Thorns.
+- **Fast Hands**: with your action already used, a thrown flask or a poison put on a weapon takes your bonus action instead.
+- **Escape the Horde**: opportunity attacks against you are rolled with disadvantage.
 
 To only mark a use as spent, open the row and press **Use one**.
 
 In the opened text of a spell, feature or item, small symbols stand before the rule terms: damage types, distances, saving throws, actions, conditions, hit points and rests. A damage type has its colour, and hit points you regain are green.
 
-**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out.
+**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
 
 **Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
 

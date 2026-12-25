@@ -69,7 +69,7 @@ describe('items', () => {
   it('spends charges, and refuses more than are left or an item without them', () => {
     const s = sheet({ inventory: [wand, potion] });
     expect(spendItemCharge(s, 0, 2).inventory?.[0].charges).toEqual({ ...wand.charges, used: 7 });
-    expect(() => spendItemCharge(s, 0, 3)).toThrow('Wand has 2 charge(s) left.');
+    expect(() => spendItemCharge(s, 0, 3)).toThrow('Wand has 2 charges left.');
     expect(() => spendItemCharge(s, 1)).toThrow('has no charges');
     expect(() => spendItemCharge(s, 5)).toThrow('changed meanwhile');
   });

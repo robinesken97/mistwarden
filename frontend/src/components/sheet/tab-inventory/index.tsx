@@ -8,6 +8,7 @@
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
  */
 
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -233,6 +234,7 @@ interface TableKit {
 const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
   const campaignId = props.character.campaignId ?? null;
   const showWeight = props.trackEncumbrance ?? true;
+  const previewing = useTableChrome((s) => s.playerPreview);
   const areaCampaign = useContext(SpellAreaCampaign);
   const sources = useLibrarySources(campaignId);
   // Suggest's question under a Place select, a Use that asks for its charge, a Cast that does. `was` is the row as it
@@ -430,7 +432,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const shownName = itemDisplayName(row.name);
     const at: RowRef = { inventoryIndex: index, expectedName: row.name };
     if (!kit) return [];
-    if (!dm) return [{ kind: 'command', id: 'ask', label: `Ask ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`, disabled: kit.gear.busy, run: () => void kit.gear.ask(index, row.name) }];
+    // In the player preview the row stands as the player has it, off: a press would ask in the DM's name.
+    if (!dm) return [{ kind: 'command', id: 'ask', label: `Ask ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`, disabled: kit.gear.busy || previewing, ...(previewing && { note: PREVIEW_OFF }), run: () => void kit.gear.ask(index, row.name) }];
     const characterId = props.character.id;
     const entries = dm.secrets.of(index);
     // Of several entries of one name each is changed by its own id; the server refuses to guess.
@@ -811,6 +814,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
                   value=""
                   note={groups.attuned.length >= attunementMax ? 'Limit reached.' : live!.equipFoot?.(attunable.map((i) => equipKindOf(inventory[i])).filter((kind) => kind === 'worn'))}
                   onOpen={() => { opened.current = { rows: inventory }; }}
+                  optionIcon={(v, closed) => (v === '' ? null : <SymbolGlyph src={carriedGlyph(inventory[Number(v)]!, linked[Number(v)] ?? null)} className={closed ? 'size-3.5' : 'size-4'} />)}
                   onChange={(e) => { if (e.target.value === '') return; const index = Number(e.target.value); live!.pickEquipment('attuned', null, refSeen({ index, name: (opened.current?.rows ?? inventory)[index].name })); }}
                   display={(
                     <span className="flex items-center gap-3 text-base font-semibold text-ink-secondary">
@@ -874,12 +878,13 @@ const InventoryTab: FC<TabProps> = (tab) => {
   const { campaign, userRole } = useOptionalCampaign() ?? {};
   const socket = useOptionalWebSocket()?.socket;
   const { character } = tab.props;
+  const previewing = useTableChrome((s) => s.playerPreview);
   // The DM's, or the owner's, whose controls the sheet has (`live`): a reader and a spectator get the rows alone.
   const atTable = !!tab.live && !!socket && !!campaign && campaign.id === character.campaignId && (userRole === CampaignRole.GM || userRole === CampaignRole.PLAYER);
   return (
     <WithLinkedItems campaignId={tab.props.character.campaignId ?? null} rows={inventory}>
       {(linked) => (atTable
-        ? <AtTable {...tab} inventory={inventory} linked={linked} campaign={campaign} isDm={userRole === CampaignRole.GM} socket={socket} />
+        ? <AtTable {...tab} inventory={inventory} linked={linked} campaign={campaign} isDm={userRole === CampaignRole.GM && !previewing} socket={socket} />
         : <Inventory {...tab} inventory={inventory} linked={linked} />)}
     </WithLinkedItems>
   );

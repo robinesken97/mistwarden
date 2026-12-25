@@ -26,6 +26,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, freshEconomy, getState, setState } from '../initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { FACE_REFUSAL } from '../../services/typedRolls';
+import { endOpportunity, giveOpportunityBack } from '../../services/reactions';
 import { visibleLog } from '../../services/playerAi';
 
 jest.setTimeout(40000);
@@ -110,7 +111,7 @@ beforeAll(async () => {
     ],
   });
   mapId = (await prisma.map.create({
-    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) },
+    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -1312,6 +1313,20 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
     expect(first).toMatchObject({ ok: true });
     expect(reactionSpent()).toBe(true);
     expect(await oa()).toMatchObject({ ok: false, error: 'The reaction is used this round' });
+  });
+
+  it('reaches a creature that walked into the fog where its card was used, and none there without', async () => {
+    fight();
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+    try {
+      expect(await ask('alice', 'combat.request', { ...attack, mapId })).toEqual({ ok: false, error: 'Token not found' });
+      giveOpportunityBack(campaignId, 'pc', { moverId: 'orc', turnId: getState(campaignId).turnId, spell: false });
+      expect(await ask('alice', 'combat.request', { ...attack, mapId, targetTokenId: 'golem' })).toEqual({ ok: false, error: 'Token not found' });
+      expect(await ask('alice', 'combat.request', { ...attack, mapId })).toMatchObject({ ok: true });
+    } finally {
+      endOpportunity(campaignId, 'pc');
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
   });
 
   it('is refused where the reaction is spent already (a card used), and gives the reaction back where the attack cannot be rolled', async () => {

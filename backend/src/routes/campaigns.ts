@@ -59,6 +59,7 @@ import { toJson, readJsonObject } from '../utils/prisma-json';
 import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
+import { classesOf } from '../utils/sheetClasses';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
@@ -564,7 +565,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
           const held = char.gameSystem === 'FIFTH_EDITION' && sheet ? readGrantedDice(sheet).find(isInspirationDie) : undefined;
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
+          return { ...char, hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...classesOf(char.gameSystem, data), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
         });
 
       return {
@@ -889,7 +890,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
     // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
-    if (rules?.areaHit !== undefined || rules?.lineHit !== undefined) {
+    if (rules?.areaHit !== undefined || rules?.lineHit !== undefined || rules?.wallsStopAreas !== undefined) {
       try {
         await zonesAfterAreaRule(campaignId);
       } catch (error) {

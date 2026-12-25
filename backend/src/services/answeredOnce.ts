@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * A request that carries an id of its own is acted on once: sent again with it (a lost acknowledgement, a second press) it
- * is answered as the first was, with `repeated`. One refused is asked anew. Used by combat.request, feature.heal and item.use, each with
+ * is answered as the first was, with `repeated`. One refused is asked anew. Used by combat.request, feature.heal, feature.chance and item.use, each with
  * answers of its own.
  */
 

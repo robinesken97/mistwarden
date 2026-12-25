@@ -77,6 +77,8 @@ import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { emitHitPoints, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
+// A cycle (movement.ts imports this file), used at call time only.
+import { underFogNow } from './movement';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -543,10 +545,32 @@ async function campaignCharacters(campaignId: string, ids: string[]): Promise<Ma
 }
 
 /**
+ * Which of the tokens a player is sent are drawn for them: not those under the map's manual fog, which their page holds and
+ * does not show (movement.ts underFog), save the ones they control and those of their own characters. What they may name.
+ */
+export async function drawnFor(member: { campaignId: string; userId: string }, seen: Seen | null | undefined): Promise<(tokenId: string) => boolean> {
+  const [fogged, own] = await Promise.all([
+    underFogNow(member.campaignId),
+    prisma.character.findMany({ where: { campaignId: member.campaignId, userId: member.userId }, select: { id: true } }),
+  ]);
+  const mine = new Set(own.map((c) => c.id));
+  return (tokenId) => !fogged.has(tokenId) || seen?.controlled.has(tokenId) === true || mine.has(seen?.raw.get(tokenId)?.characterId ?? '');
+}
+
+/** Whether a member may name this token of the map shown: the GM any, anyone else one they are sent, as a shape too, and drawn. The same work whatever the id is. */
+export async function mayName(member: EffectMember, tokenId: string): Promise<boolean> {
+  if (member.role === 'GM') return true;
+  const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId);
+  const drawn = await drawnFor(member, seen);
+  return seen?.sent.has(tokenId) === true && drawn(tokenId);
+}
+
+/**
  * The targets as rows will name them: a character where the token is bound
  * to one of this campaign's (an effect on a character shows on every token of
  * it), else the token. For a player, only what they are sent: each target
  * must be a token they see whole or a character they own or see a token of.
+ * One under the manual fog is not drawn for them (drawnFor), and is answered as one that is not there.
  * `controlled` is whether the person acting controls it. `by` 'sent': every token they are sent, an obscured one too.
  */
 export async function resolveTargets(member: EffectMember, targets: EffectApply['targets'], by: 'tokenIds' | 'sent' = 'tokenIds'): Promise<EffectOutcome<{ targets: Target[] }>> {
@@ -557,20 +581,22 @@ export async function resolveTargets(member: EffectMember, targets: EffectApply[
   const rawTokens = gm ? (tokenIds.length ? await campaignTokens(member.campaignId) : new Map()) : seen?.raw ?? new Map();
   const bound = tokenIds.flatMap((id) => (rawTokens.get(id)?.characterId ? [rawTokens.get(id)!.characterId as string] : []));
   const owners = await campaignCharacters(member.campaignId, [...new Set([...characterIds, ...bound])]);
+  const drawn = gm ? () => true : await drawnFor(member, seen);
+  const drawnOf = (characterId: string) => !!seen && [...seen.tokenIds].some((id) => seen.raw.get(id)?.characterId === characterId && drawn(id));
 
   const out = new Map<string, Target>();
   for (const t of targets) {
     if ('characterId' in t) {
       const owner = owners.get(t.characterId);
       // A player is told the same of a character that is not there and one they are not sent.
-      if (!gm && (owner === undefined || (owner !== member.userId && !seen?.characterIds.has(t.characterId)))) return refuse('You cannot see that character');
+      if (!gm && (owner === undefined || (owner !== member.userId && !drawnOf(t.characterId)))) return refuse('You cannot see that character');
       if (owner === undefined) return refuse('Character not found');
       out.set(`c:${t.characterId}`, { characterId: t.characterId, controlled: gm || owner === member.userId });
       continue;
     }
     const token = rawTokens.get(t.tokenId);
     // The same answer for a token that is not there, one on another map and one they are not sent.
-    if (!gm && (!token || !seen?.[by].has(t.tokenId))) return refuse('You cannot see that token');
+    if (!gm && (!token || !seen?.[by].has(t.tokenId) || !drawn(t.tokenId))) return refuse('You cannot see that token');
     if (!token) return refuse('Token not found');
     const characterId = token.characterId && owners.has(token.characterId) ? token.characterId : null;
     if (characterId) {

@@ -12,6 +12,7 @@
 import { useState } from 'react';
 import { useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
 import socket from '@/services/socket';
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -28,6 +29,7 @@ export default function ControlSlot({ token, gmView, interactive }: TokenCardSlo
   const classIcons = useCharacterIcons();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const previewing = useTableChrome((s) => s.playerPreview);
   const held = gmView ? undefined : effects.find((e) => e.control && e.canGiveBack && !e.pending);
   if (!held?.control) return null;
   const name = tokenDisplayName(token);
@@ -49,7 +51,7 @@ export default function ControlSlot({ token, gmView, interactive }: TokenCardSlo
           slots={[{
             width: GIVE_BACK_SLOT,
             node: interactive && (
-              <Button variant="soft" className="w-full px-0!" loading={busy} onClick={giveBack} aria-label={`Give back ${name}`}>
+              <Button variant="soft" className="w-full px-0!" loading={busy} disabled={previewing} onClick={giveBack} aria-label={`Give back ${name}`}>
                 Give back
               </Button>
             ),
@@ -57,7 +59,7 @@ export default function ControlSlot({ token, gmView, interactive }: TokenCardSlo
         />
       </ul>
       {/* The row's 10 px under its text count in the 12 px to the note (mock r7: row + hint). */}
-      <Hint className="-mt-2.5">{`You move and act with this creature on its turn${interactive ? '. Give back hands it back now' : ''}`}</Hint>
+      <Hint className="-mt-2.5">{`You move and act with this creature on its turn${!interactive ? '' : previewing ? `. ${PREVIEW_OFF}` : '. Give back hands it back now'}`}</Hint>
       {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
     </Block>
   );

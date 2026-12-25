@@ -159,7 +159,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
   const fullHead = (
     <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 pt-3 outline-hidden', wide && 'pb-4')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
-      <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={showEffects} />} buttons={menu}
+      <HeadName name={head.name} type={head.type} identity={head.identity} rings={<Rings head={head} onPick={showEffects} />} buttons={menu}
         {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
       <FormSwitch props={props} core={core} onPage={showPage} />
       {head.hp && (

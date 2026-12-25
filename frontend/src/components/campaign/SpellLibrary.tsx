@@ -427,7 +427,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
         {children && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Map area</dt><dd className="text-ink">{spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area'}</dd></>}
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
-      {full.isLoading && <p className="text-ink-muted">Loading description...</p>}
+      {full.isLoading && <p className="text-ink-muted">Loading description.</p>}
       {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown terms>{leavesOut(withoutHigherLevelText, full.data.description) ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
@@ -438,7 +438,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
 const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
 
 /** A school's library symbol, as a select's option shows it. */
-const schoolIcon = (school: string) => school ? <span aria-hidden="true" className="size-4 shrink-0 bg-current" style={{ maskImage: `url("${spellSymbol(school).src}")`, WebkitMaskImage: `url("${spellSymbol(school).src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
+const schoolIcon = (school: string, closed?: boolean) => school ? <span aria-hidden="true" className={cn('shrink-0 bg-current', closed ? 'size-3.5' : 'size-4')} style={{ maskImage: `url("${spellSymbol(school).src}")`, WebkitMaskImage: `url("${spellSymbol(school).src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
 
 /** The Spell Library's editor (sketch bibliothek ed-spell). `initial` is what it opens with; `onSave` throws where the server refuses. */
 export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClose }: {
@@ -538,7 +538,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
       </div>
       <EditorField label="Look">
         <Select aria-label="Look" value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className={SELECT_BOX}
-          optionIcon={(v) => { const type = readDamageType(v); return type ? <DamageTypeIcon type={type} /> : <span aria-hidden="true" className="size-4 shrink-0" />; }}>
+          optionIcon={(v, closed) => { const type = readDamageType(v); return type ? <DamageTypeIcon type={type} size={closed ? 14 : 16} /> : <span aria-hidden="true" className="size-4 shrink-0" />; }}>
           {AREA_ELEMENTS.map((el) => <option key={el} value={el}>{AREA_ELEMENT_STYLES[el].name}</option>)}
         </Select>
       </EditorField>
