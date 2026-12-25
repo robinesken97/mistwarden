@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (Divine Smite keeps its die)
+- Divine Smite no longer loses its extra die against Undead and Fiends when the target is picked after the smite, or when slots are taken off by hand and none is left to ask about at the hit.
+
+### Changed (the old 5E sheet goes)
+- A 5E sheet opened in its window is the new sheet. It asks about Undead or Fiend for a smite against a target of unknown kind, saves fewer prepared spells than the maximum, and closes a concentration save in every mode.
+
+### Added (the new character sheet)
+- In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
+
 ### Fixed (asked once, told only what changed)
 - A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After ten minutes, when the server no longer knows the first use, it counts as a new one.
 - A net thrown after another weapon in the same Attack action is no longer taken silently: a player is asked, the DM is told.
