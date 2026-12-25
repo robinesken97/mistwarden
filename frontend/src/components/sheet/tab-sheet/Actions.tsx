@@ -162,7 +162,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
       send: async ([ally]) => {
         const helped = useGameStore.getState().tokens[ally];
         chooseTargets({
-          ...choice, reachFt: { near: 5 }, words: { line: `Choose the enemy ${helped ? tokenDisplayName(helped) : 'your ally'} attacks, or a task.`, done: '' }, withoutWord: 'A task',
+          ...choice, reachFt: { near: 5 }, words: { line: `Choose ${helped ? `${tokenDisplayName(helped)}'s` : 'your ally\'s'} enemy, or a task.`, done: '' }, withoutWord: 'A task',
           without: () => void take({ help: 'check', targetTokenId: ally }).then(said),
           send: async ([enemy]) => {
             if (enemy === ally) return { ok: false, error: 'Choose an enemy.', unsent: true };

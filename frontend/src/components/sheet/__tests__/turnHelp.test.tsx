@@ -37,7 +37,7 @@ describe('Help', () => {
     expect(useTargets.getState().choice?.words?.line).toBe('Choose who you help.');
     await step('mira');
     expect(socket.takeStandardAction).not.toHaveBeenCalled();
-    expect(useTargets.getState().choice).toMatchObject({ words: { line: 'Choose the enemy Mira attacks, or a task.' }, withoutWord: 'A task', reachFt: { near: 5 } });
+    expect(useTargets.getState().choice).toMatchObject({ words: { line: "Choose Mira's enemy, or a task." }, withoutWord: 'A task', reachFt: { near: 5 } });
     await step('ogre');
     expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'help', help: 'attack', targetTokenId: 'ogre', allyTokenId: 'mira' });
     expect(useTargets.getState().choice).toBeNull();
