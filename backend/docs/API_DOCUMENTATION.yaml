@@ -7816,6 +7816,9 @@ paths:
           hit dice change made over the socket. Without it the save is made
           whatever changed in between. A 200 response carries the new
           `updatedAt` for the next save.
+        - A 5E save by anyone but the GM that attunes a second copy of an item
+          (the same name) answers 403 with the `code` `ATTUNED_TO_A_COPY`. Two
+          copies attuned before stay as they are.
         - When the saved `tokenImageUrl` actually changes, every map token
           bound to this character (found by its `characterId`, in any
           campaign, not only this character's own) has its picture set to the
@@ -7834,9 +7837,6 @@ paths:
           it is the campaign's current map; it counts as a token change for
           the initiative resend and `tokensChanged` below. A failure here is
           logged and does not fail the save.
-        - A 5E save by anyone but the GM that attunes a second copy of an item
-          (the same name) answers 403 with the `code` `ATTUNED_TO_A_COPY`. Two
-          copies attuned before stay as they are.
         - If the character is in a campaign and its owner is still a member,
           the update broadcasts `character.updated` to that campaign with
           `characterId`, `character`, `userId` and `tokensChanged`, and also
