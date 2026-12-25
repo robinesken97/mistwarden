@@ -4,9 +4,15 @@
 import { Fragment, type ReactNode } from 'react';
 
 // The library drawings, inline: they print black and stay vectors, which a CSS mask (the screen's SymbolGlyph) or an <img> filter would not.
-const RAW = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
-const URLS = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const RAW = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../../assets/dice/d20-20.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+const URLS = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../../assets/dice/d20-20.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const BY_URL = new Map(Object.entries(URLS).map(([path, url]) => [url, RAW[path]!.replace(/#fff\b/g, 'currentColor').replace(/>\s+</g, '><').trim()]));
+const BY_NAME = new Map(Object.entries(URLS).map(([path, url]) => [path.split('/').pop()!.replace('.svg', ''), BY_URL.get(url)!]));
+
+/** A drawing by its file name, placed at x/y with a side of `size`, to stand inside another SVG (PrintArt). */
+export function placedDrawing(name: string, x: number, y: number, size: number): string {
+  return (BY_NAME.get(name) ?? '').replace(/^.*?(<svg)([^>]*>)/s, (_, svg: string, rest: string) => `${svg} x="${x}" y="${y}" width="${size}" height="${size}"${rest.replace(/ (width|height)="[^"]*"/g, '')}`);
+}
 
 /** A symbol before its word; hidden from screen readers, which read the word. */
 export function Ico({ children }: { children: ReactNode }) {

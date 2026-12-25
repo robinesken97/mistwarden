@@ -12,6 +12,7 @@ import { Circle, CircleCheckBig, Coins, Crosshair, Eye, Feather, Footprints, Hea
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ico, Parts, PrintPicture } from './PrintSymbol';
+import { PrintPages } from './PrintPages';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
@@ -131,8 +132,8 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
   return <span className="pp-mark" role={on || expert ? 'img' : undefined} aria-label={expert ? 'expertise' : on ? 'proficient' : undefined}><i data-on={expert ? 'expert' : on ? 'on' : undefined} /></span>;
 }
 
-/** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. */
-export function PrintSheet({ character, derived, linked }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null> }) {
+/** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
+export function PrintSheet({ character, derived, linked, art = true }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; art?: boolean }) {
   const data = character.data as FifthEditionCharacterData;
   // Weight only where the character's campaign tracks encumbrance (p12).
   const weighs = showsItemWeight(character.campaign);
@@ -183,10 +184,8 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
     data.experiencePoints !== undefined && `XP ${xpText(data.experiencePoints)}`,
   ].filter(Boolean);
 
-  return (
-    <>
-      <section className="print-page print-paper" data-print-part="sheet">
-        <header className="print-keep">
+  const first = [
+        <header key="head" className="print-keep">
           <div className="pp-title">{data.characterName || character.name || 'Unnamed Character'}</div>
           <div className="pp-subtitle">Level {data.level} {data.race} <PrintPicture src={classPicture({ name: classNames[0]! })} />{data.class}</div>
           {identity.length > 0 && <div className="pp-muted"><Parts parts={identity} /></div>}
@@ -199,8 +198,8 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
               </div>
             ))}
           </div>
-        </header>
-
+        </header>,
+        <Fragment key="abilities">
         {stats && (
           <>
             <h2 className="pp-h print-heading">
@@ -227,8 +226,8 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             </div>
           </>
         )}
-
-        <div className="pp-columns">
+        </Fragment>,
+        <div key="columns" className="pp-columns">
           <div>
             <h2 className="pp-h print-heading">Skills</h2>
             <ul className="pp-checklist print-keep" style={{ columns: 1 }}>
@@ -316,7 +315,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
               </table>
               {types.length + named.length > 0 && (
                 <p className="pp-marks pp-marks-grid" aria-hidden="true">
-                  {types.map((type) => <span key={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
+                  {types.map((type) => <span key={type} data-damage={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
                   {named.map((word) => <span key={word}><FactIcon word={word} />{word}</span>)}
                 </p>
               )}
@@ -325,7 +324,8 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
               <p className="pp-muted">None recorded</p>
             )}
           </div>
-        </div>
+        </div>,
+        <Fragment key="casting">
         {caster && (
           <>
             <h2 className="pp-h print-heading">Spellcasting</h2>
@@ -352,9 +352,19 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             </div>
           </>
         )}
-      </section>
-
-      <section className="print-page print-paper" data-print-part="sheet">
+        </Fragment>,
+  ];
+  // One block per feature, so that a long list runs on a next page between two of them.
+  const featureText = features.map((feature, idx) => (
+    <p key={idx} className="print-keep pp-text">
+      <FeatureSymbol name={feature.name} group={featureGroup.get(idx)} />
+      <strong><em>{feature.name}{feature.description ? '.' : ''}</em></strong>
+      {feature.description && <> {feature.description}</>}
+    </p>
+  ));
+  const featureBlocks = featureText.length > 0 ? featureText : [<p key="none" className="pp-muted">None recorded</p>];
+  const second = [
+        <Fragment key="proficiencies">
         <h2 className="pp-h print-heading">Proficiencies &amp; Languages</h2>
         <dl className="pp-dl print-keep">
           {([['Armor', proficiencies.armor], ['Weapons', proficiencies.weapons], ['Tools', proficiencies.tools], ['Languages', proficiencies.languages]] as const).map(([label, value]) => (
@@ -364,17 +374,14 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             </div>
           ))}
         </dl>
-
+        </Fragment>,
+        <Fragment key="features">
         <h2 className="pp-h print-heading">Features &amp; Traits</h2>
-        {features.length > 0 ? features.map((feature, idx) => (
-          <p key={idx} className="print-keep pp-text">
-            <FeatureSymbol name={feature.name} group={featureGroup.get(idx)} />
-            <strong><em>{feature.name}{feature.description ? '.' : ''}</em></strong>
-            {feature.description && <> {feature.description}</>}
-          </p>
-        )) : <p className="pp-muted">None recorded</p>}
-        {data.additionalFeaturesAndTraits && <p className="pp-text">{data.additionalFeaturesAndTraits}</p>}
-
+        {featureBlocks[0]}
+        </Fragment>,
+        ...featureBlocks.slice(1),
+        data.additionalFeaturesAndTraits && <p key="more" className="pp-text">{data.additionalFeaturesAndTraits}</p>,
+        <Fragment key="equipment">
         <h2 className="pp-h print-heading">Equipment</h2>
         {inventory.length > 0 ? (
           <table className="pp-table">
@@ -402,36 +409,34 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             <Parts parts={(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => `${currency[coin] ?? 0} ${coin}`)} />
           </p>
         )}
-      </section>
+        </Fragment>,
+  ];
+  const story = bio ? [
+        looks.length > 0 && (
+          <Fragment key="looks">
+            <h2 className="pp-h print-heading">Appearance</h2>
+            <p className="print-keep"><Parts parts={looks} /></p>
+          </Fragment>
+        ),
+        traits.length > 0 && (
+          <Fragment key="traits">
+            <h2 className="pp-h print-heading">Personality</h2>
+            <dl className="pp-dl print-keep">
+              {traits.map((key) => (
+                <div key={key} style={{ display: 'contents' }}><dt>{key.charAt(0).toUpperCase() + key.slice(1)}</dt><dd className="pp-text">{data.personality![key]}</dd></div>
+              ))}
+            </dl>
+          </Fragment>
+        ),
+        data.backstory?.trim() && (<Fragment key="backstory"><h2 className="pp-h print-heading">Backstory</h2><p className="pp-text">{data.backstory}</p></Fragment>),
+        allies && (
+          <Fragment key="allies">
+            <h2 className="pp-h print-heading">Allies &amp; Organizations</h2>
+            <p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p>
+          </Fragment>
+        ),
+        data.treasure?.trim() && (<Fragment key="treasure"><h2 className="pp-h print-heading">Treasure</h2><p className="pp-text">{data.treasure}</p></Fragment>),
+  ] : [];
 
-      {bio && (
-        <section className="print-page print-paper" data-print-part="sheet">
-          {looks.length > 0 && (
-            <>
-              <h2 className="pp-h print-heading">Appearance</h2>
-              <p className="print-keep"><Parts parts={looks} /></p>
-            </>
-          )}
-          {traits.length > 0 && (
-            <>
-              <h2 className="pp-h print-heading">Personality</h2>
-              <dl className="pp-dl print-keep">
-                {traits.map((key) => (
-                  <div key={key} style={{ display: 'contents' }}><dt>{key.charAt(0).toUpperCase() + key.slice(1)}</dt><dd className="pp-text">{data.personality![key]}</dd></div>
-                ))}
-              </dl>
-            </>
-          )}
-          {data.backstory?.trim() && (<><h2 className="pp-h print-heading">Backstory</h2><p className="pp-text">{data.backstory}</p></>)}
-          {allies && (
-            <>
-              <h2 className="pp-h print-heading">Allies &amp; Organizations</h2>
-              <p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p>
-            </>
-          )}
-          {data.treasure?.trim() && (<><h2 className="pp-h print-heading">Treasure</h2><p className="pp-text">{data.treasure}</p></>)}
-        </section>
-      )}
-    </>
-  );
+  return <PrintPages art={art} groups={[first, second, story]} />;
 }

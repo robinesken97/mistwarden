@@ -70,6 +70,28 @@ export function inPages<T>(items: readonly T[], size: number): T[][] {
 }
 
 /**
+ * Blocks of known height onto pages of `room` height (0: not measured, all
+ * fit): a block with `starts` opens a new page, a block never splits, and one
+ * taller than a page stands alone on a page that is not `framed`.
+ */
+export function packPages(heights: readonly number[], starts: readonly boolean[], room: number): Array<{ blocks: number[]; framed: boolean }> {
+  const pages: Array<{ blocks: number[]; framed: boolean }> = [];
+  let used = 0;
+  heights.forEach((height, i) => {
+    const framed = !room || height <= room;
+    const page = pages[pages.length - 1];
+    if (!page || starts[i] || !framed || !page.framed || (room && used + height > room)) {
+      pages.push({ blocks: [i], framed });
+      used = height;
+    } else {
+      page.blocks.push(i);
+      used += height;
+    }
+  });
+  return pages;
+}
+
+/**
  * A spell text cut to what fits on a card, at a word; `cut` says whether
  * anything was left out.
  *

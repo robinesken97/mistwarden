@@ -87,6 +87,112 @@
   }
 }
 
+/*
+ * Artwork (the page's switch): lilac heads and marks, damage symbols in the
+ * app's hues darkened to at least 3:1 on white, text black as before. Without
+ * it the sheet is plain black and white.
+ */
+.print-root[data-art] {
+  --pp-head: #6552ad;
+}
+.print-root[data-art] :is(.pp-h, .pp-card-name, .pp-spell-name),
+.print-root[data-art] .pp-h .pp-ico svg {
+  color: var(--pp-head) !important;
+}
+.print-root[data-art] .pp-mark i[data-on] {
+  border-color: var(--pp-head);
+}
+.print-root[data-art] :is([data-damage='acid'], [aria-label='Acid']) svg { color: #78983f !important; }
+.print-root[data-art] :is([data-damage='bludgeoning'], [aria-label='Bludgeoning']) svg { color: #7a5a2e !important; }
+.print-root[data-art] :is([data-damage='cold'], [aria-label='Cold']) svg { color: #6194bb !important; }
+.print-root[data-art] :is([data-damage='fire'], [aria-label='Fire']) svg { color: #d4501c !important; }
+.print-root[data-art] :is([data-damage='force'], [aria-label='Force']) svg { color: #be282d !important; }
+.print-root[data-art] :is([data-damage='lightning'], [aria-label='Lightning']) svg { color: #b28806 !important; }
+.print-root[data-art] :is([data-damage='necrotic'], [aria-label='Necrotic']) svg { color: #987ee3 !important; }
+.print-root[data-art] :is([data-damage='piercing'], [aria-label='Piercing']) svg { color: #a8562a !important; }
+.print-root[data-art] :is([data-damage='poison'], [aria-label='Poison']) svg { color: #629e0d !important; }
+.print-root[data-art] :is([data-damage='psychic'], [aria-label='Psychic']) svg { color: #ec4899 !important; }
+.print-root[data-art] :is([data-damage='radiant'], [aria-label='Radiant']) svg { color: #b9820f !important; }
+.print-root[data-art] :is([data-damage='slashing'], [aria-label='Slashing']) svg { color: #b3403a !important; }
+.print-root[data-art] :is([data-damage='thunder'], [aria-label='Thunder']) svg { color: #a02864 !important; }
+
+/*
+ * A framed page: a box of known height, the art behind what it holds, 5 mm and
+ * more between its lines and the text. 250 mm leaves room on Letter (259 mm
+ * between the margins) and in an iPad's print. A block taller than a page
+ * flows outside any frame, at the same width.
+ */
+.pp-framed,
+.pp-unframed {
+  width: 190mm;
+  padding-inline: 8mm;
+  box-sizing: border-box;
+}
+.pp-framed {
+  position: relative;
+  isolation: isolate;
+  height: 250mm;
+  padding-block: 11mm 9mm;
+  break-inside: avoid;
+}
+/* A block's height must not depend on where it lands, or measuring and packing loop: no first-on-page rules. */
+.pp-block {
+  display: flow-root;
+}
+/* Framed pages are narrower: seven tiles stay in one row, so that page one holds on one sheet. */
+.pp-framed .pp-tiles:has(> :nth-child(7)) {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 1.5mm;
+}
+.pp-framed .pp-tiles:has(> :nth-child(7)) .pp-tile {
+  padding-inline: 0.5mm;
+}
+.pp-framed .pp-tiles:has(> :nth-child(7)) .pp-label {
+  font-size: 6.1pt;
+}
+/* The height the blocks of one page may take together, measured: the box less its padding and a little for a printer's rounding. */
+.pp-room {
+  position: absolute;
+  visibility: hidden;
+  height: 229mm;
+}
+.pp-pages + .print-page {
+  break-before: page;
+}
+.pp-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+.pp-art .pp-line,
+.pp-art .pp-line-thin {
+  stroke: var(--pp-head);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pp-art .pp-line-thin {
+  stroke: #b3a7dd;
+  stroke-width: 0.8;
+}
+.pp-art .pp-flame {
+  fill: #d8871a;
+}
+.pp-art .pp-symbols {
+  color: var(--pp-head);
+  fill: currentColor;
+}
+.pp-art .pp-moon { fill: #f8f1e2; }
+.pp-art .pp-moon-core { fill: #f7e7c6; }
+.pp-art .pp-far { fill: #f3f0fb; }
+.pp-art .pp-tower { fill: #ddd6f0; }
+.pp-art .pp-near { fill: #e9e4f6; }
+.pp-art .pp-window { fill: #f0b557; }
+.pp-art .pp-mist { fill: #fff; opacity: 0.75; }
+
 /* Breaks. */
 .print-page + .print-page {
   break-before: page;

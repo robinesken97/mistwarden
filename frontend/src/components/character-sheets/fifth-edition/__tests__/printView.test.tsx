@@ -13,7 +13,9 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { PrintSheet } from '../print/PrintSheet';
-import { cardText, collectPrintSpells, inPages, CARD_TEXT_MAX } from '@/utils/printSpells';
+import { cardText, collectPrintSpells, inPages, packPages, CARD_TEXT_MAX } from '@/utils/printSpells';
+import { contrastRatio } from '@/utils/color';
+import printCss from '@/styles/print.css?raw';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
 const api = vi.hoisted(() => ({
@@ -102,6 +104,47 @@ describe('the spells a spellbook prints', () => {
     expect(cut.text.endsWith('word…')).toBe(true);
     expect(cardText('Short.')).toEqual({ text: 'Short.', cut: false });
     expect(cardText('One.\n\nTwo.')).toEqual({ text: 'One.\nTwo.', cut: false });
+  });
+});
+
+describe('the artwork of the printed sheet', () => {
+  it('packs blocks onto pages without splitting one, and takes the frame off a block taller than a page', () => {
+    expect(packPages([50, 40, 40], [true, false, false], 100)).toEqual([{ blocks: [0, 1], framed: true }, { blocks: [2], framed: true }]);
+    expect(packPages([10, 10], [true, true], 100)).toHaveLength(2);
+    expect(packPages([10, 150, 10], [true, false, false], 100)).toEqual([{ blocks: [0], framed: true }, { blocks: [1], framed: false }, { blocks: [2], framed: true }]);
+    // Not measured (no layout): one page to a group.
+    expect(packPages([0, 0], [true, false], 0)).toEqual([{ blocks: [0, 1], framed: true }]);
+  });
+
+  it('stands behind every sheet page, hidden from readers, the night scene only on the first', async () => {
+    renderPage('?show=sheet');
+    await screen.findByRole('switch', { name: 'Artwork' });
+    const pages = [...document.querySelectorAll('section.print-page')];
+    const art = pages.map((page) => page.querySelector('svg.pp-art'));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(art.every((svg) => svg?.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(art.map((svg) => svg!.getAttribute('data-art-scene'))).toEqual(pages.map((_, i) => (i === 0 ? 'night' : 'hills')));
+  });
+
+  it('is on until switched off, and off leaves the plain sheet', async () => {
+    renderPage('?show=sheet');
+    const toggle = await screen.findByRole('switch', { name: 'Artwork' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(document.querySelector('.pp-art')).toBeNull());
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(document.querySelector('.print-root')).not.toHaveAttribute('data-art');
+    expect(document.querySelector('.pp-framed, .pp-block')).toBeNull();
+    expect(document.querySelectorAll('section.print-page')).toHaveLength(2);
+  });
+
+  it('draws every coloured mark at 3 to 1 or more on white', () => {
+    const colours = [...printCss.matchAll(/(?:--pp-head: |\[aria-label='\w+'\]\) svg \{ color: )(#[0-9a-f]{6})/g)].map((m) => m[1]!);
+    expect(colours).toHaveLength(14); // the heads and the thirteen damage types
+    for (const colour of colours) {
+      const rgb = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) as [number, number, number];
+      expect(contrastRatio(rgb, [255, 255, 255]), colour).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 

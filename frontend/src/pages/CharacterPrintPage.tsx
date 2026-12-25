@@ -21,6 +21,7 @@ import { TABLE_CARD } from '@/constants/layout';
 import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -76,6 +77,7 @@ function PrintView({ character }: { character: Character }) {
   const [params, setParams] = useSearchParams();
   const part = pick<Part>(params.get('show'), PARTS, 'sheet');
   const layout = pick<SpellbookLayout>(params.get('layout'), LAYOUTS, 'cards');
+  const art = params.get('art') !== 'off';
   const { spells, ready: spellsReady } = usePrintSpells(character);
   // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
   const data = character.data as FifthEditionCharacterData;
@@ -131,6 +133,12 @@ function PrintView({ character }: { character: Character }) {
                 disabled={part === 'sheet'}
               />
             </div>
+            <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
+              <FieldLabel as="div">Artwork</FieldLabel>
+              <div className="flex h-10 items-center pointer-coarse:h-12">
+                <OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
+              </div>
+            </div>
             <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className="md:ml-auto">
               {ready ? 'Print' : 'Loading'}
             </Button>
@@ -147,8 +155,8 @@ function PrintView({ character }: { character: Character }) {
           {form.error && <p role="alert" className="mx-4 mt-4 rounded-xl border border-hairline p-4 text-sm text-danger-ink">{form.error}</p>}
         </div>
         <div ref={paper.ref} className={cn('mt-4 bg-surface-dark p-4 md:min-h-0 md:flex-1 md:overflow-y-auto print:contents', scrollFade(paper.more, { axis: 'y' }))}>
-          <div className="print-root">
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} />}
+          <div className="print-root" data-art={art || undefined}>
+            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} art={art} />}
             {part !== 'sheet' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
           </div>
         </div>
