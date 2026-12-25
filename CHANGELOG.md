@@ -4,6 +4,26 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (class features up to 10th level)
+- **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
+- **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
+- **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
+
+### Fixed (small server points)
+- A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples, shoves and pushes. A Perception check at it says nothing of the light there, and the chat names a pushed creature only where every player is shown it. Their own characters stay free to choose, and so does everything for the DM.
+- The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.
+- A travel day whose answer was lost survives a reload of the page and still counts once. Sent again with other hours, the window says that the day is already rolled.
+- Deleting an item no longer brings back effects that were taken off an item below it, and no longer gives one item the effects of another with the same name. Where two items differ in nothing but their effects and one is deleted by a page that does not know of effects, the other is left without any, to be set again.
+
+### Fixed (more shapes of text in a book import)
+- A creature whose hit points, challenge or Armor Class are a sentence is imported with the sentence among its traits and no number; the check names it. One without actions or hit points, and a spell without classes, is named too.
+- Read as they are printed: names ending in "?" or "!" or with a comma, "Juggler Actions" as ordinary actions, a bonus action with its options, "Reaction" in the singular, challenge and proficiency bonus on one line, lore above the size line, and an object with its fields on one line.
+- A line `**Feat: Name**` with its prerequisite below is that feat, also in a file of other things. A species is read from a list of traits without a "... Traits" heading, a subrace from "... Subraces" or "have the ... traits plus the traits below", and a size from the height where none is named.
+- A species under a plural heading ("Glimmers" over "Glimmer Traits") is stored under the singular. A book imported before keeps its entry of the plural name beside it until that is deleted.
+- A species with an overlong description is no longer refused: the text next to its traits is kept, and the check says so.
+
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
 
@@ -26,6 +46,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (the new character sheet)
 - In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
+
+### Added (artwork on the printed sheet)
+- Every page of the printed sheet has a frame, a lantern and five symbols, the first one a night scene behind the content and later ones pale hills; group heads are lilac and damage symbols coloured. The switch **Artwork** on the print page turns it off for the plain black and white sheet.
+- Page one of the printed sheet has the class features, feats and traits with what is filled in by hand: empty circles for uses, boxes for point pools and foretold rolls, and the dice and save DCs. Each of them is a row with its short sentence underneath. Where page one has no room for all of them, feats and traits start under the attacks, class features run on under them, and the rest opens page two, and the text of an imported book's feature is read from the library. Hit points, hit dice, death saves, exhaustion, inspiration and spell slots are empty fields. The print page has a choice of A4 or Letter.
+- What follows page one runs on in one flow: each block starts under the one before, a group that runs on says "continued" over its rows on the next page, and printed together with the sheet the spells stand in it under heads by level with their slots.
+- Spells print as cards with all facts and the whole text, under "Spellcasting" and a head per level with its slots. Prepared is a circle to tick by hand. Spells a feature gives without a slot print too, and with more than one source of spells every card says what it is cast with. The list layout of the print page is gone.
+- Equipment prints grouped (worn and held, potions and scrolls, gear, treasure) with coins and load, personality in four boxes, the backstory framed. A long card text stands in two level columns, and a sheet of many classes keeps its head line, hit dice and Spellcasting in order.
+- On page one Class features and Feats and traits run across the whole width in two columns that end level, and Proficiencies and languages stand under Attacks where there is room. Classes are parted by a line, the player's name stands beside the character's, and a single item no longer says x 1.
+- Common gear, packs, tools and instruments have a symbol of their own on the printed sheet, in the Inventory and in the Item Library.
 
 ### Fixed (asked once, told only what changed)
 - A use sent again after a lost answer says that the earlier one counted ("Your earlier use counted: 9 left."), and the next press is a new use.

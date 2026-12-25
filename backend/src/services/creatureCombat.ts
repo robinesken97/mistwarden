@@ -56,6 +56,8 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
+// A cycle (initiative.ts imports this file), used at call time only.
+import { resendInitiativeState } from './initiative';
 
 /** A token a stat block drives: one with a stat block and no character. */
 export const isStatBlockCreature = (token: Token | undefined): token is Token => !!token && !token.characterId && !!token.statBlock && typeof token.statBlock === 'object';
@@ -203,6 +205,8 @@ export async function updateCreature(io: Server, campaignId: string, mapId: stri
   if ('error' in written) return written;
   await sendCreatureState(io, campaignId, mapId, written.token);
   if (changed) await sendMapNow(io, campaignId, mapId, 'everyone', changed);
+  // The DM's order names the form; a player's copy of it is the one they have, and is not sent.
+  if (changed && getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await resendInitiativeState(io, campaignId);
   return { creature: creatureView(written.token.statBlock, written.token.creatureState) };
 }
 

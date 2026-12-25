@@ -118,7 +118,7 @@ beforeAll(async () => {
     ],
   });
   const map = (name: string, toks: unknown) => prisma.map.create({
-    data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(toks) },
+    data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(toks) },
   });
   mapId = (await map('Hall', tokens())).id;
   otherMapId = (await map('Cellar', [])).id;

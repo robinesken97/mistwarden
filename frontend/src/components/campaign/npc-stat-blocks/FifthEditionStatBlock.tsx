@@ -12,6 +12,7 @@ import type { NpcStatBlock } from '@/types';
 import type { RollOption } from '@/utils/characterRolls';
 import { actionRolls, buildNpcRolls } from '@/utils/npcRolls';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
+import { runInName } from './buildStatBlock';
 import { ABILITY_KEYS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { SHEET_COLUMN } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { SheetHead } from '@/components/character-sheets/fifth-edition/components/SheetHead';
@@ -127,7 +128,7 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
 
       {/* ── Core stats ── */}
       <div className="border-b border-warning/20 pb-1.5 space-y-0.5">
-        <div><span className="font-semibold text-warning-ink">Armor Class</span> {statBlock.ac}{statBlock.armorDescription && ` (${statBlock.armorDescription})`}</div>
+        {statBlock.ac != null && <div><span className="font-semibold text-warning-ink">Armor Class</span> {statBlock.ac}{statBlock.armorDescription && ` (${statBlock.armorDescription})`}</div>}
         {statBlock.hpMax != null && (
           <div>
             <span className="font-semibold text-warning-ink">Hit Points</span> {statBlock.hpMax}
@@ -250,7 +251,7 @@ function ActionSection({ title, items, kind, onRoll }: {
       <div className="space-y-1.5">
         {items.map((item, i) => (
           <div key={i} className="leading-snug">
-            <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
+            <span className="font-semibold italic text-ink">{runInName(item.name)}</span>{' '}
             <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown terms>{item.description}</Markdown></span>
             <RollButtons rolls={onRoll && kind && item.name ? rollsOf(item) : []} onRoll={(expression, purpose) => onRoll?.(expression, purpose)} />
           </div>
@@ -268,7 +269,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
   // As the picker's row shows them (Walk, Climb, each with its symbol); a speed that names none of them stays as printed.
   const speeds = speedParts(b.speed, cn(PART_ICON, 'text-ink-secondary'), 14);
   const facts: Array<[string, ReactNode, ReactNode]> = [
-    ['Armor Class', <Shield className={FACT_ICON} />, `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
+    ['Armor Class', <Shield className={FACT_ICON} />, b.ac != null && `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
     ['Speed', <Footprints className={FACT_ICON} />, speeds.length ? <p className="parts-line"><span className="library-row-parts text-ink!">{speeds}</span></p> : b.speed],
     ['Initiative', <Zap className={FACT_ICON} />, parts.initiative],
     ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
@@ -285,7 +286,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     <div className="flex flex-col gap-4">
       {items.map((item) => (
         <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
-          <span className="font-bold text-ink">{item.name}.</span> <Markdown terms>{item.description}</Markdown>
+          <span className="font-bold text-ink">{runInName(item.name)}</span> <Markdown terms>{item.description}</Markdown>
         </div>
       ))}
     </div>

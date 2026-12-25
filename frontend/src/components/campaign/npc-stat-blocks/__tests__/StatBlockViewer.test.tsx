@@ -60,3 +60,11 @@ it('prints negative saves and skills with a minus, and names them, in a Flexible
   expect(container.textContent).toContain('Sleight of Hand +3, Stealth -2');
   expect(container.textContent).not.toContain('+-');
 });
+
+it.each([GameSystem.FIFTH_EDITION, GameSystem.FANTASY_D20, null])('leaves out an Armor Class and hit points an imported creature has no number for (%s)', (gameSystem) => {
+  const statBlock: NpcStatBlock = { ...base, ac: undefined, hpMax: undefined, traits: [{ name: 'Hit Points', description: 'equal to its keeper\'s' }, { name: 'Lost, Friend?', description: 'It points the way.' }] };
+  const { container } = render(<StatBlockViewer statBlock={statBlock} tokenName="Pebble" gameSystem={gameSystem} />);
+  expect(container.textContent).not.toMatch(/undefined|NaN|\bAC\b|Armor|\bHP\b/);
+  expect(container.textContent).toContain('Hit Points. equal to its keeper\'s');
+  expect(container.textContent).toContain('Lost, Friend? It points');
+});

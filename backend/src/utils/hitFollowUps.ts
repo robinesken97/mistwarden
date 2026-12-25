@@ -13,6 +13,7 @@ import { ABILITY_LABELS, costAmount, costPayerNames, fifthEditionSpellSaveDC, ty
 import { formulaValue } from './rules/effects/formula';
 import { ammoKindOf, weaponAmmoKind } from './rules/itemUse';
 import type { DamageRollPart } from './rules/effects/damageParts';
+import type { BonusAttackBy } from './rules/effects/bonusAttacks';
 import type { SourcedTrigger } from './rules/effects/evaluate';
 import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, TurnHook } from './rules/effects/model';
 
@@ -40,6 +41,10 @@ export interface PlannedFollowUp {
   plain: DamageRollPart[];
   /** What the attacker must agree to pay, and from what (model.ts Trigger `cost`). */
   cost?: FeatureCost;
+  /** One of several things its feature may do, the attacker's to pick (model.ts Trigger `option`). */
+  option?: string;
+  /** Feet the creature is pushed straight away from the attacker. */
+  push?: number;
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -73,11 +78,12 @@ function effectText(effect: Effect, clock: PlannedFollowUp['clock']): string {
 }
 
 /** "Constitution saving throw, DC 11: 2d8 poison damage, half on a success". */
-function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain'>): string {
+function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push'>): string {
   const gives = [
     ...(plan.plain.length ? [`${partsText(plan.plain)} with the hit`] : []),
     ...(plan.damage.length ? [`${partsText(plan.damage)}${plan.save?.half ? ', half on a success' : ''}`] : []),
     ...(plan.effect ? [effectText(plan.effect, plan.clock)] : []),
+    ...(plan.push ? [`pushed ${plan.push} feet away`] : []),
   ].join('; ');
   const save = plan.save ? `${ABILITY_LABELS[plan.save.ability]} saving throw, DC ${plan.save.dc}` : '';
   return cut([save, gives].filter(Boolean).join(': '));
@@ -160,11 +166,11 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
 /** What a cost comes to on this sheet: "1 Ki". */
 export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
 
-/** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack. */
-export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false): PlannedFollowUp[] {
-  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+/** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a bonus attack's only for that one (`bonus`). */
+export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy): PlannedFollowUp[] {
+  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
-      name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }),
+      name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),
       ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }),
     };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
@@ -178,6 +184,10 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       const plan = { ...base, ...save, damage: t.save || t.cost ? parts : [], plain: t.save || t.cost ? [] : parts };
       return { ...plan, does: wordsOf(plan), notes: [] };
     }
+    if ('push' in a) {
+      const plan = { ...base, ...save, push: a.push };
+      return { ...plan, does: wordsOf(plan), notes: [] };
+    }
     if ('modifiers' in a) {
       const conditions = a.modifiers.flatMap((m): EffectCondition[] => (m.kind === 'condition' ? [m.condition] : []));
       const hooks = (t.hooks ?? []).flatMap((h): TurnHook[] => {
@@ -186,8 +196,9 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
         const again = dcOf(h.action.save.dc, sheet, applied === true);
         return again === null ? [] : [{ ...h, action: { ...h.action, save: { ...h.action.save, dc: again } } }];
       });
+      const unnamed = conditions.length === 0 && a.modifiers.some((m) => m.kind === 'noReactions') ? 'No reactions' : null;
       const effect: Effect = {
-        name: followUpEffectName(conditions), source: followUpEffectSource(conditions), modifiers: a.modifiers,
+        name: unnamed ?? followUpEffectName(conditions), source: unnamed ? { kind: 'condition', name: unnamed } : followUpEffectSource(conditions), modifiers: a.modifiers,
         duration: t.duration ?? { until: 'manual' }, ...(hooks.length > 0 && { hooks }), tone: 'harmful', ...(t.escape && { escape: t.escape }),
       };
       const plan = { ...base, ...save, effect };

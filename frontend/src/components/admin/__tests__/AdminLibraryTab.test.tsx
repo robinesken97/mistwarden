@@ -170,6 +170,23 @@ describe('Administration › Library', () => {
     await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledWith({ usersReadImportedTexts: true }));
   });
 
+  it('takes the feats of a file with another kind where the file marks them', async () => {
+    const report = (n: number, marked?: boolean) => ({ dryRun: true, counts: { imported: n, updated: 0, skipped: 0, errors: 0 }, marked });
+    api.importCreatureMarkdown.mockResolvedValue(report(0));
+    api.importSpellMarkdown.mockResolvedValue(report(3));
+    api.importItemMarkdown.mockResolvedValue(report(0));
+    api.importOptionMarkdown.mockImplementation(async (kind: string) => report(kind === 'feats' ? 1 : 0, kind === 'feats' || undefined));
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['# Roads'], 'roads.md', { type: 'text/markdown' }));
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+    const rows = within(await within(dialog).findByRole('list', { name: 'Found' })).getAllByRole('listitem');
+    expect(rows.map((li) => li.textContent)).toEqual(['Spells3', 'Feats1']);
+  });
+
   it('imports a book: a dry run of every kind, then only the kinds found and left on', async () => {
     const report = (n: number) => ({ dryRun: true, counts: { imported: n, updated: 0, skipped: 0, errors: 0 } });
     // The feat reader claims any headings: the spell file "holds" feats too, the feat file only feats; the item file items.

@@ -106,7 +106,7 @@ beforeAll(async () => {
   heroId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: toJson(hero()) } })).id;
   bobId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(hero()) } })).id;
   await prisma.campaignMembership.createMany({ data: [{ userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [heroId] }, { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [bobId] }] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   for (const who of WHO) {
@@ -552,6 +552,111 @@ describe('a follow-up that costs a use of another feature (Stunning Strike)', ()
     const byHand = await fist();
     expect(followUps(await eventAt(byHand, 'resolved'))).toMatchObject([{ name: 'Stunning Strike', result: 'byHand', notes: ['Costs 1 Ki'] }]);
     expect([cards('alice', shot), cards('alice', byHand), await used()]).toEqual([[], [], 4]);
+  });
+});
+
+describe('a follow-up of which the attacker picks one (Open Hand Technique)', () => {
+  type Offer = { id: string; eventId?: string; text: string; options?: Array<{ key: string; name: string }> };
+  const OPTIONS = ['Prone', 'Push 15 ft', 'No reactions'];
+  const cards = (who: Who, id: string) => heard[who].flatMap(([e, p]) => (e === 'reaction.offer' && (p as Offer).eventId === id ? [p as Offer] : []));
+  /** The Attack action first, as Flurry of Blows comes after it. */
+  const fight = () => setState(campaignId, {
+    active: true, round: 1, currentTokenId: 'hero',
+    combatants: [{ ...combatant('hero', heroId), economy: { action: true, bonus: false, reaction: false, movementFt: 0, counted: [{ id: 'first', took: 'attack', attack: true, monk: true }] } }, combatant('guard')],
+  });
+  const flurry = (over: object = {}) => strike('hero', 'Unarmed Strike', { weaponAttack: { range: 5 }, bonus: 'flurry', ...over }, 'alice');
+  const pick = async (id: string, option?: string, choice: 'use' | 'skip' = 'use') => {
+    const offer = await until(() => cards('alice', id)[0], 'the card');
+    return { offer, answer: await ask('reaction.resolve', { id: offer.id, choice, ...(option && { option }) }, 'alice') };
+  };
+  /** Picked, resolved and applied by the DM. */
+  const applied = async (option: string) => {
+    const id = await flurry();
+    expect((await pick(id, option)).answer).toMatchObject({ ok: true });
+    await eventAt(id, 'resolved');
+    expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    return eventAt(id, 'applied');
+  };
+  beforeEach(async () => {
+    await sheet({ classes: [{ name: 'Monk', level: 4, subclass: 'Way of the Open Hand' }], featuresAndTraits: [{ name: 'Open Hand Technique' }] });
+    fight();
+  });
+
+  it('offers the three on one card, to the attacker alone, and does nothing before one is picked', async () => {
+    const id = await flurry();
+    const offer = await until(() => cards('alice', id)[0], 'the card');
+    expect(offer).toMatchObject({ text: 'You hit Guard: Open Hand Technique?', options: OPTIONS.map((name) => ({ key: name, name })) });
+    expect([cards('bob', id), await rows(), await saveRolls()]).toEqual([[], [], []]);
+    // One of several, or none: not all, and nothing made up.
+    for (const option of [undefined, 'Stunned']) expect(await ask('reaction.resolve', { id: offer.id, choice: 'use', ...(option && { option }) }, 'alice')).toMatchObject({ ok: false });
+    expect(await ask('reaction.resolve', { id: offer.id, choice: 'use', option: 'Prone' }, 'alice')).toMatchObject({ ok: true });
+    const event = await eventAt(id, 'resolved');
+    expect(event.offered).toEqual([{ name: 'Open Hand Technique', spent: true, option: 'Prone' }]);
+    // The ki save DC: 8 + 3 + 0.
+    expect(followUps(event)).toMatchObject([{ name: 'Open Hand Technique', result: 'takes', save: { ability: 'dex', dc: 11 } }]);
+    expect(cards('alice', id)).toHaveLength(1);
+    await ask('combat.apply', { eventId: id });
+    await eventAt(id, 'applied');
+    expect((await tokenNow('guard')).conditions).toEqual(['Prone']);
+    expect(JSON.stringify(heard.bob)).not.toMatch(/Open Hand|offered|followUp|bonusAttack/);
+  });
+
+  it('pushes 15 feet away, once, and tells the players no feature; a passed save moves nobody', async () => {
+    await place({ hero: { position: { x: 1, y: 2 } }, guard: { position: { x: 2, y: 2 } } });
+    const event = await applied('Push 15 ft');
+    expect(followUps(event)).toMatchObject([{ result: 'takes', push: 15, save: { ability: 'str', dc: 11 } }]);
+    expect(event.targets[0].consequences).toEqual([{ kind: 'moved', feet: 15, status: 'applied', followUp: 0 }]);
+    expect((await tokenNow('guard')).position).toEqual({ x: 5, y: 2 });
+    await ask('combat.apply', { eventId: event.id });
+    expect((await tokenNow('guard')).position).toEqual({ x: 5, y: 2 });
+    expect(JSON.stringify(heard.bob)).not.toContain('Open Hand');
+
+    fight();
+    await place({ hero: { position: { x: 1, y: 2 } }, guard: { position: { x: 2, y: 2 }, statBlock: { ...WEAK, savingThrows: saves(50) } } });
+    expect(followUps(await applied('Push 15 ft'))).toMatchObject([{ result: 'saved' }]);
+    expect((await tokenNow('guard')).position).toEqual({ x: 2, y: 2 });
+  });
+
+  it('says how far it went where something stops it', async () => {
+    await place({ hero: { position: { x: 6, y: 2 } }, guard: { position: { x: 7, y: 2 } } });
+    expect((await applied('Push 15 ft')).targets[0].consequences).toEqual([{ kind: 'moved', feet: 10, status: 'applied', followUp: 0 }]);
+    expect((await tokenNow('guard')).position).toEqual({ x: 9, y: 2 });
+  });
+
+  it('takes the reactions without a save, until the end of the monk\'s next turn', async () => {
+    await applied('No reactions');
+    expect(await saveRolls()).toEqual([]);
+    expect(await rows()).toMatchObject([{ targetTokenId: 'guard', effect: { name: 'No reactions', modifiers: [{ kind: 'noReactions' }] } }]);
+    const turn = (prev: string, next: string, roundWrapped = false) => onTurnChange(getSocketInstance(), campaignId, { prev, next, roundWrapped });
+    await turn('hero', 'guard');
+    await turn('guard', 'hero', true);
+    expect(await rows()).toHaveLength(1);
+    await turn('hero', 'guard');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('is not offered on another hit, nor without the feature, and does nothing on a no', async () => {
+    const plain = await strike('hero', 'Unarmed Strike', { weaponAttack: { range: 5 } }, 'alice');
+    expect((await eventAt(plain, 'resolved')).targets[0].followUps).toBeUndefined();
+    const no = await flurry();
+    expect((await pick(no, undefined, 'skip')).answer).toMatchObject({ ok: true });
+    expect((await eventAt(no, 'resolved')).targets[0].followUps).toBeUndefined();
+    await sheet({ classes: [{ name: 'Monk', level: 4 }] });
+    fight();
+    const without = await flurry();
+    expect((await eventAt(without, 'resolved')).targets[0].followUps).toBeUndefined();
+    expect([cards('alice', plain), cards('alice', without)]).toEqual([[], []]);
+  });
+
+  it('is said to the DM where effects are kept by hand or no fight runs', async () => {
+    await automation({ effects: 'manual' });
+    expect(followUps(await eventAt(await flurry(), 'resolved')).map((f) => [f.result, f.does])).toEqual([
+      ['byHand', 'Dexterity saving throw, DC 11: prone'], ['byHand', 'Strength saving throw, DC 11: pushed 15 feet away'], ['byHand', 'no reactions until the end of the attacker\'s next turn'],
+    ]);
+    await automation({});
+    clearState(campaignId);
+    expect(followUps(await eventAt(await flurry(), 'resolved'))).toMatchObject(OPTIONS.map(() => ({ result: 'byHand', notes: ['Not offered: no fight is running. Ask the attacker which one'] })));
+    expect(await rows()).toEqual([]);
   });
 });
 
