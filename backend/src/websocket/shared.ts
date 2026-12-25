@@ -405,6 +405,16 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
   },
+  // Turn Undead: a use of Channel Divinity each, a save rolled per undead near; then the DM's card and the weaknesses.
+  'undead.turn': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many uses of Turn Undead at once. Wait a moment, then try again.',
+  },
+  'undead.turn.resolve': gmEvent('Turn Undead answers'),
+  'undead.weakness': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many weaknesses set off at once. Wait a moment, then try again.',
+  },
   // The GM's view of a stat block creature in combat, and a change by hand: a read, or a write under the map's lock.
   'token.creature.get': {
     windows: [{ limit: 30, windowMs: SECOND }],

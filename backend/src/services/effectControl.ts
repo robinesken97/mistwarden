@@ -42,6 +42,8 @@ import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
 import { runHook, type TurnChange } from './effectClock';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged } from './sheetHp';
+// A cycle (turnUndead.ts deals damage), used at call time only.
+import { endTurnedOnDamage } from './turnUndead';
 
 /** The control part of a row, as stored. `held` once the tokens were handed over. */
 export interface EffectControl {
@@ -243,12 +245,13 @@ export function damageSave(hooks: ReadonlyArray<{ action: HookAction }> | undefi
 
 /**
  * The creature took damage: every effect in force on it whose control ends
- * on damage owes its save (see the head of this file). After the change is
- * made and sent.
+ * on damage owes its save (see the head of this file), and a turned undead is
+ * so no longer (services/turnUndead.ts). After the change is made and sent.
  */
 export async function controlSavesOnDamage(campaignId: string, target: { characterId: string } | { tokenId: string }, io?: Server): Promise<void> {
   await bestEffort('effects.control.damage', async () => {
     const server = io ?? getSocketInstance();
+    await endTurnedOnDamage(server, campaignId, target);
     const rows = await prisma.activeEffect.findMany({
       where: { ...inForce(campaignId), control: { not: Prisma.DbNull }, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
     });
