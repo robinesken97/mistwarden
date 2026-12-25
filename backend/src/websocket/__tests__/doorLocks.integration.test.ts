@@ -383,6 +383,16 @@ describe('a secret or a stuck door', () => {
     expect(await storedDoor()).toEqual(door({ type: 'door-open' }));
   });
 
+  it('freed as the whole list is replaced, goes back to the DM\'s page without its id; a list stored as sent keeps it', async () => {
+    const replaced = async (over: Partial<WallSegment>) => {
+      const sent = waitForEvent<{ segments: WallSegment[]; opId?: string }>(gm, 'walls:replaced');
+      gm.emit('walls:replace', { mapId, segments: [door(over)], opId: 'list' });
+      return sent;
+    };
+    expect(await replaced({ type: 'door-closed', stuck: true })).toEqual({ mapId, segments: [door({ type: 'door-closed' })] });
+    expect(await replaced({ stuck: true })).toEqual({ mapId, segments: [door({ stuck: true })], opId: 'list' });
+  });
+
   it('secret, is freed by Knock without a word to the players', async () => {
     await setDoor({ ...secret, stuck: true });
     const heard: string[] = [];

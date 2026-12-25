@@ -7,8 +7,8 @@
  *   as it sees it, whether it notices, how far it is and whether a wall lies between. Distance and walls decide nothing:
  *   they are told, and the DM decides.
  * - The same unasked (`trap.noticed`, to the DM alone): a character that ends a move within TRAP_REPORT_FT of an armed trap
- *   the players do not have, once for each trap and character, where it notices or nobody can say; once more where nobody
- *   could say and now it notices. Only what reached a DM counts as told. It runs beside the move and never delays it. Kept in memory: after a restart it may be told once more.
+ *   the players do not have, once for each trap and character, where it notices or nobody can say; once more, never a third time,
+ *   as it first comes into sight, or in sight already where nobody could say and now it notices (tellsMore). Only what reached a DM counts as told. It runs beside the move and never delays it. Kept in memory: after a restart it may be told once more.
  * - Secret doors (types/walls.ts `secret`, the DC in `findDc`) are found by the same rule: who would notice one
  *   (`door.notice`), and unasked (`door.noticed`) near one that is shut. The door itself is no wall in between.
  * - Found or hidden, armed or disabled (`trap.state`): a trap is found while it is not `hiddenFromPlayers`.
@@ -208,8 +208,20 @@ export async function noticeDoor(actor: EconomyActor, data: DoorNotice): Promise
 
 // ── The report as a character passes ──
 
-/** Trap id, or a secret door's (doorKey) → the characters it was reported for (a sheet's id, else the token's), and what was said. */
-const reported = new Map<string, Map<string, 'notices' | 'unknown'>>();
+/** Trap id, or a secret door's (doorKey) → the characters it was reported for (a sheet's id, else the token's), and what was said last. */
+const reported = new Map<string, Map<string, Told>>();
+
+/** What the DM was told of one character: whether it notices, whether the thing was in sight, and whether that was the second time. */
+interface Told { says: 'notices' | 'unknown'; inSight: boolean; again: boolean }
+
+/** Whether what holds now is worth telling after what was told: anything the first time, and once more as this file's head says. */
+function tellsMore(told: Told | undefined, now: Pick<Told, 'says' | 'inSight'>): boolean {
+  if (!told) return true;
+  if (told.again) return false;
+  if (told.inSight) return told.says === 'unknown' && now.says === 'notices';
+  // One noticed through a wall, then in sight but in the dark, waits for light.
+  return now.inSight && !(told.says === 'notices' && now.says === 'unknown');
+}
 
 /** A door in `reported`: a copied map keeps its walls' ids. */
 const doorKey = (mapId: string, wallId: string) => `${mapId}:${wallId}`;
@@ -243,7 +255,7 @@ export async function trapsAfterMove(io: Server, event: Pick<TokenMovedEvent, 'c
   const near = [
     ...areas.filter((a) => !isBurningSide(a)).map((a) => ({ ...trapToFind(a, map), key: a.id, door: false })),
     ...secret.map((d) => ({ ...doorToFind(d, map), key: doorKey(map.id, d.id), door: true })),
-  ].filter((thing) => reported.get(thing.key)?.get(who) !== 'notices' && thing.distanceFt(token) <= TRAP_REPORT_FT);
+  ].filter((thing) => tellsMore(reported.get(thing.key)?.get(who), { says: 'notices', inSight: true }) && thing.distanceFt(token) <= TRAP_REPORT_FT);
   if (near.length === 0) return;
   const found = await against(event.campaignId, near, [token], map);
   const dms = stillInCampaign(await campaignSockets(io, event.campaignId), event.campaignId).filter((s) => (s as unknown as AuthenticatedFields).role === 'GM');
@@ -252,10 +264,12 @@ export async function trapsAfterMove(io: Server, event: Pick<TokenMovedEvent, 'c
   for (const { id, key, door } of near) {
     const characters = found.get(id)!;
     const says = characters[0].notices === true ? 'notices' : characters[0].notices === null ? 'unknown' : null;
-    const told = reported.get(key) ?? new Map<string, 'notices' | 'unknown'>();
+    const told = reported.get(key) ?? new Map<string, Told>();
+    const before = told.get(who);
+    const { inSight } = characters[0];
     // Two moves in a row may both have got here: what was said already is not said again.
-    if (!says || told.get(who) === says || told.get(who) === 'notices') continue;
-    reported.set(key, told.set(who, says));
+    if (!says || !tellsMore(before, { says, inSight })) continue;
+    reported.set(key, told.set(who, { says, inSight, again: !!before }));
     for (const s of dms) {
       if (door) s.emit('door.noticed', { mapId: map.id, wallId: id, characters } satisfies DoorNoticedEvent);
       else s.emit('trap.noticed', { areaId: id, mapId: map.id, characters } satisfies TrapNoticedEvent);
