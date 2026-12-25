@@ -226,7 +226,7 @@ describe('a library weapon with a +1 bonus reads the same on the sheet, the prin
     cleanup();
     render(<PrintSheet character={character} derived={derived} />);
     const row = within(screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling as HTMLElement).getByText('Dueling blade').closest('tr')!;
-    expect([...row.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)).toEqual(['+6', '1d8+4 slashing']);
+    expect([...row.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)).toEqual(['+6', '1d8 + 4 slashing']);
     const labels = getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label);
     expect(labels).toEqual(['Unarmed Strike (Attack +1)', 'Unarmed Strike (Damage 1)', 'Dueling blade (Attack +6)', 'Dueling blade (Damage 1d8+4)']);
   });

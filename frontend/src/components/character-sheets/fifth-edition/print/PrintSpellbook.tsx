@@ -10,8 +10,12 @@
  */
 
 import { useQueries } from '@tanstack/react-query';
+import { ArrowRightFromLine, CircleStar, Clock, Hand, Hourglass, Ruler } from 'lucide-react';
 import { api } from '@/services/api';
 import { useLinkedSpells } from '../components/LibraryLink';
+import { Ico, Parts, PrintPicture } from './PrintSymbol';
+import StateIcon from '@/components/ui/StateIcon';
+import { spellSymbol } from '@/utils/libraryRowContent';
 import { cardText, collectPrintSpells, inPages, type PrintSpellRow } from '@/utils/printSpells';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -79,14 +83,28 @@ function stats(spell: PrintSpell): Array<[string, string]> {
   return all.filter((entry): entry is [string, string] => !!entry[1]);
 }
 
+/** The heads of a spell's facts, as the Spells tab's (tab-spells/SpellLine). */
+const STAT_ICONS: Record<string, typeof Clock> = { 'Casting time': Clock, Range: Ruler, Components: Hand, Duration: Hourglass };
+
+function Stat({ label, value }: { label: string; value: string }) {
+  const Glyph = label === 'Range' && /^(touch|self)/i.test(value) ? ArrowRightFromLine : STAT_ICONS[label]!;
+  return <><Glyph aria-hidden="true" className="pp-stat" />{label}</>;
+}
+
+/** The spell's own symbol, as its row in the Spells tab shows it. */
+function SpellMark({ spell }: { spell: PrintSpell }) {
+  const { icon: Icon, src } = spellSymbol(spell.library ?? { name: spell.row.name });
+  return Icon ? <Ico><Icon /></Ico> : <PrintPicture src={src} />;
+}
+
 function Tags({ spell }: { spell: PrintSpell }) {
   const ritual = spell.library?.ritual ?? spell.row.ritual;
   const concentration = spell.library?.concentration ?? spell.row.concentration;
   return (
     <>
       {spell.row.prepared && <span className="pp-tag">prepared</span>}
-      {concentration && <span className="pp-tag">concentration</span>}
-      {ritual && <span className="pp-tag">ritual</span>}
+      {concentration && <span className="pp-tag"><Ico><StateIcon name="concentrating" /></Ico>concentration</span>}
+      {ritual && <span className="pp-tag"><Ico><CircleStar /></Ico>ritual</span>}
     </>
   );
 }
@@ -96,13 +114,13 @@ function SpellCard({ spell }: { spell: PrintSpell }) {
   return (
     <article className="pp-card" data-spell-card>
       <div className="pp-card-head">
-        <div className="pp-card-name">{spell.row.name}</div>
+        <div className="pp-card-name"><SpellMark spell={spell} />{spell.row.name}</div>
         <div className="pp-muted">{heading(spell)}<Tags spell={spell} /></div>
       </div>
       {stats(spell).length > 0 && (
         <dl className="pp-card-stats">
           {stats(spell).map(([label, value]) => (
-            <div key={label}><dt className="pp-label">{label}</dt><dd style={{ margin: 0 }}>{value}</dd></div>
+            <div key={label}><dt className="pp-label"><Stat label={label} value={value} /></dt><dd style={{ margin: 0 }}>{value}</dd></div>
           ))}
         </dl>
       )}
@@ -116,13 +134,12 @@ function SpellCard({ spell }: { spell: PrintSpell }) {
 }
 
 function SpellEntry({ spell }: { spell: PrintSpell }) {
-  const meta = stats(spell).map(([label, value]) => `${label}: ${value}`).join(' · ');
   return (
     <article className="pp-spell" data-spell-entry>
       <div className="print-keep">
-        <span className="pp-spell-name">{spell.row.name}</span>
+        <span className="pp-spell-name"><SpellMark spell={spell} />{spell.row.name}</span>
         <Tags spell={spell} />
-        <div className="pp-spell-meta">{[heading(spell), meta].filter(Boolean).join(' · ')}</div>
+        <div className="pp-spell-meta"><Parts parts={[heading(spell), ...stats(spell).map(([label, value]) => <><Stat label={label} value={value} />: {value}</>)]} /></div>
       </div>
       {spell.text && <p className="pp-text" style={{ margin: '1mm 0 0' }}>{spell.text}</p>}
       {spell.withheld && <p className="pp-muted" style={{ margin: '1mm 0 0' }}><em>{TEXT_WITHHELD}</em></p>}

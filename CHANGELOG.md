@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the printed sheet and spellbook)
+- The paper has the app's type, heads and boxes in black, with the app's symbols beside abilities, saves, skills, attacks, damage, features, items, conditions and spells. The same things are printed as before.
+- The print page has one row of choices, one **Print** button, and **Form PDF** behind "...". On a narrow screen the spell cards scroll inside the paper.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 
