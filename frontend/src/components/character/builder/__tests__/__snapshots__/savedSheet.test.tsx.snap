@@ -1,0 +1,956 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`what the builder saves > a blank draft 1`] = `
+{
+  "campaignId": "c1",
+  "data": {
+    "acMode": "computed",
+    "armorClass": 12,
+    "characterName": "New character",
+    "class": "",
+    "classes": undefined,
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [],
+    "hitDice": [],
+    "hp": {
+      "current": 0,
+      "maximum": 0,
+      "temporary": 0,
+    },
+    "initiative": 2,
+    "inventory": [],
+    "level": 1,
+    "passivePerception": 10,
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "",
+    "savingThrows": {
+      "charisma": {
+        "bonus": -1,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 1,
+        "proficient": false,
+      },
+      "dexterity": {
+        "bonus": 2,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 1,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": false,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "spellcasting": {
+      "ability": "",
+      "cantrips": [],
+      "class": "",
+      "slots": {},
+      "spells": [],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": -1,
+        "score": 8,
+      },
+      "constitution": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "dexterity": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "intelligence": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+  },
+  "gameSystem": "FIFTH_EDITION",
+  "name": "New character",
+}
+`;
+
+exports[`what the builder saves > a draft without a campaign, from a species and a class of the player’s own, by point buy 1`] = `
+{
+  "campaignId": undefined,
+  "data": {
+    "acMode": "computed",
+    "armorClass": 9,
+    "background": "Ferry hand",
+    "characterName": "New character",
+    "class": "Sailor",
+    "classes": [
+      {
+        "level": 1,
+        "name": "Sailor",
+      },
+    ],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [],
+    "hitDice": [
+      {
+        "class": "Sailor",
+        "die": "d10",
+        "maximum": 1,
+        "remaining": 1,
+      },
+    ],
+    "hp": {
+      "current": 9,
+      "maximum": 9,
+      "temporary": 0,
+    },
+    "initiative": -1,
+    "inventory": [],
+    "level": 1,
+    "passivePerception": 9,
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Lamplit",
+    "savingThrows": {
+      "charisma": {
+        "bonus": -1,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": -1,
+        "proficient": false,
+      },
+      "dexterity": {
+        "bonus": -1,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": -1,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": -1,
+        "proficient": false,
+      },
+      "wisdom": {
+        "bonus": -1,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "spellcasting": {
+      "ability": "",
+      "cantrips": [],
+      "class": "",
+      "slots": {},
+      "spells": [],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": -1,
+        "score": 8,
+      },
+      "constitution": {
+        "modifier": -1,
+        "score": 8,
+      },
+      "dexterity": {
+        "modifier": -1,
+        "score": 8,
+      },
+      "intelligence": {
+        "modifier": -1,
+        "score": 8,
+      },
+      "strength": {
+        "modifier": -1,
+        "score": 9,
+      },
+      "wisdom": {
+        "modifier": -1,
+        "score": 8,
+      },
+    },
+  },
+  "gameSystem": "FIFTH_EDITION",
+  "name": "New character",
+}
+`;
+
+exports[`what the builder saves > a full guided build that joins its campaign 1`] = `
+{
+  "campaignId": "c1",
+  "data": {
+    "acMode": "computed",
+    "alignment": "Neutral good",
+    "appearance": {
+      "age": "120",
+    },
+    "armorClass": 13,
+    "background": "Acolyte",
+    "baseSpeed": 30,
+    "characterName": "Elowen Vance",
+    "class": "Wizard",
+    "classes": [
+      {
+        "level": 4,
+        "name": "Wizard",
+        "subclass": "School of Evocation",
+      },
+    ],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 22,
+      "pp": 0,
+      "sp": 0,
+    },
+    "darkvisionFeet": 60,
+    "experiencePoints": 2700,
+    "featuresAndTraits": [
+      {
+        "description": "You can see in dim light.",
+        "name": "Darkvision",
+        "origin": {
+          "kind": "species",
+          "owner": "Elf",
+        },
+      },
+      {
+        "description": "",
+        "name": "Cantrip",
+        "origin": {
+          "kind": "species",
+          "owner": "High Elf",
+        },
+      },
+      {
+        "description": "You command respect.",
+        "name": "Shelter of the Faithful",
+        "origin": {
+          "kind": "background",
+          "owner": "Acolyte",
+        },
+      },
+      {
+        "description": "",
+        "name": "Spellcasting",
+        "origin": {
+          "kind": "class",
+          "level": 1,
+          "owner": "Wizard",
+        },
+      },
+      {
+        "description": "Regain energy.",
+        "name": "Arcane Recovery",
+        "origin": {
+          "kind": "class",
+          "level": 1,
+          "owner": "Wizard",
+        },
+      },
+      {
+        "description": "",
+        "name": "Arcane Tradition",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Wizard",
+        },
+      },
+      {
+        "description": "",
+        "name": "Sculpt Spells",
+        "origin": {
+          "kind": "subclass",
+          "level": 2,
+          "owner": "School of Evocation",
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Wizard",
+        "die": "d6",
+        "maximum": 4,
+        "remaining": 4,
+      },
+    ],
+    "hp": {
+      "current": 26,
+      "maximum": 26,
+      "temporary": 0,
+    },
+    "initiative": 3,
+    "inventory": [
+      {
+        "name": "Dagger",
+        "quantity": 1,
+      },
+      {
+        "name": "Spellbook",
+        "quantity": 1,
+      },
+      {
+        "name": "A holy symbol",
+        "quantity": 1,
+      },
+      {
+        "name": "Vestments",
+        "quantity": 1,
+      },
+      {
+        "name": "Brass lantern",
+        "quantity": 2,
+      },
+    ],
+    "level": 4,
+    "passivePerception": 12,
+    "personality": {
+      "traits": "Curious.",
+    },
+    "proficienciesAndLanguages": [
+      "Daggers",
+      "Darts",
+      "Slings",
+      "Longsword",
+      "Calligrapher’s supplies",
+      "Common",
+      "Elvish",
+      "Draconic",
+      "Dwarvish",
+      "Infernal",
+    ],
+    "proficiencyBonus": 2,
+    "race": "High Elf",
+    "savingThrows": {
+      "charisma": {
+        "bonus": -1,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": false,
+      },
+      "dexterity": {
+        "bonus": 3,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 5,
+        "proficient": true,
+      },
+      "strength": {
+        "bonus": 1,
+        "proficient": false,
+      },
+      "wisdom": {
+        "bonus": 2,
+        "proficient": true,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 3,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 5,
+        "expertise": false,
+        "proficient": true,
+      },
+      "athletics": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 5,
+        "expertise": false,
+        "proficient": true,
+      },
+      "insight": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": true,
+      },
+      "intimidation": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 3,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 3,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": true,
+      },
+      "performance": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": -1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 5,
+        "expertise": false,
+        "proficient": true,
+      },
+      "sleightOfHand": {
+        "bonus": 3,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 5,
+        "expertise": false,
+        "proficient": true,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "speedMode": "computed",
+    "spellcasting": {
+      "ability": "Intelligence",
+      "cantrips": [],
+      "class": "Wizard",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 4,
+        },
+        "2": {
+          "expended": 0,
+          "total": 3,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [
+        {
+          "class": "Wizard",
+          "concentration": false,
+          "description": "Boils water.",
+          "level": 1,
+          "name": "Kettle",
+          "prepared": false,
+          "ritual": false,
+        },
+      ],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": -1,
+        "score": 8,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+  },
+  "gameSystem": "FIFTH_EDITION",
+  "name": "Elowen Vance",
+}
+`;
+
+exports[`what the builder saves > the books of a campaign without joining it, rolled and every step skipped 1`] = `
+{
+  "campaignId": undefined,
+  "data": {
+    "acMode": "computed",
+    "armorClass": 12,
+    "baseSpeed": 30,
+    "characterName": "New character",
+    "class": "",
+    "classes": undefined,
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "darkvisionFeet": 60,
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "description": "You can see in dim light.",
+        "name": "Darkvision",
+        "origin": {
+          "kind": "species",
+          "owner": "Elf",
+        },
+      },
+      {
+        "description": "",
+        "name": "Cantrip",
+        "origin": {
+          "kind": "species",
+          "owner": "High Elf",
+        },
+      },
+    ],
+    "hitDice": [],
+    "hp": {
+      "current": 0,
+      "maximum": 0,
+      "temporary": 0,
+    },
+    "initiative": 2,
+    "inventory": [],
+    "level": 1,
+    "passivePerception": 13,
+    "proficienciesAndLanguages": [
+      "Longsword",
+      "Common",
+      "Elvish",
+    ],
+    "proficiencyBonus": 2,
+    "race": "High Elf",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 1,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 1,
+        "proficient": false,
+      },
+      "dexterity": {
+        "bonus": 2,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 1,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 1,
+        "proficient": false,
+      },
+      "wisdom": {
+        "bonus": 1,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 3,
+        "expertise": false,
+        "proficient": true,
+      },
+      "performance": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 1,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "speedMode": "computed",
+    "spellcasting": {
+      "ability": "",
+      "cantrips": [],
+      "class": "",
+      "slots": {},
+      "spells": [],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "constitution": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "dexterity": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "intelligence": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "strength": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "wisdom": {
+        "modifier": 1,
+        "score": 12,
+      },
+    },
+  },
+  "gameSystem": "FIFTH_EDITION",
+  "name": "New character",
+}
+`;
