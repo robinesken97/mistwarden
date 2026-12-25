@@ -93,13 +93,18 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
   const [submenuId, setSubmenuId] = useState<string | null>(null);
   const submenu = items.find((item): item is MenuSubmenu => item.kind === 'command' && item.id === submenuId && item.children !== undefined);
 
-  // A new page puts the focus on its first control, as opening the sheet does.
+  // A new page puts the focus on its first control, as opening the sheet does; going back, on the entry it came from.
   const [pageTurns, setPageTurns] = useState(0);
+  const left = useRef<string | null>(null);
   useEffect(() => {
     if (pageTurns === 0) return;
-    pageRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus({ preventScroll: true });
+    const page = pageRef.current;
+    const entry = left.current === null ? null : page?.querySelector<HTMLButtonElement>(`button[data-tour="menu-${left.current}"]:not([disabled])`);
+    // In view as well: the page scrolls, and the entry may stand below its foot.
+    (entry ?? page?.querySelector<HTMLButtonElement>('button:not([disabled])'))?.focus({ preventScroll: !entry });
   }, [pageTurns]);
   const turnTo = (id: string | null) => {
+    left.current = id === null ? submenuId : null;
     setSubmenuId(id);
     setPageTurns((n) => n + 1);
   };

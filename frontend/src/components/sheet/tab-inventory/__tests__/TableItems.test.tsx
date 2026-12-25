@@ -15,6 +15,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import type { Token } from '@/types';
 import type { ItemSecretEntry } from '@/types/itemSecrets';
 import { aldric, character } from '../../__tests__/fixtures';
@@ -381,5 +382,37 @@ describe('a row', () => {
     item('Use on');
     expect(screen.getByRole('button', { name: "Healer's Kit" })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('combobox', { name: 'Target' })).toBeInTheDocument();
+  });
+});
+
+describe('the DM looking through a player\'s eyes', () => {
+  it('has "Ask DM" off, with the reason', () => {
+    useTableChrome.setState({ playerPreview: true });
+    try {
+      show({ role: 'GM' });
+      open('Club');
+      press('More for Club');
+      const ask = screen.getByRole('menuitem', { name: /^Ask DM/ });
+      expect(ask).toBeDisabled();
+      expect(ask).toHaveTextContent(PREVIEW_OFF);
+      fireEvent.click(ask);
+      expect(socket.askAboutItem).not.toHaveBeenCalled();
+    } finally {
+      useTableChrome.setState({ playerPreview: false });
+    }
+  });
+
+  it('asks for none of the hidden notes and draws none', async () => {
+    useTableChrome.setState({ playerPreview: true });
+    try {
+      show({ role: 'GM' });
+      open('Club');
+      await act(async () => {});
+      expect(list).not.toHaveBeenCalled();
+      expect(document.body.textContent).not.toContain('It turns on you.');
+      expect(document.body.textContent).not.toContain('Cloak of Protection');
+    } finally {
+      useTableChrome.setState({ playerPreview: false });
+    }
   });
 });

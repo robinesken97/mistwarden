@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (small points in the browser)
+- While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
+- The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.
+- Picking another category in the Library starts its list at the top. A creature list sorted by challenge rating says how many there are in all, and "Load more" how many are left.
+- Token menu: the arrow keys no longer move the token while a submenu is open, and in a low window the menu scrolls.
+- A screen reader no longer hears "save" twice in a scene condition's save.
+- On touch, "Back" from a submenu returns the focus to the entry it was opened from.
+- With two tokens of one character on a map, a move takes along only what the moved token can reach.
+
 ### Added (class features up to 10th level)
 - **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
 - **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.

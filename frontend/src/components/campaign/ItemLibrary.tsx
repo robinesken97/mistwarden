@@ -247,7 +247,7 @@ function ItemLibraryContent() {
 
       <LibraryStatus message={message} />
 
-      <LibraryScroll className={LIST_SCROLL}>
+      <LibraryScroll className={LIST_SCROLL} of={kind}>
         <div {...menuHandlers}>
           {itemsQuery.isLoading && <p className={NONE}>Loading items.</p>}
           {itemsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}

@@ -305,6 +305,10 @@ type GmTool =
   | { kind: 'fog'; mode: NonNullable<FogToolMode> }
   | { kind: 'light'; mode: NonNullable<LightToolMode> };
 
+/** A popover menu kept this far from the window's edges, in px, and scrolling inside them. */
+const MENU_EDGE = 8;
+const SCROLLS = 'max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain';
+
 interface MapCanvasProps {
   onEditToken?: (token: Token) => void;
   /** The ? key: the page shows the keyboard shortcuts window, which it holds. */
@@ -591,6 +595,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [isMovingTokenLayer, setIsMovingTokenLayer] = useState(false);
   /** The token menu's submenu that is open, by its item's id (Move to Map…). */
   const [tokenMenuSubmenu, setTokenMenuSubmenu] = useState<string | null>(null);
+  // The token menu is taller than the window: it scrolls, with any pointer.
+  const [tokenMenuTall, setTokenMenuTall] = useState(false);
   /** The token whose Apply effect the menu opened. */
   const [applyingFrom, setApplyingFrom] = useState<string | null>(null);
   /**
@@ -1341,7 +1347,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Grappled creatures a move takes along (map/grapples.ts), on for each new grapple; `leftBehind` holds the grapples switched off.
   const [leftBehind, setLeftBehind] = useState<ReadonlySet<string>>(new Set());
   const takenAlong = (token: Pick<Token, 'id' | 'characterId'>): Token[] =>
-    grapplesOf(token, tokens, tableEffects).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
+    grapplesOf(token, tokens, tableEffects, currentMap).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
   // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
   const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
   const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain);
@@ -4520,7 +4526,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
     mayRaise: isOwnToken(token) && canMoveToken(token),
-    takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects).length > 0 ? takenAlong(token).length > 0 : undefined,
+    takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects, currentMap).length > 0 ? takenAlong(token).length > 0 : undefined,
   });
 
   /**
@@ -4688,6 +4694,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const x = rect.left + centre.x * mapControls.zoom + mapControls.panOffset.x + dx;
     const y = rect.top + centre.y * mapControls.zoom + mapControls.panOffset.y + dy;
     rememberMenuPoint(x, y);
+    setTokenMenuTall(false);
     setContextMenu({ token, x, y, fromKeyboard: true });
   };
 
@@ -4704,6 +4711,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const selected = selectedShown();
     switch (action.kind) {
       case 'move': {
+        // With a submenu of the token menu open the arrows are the menu's, wherever its focus is: no token moves under it.
+        if (contextMenu && tokenMenuSubmenu) {
+          e.preventDefault();
+          return true;
+        }
         // Every selected token this viewer may move, together.
         const movable = selectedShownAll().filter(canMoveToken);
         if (movable.length === 0) return false;
@@ -4888,7 +4900,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const tokenMenuActions: TokenMenuActions = {
     ...creatureActions.actions,
     setTakeAlong: (token, on) => {
-      const held = grapplesOf(token, tokens, tableEffects).map((g) => g.effectId);
+      const held = grapplesOf(token, tokens, tableEffects, currentMap).map((g) => g.effectId);
       setLeftBehind((off) => new Set(on ? [...off].filter((id) => !held.includes(id)) : [...off, ...held]));
     },
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
@@ -5081,6 +5093,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       }
       // A new menu opens with its submenu shut, as Enter's does, whatever was open in the last.
       setTokenMenuSubmenu(null);
+      setTokenMenuTall(false);
       setContextMenu({ token, x: clientX, y: clientY });
       return true;
     }
@@ -5252,9 +5265,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // its first item itself.
       if (contextMenu) focusMenuOnOpenRef.current = false;
       setContextMenuPos(null);
+      setTokenMenuTall(false);
       return;
     }
     const rect = contextMenuRef.current.getBoundingClientRect();
+    // Measured again once it scrolls, which places it.
+    if (!tokenMenuTall && rect.height > window.innerHeight - 2 * MENU_EDGE) {
+      setTokenMenuTall(true);
+      return;
+    }
     let { x: adjustedX, y: adjustedY } = flipOntoScreen(contextMenu, rect, { width: window.innerWidth, height: window.innerHeight });
     // A menu opened by Enter sits at a token, which may be near any edge of
     // the map: it is held inside the map on all four.
@@ -5263,10 +5282,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       adjustedX = Math.max(area.left, Math.min(contextMenu.x, area.right - rect.width));
       adjustedY = Math.max(area.top, Math.min(contextMenu.y, area.bottom - rect.height));
     }
+    // One that scrolls keeps its whole height on the window, wherever the map begins.
+    if (tokenMenuTall) adjustedY = Math.max(MENU_EDGE, Math.min(adjustedY, window.innerHeight - rect.height - MENU_EDGE));
     setContextMenuPos({ x: adjustedX, y: adjustedY });
     // `compact`: a menu open as the layout turns from the compact one, which
     // drew it as an action sheet, is placed as the popover and shown.
-  }, [contextMenu, tokenMenuSubmenu, compact]);
+  }, [contextMenu, tokenMenuSubmenu, tokenMenuTall, compact]);
   // The door menu is placed as the token menu is, flipped to stay on the screen.
   useEffect(() => {
     if (!doorContextMenu || !doorMenuRef.current) {
@@ -6701,7 +6722,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
-            className={cn(MAP_MENU_BOX, 'fixed z-50 w-64 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain')}
+            className={cn(MAP_MENU_BOX, 'fixed z-50 w-64 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain', tokenMenuTall && SCROLLS)}
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
               top: `${contextMenuPos ? contextMenuPos.y : contextMenu.y}px`,
@@ -6725,6 +6746,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
               onClose={closeTokenMenu}
               openSubmenu={tokenMenuSubmenu}
+              inline={tokenMenuTall}
               onToggleSubmenu={(id) => setTokenMenuSubmenu((open) => (open === id ? null : id))}
             />
           </div>

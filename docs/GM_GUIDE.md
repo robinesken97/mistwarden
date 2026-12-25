@@ -777,7 +777,7 @@ The library supports:
 - **Challenge Rating filter** (**CR**) — Narrow down by CR
 - **Type filter** — One creature type, such as Undead
 - **Source filter** — **Campaign** for your own, **Server**, **SRD 5.1**, or one or several books
-- **Pagination** — Results load in pages; scroll down and click **Load more** to fetch additional creatures
+- **Pagination** — Results load in pages; scroll down and click **Load more** to fetch additional creatures. Sorted by challenge rating, the list says how many creatures there are in all, and the button how many are left
 
 The library lists your campaign's game system's creatures, and those with no system recorded; no other system's are offered. A campaign with no game system set lists every creature.
 
@@ -1976,6 +1976,7 @@ As DM you see every token and the full map, whatever your players see. To see wh
 
 - Open **View**, the eye in the top bar (it stays pressed while you preview), then pick whose eyes to look through under **Look through**: **All player tokens**, **Players** or **Tokens**, which open a list of the players or of single tokens, or **Follow my selection** (below); **Nobody (DM view)** ends the preview
 - Your canvas switches to that view: the chosen tokens' darkvision, the lights they can see, the doors they can actually see (in their line of sight and lit, within their darkvision, or under Global light), the fog exactly as it is revealed, and the ground that player remembers, kept up to date as their token moves. Tokens that view would not have been sent are not drawn
+- The character sheet and the token card read as for somebody who is not the DM: no hidden notes on items, no effect or condition kept from the players, none of your own controls on the sheet. **Give back**, **End** and **Dash** are off, with the reason; return to your own view to press them
 - Your DM tools stay, so you can place lights and walls while watching the result. The light markers are hidden, as they are for players, so to select or move a light, return to your own view first. In the same way only a token the preview shows can be moved, so to move a hidden creature, return to your own view
 - The preview is on the plane that viewer is on: a player whose token you have sent to the spirit layer is previewed in the spirit realm, with the spirit layer image, the spirit tint and only spirit-plane tokens, seeing through their spirit token, exactly as their own screen shows it. So is a single token on the spirit layer (the picker marks those *(spirit)*), and every view while the spirit layer is open to everyone. **All player tokens** stays on the material plane unless the spirit layer is open to everyone
 - The preview shows exactly what that viewer is sent, the hover card and a token being moved included: a creature's hit points only once its HP bar is on, and an obscured token as the grey shape. **All player tokens** masks every obscured token, since nobody at a shared screen is its sole controller

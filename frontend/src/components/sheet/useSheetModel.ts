@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The sheet's model: the core derivations, the head and the tab list. Each tab derives its own part (tab-x/model.ts). */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useMemo } from 'react';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
@@ -13,7 +14,10 @@ import type { SheetProps } from './types';
 /** `ownShown`: in a changed form, the own sheet is the one shown. */
 export function useSheetModel(props: SheetProps, ownShown = false) {
   const { character, form, castInForm, rollRules, trackEncumbrance, onRoll, rollMode, inspirationAsPoints } = props;
-  const effects = useEffectsOfCharacter(character.id);
+  const all = useEffectsOfCharacter(character.id);
+  // In the player preview the DM's store still holds the effects a player is not sent.
+  const previewing = useTableChrome((s) => s.playerPreview);
+  const effects = useMemo(() => (previewing ? all.filter((e) => !e.hidden) : all), [all, previewing]);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
   const movementCounted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const core = useMemo(() => sheetCore({ character, form, castInForm, rollRules, trackEncumbrance }, effects, ownShown), [character, form, castInForm, rollRules, trackEncumbrance, effects, ownShown]);

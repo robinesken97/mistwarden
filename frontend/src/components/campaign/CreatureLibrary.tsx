@@ -560,7 +560,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <p className={NONE}>No creatures in the library yet.</p>
           )
         ) : (
-          groups.map((group, i) => (
+          <>
+          {/* By rating the heads count one group each, so the whole is said on its own. */}
+          {byRating && <p className="group-note px-4 pt-3 text-sm text-ink-muted">{total} {total === 1 ? 'creature' : 'creatures'} in all</p>}
+          {groups.map((group, i) => (
             <RowGroup
               as="div"
               // A duplicate stands first until the next load, so a rating can have two groups.
@@ -572,11 +575,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             >
               {group.rows.map((creature) => row(creature, creature.id))}
             </RowGroup>
-          ))
+          ))}
+          </>
         )}
         {creatures.length > 0 && hasMore && (
           <div className="flex justify-center p-4">
-            <Button variant="soft" onClick={handleLoadMore} disabled={isLoading}>{isLoading ? 'Loading.' : 'Load more'}</Button>
+            <Button variant="soft" onClick={handleLoadMore} disabled={isLoading}>{isLoading ? 'Loading.' : byRating ? `Load more, ${total - creatures.length} left` : 'Load more'}</Button>
           </div>
         )}
       </div>

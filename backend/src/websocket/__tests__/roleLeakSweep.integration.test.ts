@@ -6158,7 +6158,8 @@ describe('reactions of a feature written as data, against a hidden creature and 
   let before7: unknown;
   const cardOf = (who: Who, eventId: string) => (of(who, 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId);
   const ALLOWED_DATA: Record<string, string[]> = {
-    'combat.event': ['actor.masked', ...['name', 'by.mapId', 'by.name', 'by.tokenId', 'by.characterId', 'd20', 'damage', 'rollId'].map((f) => `targets[].reactions[].${f}`)],
+    // `critical`: the attacks here roll a real d20, and a natural 20 marks the target, which every reader is told.
+    'combat.event': ['actor.masked', 'targets[].critical', ...['name', 'by.mapId', 'by.name', 'by.tokenId', 'by.characterId', 'd20', 'damage', 'rollId'].map((f) => `targets[].reactions[].${f}`)],
     'ack:reaction.resolve': ['ok'],
   };
 
