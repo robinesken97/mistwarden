@@ -3,24 +3,46 @@
 
 /**
  * StatBlockEditor
- * GM inline editor for NPC stat blocks. Provides a compact form to edit
- * all stat block fields. Used inside the NpcQuickEditor panel.
+ * GM editor for NPC stat blocks: four sections behind segments (EditorSections), fields on the editors' grid, and each
+ * trait or action a row that opens to its fields. Used by the NpcQuickEditor panel and the token template window.
  */
 
-import { useState, useCallback } from 'react';
-import { Plus, X, ChevronDown, ChevronRight } from 'lucide-react';
+import { useCallback, useId, useState } from 'react';
+import { ArrowRightFromLine, Ruler, Trash2 } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { ABILITY_KEYS, CHALLENGE_RATINGS } from '@/utils/rules/fifthEdition';
+import { DAMAGE_TYPES, SENSES } from '@/utils/rules/effects/model';
+import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
+import { conditionState } from '@/utils/tokenStates';
+import { actionRolls } from '@/utils/npcRolls';
+import { cn } from '@/utils/cn';
 import ProficiencyEditor from './ProficiencyEditor';
 import FantasyD20ProficiencyEditor from './FantasyD20ProficiencyEditor';
 import PrintedSkillsEditor from './PrintedSkillsEditor';
+import ChecksField, { type CheckWord } from './ChecksField';
 import { creatureModel, scoreLabel, withGameSystem } from './creatureModel';
 import NumberField from '@/components/ui/NumberField';
-import { SCORE_BOX_CLASS } from './scoreBox';
 import { changeAbilitiesOrRating } from './statBlockProficiency';
 import { readAttributeModifiers, setAttributeModifier } from './fantasyD20StatBlock';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from '@/constants/statBlockLimits';
-import { Select } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import Button from '@/components/ui/Button';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import StateIcon from '@/components/ui/StateIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
+import { BlockStack } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { RowGroup } from '@/components/ui/Row';
+import SheetRow from '@/components/sheet/SheetRow';
+import { AddLine } from '@/components/sheet/tab-effects/AddRows';
+import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
+import EditorSections from '@/components/campaign/EditorSections';
+import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { ABILITY_OF, damageGroups, reachParts, saveOf } from '@/components/campaign/map/creature/model';
+import { entrySymbol, INLINE, REACH, saveMark } from '@/components/campaign/map/creature/entryParts';
+
+export type StatSection = 'stats' | 'skills' | 'actions' | 'details';
 
 interface StatBlockEditorProps {
   statBlock: NpcStatBlock;
@@ -37,224 +59,148 @@ interface StatBlockEditorProps {
   gameSystem?: string | null;
   /** The linked library creature's description, shown while this stat block has none of its own. */
   inheritedDescription?: string;
+  /** The open section, held by a window that shows and hides the editor; left out, the editor holds it. */
+  sectionState?: [StatSection, (section: StatSection) => void];
 }
 
 type ActionEntry = { name: string; description: string };
+
+const LISTS = [
+  ['traits', 'Traits', 'trait'],
+  ['actions', 'Actions', 'action'],
+  ['bonusActions', 'Bonus actions', 'bonus action'],
+  ['reactions', 'Reactions', 'reaction'],
+  ['legendaryActions', 'Legendary actions', 'legendary action'],
+  ['lairActions', 'Lair actions', 'lair action'],
+  ['regionalEffects', 'Regional effects', 'regional effect'],
+] as const;
+
+const DAMAGE_WORDS: CheckWord[] = DAMAGE_TYPES.map((type) => ({ word: damageTypeName(type), label: damageTypeName(type), icon: <DamageTypeIcon type={type} /> }));
+const CONDITION_WORDS: CheckWord[] = FIFTH_EDITION_CONDITIONS.map((name) => ({ word: name, label: name, icon: <StateIcon name={conditionState(name).icon} size={16} /> }));
+const SENSE_WORDS: CheckWord[] = SENSES.map((sense) => ({ word: sense, label: sense.replace(/^./, (letter) => letter.toUpperCase()) }));
+
+/** A whole number typed into a box of its own; emptied, the field is gone. */
+const optionalNumber = (text: string) => (Number.isFinite(parseInt(text, 10)) ? parseInt(text, 10) : undefined);
 
 export default function StatBlockEditor({
   statBlock,
   onChange: onChangeProp,
   gameSystem = 'FIFTH_EDITION',
   inheritedDescription,
+  sectionState,
 }: StatBlockEditorProps) {
   const onChange = useCallback(
     (updated: NpcStatBlock) => onChangeProp(withGameSystem(updated, gameSystem)),
     [onChangeProp, gameSystem]
   );
+  const id = useId();
   const model = creatureModel(gameSystem);
   const { minScore, maxScore } = statBlockNumberBounds(gameSystem);
   const isFantasyD20 = model === 'fantasyD20';
   const fantasyD20Modifiers = readAttributeModifiers(statBlock);
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['core', 'abilities']));
+  const own = useState<StatSection>('stats');
+  const [section, setSection] = sectionState ?? own;
 
-  const toggleSection = (section: string) => {
-    setExpandedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(section)) next.delete(section);
-      else next.add(section);
-      return next;
-    });
-  };
+  const update = (changes: Partial<NpcStatBlock>) => onChange({ ...statBlock, ...changes });
 
-  const update = useCallback(
-    (changes: Partial<NpcStatBlock>) => {
-      onChange({ ...statBlock, ...changes });
-    },
-    [statBlock, onChange]
+  const text = (field: 'creatureType' | 'alignment' | 'speed' | 'hitDice' | 'languages', label: string, maxLength: number, placeholder?: string) => (
+    <EditorField label={label} htmlFor={`${id}-${field}`}>
+      <input
+        id={`${id}-${field}`}
+        type="text"
+        value={statBlock[field] ?? ''}
+        onChange={(e) => update({ [field]: field === 'hitDice' || field === 'languages' ? e.target.value || undefined : e.target.value })}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        className={cn(FIELD_BOX, 'w-full')}
+      />
+    </EditorField>
   );
 
-  // Ability scores and CR both feed every derived save and skill, so changing
-  // one has to move the others — raising Wisdom must raise Perception.
-  // Bonuses marked as overrides keep their value.
-  const updateAbility = useCallback(
-    (ab: keyof NpcStatBlock['abilities'], value: number) => {
-      onChange(changeAbilitiesOrRating(statBlock, { abilities: { ...statBlock.abilities, [ab]: value } }));
-    },
-    [statBlock, onChange]
+  const checks = (field: 'damageVulnerabilities' | 'damageResistances' | 'damageImmunities' | 'conditionImmunities' | 'senses', label: string, words: CheckWord[]) => (
+    <ChecksField label={label} value={statBlock[field]} words={words} distance={field === 'senses'} bare={field === 'senses'}
+      maxLength={STAT_BLOCK_LIMITS.maxDetailLength} onChange={(value) => update({ [field]: value })} />
   );
-
-  const updateChallengeRating = useCallback(
-    (cr: string) => {
-      onChange(changeAbilitiesOrRating(statBlock, { challengeRating: cr || undefined }));
-    },
-    [statBlock, onChange]
-  );
-
-  const updateActionList = useCallback(
-    (field: 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'lairActions' | 'regionalEffects', items: ActionEntry[]) => {
-      update({ [field]: items });
-    },
-    [update]
-  );
-
-  const isExpanded = (s: string) => expandedSections.has(s);
 
   return (
-    <div className="space-y-1 text-xs">
-      {/* ── Core Stats ── */}
-      <SectionHeader title="Core Stats" section="core" expanded={isExpanded('core')} toggle={toggleSection} />
-      {isExpanded('core') && (
-        <div className="space-y-2 pl-1">
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">Creature Type</label>
+    <EditorSections
+      label="Stat block section"
+      sections={[['stats', 'Stats'], ['skills', 'Skills'], ['actions', 'Actions'], ['details', 'Details']]}
+      value={section}
+      onChange={setSection}
+    >
+      {section === 'stats' && (
+        <>
+          <EditorHead>Basics</EditorHead>
+          <div className="field-row grid grid-cols-4 gap-x-2">
+            <EditorField label="AC" htmlFor={`${id}-ac`}>
+              <NumberField id={`${id}-ac`} value={statBlock.ac} onChange={(ac) => update({ ac })} className={cn(NUMBER_BOX, 'w-full')} />
+            </EditorField>
+            <EditorField label="Hit points" htmlFor={`${id}-hp`}>
               <input
-                type="text"
-                value={statBlock.creatureType || ''}
-                onChange={(e) => update({ creatureType: e.target.value })}
-                placeholder="Medium humanoid"
-                maxLength={STAT_BLOCK_LIMITS.maxCreatureTypeLength}
-                className="input-field w-full text-xs"
-              />
-            </div>
-            <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">Alignment</label>
-              <input
-                type="text"
-                value={statBlock.alignment || ''}
-                onChange={(e) => update({ alignment: e.target.value })}
-                placeholder="neutral evil"
-                maxLength={STAT_BLOCK_LIMITS.maxAlignmentLength}
-                className="input-field w-full text-xs"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">AC</label>
-              <input
+                id={`${id}-hp`}
                 type="number"
-                value={statBlock.ac}
-                onChange={(e) => update({ ac: parseInt(e.target.value, 10) || 0 })}
-                className="input-field input-field-number w-full text-xs text-center"
-              />
-            </div>
-            {isFantasyD20 ? (
-              <div>
-                {/* Fantasy d20 rates creatures by Level, not Challenge Rating. */}
-                <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-level">Level</label>
-                <input
-                  id="statblock-level"
-                  type="number"
-                  min={-1}
-                  max={30}
-                  value={statBlock.level ?? ''}
-                  onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
-                    update({ level: Number.isFinite(parsed) ? parsed : undefined });
-                  }}
-                  placeholder="5"
-                  className="input-field input-field-number w-full text-xs text-center"
-                />
-              </div>
-            ) : model === 'derived' ? (
-              <div>
-                <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-cr">CR</label>
-                {/* A select, not free text: CR drives the proficiency bonus, so a
-                    typo would silently change every derived save and skill. */}
-                <Select
-                  id="statblock-cr"
-                  value={statBlock.challengeRating || ''}
-                  onChange={(e) => updateChallengeRating(e.target.value)}
-                  className="w-full text-xs"
-                >
-                  <option value="">—</option>
-                  {CHALLENGE_RATINGS.map((cr) => (
-                    <option key={cr} value={cr}>{cr}</option>
-                  ))}
-                </Select>
-              </div>
-            ) : null}
-            <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">XP</label>
-              <input
-                type="number"
-                value={statBlock.xp ?? ''}
-                onChange={(e) => update({ xp: e.target.value ? parseInt(e.target.value, 10) : undefined })}
-                className="input-field input-field-number w-full text-xs text-center"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="text-[10px] text-ink-muted block mb-0.5">Speed</label>
-            <input
-              type="text"
-              value={statBlock.speed}
-              onChange={(e) => update({ speed: e.target.value })}
-              placeholder="30 ft., fly 60 ft."
-              maxLength={STAT_BLOCK_LIMITS.maxSpeedLength}
-              className="input-field w-full text-xs"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* ── Ability Scores ── */}
-      <SectionHeader
-        title={isFantasyD20 ? 'Attribute Modifiers' : 'Ability Scores'}
-        section="abilities"
-        expanded={isExpanded('abilities')}
-        toggle={toggleSection}
-      />
-      {isExpanded('abilities') && isFantasyD20 && (
-        // Fantasy d20 stat blocks print modifiers ("Str +4") with no score behind
-        // them, so these are entered directly rather than derived from a score.
-        <div className="grid grid-cols-6 gap-1.5 pl-1">
-          {ABILITY_KEYS.map((ab) => (
-            <div key={ab} className="text-center">
-              <label className="text-[9px] font-bold text-brand-ink uppercase block mb-0.5">{ab}</label>
-              <input
-                type="number"
-                aria-label={`${ab} modifier`}
-                min={-10}
-                max={20}
-                value={fantasyD20Modifiers[ab]}
+                min={1}
+                max={99999}
+                value={statBlock.hpMax ?? ''}
                 onChange={(e) => {
-                  const parsed = parseInt(e.target.value, 10);
-                  onChange(setAttributeModifier(statBlock, ab, Number.isFinite(parsed) ? parsed : 0));
+                  const hp = optionalNumber(e.target.value);
+                  update({ hpMax: hp && hp > 0 ? Math.min(hp, 99999) : undefined });
                 }}
-                className={SCORE_BOX_CLASS}
+                className={cn(NUMBER_BOX, 'w-full')}
               />
-            </div>
-          ))}
-        </div>
-      )}
-      {isExpanded('abilities') && !isFantasyD20 && (
-        <div className="grid grid-cols-6 gap-1.5 pl-1">
-          {ABILITY_KEYS.map((ab) => (
-            <div key={ab} className="text-center">
-              <label className="text-[9px] font-bold text-brand-ink uppercase block mb-0.5">{scoreLabel(gameSystem, ab)}</label>
-              <NumberField
-                aria-label={scoreLabel(gameSystem, ab)}
-                min={minScore}
-                max={maxScore}
-                fallback={null}
-                value={statBlock.abilities[ab]}
-                onChange={(value) => {
-                  // Only 5E works anything out from a score.
-                  if (model === 'derived') updateAbility(ab, value);
-                  else update({ abilities: { ...statBlock.abilities, [ab]: value } });
-                }}
-                className={SCORE_BOX_CLASS}
-              />
-            </div>
-          ))}
-        </div>
+            </EditorField>
+            <div className="col-span-2">{text('hitDice', 'Hit dice', STAT_BLOCK_LIMITS.maxHitDiceLength, '2d8 + 2')}</div>
+          </div>
+          {text('speed', 'Speed', STAT_BLOCK_LIMITS.maxSpeedLength, '30 ft., fly 60 ft.')}
+
+          {/* Fantasy d20 stat blocks print modifiers ("Str +4") with no score behind them. */}
+          <EditorHead>{isFantasyD20 ? 'Attribute modifiers' : 'Ability scores'}</EditorHead>
+          <div className="field-row grid grid-cols-6 gap-x-2">
+            {ABILITY_KEYS.map((ab) => (
+              <div key={ab} className="min-w-0 text-center">
+                <FieldLabel as="div" className="mb-3 justify-center!">
+                  <span className="flex flex-col items-center gap-1">
+                    <AbilityIcon ability={ABILITY_OF[ab]} size={14} />
+                    <span className="text-xs font-bold tracking-[.05em] uppercase [text-box:trim-both_cap_alphabetic]">{isFantasyD20 ? ab : scoreLabel(gameSystem, ab)}</span>
+                  </span>
+                </FieldLabel>
+                {isFantasyD20 ? (
+                  <NumberField
+                    aria-label={`${ab} modifier`}
+                    min={-10}
+                    max={20}
+                    fallback={0}
+                    value={fantasyD20Modifiers[ab]}
+                    onChange={(value) => onChange(setAttributeModifier(statBlock, ab, value))}
+                    className={cn(NUMBER_BOX, 'w-full px-1!')}
+                  />
+                ) : (
+                  <NumberField
+                    aria-label={scoreLabel(gameSystem, ab)}
+                    min={minScore}
+                    max={maxScore}
+                    fallback={null}
+                    value={statBlock.abilities[ab]}
+                    onChange={(value) => {
+                      const abilities = { ...statBlock.abilities, [ab]: value };
+                      // Only 5E works anything out from a score; bonuses marked as overrides keep their value.
+                      if (model === 'derived') onChange(changeAbilitiesOrRating(statBlock, { abilities }));
+                      else update({ abilities });
+                    }}
+                    className={cn(NUMBER_BOX, 'w-full px-1!')}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+
+          <EditorHead>Senses</EditorHead>
+          {checks('senses', 'Senses', SENSE_WORDS)}
+        </>
       )}
 
-      {/* ── Saves & Skills ── */}
-      <SectionHeader title={model === 'printed' ? 'Skills' : 'Saves & Skills'} section="saves" expanded={isExpanded('saves')} toggle={toggleSection} />
-      {isExpanded('saves') &&
+      {section === 'skills' &&
         (model === 'fantasyD20' ? (
           <FantasyD20ProficiencyEditor statBlock={statBlock} onChange={onChange} />
         ) : model === 'printed' ? (
@@ -263,61 +209,58 @@ export default function StatBlockEditor({
           <ProficiencyEditor statBlock={statBlock} onChange={onChange} />
         ))}
 
-      {/* ── Defenses ── */}
-      <SectionHeader title="Defenses & Senses" section="defenses" expanded={isExpanded('defenses')} toggle={toggleSection} />
-      {isExpanded('defenses') && (
-        <div className="pl-1 space-y-1.5">
-          {([
-            ['damageVulnerabilities', 'Damage Vulnerabilities'],
-            ['damageResistances', 'Damage Resistances'],
-            ['damageImmunities', 'Damage Immunities'],
-            ['conditionImmunities', 'Condition Immunities'],
-            ['senses', 'Senses'],
-            ['languages', 'Languages'],
-          ] as const).map(([field, label]) => (
-            <div key={field}>
-              <label className="text-[10px] text-ink-muted block mb-0.5">{label}</label>
-              <input
-                type="text"
-                value={(statBlock[field] as string) || ''}
-                onChange={(e) => update({ [field]: e.target.value || undefined })}
-                maxLength={STAT_BLOCK_LIMITS.maxDetailLength}
-                className="input-field w-full text-xs"
-              />
-            </div>
-          ))}
-        </div>
-      )}
+      {section === 'actions' && <ActionLists statBlock={statBlock} update={update} />}
 
-      {/* ── Action Sections ── */}
-      {(['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions', 'lairActions', 'regionalEffects'] as const).map((field) => {
-        const titles: Record<string, string> = {
-          traits: 'Traits',
-          actions: 'Actions',
-          bonusActions: 'Bonus Actions',
-          reactions: 'Reactions',
-          legendaryActions: 'Legendary Actions',
-          lairActions: 'Lair Actions',
-          regionalEffects: 'Regional Effects',
-        };
-        const items = statBlock[field] || [];
-        return (
-          <div key={field}>
-            <SectionHeader title={titles[field]} section={field} expanded={isExpanded(field)} toggle={toggleSection} />
-            {isExpanded(field) && (
-              <ActionListEditor
-                items={items}
-                onChange={(updated) => updateActionList(field, updated)}
-              />
-            )}
+      {section === 'details' && (
+        <>
+          <EditorHead>Basics</EditorHead>
+          <div className="field-row grid grid-cols-2 gap-x-2">
+            {text('creatureType', 'Creature type', STAT_BLOCK_LIMITS.maxCreatureTypeLength, 'Medium humanoid')}
+            {text('alignment', 'Alignment', STAT_BLOCK_LIMITS.maxAlignmentLength, 'neutral evil')}
           </div>
-        );
-      })}
+          <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
+            {isFantasyD20 ? (
+              // Fantasy d20 rates creatures by Level, not Challenge Rating.
+              <EditorField label="Level" htmlFor="statblock-level">
+                <input
+                  id="statblock-level"
+                  type="number"
+                  min={-1}
+                  max={30}
+                  value={statBlock.level ?? ''}
+                  onChange={(e) => update({ level: optionalNumber(e.target.value) })}
+                  placeholder="5"
+                  className={cn(NUMBER_BOX, 'w-full')}
+                />
+              </EditorField>
+            ) : model === 'derived' ? (
+              // A select, not free text: CR drives the proficiency bonus, so a typo would silently change every
+              // derived save and skill.
+              <EditorField label="CR" htmlFor="statblock-cr">
+                <Select
+                  id="statblock-cr"
+                  value={statBlock.challengeRating || ''}
+                  onChange={(e) => onChange(changeAbilitiesOrRating(statBlock, { challengeRating: e.target.value || undefined }))}
+                  className={SELECT_BOX}
+                >
+                  <option value="">—</option>
+                  {CHALLENGE_RATINGS.map((cr) => <option key={cr} value={cr}>{cr}</option>)}
+                </Select>
+              </EditorField>
+            ) : null}
+            <EditorField label="XP" htmlFor={`${id}-xp`}>
+              <input id={`${id}-xp`} type="number" value={statBlock.xp ?? ''} onChange={(e) => update({ xp: optionalNumber(e.target.value) })} className={cn(NUMBER_BOX, 'w-full')} />
+            </EditorField>
+          </div>
+          {text('languages', 'Languages', STAT_BLOCK_LIMITS.maxDetailLength)}
 
-      {/* ── Description ── */}
-      <SectionHeader title="Description" section="description" expanded={isExpanded('description')} toggle={toggleSection} />
-      {isExpanded('description') && (
-        <div className="pl-1">
+          <EditorHead>Defences</EditorHead>
+          {checks('damageVulnerabilities', 'Damage vulnerabilities', DAMAGE_WORDS)}
+          {checks('damageResistances', 'Damage resistances', DAMAGE_WORDS)}
+          {checks('damageImmunities', 'Damage immunities', DAMAGE_WORDS)}
+          {checks('conditionImmunities', 'Condition immunities', CONDITION_WORDS)}
+
+          <EditorHead>Description</EditorHead>
           <textarea
             aria-label="Description"
             value={statBlock.description ?? inheritedDescription ?? ''}
@@ -325,113 +268,110 @@ export default function StatBlockEditor({
             onChange={(e) => update({ description: e.target.value })}
             maxLength={STAT_BLOCK_LIMITS.maxCreatureDescriptionLength}
             rows={6}
-            className="input-field w-full text-xs resize-y"
+            className={AREA_BOX}
           />
-        </div>
-      )}
 
-      {/* ── Notes ── */}
-      <SectionHeader title="Notes" section="notes" expanded={isExpanded('notes')} toggle={toggleSection} />
-      {isExpanded('notes') && (
-        <div className="pl-1">
+          <EditorHead>Stat block notes</EditorHead>
           <textarea
+            aria-label="Stat block notes"
             value={statBlock.notes || ''}
             onChange={(e) => update({ notes: e.target.value || undefined })}
-            placeholder="Additional notes..."
             maxLength={STAT_BLOCK_LIMITS.maxNotesLength}
-            rows={2}
-            className="input-field w-full text-xs resize-none"
+            rows={3}
+            className={AREA_BOX}
           />
-        </div>
+        </>
       )}
-    </div>
+    </EditorSections>
   );
 }
 
 // ─── Sub-components ──────────────────────────────────────────────
 
-function SectionHeader({
-  title,
-  section,
-  expanded,
-  toggle,
-}: {
-  title: string;
-  section: string;
-  expanded: boolean;
-  toggle: (s: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => toggle(section)}
-      className="flex items-center gap-1 w-full text-left py-1 text-[10px] font-semibold text-brand-ink uppercase tracking-wide hover:underline transition-colors"
-    >
-      {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-      {title}
-    </button>
-  );
+/** The second line of an entry: what the creature block reads out of its text. */
+function factsOf(entry: ActionEntry) {
+  const rolls = actionRolls(entry);
+  const groups = rolls.damage.length ? damageGroups(entry.description) : [];
+  const reach = reachParts(entry.description);
+  const save = saveOf(entry.description);
+  return [
+    rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
+    groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
+    reach.reach && <span><ArrowRightFromLine aria-hidden="true" className={REACH} />{reach.reach}</span>,
+    reach.range && <span><Ruler aria-hidden="true" className={INLINE} />{reach.range}</span>,
+    save && <span>{saveMark(save)}</span>,
+  ].filter(Boolean);
 }
 
+/** Every list of entries: a closed row each, one open at a time, and the row that adds the next. */
+function ActionLists({ statBlock, update }: { statBlock: NpcStatBlock; update: (changes: Partial<NpcStatBlock>) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const id = useId();
 
-function ActionListEditor({
-  items,
-  onChange,
-}: {
-  items: ActionEntry[];
-  onChange: (updated: ActionEntry[]) => void;
-}) {
-  const addItem = () => onChange([...items, { name: '', description: '' }]);
-
-  const updateItem = (idx: number, changes: Partial<ActionEntry>) => {
-    const updated = items.map((item, i) => (i === idx ? { ...item, ...changes } : item));
-    onChange(updated);
-  };
-
-  const removeItem = (idx: number) => {
-    onChange(items.filter((_, i) => i !== idx));
-  };
-
-  return (
-    <div className="pl-1 space-y-1.5">
-      {items.map((item, i) => (
-        <div key={i} className="flex gap-1 items-start">
-          <div className="flex-1 space-y-0.5">
-            <input
-              type="text"
-              value={item.name}
-              onChange={(e) => updateItem(i, { name: e.target.value })}
-              placeholder="Ability name"
-              maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength}
-              className="input-field w-full text-xs font-semibold"
+  // One box without a gap of its own: each group head brings its 28 px.
+  return <div>{LISTS.map(([field, title, word]) => {
+    const items = statBlock[field] ?? [];
+    const change = (index: number, changes: Partial<ActionEntry>) =>
+      update({ [field]: items.map((item, i) => (i === index ? { ...item, ...changes } : item)) });
+    return (
+      <RowGroup key={field} title={title}>
+        {items.map((item, i) => {
+          const key = `${field}:${i}`;
+          return (
+            <SheetRow
+              key={key}
+              symbol={entrySymbol(item.name, !!actionRolls(item).attack)}
+              title={item.name || `New ${word}`}
+              parts={factsOf(item)}
+              chevron
+              open={open === key}
+              onToggle={() => setOpen(open === key ? null : key)}
+              details={{
+                body: (
+                  <BlockStack>
+                    <EditorField label="Name" htmlFor={`${id}-${key}-name`}>
+                      <input
+                        id={`${id}-${key}-name`}
+                        type="text"
+                        // A new entry is typed at once; an old one opens to be read, without a keyboard.
+                        autoFocus={!item.name && !item.description}
+                        value={item.name}
+                        onChange={(e) => change(i, { name: e.target.value })}
+                        maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength}
+                        className={cn(FIELD_BOX, 'w-full')}
+                      />
+                    </EditorField>
+                    <EditorField label="Description" htmlFor={`${id}-${key}-text`}>
+                      <textarea
+                        id={`${id}-${key}-text`}
+                        value={item.description}
+                        onChange={(e) => change(i, { description: e.target.value })}
+                        maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength}
+                        rows={5}
+                        className={AREA_BOX}
+                      />
+                    </EditorField>
+                    <Button type="button" variant="soft" className="w-full text-danger-ink!"
+                      onClick={() => { setOpen(null); update({ [field]: items.filter((_, at) => at !== i) }); }}>
+                      <Trash2 aria-hidden="true" className="size-4" /> Remove {word}
+                    </Button>
+                  </BlockStack>
+                ),
+              }}
             />
-            <textarea
-              value={item.description}
-              onChange={(e) => updateItem(i, { description: e.target.value })}
-              placeholder="Description..."
-              maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength}
-              rows={2}
-              className="input-field w-full text-xs resize-none"
-            />
-          </div>
+          );
+        })}
+        <div data-row-item="">
           <button
             type="button"
-            onClick={() => removeItem(i)}
-            className="p-1 mt-1 text-ink-muted hover:text-danger-ink transition-colors shrink-0"
-            title="Remove"
+            disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries}
+            onClick={() => { setOpen(`${field}:${items.length}`); update({ [field]: [...items, { name: '', description: '' }] }); }}
+            className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
           >
-            <X className="w-3 h-3" />
+            <AddLine>Add {/^[aeiou]/.test(word) ? 'an' : 'a'} {word}</AddLine>
           </button>
         </div>
-      ))}
-      <button
-        type="button"
-        onClick={addItem}
-        disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries}
-        className="flex items-center gap-1 text-[10px] text-brand-ink hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <Plus className="w-3 h-3" /> Add entry
-      </button>
-    </div>
-  );
+      </RowGroup>
+    );
+  })}</div>;
 }
