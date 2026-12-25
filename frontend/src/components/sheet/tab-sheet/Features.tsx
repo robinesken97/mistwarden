@@ -34,6 +34,7 @@ import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { featureNotes } from '@/utils/rules/effects/evaluate';
 import SheetRow, { SheetRowButton } from '../SheetRow';
+import { useFeatureAim, type FeatureAim } from '../target/useFeatureAim';
 import type { TabProps } from '../types';
 import { channelUses, featureUse, useFeatureTable, type FeatureTable } from './FeatureUse';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
@@ -72,6 +73,9 @@ interface Shared {
   data: TabProps['data'];
   /** What the server needs to work a use out; null away from a table. */
   table: FeatureTable | null;
+  /** Targets chosen on the map (target/useFeatureAim.ts). */
+  place: ReturnType<typeof useFeatureAim>['place'];
+  aim: FeatureAim;
   /** What the rules give by the feature of this name, for its second line. */
   rules: (name: string) => string[];
 }
@@ -85,7 +89,7 @@ interface RowProps extends Shared {
   pooledAbove: boolean;
 }
 
-function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, choices, spellcasting, openRow, onChoose, rules, data, table }: RowProps) {
+function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, choices, spellcasting, openRow, onChoose, rules, data, table, place, aim }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
@@ -105,10 +109,12 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     : uses && onSetUses ? () => onSetUses(index, feature.name, uses.used - 1) : undefined;
 
   // The one control of the row: what only this feature does comes first, else "Use".
+  const glyph = glyphOf(group, feature.name, symbol ?? (drawn ? { src: drawn.src, ring: CHOICE_RING } : undefined));
   const give = feature.grant ? poolActions?.give : undefined;
   const spentOut = !!feature.uses && feature.uses.used >= feature.uses.max;
   const shape = mappingName(feature.name) === 'wild shape' ? poolActions?.shape : undefined;
   const noShape = shape?.held ? 'In a form' : shape && !shape.unlimited && spentOut ? 'No uses left' : undefined;
+  const aimed = onSetUses ? aim(feature, index, glyph) : null;
   let control: { node: ReactNode; part?: string } | undefined;
   if (points && poolActions && isSorcery(feature.name)) {
     control = { node: <span className="block w-18"><SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} /></span> };
@@ -122,8 +128,11 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     control = { node: <SheetRowButton disabled={spentOut} aria-label={`Give ${feature.name}`} onClick={() => setDialog('give')}>Give</SheetRowButton>, part: spentOut ? 'No uses left' : undefined };
   } else if (shape) {
     control = { node: <SheetRowButton disabled={!!noShape || shape.busy} aria-label={`Use ${feature.name}`} onClick={() => setDialog('shape')}>Use</SheetRowButton>, part: noShape };
+  } else if (aimed) {
+    const off = !aimed.atWill && spentOut;
+    control = { node: <SheetRowButton disabled={off} aria-label={`Use ${feature.name}`} onClick={() => aimed.start(spend ?? null)}>Use</SheetRowButton>, part: off ? 'No uses left' : undefined };
   } else if (table && onSetUses) {
-    control = featureUse({ table, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
+    control = featureUse({ table, place, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
   }
   if (!control && amount && poolActions) {
     control = { node: <SheetRowButton aria-label={`Use ${feature.name}`} onClick={() => { if (openRow.key !== key) openRow.toggle(key); }}>Use</SheetRowButton> };
@@ -162,7 +171,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const parts = [...rules(feature.name), count.text, count.recharge, control?.part].filter((part): part is string => !!part);
   return (
     <>
-      <SheetRow symbol={glyphOf(group, feature.name, symbol ?? (drawn ? { src: drawn.src, ring: CHOICE_RING } : undefined))} tone={featureHelps(feature) ? 'helps' : undefined} title={feature.name} parts={parts}
+      <SheetRow symbol={glyph} tone={featureHelps(feature) ? 'helps' : undefined} title={feature.name} parts={parts}
         trailing={trailing || undefined} details={details} open={openRow.key === key} onToggle={details ? () => openRow.toggle(key) : undefined} />
       {dialog === 'give' && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={glyphOf(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setDialog(null)} />}
       {dialog === 'shape' && shape && <FormPicker title={feature.name} icon={glyphOf(group)} shape={shape} onClose={() => setDialog(null)} />}
@@ -213,10 +222,11 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const gifts = grantOptions(data);
   const notes = featureNotes(data);
   const table = useFeatureTable(character.id, campaignId, !!onSetFeatureUses);
+  const { place, aim } = useFeatureAim(props, core);
   // Font of Magic and Sorcery Points are one pool: the first of them counts and pays.
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   const shared: Shared = {
-    data, table, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
+    data, table, place, aim, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
     foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools,
     // The sketch's rules lines ("Immune to disease", "2 attacks per action"), from the features' own modifiers.

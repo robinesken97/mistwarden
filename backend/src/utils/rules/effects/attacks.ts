@@ -17,7 +17,7 @@
  * Style of that name (the modifier is added).
  */
 
-import { GEAR_VIALS, thrownFlaskOf, type ThrownFlask } from '../gearRules';
+import { GEAR_VIALS, NET, thrownFlaskOf, type ThrownFlask } from '../gearRules';
 import {
   abilityTermOf,
   breakdown,
@@ -30,6 +30,7 @@ import {
   type BreakdownTerm,
   type RiderDamage,
 } from '../fifthEdition';
+import { isNet } from '../worldRules';
 import { sheetSpellAbility, sheetSpellsNamed, withNamedSpellAbility } from '../spellAbility';
 import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
@@ -781,6 +782,13 @@ function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mod
   };
 }
 
+/** The net (SRD 5.1, "Weapons" table): a martial ranged weapon that deals no damage; a hit restrains (services/hitFollowUps.ts). */
+function netAttack(name: string, origin: AttackOrigin, proficient: boolean, magic: number, mods: readonly SourcedModifier[], data: unknown): DerivedAttack {
+  const { normal, long } = NET.rangeFt;
+  const built = build({ name, origin, source: 'srd', ranged: true, ability: 'dex', proficient, magic, dice: '', damageType: 'piercing', range: long, properties: ['special', 'thrown', `range ${normal}/${long}`] }, mods, data, []);
+  return { ...built, damageRoll: '', damageType: '', damage: breakdown([]) };
+}
+
 /**
  * The flask a sheet's attack of this name throws: the first row of the name that holds one, `index` null where none does.
  * Null for any other attack, and where a stored attack row stands in the place of the worked-out one: that one is the table's own.
@@ -898,10 +906,14 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   list(data.inventory).forEach((raw, index) => {
     const row = rec(raw);
     const name = named(row.name);
+    const origin: AttackOrigin = { inventoryIndex: index, ...(typeof row.libraryItemId === 'string' && row.libraryItemId && { libraryItemId: row.libraryItemId }) };
+    if (name && isNet(name) && row.equipped && !(row.requiresAttunement && !row.attuned) && !storedFor(stored, name, origin)) {
+      const magic = weaponBonus(name, library?.[index] ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
+      out.push(netAttack(name, origin, options.proficient?.(row, index) !== false, magic, mods, sheet));
+    }
     const flask = name && holdsSome(row) ? thrownFlaskOf(name) : null;
     if (!flask || out.some((o) => sameName(o.name, name)) || carriedFlask(sheet, name)?.index !== index) return;
-    const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
-    out.push(flaskAttack(name, flask, { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) }, mods, sheet));
+    out.push(flaskAttack(name, flask, origin, mods, sheet));
   });
 
   for (const { source, modifier: m } of mods) {

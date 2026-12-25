@@ -41,6 +41,8 @@ export interface TargetChoice {
   reachFt: { near: number; far?: number } | null;
   /** The own token may be pressed. */
   self: boolean;
+  /** What the button after a refusal that allows it says; a spell's by default. */
+  anywayWord?: string;
   /** Only where a d20 is rolled: the mode the segments start at. */
   mode?: RollMode;
   send: (targets: string[], area?: AreaSpec, how?: SendHow) => Promise<Sent>;
@@ -222,7 +224,8 @@ export async function sendTargets(anyway?: true): Promise<void> {
     // Not where the target left the viewer's sight, or the choice ended, while it was under way.
     if (choice.need.kind === 'one' && !choice.words && get().marks.includes(marks[0])) set({ last: { mapId: choice.mapId, actorTokenId: choice.actorTokenId, key: choice.source.key, target: marks[0] } });
     // Another action was pressed meanwhile: the bar is its.
-    if (open || !now) set({ ...EMPTY, result: { source: choice.source, actorTokenId: choice.actorTokenId, targets: marks, eventIds: sent.eventIds, ...(sent.warning && { warning: sent.warning }) } });
+    // What makes no combat event (healing by a feature, an item used on somebody) is said where it was done: nothing to wait for.
+    if (open || !now) set({ ...EMPTY, result: sent.eventIds.length || sent.warning ? { source: choice.source, actorTokenId: choice.actorTokenId, targets: marks, eventIds: sent.eventIds, ...(sent.warning && { warning: sent.warning }) } : null });
     return;
   }
   const { sheet } = choice.source;

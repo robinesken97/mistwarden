@@ -38,7 +38,9 @@ import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effec
 import type { FeatureHeal } from '@/utils/rules/effects/model';
 import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
+import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
+import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
@@ -97,6 +99,8 @@ interface UseProps {
   feature: FeatureEntry;
   icon: ReactElement;
   onSetUses: (index: number, name: string, used: number) => void;
+  /** Where the sheet stands at the table (target/useWeaponAim.ts); healing one creature chooses it on the map there. */
+  place?: ReturnType<typeof useAimPlace>;
 }
 
 /** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. */
@@ -183,7 +187,7 @@ function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: b
 /** The server's question before the use is spent ("nothing to cure in sight"), with what was asked. */
 interface Question { text: string; targets?: FeatureHealTarget[] }
 
-function HealUse({ table, sheet, index, feature, icon, heal, off }: UseProps & { heal: FeatureHeal; off: boolean }) {
+function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UseProps & { heal: FeatureHeal; off: boolean }) {
   const { busy, once, refused, told } = useAsked();
   const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -192,15 +196,39 @@ function HealUse({ table, sheet, index, feature, icon, heal, off }: UseProps & {
   const unanswered = useRef<{ what: string; id: string } | null>(null);
   // Only on its user, and nothing to choose: Second Wind, Stillness of Mind.
   const plain = heal.to === 'self' && heal.points === undefined;
-  const close = () => { setChoosing(false); setQuestion(null); setProblem(null); };
-  const send = (targets?: FeatureHealTarget[], anyway?: true) => once(async () => {
-    setProblem(null);
+  // One creature is chosen on the map; `listed` is "Without target", the window's own list.
+  const [listed, setListed] = useState(false);
+  const onMap = heal.to === 'one' && !!place && !listed;
+  const close = () => { setChoosing(false); setQuestion(null); setProblem(null); setListed(false); };
+  const heals = async (targets?: FeatureHealTarget[], anyway?: true) => {
     const what = JSON.stringify([targets, anyway]);
     const id = unanswered.current?.what === what ? unanswered.current.id : randomId();
     const answer = await table.socket.healByFeature({
       requestId: id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }),
     });
-    unanswered.current = !answer.ok && 'local' in answer && answer.local ? { what, id } : null;
+    const lost = !answer.ok && 'local' in answer && !!answer.local;
+    unanswered.current = lost ? { what, id } : null;
+    return { answer, lost };
+  };
+  /** The window's points and cure, for the creature pressed on the map. */
+  const chooseOnMap = ([what]: FeatureHealTarget[]) => {
+    const { characterId: _id, tokenId: _token, ...given } = { characterId: undefined, tokenId: undefined, ...what };
+    close();
+    chooseTargets({
+      ...place!.ctx, source: { key: `feature:${index}:${feature.name}`, name: feature.name, symbol: icon, sheet: table.characterId },
+      need: { kind: 'one' }, self: true, reachFt: { near: heal.feet ?? 5 }, anywayWord: 'Use anyway',
+      without: () => { setListed(true); setChoosing(true); },
+      send: async ([tokenId], _area, how) => {
+        const { answer, lost } = await heals([{ ...given, tokenId }], how?.anyway);
+        if (!answer.ok) return { ok: false, error: sentence(answer.error), ...(lost && { lost: true }), ...(answer.ask && { anyway: true }) };
+        if (answer.warning) told(answer.warning);
+        return { ok: true, eventIds: [] };
+      },
+    });
+  };
+  const send = (targets?: FeatureHealTarget[], anyway?: true) => once(async () => {
+    setProblem(null);
+    const { answer } = await heals(targets, anyway);
     if (answer.ok) {
       close();
       if (answer.warning) told(answer.warning);
@@ -210,10 +238,10 @@ function HealUse({ table, sheet, index, feature, icon, heal, off }: UseProps & {
   });
   return (
     <>
-      <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : setChoosing(true))}>Use</SheetRowButton>
+      <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : onMap && heal.points === undefined && heal.cure === undefined ? chooseOnMap([{}]) : setChoosing(true))}>Use</SheetRowButton>
       {(choosing || question) && (
         <HealWindow table={table} sheet={sheet} feature={feature} heal={heal} icon={icon} busy={busy} choosing={choosing} question={question} problem={problem}
-          onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway) => void send(targets, anyway)} />
+          onMap={onMap} onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway) => (onMap && !question ? chooseOnMap(targets!) : void send(targets, anyway))} />
       )}
     </>
   );
@@ -230,6 +258,8 @@ interface HealWindowProps extends Pick<UseProps, 'table' | 'sheet' | 'feature' |
   choosing: boolean;
   question: Question | null;
   problem: string | null;
+  /** The creature is chosen on the map afterwards: no list here. */
+  onMap: boolean;
   onBack: () => void;
   onClose: () => void;
   onSend: (targets?: FeatureHealTarget[], anyway?: true) => void;
@@ -239,10 +269,10 @@ interface HealWindowProps extends Pick<UseProps, 'table' | 'sheet' | 'feature' |
  * Whom, and how many points. The party as the roster names it to this viewer, and the creature selected on the map, so that
  * no list tells of one that is not in sight.
  */
-function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, question, problem, onBack, onClose, onSend }: HealWindowProps) {
+function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, question, problem, onMap, onBack, onClose, onSend }: HealWindowProps) {
   const { characterId, campaignId } = table;
   const formId = useId();
-  const roster = useQuery({ queryKey: ['campaign-roster', campaignId], queryFn: () => api.getCampaignCharacters(campaignId), enabled: heal.to !== 'self' });
+  const roster = useQuery({ queryKey: ['campaign-roster', campaignId], queryFn: () => api.getCampaignCharacters(campaignId), enabled: heal.to !== 'self' && !onMap });
   const selected = useAttackTarget(characterId);
   const token = useGameStore((s) => (selected?.tokenId ? s.tokens[selected.tokenId] : undefined));
   const members = heal.to === 'self' ? [] : (roster.data?.roster ?? []);
@@ -276,7 +306,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
   );
   const notes = [
     roster.isError && <span key="roster" role="alert" className="block">The characters could not be loaded.</span>,
-    heal.to !== 'self' && <span key="map" className="block">For another creature, select it on the map.</span>,
+    heal.to !== 'self' && !onMap && <span key="map" className="block">For another creature, select it on the map.</span>,
     heal.atMostHalf && <span key="half" className="block">It heals nobody above half of their hit points.</span>,
     wrong && <span key="wrong" role="alert" className="block text-danger-ink">{wrong}</span>,
   ].filter(Boolean);
@@ -290,7 +320,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       ) : (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>Heal</Button>
+          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{onMap ? 'Choose target' : 'Heal'}</Button>
         </>
       )}>
       {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
@@ -310,7 +340,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
             ) : (
               <BlockStack>
                 <div className="field-row flex items-start gap-2">
-                  {heal.to === 'one' && (
+                  {heal.to === 'one' && !onMap && (
                     <div className="min-w-0 flex-1">
                       <EditorField label="Target">
                         <Select aria-label="Target" className={SELECT_BOX} value={chosen.id} onChange={(e) => setPicked(e.target.value)}>
