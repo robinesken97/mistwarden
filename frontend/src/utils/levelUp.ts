@@ -630,6 +630,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   // One replaced at this level raises nothing: its replacement, not on the sheet yet, says so.
   const instead = optional.flatMap(({ name, replaces }) => (replaces ? [{ name, description: '', replaces, origin: { kind: 'class' as const, owner: levelled.name, level: preview.classLevel } }] : []));
   const taken = instead.length > 0 ? { ...out, featuresAndTraits: [...(out.featuresAndTraits ?? []), ...instead] } : out;
+  const [modsNow, modsBefore] = [sheetModifiers(taken), sheetModifiers(sheet)];
   const featureRaises = (Object.keys(ABILITY_LABELS) as AbilityKey[]).flatMap((key) => {
     const gain = abilityScoreBonus(taken, key, modsNow) - abilityScoreBonus(sheet, key, modsBefore);
     return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain] as const] : [];
@@ -638,7 +639,6 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
     out.stats = { ...out.stats };
     for (const [ability, gain] of featureRaises) {
       const score = Math.max(out.stats[ability].score, Math.min(24, out.stats[ability].score + gain));
-  const [modsNow, modsBefore] = [sheetModifiers(taken), sheetModifiers(sheet)];
       out.stats[ability] = { score, modifier: abilityModifier(score) };
     }
   }

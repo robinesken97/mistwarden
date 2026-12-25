@@ -40,4 +40,5 @@ src/validators/__tests__/clientPayloads.test.ts
 src/validators/__tests__/combatRequestFixtures.test.ts
 src/validators/__tests__/documents.test.ts
 src/validators/__tests__/effects.test.ts
+src/validators/game-systems/__tests__/multiclassRules.test.ts
 src/validators/game-systems/__tests__/storedSheetFixtures.test.ts
