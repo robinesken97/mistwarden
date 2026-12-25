@@ -67,9 +67,9 @@ describe('an attack under water', () => {
     expect(reasons(hero(), orc(), SWORD, by)).toEqual([]);
     expect(reasons(hero(), orc(), SWORD, { ...by, moving: 'climb' })).toEqual([]);
     expect(reasons(hero(), orc(), SWORD, { ...by, areas: [water()] })).toEqual(wet);
-    // Above it, beside it, a spell's splash, one only the DM knows of, a trigger, another element.
+    // Above it, beside it, a spell's splash, one only the DM knows of, a trigger, another element, one that follows a token.
     expect(reasons(hero({ elevation: 10 }), orc(3, { elevation: 10 }), SWORD, { ...by, areas: [water()] })).toEqual([]);
-    for (const other of [{ anchorX: 1500 }, { spellId: 's' }, { audience: 'GM' }, { hiddenFromPlayers: true }, { kind: 'trigger' }, { element: 'cold' }]) {
+    for (const other of [{ anchorX: 1500 }, { spellId: 's' }, { audience: 'GM' }, { hiddenFromPlayers: true }, { kind: 'trigger' }, { element: 'cold' }, { followTokenId: 'hero' }]) {
       expect(reasons(hero(), orc(), SWORD, { ...by, areas: [water(other)] })).toEqual([]);
     }
   });
@@ -129,6 +129,7 @@ describe('unseen in magical darkness', () => {
     ['a blinded target', {}, { conditions: ['blinded'] }, [darkness(2)], []],
     // What the players are not sent.
     ['darkness only the DM knows of', {}, {}, [darkness(10, { audience: 'GM' }), darkness(2, { hiddenFromPlayers: true })], []],
+    ['darkness a token carries, which not everyone is sent', {}, {}, [darkness(10, { followTokenId: 'orc' }), darkness(2, { followTokenId: 'hero' })], []],
     ['the DM\'s creature attacking out of it', { controlledBy: null }, {}, [darkness(2)], []],
     ['the DM\'s creature attacking into it', { controlledBy: null }, {}, [darkness(10)], []],
   ])('%s', (_name, attacker, target, areas, expected) => {
@@ -153,6 +154,33 @@ describe('unseen in magical darkness', () => {
   });
 });
 
+describe('a hostile creature beside a ranged attacker', () => {
+  const near = 'Hostile within 5 ft:dis';
+  const shoot = (attacker: Partial<ContextToken>, neighbour: Partial<ContextToken>, around: Partial<AttackSurroundings> = {}) => {
+    const [a, b, n] = [hero(attacker), orc(12), tok('wolf', 3, { disposition: 'hostile', ...neighbour })];
+    return attackSituation(a, b, board(a, b, n), LONGBOW, OPTIONAL_RULE_DEFAULTS, { areas: [], weapon: null, ...around }).reasons.map((r) => `${r.label}:${r.effect}`);
+  };
+  const given = (condition: 'stunned' | 'blinded' | 'invisible', on_: string, extra: Partial<ContextEffect> = {}) => ({ effects: [on(on_, effect('Something', [{ kind: 'condition', condition }]), extra)] });
+
+  it.each<[string, Partial<ContextToken>, Partial<ContextToken>, Partial<AttackSurroundings>, string[]]>([
+    ['counts', {}, {}, {}, [near]],
+    ['not one that is blinded', {}, { conditions: ['Blinded'] }, {}, []],
+    ['not one that is stunned', {}, { conditions: ['Stunned'] }, {}, []],
+    ['not one an effect stuns', {}, {}, given('stunned', 'wolf'), []],
+    ['not one an effect blinds', {}, {}, given('blinded', 'wolf'), []],
+    ['one whose stun only the DM knows of', {}, {}, given('stunned', 'wolf', { hidden: true }), [near]],
+    ['one whose blindness only the DM knows of', {}, { conditions: ['blinded'], hiddenConditions: ['blinded'] }, {}, [near]],
+    ['none for an invisible attacker', { conditions: ['invisible'] }, {}, {}, []],
+    ['none for one an effect makes invisible', {}, {}, given('invisible', 'hero'), []],
+    ['none for one invisible on the sheet', {}, {}, { attackerConditions: ['Invisible'] }, []],
+    // Its advantage is said, and nothing of the neighbour.
+    ['none for an attacker in magical darkness', {}, {}, { areas: [darkness(2, { sizeFt: 2 })] }, ['Unseen by the target:adv']],
+    ['a player\'s neighbour that sees through it', { controlledBy: null, disposition: 'hostile' }, { disposition: 'friendly', controlledBy: 'ben', truesightRadius: 12 }, { areas: [darkness(2, { sizeFt: 2 })] }, [near]],
+  ])('%s', (_name, attacker, neighbour, around, expected) => {
+    expect(shoot(attacker, neighbour, around)).toEqual(expected);
+  });
+});
+
 describe('an effect against its holder that waits for something', () => {
   const against = (when?: When, x = 3) => {
     const [a, b] = [hero(), orc(x)];
@@ -165,6 +193,17 @@ describe('an effect against its holder that waits for something', () => {
     expect(against(['targetWithin5ft']).suggestedMode).toBe('disadvantage');
     expect(against(['targetWithin5ft'], 9).against).toEqual([]);
     expect(against(['allyNearTarget']).against).toEqual([]);
+  });
+
+  it('counts for a state while another effect puts the holder in it, and not once it is down', () => {
+    const [a, b] = [hero(), orc()];
+    const guard = on('orc', effect('Guarded', [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['state:rage'] }]));
+    const rage = on('orc', { ...effect('Rage'), inState: { key: 'rage' } });
+    const said = (target: ContextToken, ...effects: ContextEffect[]) => targetContext(a, target, board(a, target), effects).against;
+    expect(said(b, guard)).toEqual([]);
+    expect(said(b, guard, rage)).toEqual([{ label: 'Target guarded', effect: 'dis' }]);
+    expect(said(b, guard, { ...rage, hidden: true })).toEqual([]);
+    expect(said(orc(3, { down: true }), guard, rage)).toEqual([]);
   });
 
   it('is only told, never counted, where the table cannot know it', () => {

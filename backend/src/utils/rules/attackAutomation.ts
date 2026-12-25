@@ -67,17 +67,17 @@ export interface CritTable {
 }
 
 /**
- * Why the attack the character just made is a critical hit if it hits, or null: a melee attack on the creature selected
+ * Why the attack the character just made is a critical hit if it hits, or null: an attack on the creature selected
  * on the map (the target the Armor Class is read from too) that is paralyzed or unconscious, from within 5 feet
  * (rules/targetContext.ts autoCritReason). The attacker is the character's token on the token layer.
  */
-export function tableAutoCrit(table: CritTable, characterId: string, melee: boolean): string | null {
-  if (!melee || !table.map || !table.selectedTokenId) return null;
+export function tableAutoCrit(table: CritTable, characterId: string): string | null {
+  if (!table.map || !table.selectedTokenId) return null;
   const target = table.tokens.find((t) => t.id === table.selectedTokenId);
   const attacker = table.tokens.find((t) => t.characterId === characterId && (t.layer ?? 'token') === 'token');
   if (!target || !attacker || target.id === attacker.id || target.characterId === characterId) return null;
   const ctx = targetContext(attacker, target, { ...table.map, tokens: table.tokens }, table.effects);
-  return autoCritReason(ctx, melee);
+  return autoCritReason(ctx);
 }
 
 /** SRD 5.1, Freedom of Movement: "being underwater imposes no penalties on the target's movement or attacks". */

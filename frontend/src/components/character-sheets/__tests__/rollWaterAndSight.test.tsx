@@ -78,7 +78,8 @@ describe('under water', () => {
     expect(onRoll).toHaveBeenCalledWith('0', 'Longbow Attack (Automatic failure: Beyond normal range underwater)');
     cleanup();
     onRoll = open({ weapon: 'Longbow', attack: LONGBOW, orcAt: 40, moving: 'swim' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
+    // Normal is the chosen segment already: a tap on it is the player's word all the same.
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: 'Normal' }));
     expect(screen.getByText(/Your choice counts/)).toBeInTheDocument();
     rollIt();
