@@ -22,18 +22,18 @@ const PRICED: [string, string, number[], boolean][] = [
   ['Revivify', 'Diamonds worth 300gp, which the spell consumes.', [30000], true],
   ['Stoneskin', 'Diamond dust worth 100 gp, which the spell consumes.', [10000], true],
   ['True Resurrection', 'A sprinkle of holy water and diamonds worth at least 25,000gp, which the spell consumes.', [2500000], true],
-  ['Warding Bond', 'A pair of platinum rings worth at least 50gp each, which you and the target must wear for the duration.', [5000], false],
+  ['Warding Bond', 'A pair of platinum rings worth at least 50gp each, which you and the target must wear for the duration.', [5000, 5000], false],
 ];
 
 describe('materialOf', () => {
   it.each(PRICED)('reads %s', (_name, text, pricesCp, consumed) => {
-    expect(materialOf(line(text))).toEqual({ text, costCp: pricesCp.reduce((a, b) => a + b, 0), pricesCp, consumed });
+    expect(materialOf(line(text))).toEqual({ text, costCp: pricesCp.reduce((a, b) => a + b, 0), pricesCp, addsUp: expect.any(Array), consumed });
   });
 
   it('reads an unpriced material, and M alone', () => {
     // Written from memory.
-    expect(materialOf('V, S, M (a tiny ball of bat guano and sulfur)')).toEqual({ text: 'a tiny ball of bat guano and sulfur', costCp: null, pricesCp: [], consumed: false });
-    expect(materialOf('V, S, M')).toEqual({ text: '', costCp: null, pricesCp: [], consumed: false });
+    expect(materialOf('V, S, M (a tiny ball of bat guano and sulfur)')).toEqual({ text: 'a tiny ball of bat guano and sulfur', costCp: null, pricesCp: [], addsUp: [], consumed: false });
+    expect(materialOf('V, S, M')).toEqual({ text: '', costCp: null, pricesCp: [], addsUp: [], consumed: false });
   });
 
   it('finds none where the line names no M', () => {
@@ -64,23 +64,24 @@ describe('componentCheck', () => {
     it('has to be carried: a pouch or focus never replaces it', () => {
       expect(componentCheck(identify, mode, [item('Component pouch', 25), item('Orb', 20)], 'wizard'))
         .toEqual({ ok: false, missing: { text: 'A pearl worth at least 100gp and an owl feather.', costCp: 10000, pouchOrFocus: false }, usedUp: false, materials: [] });
-      expect(componentCheck(identify, mode, [item('Pearl', 100)], 'wizard')).toEqual({ ok: true, missing: null, usedUp: false, materials: ['Pearl'] });
+      expect(componentCheck(identify, mode, [item('Pearl', 100)], 'wizard')).toEqual({ ok: true, missing: null, usedUp: false, materials: [{ name: 'Pearl', count: 1 }] });
     });
 
-    it('has to be worth the price, in one piece, and be there', () => {
+    it('has to be worth the price, a single named piece alone, and be there', () => {
       for (const inventory of [[item('Pearl')], [item('Pearl', 99.99)], [item('Pearl', 100, 0)], [item('Pearl', 50, 3)], [item('Ruby', 500)]]) {
         expect(componentCheck(identify, mode, inventory, 'wizard').ok).toBe(false);
       }
     });
 
     it('is used up where the spell consumes it', () => {
-      expect(componentCheck(revivify, mode, [item('Diamond (300 gp)', 300)], 'cleric')).toEqual({ ok: true, missing: null, usedUp: true, materials: ['Diamond (300 gp)'] });
+      expect(componentCheck(revivify, mode, [item('Diamond (300 gp)', 300)], 'cleric')).toEqual({ ok: true, missing: null, usedUp: true, materials: [{ name: 'Diamond (300 gp)', count: 1 }] });
       expect(componentCheck(revivify, mode, [], 'cleric').ok).toBe(false);
     });
 
     it('takes a piece for each price named', () => {
       expect(componentCheck(clone, mode, [item('Diamond', 2000)], 'wizard').missing?.costCp).toBe(100000);
-      expect(componentCheck(clone, mode, [item('Diamond', 1000), item('Vessel', 2000)], 'wizard').materials).toEqual(['Vessel', 'Diamond']);
+      expect(componentCheck(clone, mode, [item('Diamond', 1000), item('Vessel', 2000)], 'wizard').materials)
+        .toEqual([{ name: 'Vessel', count: 1 }, { name: 'Diamond', count: 1 }]);
     });
   });
 
@@ -122,6 +123,64 @@ describe('componentCheck', () => {
     ])('does not let a %s use %s', (className, focus) => {
       expect(ok([item(focus)], className)).toBe(false);
     });
+  });
+});
+
+describe('several pieces for one price', () => {
+  // Where the text speaks of an amount: typed by hand from the SRD 5.1 text, items named to match.
+  it.each<[string, string, string, number]>([
+    ['plural diamonds', 'Diamonds worth 300gp, which the spell consumes.', 'Diamond', 30000],
+    ['dust', 'Diamond dust worth 100 gp, which the spell consumes.', 'Diamond dust', 10000],
+    ['powder', 'The powder of a crushed black pearl worth at least 500 gp.', 'Black pearl', 50000],
+    ['powdered', 'A sprinkling of holy water, rare incense, and powdered ruby worth at least 1,000 gp.', 'Ruby', 100000],
+    ['together worth', 'Incense and a sacrificial offering appropriate to your religion, together worth at least 25gp, which the spell consumes.', 'Incense', 2500],
+    ['total value', 'Mercury, phosphorus, and powdered diamond and opal with a total value of at least 1,000 gp, which the spell consumes.', 'Opal', 100000],
+    ['a list of plurals', 'Herbs, oils, and incense worth at least 1,000 gp, which the spell consumes.', 'Incense', 100000],
+    ['an amount "worth of"', '10 gp worth of charcoal, incense, and herbs that must be consumed by fire in a brass brazier', 'Charcoal', 1000],
+  ])('add up: %s', (_why, text, name, costCp) => {
+    const half = costCp / 200;
+    expect(componentCheck(line(text), 'costly', [item(name, half, 2)], 'cleric')).toMatchObject({ ok: true, materials: [{ name, count: 2 }] });
+    expect(componentCheck(line(text), 'costly', [item(name, half)], 'cleric').missing?.costCp).toBe(costCp / 2);
+  });
+
+  it.each([
+    'A diamond worth at least 500gp, which the spell consumes.',
+    'A gem-encrusted bowl worth at least 1,000gp, which the spell consumes.',
+    'A statuette of yourself carved from ivory and decorated with gems worth at least 1,500 gp.',
+    'A small replica of you made from materials worth at least 5 gp.',
+    'A focus worth at least 100gp, either a jeweled horn for hearing or a glass eye for seeing.',
+  ])('do not add up for one named piece: %s', (text) => {
+    const inventory = ['Diamond', 'Bowl', 'Gem', 'Material', 'Focus'].map((name) => item(name, 4, 1000));
+    expect(componentCheck(line(text), 'costly', inventory, 'wizard').ok).toBe(false);
+  });
+
+  it('uses up the fewest pieces that reach the price', () => {
+    const inventory = [item('Diamond', 50, 10), item('Diamonds (large)', 200), item('Diamond (flawed)', 100, 2)];
+    expect(componentCheck(revivify, 'costly', inventory, 'cleric').materials)
+      .toEqual([{ name: 'Diamonds (large)', count: 1 }, { name: 'Diamond (flawed)', count: 1 }]);
+    expect(componentCheck(revivify, 'costly', [item('Diamond', 100, 5000)], 'cleric').materials).toEqual([{ name: 'Diamond', count: 3 }]);
+    expect(componentCheck(revivify, 'costly', [item('Diamond', 1000), item('Diamond (small)', 300)], 'cleric').materials)
+      .toEqual([{ name: 'Diamond (small)', count: 1 }]);
+  });
+});
+
+describe('a pair', () => {
+  const bond = line('A pair of platinum rings worth at least 50gp each, which you and the target must wear for the duration.');
+
+  it('is two pieces, each worth the price', () => {
+    for (const inventory of [[item('Platinum ring', 50)], [item('Platinum ring', 100)], [item('Platinum ring', 50), item('Platinum rings', 49)]]) {
+      expect(componentCheck(bond, 'costly', inventory, 'cleric').ok).toBe(false);
+    }
+    expect(componentCheck(bond, 'costly', [item('Platinum ring', 50, 2)], 'cleric').materials).toEqual([{ name: 'Platinum ring', count: 2 }]);
+  });
+});
+
+describe('an inventory row without a name', () => {
+  it('counts for nothing and throws nothing', () => {
+    const rows = [{ value: 500 }, { name: undefined }, item('Pearl', 100)] as CarriedItem[];
+    for (const data of [identify, guano, protection]) expect(() => componentCheck(data, 'all', rows, 'wizard')).not.toThrow();
+    expect(componentCheck(identify, 'all', rows, 'wizard').ok).toBe(true);
+    expect(componentCheck(guano, 'all', [{ quantity: 1 }] as CarriedItem[], 'wizard').ok).toBe(false);
   });
 });
 
