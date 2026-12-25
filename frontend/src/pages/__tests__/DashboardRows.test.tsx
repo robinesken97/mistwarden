@@ -136,5 +136,7 @@ describe('a list that could not be loaded', () => {
     // No list is called empty for lack of an answer.
     expect(screen.queryByText('No campaigns yet')).toBeNull();
     if (name === 'characters') expect(screen.queryByText('No characters yet.')).toBeNull();
+    // The way to My Characters stays, whatever failed.
+    if (name === 'characters') expect(screen.getByRole('button', { name: 'All characters' })).toBeTruthy();
   });
 });
