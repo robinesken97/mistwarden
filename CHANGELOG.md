@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
 
+### Added (SRD items)
+- The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
+
 ### Added (a creature's traits count on their own)
 - Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
 
@@ -15,6 +18,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (groundwork for creature hits)
 - A reader for what a stat block action does besides damage (conditions, saves, escape DC, extra damage, areas). Nothing uses it yet: the table behaves as before
+
+### Added (summoned creatures)
+- A token can be marked as summoned: by which character and with which spell. It leaves the map and the turn order when the caster's concentration ends, its time is over or it drops to 0 hit points. A creature of Conjure Elemental or Conjure Fey stays and turns hostile when the concentration is broken, for the rest of its hour. The DM sets and clears the mark over the API; there is no screen for it yet.
+
+### Added (random tables, server side)
+- The server keeps the DM's random tables, rolls on them (also through a row that names another table, and with dice written in a row) and shows the result to the DM alone unless it is shared to the log; campaign archives carry them. There is no screen for them yet
+
+### Added (Stealth and surprise, on the server)
+- The server rolls a creature's Stealth in secret and, for the DM alone, compares it with everyone's passive Perception and names who would be surprised when the fight starts. It only answers: the DM decides. No screen uses it yet.
+
+### Added (diseases, poisons and madness)
+- The DM can put the SRD's sample diseases, sample poisons and madness on a creature and step a disease or poison on (server events `affliction.apply` and `affliction.advance`; no screen yet).
 
 ### Added (rules of the world)
 - The SRD 5.1 rules for suffocating, fighting under water, high and long jumps, travel pace and objects are in the code. Nothing uses them yet.
@@ -121,6 +136,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (the slot level menu)
 - In the Cast and Add menus "level", the dice and "left" stand under each other in every row; on a narrow phone a long pact count wraps instead of running off the screen.
+
+### Added (Mindless Rage and Sacred Weapon)
+- While **Rage** is among a character's active effects, a berserker with Mindless Rage can't be charmed or frightened. A paladin of the Oath of Devotion (3rd level) who adds **Sacred Weapon** to the active effects gets the Charisma modifier (at least +1) on weapon attack rolls until it ends. At 0 hit points or unconscious neither counts, nor does Rage's resistance.
 
 ### Fixed (a higher slot rolls every damage of a spell)
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
