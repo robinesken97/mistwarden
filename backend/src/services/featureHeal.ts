@@ -77,17 +77,22 @@ async function placedTokens(campaignId: string): Promise<PlacedToken[]> {
 }
 
 const once = answeredOnce<HealAnswer>();
-/** One healing at a time per campaign: two healers who heal each other never wait for each other's sheet. */
 const queues = new Map<string, Promise<unknown>>();
 
-export const healByFeature = (io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer & Repeated> => once(member, data.requestId, () => {
-  const run = () => heal(io, member, character.id, data);
-  const answer = (queues.get(member.campaignId) ?? Promise.resolve()).then(run, run);
+/**
+ * One use of a feature at a time per campaign (feature.heal, feature.chance): two healers who heal each other never wait for each
+ * other's sheet, and of two uses at once the refused one gives back no action the other took.
+ */
+export function oneUseAtATime<A>(campaignId: string, run: () => Promise<A>): Promise<A> {
+  const answer = (queues.get(campaignId) ?? Promise.resolve()).then(run, run);
   const queued = answer.catch(() => undefined);
-  queues.set(member.campaignId, queued);
-  void queued.then(() => { if (queues.get(member.campaignId) === queued) queues.delete(member.campaignId); });
+  queues.set(campaignId, queued);
+  void queued.then(() => { if (queues.get(campaignId) === queued) queues.delete(campaignId); });
   return answer;
-});
+}
+
+export const healByFeature = (io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer & Repeated> =>
+  once(member, data.requestId, () => oneUseAtATime(member.campaignId, () => heal(io, member, character.id, data)));
 
 /** Who uses a feature, on the map (`own`, among all `placed`), and whether it can act: refused as an action is (turnEconomy.ts), the DM warned. */
 export async function featureUser({ campaignId, role }: HealMember, characterId: string): Promise<{ ok: true; placed: PlacedToken[]; own: PlacedToken | undefined; settings: CampaignSettings; warnings: string[] } | { ok: false; error: string }> {
