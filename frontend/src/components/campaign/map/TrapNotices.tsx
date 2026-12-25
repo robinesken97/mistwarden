@@ -85,11 +85,13 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
 }
 
 /** The unasked reports, one card per trap; a second creature joins its card, and one reported again takes its own row's place. */
-export function TableTrapNotices() {
+export function TableTrapNotices({ away = false }: { /** Kept, but not shown (the player preview). */ away?: boolean }) {
   const { socket } = useWebSocket();
   const [notices, setNotices] = useState<TrapNoticedEvent[]>([]);
   // The areas as this page was sent them: a notice carries the trap's id alone.
   const [areas, setAreas] = useState<ReadonlyMap<string, MapArea>>(new Map());
+  const areasNow = useRef(areas);
+  useEffect(() => { areasNow.current = areas; });
   useEffect(() => {
     const drop = (gone: (n: TrapNoticedEvent) => boolean) => setNotices((list) => (list.some(gone) ? list.filter((n) => !gone(n)) : list));
     const noticed = (event: TrapNoticedEvent) => setNotices((list) => {
@@ -106,17 +108,22 @@ export function TableTrapNotices() {
     };
     const added = ({ area }: { area: MapArea }) => setAreas((map) => new Map(map).set(area.id, area));
     const removed = ({ areaId }: { areaId: string }) => drop((n) => n.areaId === areaId);
+    // Every area of the map, or one member's own: a trap whose author is not known here stays with those.
+    const cleared = ({ mapId, authorId }: { mapId: string; authorId?: string }) => drop((n) => n.mapId === mapId && (authorId === undefined || areasNow.current.get(n.areaId)?.authorId === authorId));
     socket.onTrapNoticed(noticed);
     socket.onAreasState(state);
     socket.onAreaAdded(added);
     socket.onAreaRemoved(removed);
+    socket.onAreasCleared(cleared);
     return () => {
       socket.off('trap.noticed', noticed);
       socket.off('areas:state', state);
       socket.off('area:added', added);
       socket.off('area:removed', removed);
+      socket.off('areas:cleared', cleared);
     };
   }, [socket]);
+  if (away) return null;
   return (
     <>
       {notices.map((n) => {

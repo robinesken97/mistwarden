@@ -12,7 +12,7 @@ import { TableTrapNotices, TrapSenseNotice } from '../TrapNotices';
 const listeners = new Map<string, (data: unknown) => void>();
 const on = (event: string) => (cb: (d: unknown) => void) => listeners.set(event, cb);
 const socket = {
-  onTrapNoticed: on('trap.noticed'), onAreasState: on('areas:state'), onAreaAdded: on('area:added'), onAreaRemoved: on('area:removed'), off: vi.fn(),
+  onTrapNoticed: on('trap.noticed'), onAreasState: on('areas:state'), onAreaAdded: on('area:added'), onAreaRemoved: on('area:removed'), onAreasCleared: on('areas:cleared'), off: vi.fn(),
   senseTraps: vi.fn(async (_id: string): Promise<unknown> => ({ ok: true, line: 'You sense the presence of a trap: bludgeoning damage.', traps: [{ areaId: 'a1', nature: 'bludgeoning damage', distanceFt: 25 }] })),
 };
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }), useOptionalWebSocket: () => ({ socket }) }));
@@ -41,11 +41,25 @@ describe('a creature near a trap', () => {
     ['shown', 'areas:state', { mapId: 'm1', areas: [pit({ hiddenFromPlayers: false })] }],
     ['disabled', 'areas:state', { mapId: 'm1', areas: [pit({ disabled: true })] }],
     ['deleted', 'area:removed', { mapId: 'm1', areaId: 'a1' }],
+    ['cleared with the map', 'areas:cleared', { mapId: 'm1' }],
   ])('goes away once the trap is %s elsewhere', (_what, event, data) => {
     table(<TableTrapNotices />);
     send('trap.noticed', { areaId: 'a1', mapId: 'm1', characters: [who('ilse', 'Ilse', true)] });
     expect(screen.getByRole('region')).toBeTruthy();
     send(event, data);
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+});
+
+describe('a creature near a trap, more', () => {
+  it("stays where another map or another member's areas are cleared, and goes with its own author's", () => {
+    table(<TableTrapNotices />);
+    send('areas:state', { mapId: 'm1', areas: [pit({ authorId: 'dm' })] });
+    send('trap.noticed', { areaId: 'a1', mapId: 'm1', characters: [who('ilse', 'Ilse', true)] });
+    send('areas:cleared', { mapId: 'm2' });
+    send('areas:cleared', { mapId: 'm1', authorId: 'player' });
+    expect(screen.getByRole('region')).toBeTruthy();
+    send('areas:cleared', { mapId: 'm1', authorId: 'dm' });
     expect(screen.queryByRole('region')).toBeNull();
   });
 });

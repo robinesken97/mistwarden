@@ -551,11 +551,14 @@ export type TimePass = z.infer<typeof TimePassSchema>;
 export const DAMAGE_AMOUNT_MAX = 100_000;
 const traitFlag = z.boolean().optional();
 
-/** `token.damage`: one hit on a token without a sheet, one part per damage type (at most 4: a weapon and its riders). */
+/** The typed parts of one hit, one per damage type (at most 4: a weapon and its riders): `token.damage`'s, and `character.hp.update`'s in place of its `delta`. */
+export const HitPartsSchema = z.array(z.object({ amount: whole(0, DAMAGE_AMOUNT_MAX), type: damageType.optional() }).strict()).min(1).max(4);
+
+/** `token.damage`: one hit on a token without a sheet. */
 export const TokenDamageSchema = z.object({
   mapId: id,
   tokenId: id,
-  parts: z.array(z.object({ amount: whole(0, DAMAGE_AMOUNT_MAX), type: damageType.optional() }).strict()).min(1).max(4),
+  parts: HitPartsSchema,
   /** The weapon from the Item Library: the type of a part without one, and its traits. */
   itemId: id.optional(),
   magical: traitFlag,

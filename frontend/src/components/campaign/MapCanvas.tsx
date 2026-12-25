@@ -767,6 +767,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Never on a map being prepared: a preview records the previewed player's
   // explored memory, of ground they have never been sent.
   const previewing = isGM && gmPreviewPlayerView && previewSelection !== null && !isPreparing;
+  // The cards told to the DM alone stand outside the map (TriggerPrompts).
+  useEffect(() => {
+    useTableChrome.setState({ playerPreview: previewing });
+    return () => useTableChrome.setState({ playerPreview: false });
+  }, [previewing]);
   const previewEffects = useMemo(() => tableEffects.filter((e) => !e.hidden), [tableEffects]);
   // Opening a map to prepare turns it off, so Back to the table comes back
   // to the GM's own view.
@@ -4755,7 +4760,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const tokenMenuActions: TokenMenuActions = {
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
     push: (token) => setPushTokenId(token.id),
-    senseTraps: (token) => setSensing((was) => ({ token, asked: (was?.asked ?? 0) + 1 })),
+    ...(!previewing && { senseTraps: (token: Token) => setSensing((was) => ({ token, asked: (was?.asked ?? 0) + 1 })) }),
     // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
     viewSheet: (token) => {
       if (token.characterId) openSheet({ characterId: token.characterId, tokenId: token.id, mapId: currentMap?.id });

@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import type { AreaDamageEvent, TriggerFiredEvent, TriggerResolvedEvent } from '@/types/areas';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -67,23 +68,23 @@ const acts = (fired: TriggerFiredEvent): boolean => !fired.storedSpell && (fired
 
 // ── What a resolved card can still apply ──
 
-/** One press of Apply: a hit on a token whole, on a character one kind of damage (`character.hp.update` takes one type). */
-interface Share { key: string; outcome: AreaDamageEvent; parts: Array<{ amount: number; type: DamageType | null }> }
+/** One press of Apply: one hit whole, its amounts by type. */
+export interface Share { key: string; outcome: AreaDamageEvent; parts: Array<{ amount: number; type: DamageType | null }> }
 
 /** What an outcome leaves to apply; none where the server applied it, the DM rolls by hand, or nothing came through. */
-function sharesOf(outcome: AreaDamageEvent, key: string): Share[] {
-  if (outcome.mode !== 'suggest' || outcome.applied || !((outcome.amount ?? 0) > 0)) return [];
+function shareOf(outcome: AreaDamageEvent | undefined, key: string): Share | undefined {
+  if (!outcome || outcome.mode !== 'suggest' || outcome.applied || !((outcome.amount ?? 0) > 0)) return undefined;
   const byType = new Map<DamageType | null, number>();
   for (const p of outcome.parts ?? [{ type: outcome.damageType, amount: outcome.amount }]) if (p.amount) byType.set(p.type, (byType.get(p.type) ?? 0) + p.amount);
-  const parts = [...byType].map(([type, amount]) => ({ type, amount }));
-  return outcome.characterId ? parts.map((part, i) => ({ key: `${key}:${i}`, outcome, parts: [part] })) : [{ key, outcome, parts }];
+  return { key, outcome, parts: [...byType].map(([type, amount]) => ({ type, amount })) };
 }
 
 /** `sending`, then `applied`; `unsure` where no answer came, so the change may have been made and is not offered again. */
 type ShareState = 'sending' | 'applied' | 'unsure';
 
-/** Applies shares, each once: a refusal says so and offers it again. */
-function useApply() {
+/** Applies shares, each once: a refusal says so and offers it again. Kept by the table above its cards, which go and come back with the player preview. */
+type Dealing = ReturnType<typeof useDealing>;
+function useDealing() {
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
   const [states, setStates] = useState<Record<string, ShareState>>({});
@@ -96,10 +97,10 @@ function useApply() {
     taken.current.add(key);
     setStates((s) => ({ ...s, [key]: 'sending' }));
     const made = { magical: outcome.magical !== false, ...(outcome.attack === false && { attack: false }) };
-    const [{ amount, type }] = parts;
+    const typed = parts.map((p) => ({ amount: p.amount, ...(p.type && { type: p.type }) }));
     const answer: { ok: true } | { ok: false; error: string; local?: true } = outcome.characterId
-      ? await socket.changeCharacterHp({ characterId: outcome.characterId, delta: -amount, ...(type && { damageType: type }), ...made, ...(outcome.critical && { critical: true }) })
-      : await socket.emitTokenDamage({ mapId: outcome.mapId, tokenId: outcome.tokenId, parts: parts.map((p) => ({ amount: p.amount, ...(p.type && { type: p.type }) })), ...made });
+      ? await socket.changeCharacterHp({ characterId: outcome.characterId, ...(typed.length > 1 ? { parts: typed } : { delta: -typed[0].amount, ...(typed[0].type && { damageType: typed[0].type }) }), ...made, ...(outcome.critical && { critical: true }) })
+      : await socket.emitTokenDamage({ mapId: outcome.mapId, tokenId: outcome.tokenId, parts: typed, ...made });
     const unsure = !answer.ok && !!answer.local;
     // A character's refusal is said by the table already (its `error` event).
     if (!answer.ok && (unsure || !outcome.characterId)) showToast(answer.error, 'error');
@@ -148,23 +149,20 @@ function ConditionChip({ condition, escape }: { condition: EffectCondition; esca
 }
 
 /** A row of what a trap did: an attack roll with what it dealt, or a damage. */
-interface TrapRow { key: string; name: string; attack?: NonNullable<TriggerCardState['attacks']>[number]; outcome?: AreaDamageEvent; share?: Share; /** The hit's first row carries its save and its chips. */ first: boolean }
+interface TrapRow { key: string; name: string; attack?: NonNullable<TriggerCardState['attacks']>[number]; outcome?: AreaDamageEvent; share?: Share }
 
 /** The rows of a resolved trap: its attacks in order, each hit beside what it dealt, else a row per creature dealt to. */
 function trapRows({ fired, attacks, outcomes }: TriggerCardState): TrapRow[] {
   const left = [...outcomes];
   const take = (match: (o: AreaDamageEvent) => boolean) => { const at = left.findIndex(match); return at < 0 ? undefined : left.splice(at, 1)[0]; };
-  const hits: Array<Omit<TrapRow, 'share' | 'first'>> = attacks?.length
+  const rows: TrapRow[] = attacks?.length
     ? attacks.map((attack, i) => ({
-      key: `a${i}`, name: attack.name, attack,
+      key: `${fired.id}:a${i}`, name: attack.name, attack,
       outcome: attack.outcome !== 'hit' ? undefined
         : take((o) => o.tokenId === attack.tokenId && !!o.critical === (attack.face === 20)) ?? take((o) => o.tokenId === attack.tokenId),
     }))
-    : fired.attack ? [] : [{ key: 'd0', name: fired.tokenName, outcome: left[0] }];
-  return hits.flatMap((hit): TrapRow[] => {
-    const shares = hit.outcome ? sharesOf(hit.outcome, hit.key) : [];
-    return shares.length ? shares.map((share, i) => ({ ...hit, key: share.key, share, first: i === 0 })) : [{ ...hit, first: true }];
-  });
+    : fired.attack ? [] : [{ key: `${fired.id}:d`, name: fired.tokenName, outcome: left[0] }];
+  return rows.map((row) => ({ ...row, share: shareOf(row.outcome, row.key) }));
 }
 
 const Amount = ({ amount, type }: { amount: ReactNode; type: DamageType | null }) => (
@@ -172,13 +170,13 @@ const Amount = ({ amount, type }: { amount: ReactNode; type: DamageType | null }
 );
 
 /** The numbers of a row, in the order they came about: the roll, whether it hit, the save, the damage. */
-function rowParts({ attack, outcome, share, first }: TrapRow, fired: TriggerFiredEvent, state: ShareState | undefined): ReactNode[] {
+function rowParts({ attack, outcome, share }: TrapRow, fired: TriggerFiredEvent, state: ShareState | undefined): ReactNode[] {
   const dealt = share?.parts ?? (outcome?.parts?.length ? outcome.parts : outcome ? [{ type: outcome.damageType, amount: outcome.amount, dice: outcome.dice }] : []);
   return [
-    first && attack && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{attack.total}{attack.ac !== null && ` against AC ${attack.ac}`}</span>,
-    first && attack && (attack.outcome === null ? 'AC not known' : <span className={cn('font-bold', attack.outcome === 'hit' ? 'text-danger-ink' : 'text-ink')}>{attack.outcome === 'miss' ? 'Miss' : outcome?.critical ? 'Critical hit' : 'Hit'}</span>),
-    first && outcome?.save && <SaveParts save={outcome.save} />,
-    first && fired.fallFt && (outcome || !attack) && `Falls ${fired.fallFt} ft`,
+    attack && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{attack.total}{attack.ac !== null && ` against AC ${attack.ac}`}</span>,
+    attack && (attack.outcome === null ? 'AC not known' : <span className={cn('font-bold', attack.outcome === 'hit' ? 'text-danger-ink' : 'text-ink')}>{attack.outcome === 'miss' ? 'Miss' : outcome?.critical ? 'Critical hit' : 'Hit'}</span>),
+    outcome?.save && <SaveParts save={outcome.save} />,
+    fired.fallFt && (outcome || !attack) && `Falls ${fired.fallFt} ft`,
     ...dealt.map((p, i) => (p.amount !== undefined ? <Amount key={i} amount={p.amount} type={p.type} /> : 'dice' in p && p.dice ? <Amount key={i} amount={`Roll ${p.dice}`} type={p.type} /> : null)),
     (state === 'applied' || outcome?.applied) && <span className="font-bold text-success-ink">Applied</span>,
     state === 'unsure' && <span className="text-warning-ink">No answer, check the hit points</span>,
@@ -186,11 +184,10 @@ function rowParts({ attack, outcome, share, first }: TrapRow, fired: TriggerFire
 }
 
 /** A resolved trap that does more than one save and one damage: a row each, Apply on each that waits for the DM. */
-function TrapOutcome({ card, title, gone, onClose }: { card: TriggerCardState; title: string; gone: ReactNode; onClose: () => void }) {
+function TrapOutcome({ card, title, gone, dealing: { states, apply }, onClose }: { card: TriggerCardState; title: string; gone: ReactNode; dealing: Dealing; onClose: () => void }) {
   const { fired, attacks } = card;
-  const { states, apply } = useApply();
   const rows = trapRows(card);
-  const lands = (row: TrapRow) => row.first && (!row.attack || row.attack.outcome === 'hit');
+  const lands = (row: TrapRow) => !row.attack || row.attack.outcome === 'hit';
   const byHand = fired.attack && !attacks?.length;
   return (
     <PromptCard
@@ -246,13 +243,14 @@ function FiredLine({ fired }: { fired: TriggerFiredEvent }) {
   return <><Who>{fired.tokenName}</Who> enters the <What>{fired.name}</What> square.</>;
 }
 
-export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose: () => void }) {
+export function TriggerCard({ card, dealing, onClose }: { card: TriggerCardState; /** What was applied already, where it outlives the card. */ dealing?: Dealing; onClose: () => void }) {
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
   const campaignId = useOptionalCampaign()?.campaign?.id ?? null;
   const { fired } = card;
   const outcome = card.outcomes[0] ?? null;
-  const { states, apply: applyShare } = useApply();
+  const own = useDealing();
+  const { states, apply: applyShare } = dealing ?? own;
   const spells = useCampaignSpellsQuery(campaignId, !!campaignId && !!fired.spellId);
   const spell = fired.spellId ? spells.data?.find((s) => s.id === fired.spellId) : undefined;
   const [busy, setBusy] = useState(false);
@@ -270,11 +268,11 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
   };
 
   if (card.resolved) {
-    if (fired.attack || fired.extra || fired.fallFt || fired.conditionAlways || (!fired.dice && fired.condition)) return <TrapOutcome card={card} title={title} gone={gone} onClose={onClose} />;
+    if (fired.attack || fired.extra || fired.fallFt || fired.conditionAlways || (!fired.dice && fired.condition)) return <TrapOutcome card={card} title={title} gone={gone} dealing={dealing ?? own} onClose={onClose} />;
     // Suggest: the damage waits for the DM, dealt with its type as any typed hit is (the target's defenses act on it).
-    const share = outcome && sharesOf(outcome, 'only')[0];
-    const toApply = share ? outcome.amount! : null;
-    const state = states.only ?? states['only:0'];
+    const share = outcome && shareOf(outcome, `${fired.id}:d`);
+    const toApply = share ? outcome!.amount! : null;
+    const state = states[`${fired.id}:d`];
     const apply = () => { if (share) void applyShare(share).then((done) => { if (done) onClose(); }); };
     return (
       <PromptCard
@@ -340,6 +338,9 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
 export function TableTriggerPrompts() {
   const { socket } = useWebSocket();
   const [cards, setCards] = useState<TriggerCardState[]>([]);
+  const dealing = useDealing();
+  // While the DM looks at the map as a player none of this shows; it is all still here afterwards.
+  const asPlayer = useTableChrome((s) => s.playerPreview);
   useEffect(() => {
     const fired = (event: TriggerFiredEvent) => setCards((list) => (list.some((c) => c.fired.id === event.id) ? list : [...list, { fired: event, resolved: false, outcomes: [] }]));
     const resolved = ({ id, choice, attacks }: TriggerResolvedEvent) => setCards((list) => list.flatMap((c) => {
@@ -368,10 +369,10 @@ export function TableTriggerPrompts() {
   }, [socket]);
   return (
     <>
-      <TableTrapNotices />
-      {cards.map((card) => (
+      <TableTrapNotices away={asPlayer} />
+      {!asPlayer && cards.map((card) => (
         <TableNotice key={card.fired.id} data-trigger-card>
-          <TriggerCard card={card} onClose={() => setCards((list) => list.filter((c) => c.fired.id !== card.fired.id))} />
+          <TriggerCard card={card} dealing={dealing} onClose={() => setCards((list) => list.filter((c) => c.fired.id !== card.fired.id))} />
         </TableNotice>
       ))}
     </>

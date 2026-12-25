@@ -59,7 +59,7 @@ function OptionalNumber({ label, value, min, max, onChange, placeholder }: { lab
 function DetectionFold({ choices }: { choices: AreaChoices }) {
   const { detectDc, disableDc, dispelDc, magical, fallFt } = choices;
   const dc = { min: AREA_LIMITS.minTrapDc, max: AREA_LIMITS.maxTrapDc, placeholder: 'DC' };
-  const summary = [detectDc !== null && `Notice ${detectDc}`, disableDc !== null && `Disarm ${disableDc}`, magical && dispelDc !== null && `Dispel ${dispelDc}`, fallFt !== null && `Falls ${fallFt} ft`].filter(Boolean).join(', ');
+  const summary = [magical !== null && (magical ? 'Magical' : 'Mechanical'), detectDc !== null && `Notice ${detectDc}`, disableDc !== null && `Disarm ${disableDc}`, magical && dispelDc !== null && `Dispel ${dispelDc}`, fallFt !== null && `Falls ${fallFt} ft`].filter(Boolean).join(', ');
   return (
     <Block>
       <FoldHead title="Detection and disarming" value={summary}>
@@ -138,7 +138,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
         />
         <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="-ml-3 w-auto text-base" />
       </div>
-      <Hint>The spell fills the dice. Empty dice: the trigger only tells you.</Hint>
+      <Hint>{choices.fallFt === null ? 'The spell fills the dice. Empty dice: the trigger only tells you.' : 'The spell fills the dice.'}</Hint>
     </Block>
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>

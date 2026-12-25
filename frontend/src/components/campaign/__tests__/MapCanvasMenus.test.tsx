@@ -495,6 +495,9 @@ describe('the token menu in Player Preview', () => {
     slot.remove();
   });
 
+  // Sense traps steps aside with everything told to the DM alone.
+  const PREVIEW_ITEMS = GM_ITEMS.filter((r) => r !== 'Sense traps');
+
   it("is the DM's, on a token the preview draws and on a hidden one", () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'), goblin({ visible: false, position: { x: 3, y: 10 } }));
@@ -502,11 +505,11 @@ describe('the token menu in Player Preview', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
 
     rightClick(2, 19);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, MOUNT, ...GM_ITEMS]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, MOUNT, ...PREVIEW_ITEMS]);
     fireEvent.click(document.body);
 
     rightClick(3, 10);
-    expect(rows()).toEqual([...GM_ROTATE, MOUNT, 'Roll...', ...GM_ITEMS.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
+    expect(rows()).toEqual([...GM_ROTATE, MOUNT, 'Roll...', ...PREVIEW_ITEMS.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
   });
 });
 

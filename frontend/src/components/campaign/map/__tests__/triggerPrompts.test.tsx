@@ -12,6 +12,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import ToastContainer from '@/components/common/ToastContainer';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import type { AreaDamageEvent, TriggerFiredEvent } from '@/types/areas';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { TableTriggerPrompts } from '../TriggerPrompts';
 
 const listeners = new Map<string, (data: unknown) => void>();
@@ -23,6 +24,7 @@ const socket = {
   onAreasState: (cb: (d: unknown) => void) => listeners.set('areas:state', cb),
   onAreaAdded: (cb: (d: unknown) => void) => listeners.set('area:added', cb),
   onAreaRemoved: (cb: (d: unknown) => void) => listeners.set('area:removed', cb),
+  onAreasCleared: (cb: (d: unknown) => void) => listeners.set('areas:cleared', cb),
   off: vi.fn(),
   isConnected: vi.fn(() => true),
   resolveTrigger: vi.fn(async ({ id }: { id: string }) => ({ ok: true as const, id })),
@@ -167,16 +169,33 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     expect(screen.queryByRole('region', { name: /Dart Trap/ })).toBeNull();
   });
 
-  it('deals a character each kind of damage by itself, the critical hit said', async () => {
+  it('deals a character a hit of two types as one change, the critical hit said', async () => {
     resolve(darts, [roll(20, 'hit')]);
     send('area.damage', hit([5, 6], { critical: true }));
-    await userEvent.click(screen.getByRole('button', { name: 'Apply 5 piercing to Brann' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Apply 6 poison to Brann' }));
+    expect(rows()).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply 5 piercing and 6 poison to Brann' }));
     expect(socket.changeCharacterHp.mock.calls.map(([data]) => data)).toEqual([
-      { characterId: 'char-brann', delta: -5, damageType: 'piercing', magical: false, critical: true },
-      { characterId: 'char-brann', delta: -6, damageType: 'poison', magical: false, critical: true },
+      { characterId: 'char-brann', parts: [{ amount: 5, type: 'piercing' }, { amount: 6, type: 'poison' }], magical: false, critical: true },
     ]);
+    expect(rows()[0]).toHaveTextContent('Applied');
     expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
+  });
+
+  it('steps aside for the player preview, and comes back with what was applied still applied', async () => {
+    resolve(darts, [roll(12, 'hit'), roll(13, 'hit')]);
+    send('area.damage', hit([3, 4]));
+    send('area.damage', hit([1, 2]));
+    await userEvent.click(screen.getAllByRole('button', { name: /^Apply/ })[0]);
+    act(() => useTableChrome.setState({ playerPreview: true }));
+    expect(screen.queryByRole('region', { name: /Dart Trap/ })).toBeNull();
+    // One that comes meanwhile waits as well.
+    send('trigger.fired', { ...fired, id: 'later' });
+    expect(screen.queryByRole('region')).toBeNull();
+    act(() => useTableChrome.setState({ playerPreview: false }));
+    expect(screen.getByRole('region', { name: 'Trigger Glyph of Warding' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^Open: Trigger Dart Trap/ }));
+    expect(screen.getAllByRole('button', { name: /^Apply/ })).toHaveLength(1);
+    expect(socket.changeCharacterHp).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the row on offer after a refusal and says it, and takes it off where no answer came', async () => {
