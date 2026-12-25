@@ -329,7 +329,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   if (told) {
     for (const { characterId, controlledBy } of [...done.gone, ...done.freed]) {
       if (!characterId) continue;
-      await bestEffort('summon ended: sheet hit points', () => resendSheetHp(io, campaignId, characterId, readers.get(characterId)));
+      await bestEffort('summon ended: sheet hit points', () => resendSheetHp(io, campaignId, characterId, readers.get(characterId), done.gone));
       if (controlledBy) await bestEffort('summon ended: sheet readers', () => sheetControlChanged(io, campaignId, characterId, controlledBy));
     }
   }

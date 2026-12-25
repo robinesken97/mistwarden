@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 // Dev page: a creature's stat block card with SRD 5.1 creatures, the content of nacht/skizzen/karte and statblock-5.
-//   /dev/creature?c=bandit|dragon&fight=1&tab=Info|Effects&spent=1&sketch=1
+//   /dev/creature?c=bandit|dragon|vampire&form=mist&fight=1&tab=Info|Effects&spent=1&sketch=1
 import { useEffect, useState } from 'react';
 import { GameSystem, TokenDisposition, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -51,6 +51,23 @@ const DRAGON = {
   regionalEffects: [{ name: 'Fouled Water', description: 'Water sources within 1 mile of the lair are fouled.' }],
 };
 
+const VAMPIRE = {
+  creatureType: 'Medium undead', challengeRating: '13', alignment: 'Lawful evil', xp: 10000,
+  ac: 16, speed: '30 ft.', hpMax: 144, hitDice: '17d8+68', senses: 'darkvision 120 ft., passive Perception 17',
+  abilities: { str: 18, dex: 18, con: 18, int: 17, wis: 15, cha: 18 }, savingThrows: { dex: 9, wis: 7, cha: 9 },
+  traits: [{ name: 'Spider Climb', description: 'The vampire can climb difficult surfaces, including upside down on ceilings, without needing to make an ability check.' }],
+  actions: [
+    { name: 'Unarmed Strike (Vampire Form Only)', description: 'Melee Weapon Attack: +9 to hit, reach 5 ft., one creature. Hit: 8 (1d8 + 4) bludgeoning damage.' },
+    { name: 'Bite (Bat or Vampire Form Only)', description: 'Melee Weapon Attack: +9 to hit, reach 5 ft., one willing creature. Hit: 7 (1d6 + 4) piercing damage plus 10 (3d6) necrotic damage.' },
+  ],
+};
+/** Its forms as the server reads them; `form=bat|mist`. */
+function vampireView() {
+  const current = QUERY.get('form');
+  const unusable = VAMPIRE.actions.filter((a) => current === 'mist' || (current === 'bat' && !a.name.includes('Bat'))).map(({ name }) => ({ list: 'actions', name }));
+  return { recharge: [], daily: [], legendary: null, legendaryResistance: null, multiattack: null, form: { current, options: [{ name: 'bat', size: 'Tiny' }, { name: 'mist', size: 'Medium' }], noActions: current === 'mist', unusable } };
+}
+
 /** For the overlay: what the sketch statblock-5 draws, without lair and region, its Tail Attack with the Tail's numbers, its Wing Attack with none. */
 const SKETCH_DRAGON = {
   ...DRAGON, lairActions: [], regionalEffects: [],
@@ -61,6 +78,7 @@ const SKETCH_DRAGON = {
 /** What the server keeps of the dragon's counted entries; `spent` = mid turn. */
 function dragonView() {
   const spent = !!QUERY.get('spent');
+  if (QUERY.get('c') === 'vampire') return vampireView();
   if (QUERY.get('c') !== 'dragon') return { recharge: [], daily: [], legendary: null, legendaryResistance: null, multiattack: null };
   return {
     recharge: [{ list: 'actions', name: 'Acid Breath (Recharge 5-6)', key: 'Acid Breath', recharge: { min: 5 }, ready: !spent }],
@@ -79,10 +97,11 @@ export default function CreatureBlock() {
   const wide = useWide();
   useState(() => {
     const dragon = QUERY.get('c') === 'dragon';
-    const t: Token = token('c', dragon ? 'Adult Black Dragon' : 'Bandit', TokenType.NPC, TokenDisposition.HOSTILE, {
-      statBlock: (dragon ? (QUERY.get('sketch') ? SKETCH_DRAGON : DRAGON) : BANDIT) as unknown as NonNullable<Token['statBlock']>,
+    const vampire = QUERY.get('c') === 'vampire';
+    const t: Token = token('c', vampire ? 'Vampire' : dragon ? 'Adult Black Dragon' : 'Bandit', TokenType.NPC, TokenDisposition.HOSTILE, {
+      statBlock: (dragon ? (QUERY.get('sketch') ? SKETCH_DRAGON : DRAGON) : vampire ? VAMPIRE : BANDIT) as unknown as NonNullable<Token['statBlock']>,
       creatureTemplateId: 'srd',
-      hp: dragon ? { current: 119, max: 195, temp: 0 } : { current: 11, max: 11, temp: 0 },
+      hp: dragon ? { current: 119, max: 195, temp: 0 } : vampire ? { current: 96, max: 144, temp: 0 } : { current: 11, max: 11, temp: 0 },
     });
     useGameStore.setState({ tokens: { c: t }, tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
     useStatBlockCards.setState({ slots: 2, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });

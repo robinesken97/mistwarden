@@ -35,7 +35,8 @@ type State = { mapId: string; tokenId: string; creature: unknown };
 let heard: ((m: State) => void) | null;
 let rolled: ((e: { id: string; result: number }) => void) | null;
 let state: CreatureCombatState;
-const answer = () => ({ ok: true, creature: creatureView(block, state) });
+let read: object = block;
+const answer = () => ({ ok: true, creature: creatureView(read, state) });
 const socket = {
   getCreature: vi.fn(),
   updateCreature: vi.fn(),
@@ -69,11 +70,53 @@ const press = async (name: string) => { await act(async () => { fireEvent.click(
 beforeEach(() => {
   vi.clearAllMocks();
   heard = rolled = null;
+  read = block;
   socket.updateCreature.mockImplementation(async ({ mapId: _m, tokenId: _t, ...change }) => {
-    const next = applyCreatureUpdate(block, state, change);
+    const next = applyCreatureUpdate(read, state, change);
     if ('error' in next) return { ok: false, error: next.error };
     state = next.state;
     return answer();
+  });
+});
+
+/** The SRD 5.1's Vampire, cut to its Shapechanger trait and a few entries. */
+const vampire = {
+  ...block, legendaryDescription: 'The vampire can take 3 legendary actions, choosing from the options below.',
+  traits: [{ name: 'Shapechanger', description: 'If the vampire isn\'t in sunlight or running water, it can use its action to polymorph into a Tiny bat or a Medium cloud of mist, or back into its true form.\nWhile in bat form, the vampire can\'t speak. It reverts to its true form if it dies.\nWhile in mist form, the vampire can\'t take any actions, speak, or manipulate objects.' }],
+  actions: [
+    { name: 'Unarmed Strike (Vampire Form Only)', description: 'Melee Weapon Attack: +9 to hit. Hit: 8 (1d8 + 4) bludgeoning damage.' },
+    { name: 'Bite (Bat or Vampire Form Only)', description: 'Melee Weapon Attack: +9 to hit. Hit: 7 (1d6 + 4) piercing damage.' },
+  ],
+  legendaryActions: [{ name: 'Move', description: 'The vampire moves up to its speed without provoking opportunity attacks.' }],
+};
+
+describe('the forms of a Shapechanger trait', () => {
+  const openVampire = () => { read = vampire; open({}, dragon({ statBlock: vampire as never })); };
+  const choose = async (name: RegExp) => {
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Form' }));
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name })); });
+  };
+  const notNow = () => screen.queryAllByText('Not in this form').map((mark) => mark.closest('[data-row-item]')!.querySelector('.row-title')!.textContent);
+
+  it('stand in one select, and a choice marks the entries of the other forms', async () => {
+    openVampire();
+    await screen.findByRole('combobox', { name: 'Form' });
+    expect(notNow()).toEqual([]);
+    await choose(/^Bat/);
+    expect(sent()).toEqual([{ form: 'bat' }]);
+    expect(notNow()).toEqual(['Unarmed Strike (Vampire Form Only)']);
+    await choose(/^Mist/);
+    expect(notNow()).toEqual(['Unarmed Strike (Vampire Form Only)', 'Bite (Bat or Vampire Form Only)', 'Move']);
+    expect(button('Use: Move')).toBeDisabled();
+    await choose(/^True form/);
+    expect(sent()).toEqual([{ form: 'bat' }, { form: 'mist' }, { form: null }]);
+    expect(notNow()).toEqual([]);
+  });
+
+  it('give a creature without the trait no select', async () => {
+    open();
+    await screen.findByRole('button', { name: 'Use: Fire Breath' });
+    expect(screen.queryByRole('combobox', { name: 'Form' })).toBeNull();
   });
 });
 

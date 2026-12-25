@@ -398,6 +398,60 @@ describe('the automation settings', () => {
   });
 });
 
+// SRD 5.1, Special Weapons: Large or smaller, not formless; no damage, so the request has none.
+describe('a net that hits', () => {
+  const gear = (...names: string[]) => sheet({ inventory: names.map((name) => ({ name, equipped: true })) });
+  const cast = (over: Record<string, unknown> = {}) => strike('hero', 'Net', { damage: undefined, ...over });
+  const sized = (line: string, more: object = {}) => place({ guard: { statBlock: { ...WEAK, creatureType: line, ...more } } });
+
+  it('restrains a Large target until the DM ends it, with its escape and the way to cut it', async () => {
+    await gear('Net', 'Longsword');
+    await sized('Large giant');
+    const event = await eventAt(await cast(), 'applied');
+    expect(event.damage).toBeUndefined();
+    expect(followUps(event)).toMatchObject([{ name: 'Net', result: 'takes', does: 'restrained (escape DC 10 Strength)', notes: [expect.stringMatching(/5 slashing damage to the net \(AC 10\)/)] }]);
+    const [row, ...more] = await rows();
+    expect(more).toEqual([]);
+    expect(row).toMatchObject({ targetTokenId: 'guard', pending: false, remainingRounds: null, effect: { name: 'Restrained', escape: { dc: 10, ability: 'str' }, duration: { until: 'manual' } } });
+    expect((await tokenNow('guard')).conditions).toEqual(['Restrained']);
+    expect(await ask('effect.end', { id: row.id })).toMatchObject({ ok: true });
+    await quiet();
+    expect((await tokenNow('guard')).conditions).toEqual([]);
+  });
+
+  it('does nothing to a Huge or a formless creature, nor to an object', async () => {
+    await gear('Net');
+    for (const change of [() => sized('Huge giant'), () => sized('Medium ooze', { traits: [{ name: 'Amorphous', description: '' }] }), () => place({ guard: { type: 'object' } })]) {
+      await change();
+      expect(followUps(await eventAt(await cast(), 'applied'))).toMatchObject([{ name: 'Net', result: 'notFor' }]);
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  it('follows no other weapon, and a net the sheet does not hold in use', async () => {
+    await gear('Net', 'Longsword');
+    expect(followUps(await eventAt(await strike('hero', 'Longsword'), 'applied'))).toEqual([]);
+    await sheet();
+    expect(followUps(await eventAt(await cast({ weapon: { name: '+1 Net' } }), 'applied'))).toMatchObject([{ name: 'Net', result: 'takes' }]);
+    await sheet({ inventory: [{ name: 'Net', equipped: true, effectsOff: true }] });
+    expect(followUps(await eventAt(await cast(), 'applied'))).toEqual([]);
+  });
+
+  it('is offered to the DM in suggest, and only said in manual', async () => {
+    await gear('Net');
+    await automation({ effects: 'suggest' });
+    const id = await cast();
+    expect((await eventAt(id, 'resolved')).targets[0].consequences).toMatchObject([{ condition: 'restrained', status: 'proposed' }]);
+    expect(await rows()).toEqual([]);
+    expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    expect(await rows()).toHaveLength(1);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await automation({ effects: 'manual' });
+    expect(followUps(await eventAt(await cast(), 'resolved'))).toMatchObject([{ result: 'byHand', notes: [expect.stringMatching(/AC 10/)] }]);
+    expect(await rows()).toEqual([]);
+  });
+});
+
 describe('a feature with a trigger on a hit', () => {
   const strikes = (trigger: Partial<Trigger>): object => ({ featuresAndTraits: [{ name: 'Test Strike', effects: [{ name: 'Test Strike', source: { kind: 'feature', name: 'Test Strike' }, modifiers: [], trigger: { on: 'hit', action: { modifiers: [{ kind: 'condition', condition: 'poisoned' }] }, ...trigger } }] }] });
 

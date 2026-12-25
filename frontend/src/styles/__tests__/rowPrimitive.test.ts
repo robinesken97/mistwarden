@@ -62,7 +62,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/ui.tsx': [1, 'builder Segmented: Wave 3 (onto ChoiceSegments)'],
-  '/src/components/documents/NewDocumentDialog.tsx': [2, 'document kind and template cards (radiogroups of cards)'],
 };
 
 /** A sub-header spaced by hand (tone="sub"): its own bottom margin in numbers, a margin on what follows it, or its group's line at another distance than 16. */
