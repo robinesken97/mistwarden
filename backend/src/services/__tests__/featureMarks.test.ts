@@ -29,6 +29,16 @@ describe('a marked paragraph', () => {
       { kind: 'heal', dice: { count: 2, sides: 6 }, amount: { ability: 'wis' }, to: 'one', action: 'bonus', feet: 30, oncePerTarget: 'long' }] }] }],
   ])('%s', (text, mapping) => { expect(read(`The lamp is lit.\n\n${text}\n\nIt goes out.`, 'wickwright')).toEqual({ mapping, warnings: [] }); });
 
+  it.each([['a short rest', 'short'], ['it finishes a short or long rest', 'short'], ['it finishes a short or a long rest', 'short'], ['its next long rest', 'long']])('once per creature until %s: %s', (until, rest) => {
+    expect(read(`**Heals:** 5, one creature\n\n**Once per creature:** until ${until}`)).toMatchObject({ mapping: { effects: [{ modifiers: [{ oncePerTarget: rest }] }] }, warnings: [] });
+  });
+
+  it('says so where the rest does not read', () => {
+    const { mapping, warnings } = read('**Heals:** 5, one creature\n\n**Once per creature:** until dusk or a long rest');
+    expect(mapping.effects?.[0].modifiers[0]).not.toHaveProperty('oncePerTarget');
+    expect(warnings).toEqual(['"Lantern Lore": "Once per creature" does not read: kept as text only']);
+  });
+
   it.each([
     '**Always prepared:** 25th level: Bless', '**Added to the spell list:** ;', '**Uses:** a few per long rest', '**Uses:** 3 per blue moon', '**Uses:** 0x per rest', '**Die:** add d7 to your checks', '**Die:** add d6 to your luck',
     '**Choose:** some of Keen Wick', '**Choose:** 2 of Keen Wick, Keen Wick', '**In an item:** boots of speed', '**In an item:** weapon', '**Heals:** everybody', '**Heals:** 2d7', '**Once per creature:** until a long rest', '**In items at once:** 2',

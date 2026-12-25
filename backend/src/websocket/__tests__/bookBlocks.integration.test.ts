@@ -15,6 +15,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { identifyItem, makeUnidentified } from '../../services/itemSecrets';
 import { clearState } from '../initiativeState';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { emitCharacterUpdated, getSocketInstance } from '../utils';
@@ -229,7 +230,7 @@ describe('a feature that works once on a creature until it finishes a long rest'
     await sheet({ featuresAndTraits: [BALM] });
     const other = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Two Faces', gameSystem: 'FIFTH_EDITION', data: toJson(hero()) } })).id;
     const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
-    const twin = (id: string, x: number) => ({ ...base, id, name: id, position: { x, y: 3 }, characterId: other, hp: null });
+    const twin = (id: string, x: number) => ({ ...base, id, name: id, position: { x, y: 3 }, characterId: other, hp: null, nameHidden: true });
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...(tokens as object[]), twin('beggar', 2), twin('noble', 3)]) } });
     try {
       expect(await heal('beggar')).toMatchObject({ ok: true });
@@ -237,13 +238,50 @@ describe('a feature that works once on a creature until it finishes a long rest'
       const second = await heal('noble');
       await quiet();
       expect([second.ok, second.warning]).toEqual([true, undefined]);
-      expect(hooks('gm').some((t) => t.includes('through another token'))).toBe(true);
-      expect(hooks('alice').some((t) => t.includes('through another token'))).toBe(false);
+      expect(hooks('gm').some((t) => t.includes('named another way'))).toBe(true);
+      expect(hooks('alice').some((t) => t.includes('named another way'))).toBe(false);
       expect((await heal('noble')).ok).toBe(false);
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
       await prisma.character.delete({ where: { id: other } });
     }
+  });
+});
+
+describe('a feature that works once, on a party member named by sheet and by token', () => {
+  const BALM = { name: 'Lantern Balm', description: '', uses: { max: 9, used: 0, recharge: 'long' }, effects: [{ name: 'Lantern Balm', source: { kind: 'feature', name: 'Lantern Balm' }, modifiers: [{ kind: 'heal', amount: 3, to: 'one', feet: 300, action: 'action', oncePerTarget: 'long' }] }], blocksMode: { effects: 'manual' } };
+  let friend: string;
+  let before: unknown;
+  const heal = (target: object) => ask('feature.heal', { requestId: randomUUID(), characterId: heroId, featureIndex: 0, featureName: 'Lantern Balm', targets: [target], anyway: true }, 'alice') as Promise<Answer & { warning?: string }>;
+  const place = (nameHidden: boolean) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...(before as object[]), { ...base, id: 'cloaked', name: 'Cloaked', position: { x: 3, y: 3 }, characterId: friend, controlledBy: ids.bob, hp: null, nameHidden }]) } });
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    friend = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(hero()) } })).id;
+  });
+  beforeEach(async () => { await sheet({ featuresAndTraits: [BALM] }); });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+    await prisma.character.delete({ where: { id: friend } });
+  });
+
+  it.each([['the sheet, then the token', true], ['the token, then the sheet', false]])('does not tell whose a token with a hidden name is: %s', async (_order, sheetFirst) => {
+    await place(true);
+    const [first, second] = sheetFirst ? [{ characterId: friend }, { tokenId: 'cloaked' }] : [{ tokenId: 'cloaked' }, { characterId: friend }];
+    expect(await heal(first)).toMatchObject({ ok: true });
+    heard.alice = [];
+    const again = await heal(second);
+    await quiet();
+    expect([again.ok, again.warning]).toEqual([true, undefined]);
+    expect(hooks('alice').join()).not.toContain('named another way');
+    expect(hooks('gm').join()).toContain('named another way');
+  });
+
+  it.each([true, false])('refuses the second where the token names its sheet to her (sheet first: %s)', async (sheetFirst) => {
+    await place(false);
+    const [first, second] = sheetFirst ? [{ characterId: friend }, { tokenId: 'cloaked' }] : [{ tokenId: 'cloaked' }, { characterId: friend }];
+    expect(await heal(first)).toMatchObject({ ok: true });
+    expect(await heal(second)).toMatchObject({ ok: false, error: expect.stringContaining('works once on a creature') });
   });
 });
 
@@ -294,6 +332,9 @@ describe('a companion whose numbers grow with its owner', () => {
   it('grows with the character it names, whoever controls it', async () => {
     const id = await add({ controlledBy: ids.bob, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: heroId } } });
     expect((await read(id)).ac).toBe(14);
+    // One that names nobody here follows the player who controls it.
+    const left = await add({ statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: randomUUID() } } });
+    expect((await read(left)).ac).toBe(14);
     const lost = await add({ controlledBy: ids.bob, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: randomUUID() } } });
     expect((await read(lost)).ac).toBe(11);
   });
@@ -348,5 +389,45 @@ describe('an option of a feature put into an item', () => {
     const gone = await put('alice', { item: { index: 0, name: 'Other Ring' } });
     expect([gone.status, gone.body.message]).toEqual([400, 'The inventory changed meanwhile: Other Ring is no longer there.']);
     expect((await agents.alice.post(`/api/characters/${heroId}/choices`).send({ changes: [{ action: 'imbue', feature: KEY, option: 'Warm Ring' }] })).status).toBe(400);
+  });
+
+  describe('while the DM keeps an item unidentified', () => {
+    const inventoryOf = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { inventory: Array<{ name: string; imbued?: { name: string }; bonus?: number }> }).inventory;
+    const band = { index: 1, name: 'Second Band' };
+    const secretOf = async () => (await prisma.itemSecret.findMany({ where: { characterId: heroId } })).map((s) => ({ id: s.id, imbued: (s.trueRow as { imbued?: object }).imbued }));
+    const hide = async () => expect(await makeUnidentified(campaignId, heroId, { inventoryIndex: 0, expectedName: 'Plain Ring', unidentified: { name: 'Odd Ring' } })).toMatchObject({ status: 200 });
+    const identify = async () => expect(await identifyItem(campaignId, heroId, (await secretOf())[0].id, { how: 'dm', inventoryIndex: 0, expectedName: 'Odd Ring' })).toMatchObject({ status: 200 });
+    beforeEach(async () => {
+      await prisma.itemSecret.deleteMany({ where: { characterId: heroId } });
+      await sheet({ class: OWNER, classes: [{ name: OWNER, level: 5 }], inventory: [{ name: 'Plain Ring', quantity: 1, equipped: true }, { name: 'Second Band', quantity: 1, equipped: true }], choices: [{ feature: KEY, option: 'warm ring', level: 2 }], featuresAndTraits: [{ name: 'Warm Ring', description: '' }] });
+    });
+    afterAll(async () => { await prisma.itemSecret.deleteMany({ where: { characterId: heroId } }); });
+
+    it('an option in the hidden item still counts: put into another, it leaves the first', async () => {
+      expect((await put('alice', { item: ring })).status).toBe(200);
+      await hide();
+      expect((await secretOf())[0].imbued).toMatchObject({ name: 'Warm Ring' });
+      const moved = await put('alice', { item: band });
+      expect([moved.status, moved.body.choice?.imbue.items]).toEqual([200, [{ option: 'warm ring', name: 'Warm Ring', item: 'Second Band', index: 1 }]]);
+      expect((await secretOf())[0].imbued).toBeUndefined();
+      await identify();
+      expect((await inventoryOf()).map((r) => [r.name, r.imbued?.name])).toEqual([['Plain Ring', undefined], ['Second Band', 'Warm Ring']]);
+    });
+
+    it('an option put in meanwhile stays when the item is identified, and one in it all along comes back', async () => {
+      await hide();
+      expect((await put('alice', { item: { index: 0, name: 'Odd Ring' } })).status).toBe(200);
+      await identify();
+      expect((await inventoryOf())[0]).toMatchObject({ name: 'Plain Ring', imbued: { name: 'Warm Ring' } });
+      await hide();
+      await identify();
+      expect((await inventoryOf())[0]).toMatchObject({ name: 'Plain Ring', imbued: { name: 'Warm Ring' } });
+    });
+
+    it('a place past the inventory answers the same, whatever lies behind it', async () => {
+      await hide();
+      const res = await put('alice', { item: { index: 2, name: 'Plain Ring' } });
+      expect([res.status, res.body.message]).toEqual([400, 'The inventory changed meanwhile: Plain Ring is no longer there.']);
+    });
   });
 });

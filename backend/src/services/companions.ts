@@ -5,7 +5,8 @@
  * the owner's sheet has changed them (a level gained).
  *
  * The owner is the character `growth.owner` names, else the one that summoned the creature, else the only character in the
- * campaign of the player who controls the token. With none of these the stat block keeps the numbers it has.
+ * campaign of the player who controls the token. One that is not in the campaign (any more) is passed over. With none of
+ * these the stat block keeps the numbers it has.
  *
  * A player is sent the map or the order again only where their own copy changed (websocket/changedOnly.ts): a companion they
  * are not sent grows without a sign of it.
@@ -27,15 +28,18 @@ import { resendInitiativeState } from './initiative';
 type Db = Pick<Prisma.TransactionClient, 'character'>;
 type Owner = { id: string; sheet: unknown };
 
-/** The character a companion's numbers are read off, or null. */
+/** The character a companion's numbers are read off, or null: the first of the three ways that finds one. */
 async function ownerOf(db: Db, campaignId: string, token: Token): Promise<Owner | null> {
-  const named = growthOf(token.statBlock)?.owner ?? token.summon?.casterCharacterId;
-  if (!named && !token.controlledBy) return null;
-  const found = await db.character.findMany({
-    where: { campaignId, gameSystem: 'FIFTH_EDITION', ...(named ? { id: named } : { userId: token.controlledBy! }) }, select: { id: true, gameSystem: true, data: true }, take: 2,
-  });
+  const ways: Prisma.CharacterWhereInput[] = [
+    ...[growthOf(token.statBlock)?.owner, token.summon?.casterCharacterId].flatMap((id) => (id ? [{ id }] : [])),
+    ...(token.controlledBy ? [{ userId: token.controlledBy }] : []),
+  ];
+  for (const way of ways) {
+    const found = await db.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION', ...way }, select: { id: true, gameSystem: true, data: true }, take: 2 });
+    if (found.length === 1) return { id: found[0].id, sheet: sheetAsRead(found[0].gameSystem, found[0].data) };
+  }
   // Two characters of one player: which of them it follows is the GM's to name.
-  return found.length === 1 ? { id: found[0].id, sheet: sheetAsRead(found[0].gameSystem, found[0].data) } : null;
+  return null;
 }
 
 /** The token with its owner's numbers in its stat block, its hit points with a changed maximum; the same token where nothing changes. */

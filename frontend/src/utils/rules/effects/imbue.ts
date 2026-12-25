@@ -79,6 +79,21 @@ export function withImbued(row: Row, mark: Pick<Imbued, 'feature' | 'option' | '
   };
 }
 
+/**
+ * `row` with the option that is in `from`, another row for the same item (what an unidentified item truly is), whatever the
+ * item turns out to be: a bonus or an attunement of its own stays its own, and the option gives none beside it.
+ */
+export function withImbuedOf(row: Row, from: Row): Row {
+  const mark = readImbued(from);
+  if (!mark) return row;
+  const { bonus, attunement, effects, ...at } = mark;
+  const own = withoutImbued(row);
+  const magic = imbueRefusal({ ...own, quantity: 1 }, { bonus: 1 }) !== null;
+  return withImbued(own, at, {
+    ...(bonus && !magic && { bonus: bonus as 1 | 2 | 3 }), ...(attunement && !own.requiresAttunement && { attunement }), ...(effects && { effects }),
+  });
+}
+
 /** The uses with one more spent, or undefined where none is left. */
 export function oneUse(uses: unknown): FeatureUses | undefined {
   const read = readFeatureUses(uses);

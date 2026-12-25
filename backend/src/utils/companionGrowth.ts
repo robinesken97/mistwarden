@@ -28,6 +28,14 @@ export function growthOf(statBlock: unknown): CompanionGrowth | null {
   return GROWTH_KEYS.some((key) => growth[key] !== undefined) ? (growth as CompanionGrowth) : null;
 }
 
+/** The stat block without the character its growth names: an id of another campaign says nothing here. */
+export function withoutGrowthOwner<T>(statBlock: T): T {
+  const { growth } = rec(statBlock);
+  if (rec(growth).owner === undefined) return statBlock;
+  const { owner: _elsewhere, ...rest } = rec(growth);
+  return { ...statBlock, growth: rest };
+}
+
 const signed = (n: number): string => (n < 0 ? `-${-n}` : `+${n}`);
 const LISTS = ['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions'] as const;
 const TO_HIT = /[+\-−–]\s?\d+(?= to hit\b)/g;

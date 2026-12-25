@@ -61,7 +61,7 @@ function steps(value: string, className: string, read: (text: string) => number 
 }
 const count = (text: string): number | null => (/^\d{1,3}$/.test(text) ? Number(text) : null);
 
-const RECHARGE: Record<string, 'short' | 'long' | 'dawn'> = { 'short rest': 'short', 'short or long rest': 'short', rest: 'short', 'long rest': 'long', day: 'dawn', dawn: 'dawn' };
+const RECHARGE: Record<string, 'short' | 'long' | 'dawn'> = { 'short rest': 'short', 'short or long rest': 'short', 'short or a long rest': 'short', rest: 'short', 'long rest': 'long', day: 'dawn', dawn: 'dawn' };
 const ROLLS: Record<string, string> = { attack: 'attack', check: 'check', 'ability check': 'check', save: 'save', 'saving throw': 'save', damage: 'damage', 'damage roll': 'damage', 'attack roll': 'attack' };
 
 function readDie(value: string, className: string) {
@@ -138,8 +138,8 @@ export function readFeatureMarks(name: string, text: string, className = '*'): {
     return max === null || !recharge ? null : { max, recharge };
   });
   set('die', 'die', (said) => readDie(said, className));
-  const until: OncePer | undefined = /^until (?:it finishes )?a (short(?: or long)?|long) rest$/i.exec(value('once per creature') ?? '')?.[1].toLowerCase().startsWith('short') ? 'short'
-    : /long rest$/i.test(value('once per creature') ?? '') ? 'long' : undefined;
+  const rest = /^until (?:it (?:finishes|has finished) )?(?:a|its next) (short(?: or (?:a )?long)?|long) rest$/i.exec(value('once per creature') ?? '')?.[1].toLowerCase();
+  const until: OncePer | undefined = !rest ? undefined : rest.startsWith('short') ? 'short' : 'long';
   set('heals', 'effects', (said) => {
     const heal = readHeal(said);
     return heal && [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'heal', ...heal, ...(until && { oncePerTarget: until }) }] }];

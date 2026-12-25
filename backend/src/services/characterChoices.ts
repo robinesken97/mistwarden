@@ -30,6 +30,7 @@ import { fifthEditionCharacterDataSchema } from '../validators/game-systems/fift
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
 import type { ChoiceChange, ImbueRequest } from '../validators/characterChoices';
 import { mappingRows } from './featureMappings';
+import { hiddenRows, writeHiddenRow } from './itemSecrets';
 import { campaignLibrary } from './librarySources';
 import { visibleFrom } from './spellLibrary';
 
@@ -108,6 +109,32 @@ async function spellListsOf(tx: Prisma.TransactionClient, campaignId: string | n
 /** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
 type Changed = { ok: true; character: Character; view: ChoiceView; learn?: LearnSpells };
 
+/**
+ * The sheet with the true rows behind its unidentified items at the end of its inventory, so that an option in one of them
+ * counts (services/itemSecrets.ts); `off` takes them off again, out of the answer too, and `write` stores those that changed.
+ */
+async function withHiddenRows(tx: Prisma.TransactionClient, fresh: Character) {
+  const hidden = await hiddenRows(tx, fresh.campaignId, fresh.id);
+  const { inventory } = rec(fresh.data);
+  const shown = Array.isArray(inventory) ? inventory.length : 0;
+  if (hidden.length === 0) return { sheet: fresh.data as unknown, shown, off: (sheet: Record<string, unknown>, view: ChoiceView) => ({ sheet, view }), write: async () => undefined };
+  return {
+    sheet: { ...rec(fresh.data), inventory: [...(shown > 0 ? (inventory as unknown[]) : []), ...hidden.map((h) => h.row)] } as unknown, shown,
+    write: async (sheet: Record<string, unknown>) => {
+      const all = sheet.inventory as Record<string, unknown>[];
+      for (const [i, { id, row }] of hidden.entries()) if (JSON.stringify(all[shown + i]) !== JSON.stringify(row)) await writeHiddenRow(tx, id, all[shown + i]);
+    },
+    off: (sheet: Record<string, unknown>, view: ChoiceView) => {
+      const all = sheet.inventory as Record<string, unknown>[];
+      const { inventory: _all, ...rest } = sheet;
+      return {
+        sheet: inventory === undefined ? rest : { ...sheet, inventory: Array.isArray(inventory) ? all.slice(0, shown) : inventory },
+        view: view.imbue ? { ...view, imbue: { ...view.imbue, items: view.imbue.items.filter((item) => item.index < shown) } } : view,
+      };
+    },
+  };
+}
+
 /** A picked option put into an item, or taken out of it (rules/effects/choices.ts imbueItem), on the row under its lock. */
 export async function imbue(characterId: string, change: ImbueRequest): Promise<Changed | Refusal> {
   const rows = await mappingRows();
@@ -115,12 +142,16 @@ export async function imbue(characterId: string, change: ImbueRequest): Promise<
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
-    const result = imbueItem(fresh.data, rows, change);
+    const hidden = await withHiddenRows(tx, fresh);
+    // A place past the inventory the asker sees is no row, whatever lies behind it.
+    const result = imbueItem(change.item && change.item.index >= hidden.shown ? fresh.data : hidden.sheet, rows, change);
     if (!result.ok) return { ok: false, status: 400, error: result.error };
-    const checked = fifthEditionCharacterDataSchema.pick({ inventory: true }).safeParse({ inventory: result.sheet.inventory });
-    const refusal = checked.success ? writeRefusal(fresh.data, result.sheet) : checked.error.issues[0]?.message ?? 'The inventory does not check';
+    const { sheet, view } = hidden.off(result.sheet, result.view);
+    const checked = fifthEditionCharacterDataSchema.pick({ inventory: true }).safeParse({ inventory: sheet.inventory });
+    const refusal = checked.success ? writeRefusal(fresh.data, sheet) : checked.error.issues[0]?.message ?? 'The inventory does not check';
     if (refusal) return { ok: false, status: 400, error: refusal };
-    return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(result.sheet) } }), view: result.view };
+    if (!(change.item && change.item.index >= hidden.shown)) await hidden.write(result.sheet);
+    return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } }), view };
   });
 }
 export async function changeChoice(characterId: string, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
@@ -136,14 +167,17 @@ export async function changeChoice(characterId: string, changes: readonly [Choic
       if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library.' };
       steps.push({ action: 'learn', feature: change.feature, option: change.option, spell });
     }
-    const result = changeChoices(fresh.data, rows, steps as [ChoiceStep, ...ChoiceStep[]], await spellListsOf(tx, fresh.campaignId, fresh.data));
+    const hidden = await withHiddenRows(tx, fresh);
+    const result = changeChoices(hidden.sheet, rows, steps as [ChoiceStep, ...ChoiceStep[]], await spellListsOf(tx, fresh.campaignId, fresh.data));
     if (!result.ok) return { ok: false, status: 400, error: result.error };
+    const { sheet: changed, view } = hidden.off(result.sheet, result.view);
     // A sheet with no picks left keeps no empty list.
-    const kept = readChoicePicks(result.sheet.choices).length ? result.sheet : (({ choices: _none, ...rest }) => rest)(result.sheet);
+    const kept = readChoicePicks(changed.choices).length ? changed : (({ choices: _none, ...rest }) => rest)(changed);
     const sheet = await withLibrarySpells(tx, fresh.campaignId, kept);
     const refusal = writeRefusal(fresh.data, sheet);
     if (refusal) return { ok: false, status: 400, error: refusal };
+    await hidden.write(result.sheet);
     const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } });
-    return { ok: true, character, view: result.view, ...(result.learn && { learn: result.learn }) };
+    return { ok: true, character, view, ...(result.learn && { learn: result.learn }) };
   });
 }

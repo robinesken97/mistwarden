@@ -140,11 +140,11 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   // Once per creature: a player is refused what they may know, the GM told the rest (services/oncePerTarget.ts).
   const onceNote: string[] = [];
   for (const patient of feature.oncePerTarget ? patients : []) {
-    const before = await usedOnBefore(campaignId, healerId, entry.name, onceTarget(patient));
+    const before = await usedOnBefore(campaignId, healerId, entry.name, onceTarget(patient), member);
     if (!before) continue;
     if (before === 'known' && !gm) return refuse(usedOnceText(entry.name, feature.oncePerTarget!));
     if (gm) warnings.push(usedOnceText(entry.name, feature.oncePerTarget!));
-    else onceNote.push(`${nameOf(patient)} had it before, through another token, and ${usedOnceText(entry.name, feature.oncePerTarget!)}`);
+    else onceNote.push(`${nameOf(patient)} had it before, named another way, and ${usedOnceText(entry.name, feature.oncePerTarget!)}`);
   }
 
   const asked = await questions(member, feature, patients, own);

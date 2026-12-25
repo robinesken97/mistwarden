@@ -1025,7 +1025,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       spent = true;
       if (ask?.once) {
         await bestEffort('combat.once', () => tellMarks(io, campaignId));
-        if (ask.once.tellGm) await tellGms(campaignId, ask.name, `${ask.name}: ${ask.once.tellGm}. It was used on this creature before, through another token`);
+        if (ask.once.tellGm) await tellGms(campaignId, ask.name, `${ask.name}: ${ask.once.tellGm}. It was used on this creature before, named another way`);
       }
       if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
     } catch (error) {

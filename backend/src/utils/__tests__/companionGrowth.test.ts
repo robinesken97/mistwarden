@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** A companion's numbers that grow with its owner (utils/companionGrowth.ts), and numbers as a book writes them (utils/formulaText.ts). Invented creatures. */
 
-import { grownHitPoints, grownStatBlock, growthOf, readGrowthText } from '../companionGrowth';
+import { grownHitPoints, grownStatBlock, growthOf, readGrowthText, withoutGrowthOwner } from '../companionGrowth';
 import { readFormulaText } from '../formulaText';
 import { NpcStatBlockSchema } from '../../validators/statBlock';
 
@@ -36,6 +36,12 @@ describe('a stat block that grows with its owner', () => {
       expect(grownStatBlock(plain, owner(5, 3))).toBe(plain);
     }
     expect(() => grownStatBlock(moth({ ac: 'x', attack: { sum: 3 } }), null)).not.toThrow();
+  });
+
+  it('leaves its owner behind as it goes to another campaign, and grows on', () => {
+    expect(withoutGrowthOwner(moth({ ...GROWTH, owner: 'somebody' })).growth).toEqual(GROWTH);
+    const plain = moth(GROWTH);
+    expect(withoutGrowthOwner(plain)).toBe(plain);
   });
 
   it('is stored only as formulas', () => {

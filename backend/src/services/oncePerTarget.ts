@@ -4,8 +4,9 @@
  * FeatureSaveAttack) leaves a mark on the creature it was used on, an effect for the DMs alone that does nothing and ends with
  * the rest `time.pass` gives (services/effectClock.ts), or by the DM's hand. It is written in the transaction that pays the use.
  *
- * The mark remembers which token was named (`source.id`): asked through another token of the same character, it does not
- * refuse a player, as the refusal would tell that the two tokens are one creature. The DM is told instead.
+ * The mark remembers how the creature was named (`source.id`): by a token, or by its sheet. Named another way, it does not
+ * refuse a player who is not sent that the two are one creature (a token whose name is hidden, or that does not name its
+ * sheet to them), as the refusal would tell it. The DM is told instead.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -14,7 +15,8 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import type { Effect, OncePer } from '../utils/rules/effects/model';
 import { campaignSockets, stillInCampaign } from '../websocket/utils';
-import { inForce, sendEffectsState, type EffectsRecipient } from './effects';
+import { inForce, nameKept, seenBy, sendEffectsState, type EffectsRecipient } from './effects';
+import { sheetIdsSentTo } from './sheetHp';
 
 /** The creature a use is on: its sheet where it has one, and the token it was named by. */
 export interface OnceTarget { characterId: string | null; tokenId: string | null }
@@ -23,16 +25,33 @@ const MARK = 'once:';
 const markName = (feature: string) => `${feature} used`;
 const on = ({ characterId, tokenId }: OnceTarget) => (characterId ? { targetCharacterId: characterId } : { targetTokenId: tokenId });
 
-/** Whether this user's feature was used on the creature since its last rest: `known` where the asker may be told so, `unknown` where it was through another token of it. */
-export async function usedOnBefore(campaignId: string, userCharacterId: string, feature: string, target: OnceTarget, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<'known' | 'unknown' | null> {
+/** Who asks, for what they may be told. */
+interface Asker { userId: string; role?: string }
+
+/** Whether each way of naming the creature is one the asker is sent the sheet of: the sheet itself, or a token that names it to them. */
+async function namesTheSheet(campaignId: string, asker: Asker, characterId: string): Promise<(ref: string) => boolean> {
+  const role = asker.role ?? 'PLAYER';
+  const seen = (await seenBy(campaignId, [{ userId: asker.userId, role }])).get(asker.userId);
+  const named = (await sheetIdsSentTo(campaignId, [{ userId: asker.userId, role }], [characterId]))({ userId: asker.userId, role })(characterId);
+  return (ref) => ref === characterId || !!seen && (seen.controlled.has(ref) || (named && seen.tokenIds.has(ref) && !nameKept(seen, ref)));
+}
+
+/**
+ * Whether this user's feature was used on the creature since its last rest: `known` where the asker may be told so, that is
+ * named the same way then, or both ways name its sheet to them; else `unknown`. Without an `asker` only the same way is known.
+ */
+export async function usedOnBefore(campaignId: string, userCharacterId: string, feature: string, target: OnceTarget, asker?: Asker, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<'known' | 'unknown' | null> {
   const rows = await db.activeEffect.findMany({
     where: { ...inForce(campaignId), ...on(target), sourceCharacterId: userCharacterId, AND: [{ effect: { path: ['name'], equals: markName(feature) } }, { effect: { path: ['source', 'kind'], equals: 'feature' } }] },
     select: { effect: true },
   });
-  const marks = rows.flatMap((r) => (r.effect as unknown as Effect).source.id ?? []).filter((id) => id.startsWith(MARK));
-  if (marks.length === 0) return null;
-  // Named by its sheet, now or then: the asker knows whose it is.
-  return !target.tokenId || !target.characterId || marks.some((id) => id === MARK + target.tokenId || id === MARK + target.characterId) ? 'known' : 'unknown';
+  const refs = rows.flatMap((r) => (r.effect as unknown as Effect).source.id ?? []).filter((id) => id.startsWith(MARK)).map((id) => id.slice(MARK.length));
+  if (refs.length === 0) return null;
+  const now = target.tokenId ?? target.characterId!;
+  if (!target.characterId || refs.includes(now)) return 'known';
+  if (!asker) return 'unknown';
+  const names = await namesTheSheet(campaignId, asker, target.characterId);
+  return names(now) && refs.some(names) ? 'known' : 'unknown';
 }
 
 /** Leave the mark on each creature, in the transaction that pays the use. */

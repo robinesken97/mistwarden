@@ -110,7 +110,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       const refused = (feet > reach.feet && against(`${name} reaches ${reach.feet} feet, and the target is ${feet} feet away`))
         || (attack.immuneRounds && await isSafe(campaignId, character.id, actor, target, name) && against(`The target succeeded against ${name}: it cannot be used on it again yet`));
       if (refused) return refused;
-      const before = attack.oncePerTarget && await usedOnBefore(campaignId, character.id, name, onceTarget(target));
+      const before = attack.oncePerTarget && await usedOnBefore(campaignId, character.id, name, onceTarget(target), member);
       const again = before && (before === 'known' || gm) && against(usedOnceText(name, attack.oncePerTarget!));
       if (again) return again;
       if (before === 'unknown' && !gm) tellGm = usedOnceText(name, attack.oncePerTarget!);
@@ -168,7 +168,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       const after = saveAttackSpent(current, index, attack, now);
       if ('problem' in after && !gm) throw new NotPaid(after.problem);
       // Asked again under the sheet's lock: of two uses at once, one stands.
-      const again = attack.oncePerTarget && !gm && await Promise.all(others.map((t) => usedOnBefore(campaignId, character.id, name, onceTarget(t), tx)));
+      const again = attack.oncePerTarget && !gm && await Promise.all(others.map((t) => usedOnBefore(campaignId, character.id, name, onceTarget(t), undefined, tx)));
       if (again && again.includes('known')) throw new NotPaid(usedOnceText(name, attack.oncePerTarget!));
       if (attack.oncePerTarget) await markUsedOn(tx, campaignId, { characterId: character.id, userId: member.userId }, name, attack.oncePerTarget, others.map(onceTarget));
       if ('problem' in after || !after.features) return null;

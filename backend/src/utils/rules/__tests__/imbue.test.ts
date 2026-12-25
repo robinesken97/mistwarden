@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** Known options put into items (rules/effects/imbue.ts, choices.ts imbueItem): the limit, moving one, what the item gains and loses. An invented class. */
 
-import { changeChoices, collectModifiers, imbueItem, sheetChoices, statTerms, type MappingRow } from '../effects';
+import { changeChoices, collectModifiers, imbueItem, readImbued, sheetChoices, statTerms, withImbuedOf, withoutImbued, type MappingRow } from '../effects';
 import { featureMappingSchema } from '../../../validators/featureMappings';
 
 const KEY = 'class:wickwright:kindled craft';
@@ -88,6 +88,15 @@ describe('an option put into an item', () => {
     ['one that is nowhere', () => imbueItem(picked(), ROWS, { feature: KEY, option: 'Keen Wick' }), 'Keen Wick is in no item.'],
     ['no use left', () => { const s = picked(); return put({ ...s, featuresAndTraits: s.featuresAndTraits.map((f, i) => (i === 0 ? { ...f, uses: { max: 2, used: 2, recharge: 'long' } } : f)) }, 'Keen Wick', 0); }, 'Kindled Craft has no use left: it comes back with a rest.'],
   ])('refuses %s', (_what, run, error) => { expect(run()).toEqual({ ok: false, error }); });
+
+  it('goes over to what an unidentified item truly is, whose own bonus stays its own', () => {
+    const odd = after(put(picked(), 'Keen Wick', 0)).inventory[0];
+    const plain = withImbuedOf({ name: 'Greatsword', kind: 'weapon' }, odd);
+    expect([plain.bonus, readImbued(plain)?.bonus]).toEqual([1, 1]);
+    const magic = withImbuedOf({ name: 'Greatsword', kind: 'weapon', bonus: 2 }, odd);
+    expect([magic.bonus, readImbued(magic)?.name, withoutImbued(magic)]).toEqual([2, 'Keen Wick', { name: 'Greatsword', kind: 'weapon', bonus: 2 }]);
+    expect(withImbuedOf(SWORD, MAIL)).toBe(SWORD);
+  });
 
   it('does nothing where the stored one does not read', () => {
     for (const imbued of [7, {}, { feature: KEY }, { feature: KEY, option: 'x', name: 'x', effects: 'many' }]) {
