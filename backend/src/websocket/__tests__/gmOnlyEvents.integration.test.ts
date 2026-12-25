@@ -26,6 +26,7 @@ import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } fr
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 
 jest.setTimeout(30000);
@@ -380,6 +381,31 @@ describe('the DM, sending the same payloads', () => {
     const state = waitForEvent<{ combatants: Array<{ tokenId: string }> }>(gm, 'initiative.state');
     gm.emit('initiative.reorder', PAYLOADS['initiative.reorder']());
     expect((await state).combatants.map((c) => c.tokenId)).toEqual([tokenB, tokenA]);
+  });
+});
+
+/** Events the server sends to the DMs alone, whoever set them off (services/itemSecrets.ts). */
+describe('what only the DM is sent of an item its player does not know', () => {
+  it('a player\'s question and a changed list reach the DM, and neither the player nor a spectator', async () => {
+    const hero = await prisma.character.create({
+      data: { userId: userIds[1], campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: { inventory: [{ name: 'Odd ring' }] } },
+    });
+    const gm = await server.connectAndAuth(cookies.GM, campaignId);
+    const player = await server.connectAndAuth(cookies.PLAYER, campaignId);
+    const spectator = await server.connectAndAuth(cookies.SPECTATOR, campaignId);
+    const heard = [record(player), record(spectator)];
+
+    const asked = waitForEvent(gm, 'item.identify.asked');
+    expect(await player.timeout(3000).emitWithAck('item.identify.ask', { characterId: hero.id, inventoryIndex: 0, name: 'Odd ring' })).toEqual({ ok: true, asked: true });
+    expect(await asked).toMatchObject({ characterId: hero.id, name: 'Odd ring', secretIds: [] });
+    const changed = waitForEvent(gm, 'item.secrets.changed');
+    await tellSecretsChanged(campaignId, hero.id);
+    expect(await changed).toEqual({ characterId: hero.id });
+    await expectNoEvent(player, 'never-sent', 300);
+    expect(heard).toEqual([[], []]);
+
+    for (const client of [gm, player, spectator]) client.disconnect();
+    await prisma.character.delete({ where: { id: hero.id } });
   });
 });
 
