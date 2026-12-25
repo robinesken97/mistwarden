@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (symbols in rule texts)
+- The opened text of a spell, feature, item, feat, condition or 5E stat block shows a small symbol before each clear rule term (damage type, distance, saving throw, action, condition, hit points, rest and others) and its dice as dice terms. The words stay as written. Notes, chat, handouts and the print sheet are unchanged.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.

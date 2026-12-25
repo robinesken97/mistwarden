@@ -18,6 +18,9 @@ import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import StateIcon from '@/components/ui/StateIcon';
 import StatusPill from '@/components/ui/StatusPill';
 import Button from '@/components/ui/Button';
+import Markdown from '@/components/common/Markdown';
+import RuleText from '@/components/ui/RuleText';
+import { RULE_TEXTS } from './ruleTextSamples';
 import Price from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -238,6 +241,18 @@ export default function BlocksGallery() {
             {/* An attack with riders, a critical hit: each group with its source, the longest names. */}
             <RollEntry expression="2d10+5+10d8+2d8" headline="2d10 + 5 + 10d8 + 2d8" at="critical" label="Critical damage" onRoll={() => {}}
               dice={[{ expression: '2d10+5', type: 'piercing', source: 'Heavy Crossbow +1' }, { expression: '10d8', type: 'radiant', source: 'Improved Divine Smite' }, { expression: '2d8', type: 'piercing', source: 'Colossus Slayer' }]} />
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Rule terms in texts" note="Every kind of term in the text of an opened spell, feature or item, then in a stat block's small text">
+          <div className="flex flex-col gap-5">
+            {Object.entries(RULE_TEXTS).map(([name, text]) => (
+              <section key={name} data-rule-sample={name}>
+                <h4 className="mb-2 font-body text-base font-semibold text-ink">{name}</h4>
+                <div className="prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0"><Markdown terms>{text}</Markdown></div>
+              </section>
+            ))}
+            <p data-rule-sample="Bite" className="text-xs leading-snug text-ink-secondary"><span className="font-semibold text-ink italic">Bite.</span> <RuleText text="Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone." /></p>
           </div>
         </SettingsCard>
 
