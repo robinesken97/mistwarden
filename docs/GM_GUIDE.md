@@ -1989,7 +1989,7 @@ It is a **separate plane, not a see-through overlay.** Someone viewing the spiri
 
 There are two ways a player ends up there:
 
-- **The whole table at once.** Open the **Spirit Layer** card from the ghost on the map's rail, and set **Spirit realm** to **Open**. The card also holds, for your screen alone, **Planes: Active | Both** and **Spirit tokens: Hidden | Shown**, the realm's **Atmosphere**, and a **Hidden | Shown** pair for each token in the spirit realm on this scene. Every player is in the spirit realm until you close it again.
+- **The whole table at once.** Open the **Spirit Layer** card from the ghost on the map's rail, and switch **Spirit realm** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the realm's **Atmosphere**, and a switch for each token in the spirit realm on this scene. Every player is in the spirit realm until you close it again.
 - **One player at a time.** Give a player control of a token that lives on the spirit layer. Any player controlling a *visible* spirit-layer token on the current map sees the spirit realm; everyone else stays on the material plane. **Hiding that token takes the player back to the material plane:** a hidden token does not count, so hide it only when you mean them to leave. A spectator is never moved by a token, only by the whole-table switch above.
 
 *Screenshot pending — Spirit Layer control panel.*
@@ -2002,7 +2002,7 @@ Players in the spirit realm see a pulsing **Spirit Realm** badge in the corner o
 
 On a map with **dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is in the spirit realm but has no spirit-layer token has nothing to see with, so the map is **completely black** for them. A line at the foot of their map says they have no token in the spirit realm to see through, and to ask you for one.
 
-If a player reports a black map, check whether **Spirit realm** is **Open** on the **Spirit Layer** card. Either close it, or give that player a spirit-layer token to look through.
+If a player reports a black map, check whether **Spirit realm** is on in the **Spirit Layer** card. Either switch it off, or give that player a spirit-layer token to look through.
 
 ### Spirit Layer Styles
 
@@ -2024,7 +2024,7 @@ Every token sits on exactly one plane: the material one, or the spirit layer. Mo
 
 Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there.
 
-To clear spirit-layer tokens off your own screen, set **Spirit tokens** to **Hidden** on the **Spirit Layer** card. **Shown** brings them back, and neither changes anything for players.
+To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off on the **Spirit Layer** card. Switching it on brings them back, and neither changes anything for players.
 
 *GIF pending — Sending a token to the spirit realm.*
 

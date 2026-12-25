@@ -670,7 +670,7 @@ Change **Level** at the top of the editor and **Proficiency Bonus** moves with i
 
 ### Bonuses the sheet can't work out (5E)
 
-Every skill and saving throw is worked out for you from your ability scores, your proficiency bonus and whether it is ticked as proficient or **Expert**, so it keeps up as your character grows. Features and worn items the sheet knows count by themselves, such as a Bard's **Jack of All Trades**, a Paladin's **Aura of Protection** or a **Ring of Protection**. Some things add to them that the sheet can't know about, such as a bonus your table made up. In **Edit**, under **Stats & Skills**, each skill and saving throw has a small box beside its total. Type the extra there, `1` for +1 or `-1` for a penalty, and the total, the sheet and the dice all include it.
+Every skill and saving throw is worked out for you from your ability scores, your proficiency bonus and whether it is ticked as proficient or with **Expertise**, so it keeps up as your character grows. Features and worn items the sheet knows count by themselves, such as a Bard's **Jack of All Trades**, a Paladin's **Aura of Protection** or a **Ring of Protection**. Some things add to them that the sheet can't know about, such as a bonus your table made up. In **Edit**, each saving throw (under **Stats**) and each skill (under **Skills**) has a small **Other** box. Type the extra there, `1` for +1 or `-1` for a penalty, and the total, the sheet and the dice all include it.
 
 An item that raises an ability score, such as Gauntlets of Ogre Power, counts while it is worn: in your checks, saves, skills, attacks and carrying capacity. The editor shows and keeps your own score. What a level-up asks of you for a second class is read from your own score too, so an item does not open one.
 
@@ -678,7 +678,7 @@ A character from an earlier version may have totals that already include somethi
 
 ### Skills the sheet doesn't have (5E)
 
-Thieves' tools, a musical instrument, a vehicle, or whatever your table invented — none of these are among the eighteen printed skills, but they roll the same way. In **Edit**, under **Stats & Skills**, there's a **Your Own Skills** section: **+ Add Skill**, type the name, choose the ability it uses, and tick **Prof** (or **Exp** for expertise).
+Thieves' tools, a musical instrument, a vehicle, or whatever your table invented — none of these are among the eighteen printed skills, but they roll the same way. In **Edit**, under **Skills**, in **Your own skills**, press **Add a skill**, type the name, choose the ability it uses, and tick **Proficient** (and **Expertise** where it applies).
 
 The bonus is worked out for you from that ability and your proficiency bonus, so it keeps up as your character grows — there's nothing to re-enter when you level. The **Other** box is for anything the maths can't know about, like a +1 set of tools.
 
