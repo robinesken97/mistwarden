@@ -85,6 +85,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (sheet: attacks, actions and opened rows)
 - Hooves, horns and tails have their own symbol, also in the log; a carried weapon shows the Inventory's picture; Divine Smite is no longer offered under an Unarmed Strike; at 0 hit points the actions are dimmed like the attacks, out of a fight too; an opened row keeps one distance to its group heads, starts with its buttons, ends under its last line and its buttons stand out; an SRD weapon typed as an attack (Longsword, +1 Rapier) offers Divine Smite, Sneak Attack and Rage like a carried one; a longsword shows the plain sword, a potion says **Drink**, and Unattune or Attune keeps the focus on its row.
+- An attack you typed yourself under a weapon's name gets what a carried one gets, such as the added die of Improved Divine Smite: take that die out of the damage if you wrote it there by hand, or it is rolled twice.
 
 ### Fixed (new character sheet: lists, opened rows and viewers)
 - **Use**, **Unattune** and the quantity of the Inventory stand in the opened row; an effect from a spell that is not on the sheet opens with the library's text and its source; a feature says what the rules give ("Immune to disease", "2 attacks per action"); a viewer's sheet ends with the group **Notes**; the spell picker over a level-up shows one grab handle.

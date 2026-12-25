@@ -56,7 +56,7 @@ const Actions: FC<TabProps> = ({ props, core }) => {
 };
 
 /** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
-function Turn({ characterId, combatant, socket, dim }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim: boolean }) {
+function Turn({ characterId, combatant, socket, dim = false }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
