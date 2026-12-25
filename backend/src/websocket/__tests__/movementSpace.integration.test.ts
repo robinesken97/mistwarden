@@ -201,6 +201,14 @@ describe('several speeds', () => {
   });
 });
 
+describe('what a move tells of a hidden creature', () => {
+  it('sends players no initiative state for one on its own turn: theirs is as it was', async () => {
+    await stage([tok('lurker', 1, 1, { visible: false }), brann(10, 10)]);
+    const got = await hearing('initiative.state', async () => { expect(await drop(gm, 'lurker', { x: 3, y: 1 })).toBeNull(); });
+    expect({ gm: got.gm.length, player: got.player.length, other: got.other.length }).toEqual({ gm: 1, player: 0, other: 0 });
+  });
+});
+
 const TAKEN = 'Another creature stands there: a move cannot end in its space';
 
 describe('another creature\'s space', () => {

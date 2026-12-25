@@ -82,14 +82,14 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
       aria-expanded={expanded}
       title={title}
       className={cn(
-        'flex w-full items-center gap-3 min-h-10 pointer-coarse:min-h-11 px-4 text-left text-sm',
+        'flex w-full items-center gap-3 min-h-8 pointer-coarse:min-h-11 px-4 text-left text-sm',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
         tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink',
         pressed && 'font-semibold',
       )}
     >
       {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
-      <span className="flex-1 truncate">{label}</span>
+      <span className="-my-1 flex-1 truncate py-1 [text-box:trim-both_cap_alphabetic]">{label}</span>
       {more && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
     </button>
   );
@@ -121,7 +121,7 @@ export function MenuChoice({ label, help, checked, onSelect, disabled }: {
       aria-label={label}
       aria-describedby={help ? helpId : undefined}
       className={cn(
-        'group/mark flex w-full items-start gap-3 min-h-10 pointer-coarse:min-h-11 px-4 py-2 text-left text-sm',
+        'group/mark flex w-full items-start gap-3 min-h-8 pointer-coarse:min-h-11 px-4 py-2 text-left text-sm',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
         'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent',
         checked ? 'font-semibold text-brand-ink' : 'text-ink',

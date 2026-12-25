@@ -58,7 +58,7 @@ describe.each(systems)('leaving the $system editor', ({ character, current, othe
     await userEvent.click(screen.getByRole('button', { name: other }));
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
-    expect(screen.getByText('Discard Changes?')).toBeInTheDocument();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -83,7 +83,7 @@ describe.each(systems)('leaving the $system editor', ({ character, current, othe
     await userEvent.upload(picker!, new File(['png'], 'token.png', { type: 'image/png' }));
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
-    expect(screen.getByText('Discard Changes?')).toBeInTheDocument();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 });

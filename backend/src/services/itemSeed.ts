@@ -157,7 +157,7 @@ export function transformMagicItem(m: Open5eMagicItem): CreateItem {
 }
 
 /** Every column the seed decides, so a run that reads less than the last one clears what is gone. */
-function itemRow(item: CreateItem) {
+function itemRow({ effects: _none, ...item }: CreateItem) {
   return {
     subtype: null, rarity: null, requiresAttunement: false, attunementNote: null, costCp: null, weightLb: null,
     damage: null, armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, description: '',

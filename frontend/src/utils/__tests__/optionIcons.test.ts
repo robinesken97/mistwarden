@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 import { describe, it, expect } from 'vitest';
 import { readdirSync } from 'node:fs';
-import { choiceSymbol, optionIconKey, optionSymbol, optionRing, SRD_SPECIES_NAMES } from '../optionIcons';
+import { choiceSymbol, FEAT_ICONS, featKind, optionIconKey, optionSymbol, optionRing, ORIGIN_INK, originSymbol, SRD_SPECIES_NAMES } from '../optionIcons';
 import { spellSymbol } from '../libraryRowContent';
 import { optionSymbolOfFeature } from '@/components/character-sheets/fifth-edition/components/FeatureGroups';
 import type { ChoiceView } from '../rules/effects';
@@ -39,6 +39,71 @@ describe('optionIconKey', () => {
     for (const kind of ['species', 'class', 'background', 'feat'] as const) expect(optionRing(kind, 'Poisoned')).toBe(KIND_RING.plain);
     expect(optionRing('condition', 'Poisoned')).toBe(KIND_RING.harms);
     expect(optionRing('condition', 'Invisible')).toBe(KIND_RING.plain);
+  });
+});
+
+describe('featKind', () => {
+  const kind = (description: string) => featKind({ name: 'Invented Feat', description });
+
+  it('reads each kind from the words of the text', () => {
+    expect(kind('You can pin a creature you are grappling.')).toBe('body');
+    expect(kind('Your unarmed strikes hit harder.')).toBe('body');
+    expect(kind('You learn one cantrip.')).toBe('magic');
+    expect(kind('A shield protects you better.')).toBe('armour');
+    expect(kind('You handle a weapon of your choice.')).toBe('weapon');
+    expect(kind('You may roll again once per day.')).toBe('luck');
+    expect(kind('Your speed rises by 10 feet.')).toBe('movement');
+    expect(kind('You gain one tool proficiency.')).toBe('skill');
+  });
+
+  it('takes Grappler for the body, though it names attacks too', () => {
+    expect(featKind({ name: 'Grappler', data: { prerequisite: 'Strength 13 or higher' }, description: 'You have advantage on attack rolls against a creature you are grappling.' })).toBe('body');
+  });
+
+  it('reads the prerequisite and the features’ texts, not the name', () => {
+    expect(featKind({ name: 'Invented', data: { prerequisite: 'The ability to cast at least one spell' } })).toBe('magic');
+    expect(featKind({ name: 'Invented', featureTexts: { Stride: 'Difficult terrain costs you no extra movement.' } })).toBe('movement');
+    expect(featKind({ name: 'Weapon Master' })).toBe('other');
+  });
+
+  it('matches whole word starts only', () => {
+    expect(kind('A stool wobbles and you pluck a string.')).toBe('other');
+  });
+
+  it('falls back to the raised scores, and says nothing where they are mixed', () => {
+    const raising = (...from: string[]) => featKind({ name: 'Invented', data: { abilityBonus: { from, value: 1 } } });
+    expect(raising('intelligence', 'charisma')).toBe('mind');
+    expect(raising('constitution')).toBe('body');
+    expect(raising('strength', 'wisdom')).toBe('other');
+    expect(featKind({ name: 'Invented' })).toBe('other');
+  });
+
+  it('lets the picked symbol win, and ignores an unknown one', () => {
+    expect(featKind({ name: 'Grappler', icon: 'luck', description: 'grappling' })).toBe('luck');
+    expect(featKind({ name: 'Grappler', icon: 'nope', description: 'grappling' })).toBe('body');
+  });
+});
+
+describe('originSymbol', () => {
+  const src = (kind: 'species' | 'feat', name: string, icon?: string) => originSymbol(kind, { name, icon }).src;
+
+  it('gives each SRD species, each feat kind and the fallbacks a drawing of their own', () => {
+    const species = [...SRD_SPECIES_NAMES, 'Moss Folk'].map((name) => src('species', name));
+    const feats = FEAT_ICONS.map((icon) => src('feat', 'Invented', icon));
+    expect(species.every(Boolean) && feats.every(Boolean)).toBe(true);
+    expect(new Set([...species, ...feats]).size).toBe(species.length + feats.length);
+  });
+
+  it('draws a subrace as its species, and a picked species symbol instead of the name’s', () => {
+    expect(src('species', 'High Elf')).toBe(src('species', 'Elf'));
+    expect(src('species', 'Moss Folk', 'gnome')).toBe(src('species', 'Gnome'));
+    expect(src('species', 'Moss Folk', 'nope')).toBe(src('species', 'Stone Folk'));
+  });
+
+  it('has the ink insets of every species and feat drawing', () => {
+    const files = Object.keys(import.meta.glob('../../assets/library-icons/{species,feat}-*.svg')).map((file) => file.slice(file.lastIndexOf('/') + 1, -'.svg'.length));
+    expect(files).toHaveLength(14);
+    for (const name of [...files, 'item-weapon', 'item-armor', 'spell', 'option-feat', 'option-species']) expect(ORIGIN_INK[name], name).toBeDefined();
   });
 });
 

@@ -8,7 +8,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { canEditCharacterIn, characterEditRefusal } from '@/services/permissions';
 import { useParams, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText, AlertTriangle } from 'lucide-react';
 import NewCharacterTemplateModal from '@/components/character/NewCharacterTemplateModal';
 import CharacterSheetSkeleton from '@/components/skeletons/CharacterSheetSkeleton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -361,7 +361,8 @@ export default function CharacterEditorPage() {
     <>
     <ConfirmDialog
       isOpen={confirmLeave}
-      title="Unsaved Changes"
+      title="Unsaved changes"
+      icon={AlertTriangle}
       message="You have unsaved changes. Are you sure you want to leave? Your changes will be lost."
       confirmLabel="Leave"
       cancelLabel="Stay"

@@ -644,7 +644,7 @@ The card's menu (**⋮**) holds the rest:
 - **Copy/Duplicate** — Duplicate a character (handy for making variants or backups)
 - **Assign to Campaign** — Add a character to a campaign. For a character already in one it reads **Reassign Campaign**, which moves it to another or unassigns it
 - **Export as JSON** — Download your character as a JSON file (great for backups or sharing builds)
-- **Delete Character** — Remove a character permanently (you'll be asked to confirm)
+- **Delete character** — Remove a character permanently (you'll be asked to confirm)
 
 **Import**, at the top of the page, loads a previously exported character JSON.
 

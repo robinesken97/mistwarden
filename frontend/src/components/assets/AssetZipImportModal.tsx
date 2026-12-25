@@ -16,7 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button, Input, Modal, Select } from '@/components/ui';
 import { Hint } from '@/components/ui/Block';
 import { CAP, FIELD, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
-import ChoiceSegments, { SEGMENT_ON_LILAC } from '@/components/ui/ChoiceSegments';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { OVER_FOOTER } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -35,7 +35,6 @@ interface AssetZipImportModalProps {
 const TYPES = [[AssetType.TOKEN, 'Tokens'], [AssetType.MAP, 'Maps']] as const;
 
 /** The chosen segment of both rows of choices (approved sketch bibliothek-fenster). */
-const CHOSEN = { [AssetType.TOKEN]: SEGMENT_ON_LILAC, [AssetType.MAP]: SEGMENT_ON_LILAC, [AssetScope.USER]: SEGMENT_ON_LILAC, [AssetScope.CAMPAIGN]: SEGMENT_ON_LILAC, [AssetScope.GLOBAL]: SEGMENT_ON_LILAC };
 
 /** How often the import's progress is asked for. */
 const POLL_MS = 1000;
@@ -194,9 +193,9 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
               Every picture becomes an asset, named after its file and tagged with the folders it is in: Beasts/Horses/brown_horse.png becomes “brown horse”, tagged Beasts and Horses.
             </p>
 
-            <ChoiceSegments label="Import as" value={type} options={TYPES} onChange={setType} disabled={running} chosenClass={CHOSEN} />
+            <ChoiceSegments label="Import as" value={type} options={TYPES} onChange={setType} disabled={running} />
 
-            <ChoiceSegments label="Save to" value={scope} options={scopes} onChange={setScope} disabled={running} chosenClass={CHOSEN} />
+            <ChoiceSegments label="Save to" value={scope} options={scopes} onChange={setScope} disabled={running} />
 
             {scope === AssetScope.CAMPAIGN && (
               <div className="flex flex-col gap-3">

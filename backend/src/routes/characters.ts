@@ -10,7 +10,7 @@ import { withEffectsOnSave } from '../services/itemEffects';
 import { FeatureSyncSchema } from '../validators/featureMappings';
 import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
 import { changeChoice, listChoices } from '../services/characterChoices';
-import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, sheetClassLevels, withOneBodyArmor } from '../utils/rules/fifthEdition';
+import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -73,6 +73,7 @@ import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
 import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templates';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
+import { classesOf } from '../utils/sheetClasses';
 import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } from '../legacy/sheetConversion';
 
 const router = Router();
@@ -213,15 +214,6 @@ const CHARACTER_SUMMARY_SELECT = {
   // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
   campaign: { select: { id: true, name: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } },
 } as const;
-
-/** A 5E sheet's classes by name and level, and the levels' sum, for the list; nothing for a sheet without a class or another system's. */
-function classesOf(gameSystem: string | null, data: unknown): { classes?: Array<{ name: string; level: number }>; level?: number } {
-  if (normaliseGameSystem(gameSystem) !== 'FIFTH_EDITION') return {};
-  const classes = sheetClassLevels(data).map(({ name, level }) => ({ name, level }));
-  return classes.length > 0 ? { classes, level: classes.reduce((sum, c) => sum + c.level, 0) } : {};
-}
-
-
 
 /**
  * Character Management Routes

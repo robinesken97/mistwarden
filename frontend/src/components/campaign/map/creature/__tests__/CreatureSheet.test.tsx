@@ -185,3 +185,16 @@ describe('the creature block', () => {
     expect(within(card).getByRole('button', { name: 'Apply effect' })).toBeInTheDocument();
   });
 });
+
+describe('breaking free, in the Effects tab', () => {
+  const net = { id: 'net', targetTokenId: 'mage', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { name: 'Net', source: { kind: 'item', name: 'Net' }, modifiers: [{ kind: 'condition', condition: 'restrained' }], tone: 'harmful', escape: { dc: 10, ability: 'str' } } };
+
+  it('offers Escape under the effect that holds the creature, and not under another', () => {
+    useGameStore.setState({ effects: [net, { ...net, id: 'bane', effect: { ...net.effect, name: 'Bane', escape: undefined } }] as never });
+    open();
+    tab(/Effects/);
+    expect(screen.getAllByRole('button', { name: /^Escape, / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Escape, Net']);
+    expect(screen.getByRole('list', { name: 'Effects' })).toHaveTextContent('DC 10');
+    useGameStore.setState({ effects: [] });
+  });
+});

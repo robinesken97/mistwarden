@@ -117,7 +117,7 @@ describe('Edit Template', () => {
     fireEvent.change(await screen.findByPlaceholderText('Deity'), { target: { value: 'The Quiet Forge' } });
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
-    expect(await screen.findByText('Discard Changes?')).toBeInTheDocument();
+    expect(await screen.findByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(onClose).toHaveBeenCalled();

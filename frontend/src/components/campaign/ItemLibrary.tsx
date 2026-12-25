@@ -31,6 +31,7 @@ import { Button, Modal } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { FilterSelect, SourceFilter, metaNodes, useLibrarySources } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
+import { ItemEffects } from './ItemEffects';
 import { SymbolDisc, SymbolGlyph } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
@@ -299,6 +300,7 @@ function ItemLibraryContent() {
       )}
       {editing && (
         <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance} campaignName={campaign?.name}
+          extra={({ name, effects, setEffects }) => <ItemEffects name={name} effects={effects} onChange={setEffects} />}
           onSave={save} onClose={() => setEditing(null)} />
       )}
       {giving && campaignId && (

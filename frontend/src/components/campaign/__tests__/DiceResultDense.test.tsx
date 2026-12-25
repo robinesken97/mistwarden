@@ -179,6 +179,12 @@ it("shows the placeholder where the roll has no real name, as a player's copy ne
   expect(name).not.toHaveTextContent('(hidden)');
 });
 
+it('marks no group initiative of creatures the table reads as hidden, though the DM\'s copy carries the count', () => {
+  const { name } = parts(renderDense(roll({ kind: 'initiative', characterName: 'Wolf', realName: 'Wolf x3' }), false, true));
+  expect(name).toHaveTextContent('Wolf x3');
+  expect(name).not.toHaveTextContent('(hidden)');
+});
+
 it('writes the formula on its own line, then each die as a chip, the bonus in the formula only', () => {
   const { expr, boxes } = parts(renderDense(roll({
     expression: '1d8+1d6-2', result: 7, kind: 'damage', label: 'Longsword',

@@ -72,7 +72,7 @@ import { DEFAULT_VIBE_SETTINGS, findVibePeriod, normalizeVibeSettings, preserveA
 import { cellAt, cellOnMap, type GridFrame } from '../utils/tokenCentre';
 import { mount, mountRefusal, untangleMounts } from '../utils/mounts';
 import type { Token } from '../websocket/shared';
-import { toJson } from '../utils/prisma-json';
+import { toJson, withEffectsColumn } from '../utils/prisma-json';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { addToMemberCharacters } from '../utils/memberCharacters';
 import { deleteFile, ensureDirectory, getFilePath, writeFileAtomically } from '../utils/fileUtils';
@@ -650,7 +650,7 @@ async function writeLibrary(tx: Prisma.TransactionClient, campaignId: string, gm
   const inventory: unknown[] = [];
   for (const raw of PRACTICE_ITEMS) {
     const data = CreateItemSchema.parse(raw);
-    const item = await tx.itemTemplate.create({ data: { ...data, id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
+    const item = await tx.itemTemplate.create({ data: { ...withEffectsColumn(data), id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
     if (item.name === PRACTICE_LINKED_ITEM) {
       inventory.push({ ...inventoryRowFrom(item, 1), librarySyncedAt: new Date(item.updatedAt.getTime() - STALE_BY_MS).toISOString() });
     }

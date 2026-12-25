@@ -9,7 +9,7 @@ import campaignService from '../../services/campaign.service';
 import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, Tag } from '@/components/ui/SettingsBlocks';
-import ChoiceSegments, { SEGMENT_OFF, SEGMENT_ON_LILAC, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import ChoiceSegments, { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 import { formatFileSize } from '@/utils/format';
 import { useServerConfigQuery } from '@/hooks/queries';
@@ -49,10 +49,6 @@ const CAMPAIGN_OPTION_CHOICES = [
   { scope: AssetScope.USER, label: 'Personal', hint: 'Players see it once its map is on screen, while you are in the campaign.' },
   { scope: AssetScope.CAMPAIGN, label: 'Campaign', hint: 'Players see it once its map is on screen, and it stays if you leave.' },
 ] as const;
-
-/** The chosen segment of every row of choices here (approved sketch bibliothek-fenster). */
-const chosen = <T extends string>(options: readonly (readonly [T, string])[]) =>
-  Object.fromEntries(options.map(([value]) => [value, SEGMENT_ON_LILAC])) as Record<T, string>;
 
 const TYPE_OPTIONS = [[AssetType.MAP, 'Map'], [AssetType.TOKEN, 'Token'], [AssetType.AUDIO, 'Audio'], [AssetType.AVATAR, 'Avatar']] as const;
 
@@ -402,7 +398,7 @@ export default function AssetUploadModal({
 
         {/* Asset Type Selection: hidden when type is pre-locked */}
         {!defaultType && (
-          <ChoiceSegments label="Type" value={assetType} options={TYPE_OPTIONS} onChange={setAssetType} disabled={uploading} chosenClass={chosen(TYPE_OPTIONS)} />
+          <ChoiceSegments label="Type" value={assetType} options={TYPE_OPTIONS} onChange={setAssetType} disabled={uploading} />
         )}
 
         {/* Personal or the one campaign, each saying what it means */}
@@ -419,7 +415,7 @@ export default function AssetUploadModal({
                   aria-pressed={assetScope === scope}
                   className={cn(
                     'flex flex-col items-center gap-1 rounded-lg p-3 text-center text-sm transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50',
-                    assetScope === scope ? SEGMENT_ON_LILAC : SEGMENT_OFF,
+                    assetScope === scope ? SEGMENT_ON : SEGMENT_OFF,
                   )}
                 >
                   <span>{label}</span>
@@ -440,7 +436,6 @@ export default function AssetUploadModal({
               onChange={setAssetScope}
               disabled={uploading}
               describedBy={`${id}-scope`}
-              chosenClass={chosen(scopeOptions)}
             />
             <Hint id={`${id}-scope`}>{scopeDescriptions[assetScope]}</Hint>
           </div>

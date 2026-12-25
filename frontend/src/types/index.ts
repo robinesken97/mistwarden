@@ -385,7 +385,7 @@ export interface CharacterTemplate {
  * A template as the list sends it: everything but the sheet, which
  * GET /api/character-templates/:id serves.
  */
-export type CharacterTemplateSummary = Omit<CharacterTemplate, 'data'>;
+export type CharacterTemplateSummary = Omit<CharacterTemplate, 'data'> & Pick<CharacterSummary, 'classes' | 'level'>;
 
 // ============================================
 // Admin Types
@@ -1157,6 +1157,8 @@ export interface Token {
    * to a player only with the mount itself (utils/tokenMask.ts).
    */
   mountedOn?: string | null;
+  /** Mistwarden, 2026-12-25: the spell that summoned it (backend services/summons.ts). Whole for the DM, without the caster for its controller, absent for anyone else. */
+  summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
   /**
    * False: the token gives its controller no sight (a familiar, a mount,
    * someone unconscious); it is still drawn. Absent is true. Sent only to the
@@ -1685,6 +1687,16 @@ export interface CreateTokenRequest {
   revealedTo?: string[];
 }
 
+/** Mistwarden, 2026-12-25: a cast's creatures (POST .../maps/:id/summons). `option` is the place of the choice in the spell's list for the slot (utils/summoning.ts summonOptions). */
+export interface PlaceSummonsRequest {
+  casterCharacterId: string;
+  casterTokenId: string | null;
+  spell: string;
+  slotLevel: number;
+  option: number;
+  tokens: CreateTokenRequest[];
+}
+
 export interface UpdateTokenRequest {
   name?: string;
   imageUrl?: string;
@@ -2174,7 +2186,7 @@ export interface HitDiceSpendEvent {
 /** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack, `silvered`/`adamantine` what the weapon is made of (5E, `delta` only). */
 /** `itemId`: the weapon from the Item Library; it gives the damage type where none is sent, and its magic, silvering and adamantine. */
 /** `parts` in place of `delta`: one hit of up to four typed parts; each type meets the defenses on its own, and the hit points change once, by the sum. */
-export type CharacterHpUpdateEvent = { characterId: string; current?: never; critical?: boolean; magical?: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a trap's save). */ attack?: boolean; itemId?: string; attackerCharacterId?: string } & ({ delta: number; damageType?: string; parts?: never } | { parts: Array<{ amount: number; type?: string }>; delta?: never; damageType?: never }) | { characterId: string; current: number; delta?: never; parts?: never };
+export type CharacterHpUpdateEvent = { characterId: string; current?: never; critical?: boolean; magical?: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a trap's save). */ attack?: boolean; itemId?: string; attackerCharacterId?: string; shareId?: string } & ({ delta: number; damageType?: string; parts?: never } | { parts: Array<{ amount: number; type?: string }>; delta?: never; damageType?: never }) | { characterId: string; current: number; delta?: never; parts?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {

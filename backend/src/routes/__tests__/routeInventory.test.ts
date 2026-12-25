@@ -175,6 +175,8 @@ const TESTED: Record<string, string> = {
   'DELETE /api/character-options/backgrounds/imported/:sourceTag': 'routes/__tests__/optionImport.e2e.test.ts',
   'POST /api/character-options/feats/import-markdown': 'routes/__tests__/optionImport.e2e.test.ts',
   'DELETE /api/character-options/feats/imported/:sourceTag': 'routes/__tests__/optionImport.e2e.test.ts',
+  'PATCH /api/character-options/species/:id/icon': 'routes/__tests__/optionImport.e2e.test.ts',
+  'PATCH /api/character-options/feats/:id/icon': 'routes/__tests__/optionImport.e2e.test.ts',
   'GET /api/campaigns/:campaignId/sources': 'routes/__tests__/librarySources.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/sources/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
   'GET /api/admin/library': 'routes/__tests__/librarySources.e2e.test.ts',

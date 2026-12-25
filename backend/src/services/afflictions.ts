@@ -283,7 +283,7 @@ export async function advanceAffliction(io: Server, member: EffectMember, data: 
   if (step.madness) {
     const table = MADNESS.find((m) => m.id === 'madness-indefinite')!;
     const roll = rollOneDie(100);
-    text.push(`Indefinite madness rolled (d100: ${roll}): ${madnessRow(table, roll)!.text} Put it on the creature with affliction.apply.`);
+    text.push(`Indefinite madness rolled (d100: ${roll}): ${madnessRow(table, roll)!.text} Put it on the creature with Affliction (Madness) in its token menu.`);
   }
 
   // Sight Rot cured once it has blinded: the disease ends, the blindness stays on a row of its own for the DM to end.

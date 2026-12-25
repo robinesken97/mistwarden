@@ -4,6 +4,7 @@
 // ============================================
 
 import type { GameSystem } from '@/types';
+import type { Effect } from '@/utils/rules/effects/model';
 import type { ItemStructure } from '@/utils/rules/effects/itemFields';
 
 /**
@@ -37,6 +38,8 @@ export interface ItemSummary extends ItemStructure {
   bonus: number | null;
   stealthDisadvantage: boolean;
   hidden: boolean;
+  /** What it does while in use, as a sheet's inventory row holds it; null or absent for nothing of its own. */
+  effects?: Effect[] | null;
   /** The server item this campaign item overrides in the campaign. */
   baseItemId: string | null;
   updatedAt: string;
@@ -71,6 +74,8 @@ export interface ItemInput extends ItemStructure {
   weightLb: number | null;
   description: string;
   hidden: boolean;
+  /** All of them; an empty list for none. */
+  effects: Effect[];
 }
 
 /** As the server's validators/items.ts lists them. */

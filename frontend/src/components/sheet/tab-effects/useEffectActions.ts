@@ -62,8 +62,11 @@ export function useEffectActions(characterId: string, dispel: ReturnType<typeof 
     setDispelling({ id: view.id, level: String(dispel.levels[0].level) });
   };
 
+  /** What another button of the row was told (Escape). */
+  const say = (view: EffectView, text: string) => setProblem({ id: view.id, text });
+
   return {
-    connected: socket !== undefined, target, nameOf, end, accept, moveMark, sendDispel, startDispel, dispelling, setDispelling, problem,
+    say, connected: socket !== undefined, target, nameOf, end, accept, moveMark, sendDispel, startDispel, dispelling, setDispelling, problem,
     pending: (action: 'end' | 'accept' | 'move' | 'dispel', id: string) => inFlight.pending(`${action}:${id}`),
   };
 }

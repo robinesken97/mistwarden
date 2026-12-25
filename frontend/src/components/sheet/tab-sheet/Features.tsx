@@ -9,6 +9,8 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
 import RuleText from '@/components/ui/RuleText';
 import { choiceDisc, optionIcon, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { useOriginSymbol } from '@/hooks/useOriginSymbol';
+import { CHOICE_RING } from '@/utils/optionIcons';
 import Markdown from '@/components/common/Markdown';
 import type { FeaturePoolActions } from '@/components/character/useFeaturePools';
 import { LearnPicker, ChoicePicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
@@ -92,6 +94,8 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const choice = choices && choiceOfFeature(choices.list, feature);
   const learning = choices && learningOfFeature(choices.list, feature);
   const symbol = choices && optionSymbolOfFeature(choices.list, feature);
+  const origin = useOriginSymbol(campaignId);
+  const drawn = group.kind === 'Species' ? origin('species', group.name) : group.kind === 'Feat' ? origin('feat', feature.name) : undefined;
 
   // Spending: one point of a pool spent one at a time (ki), else one use; an amount pool asks how many in the opened row.
   const uses = !points && !pooledAbove ? feature.uses : undefined;
@@ -158,7 +162,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const parts = [...rules(feature.name), count.text, count.recharge, control?.part].filter((part): part is string => !!part);
   return (
     <>
-      <SheetRow symbol={glyphOf(group, feature.name, symbol)} tone={featureHelps(feature) ? 'helps' : undefined} title={feature.name} parts={parts}
+      <SheetRow symbol={glyphOf(group, feature.name, symbol ?? (drawn ? { src: drawn.src, ring: CHOICE_RING } : undefined))} tone={featureHelps(feature) ? 'helps' : undefined} title={feature.name} parts={parts}
         trailing={trailing || undefined} details={details} open={openRow.key === key} onToggle={details ? () => openRow.toggle(key) : undefined} />
       {dialog === 'give' && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={glyphOf(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setDialog(null)} />}
       {dialog === 'shape' && shape && <FormPicker title={feature.name} icon={glyphOf(group)} shape={shape} onClose={() => setDialog(null)} />}
@@ -170,11 +174,12 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
 function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
   const [open, setOpen] = useState(false);
   const readable = useLibraryReadable(campaignId);
+  const origin = useOriginSymbol(campaignId);
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   const panel = `origin-${group.key}`;
   // The symbol inline before the word, cut to its ink as the sketch draws it; a subclass shows its class's.
   const title = group.kind === 'Other' ? group.name : (
-    <OriginGlyph kind={group.kind === 'Subclass' ? 'class' : HEAD_SYMBOL[group.kind]} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name}>{group.name}</OriginGlyph>
+    <OriginGlyph kind={group.kind === 'Subclass' ? 'class' : HEAD_SYMBOL[group.kind]} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={group.kind === 'Species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph>
   );
   return (
     <>

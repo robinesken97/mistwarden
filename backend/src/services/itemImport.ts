@@ -106,7 +106,9 @@ async function place(
   seen.add(key);
 
   // An import's items are every campaign's, so never hidden.
-  const fields = { ...row.item, hidden: false };
+  // A book's text is never read for effects: the stored ones, which somebody set, stay.
+  const { effects: _none, ...read } = row.item;
+  const fields = { ...read, hidden: false };
   const stored = byName.get(key);
   if (stored) {
     if (sameFields(stored, fields)) return { line: row.line, name: row.name, status: 'unchanged', warnings: row.warnings };
