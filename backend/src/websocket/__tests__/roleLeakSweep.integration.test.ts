@@ -5003,6 +5003,67 @@ describe('bonus action attacks opened on the turn of a hidden creature, a visibl
 });
 
 /**
+ * Holy water (services/thrownFlasks.ts) hurts by the creature's type, which is the DM's to know: thrown at a creature of
+ * another type and at one of none it reads as an immunity, and nothing says why. What a flask leaves on a creature the
+ * members are not sent reaches none of them.
+ */
+describe('flasks thrown by Alice, at a creature with a type, at one without, and at a hidden one', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: ReturnType<typeof getState>;
+  let sheet: unknown;
+  const ids: Record<'typed' | 'untyped' | 'hidden', string> = { typed: '', untyped: '', hidden: '' };
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    clearState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: wizardId } });
+    sheet = data;
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...(data as object), inventory: [{ name: 'Holy Water', quantity: 5 }, { name: 'Oil', quantity: 5 }] }) } });
+    const stand = (statBlock: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, position: { x: 3, y: 2 }, statBlock } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const lob = async (who: Who, name: string, targetTokenId: string) => {
+      const { ok, eventId } = await ask(who, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId, roll: { expression: '1d1+109' }, weapon: { name } });
+      expect(ok).toBe(true);
+      await ask('gm', 'combat.apply', { eventId });
+      return eventId!;
+    };
+    await stand(block);
+    ids.typed = await lob('alice', 'Holy Water', 'orc');
+    await stand({ ...block, creatureType: undefined });
+    ids.untyped = await lob('alice', 'Holy Water', 'orc');
+    ids.hidden = await lob('gm', 'Oil', HIDDEN_TOKEN);
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+  const lastOf = (who: Who, id: string) => combatEvents(live[who], id).at(-1);
+
+  it('tells the GM the reason and the oil, so their absence below is meaningful', () => {
+    expect(lastOf('gm', ids.typed)).toMatchObject({ flask: 'holyWater', targets: [{ damage: { amount: 0 }, followUps: [{ name: 'Holy Water', result: 'notFor' }] }] });
+    expect(lastOf('gm', ids.untyped)).toMatchObject({ targets: [{ damage: { amount: 0 }, followUps: [{ result: 'byHand', notes: [expect.stringContaining('type is not known')] }] }] });
+    expect(JSON.stringify(live.gm.filter(([e]) => e === 'effects.state'))).toContain('Covered in Oil');
+  });
+
+  it.each(MEMBERS)('%s reads neither the type nor a reason, the same of both creatures, and nothing of the hidden one', (who) => {
+    const text = JSON.stringify(live[who].filter(([e]) => e !== 'character.updated'));
+    for (const word of ['humanoid', 'undead', 'fiend', 'notFor', 'byHand', 'followUps', '"flask"', '"oil"', 'Covered in Oil']) expect(text).not.toContain(word);
+    const shape = (id: string) => {
+      const event = lastOf(who, id);
+      return event && { stage: event.stage, keys: Object.keys(event).sort(), targets: event.targets.map((t) => ({ ...t, creature: null })) };
+    };
+    expect(shape(ids.typed)).toBeTruthy();
+    expect(shape(ids.typed)).toEqual(shape(ids.untyped));
+  });
+});
+
+/**
  * A hidden creature sneaks up on the players (services/stealth.ts): the GM rolls its Stealth, compares it and asks who is
  * surprised. No member is sent anything of it, live, in an answer, in the history or in the players' AI summary; Alice's own
  * Stealth is hers and the GM's.

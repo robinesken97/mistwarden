@@ -5,7 +5,7 @@
  * creature. The healer's kit and antitoxin are used by utils/rules/itemUse.ts and services/itemUse.ts.
  *
  * Read by the DM's light presets (GmLightControls.tsx) and the areas an item makes (frontend utils/itemAreas.ts); the
- * rest waits for its screen. The attacks of the flasks and vials are not here, only their numbers.
+ * rest waits for its screen. The attacks of the flasks are rules/effects/attacks.ts flaskAttack, thrown by services/thrownFlasks.ts.
  *
  * The same file, byte for byte, in backend/src/utils/rules and frontend/src/utils/rules (gearRules.test.ts).
  */
@@ -166,6 +166,18 @@ export const GEAR_VIALS = {
   /** Coats one slashing or piercing weapon or up to three pieces of ammunition, with an action. */
   basicPoison: { damage: { dice: '1d4', type: 'poison' }, save: { ability: 'con', dc: 10 }, minutes: 1, ammunition: 3 },
 } as const;
+
+/** The flasks and vials that are thrown. */
+export const THROWN_FLASKS = ['acid', 'alchemistsFire', 'holyWater', 'oil'] as const;
+export type ThrownFlask = (typeof THROWN_FLASKS)[number];
+const FLASK_NAMES: ReadonlyMap<string, ThrownFlask> = new Map([
+  ['acid', 'acid'], ["alchemist's fire", 'alchemistsFire'], ['holy water', 'holyWater'], ['oil', 'oil'], ['lamp oil', 'oil'], ['flask of oil', 'oil'],
+]);
+/** Which of them an item is, by its name ("Acid (vial)"); null for any other. */
+export const thrownFlaskOf = (name: string): ThrownFlask | null => FLASK_NAMES.get(gearKey(name)) ?? null;
+
+/** Whether an item is basic poison, by its name ("Poison, basic (vial)"). */
+export const isBasicPoison = (name: string): boolean => ['basic poison', 'poison, basic'].includes(gearKey(name));
 
 // ---------------------------------------------------------------------------
 // Healer's kit and antitoxin
