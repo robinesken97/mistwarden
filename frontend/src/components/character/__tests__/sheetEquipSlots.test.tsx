@@ -23,7 +23,7 @@ const score = { score: 10, modifier: 0 };
 let stored: FifthEditionCharacterData;
 const ALL = { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons' };
 
-function Harness({ equipSlots, reader, isGm = false, campaign = true, proficiencies = ALL }: { equipSlots?: string; reader?: boolean; isGm?: boolean; campaign?: boolean; proficiencies?: typeof ALL }) {
+function Harness({ equipSlots, reader, isGm = false, campaign = true }: { equipSlots?: string; reader?: boolean; isGm?: boolean; campaign?: boolean; proficiencies?: typeof ALL }) {
   const [character, setCharacter] = useState(() => ({ id: 'c1', userId: 'u', campaignId: campaign ? 'camp' : null, updatedAt: 'v1', data: stored }) as unknown as Character);
   const { sheetProps, sheetProblem } = useSheetActions({ character, setCharacter, canEdit: !reader, isGm, campaign: (campaign ? { id: 'camp', automation: { equipSlots } } : null) as never });
   return (

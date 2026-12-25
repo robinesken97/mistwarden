@@ -12,7 +12,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type socketClient from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
 import Sheet from '@/components/sheet/Sheet';
-import { openPlaces, openRow, put, attune, rowText } from './equipOnSheet';
+import { openPlaces, openRow, put, attune } from './equipOnSheet';
 import { useSheetActions } from '../useSheetActions';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn(), showToast: vi.fn() }));
