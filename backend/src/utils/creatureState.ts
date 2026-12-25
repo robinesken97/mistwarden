@@ -13,16 +13,19 @@
  * - `dailyUsed`: the uses of each "X/Day" entry spent since the last long rest, by key;
  * - `slotsUsed`: spell slots spent since the last long rest, by spell level (creatureSpells.ts);
  * - `spellsUsed`: uses spent of each spell that has uses a day, by its name, since the last long rest;
- * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration).
+ * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration);
+ * - `form`: the form of its Shapechanger trait it is in (creatureForms.ts), none for its true one, and its token's size in the true one.
  *
  * The GM's alone: never sent to a player (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
  */
 
 import { DAMAGE_TYPES } from './rules/effects/model';
+import { MAX_TOKEN_SIDE, MIN_TOKEN_SIDE } from './tokenSize';
 import {
   dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, turnStartHeals,
   type DailyEntry, type LegendaryAction, type RechargeEntry, type TurnStartHeal,
 } from './creatureActions';
+import { creatureForms, entriesOfOtherForms, formNamed, type CreatureForm } from './creatureForms';
 import { spellcastingOf, type CasterSpell, type Spellcasting } from './creatureSpells';
 
 export interface CreatureCombatState {
@@ -35,7 +38,11 @@ export interface CreatureCombatState {
   slotsUsed?: Record<string, number>;
   spellsUsed?: Record<string, number>;
   damagedBy?: string[];
+  form?: { name: string; size: TokenSquares };
 }
+
+/** A token's size in squares of its map. */
+export interface TokenSquares { width: number; height: number }
 
 /** The most any count of the state may be: far above any stat block's. */
 export const CREATURE_COUNT_MAX = 20;
@@ -52,6 +59,14 @@ const counts = (value: unknown): Record<string, number> | undefined => {
   return list.length ? Object.fromEntries(list) : undefined;
 };
 
+/** A token's side as the token schema allows it (tokenSize.ts MIN_TOKEN_SIDE, MAX_TOKEN_SIDE). */
+const side = (value: unknown): value is number => typeof value === 'number' && value >= MIN_TOKEN_SIDE && value <= MAX_TOKEN_SIDE;
+function storedForm(value: unknown): CreatureCombatState['form'] {
+  const { name, size } = rec(value);
+  const { width, height } = rec(size);
+  return typeof name === 'string' && name.length > 0 && name.length <= 100 && side(width) && side(height) ? { name, size: { width, height } } : undefined;
+}
+
 /** The state as stored, each field checked; a field that is not well formed is none. */
 export function readCreatureState(value: unknown): CreatureCombatState {
   const v = rec(value);
@@ -66,6 +81,7 @@ export function readCreatureState(value: unknown): CreatureCombatState {
     slotsUsed: counts(v.slotsUsed),
     spellsUsed: counts(v.spellsUsed),
     damagedBy: damagedBy?.length ? damagedBy : undefined,
+    form: storedForm(v.form),
   };
   return Object.fromEntries(Object.entries(state).filter(([, x]) => x !== undefined)) as CreatureCombatState;
 }
@@ -75,6 +91,10 @@ export function storedCreatureState(state: CreatureCombatState): CreatureCombatS
   const clean = readCreatureState(state);
   return Object.keys(clean).length ? clean : null;
 }
+
+/** The form a creature is in, as its trait gives it; null in its true one, for a character's token, and where the stat block no longer names it. */
+export const formOfToken = (token: { characterId?: string | null; statBlock?: unknown; creatureState?: unknown } | undefined): CreatureForm | null =>
+  (token && !token.characterId ? formNamed(token.statBlock, readCreatureState(token.creatureState).form?.name) : null);
 
 /** A count with its maximum: what is spent and what is left. */
 export interface Uses { max: number; used: number; left: number }
@@ -116,6 +136,8 @@ export interface CreatureView {
   multiattack: ReturnType<typeof multiattackOf>;
   lair: ReturnType<typeof lairOf>;
   damagedBy: string[];
+  /** Null where its stat block names no forms. `current` null: its true one. `unusable`: the entries it cannot use as it is. */
+  form: { current: string | null; options: Array<Pick<CreatureForm, 'name' | 'size'>>; noActions: boolean; unusable: ReturnType<typeof entriesOfOtherForms> } | null;
 }
 
 export function creatureView(statBlock: unknown, stored: unknown): CreatureView {
@@ -127,6 +149,8 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
   const resistance = legendaryResistanceOf(statBlock);
   const resistanceUsed = Math.min(state.resistanceUsed ?? 0, resistance ?? 0);
   const spells = spellcastingOf(statBlock);
+  const forms = creatureForms(statBlock);
+  const inForm = formNamed(statBlock, state.form?.name);
   return {
     recharge: rechargeEntries(statBlock).map((e) => {
       const rolled = spent.has(e.key) ? state.rechargeRolled?.[e.key] : undefined;
@@ -146,6 +170,9 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
     multiattack: multiattackOf(statBlock),
     lair: lairOf(statBlock),
     damagedBy: state.damagedBy ?? [],
+    form: forms.length || state.form
+      ? { current: state.form?.name ?? null, options: forms.map(({ name, size }) => ({ name, size })), noActions: !!inForm?.noActions, unusable: entriesOfOtherForms(statBlock, inForm) }
+      : null,
   };
 }
 
@@ -167,14 +194,18 @@ export interface CreatureUpdate {
   spell?: { key: string } & ({ used: number } | { step: 1 | -1 });
   /** Forget the damage types taken since the creature's turn began. */
   clearDamage?: true;
+  /** Take a form its Shapechanger trait names; null goes back to the true one. */
+  form?: string | null;
 }
 
 /**
  * Why the creature cannot spend a legendary action now, or null (SRD 5.1, Legendary Creatures: "only at the end of
  * another creature's turn", "can't use them while incapacitated", "If surprised, it can't use them until after its
- * first turn in the combat"). `conditions` are its token's; `ownTurn` and `surprised` its place in the combat.
+ * first turn in the combat"). `conditions` are its token's; `ownTurn` and `surprised` its place in the combat; `form` the one it is in
+ * ("or otherwise unable to take actions").
  */
-export function legendaryRefusal(now: { conditions?: readonly string[]; ownTurn?: boolean; surprised?: boolean }): string | null {
+export function legendaryRefusal(now: { conditions?: readonly string[]; ownTurn?: boolean; surprised?: boolean; form?: CreatureForm | null }): string | null {
+  if (now.form?.noActions) return `In ${now.form.name} form it can't take actions, legendary ones included`;
   const held = (now.conditions ?? []).map((c) => c.trim().toLowerCase());
   const why = INCAPACITATING.find((c) => held.includes(c));
   if (why) return `It is ${why}, so it can't take legendary actions`;
@@ -192,9 +223,15 @@ export const INCAPACITATING = ['incapacitated', 'paralyzed', 'petrified', 'stunn
  */
 const stepped = (now: number, step: number, max: number): number => Math.min(max, Math.max(0, now + step));
 
-/** The state after the GM's change, or why it cannot be made. `now` is what a spend of a legendary action is checked against. */
-export function applyCreatureUpdate(statBlock: unknown, stored: unknown, update: CreatureUpdate, now: Parameters<typeof legendaryRefusal>[0] = {}): { state: CreatureCombatState } | { error: string } {
+/** The state after the GM's change, or why it cannot be made. `now` is what a spend of a legendary action is checked against, and its token's `size`, kept while it is in a form. */
+export function applyCreatureUpdate(statBlock: unknown, stored: unknown, update: CreatureUpdate, now: Omit<Parameters<typeof legendaryRefusal>[0], 'form'> & { size?: TokenSquares } = {}): { state: CreatureCombatState } | { error: string } {
   const state = readCreatureState(stored);
+  if (update.form === null) delete state.form;
+  else if (update.form !== undefined) {
+    const form = formNamed(statBlock, update.form);
+    if (!form) return { error: `The stat block names no form "${update.form}"` };
+    state.form = { name: form.name, size: state.form?.size ?? now.size ?? { width: 1, height: 1 } };
+  }
   if (update.legendaryMax !== undefined) {
     if (update.legendaryMax === null) delete state.legendaryMax;
     else state.legendaryMax = update.legendaryMax;
@@ -225,7 +262,7 @@ export function applyCreatureUpdate(statBlock: unknown, stored: unknown, update:
       const key = update.legendary.spend;
       const action = view.legendary.actions.find((a) => a.key === key);
       if (!action) return { error: `The stat block has no legendary action "${key}"` };
-      const refused = legendaryRefusal(now);
+      const refused = legendaryRefusal({ ...now, form: formNamed(statBlock, state.form?.name) });
       if (refused) return { error: refused };
       if (view.legendary.left === null) return { error: 'The stat block does not say how many legendary actions it can take: set the number first' };
       if (action.cost > view.legendary.left) return { error: `${action.key} costs ${action.cost} and ${view.legendary.left} ${view.legendary.left === 1 ? 'is' : 'are'} left` };
