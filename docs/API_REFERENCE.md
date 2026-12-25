@@ -706,6 +706,20 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `POST /api/campaigns/:campaignId/initiative/roll` | `{ tokenId, mapId, expression? }` | the GM's `initiative.roll` | `200 { value, rolled, state }`; the server rolls from the sheet or stat block, `expression` only when neither applies; a token not in the order joins it |
 | `PUT /api/campaigns/:campaignId/initiative/order` | `{ tokenIds }` | `initiative.reorder` | `200 { state }`; combatants left out keep their places after those named |
 
+### Unidentified items (5E)
+
+The DM gives an item whose true nature the player does not have: the sheet holds only the DM's words, and what the item is stays in the DM's list. All of it is the DM's alone (`403` for players and spectators), under `/api/campaigns/:campaignId/characters/:characterId`.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `POST …/inventory` | a gift (`itemId`, `quantity?`, `bonus?`, `baseItemId?`) with `unidentified: { name, notes?, looksLike? }`; `looksLike` is the id of a non-magic library item whose fields and link the sheet's row takes | `200 { message, added, quantity, secret, character }`; always a new row |
+| `POST …/inventory` | `{ inventoryIndex, expectedName, quantity?, unidentified }` makes a row the sheet has unidentified; a stack needs its whole `quantity` | `200 { message, playerHadSeen, secret, typedAttacks, character }`; `409` when the row at that place has another name |
+| `GET …/item-secrets` | | `200 { secrets }`, each `{ id, kind, visibleName, trueName, trueRow, givenQuantity, notCounted, rows, note?, createdAt }`; `rows` are the inventory rows of that name now, and `note` is `row not found` when there is none |
+| `POST …/item-secrets/:secretId/identify` | `{ how, inventoryIndex, expectedName }`, or `{ how, asNewRow: true }` where the row is gone; `how` is `dm`, `spell`, `rest` or `attuned` and words the chat line | `200 { message, how, visibleName, inventoryIndex, item, typedAttacks, chatError?, character }`; `409` when the row has another name, or the item is identified already |
+| `DELETE …/item-secrets/:secretId` | | `204`; the sheet's row stays as the player knows it |
+
+An unidentified item's bonus, effects and charges do not count until it is identified. Identify keeps the row's place, quantity, equipped state and notes, and leaves it unattuned.
+
 ### Random tables
 
 The DM's alone (`403` for players and spectators). Writes and rolls share the table-action limit.

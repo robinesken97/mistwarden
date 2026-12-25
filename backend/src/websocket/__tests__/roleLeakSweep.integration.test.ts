@@ -1558,6 +1558,121 @@ describe('a Spell Scroll read, a wand cast and arrows fired on NPC sheets', () =
 });
 
 /**
+ * An item its player does not know (services/itemSecrets.ts, 2026-12-26): what it truly is lies in a table no member's path
+ * reads. The DM gives it, its owner saves, asks, attacks and rests, everyone reads every sheet route, and nothing names it
+ * until the DM identifies it.
+ */
+describe('an item given unidentified', () => {
+  const TRUE_NAME = 'Zinnober-Probe';
+  const VISIBLE = `Slim sword ${runId}`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const told = {} as Record<Who, string>;
+  const read = {} as Record<Who, string>;
+  const answers: unknown[] = [];
+  let trueId: string, plainId: string, secretId: string, swingId: string;
+  /** Its name, its library id and its entry's; and any word that would say there is something to find out. */
+  const sentinels = () => [TRUE_NAME, trueId, secretId, 'item-secrets', 'item.secrets', 'itemSecret', 'secretId', 'trueRow', 'unidentified', 'very rare'];
+  /** Its price, in gold pieces and copper, and its bonus, as the DM's list has them. */
+  const NUMBERS: Forms = { value: /"value":76543\b/, costCp: /7654300/, bonus: /"bonus":3\b/ };
+  const base = () => `/api/campaigns/${campaignId}/characters/${wizardId}`;
+
+  /** Every read a member has of a sheet, an item, the chat and the log, with what each answers. */
+  const reads = async (who: Who) => JSON.stringify(await Promise.all([
+    `/api/campaigns/${campaignId}`, `/api/campaigns/${campaignId}/characters`, `/api/campaigns/${campaignId}/characters/overview`,
+    '/api/characters', `/api/characters/${wizardId}`, `/api/characters/${wizardId}/validate`, `/api/characters/${wizardId}/choices`,
+    `/api/campaigns/${campaignId}/items`, `/api/campaigns/${campaignId}/log?limit=100`, `/api/campaigns/${campaignId}/messages?limit=100`,
+  ].map(async (path) => { const res = await agents[who].get(path); return [res.status, res.body as unknown]; })));
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const weapon = { campaignId, kind: 'weapon', subtype: 'Martial melee', damage: '1d8 slashing', weightLb: 3 };
+    trueId = (await prisma.itemTemplate.create({ data: { ...weapon, name: TRUE_NAME, rarity: 'very rare', requiresAttunement: true, hidden: true, bonus: 3, costCp: 7654300 } })).id;
+    plainId = (await prisma.itemTemplate.create({ data: { ...weapon, name: `Plain sword ${runId}` } })).id;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+
+    const given = await agents.gm.post(`${base()}/inventory`).send({ itemId: trueId, unidentified: { name: VISIBLE, looksLike: plainId } });
+    expect(given.status).toBe(200);
+    secretId = given.body.secret.id;
+    const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { inventory: Array<Record<string, unknown>> };
+    const alice = async (send: Promise<{ status: number; body: unknown }>) => { const { status, body } = await send; answers.push([status, body]); return status; };
+    // Alice saves the sheet with a rope beside it, attunes and equips the item, asks about both, attacks and rests.
+    const data = await stored();
+    const saved = { ...data, inventory: [{ ...data.inventory[0], equipped: true, attuned: true }, { name: 'Rope', quantity: 1 }] };
+    expect(await alice(agents.alice.put(`/api/characters/${wizardId}`).send({ data: saved }))).toBe(200);
+    expect(await alice(agents.alice.put(`/api/characters/${wizardId}`).send({ data: saved, updatedAt: new Date(0).toISOString() }))).toBe(409);
+    expect(await ask('alice', 'item.identify.ask', { characterId: wizardId, inventoryIndex: 0, name: VISIBLE })).toEqual({ ok: true, asked: true });
+    expect(await ask('alice', 'item.identify.ask', { characterId: wizardId, inventoryIndex: 1, name: 'Rope' })).toEqual({ ok: true, asked: true });
+    const swing = await ask('alice', 'combat.request', attack('pc', 'orc', 12, { weapon: { name: VISIBLE } }));
+    expect(swing).toMatchObject({ ok: true });
+    swingId = swing.eventId!;
+    expect(await ask('alice', 'dice.roll', { expression: '1d8', label: VISIBLE })).toMatchObject({ ok: true });
+    expect(await alice(agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...saved, hp: { maximum: 300, current: 300, temporary: 0 } } }))).toBe(200);
+    for (const who of MEMBERS) {
+      answers.push((await agents[who].get(`${base()}/item-secrets`)).body, (await agents[who].post(`${base()}/item-secrets/${randomUUID()}/identify`).send({})).body);
+      expect((await agents[who].get(`/api/campaigns/${campaignId}/items/${trueId}`)).status).toBe(404);
+    }
+    const copy = await agents.alice.post(`/api/characters/${wizardId}/copy`);
+    expect(copy.status).toBe(201);
+    answers.push(copy.body);
+    // The copy's sheet, brought in again as a file.
+    const imported = await agents.alice.post('/api/characters').send({ name: 'Again', gameSystem: 'FIFTH_EDITION', data: copy.body.character.data });
+    expect(imported.status).toBe(201);
+    answers.push(imported.body);
+    await prisma.character.deleteMany({ where: { id: { in: [copy.body.character.id, imported.body.character.id] } } });
+    await barrier();
+    for (const who of WHO) { told[who] = JSON.stringify(heard[who]); read[who] = await reads(who); }
+  });
+  afterAll(async () => {
+    await prisma.itemSecret.deleteMany({ where: { campaignId } });
+    // Else a later stretch's reload sends the attack again.
+    await prisma.combatEvent.deleteMany({ where: { id: swingId } });
+    await prisma.itemTemplate.deleteMany({ where: { id: { in: [trueId, plainId] } } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  });
+
+  it('reaches the DM as what it is, so its absence below is meaningful', async () => {
+    expect(of('gm', 'item.secrets.changed')).toEqual([{ characterId: wizardId }]);
+    expect(of('gm', 'item.identify.asked')).toEqual([
+      expect.objectContaining({ name: VISIBLE, secretIds: [secretId] }), expect.objectContaining({ name: 'Rope', secretIds: [] }),
+    ]);
+    expect(read.gm).toContain(TRUE_NAME);
+    const list = JSON.stringify((await agents.gm.get(`${base()}/item-secrets`)).body);
+    expect(list).toContain(TRUE_NAME);
+    expect(found(list + read.gm, NUMBERS)).toEqual(every(NUMBERS));
+  });
+
+  it.each(MEMBERS)('%s is told nothing of it, live or in any read', (who) => {
+    expect(told[who]).toContain(VISIBLE);
+    expect(read[who]).toContain(VISIBLE);
+    for (const sentinel of sentinels()) {
+      expect(told[who]).not.toContain(sentinel);
+      expect(read[who]).not.toContain(sentinel);
+    }
+    expect(found(told[who] + read[who], NUMBERS)).toEqual([]);
+    expect(of(who, 'item.identify.asked')).toEqual([]);
+  });
+
+  it('is in no answer to a member\'s own request', () => {
+    for (const sentinel of [TRUE_NAME, trueId, secretId, 'trueRow', 'very rare']) expect(JSON.stringify(answers)).not.toContain(sentinel);
+    expect(found(JSON.stringify(answers), NUMBERS)).toEqual([]);
+  });
+
+  it('is its owner\'s to know once identified', async () => {
+    const done = await agents.gm.post(`${base()}/item-secrets/${secretId}/identify`).send({ how: 'rest', inventoryIndex: 0, expectedName: VISIBLE });
+    expect(done.status).toBe(200);
+    await until(() => JSON.stringify(of('alice', 'character.updated')).includes(TRUE_NAME), 'the identified item');
+    expect(await reads('alice')).toContain(trueId);
+    expect((await agents.alice.get(`/api/campaigns/${campaignId}/items/${trueId}`)).status).toBe(200);
+    // Another member reads the row's name on the sheet, and not the hidden library row it links to.
+    expect(await reads('bob')).not.toContain(trueId);
+  });
+});
+
+/**
  * Adventuring gear used (services/itemUse.ts useGear, 2026-12-25). Alice's healer's kit does nothing for a creature that has hit
  * points, is dead or keeps no sheet, and says so in one sentence; a creature she is not sent is answered as one that is not there.
  * What the DM does with it on NPC sheets, and the note on a creature without death saves, reach the DM alone.
