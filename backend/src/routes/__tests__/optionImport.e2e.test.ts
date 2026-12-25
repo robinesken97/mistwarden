@@ -121,6 +121,18 @@ describe('POST /api/character-options/feats/import-markdown', () => {
 });
 
 describe('species and backgrounds', () => {
+  it('never replaces a full species with a section that holds only its subraces', async () => {
+    const send = (markdown: string) => admin.post('/api/character-options/species/import-markdown').send({ markdown, sourceTag: tag, edition: '2024', replaceExisting: true });
+    const full = `## Reedkin ${run}\n### Reedkin ${run} Traits\n**Size.** Your size is Medium.\n**Speed.** Your base walking speed is 30 feet.`;
+    const subraces = `## Reedkin ${run} Subraces\n### Subrace Traits\n#### Test Line\nOf the test line.\n\n**Ability Score Increase.** Your Wisdom score increases by 1.`;
+    expect((await send(full)).body.counts).toMatchObject({ imported: 1 });
+    const res = await send(subraces);
+    expect(res.body.counts).toMatchObject({ updated: 0, kept: 1 });
+    expect(res.body.rows.find((r: { status: string }) => r.status === 'kept').warnings).toEqual(['Holds only subraces: import it under a source tag of its own.']);
+    expect(await prisma.speciesTemplate.findFirst({ where: { source, name: `Reedkin ${run}` } })).toMatchObject({ data: expect.objectContaining({ speed: 30, subspecies: [] }) });
+    await prisma.speciesTemplate.deleteMany({ where: { source, name: `Reedkin ${run}` } });
+  });
+
   it('import under the same tag, each into its own table', async () => {
     const species = await admin.post('/api/character-options/species/import-markdown').send({ markdown: SPECIES, sourceTag: tag, edition: '2024' });
     expect(species.status).toBe(200);

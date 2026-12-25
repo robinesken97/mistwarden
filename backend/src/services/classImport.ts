@@ -91,6 +91,12 @@ function cleanTexts<T extends { description: string; featureTexts: Record<string
 const storedStatus = (found: unknown, same: boolean, replaceExisting: boolean): Stored =>
   !found ? 'imported' : same ? 'unchanged' : replaceExisting ? 'updated' : 'kept';
 
+/** A species row with numbers of its own, not only subraces for one. */
+const fullSpecies = (data: unknown) => {
+  const d = data as { size?: unknown; speed?: unknown } | undefined;
+  return !!(d?.size || d?.speed);
+};
+
 /** Check every entry and, unless it is a dry run, store those that fit under the tag. */
 export async function importClasses(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportClassesSchema.safeParse(input);
@@ -164,7 +170,9 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
         seenHere.add(key);
         const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, data: stored(d.data), featureTexts: stored(d.featureTexts) };
         const found = storedRows.get(key);
-        const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
+        // Subraces alone never take a full species' place, asked to or not.
+        const spare = kind === 'species' && !fullSpecies(d.data) && !!(d.data as { subspecies?: unknown[] }).subspecies?.length && fullSpecies(found?.data);
+        const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting && !spare);
         if (status === 'updated' && !dryRun) await delegate.update({ where: { id: found!.id }, data });
         else if (status === 'imported' && !dryRun) await delegate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
         rows.push({ kind, index, name: d.name, status, warnings: [] });

@@ -625,8 +625,8 @@ describe('readStatBlockMarkdown, what a description may not take or lose', () =>
 
 describe('a section with a condition in its heading', () => {
   it.each(['###', '####'])('is read as actions under "%s", the condition before each name', (level) => {
-    const row = creature(`${GOBLIN}\n${level} Actions (Requires Your Bonus Action)\n\n**Test Shot.** It shoots.\n`);
-    expect(row.creature.statBlock.actions?.map((a) => a.name)).toContain('Requires Your Bonus Action: Test Shot');
+    const row = creature(`${GOBLIN}\n${level} Actions (While the Test Lantern Burns)\n\n**Test Shot.** It shoots.\n`);
+    expect(row.creature.statBlock.actions?.map((a) => a.name)).toContain('While the Test Lantern Burns: Test Shot');
   });
 });
 

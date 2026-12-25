@@ -152,7 +152,7 @@ function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: num
 // ---------- languages ----------
 
 /** "any two", "choose one", "two of your choice", "one extra language", "your choice of". */
-const LANGUAGE_CHOICE = /\b(?:(?:any|choose)\s+(?:(one|two|three|four)|either)|(one|two|three|four)(?:(?:\s+(?:extra|other|additional|exotic))?(?:\s+languages?)?\s+of your (?:choice|choosing)|\s+(?:extra|other|additional)\s+languages?)|your choice of)\b/i;
+const LANGUAGE_CHOICE = /\b(?:(?:any|choose)\s+(?:(one|two|three|four)|either)|(one|two|three|four)(?:(?:\s+(?:extra|other|additional|exotic))?(?:\s+languages?)?\s+of your (?:choice|choosing)|\s+(?:extra|other|additional)\s+languages?)|your choice of(?:\s+(one|two|three|four))?)\b/i;
 const languagesIn = (text: string) => LANGUAGES.filter((l) => new RegExp(`\\b${l}\\b`).test(text));
 
 /**
@@ -169,7 +169,7 @@ function languageOffer(text: string): { count: number; fixed: string[]; list: bo
   // "…, and Orc" after the choice is given anyway, not part of a list.
   const added = /^\s*,?\s*(?:and|plus)\b/i.test(rest);
   const named = languagesIn(rest);
-  const word = (m[1] ?? m[2])?.toLowerCase();
+  const word = (m[1] ?? m[2] ?? m[3])?.toLowerCase();
   return {
     count: word ? COUNTS[word] : 1,
     fixed: [...languagesIn(before.split('.')[0]), ...(added ? named : [])],
@@ -326,17 +326,26 @@ const core = (text: string) => bare(text).replace(/\s+Characters$/i, '').replace
 /** "one of the following skills of your choice: Arcana or Nature.": a choice from a list. */
 const LISTED_SKILLS = /(?:proficiency|proficient) (?:in|with) (?:your choice of )?(one|two|three|four) (?:of the following skills|skills? (?:of your choice )?from the following list)(?: of your choice)?:\s*([^.]+)\./gi;
 /** "You are proficient in the Stealth skill.", "You have proficiency in Athletics.": a sentence that names skills and nothing else. */
-const NAMED_SKILLS = /(?:^|[.!?]\s+|\n\s*)You (?:are proficient|are trained|have proficiency|gain proficiency) in (?:the )?([\w ,]+?)(?: skills?)?(?=\.)/g;
-const PROFICIENT_WITH = /(?:^|[.!?]\s+|\n\s*)You are proficient with (?:the )?(?!(?:it|them|your|this|that|these|those)\b)([^.]+)\./g;
-/** "these traits replace the human's Ability Score Increase trait". */
-const REPLACES_INCREASE = /\breplaces? (?:your |this |the (?:[\w-]+['’]s )?)?(?:Ability Score Increase|racial traits)/i;
+const NAMED_SKILLS = /(?:^|[.!?]\s+|\n[ \t]*)You (?:are proficient|are trained|have proficiency|gain proficiency) in (?:the )?([\w ,]+?)(?: skills?)?(?=\.)/g;
+const PROFICIENT_WITH = /(?:^|[.!?]\s+|\n[ \t]*)You are proficient with (?:the )?(?!(?:it|them|your|this|that|these|those)\b)([^.]+)\./g;
+/** A subrace's words that it replaces its species' increase; the lookbehind turns down "does not replace". */
+const REPLACES_INCREASE = /\breplaces?(?<!(?:\bnot|n['’]t)\s+replaces?) (?:your |this |the (?:[\w-]+['’]s )?)?(?:Ability Score Increase|racial traits)/i;
 /** …and more than the increase, which has no place. */
 const REPLACES_MORE = /\breplaces? [^.]*?(?:Ability Score Increase and |racial traits)/i;
 
-type Subrace = { name: string; intro: string; traits: Array<[string, string]> };
+/** `above`: the words over a section folded into its species' entry, which stand for this subrace too. */
+type Subrace = { name: string; intro: string; traits: Array<[string, string]>; above?: string };
 
 const get = (list: Array<[string, string]>, ...names: string[]) => list.find(([n]) => names.includes(n.toLowerCase()))?.[1];
 const increases = (list: Array<[string, string]>) => get(list, 'ability score increase') !== undefined;
+/** Subraces and no numbers of its own: it adds to a species and is none itself. */
+const onlySubraces = (s: Species) =>
+  s.container && s.subspecies.length > 0 && !get(s.traits, 'size') && !get(s.traits, 'speed') && !increases(s.traits);
+/** The skills a list names, or undefined where one of its items is something else. */
+function skillItems(text: string, between: RegExp): string[] | undefined {
+  const items = text.split(between).map((item) => skillsNamed(item).find((s) => s.toLowerCase() === item.trim().toLowerCase()));
+  return items.every((item) => item !== undefined) ? (items as string[]) : undefined;
+}
 
 /** A document's own rule for every species after it: a section "Ability Score Increases" that says 2 and 1, or three times 1. */
 function generalRuleAt(lines: string[]): number {
@@ -410,7 +419,26 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
       entry.parts.warnings.push(...notes);
     }
   }
-  const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }> = found.map((e) => ({ h: e.h, stop: e.stop, row: speciesRow(e.parts, e.h.at, e.h.at > rule, doc) }));
+  // A species and its "… Subraces" section are one entry: the import drops a second of the same name.
+  const folded: typeof found = [];
+  for (const e of [...found]) {
+    if (!onlySubraces(e.parts)) continue;
+    const named = found.filter((o) => o !== e && o.parts.name.toLowerCase() === e.parts.name.toLowerCase());
+    const host = (named.find((o) => !onlySubraces(o.parts)) ?? named[0])?.parts;
+    if (!host) continue;
+    host.description.push('', ...e.parts.description);
+    for (const [name, text] of e.parts.traits) {
+      if (host.traits.some(([n]) => n === name)) host.warnings.push(`"${name}" of the subrace section is not stored`);
+      else host.traits.push([name, text]);
+    }
+    host.subspecies.push(...e.parts.subspecies.map((s) => ({ ...s, above: e.parts.intro })));
+    host.warnings.push(...e.parts.warnings);
+    folded.push(...found.splice(found.indexOf(e), 1));
+  }
+  const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }> = [
+    ...found.map((e) => ({ h: e.h, stop: e.stop, row: speciesRow(e.parts, e.h.at, e.h.at > rule, doc) })),
+    ...folded.map((e) => ({ h: e.h, stop: e.stop, row: null })),
+  ];
   // A heading that names two species ("… Or …") has one row each; one that joined another has none.
   for (const h of lone.keys()) if (!entries.some((e) => e.h === h)) entries.push({ h, stop: ownEnd(h), row: null });
   return withSkipped(headings, entries, SKIPPED_NOT_SPECIES);
@@ -470,7 +498,7 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
     const listed: Array<{ count: number; from: string[] }> = [];
     // The listed choice is taken out first, so the shared reading takes it neither as a free choice nor as a proficiency.
     const rest = kept(list).map(([n, text]) => [n, text.replace(LISTED_SKILLS, (_, count: string, from: string) => {
-      listed.push({ count: COUNTS[count.toLowerCase()], from: skillsNamed(from) });
+      listed.push({ count: COUNTS[count.toLowerCase()], from: skillItems(from, /,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+/) ?? [] });
       return '';
     })] as [string, string]);
     const languageText = get(list, 'languages', 'language') ?? '';
@@ -478,10 +506,8 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
     const all = rest.map(([, text]) => text).join('\n');
     // Two skills in one sentence ("proficiency in the Perception and Stealth skills"), and one of the player's choice (Mistwarden, 2026-12-18).
     const more = [...all.matchAll(/proficiency in the ([\w ,]+?) skills\b/gi)].flatMap((m) => skillsNamed(m[1]));
-    const named = [...all.matchAll(NAMED_SKILLS)].flatMap((m) => {
-      const items = m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map((item) => skillsNamed(item).find((s) => s.toLowerCase() === item.trim().toLowerCase()));
-      return items.every((item) => item !== undefined) ? (items as string[]) : [];
-    });
+    // Not split at "or": "Athletics or Acrobatics" grants neither.
+    const named = [...all.matchAll(NAMED_SKILLS)].flatMap((m) => skillItems(m[1], /,\s*(?:and\s+)?|\s+and\s+/) ?? []);
     const proficient = [...all.matchAll(PROFICIENT_WITH)].map((m) => m[1].charAt(0).toUpperCase() + m[1].slice(1));
     const choice = /proficiency in (one|two|three|four) (?:other )?skills? of your choice/i.exec(all);
     const free = read.skillChoices ?? (choice ? COUNTS[choice[1].toLowerCase()] : undefined);
@@ -511,12 +537,16 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
       warnings.push('This does not look like a species: no ability score increase, size, speed or age was read');
     } else if (!size && !speed) warnings.push('Neither size nor speed: this looks like a subrace of another species');
   }
+  if (onlySubraces(species)) warnings.push('Holds only subraces: import it under a source tag of its own.');
   const own = numbers(traits);
   const subs = subspecies.map((s) => {
     const read = numbers(s.traits);
     // Said by the subrace, or once for all of them above, where the species gives no increase itself.
-    const said = [s.intro, ...s.traits.map(([, text]) => text), increases(traits) ? '' : species.intro].join('\n');
-    const replaces = REPLACES_INCREASE.test(said) && increases(s.traits);
+    const said = [s.intro, ...s.traits.map(([, text]) => text), s.above ?? (increases(traits) ? '' : species.intro)].join('\n');
+    const replacing = REPLACES_INCREASE.test(said);
+    // Replacing with nothing read would take every increase away.
+    const replaces = replacing && !!(read.abilityBonuses.length || read.abilityChoices || read.flexibleAbilities);
+    if (replacing && !replaces) warnings.push(`${s.name}: says it replaces the ability score increase, but none was read: nothing is replaced`);
     if (replaces && REPLACES_MORE.test(said)) warnings.push(`${s.name}: replaces more than the ability score increase, which is not stored`);
     return { name: s.name, ...read, ...(replaces ? { replacesAbilityBonuses: true } : {}) };
   });

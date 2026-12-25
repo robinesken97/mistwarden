@@ -128,7 +128,7 @@ function headingOf(line: string): [string, string, string] | null {
   while (end > 0 && text[end - 1] === '#') end--;
   return [line, heading[1], text.slice(0, end).trimEnd()];
 }
-/** A section heading with its condition, "Actions (Requires Your Bonus Action)": read at a block's own `###` too. */
+/** A section heading with its condition, "Actions (While the Test Lantern Burns)": read at a block's own `###` too. */
 const BRACKETED_SECTION = /^\**((?:bonus )?actions|reactions)\s*\(([^()]*)\)\**$/i;
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
