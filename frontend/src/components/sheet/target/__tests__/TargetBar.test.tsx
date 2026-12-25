@@ -263,6 +263,43 @@ describe('what a hit may use, and only a hit', () => {
     expect(screen.getByRole('switch', { name: 'Undead or fiend' })).toBeInTheDocument();
   });
 
+  const lastSlot = (expended: number) => ({ ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended } } as never } });
+  it.each([
+    ['manual', 'No', '2d8'],
+    ['manual', 'Yes, +1d8', '3d8'],
+    ['suggest', 'No', '2d8'],
+    ['suggest', 'Yes, +1d8', '3d8'],
+  ])('the last slot gone after the switch (%s): the kind is asked before the target, once (%s)', async (mode, answer, dice) => {
+    slots.mode = mode;
+    sheet.now = lastSlot(3);
+    const view = draw();
+    await smiteInRow();
+    if (mode === 'suggest') await userEvent.click(button(/Keep slot/));
+    sheet.now = lastSlot(4);
+    view.rerender(<Sheet />);
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    expect(useTargets.getState().choice).toBeNull();
+    await userEvent.click(button(answer));
+    await act(async () => pressTarget('orc'));
+    expect(asked()).toMatchObject({ damage: { expression: `1d8+3+${dice}` } });
+    await userEvent.click(button(/^Roll Longsword: damage/));
+    expect(roll.damage.mock.lastCall![0]).toBe(`1d8+3+${dice}`);
+  });
+
+  it('a viewer who sees every creature\'s kind is not asked before the target', async () => {
+    slots.mode = 'manual';
+    campaign.userRole = 'GM';
+    useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile', statBlock: { creatureType: 'Medium humanoid' } }) } });
+    sheet.now = lastSlot(3);
+    const view = draw();
+    await smiteInRow();
+    sheet.now = lastSlot(4);
+    view.rerender(<Sheet />);
+    await attackOrc();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(asked()).toMatchObject({ damage: { expression: '1d8+3+2d8' } });
+  });
+
   it('switching it on asks nothing about undead while a target can still be chosen', async () => {
     draw();
     await smiteInRow();
