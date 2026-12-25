@@ -190,7 +190,7 @@ describe('themed surfaces use semantic tokens', () => {
       '/src/pages/auth/ForgotPasswordPage.tsx': ['text-brand-ink/70', 'text-brand-ink/70'],
       '/src/pages/auth/ResetPasswordPage.tsx': ['text-brand-ink/70'],
       // The map pin of a scene card without a picture.
-      '/src/components/campaign/MapManager.tsx': ['text-ink-muted/40'],
+      '/src/components/campaign/SceneThumb.tsx': ['text-ink-muted/40'],
     };
     const found: string[] = [];
     for (const [path, source] of Object.entries(SOURCES)) {

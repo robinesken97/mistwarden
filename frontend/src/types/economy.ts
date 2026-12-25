@@ -39,8 +39,8 @@ export interface TurnEconomy {
   weaponChanges?: number;
   /** Each Dash and Disengage taken this turn, in order (`economy.set` `undo` takes the last back); the GM and the token's player see it. */
   taken?: TakenMove[];
-  /** The Attack action under way: the weapon attacks still to make ("1 attack") and how many it gave; null where a stat block's Multiattack does not say. `second`: Action Surge's. The GM and the token's player see this and the four below. */
-  attacks?: { left: number | null; of: number | null; second?: true };
+  /** The Attack action under way: the weapon attacks still to make ("1 attack") and how many it gave; null where a stat block's Multiattack does not say. `second`: Action Surge's; `multi`: a Multiattack's, which a grapple or shove is no part of. The GM and the token's player see this and the four below. */
+  attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
   /** The extra action of Haste is used this turn. */
@@ -62,6 +62,7 @@ export interface CountedAct {
   spell?: 'bonus' | 'cantrip' | 'other';
   group?: string;
   rays?: number;
+  frenzy?: string;
 }
 
 /**
@@ -74,6 +75,8 @@ export interface CombatTurnFields {
   requestId?: string;
   spend?: boolean;
   castFrom?: 'ritual' | 'item' | 'scroll' | 'feature';
+  /** No new cast: it goes on with a spell that runs on the caster (Spiritual Weapon's attack on a later turn). `slot` is what that takes, for a spell the server does not know. */
+  goesOn?: { slot?: 'action' | 'bonus' };
   bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature';
   haste?: true;
 }
@@ -118,7 +121,7 @@ export interface EconomySetRequest {
 }
 
 /** `ki`: the move an `undo` took back had cost ki, so it goes back to the sheet. */
-export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true; warning?: string } | { ok: false; error: string };
+export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true; warning?: string; /** Action Surge's answer: false where nothing was spent (the action not used yet, the surge used), so its use stays on the sheet. */ spent?: boolean } | { ok: false; error: string };
 
 /**
  * `economy.equip`: a change of equipment, charged as the campaign's rules say

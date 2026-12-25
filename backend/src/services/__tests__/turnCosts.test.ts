@@ -55,15 +55,24 @@ describe('the Attack action', () => {
     const { economy, problems } = run([attack(2), attack(2), attack(2), attack(2)], surged);
     expect(problems.map((p) => p.length)).toEqual([0, 0, 0, 1]);
     expect(economy).toMatchObject({ action: true, attacks: { left: 0, of: 2, second: true } });
-    expect(surge(economy)).toBe('Action Surge gives one additional action a turn');
-    expect(surge(freshEconomy())).toBe('The action is not used yet');
+    expect(surge(economy)).toBe('Action Surge gives one additional action a turn: nothing was spent');
+    expect(surge(freshEconomy())).toBe('The action is not used yet: nothing was spent');
   });
 
   it('holds a Multiattack\'s part that is no attack', () => {
-    const { economy, problems } = run([{ kind: 'multiattackUse', count: 3 }, attack(3), attack(3), attack(3), { kind: 'multiattackUse', count: 3 }]);
+    const { economy, problems } = run([{ kind: 'multiattackUse', count: 3, multi: true }, attack(3), attack(3), attack(3), { kind: 'multiattackUse', count: 3, multi: true }]);
     expect(problems.flat()).toEqual([]);
-    expect(economy.attacks).toEqual({ left: 0, of: 3 });
+    expect(economy.attacks).toEqual({ left: 0, of: 3, multi: true });
   });
+});
+
+it('a grapple is an attack of the Attack action, not one of a Multiattack', () => {
+  const grapple = (count: number) => attack(count, { contest: true });
+  expect(run([attack(2), grapple(2)]).problems.flat()).toEqual([]);
+  expect(run([attack(3, { multi: true }), grapple(1)]).problems[1]).toHaveLength(1);
+  const { economy, problems } = run([grapple(1), attack(3, { multi: true })]);
+  expect(problems.map((p) => p.length)).toEqual([0, 1]);
+  expect(economy.attacks).toEqual({ left: 0, of: 1 });
 });
 
 describe('bonus attacks', () => {
@@ -103,6 +112,12 @@ describe('a cast', () => {
     expect(run([cast('bonus'), cast('reaction')]).problems[1]).toHaveLength(1);
   });
 
+  it('as a reaction on another creature\'s turn is not held to the bonus action spell of its own turn', () => {
+    const own = run([cast('bonus')]).economy;
+    expect(takeTurn(own, 'z', cast('reaction', false, { offTurn: true }))).toMatchObject({ problems: [], economy: { reaction: true } });
+    expect(takeTurn(own, 'z', cast('reaction')).problems).toHaveLength(1);
+  });
+
   it('counts its rays, and gives one back that was not rolled', () => {
     const ray: TurnCost = { kind: 'ray', group: 'g' };
     const { economy, problems } = run([cast('action', false, { group: 'g', rays: 3 }), ray, ray, ray]);
@@ -135,7 +150,7 @@ describe('giving back', () => {
   });
 
   it('returns no attack for the part of a Multiattack that was none', () => {
-    const { economy } = run([{ kind: 'multiattackUse', count: 2 }, attack(2)]);
+    const { economy } = run([{ kind: 'multiattackUse', count: 2, multi: true }, attack(2)]);
     expect(giveBack(economy, 'a')).toMatchObject({ action: true, attacks: { left: 1, of: 2 } });
     expect(giveBack(economy, 'b')).toMatchObject({ action: true, attacks: { left: 2, of: 2 } });
   });
@@ -169,6 +184,8 @@ describe('the count of a stat block', () => {
     expect(multiattackCount(block())).toBe(1);
     expect(multiattackCount(block('The troll makes three attacks: one with its bite and two with its claws.'))).toBe(3);
     expect(multiattackCount(block('The hydra makes as many bite attacks as it has heads.'))).toBeNull();
+    // SRD 5.1, Veteran: read in part, so there may be more.
+    expect(multiattackCount(block('The veteran makes two longsword attacks. If it has a shortsword drawn, it can also make a shortsword attack.'))).toBeNull();
   });
 });
 

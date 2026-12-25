@@ -54,7 +54,7 @@ const TROLL = {
   creatureType: 'Large giant', ac: 10,
   actions: [
     { name: 'Multiattack', description: 'The troll makes three attacks: one with its bite and two with its claws.' },
-    { name: 'Bite', description: 'Melee Weapon Attack: +7 to hit' }, { name: 'Claw', description: 'Melee Weapon Attack: +7 to hit' },
+    { name: 'Bite', description: 'Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: the target must make a DC 11 Constitution saving throw.' }, { name: 'Roar', description: 'Each creature within 30 feet must make a DC 11 Wisdom saving throw.' }, { name: 'Claw', description: 'Melee Weapon Attack: +7 to hit' },
   ],
   legendaryActions: [{ name: 'Tail Attack', description: 'The creature makes a tail attack.' }],
 };
@@ -220,8 +220,16 @@ describe('the Attack action', () => {
 
   it('comes again with Action Surge, for a fighter, once a turn', async () => {
     const surge = (socket = player) => call(socket, 'economy.use', { tokenId: 'brann', action: 'actionSurge' });
+    // Before the action is used nothing is spent: refused in auto, told in suggest and to the DM.
+    const early = 'The action is not used yet: nothing was spent';
+    expect(await surge()).toMatchObject({ ok: false, error: early });
+    expect(await surge(gm)).toMatchObject({ ok: true, warning: early, spent: false });
+    await automation('suggest');
+    expect(await surge()).toMatchObject({ ok: true, warning: early, spent: false });
+    expect(economy()).toBeUndefined();
+    await automation('auto');
     for (let i = 0; i < 2; i++) await swing();
-    expect(await surge()).toMatchObject({ ok: true, economy: { action: false, surged: true } });
+    expect(await surge()).toMatchObject({ ok: true, spent: true, economy: { action: false, surged: true } });
     for (let i = 0; i < 2; i++) expect((await swing()).ok).toBe(true);
     expect((await swing()).ok).toBe(false);
     expect((await surge()).ok).toBe(false);
@@ -236,11 +244,15 @@ describe('the Attack action', () => {
     for (let i = 0; i < 3; i++) expect((await swing()).ok).toBe(true);
     expect(economy()).toMatchObject({ hasteUsed: true, attacks: { left: 0, of: 2 } });
     expect((await swing()).ok).toBe(false);
-    // One the DM keeps hidden gives a player nothing to see.
+    // One the DM keeps hidden gives a player nothing to see, whoever attacks with their token.
     await prisma.activeEffect.updateMany({ where: { campaignId }, data: { hidden: true } });
-    fight();
-    for (let i = 0; i < 2; i++) expect((await swing()).ok).toBe(true);
-    expect((await swing()).ok).toBe(false);
+    for (const socket of [player, gm]) {
+      fight();
+      for (let i = 0; i < 2; i++) expect((await swing({}, socket)).warning).toBeUndefined();
+      const third = await swing({}, socket);
+      expect(third.error ?? third.warning).toBe(TOO_MANY);
+      expect(economy()!.hasteUsed).toBeUndefined();
+    }
   });
 
   it('gives a grapple one of its attacks', async () => {
@@ -261,6 +273,45 @@ describe('a creature', () => {
       expect((await claw()).warning).toBeUndefined();
       expect(economy('troll')).toMatchObject({ action: true, attacks: { left, of: 3 } });
     }
+    expect(await claw()).toMatchObject({ ok: true, warning: TOO_MANY });
+  });
+
+  it('is not limited where its Multiattack is read only in part, also for a player', async () => {
+    const actions = [{ name: 'Multiattack', description: 'The veteran makes two longsword attacks. If it has a shortsword drawn, it can also make a shortsword attack.' }, { name: 'Longsword', description: '+5 to hit' }, { name: 'Shortsword', description: '+5 to hit' }];
+    await place({ mira: { statBlock: { ac: 10, actions } } });
+    fight('mira');
+    for (const name of ['Longsword', 'Longsword', 'Shortsword']) expect((await swing({ actorTokenId: 'mira', weapon: { name } }, other)).ok).toBe(true);
+    expect(economy('mira')).toMatchObject({ action: true, attacks: { left: null, of: null } });
+  });
+
+  it('takes an action for a save of its own, none for one a hit asks for', async () => {
+    fight('troll');
+    const save = (name: string) => call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'troll', targetTokenIds: ['mira'], ability: 'con', dc: 11, action: { name } });
+    expect(await save('Bite')).toMatchObject({ ok: true });
+    expect(economy('troll')).toBeUndefined();
+    expect(await save('Roar')).toMatchObject({ ok: true });
+    expect(economy('troll')).toMatchObject({ action: true });
+  });
+
+  it('marks nothing for the DM\'s secret attack, cast or reaction, which every player would see', async () => {
+    await automation('auto', { opportunityAttacks: 'manual' });
+    fight('troll');
+    expect((await claw({ secret: true })).ok).toBe(true);
+    expect((await castSpell('Blast', { secret: true, actorTokenId: 'troll' }, gm)).ok).toBe(true);
+    expect((await claw({ secret: true, reaction: true })).ok).toBe(true);
+    expect(economy('troll') ?? {}).not.toMatchObject({ action: true });
+    expect(economy('troll')?.reaction ?? false).toBe(false);
+    expect(economy('troll')?.counted).toBeUndefined();
+  });
+
+  it('grapples with the Attack action, not with an attack of its Multiattack; the DM is told, not refused', async () => {
+    const grapple = () => call(gm, 'contest.start', { tokenId: 'troll', targetTokenId: 'mira', mapId, kind: 'grapple' });
+    fight('troll');
+    await claw();
+    expect(await grapple()).toMatchObject({ ok: true, warning: 'The action is used this turn.' });
+    expect(economy('troll')).toMatchObject({ attacks: { left: 2, of: 3 } });
+    fight('troll');
+    expect((await grapple()).warning).toBeUndefined();
     expect(await claw()).toMatchObject({ ok: true, warning: TOO_MANY });
   });
 
@@ -331,14 +382,55 @@ describe('a cast', () => {
     expect(economy()).toMatchObject({ action: true, bonus: false });
     expect(economy()!.counted).toHaveLength(1);
     expect((await ray({ groupId: first.groupId })).error).toBe('Every ray of this cast is made');
-    // The next turn a ray of it is a cast anew.
+    // A spell that does not run on has no rays on a later turn: a ray then counts as a cast, also where it says otherwise.
     fight();
+    getState(campaignId).round = 2;
+    expect((await ray({ groupId: first.groupId, goesOn: {} })).error).toBe(`Rays ${runId} does not run on this creature`);
     expect((await ray({ groupId: first.groupId })).ok).toBe(true);
+    expect(economy()!.counted![0]).toMatchObject({ took: 'action', spell: 'other' });
     fight();
     const higher = { spell: { name: `Rays ${runId}`, slotLevel: 3 } };
     const again = await ray(higher);
     for (let i = 0; i < 3; i++) expect((await ray({ ...higher, groupId: again.groupId })).ok).toBe(true);
     expect((await ray({ ...higher, groupId: again.groupId })).ok).toBe(false);
+  });
+
+  it('as a reaction on another\'s turn stands beside the bonus action spell of the caster\'s own', async () => {
+    expect((await castSpell('Step')).ok).toBe(true);
+    expect((await castSpell('Ward')).ok).toBe(false);
+    // The turn passes within one fight, what the caster's own counted stays until its next one.
+    setState(campaignId, { ...getState(campaignId), currentTokenId: 'troll', turnId: randomUUID() });
+    expect((await castSpell('Ward')).ok).toBe(true);
+    expect(economy()).toMatchObject({ bonus: true, reaction: true });
+  });
+
+  it('gone on with takes the slot the spell\'s text names, is no cast, and only while the spell runs', async () => {
+    const on = (name: string, extra: Extra = {}) => swing({ weapon: undefined, weaponAttack: undefined, spell: { name }, goesOn: {}, ...extra });
+    const running = (concentration: string | null, activeEffects: Extra[] = []) => setSheet({ activeEffects, concentration: concentration && { spell: concentration } });
+    expect((await on('Call Lightning')).error).toBe('Call Lightning does not run on this creature');
+    for (const [name, slot] of [['Call Lightning', 'action'], ['Flame Blade', 'action'], ['Heat Metal', 'bonus'], ['Flaming Sphere', 'bonus']] as const) {
+      fight();
+      await running(name);
+      // What the client says of a known spell does not count.
+      expect((await on(name, { goesOn: { slot: slot === 'action' ? 'bonus' : 'action' } })).ok).toBe(true);
+      expect(economy()).toMatchObject({ action: slot === 'action', bonus: slot === 'bonus' });
+    }
+    // Spiritual Weapon, by its effect on the caster: a spell of 1 action goes beside its attack.
+    fight();
+    await running(null);
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, effect: { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } } } });
+    expect((await on('Spiritual Weapon')).ok).toBe(true);
+    expect(economy()).toMatchObject({ action: false, bonus: true });
+    expect((await castSpell('Blast')).ok).toBe(true);
+    // One the server does not know takes what the request says.
+    fight();
+    await running(`Blast ${runId}`);
+    expect((await on(`Blast ${runId}`, { goesOn: { slot: 'bonus' } })).ok).toBe(true);
+    expect(economy()).toMatchObject({ action: false, bonus: true });
+    // And asks for no prepared spell.
+    await setSheet({ ...classes('Wizard', 5), concentration: { spell: `Blast ${runId}` }, spellcasting: { ability: 'intelligence', spells: [{ name: `Blast ${runId}`, level: 1, ritual: false }] } });
+    fight();
+    expect((await on(`Blast ${runId}`, { goesOn: { slot: 'action' } })).ok).toBe(true);
   });
 
   it('of a spell that is not prepared is refused in auto, warned about in suggest and to the DM, left alone by hand', async () => {
@@ -403,6 +495,17 @@ describe('Help and Frenzy', () => {
     expect(await exhaustion()).toBe(1);
     expect(await effects()).toHaveLength(0);
     expect(hooks.filter((h) => h.text.startsWith('Frenzy')).map((h) => h.to).sort()).toEqual(['gm', 'player']);
+  });
+
+  it('taking the Frenzy attack back takes its effect too, and no exhaustion follows', async () => {
+    await barbarian();
+    const { eventId } = await swing({ bonus: 'frenzy' });
+    expect(await effects()).toHaveLength(1);
+    expect(await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { event: eventId } } })).toMatchObject({ ok: true, economy: { bonus: false } });
+    expect(await effects()).toHaveLength(0);
+    await endRage();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await exhaustion()).toBe(0);
   });
 
   it('a rage without Frenzy leaves none, and by hand it is only said', async () => {

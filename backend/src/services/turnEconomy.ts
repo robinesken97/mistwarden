@@ -50,7 +50,8 @@
  * - `economy.use` `actionSurge` (SRD 5.1, Fighter) makes the action free again, once a turn, on the creature's own turn; what
  *   the first Attack action has left stays. The feature's use is the sheet's to spend. Nothing changes under `manual`.
  * - Attacks and casts mark and count by themselves (services/combatCosts.ts, turnCosts.ts); `economy.set` `undo` with the
- *   combat event's id gives back what one took. A Grapple or Shove takes one attack of the Attack action.
+ *   combat event's id gives back what one took. A Grapple or Shove takes one attack of the Attack action, not of a
+ *   creature's Multiattack; past them a player is refused and the DM told.
  * - `economy.set` `moving` chooses the kind of move (services/movement.ts counts the
  *   cost); `surprised`, the DM's alone, marks a combatant surprised.
  * - Surprise (the campaign's `rules.surprise` 2014-skip-turn, its default): a
@@ -74,7 +75,7 @@ import { forceMove, memberSent, playersSeeing, sightAudience } from './forcedMov
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
-import { applyEffect, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { applyEffect, endRows, seenBy, sendEffectsState, type EffectMember } from './effects';
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
@@ -95,7 +96,7 @@ import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { sheetClassLevel } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
-import { attackCountOf, effectsKnownOn } from './combatCosts';
+import { attackActionCount, effectsKnownOn, FRENZY } from './combatCosts';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -277,7 +278,7 @@ async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string):
 const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.campaignId, userId: actor.userId, role: 'GM' });
 
 /** Take a standard action (the file's head says what each does). */
-export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string }>> {
+export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
   const settings = await campaignSettings(actor.campaignId);
@@ -289,7 +290,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const help = data.targetTokenId ? await helpEffect(actor, data, found.mapId) : null;
   if (help && !help.ok) return help;
   const mode = modeOf(settings.automation, 'standardActions');
-  if (data.action === 'actionSurge') return actionSurge(io, actor, found.token, spendsSlot(mode, data.spend), warning);
+  if (data.action === 'actionSurge') return actionSurge(io, actor, found.token, mode, data.spend, warning);
   const slot = data.slot ?? 'action';
   const spend = spendsSlot(mode, data.spend);
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
@@ -327,19 +328,25 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   return { ...changed, ...(warning && { warning }) };
 }
 
-/** Action Surge: the head of this file. A creature without a sheet has the DM's word; the DM is told where a sheet does not have it. */
-async function actionSurge(io: Server, actor: EconomyActor, token: Token, spend: boolean, warning: string | undefined): Promise<Outcome<{ economy: TurnEconomy; warning?: string }>> {
+/** Action Surge: the head of this file. A creature without a sheet has the DM's word; the DM is told where a sheet does not have it. Where it would change nothing a player in auto is refused, anyone else told; `spent` false says that the sheet keeps the use. */
+async function actionSurge(io: Server, actor: EconomyActor, token: Token, mode: AutomationMode, spend: boolean | undefined, warning: string | undefined): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent: boolean }>> {
   const sheet = await tokenSheet(actor.campaignId, token);
   const lacks = !!sheet && sheetClassLevel(sheet, 'fighter') < 2 && !hasFeature(sheet, 'Action Surge') ? 'This character does not have Action Surge' : null;
   if (lacks && actor.role !== 'GM') return refuse(lacks);
+  let spent = false;
+  let idle: string | null = null;
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
-    if (getState(actor.campaignId).currentTokenId !== token.id) return 'Action Surge is for the creature\'s own turn';
-    return spend ? surge(e) : null;
+    if (!spendsSlot(mode, spend)) return null;
+    const next = getState(actor.campaignId).currentTokenId === token.id ? surge(e) : 'Action Surge is for the creature\'s own turn: nothing was spent';
+    if (typeof next !== 'string') { spent = true; return next; }
+    if (mode === 'auto' && actor.role !== 'GM') return next;
+    idle = next;
+    return null;
   });
   if (!changed.ok) return changed;
-  await resendInitiativeState(io, actor.campaignId);
-  const told = [warning, lacks].filter(Boolean).join('. ');
-  return { ...changed, ...(told && { warning: told }) };
+  if (spent) await resendInitiativeState(io, actor.campaignId);
+  const told = [warning, lacks, idle].filter(Boolean).join('. ');
+  return { ...changed, spent, ...(told && { warning: told }) };
 }
 
 /** What `economy.equip` answers besides the economy. */
@@ -471,7 +478,9 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   let ki: true | undefined;
   // A tapped bonus action field still frees its slot where the move has to stand (walked with): kept on record, no ki back.
   const stands = (e: TurnEconomy, refusal: string) => (undo && 'slot' in undo && undo.slot ? { ...e, bonus: false, taken: keptMoves(e.taken!, { bonus: false }) } : refusal);
+  let frenzy: string | undefined;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
+    if (undo && 'event' in undo) frenzy = e.counted?.find((act) => act.id === undo.event)?.frenzy;
     const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined) : { economy: e };
     if (typeof back === 'string') return back === TAKEN_BACK ? back : stands(e, back);
     ({ ki } = back);
@@ -492,6 +501,8 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   if (!changed.ok) return changed;
   if (surprised !== undefined) markSurprised(actor.campaignId, data.tokenId, surprised);
   await resendInitiativeState(io, actor.campaignId);
+  // The attack that began a frenzy is taken back, and the frenzy with it: no exhaustion follows.
+  if (frenzy && (await endRows(prisma, { campaignId: actor.campaignId, id: frenzy, effect: { path: ['name'], equals: FRENZY } })) > 0) await sendEffectsState(io, actor.campaignId);
   // Marked on its own turn: the turn prompt is said now.
   if (surprised && getState(actor.campaignId).currentTokenId === data.tokenId) await promptSurprise(io, actor.campaignId);
   return { ...changed, ...(ki && { ki }) };
@@ -605,17 +616,23 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
   // In a fight, the attacker spends one attack of its Attack action (SRD 5.1); out of one there is nothing to spend.
   const contestId = randomUUID();
+  let over = false;
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const mode = modeOf(automation, 'standardActions');
     const spend = spendsSlot(mode, data.spend);
     const sheet = await tokenSheet(actor.campaignId, attacker);
-    const count = await attackCountOf(attacker, sheet, await effectsKnownOn(actor.campaignId, attacker, actor.role));
+    const count = await attackActionCount(sheet, await effectsKnownOn(actor.campaignId, attacker));
+    const used = (e: TurnEconomy) => {
+      if (actor.role !== 'GM') return ACTION_USED;
+      over = true;
+      return e;
+    };
     const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
       // Off its own turn no attacks are counted: the slot alone, as any standard action's.
-      if (getState(actor.campaignId).currentTokenId !== data.tokenId) return spend && e.action ? ACTION_USED : { ...e, ...(spend && { action: true }) };
+      if (getState(actor.campaignId).currentTokenId !== data.tokenId) return spend && e.action ? used(e) : { ...e, ...(spend && { action: true }) };
       if (mode === 'manual') return null;
-      const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count }, spend);
-      return problems.length > 0 ? ACTION_USED : economy;
+      const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count, contest: true }, spend);
+      return problems.length > 0 ? used(economy) : economy;
     });
     if (!changed.ok) return changed;
     if (spend) await resendInitiativeState(io, actor.campaignId);
@@ -640,7 +657,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
-  const warnings = [...(warning ? [`${warning}.`] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
+  const warnings = [...(warning ? [`${warning}.`] : []), ...(over ? [ACTION_USED] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
   return { ok: true, contest: held.contest, ...(warnings.length > 0 && { warning: warnings.join(' ') }) };
 }
 

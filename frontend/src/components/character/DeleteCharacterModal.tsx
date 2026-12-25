@@ -3,13 +3,17 @@
 // Confirmation dialog, warning when the character is in a campaign
 // ============================================
 
-import { useState } from 'react';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Swords, Trash2 } from 'lucide-react';
+import { Avatar } from '@/components/campaign/LibraryRow';
+import { ListBody, ListGroup, PictureGroup } from '@/components/common/ChangeList';
 import type { CharacterSummary, Campaign } from '@/types';
 import { Button, Modal } from '@/components/ui';
-import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName } from '@/constants/game-systems';
+import { OriginGlyph } from '@/components/campaign/OptionIcon';
+import { api } from '@/services/api';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 interface DeleteCharacterModalProps {
   isOpen: boolean;
@@ -17,6 +21,22 @@ interface DeleteCharacterModalProps {
   campaign?: Campaign | null;
   onClose: () => void;
   onConfirm: (characterId: string) => Promise<void>;
+}
+
+/** The character's classes, from its sheet: the list the dialog opens from carries none. Empty until read, or without one. */
+function useClasses(characterId: string | null | undefined): { name: string; level: number }[] {
+  const [read, setRead] = useState<{ id: string; classes: { name: string; level: number }[] }>();
+  useEffect(() => {
+    if (!characterId) return;
+    let stale = false;
+    api.getCharacter(characterId).then(({ character }) => {
+      const data = character.data as FifthEditionCharacterData;
+      const classes = data.classes?.length ? data.classes : data.class ? [{ name: data.class, level: data.level }] : [];
+      if (!stale) setRead({ id: characterId, classes });
+    }).catch(() => undefined);
+    return () => { stale = true; };
+  }, [characterId]);
+  return read && read.id === characterId ? read.classes : [];
 }
 
 export default function DeleteCharacterModal({
@@ -28,6 +48,7 @@ export default function DeleteCharacterModal({
 }: DeleteCharacterModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const classes = useClasses(isOpen && character?.gameSystem === 'FIFTH_EDITION' ? character.id : null);
 
   const handleClose = () => {
     if (!loading) {
@@ -74,6 +95,8 @@ export default function DeleteCharacterModal({
       icon={Trash2}
       size="sm"
       closeDisabled={loading}
+      fitContent
+      phoneSheet
       footer={
         <>
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary">
@@ -85,70 +108,24 @@ export default function DeleteCharacterModal({
         </>
       }
     >
-      {/* Error Alert */}
-      {error && (
-        <div role="alert" className="mb-4 bg-danger/10 border border-danger/30 rounded-lg p-4">
-          <p className="text-sm text-danger-ink font-medium">{error}</p>
-        </div>
-      )}
-
-      {/* Content */}
-      <div className="space-y-4">
-                {/* Active Campaign Warning */}
-                {isInActiveCampaign && (
-                  <div className="bg-warm-amber/10 border border-warm-amber/30 rounded-lg p-4">
-                    <div className="flex items-start gap-3">
-                      <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
-                      <div>
-                        <h3 className="font-semibold text-accent-ink mb-1">
-                          {character.name} is in a campaign being played
-                        </h3>
-                        <p className="text-sm text-stone-gray">
-                          Deleting it takes it off the roster of <strong>{campaign!.name}</strong>,
-                          which is currently {campaign!.status.toLowerCase()}, for everyone at the
-                          table. This cannot be undone.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Inactive Campaign Warning */}
-                {isInInactiveCampaign && (
-                  <div className="bg-warm-amber/10 border border-warm-amber/30 rounded-lg p-4">
-                    <div className="flex items-start gap-3">
-                      <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
-                      <div>
-                        <h3 className="font-semibold text-accent-ink mb-1">
-                          Character is Assigned to Campaign
-                        </h3>
-                        <p className="text-sm text-stone-gray">
-                          This character is assigned to <strong>{campaign!.name}</strong>{' '}
-                          ({campaign!.status.toLowerCase()}). It's recommended to unassign the
-                          character first before deleting.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Unassigned Character Confirmation */}
-                {!campaign && (
-                  <div className="bg-moss-green/10 border border-moss-green/30 rounded-lg p-4">
-                    <p className="text-sm text-stone-gray">
-                      Are you sure you want to delete <strong className="text-brand-ink">{character.name}</strong>?
-                      This action cannot be undone.
-                    </p>
-                  </div>
-                )}
-
-                {/* Character Info */}
-                <RowGroup title="Character Details">
-                  <Row title="Name" line={character.name} />
-                  <Row title="Game System" line={gameSystemName(character.gameSystem)} />
-                  {campaign && <Row title="Campaign" line={campaign.name} />}
-                </RowGroup>
-              </div>
+      <ListBody
+        problem={error}
+        lead={isInActiveCampaign
+          ? `${character.name} is in a campaign being played. Deleting it takes it off the roster of ${campaign!.name} for everyone at the table. This cannot be undone.`
+          : isInInactiveCampaign
+            ? `This character is assigned to ${campaign!.name}. It is best to unassign it first. This cannot be undone.`
+            : `Are you sure you want to delete "${character.name}"? This cannot be undone.`}
+      >
+        <PictureGroup name="Deleted" rows={[{ id: character.id, lead: <span className="size-10"><Avatar name={character.name} /></span>, title: character.name, line: classes.length
+          ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}</span>
+          : gameSystemName(character.gameSystem) }]} />
+        {campaign && (
+          <ListGroup
+            name="Campaign"
+            rows={[{ id: campaign.id, symbol: <Swords aria-hidden="true" />, title: campaign.name, parts: [campaign.status.charAt(0) + campaign.status.slice(1).toLowerCase()] }]}
+          />
+        )}
+      </ListBody>
     </Modal>
   );
 }

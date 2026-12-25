@@ -99,4 +99,17 @@ describe('the ZIP import dialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The file is not a ZIP archive, or it is damaged.');
   });
+
+  it('lists each group with what it did not name, and keeps the lists out of the announcement', async () => {
+    importAssetZip.mockResolvedValue({ job: job({}) });
+    getAssetZipImport.mockResolvedValue({ job: job({ status: 'done', processed: 3, duplicates: ['wolf.png'], duplicateCount: 1201 }) });
+    render(<AssetZipImportModal isOpen onClose={() => undefined} onImported={() => undefined} />);
+    chooseZip();
+    fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
+
+    expect(await screen.findByText('and 1,200 more', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText('They have the same name and tags.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^0 imported, 1,201 already in the library$/);
+    expect(screen.getByRole('status')).not.toContainElement(screen.getByText('wolf.png'));
+  });
 });

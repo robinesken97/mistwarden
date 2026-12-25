@@ -80,11 +80,13 @@ export type CastFrom = (typeof CAST_FROM)[number];
  * What any request says of the turn it takes (services/combatCosts.ts), beside what it asks to roll (CombatRequest).
  * `requestId`: the client's own id of this request; sent again with it, the first answer stands and nothing counts twice.
  * `spend` false keeps the slot in suggest mode, as for `economy.use`. `castFrom`: checked for a ritual, else the client's word.
+ * `goesOn`: no new cast but a spell that runs on the caster gone on with (checked); `slot` is what that takes, for a spell
+ * services/runningSpells.ts does not know.
  */
-const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional() };
+const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
 /** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `haste`, Haste's extra action pays for it before the action is used up. */
 const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional() };
-export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true }
+export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true }
 
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),

@@ -106,6 +106,8 @@ import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { collectModifiers, defendedNpcHit, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
+import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
+import { rageCastingHint } from '../utils/rules/effects/turn';
 import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
@@ -181,10 +183,12 @@ export function formHpOf(sheet: unknown): FormHitPoints | null {
  * What a passed save does to a spell's damage: its row's `saveEffect` (#396). The row is one the campaign's library
  * lists (services/spellLibrary.ts listSpells: its own, the instance's and the SRD's, without the sources it does not
  * list), the row of its id, else by name the way the library picks one (preferBookRows with the campaign's edition,
- * then its own, then the instance's, then the SRD's). Half where the spell has no row or the row no value.
+ * then its own, then the instance's, then the SRD's). Half where the spell has no row or the row no value, and for a
+ * cantrip whose `caster` has Potent Cantrip (its form's mind kept in mind): the damage alone, as a passed save has no other effect.
  */
-export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell']): Promise<CombatOnSuccess> {
+export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell'], caster?: Token | null): Promise<CombatOnSuccess> {
   const row = spell ? await spellRowOf(campaignId, spell) : null;
+  if (row?.saveEffect === 'none' && row.level === 0 && caster && cantripSaveHalf(await attackerModifiers(campaignId, caster), 0)) return { damage: 'half', from: 'spell' };
   if (row?.saveEffect === 'half' || row?.saveEffect === 'none') return { damage: row.saveEffect, from: 'spell' };
   return { damage: 'half', from: 'default' };
 }
@@ -843,6 +847,10 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
       if (!targets.some((t) => t.token.id === token.id)) targets.push({ token, added: true });
     }
   }
+  const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
+  // A raging caster is told, never refused; whoever does not read the sheet learns no rage from the answer. Before the empty
+  // area's answer, which must read as any other.
+  const raging = request.spell && actorSheet && (member.role === 'GM' || actorSheet.userId === member.userId) ? rageCastingHint(actorSheet.data) : null;
   // The answer must not change with creatures the asker is not sent: an empty area is answered as any other, with nothing to resolve.
   const empty = targets.length === 0 && request.kind === 'save';
   // shortcut: an area over more than EFFECT_TARGETS_MAX creatures resolves the first ones only (named first); split the cast if a table ever needs more.
@@ -876,11 +884,13 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
     createdAt: new Date().toISOString(),
   };
 
-  const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
   const rayOfThisTurn = groupThisTurn && request.kind === 'attack' && !!request.groupId;
   const claim = actor && await turnClaim({ campaignId, role: member.role, gameSystem: table.map.campaign.gameSystem }, request, actor, {
     sheet: actorSheet?.data ?? null, spellRow: () => spellRowOf(campaignId, request.spell!), groupId, rayOfThisTurn, settings,
   });
+  // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
+  const unseen = member.role === 'GM' && request.secret === true;
+  if (claim && unseen) { claim.cost = null; claim.frenzy = false; }
   const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, groupThisTurn);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
@@ -897,7 +907,7 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
     // Without a DC nothing could resolve the saves (nor `combat.resolve`): refused rather than left waiting.
     if (dc === null) return refuse(member.role === 'GM' ? 'A save needs a DC: set one, or act with a creature that has a spell save DC' : 'Your creature has no spell save DC');
     event.against = { kind: 'dc', dc, ability: request.ability, ...(request.abilities && { abilities: request.abilities }) };
-    event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(campaignId, request.spell);
+    event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(campaignId, request.spell, actor);
   }
   const damage = damageOf(request);
   const bad = badDice([...(request.kind === 'attack' ? [request.roll.expression] : []), ...(request.kind === 'heal' ? [request.heal.expression] : []), ...(damage ? [damage.expression, ...(damage.parts ?? []).map((p) => p.expression)] : [])]);
@@ -906,12 +916,12 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
   const counted = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true as const, warnings: [], undo: null };
   if (!counted.ok) return counted;
   if (counted.undo) await resendInitiativeState(io, campaignId);
-  const warnings = [...(warning ? [warning] : []), ...counted.warnings];
+  const warnings = [...[warning, raging].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   if (empty) return { ok: true, eventId: event.id, groupId: null, ...told };
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
   if (reacting) {
-    const taken = await takeReaction(campaignId, reacting);
+    const taken = await takeReaction(campaignId, reacting, !unseen);
     if (!taken.ok) return taken;
     await resendInitiativeState(io, campaignId);
   }
@@ -946,8 +956,8 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
     });
     stands = answer.ok;
     if (answer.ok && request.kind === 'attack' && actor) {
-      await bestEffort('combat.help', () => endHelp(io, campaignId, actor, targets[0].token));
-      if (claim?.frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor));
+      if (!unseen) await bestEffort('combat.help', () => endHelp(io, campaignId, actor, targets[0].token));
+      if (claim?.frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor, event.id));
     }
     return answer;
   } finally {
@@ -964,14 +974,14 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
  * An opportunity attack taken by hand spends the actor's reaction: only where the campaign offers no card for it
  * (`automation.opportunityAttacks` manual; elsewhere the card's `reaction.resolve` spends it), not while an effect takes
  * its reactions, and in one synchronous step with the check (changeEconomy), so the card and this never both spend it.
- * Outside a fight there is none to spend.
+ * Outside a fight there is none to spend. `mark` false (a DM's secret attack) asks the same and marks nothing the table would see.
  */
-async function takeReaction(campaignId: string, actor: Token): Promise<CombatOutcomeOf> {
+async function takeReaction(campaignId: string, actor: Token, mark: boolean): Promise<CombatOutcomeOf> {
   const { automation } = await campaignSettings(campaignId);
   if (modeOf(automation, 'opportunityAttacks') !== 'manual') return refuse('The opportunity attack card spends the reaction: answer it there');
   const barred = (await reactionsBarred(campaignId, [actor])).get(actor.id);
   if (barred) return refuse(barred);
-  const marked = changeEconomy(campaignId, actor.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
+  const marked = changeEconomy(campaignId, actor.id, (e) => (e.reaction ? 'The reaction is used this round' : mark ? { ...e, reaction: true } : null));
   return marked.ok ? { ok: true } : marked;
 }
 

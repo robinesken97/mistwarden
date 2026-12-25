@@ -26,7 +26,7 @@ import {
   optionRider, itemHit, readDamageType, withSpellDamageMods,
   type AttackOptionOffer, type AttackRider, type DamageRollPart, type HitItem, type SourcedModifier,
 } from '@/utils/rules/effects';
-import { spellDamage, ADDITIVE_SPELLS } from '@/utils/spellDice';
+import { spellDamage, damageAddsUp, ADDITIVE_SPELLS } from '@/utils/spellDice';
 import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { coverOnAttack } from '@/utils/rules/targetContext';
 import type { CoverLevel } from '@/utils/rules/optionalRules';
@@ -449,19 +449,20 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
 
   const level = i.slotLevel ?? i.spell.level;
   const parts = withSpellDamageMods(
-    spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
+    spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
     i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name },
   );
-  // Several entries may be alternatives (Chromatic Orb) or one hit (Flame Strike): only the SRD spells known to add up are read.
-  const grows = ADDITIVE_SPELLS.get(i.spell.name.trim().toLowerCase());
-  if (parts.length > 1 && !grows) return refused('A spell with several damage entries is not guessed: they may be alternatives');
+  // Several entries may be alternatives or one hit (Flame Strike): read only where the row or its SRD name says they add up.
+  if (parts.length > 1 && !damageAddsUp(i.spell.name, linked.damageAddsUp)) return refused('A spell with several damage entries is not guessed: they may be alternatives');
   const upcast = parts.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level;
-  if (upcast && parts[0].scaled && !grows!.includes(readDamageType(parts[0].type) ?? '')) return refused('The dice a higher slot adds would go on the wrong damage entry');
+  // A row that says which entries grow has grown them; else the SRD name says whether the first is one of them.
+  const misplaced = upcast && parts[0].scaled && !linked.scaledDamage && !ADDITIVE_SPELLS.get(i.spell.name.trim().toLowerCase())?.includes(readDamageType(parts[0].type) ?? '');
+  if (misplaced) return refused('The dice a higher slot adds would go on the wrong damage entry');
   const typed = parts.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
   const damage = typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed } : undefined;
   const notCarried = [
     // The row reads its per-slot dice from "At Higher Levels" (backend spellMechanics.ts higherLevel); one without them adds none.
-    ...(upcast && !parts[0].scaled ? ['The dice a higher slot adds are not in the library row and not added'] : []),
+    ...(upcast && !parts.some((p) => p.scaled) ? ['The dice a higher slot adds are not in the library row and not added'] : []),
     ...(i.spell.name.trim().toLowerCase() === 'eldritch blast' && !linked.projectiles && i.characterLevel >= 5 ? ['Eldritch Blast: the row has no beam count, one beam is requested (two from level 5, three from 11, four from 17)'] : []),
   ];
   if (damage && (diceExpressionProblem(damage.expression) !== null || damage.expression.length > EXPRESSION_MAX)) return refused('The damage is not dice the server rolls');

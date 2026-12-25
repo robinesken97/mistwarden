@@ -174,7 +174,10 @@
       "spell": {
         "name": "Detect Magic"
       },
-      "castFrom": "ritual"
+      "castFrom": "ritual",
+      "goesOn": {
+        "slot": "bonus"
+      }
     }
   ],
   "combat.save": [

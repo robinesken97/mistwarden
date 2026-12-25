@@ -351,6 +351,9 @@ export async function prepareCampaignExport(
     delayedDamage: spell.delayedDamage,
     missEffect: spell.missEffect,
     hpPool: spell.hpPool,
+    noCastDamage: spell.noCastDamage,
+    damageAddsUp: spell.damageAddsUp,
+    scaledDamage: spell.scaledDamage,
     saveEffect: spell.saveEffect,
     classes: spell.classes,
   }));

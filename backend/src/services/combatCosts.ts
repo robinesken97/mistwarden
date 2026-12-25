@@ -12,6 +12,9 @@
  * - A spell that is not prepared is told the same way, outside a fight too: only a levelled spell the sheet lists, for a
  *   class that prepares; not one cast as a ritual, from an item or a scroll, or that a feature gives.
  *   shortcut: a spell the sheet does not list at all is let through: nothing there says whether an item gives it.
+ * - `goesOn`: the attack or damage of a spell cast earlier is no cast. While the spell runs on the caster it takes the slot
+ *   its text names (runningSpells.ts) and asks for nothing else; where it does not run, that is told and it counts as a cast.
+ * - A DM's secret request marks nothing (services/combatEvents.ts), nor does a save that is part of a stat block's hit.
  * - `castFrom` 'item', 'scroll' and 'feature' are the client's word, as `cover` is: a scroll is off the sheet once read.
  */
 
@@ -33,6 +36,8 @@ import type { Token } from '../websocket/shared';
 import type { CastFrom, TurnFields } from '../validators/combatEvent';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
+import { playerController } from './effectClock';
+import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
 import { giveBack, giveRayBack, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
@@ -44,10 +49,12 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const lower = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
-/** The effects in force on a creature that `role` may know of: one the DM keeps to themselves would show a player by the attack it gives. */
-export const effectsKnownOn = async (campaignId: string, token: Pick<Token, 'id' | 'characterId'>, role: string | undefined): Promise<Effect[]> =>
-  (await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }))
-    .filter((h) => !h.effect.off && (role === 'GM' || !h.hidden)).map((h) => h.effect);
+/** The effects in force on a creature that its player may know of, whoever acts with it: one the DM keeps hidden would show by the attack it gives. All of them on the DM's own. */
+export async function effectsKnownOn(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'controlledBy'>): Promise<Effect[]> {
+  const player = await playerController(campaignId, token.controlledBy ?? null);
+  return (await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }))
+    .filter((h) => !h.effect.off && !(player && h.hidden)).map((h) => h.effect);
+}
 
 // ── How many attacks ──
 
@@ -55,17 +62,23 @@ export const effectsKnownOn = async (campaignId: string, token: Pick<Token, 'id'
 export function multiattackCount(statBlock: unknown): number | null {
   const multi = multiattackOf(statBlock);
   if (!multi) return 1;
+  // Read only in part ("If it has a shortsword drawn, it can also ..."): there may be more, so nothing is over.
+  if (!multi.complete) return null;
   return multi.steps.reduce((sum, s) => sum + (s.kind === 'attack' ? s.count : 0), 0) || null;
 }
 
-/** The weapon attacks a creature makes with one Attack action; null where its stat block does not say. */
-export async function attackCountOf(actor: Pick<Token, 'statBlock'>, sheet: unknown, held: readonly Effect[]): Promise<number | null> {
-  if (sheet === null || sheet === undefined) return multiattackCount(actor.statBlock);
+/** The attacks of the Attack action itself: Extra Attack's, in a form only where it keeps its mind; one for a creature without a sheet. */
+export async function attackActionCount(sheet: unknown, held: readonly Effect[]): Promise<number> {
+  if (!sheet) return 1;
   const form = formOf(sheet);
-  const own = attacksPerActionOf(form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held }), sheet)?.count ?? 1;
-  if (!form) return own;
-  const count = multiattackCount((await formCreatureOf(sheet))?.statBlock);
-  return count === null ? null : Math.max(count, own);
+  return attacksPerActionOf(form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held }), sheet)?.count ?? 1;
+}
+
+/** The weapon attacks a creature makes with its action, and whether a Multiattack gives them (`multi`); null where its stat block does not say how many. */
+export async function attackCountOf(block: unknown, sheet: unknown, held: readonly Effect[]): Promise<{ count: number | null; multi?: true }> {
+  const own = await attackActionCount(sheet, held);
+  const count = block ? multiattackCount(block) : 1;
+  return count === null || count > own ? { count, multi: true } : { count: own };
 }
 
 // ── A weapon attack ──
@@ -151,6 +164,17 @@ function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spel
   };
 }
 
+/** Whether a spell runs on its caster: concentrated on (the sheet's, or a row it holds), or an effect of it on the caster (Spiritual Weapon). */
+async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { name: string }): Promise<boolean> {
+  const name = lower(spell.name);
+  if (lower(rec(rec(sheet).concentration).spell) === name) return true;
+  if (list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === name)) return true;
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), OR: [{ concentrationOf: caster.characterId ?? caster.id }, caster.characterId ? { targetCharacterId: caster.characterId } : { targetTokenId: caster.id }] }, select: { effect: true },
+  });
+  return rows.some((row) => readEffects([row.effect])?.some((e) => !e.off && e.source.kind === 'spell' && lower(e.source.name) === name));
+}
+
 // ── The claim ──
 
 /** What a request asks of the turn, worked out before anything is rolled. */
@@ -182,6 +206,13 @@ export async function turnClaim(
 
   if (request.spell) {
     if (rayOfThisTurn) return { ...claim, cost: { kind: 'ray', group: groupId! } };
+    if (request.goesOn) {
+      if (await spellRuns(campaignId, actor, sheet, request.spell)) {
+        const slot = RUNNING_SPELLS[lower(request.spell.name)] ?? request.goesOn.slot;
+        return { ...claim, cost: slot ? { kind: 'slot', slot, ...(groupId && { group: groupId }) } : null };
+      }
+      problem(`${request.spell.name} does not run on this creature`);
+    }
     const row = await spellRow();
     if (sheet) problem(preparedProblem(sheet, request.spell, row, request.castFrom));
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) claim.cost = castCost(request, request.spell, sheet, row, groupId);
@@ -195,8 +226,10 @@ export async function turnClaim(
     if (from === 'bonusActions') claim.cost = { kind: 'slot', slot: 'bonus' };
     else if (from === 'actions') {
       const named = lower(baseEntryName(request.action!.name));
+      // The save a hit asks for (a poisonous bite) is part of the attack, which took its own.
+      if (entriesOf(block, 'actions').some((e) => lower(baseEntryName(e.name)) === named && /\bto hit\b/i.test(e.description))) return claim;
       const part = multiattackOf(block)?.steps.some((s) => s.kind === 'use' && !!s.action && lower(baseEntryName(s.action)) === named);
-      claim.cost = part ? { kind: 'multiattackUse', count: multiattackCount(block) } : { kind: 'slot', slot: 'action' };
+      claim.cost = part ? { kind: 'multiattackUse', count: multiattackCount(block), multi: true } : { kind: 'slot', slot: 'action' };
     }
     return claim;
   }
@@ -205,7 +238,7 @@ export async function turnClaim(
   const from = entryList(block, request.weapon?.name);
   if (from === 'legendaryActions' || from === 'reactions') return claim;
   const facts = weaponFacts(request);
-  const held = await effectsKnownOn(campaignId, actor, role);
+  const held = await effectsKnownOn(campaignId, actor);
   const by = request.bonus ?? (OFF_HAND_NAME.test(request.weapon?.name ?? '') ? 'offHand' as const : from === 'bonusActions' ? 'feature' as const : undefined);
   if (by) {
     const missing = bonusProblem(by, facts, sheet, held);
@@ -215,7 +248,7 @@ export async function turnClaim(
     return claim;
   }
   claim.cost = {
-    kind: 'attack', count: await attackCountOf(actor, sheet, held), light: facts.light, monk: facts.monk,
+    kind: 'attack', ...await attackCountOf(block, sheet, held), light: facts.light, monk: facts.monk,
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
   };
   return claim;
@@ -229,11 +262,12 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
   const { cost } = claim;
   const state = getState(campaignId);
-  const counts = !!cost && inFight(state, tokenId) && (state.currentTokenId === tokenId || (cost.kind === 'cast' && cost.slot === 'reaction'));
+  const ownTurn = state.currentTokenId === tokenId;
+  const counts = !!cost && inFight(state, tokenId) && (ownTurn || (cost.kind === 'cast' && cost.slot === 'reaction'));
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
   const counted = changeEconomy(campaignId, tokenId, (e) => {
-    const { economy, problems } = takeTurn(e, eventId, cost, claim.spend);
+    const { economy, problems } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.length > 0) return problems[0];
     warnings.push(...problems);
     return economy;
@@ -266,12 +300,14 @@ export async function endHelp(io: Server, campaignId: string, ally: Pick<Token, 
 /** The effect a character in a frenzy carries until its rage ends (services/frenzy.ts gives it its exhaustion then). */
 export const FRENZY = 'Frenzy';
 
-/** The first Frenzy attack of a rage: the character is in a frenzy, on the table for its owner and the DM to see. */
-export async function startFrenzy(io: Server, member: { campaignId: string; userId: string }, actor: Token): Promise<void> {
-  if ((await effectsKnownOn(member.campaignId, actor, 'GM')).some((e) => baseFeatureName(e.name) === baseFeatureName(FRENZY))) return;
-  await applyEffect(io, { ...member, role: 'GM' }, {
+/** The first Frenzy attack of a rage: the character is in a frenzy, on the table for its owner and the DM to see. The attack (`eventId`) keeps the effect's id, so taking it back takes both. */
+export async function startFrenzy(io: Server, member: { campaignId: string; userId: string }, actor: Token, eventId: string): Promise<void> {
+  if ((await effectsKnownOn(member.campaignId, actor)).some((e) => baseFeatureName(e.name) === baseFeatureName(FRENZY))) return;
+  const put = await applyEffect(io, { ...member, role: 'GM' }, {
     targets: [{ tokenId: actor.id }], sourceTokenId: actor.id,
     effect: { name: FRENZY, source: { kind: 'feature', name: FRENZY }, modifiers: [], duration: { until: 'manual' } },
   });
+  const frenzy = put.ok ? put.created[0] : undefined;
+  if (frenzy) changeEconomy(member.campaignId, actor.id, (e) => ({ ...e, ...(e.counted && { counted: e.counted.map((act) => (act.id === eventId ? { ...act, frenzy } : act)) }) }));
 }
 

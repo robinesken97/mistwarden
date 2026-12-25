@@ -27,19 +27,23 @@ export type TurnCost =
     kind: 'attack';
     /** Weapon attacks the Attack action gives; null where the stat block does not say. */
     count: number | null;
+    /** A stat block's Multiattack gives that count. */
+    multi?: boolean;
+    /** A grapple or shove: "you can use the Attack action to make a special melee attack" (SRD 5.1), so no part of a Multiattack, nor Haste's one weapon attack. */
+    contest?: boolean;
     light?: boolean; monk?: boolean;
     /** Haste is on the creature: its extra action may pay. `haste`: the player asks for it before the action is used up. */
     hasted?: boolean; haste?: boolean;
   }
   /** Part of the Multiattack that is no attack ("can use its Frightful Presence"): it opens the action and takes no attack. */
-  | { kind: 'multiattackUse'; count: number | null }
+  | { kind: 'multiattackUse'; count: number | null; multi: true }
   | { kind: 'bonusAttack'; by: BonusAttack; light?: boolean }
   /** A cast: `slot` null where its casting time is not known. `rays`: how many attacks the spell gives, where it says so. */
-  | { kind: 'cast'; slot: 'action' | 'bonus' | 'reaction' | null; cantrip: boolean; group?: string; rays?: number }
+  | { kind: 'cast'; slot: 'action' | 'bonus' | 'reaction' | null; cantrip: boolean; group?: string; rays?: number; /** A reaction on another creature's turn: the rule of the bonus action spell is for the caster's own. */ offTurn?: boolean }
   /** A later attack of a cast counted this turn. */
   | { kind: 'ray'; group: string }
-  /** A stat block's action or bonus action that is no attack. */
-  | { kind: 'slot'; slot: 'action' | 'bonus' };
+  /** A stat block's action or bonus action that is no attack, or a running spell gone on with (`group`: that request's attacks). */
+  | { kind: 'slot'; slot: 'action' | 'bonus'; group?: string };
 
 export interface Taking { economy: TurnEconomy; problems: string[] }
 
@@ -51,18 +55,18 @@ const recorded = (e: TurnEconomy, act: CountedAct): TurnEconomy => ({ ...e, coun
 const second = (e: TurnEconomy) => (e.surged ? { second: true as const } : {});
 
 /** The Attack action opened, `made` attacks of it made. */
-const opened = (e: TurnEconomy, count: number | null, made: 0 | 1): TurnEconomy =>
-  ({ ...e, action: true, attacks: { left: count === null ? null : Math.max(0, count - made), of: count, ...second(e) } });
+const opened = (e: TurnEconomy, { count, multi }: { count: number | null; multi?: boolean }, made: 0 | 1): TurnEconomy =>
+  ({ ...e, action: true, attacks: { left: count === null ? null : Math.max(0, count - made), of: count, ...second(e), ...(multi && { multi: true }) } });
 
 /** One weapon attack out of the Attack action, Action Surge's or Haste's; null where none is left. */
-function takeAttack(e: TurnEconomy, cost: { count: number | null; hasted?: boolean; haste?: boolean }): { economy: TurnEconomy; act: Omit<CountedAct, 'id'> } | null {
+function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>): { economy: TurnEconomy; act: Omit<CountedAct, 'id'> } | null {
   const byHaste = () => ({ economy: { ...e, hasteUsed: true as const }, act: { took: 'haste' as const } });
   if (cost.haste) return cost.hasted && !e.hasteUsed ? byHaste() : null;
   const open = e.attacks;
-  if (open && (open.left === null || open.left > 0)) {
+  if (open && !(cost.contest && open.multi) && (open.left === null || open.left > 0)) {
     return { economy: { ...e, attacks: { ...open, left: open.left === null ? null : open.left - 1 } }, act: { took: 'attack', ...(open.second && { second: true }) } };
   }
-  if (!e.action) return { economy: opened(e, cost.count, 1), act: { took: 'attack', ...second(e) } };
+  if (!e.action) return { economy: opened(e, cost, 1), act: { took: 'attack', ...second(e) } };
   return cost.hasted && !e.hasteUsed ? byHaste() : null;
 }
 
@@ -111,7 +115,7 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
     }
     case 'multiattackUse':
       if (!spend || e.attacks) return pay(e, {});
-      return e.action ? pay(e, {}, USED.action) : pay(opened(e, cost.count, 0), { took: 'attack', ...second(e) });
+      return e.action ? pay(e, {}, USED.action) : pay(opened(e, cost, 0), { took: 'attack', ...second(e) });
     case 'bonusAttack': {
       // The second strike of one Flurry of Blows: counted with the first.
       if (cost.by === 'flurry' && e.bonusAttacks && e.bonusAttacks.left > 0) {
@@ -123,6 +127,7 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
     case 'cast': {
       const spell = cost.slot === 'bonus' ? 'bonus' : cost.cantrip && cost.slot === 'action' ? 'cantrip' : 'other';
       const act = { spell, ...(cost.group && { group: cost.group }), ...(cost.rays !== undefined && { rays: cost.rays - 1 }) } as const;
+      if (cost.offTurn && cost.slot) return slotOf(cost.slot, {});
       const against = spellRule(counted, spell);
       return cost.slot ? slotOf(cost.slot, act, against) : pay(e, act, against);
     }
@@ -132,7 +137,7 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
       if (cast.rays <= 0) return { economy: e, problems: ['Every ray of this cast is made'] };
       return { economy: { ...e, counted: counted.map((p) => (p === cast ? { ...p, rays: cast.rays! - 1 } : p)) }, problems: [] };
     }
-    case 'slot': return slotOf(cost.slot, {});
+    case 'slot': return slotOf(cost.slot, cost.group ? { group: cost.group } : {});
   }
 }
 
@@ -188,10 +193,10 @@ export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?:
   return next;
 }
 
-/** Action Surge: the action free again, once a turn (SRD 5.1, Fighter). What the first Attack action has left stays. A refusal where it is used. */
+/** Action Surge: the action free again, once a turn (SRD 5.1, Fighter). What the first Attack action has left stays. Why not, where it changes nothing. */
 export function surge(e: TurnEconomy): TurnEconomy | string {
-  if (e.surged) return 'Action Surge gives one additional action a turn';
-  if (!e.action) return 'The action is not used yet';
+  if (e.surged) return 'Action Surge gives one additional action a turn: nothing was spent';
+  if (!e.action) return 'The action is not used yet: nothing was spent';
   const next: TurnEconomy = { ...e, action: false, surged: true };
   if (next.attacks && next.attacks.left === 0) delete next.attacks;
   return next;
