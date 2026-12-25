@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (first the attack, then the target: the bar at the foot of the sheet)
 - On a map with the character's token, a press on a weapon attack of the sheet asks for its target in a bar at the sheet's foot, with Disadvantage, Normal and Advantage and "Without target". The bar shows the result and, at a hit, asks about Divine Smite. Without a map or with damage by hand the row rolls as before.
 
+### Added (choosing targets on the map)
+- When an action asks for its target, a press on a creature on the map, on its row in Initiative, or Tab and Enter chooses it: one creature, several, several rays, or a place for an area. What is out of reach is dimmed and can still be chosen. Escape takes back the last step, and on a phone or an upright tablet the panel folds away until the result is closed.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
@@ -22,10 +25,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (Bless and Bane in an attack at a target, server only)
 - An attack resolved on the server adds the dice of the effects on the attacker by itself: Bless's d4, Bane's d4 taken off. Each counts once, also where the sheet sent it, and is named in the attack's details to those who may know the effect. A DM-only effect stays out of a roll a player reads, as in a save.
 
+### Changed (a click on a token opens it)
+- A click or tap on a token opens what you need of it: for the DM a creature's stat block or a character's sheet, for a player their own sheet, and for everybody else the token card, which now holds a summoned creature's actions. Dragging opens nothing, the double-clicks and the **Stat block** and **Sheet** buttons are gone, and the token's menu has **Stat block** and **Apply effect**. On a phone a small head shows first. Player Preview counts no hit points an effect hidden from the players gives, and names no sheet by the bar of a token whose name is hidden.
+
 ### Added (what the DM does to a creature, in its token menu and card)
 - In the token menu the DM rolls initiative for several selected creatures as a group, marks a creature as in its lair or out of breath, says that sunlight, running water or a stake befalls it, and puts a disease, a poison or a madness on it. Each entry is there only on a token it applies to, and a right-click on one of several selected tokens keeps them selected.
 - On the token card a disease or a poison has its next save or rest on its row, a Charmed or Frightened set by hand says whom it comes from, and Movement has Fly and Burrow for a creature with that speed.
 - A player sets the height of their own token in its menu.
+- The menu behind the feet in the turn line, of a character sheet and of a creature's block, has Climb and Swim, and Fly and Burrow for a creature with that speed. In the Effects tab of a character's sheet the DM finds the next save of a disease or a poison and whom Charmed or Frightened comes from, in the opened row.
 
 ### Added (cards at the table)
 - What the server asks or tells in play now has a card: a check or save the DM asks for (the player rolls it or types the d20, the DM sees who has rolled), reminders of the table's own rules with **Ask for the save** and **Roll on table**, lair actions on initiative count 20, legendary actions left, and Turn Undead and Turn the Unholy with their result.

@@ -12,12 +12,14 @@ import {
   previewRevealsFor,
   previewTokens,
   previewSheetNamed,
+  previewHp,
   previewPlane,
   resolvePreviewSelection,
   followStepTokens,
   type PreviewSelection,
 } from '../previewSelection';
 import type { CampaignMembership, Token } from '@/types';
+import type { EffectView } from '@/types/effects';
 import { TokenLayer, TokenType } from '@/types';
 
 const token = (over: Partial<Token> & { id: string; name: string }): Token => ({
@@ -435,5 +437,27 @@ describe('the sheet a previewed token names (previewSheetNamed)', () => {
   });
   it('names none without the campaign\'s sheets', () => {
     expect(previewSheetNamed(null, shown, controls)('pc')).toBe(false);
+  });
+  it('names none by a bar on a token whose name or identity is kept, as the server does (tokenSentTo)', () => {
+    for (const secret of [{ nameHidden: true }, { obscured: true }]) {
+      const kept = [token({ id: 'k', name: 'k', characterId: 'bar', showHpBar: true, ...secret })];
+      expect(previewSheetNamed(sheets, kept, controls)('bar')).toBe(false);
+    }
+  });
+});
+
+describe('the hit points of a sheet in Player Preview (previewHp)', () => {
+  const cache = { pc: { current: 15, max: 16, temp: 2 }, other: { current: 4, max: 9, temp: 0 } };
+  const gives = (amount: number, more: Partial<EffectView> = {}) => ({
+    id: `e${amount}`, targetCharacterId: 'pc', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false,
+    effect: { id: `e${amount}`, name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount }] }, ...more,
+  }) as unknown as EffectView;
+
+  it('are without what an effect hidden from the players gives, the current ones no higher', () => {
+    expect(previewHp(cache, [gives(5, { hidden: true })])).toEqual({ ...cache, pc: { current: 11, max: 11, temp: 2 } });
+  });
+
+  it('are the GM’s own where nothing is hidden, or the hidden one only waits', () => {
+    expect(previewHp(cache, [gives(5), gives(3, { hidden: true, pending: true })])).toEqual(cache);
   });
 });

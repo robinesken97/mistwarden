@@ -331,6 +331,7 @@ const GM_ROTATE = [...ROTATE, TELEPORT, PUSH, 'Size [1 × 1]'];
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
 const GM_ITEMS = [
+  'Apply effect',
   'Edit Token (brand, bold)',
   'Add to Initiative (accent)',
   'Affliction',
@@ -447,6 +448,7 @@ describe("the DM's token menu", () => {
     expect(rows()).toEqual([
       ...GM_ROTATE,
       'Roll...',
+      'Apply effect',
       'Edit Token (brand, bold)',
       'Add to Initiative (accent)',
       'Affliction',

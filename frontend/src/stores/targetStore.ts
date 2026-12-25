@@ -65,11 +65,13 @@ interface TargetState {
   result: TargetResult | null;
   /** The one target of the last action sent, for "again". */
   last: { mapId: string; actorTokenId: string; key: string; target: string } | null;
+  /** The tokens drawn for this viewer (tableSeen); null until the map has said. No other can be marked, from whatever list. */
+  drawn: ReadonlySet<string> | null;
 }
 
 const EMPTY = { choice: null, marks: [], area: null, picked: null, sending: false, refusal: null } satisfies Partial<TargetState>;
 
-export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, last: null }));
+export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, last: null, drawn: null }));
 
 const { getState: get, setState: set } = useTargets;
 
@@ -105,8 +107,8 @@ export function targetsComplete({ choice, marks, area }: Pick<TargetState, 'choi
 
 /** A creature was pressed, on the map or in the list: one target is sent at once, of several it is marked or unmarked, for rays it takes one more. */
 export function pressTarget(tokenId: string): void {
-  const { choice, marks, sending } = get();
-  if (!choice || sending || (tokenId === choice.actorTokenId && !choice.self)) return;
+  const { choice, marks, sending, drawn } = get();
+  if (!choice || sending || (tokenId === choice.actorTokenId && !choice.self) || (drawn && !drawn.has(tokenId))) return;
   const { need } = choice;
   if (need.kind === 'one') {
     set({ marks: [tokenId], refusal: null });
@@ -115,6 +117,19 @@ export function pressTarget(tokenId: string): void {
     const on = marks.includes(tokenId);
     if (on || marks.length < need.max) set({ marks: on ? marks.filter((id) => id !== tokenId) : [...marks, tokenId], refusal: null });
   } else if (need.kind === 'rays' && marks.length < need.count) set({ marks: [...marks, tokenId], refusal: null });
+}
+
+/** Whether a press on a creature takes it now: an open choice of creatures, not of an area. */
+export const takesCreatures = ({ choice }: Pick<TargetState, 'choice'>): boolean => choice !== null && choice.need.kind !== 'area';
+
+/** Escape: the question or the result goes first, then the marks, then the choice. False when there was nothing to let go. */
+export function escapeTargets(): boolean {
+  const { choice, marks, sending, refusal, result } = get();
+  if (refusal || result) clearTargetResult();
+  else if (marks.length > 0 && !sending) set({ marks: [] });
+  else if (choice) cancelTargets();
+  else return false;
+  return true;
 }
 
 /** Take back one ray, by its place in `marks`. */
@@ -185,6 +200,7 @@ export function targetAgain({ choice, last }: Pick<TargetState, 'choice' | 'last
  */
 export function tableSeen({ mapId, there, drawn }: { mapId: string | null; there: ReadonlySet<string>; drawn: ReadonlySet<string> }): void {
   const { choice, marks, last, refusal } = get();
+  set({ drawn });
   if (last && (last.mapId !== mapId || !drawn.has(last.target))) set({ last: null });
   if (!choice) return;
   if (choice.mapId !== mapId || !there.has(choice.actorTokenId)) return cancelTargets();

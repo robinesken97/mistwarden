@@ -21,7 +21,7 @@ function token(extra: Partial<Token> = {}): Token {
 /** A spy that stands in for any of the actions. */
 const spy = () => vi.fn<(...args: unknown[]) => void>();
 
-function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => void>> {
+function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock' | 'applyEffect'>, Mock<(...args: unknown[]) => void>> {
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
@@ -171,6 +171,34 @@ describe('Temporary HP...', () => {
     const wolf = token();
     commandOf(tokenMenuItems(wolf, ctx), 'temporary-hp').run?.();
     expect(ctx.actions.grantTemporaryHp).toHaveBeenCalledWith(wolf);
+  });
+});
+
+describe('Stat block and Apply effect', () => {
+  const block = { ac: 13, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } };
+  const withBoth = (extra: Partial<TokenMenuContext> = {}) => context({ actions: { ...actions(), statBlock: spy(), applyEffect: spy() }, ...extra });
+
+  it('are the DM’s, on a creature with a block; its sheet stands in the block’s place', () => {
+    const wolf = token({ statBlock: block });
+    const ctx = withBoth();
+    const items = tokenMenuItems(wolf, ctx);
+    expect(labels(items)).toEqual(expect.arrayContaining(['Stat block', 'Apply effect']));
+    commandOf(items, 'stat-block').run?.();
+    expect(ctx.actions.statBlock).toHaveBeenCalledWith(wolf);
+    commandOf(items, 'apply-effect').run?.();
+    expect(ctx.actions.applyEffect).toHaveBeenCalledWith(wolf);
+
+    expect(labels(tokenMenuItems(token(), withBoth()))).not.toContain('Stat block');
+    const lich = token({ statBlock: block, characterId: 'npc' });
+    expect(labels(tokenMenuItems(lich, withBoth({ mayViewSheet: true })))).not.toContain('Stat block');
+    // Its sheet left the campaign: a press opens the block then, and so does the menu.
+    expect(labels(tokenMenuItems(lich, withBoth()))).toContain('Stat block');
+  });
+
+  it('are nobody else’s', () => {
+    for (const role of [CampaignRole.PLAYER, CampaignRole.SPECTATOR]) {
+      expect(labels(tokenMenuItems(token({ statBlock: block }), withBoth({ role })))).toEqual(['Rotate Left', 'Rotate Right']);
+    }
   });
 });
 

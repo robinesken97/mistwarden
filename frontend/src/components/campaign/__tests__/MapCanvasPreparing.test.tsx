@@ -456,43 +456,10 @@ describe('on a map being prepared', () => {
 });
 
 describe('a stat block card’s roll buttons', () => {
-  /** The token card's Stat block (the token bar over the token has one too). */
-  const cardStatBlock = () => screen.getAllByRole('button', { name: 'Stat block' }).find((b) => !b.closest('[role=toolbar]'))!;
-
   it('roll as the token menu’s Roll... does, secret while the DM prepares', async () => {
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
     expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true, tokenId: 'tok-wolf', mapId: 'map-prepared' }));
-  });
-
-  // The card the click brings up holds Stat block while the pointer still rests on the token.
-  it('offer Stat block on the card of a clicked token the pointer is still over', () => {
-    h.set({ viewedMap: TABLE });
-    render(<MapCanvas />);
-    show(wolf());
-    mouse.move(surface(), square(0, 19));
-    expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
-    click(square(0, 19));
-    mouse.move(surface(), square(0, 19));
-    expect(cardStatBlock()).toBeInTheDocument();
-  });
-
-  it('open from the token card’s Stat block, and from a double-click on the token', () => {
-    h.set({ viewedMap: TABLE });
-    render(<MapCanvas />);
-    show(wolf(), token('tok-lich', 4, 19));
-    click(square(4, 19));
-    click(square(4, 19));
-    expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
-    expect(useStatBlockCards.getState().cards).toEqual([]);
-
-    click(square(0, 19));
-    click(square(0, 19));
-    expect(useStatBlockCards.getState().cards.map((c) => c.tokenId)).toEqual(['tok-wolf']);
-    act(() => { useStatBlockCards.getState().close('tok-wolf'); });
-    mouse.leave(surface());
-    fireEvent.click(cardStatBlock());
-    expect(screen.getByRole('region', { name: 'Wolf stat block' })).toBeInTheDocument();
   });
 
   it('roll for the whole table on its map', async () => {

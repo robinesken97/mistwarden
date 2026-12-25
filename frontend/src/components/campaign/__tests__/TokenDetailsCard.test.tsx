@@ -85,29 +85,6 @@ describe('TokenDetailsCard', () => {
   });
 });
 
-it('offers the DM’s Stat block as a soft button with its words under the head, after Close, at every width (ctrl mock 1)', () => {
-  const open = vi.fn();
-  const { rerender } = render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} onStatBlock={open} />);
-  const button = screen.getByRole('button', { name: 'Stat block' });
-  expect(button).toHaveTextContent('Stat block');
-  expect(button.compareDocumentPosition(screen.getByRole('button', { name: 'Close details' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-  fireEvent.click(button);
-  expect(open).toHaveBeenCalledOnce();
-
-  // The row has room for the words on a phone too: the icon-only form is gone.
-  rerender(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} onStatBlock={open} statBlockIconOnly />);
-  expect(screen.getByRole('button', { name: 'Stat block' })).toHaveTextContent('Stat block');
-  // Apply effect needs a campaign (its players): none here.
-  expect(screen.queryByRole('button', { name: 'Apply effect' })).toBeNull();
-});
-
-it('names the button Sheet for a character’s token', () => {
-  const open = vi.fn();
-  render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} onStatBlock={open} statBlockLabel="Sheet" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Sheet' }));
-  expect(open).toHaveBeenCalledOnce();
-});
-
 // Without CSS capitals, so a typed condition reads as typed, as in the roster.
 it('names each condition as the token carries it, in both layouts', () => {
   const marked = { ...wolf, conditions: ['Poisoned', 'marked by the hag'] } as Token;
