@@ -33,13 +33,14 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentr
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
-import { sheetKeepingHiddenSaves } from '../utils/concentrationSaves';
+import { sheetKeepingHiddenSaves, withoutConcentration } from '../utils/concentrationSaves';
 import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, hpMaxBonuses, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp, withinMaximum } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
+import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
 import logger from '../utils/logger';
@@ -49,6 +50,7 @@ import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/pris
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
+import { isRaging } from '../utils/rules/effects/turn';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
@@ -917,6 +919,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
+    // "You can't ... concentrate on them while raging" (SRD 5.1, Rage): a save that starts a rage ends the concentration it still
+    // holds where the campaign's concentration rule is on Auto; the effects it held end below, as for any dropped one.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && character.campaignId !== null
+      && (sheetData as { concentration?: unknown }).concentration && isRaging(sheetData) && !isRaging(character.data)
+      && (await campaignConcentrationMode(character.campaignId)) === 'auto') sheetData = withoutConcentration(sheetData);
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
     // Run under the row's lock, in the transaction that writes the sheet: an effect that starts or ends meanwhile changes the

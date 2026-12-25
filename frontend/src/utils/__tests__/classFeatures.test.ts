@@ -1,0 +1,113 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * SRD 5.1 class features on the sheet's side: the riders offered on a damage roll (Rage in heavy armor, Improved Divine
+ * Smite on from the start), a rage that starts while concentrating, the rages of a barbarian 20, and the bonus actions.
+ */
+import { describe, expect, it } from 'vitest';
+import { addableRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { riderState } from '@/components/sheet/tab-sheet/fight/model';
+import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
+import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
+import { addFeaturesWithUses } from '@/utils/featureUses';
+import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
+import { addEffect } from '@/utils/sheetMechanics';
+import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
+
+const stats = Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((k) => [k, { score: 16, modifier: 3 }]));
+const sheet = (name: string, level: number, extra: object = {}) => ({ class: name, level, classes: [{ name, level }], stats, proficiencyBonus: 4, ...extra }) as unknown as Sheet;
+const plate = { name: 'Plate', kind: 'armor', equipped: true };
+const features = (...entries: object[]) => ({ featuresAndTraits: entries.map((e) => ({ description: '', ...e })) });
+
+const smites = features(
+  { name: 'Divine Smite', rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, type: 'radiant' } },
+  { name: 'Improved Divine Smite', rider: { dice: { count: 1, sides: 8 }, type: 'radiant', always: true } },
+  { name: 'Lifedrinker', rider: { bonus: { ability: 'cha', min: 1 }, type: 'necrotic' } },
+  { name: 'Rage', rider: { bonus: 2, when: ['noHeavyArmor'] } },
+);
+const paladin = sheet('Paladin', 11, { ...smites, inventory: [{ name: 'Longsword', equipped: true }, { name: 'Longbow', equipped: true }], spellcasting: { slots: { 1: { total: 4, expended: 0 } } } });
+const attack = (name: string) => deriveAttacks(paladin, sheetModifiers(paladin)).find((a) => a.name === name)!;
+
+describe('damage riders', () => {
+  it('Rage damage is not offered in heavy armor', () => {
+    const offered = (inventory: object[]) => damageRiderOptions(sheet('Barbarian', 9, { ...features({ name: 'Rage', rider: { bonus: 3 } }), inventory })).map((o) => o.name);
+    expect(offered([])).toEqual(['Rage']);
+    expect(offered([plate])).toEqual([]);
+  });
+
+  it('a paladin 11 has Improved Divine Smite on for a longsword, not for a longbow; every other rider is off', () => {
+    const on = (name: string) => alwaysPicks<{ name: string; id: string }>([], addableRiders(attack(name), paladin)).map((p) => p.name);
+    expect(addableRiders(attack('Longsword'), paladin).map((o) => o.name)).toEqual(['Divine Smite', 'Improved Divine Smite', 'Lifedrinker', 'Rage']);
+    expect(on('Longsword')).toEqual(['Improved Divine Smite']);
+    expect(on('Longbow')).toEqual([]);
+  });
+
+  it('a pick by hand stands: one taken off stays off, one added is not doubled', () => {
+    const options = addableRiders(attack('Longsword'), paladin);
+    const off = [{ name: 'Improved Divine Smite', id: 'a', undone: true }];
+    expect(alwaysPicks(off, options)).toBe(off);
+    const added = [{ name: 'Improved Divine Smite', id: 'b' }];
+    expect(alwaysPicks(added, options)).toBe(added);
+  });
+
+  it('the new sheet\'s switch reads on with that pick and 1d8 radiant, and off for the others', () => {
+    const options = addableRiders(attack('Longsword'), paladin);
+    const picks = alwaysPicks<{ name: string; id: string }>([], options);
+    const states = Object.fromEntries(options.map((o) => [o.name, riderState(o, { sheet: paladin, pick: picks.find((p) => p.name === o.name), used: null })]));
+    expect(states['Improved Divine Smite']).toMatchObject({ on: true, dice: '1d8', type: 'radiant' });
+    expect(Object.values(states).filter((s) => s.on)).toHaveLength(1);
+  });
+});
+
+describe('a rage that starts', () => {
+  const concentrating = sheet('Barbarian', 5, { concentration: { spell: 'Bless' }, activeEffects: [{ id: 'b', name: 'Bless', until: 'concentration' }] });
+  const start = (mode?: 'auto' | 'suggest' | 'manual') => addEffect(concentrating, { id: 'r', name: 'Rage' }, () => 1, mode);
+  it('ends the concentration and what hangs on it where the campaign does so by itself', () => {
+    expect(start('auto').concentration).toBeNull();
+    expect(start('auto').activeEffects?.map((e) => e.name)).toEqual(['Rage']);
+  });
+  it('leaves it on suggest, on manual and where nobody says', () => {
+    for (const mode of ['suggest', 'manual', undefined] as const) expect(start(mode).concentration).toEqual({ spell: 'Bless' });
+  });
+  it('another effect leaves it, and so does a second Rage', () => {
+    expect(addEffect(concentrating, { id: 'x', name: 'Blessed' }, () => 1, 'auto').concentration).toEqual({ spell: 'Bless' });
+    const raging = { ...concentrating, activeEffects: [{ id: 'r', name: 'Rage' }] } as Sheet;
+    expect(addEffect(raging, { id: 'r2', name: 'Rage' }, () => 1, 'auto').concentration).toEqual({ spell: 'Bless' });
+  });
+});
+
+describe('Rage at level 20', () => {
+  const at = (classLevel: number, rages: string) => ({ className: 'Barbarian', classLevel, columns: { Rages: rages } });
+  const rage = (max: number) => ({ name: 'Rage', description: '', uses: { max, used: 3, recharge: 'long' as const } });
+  it('loses its count, a count typed by hand stays', () => {
+    expect(addFeaturesWithUses([rage(6)], [], at(19, '6'), at(20, 'Unlimited'))[0]).toEqual({ name: 'Rage', description: '' });
+    expect(addFeaturesWithUses([rage(9)], [], at(19, '6'), at(20, 'Unlimited'))[0]).toEqual(rage(9));
+    expect(addFeaturesWithUses([rage(5)], [], at(16, '5'), at(17, '6'))[0]).toEqual(rage(6));
+  });
+});
+
+describe('bonus actions', () => {
+  const ki = (used = 0, name = 'Ki') => ({ name, pool: { max: 5, used, recharge: 'short' } });
+  const list = (data: Sheet) => bonusActions(data).map((a) => [a.feature, a.does, a.cost && `${a.cost.amount} of ${a.cost.left}`]);
+
+  it('a monk spends 1 ki on Dodge, Disengage or Dash', () => {
+    expect(list(sheet('Monk', 5, features(ki(2, 'Ki Points'))))).toEqual([
+      ['Patient Defense', ['dodge'], '1 of 3'],
+      ['Step of the Wind', ['disengage', 'dash'], '1 of 3'],
+    ]);
+  });
+
+  it('a thief\'s and a ranger\'s cost nothing', () => {
+    expect(list(sheet('Rogue', 3, features({ name: 'Cunning Action' }, { name: 'Fast Hands' })))).toEqual([
+      ['Cunning Action', ['dash', 'disengage', 'hide'], undefined],
+      ['Fast Hands', ['useObject', 'sleightOfHand', 'thievesTools'], undefined],
+    ]);
+    expect(list(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual([['Vanish', ['hide'], undefined]]);
+    expect(bonusMoves(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual({ hide: {} });
+  });
+
+  it('the free way goes before the one that costs ki, each action on its own', () => {
+    const both = bonusMoves(sheet('Monk', 14, features({ name: 'Vanish' }, ki())));
+    expect(both).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: { ki: { left: 5, max: 5 } }, hide: {} });
+    expect(bonusActions(undefined)).toEqual([]);
+  });
+});

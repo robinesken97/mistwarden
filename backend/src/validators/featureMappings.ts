@@ -45,6 +45,7 @@ export const featureMappingSchema = z.object({
     recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
     column: z.string().trim().min(1).max(40).optional(),
     distinct: z.literal(true).optional(),
+    unlimitedFrom: z.number().int().min(1).max(20).optional(),
   }).strict().optional(),
   pool: featurePoolSchema.optional(),
   grant: featureGrantSchema.optional(),
@@ -82,6 +83,18 @@ export const featureMappingSchema = z.object({
     hoursDivisor: z.number().int().min(1).max(20).optional(),
   }).strict().optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
+
+/**
+ * What a mapping's writer is told beside the answer: a damage rider without a `type` takes the weapon's (rules/effects/attacks.ts
+ * attackDamage), which is right for Sneak Attack and wrong for a feature that names a type of its own.
+ */
+export function riderWarnings(mapping: Pick<FeatureMapping, 'rider' | 'effects'>): string[] {
+  const untyped = [
+    ...(mapping.rider && !mapping.rider.type ? ['rider'] : []),
+    ...(mapping.effects ?? []).flatMap((e) => (e.modifiers.some((m) => m.kind === 'rider' && !m.rider.type) ? [`effect ${e.name}: rider`] : [])),
+  ];
+  return untyped.map((where) => `${where}: no damage type given, so its damage has the weapon's type`);
+}
 
 const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
 

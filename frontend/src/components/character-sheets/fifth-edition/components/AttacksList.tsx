@@ -55,7 +55,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { carriedSymbol, classPicture, itemSymbol, smiteIcon, spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
 import { featureSourceOf } from '@/utils/termElement';
-import type { RiderOption } from '@/utils/featureBlocks';
+import { alwaysPicks, type RiderOption } from '@/utils/featureBlocks';
 import { castLevels, riderTurn, riderUsed, ownTurnRider, spendsOnCast } from '@/utils/sheetMechanics';
 import { creatureTypeWord, riderDamage } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
@@ -423,7 +423,7 @@ const AttackEntry: React.FC<{
   riderLive?: RiderLive; turnKey: string | null; /** A fight this character is in, and another creature's turn. */ othersTurn: boolean; targetType?: string;
   /** What Add put on this attack's next damage roll. */
   added: RiderPick[]; setAdded: React.Dispatch<React.SetStateAction<RiderPick[]>>;
-}> = ({ symbol, attack, derived, crit = false, kill = false, hit = null, riders, heldRiders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle, hints, riderLive, turnKey, othersTurn, targetType, added, setAdded }) => {
+}> = ({ symbol, attack, derived, crit = false, kill = false, hit = null, riders, heldRiders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle, hints, riderLive, turnKey, othersTurn, targetType, added: picked, setAdded }) => {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
   const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
@@ -456,6 +456,8 @@ const AttackEntry: React.FC<{
   // The class features the roll menu adds that this weapon allows, with the ones the player pressed Add on: their dice go on the next damage roll of this weapon (any line), then the buttons read Add again.
   const riderSheet = sheet as FifthEditionCharacterData | undefined;
   const menu = derived && !derived.spellAttack ? addableRiders(derived, riderSheet) : [];
+  // Improved Divine Smite is on without a press (alwaysPicks); taken off, it stays off until it is added again.
+  const added = alwaysPicks(picked, menu);
   const pickOf = (o: RiderOption) => added.find((a) => a.name === o.name && !a.undone);
   const spentPickOf = (o: RiderOption) => added.find((a) => a.name === o.name && a.undone && riderSheet?.riderUses?.some((u) => u.id === a.id));
   // Once a turn and already saved for this one, by another roll than the pick's own (its save may be on a second try).
