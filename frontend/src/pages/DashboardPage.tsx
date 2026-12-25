@@ -10,7 +10,7 @@
 // campaign cards became rows with their actions behind "...".
 // ============================================
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -33,7 +33,9 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { Avatar } from '@/components/common/Avatar';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
-import { RowMore, useRowMenu } from '@/components/campaign/panelList';
+import { useRowMenu } from '@/components/campaign/panelList';
+import { EndMore, facts, since } from '@/components/common/rowParts';
+import { characterRing, classFacts } from '@/components/character/characterFacts';
 import type { MenuItem } from '@/components/ui/menu';
 import { apiErrorMessage } from '@/utils/errors';
 import api from '@/services/api';
@@ -55,25 +57,7 @@ const STATUS: Record<CampaignStatus, string> = {
   INACTIVE: 'Inactive',
 };
 
-function lastPlayed(date: string | null): string {
-  if (!date) return 'Never played';
-  const days = Math.floor((Date.now() - new Date(date).getTime()) / 86_400_000);
-  const ago = (n: number, unit: string) => `Last played ${n} ${unit}${n === 1 ? '' : 's'} ago`;
-  if (days <= 0) return 'Last played today';
-  if (days === 1) return 'Last played yesterday';
-  if (days < 7) return ago(days, 'day');
-  if (days < 30) return ago(Math.floor(days / 7), 'week');
-  if (days < 365) return ago(Math.floor(days / 30), 'month');
-  return ago(Math.floor(days / 365), 'year');
-}
-
-/** A row's second line: whole parts with a short hairline between them. */
-const facts = (...parts: ReactNode[]) => (
-  <span className="library-row-parts">{parts.filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}</span>
-);
-
-/** The slot of a row's "...": 44 px, its dots on the row's right line, taking no height. Empty where a row has none, so that all lines break alike. */
-const MORE_SLOT = 'relative z-10 -my-2 flex w-11 shrink-0 justify-end';
+const lastPlayed = (date: string | null) => (date ? since('Last played', date) : 'Never played');
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
@@ -153,11 +137,7 @@ export default function DashboardPage() {
     return membership?.role || CampaignRole.PLAYER;
   };
 
-  const more = (name: string, key: string) => (
-    <span className={MORE_SLOT}>
-      <span className="-mr-3.5"><RowMore name={name} menuKey={key} open={menu?.key === key} onPress={toggleMenu} /></span>
-    </span>
-  );
+  const more = (name: string, key: string) => <EndMore name={name} menuKey={key} open={menu?.key === key} onPress={toggleMenu} />;
 
   // The menu that is open: a campaign's, or the one beside "Create campaign".
   const menuCampaign = campaigns.find((c) => `campaign:${c.id}` === menu?.key);
@@ -282,7 +262,7 @@ export default function DashboardPage() {
                   )}
                   label={`Open ${campaign.name}`}
                   onOpen={() => navigate(`/campaigns/${campaign.id}`)}
-                  trailing={mayDelete ? more(campaign.name, `campaign:${campaign.id}`) : <span className={MORE_SLOT} />}
+                  trailing={mayDelete ? more(campaign.name, `campaign:${campaign.id}`) : <EndMore />}
                 />
               );
             })}
@@ -320,19 +300,20 @@ export default function DashboardPage() {
         <div className="max-md:[&>:first-child>.group-head]:[--sub-air:var(--row-air)]">
           {/* Also while the list is loading or could not be read: the way to My Characters stays. */}
           <RowGroup title="Your characters" icon={UserRound} headAs="h2">
-            {characters.slice(0, 2).map((character) => (
-              <OpenRow
-                key={character.id}
-                lead={character.tokenImageUrl
-                  ? <img src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
-                  : <RingSymbol><span className="font-bold uppercase [text-box:trim-both_cap_alphabetic]">{character.name[0]}</span></RingSymbol>}
-                title={character.name}
-                line={gameSystemName(character.gameSystem)}
-                label={`Open ${character.name}`}
-                onOpen={() => navigate('/characters')}
-                trailing={ROW_CHEVRON}
-              />
-            ))}
+            {characters.slice(0, 2).map((character) => {
+              const classes = classFacts(character.classes);
+              return (
+                <OpenRow
+                  key={character.id}
+                  lead={characterRing(character)}
+                  title={character.name}
+                  line={classes.length ? facts(...classes) : gameSystemName(character.gameSystem)}
+                  label={`Open ${character.name}`}
+                  onOpen={() => navigate('/characters')}
+                  trailing={ROW_CHEVRON}
+                />
+              );
+            })}
             {characters.length > 0 || !charactersQuery.data ? (
               <OpenRow
                 lead={<RingSymbol><Users /></RingSymbol>}

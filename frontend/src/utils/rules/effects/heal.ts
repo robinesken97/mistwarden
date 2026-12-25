@@ -21,6 +21,9 @@ export function featureHealOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' |
   return undefined;
 }
 
+/** Whether a use heals nothing and only ends a condition (`cure` as a list). */
+export const healsNothing = (heal: FeatureHeal): boolean => Array.isArray(heal.cure) && heal.points === undefined && !heal.dice && heal.amount === undefined;
+
 /** The dice a use rolls ("1d10+7"), or the plain number where it rolls none; null for a feature whose user chooses the points. */
 export function healExpression(heal: FeatureHeal, sheet: unknown): string | null {
   if (heal.points !== undefined) return null;
@@ -48,6 +51,8 @@ export function healSpent(features: readonly FeatureEntry[], index: number, heal
   if (!entry) return { problem: 'That feature is not on the sheet' };
   const left = healPointsLeft(heal, entry, sheet);
   if (left !== null && points > left) return { problem: `${entry.name} has only ${left} ${left === 1 ? 'point' : 'points'} to give` };
+  // One that only ends a condition counts nothing: its action is its price (Stillness of Mind).
+  if (!heal.cost && healsNothing(heal)) return { features: [...features] };
   if (heal.cost) return namedCostAfter(features, costPayerNames(heal.cost), costAmount(heal.cost, sheet), sheet);
   const changed = (next: FeatureEntry) => ({ features: features.map((f, i) => (i === index ? next : f)) });
   if (heal.points === 'pool') return changed({ ...entry, pool: spendFromPool(readFeaturePool(entry.pool)!, points, sheet).pool });

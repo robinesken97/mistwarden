@@ -15,6 +15,7 @@ import type { CreatureTemplate } from '@/types';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: null }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -124,7 +125,7 @@ describe('the SRD credit in the Creature Library', () => {
     api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: true });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 
-    expect(await screen.findByRole('button', { name: 'Import 5E SRD Creatures' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Import 5E SRD creatures' })).toBeInTheDocument();
     expect(screen.getByText(CREDIT).textContent).toBe(SRD_ATTRIBUTION);
   });
 });

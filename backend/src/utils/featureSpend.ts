@@ -17,7 +17,7 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
-import { addGrantedDie, costAmount, costPayerNames, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
+import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, namedCostAfter, spellDie } from './rules/effects/dice';
 import type { AutomationMode } from './rules/hitPoints';
 
@@ -191,10 +191,11 @@ export async function dieActionOf(characterId: string, index: number, name: stri
   const entry = collectSheetFeatures(found.data)[index];
   if (!entry || entry.name !== name) return refused(`The features changed meanwhile: ${name} is no longer there`);
   if (!entry.die) return refused(`${entry.name} rolls no die`);
-  if (!entry.die.on.includes(kind as never)) return refused(`${entry.name} is not for this roll`);
-  const sides = dieActionSides(entry.die, found.data);
-  if (!dieRollsNone(entry.die.do) && sides === undefined) return refused(`${entry.name} gives no die at this level`);
-  return { ok: true, action: entry.die, sides };
+  const action = dieActionFor(entry, kind);
+  if (!action) return refused(`${entry.name} is not for this roll`);
+  const sides = dieActionSides(action, found.data);
+  if (!dieRollsNone(action.do) && sides === undefined) return refused(`${entry.name} gives no die at this level`);
+  return { ok: true, action, sides };
 }
 
 /**
@@ -208,8 +209,10 @@ export async function takeDieCost(tx: Prisma.TransactionClient, characterId: str
   if (!fresh) return notHere;
   const sheet = sheetOf(fresh);
   const features = collectSheetFeatures(sheet);
-  const action = features[index]?.die;
-  if (features[index]?.name !== name || !action) return refused(`The features changed meanwhile: ${name} is no longer there`);
+  const entry = features[index];
+  // The same one the roll was built from: the feature's action, or the other its use buys.
+  const action = entry?.die && (entry.die.do === expected.do ? entry.die : entry.die.on.concat(REROLL_ROLL_KINDS).map((kind) => dieActionFor(entry, kind)).find((a) => a?.do === expected.do));
+  if (entry?.name !== name || !action) return refused(`The features changed meanwhile: ${name} is no longer there`);
   if (action.do !== expected.do || dieActionSides(action, sheet) !== expected.sides) return refused(`${name} changed meanwhile`);
   const charged = dieCostAfter(features, index, sheet);
   if ('problem' in charged) return refused(charged.problem);

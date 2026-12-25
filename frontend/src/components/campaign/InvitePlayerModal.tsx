@@ -10,12 +10,13 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Mail, Loader2, User as UserIcon } from 'lucide-react';
+import { Loader2, Search, UserPlus } from 'lucide-react';
 import { api } from '@/services/api';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useToast } from '@/contexts/ToastContext';
 import type { InvitableUser } from '@/types';
 import { Block, BlockStack, Button, Hint, Modal, SCROLL_TO_EDGE, Field, Input } from '@/components/ui';
+import { RowGroup } from '@/components/ui/Row';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import RadioRow, { RadioList } from '@/components/character/RadioRow';
 import { cn } from '@/utils/cn';
@@ -143,8 +144,8 @@ export default function InvitePlayerModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Invite Player"
-      icon={Mail}
+      title="Invite player"
+      icon={UserPlus}
       size="sm"
       closeDisabled={sending}
       fitContent
@@ -158,7 +159,6 @@ export default function InvitePlayerModal({
             onClick={handleInvite}
             disabled={!selectedUserId}
             loading={sending}
-            icon={Mail}
             className="sm:min-w-32!"
           >
             {sending ? 'Sending' : 'Invite'}
@@ -169,7 +169,7 @@ export default function InvitePlayerModal({
       {/* Only the list of matches scrolls (RadioList `scrolls`, as the transfer dialog's): the search field, the note about more matches and the email switch stay in sight. The outer box scrolls only where even the list at its smallest does not fit (a window a few lines high), so nothing is out of reach; 12 px of room each side for a row's fill, 4 above and below. */}
       <Block className="min-h-0 flex-1">
       <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
-        <BlockStack className="min-h-0 flex-1">
+        <BlockStack className="min-h-0 flex-1 gap-4!">
           {/* The note under the search field is 12 px from the block's first row, whose own 12 px of air make the 24 px of ink to the first ring. */}
           <Block className="min-h-0">
             <Field
@@ -178,41 +178,48 @@ export default function InvitePlayerModal({
               hint="Type at least 2 letters of their display name, or the whole name if it is one letter long."
             >
               {(field) => (
-                <Input
-                  {...field}
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  maxLength={50}
-                  autoComplete="off"
-                  data-autofocus
-                  disabled={sending}
-                />
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+                  <Input
+                    {...field}
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    maxLength={50}
+                    autoComplete="off"
+                    data-autofocus
+                    disabled={sending}
+                    placeholder="Display name"
+                    className="h-11 rounded-[10px]! bg-canvas! pl-10! text-base"
+                  />
+                </div>
               )}
             </Field>
 
             {!searching && users.length > 0 && (
-              <RadioList label="People who match" scrolls="min-h-33">
-                {users.map((user) => (
-                  <RadioRow
-                    key={user.id}
-                    name="invitee"
-                    value={user.id}
-                    checked={selectedUserId === user.id}
-                    onChange={() => { setSelectedUserId(user.id); setError(''); }}
-                    disabled={sending}
-                    // The picture is how two people with the same name are told apart.
-                    lead={user.avatarUrl ? (
-                      <img src={user.avatarUrl} alt="" className="size-10 rounded-full object-cover" />
-                    ) : (
-                      <span className="grid size-10 place-items-center rounded-full bg-moss-green/20" aria-hidden="true">
-                        <UserIcon className="size-5 text-brand-ink" />
-                      </span>
-                    )}
-                    title={user.displayName}
-                  />
-                ))}
-              </RadioList>
+              <RowGroup title="People who match" count={users.length} className="flex min-h-0 flex-col">
+                <RadioList label="People who match" scrolls="min-h-33">
+                  {users.map((user) => (
+                    <RadioRow
+                      key={user.id}
+                      name="invitee"
+                      value={user.id}
+                      checked={selectedUserId === user.id}
+                      onChange={() => { setSelectedUserId(user.id); setError(''); }}
+                      disabled={sending}
+                      quiet
+                      lead={user.avatarUrl ? (
+                        <img src={user.avatarUrl} alt="" className="size-10 rounded-full object-cover" />
+                      ) : (
+                        <span className="grid size-10 place-items-center rounded-full bg-fill font-bold text-ink-secondary" aria-hidden="true">
+                          {user.displayName.charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      title={user.displayName}
+                    />
+                  ))}
+                </RadioList>
+              </RowGroup>
             )}
 
             {!searching && hasMore && (
@@ -245,23 +252,27 @@ export default function InvitePlayerModal({
               regardless, so most of the time telling them yourself is enough.
               Note the label cannot name their email address — the invitable-users
               endpoint withholds addresses so a DM cannot harvest them. */}
-          <SettingsRow
-            bare
-            className="shrink-0"
-            label="Also email them an invitation"
-            hint={emailAvailable
-              ? "They'll see the invitation on their dashboard either way."
-              : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
-            hintId="invite-email-hint"
+          <div
+            // Under the matches the line stands right at the last row's foot, under a text 16 px below it.
+            className={cn('shrink-0 border-t border-hairline pt-3', !searching && users.length > 0 && !hasMore && '-mt-4')}
           >
-            <OnOff
+            <SettingsRow
+              bare
               label="Also email them an invitation"
-              checked={sendEmail && emailAvailable}
-              onChange={setSendEmail}
-              disabled={sending || !emailAvailable}
-              describedBy="invite-email-hint"
-            />
-          </SettingsRow>
+              hint={emailAvailable
+                ? "They'll see the invitation on their dashboard either way."
+                : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
+              hintId="invite-email-hint"
+            >
+              <OnOff
+                label="Also email them an invitation"
+                checked={sendEmail && emailAvailable}
+                onChange={setSendEmail}
+                disabled={sending || !emailAvailable}
+                describedBy="invite-email-hint"
+              />
+            </SettingsRow>
+          </div>
         </BlockStack>
       </div>
 

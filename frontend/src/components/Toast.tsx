@@ -83,7 +83,7 @@ export default function Toast({
           // In the app's one stack of notifications; without it (a page on its
           // own) above dialogs and side panels at the same spot. At most 448 px
           // wide, and 16 px inside both edges of a narrow screen.
-          className={host ? 'pointer-events-auto max-w-[min(28rem,calc(100vw-2rem))]' : 'fixed top-4 right-4 z-9998 max-w-[min(28rem,calc(100vw-2rem))]'}
+          className={host ? 'pointer-events-auto max-w-[min(28rem,calc(100vw-2rem))]' : 'fixed top-4 left-1/2 z-9998 w-max max-w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2'}
         >
           <ToastFace type={type} message={message} onClose={onClose} closeLabel="Close notification" />
         </motion.div>

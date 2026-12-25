@@ -35,9 +35,9 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   if (grants.resist?.length) modifiers.push({ kind: 'resist', damage: [...grants.resist], level: 'resistance' });
   if (grants.conditionImmunity?.length) modifiers.push({ kind: 'conditionImmunity', conditions: [...grants.conditionImmunity] });
   const adv = grants.saveAdvantage;
-  if (adv === 'all') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv' });
-  else if (adv === 'spells') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsSpell'] });
-  else for (const c of adv ?? []) if (AURA_SAVE_CONDITIONS[c]) modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: [AURA_SAVE_CONDITIONS[c]] });
+  if (adv === 'all') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', ...(grants.heard && { when: ['hears'] }) });
+  else if (adv === 'spells') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsSpell', ...(grants.heard ? ['hears' as const] : [])] });
+  else for (const c of adv ?? []) if (AURA_SAVE_CONDITIONS[c]) modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: [AURA_SAVE_CONDITIONS[c], ...(grants.heard ? ['hears' as const] : [])] });
   if (grants.weaponDie) modifiers.push({ kind: 'rider', rider: { dice: { count: grants.weaponDie.dice.count, sides: grants.weaponDie.dice.sides }, type: grants.weaponDie.type } });
   if (grants.hpMaxKept) modifiers.push({ kind: 'hpMaxKept' });
   if (grants.zeroHpRegain !== undefined) {

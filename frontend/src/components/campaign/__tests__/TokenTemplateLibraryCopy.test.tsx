@@ -46,15 +46,16 @@ beforeEach(() => {
 async function openCopyMenu() {
   render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
   await userEvent.click(await screen.findByText('Goblin'));
-  await userEvent.click(screen.getByTitle('Copy to another campaign'));
-  return screen.findByRole('button', { name: 'Curse of the Crow' });
+  await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Copy to campaign' }));
+  return screen.findByRole('menuitem', { name: 'Curse of the Crow' });
 }
 
 it('names the campaign the template was copied to', async () => {
   await userEvent.click(await openCopyMenu());
-  expect(await screen.findByText('Copied "Goblin" to Curse of the Crow.')).toBeInTheDocument();
+  expect(await screen.findByText('Copied “Goblin” to Curse of the Crow.')).toBeInTheDocument();
   expect(api.copyTokenTemplateToCampaign).toHaveBeenCalledWith('campaign-1', 'template-1', 'campaign-2');
-  expect(screen.queryByRole('button', { name: 'Curse of the Crow' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Curse of the Crow' })).not.toBeInTheDocument();
 });
 
 // The search, waiting for a pause in typing, also ran 300 ms after the
@@ -62,9 +63,9 @@ it('names the campaign the template was copied to', async () => {
 // so on a slow machine a copy made by then said nothing.
 it('loads the list once on opening, and leaves the message of a copy made soon after', async () => {
   await userEvent.click(await openCopyMenu());
-  expect(await screen.findByText('Copied "Goblin" to Curse of the Crow.')).toBeInTheDocument();
+  expect(await screen.findByText('Copied “Goblin” to Curse of the Crow.')).toBeInTheDocument();
   await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
-  expect(screen.getByText('Copied "Goblin" to Curse of the Crow.')).toBeInTheDocument();
+  expect(screen.getByText('Copied “Goblin” to Curse of the Crow.')).toBeInTheDocument();
   expect(api.listTokenTemplates).toHaveBeenCalledTimes(1);
 });
 
@@ -79,12 +80,11 @@ it('says why a copy was refused', async () => {
 it('sends one copy at a time', async () => {
   let finish: (value: TokenTemplate) => void = () => {};
   api.copyTokenTemplateToCampaign.mockReturnValue(new Promise<TokenTemplate>((resolve) => { finish = resolve; }));
-  const target = await openCopyMenu();
-  await userEvent.click(target);
-  expect(target).toBeDisabled();
-  await userEvent.click(target);
+  await userEvent.click(await openCopyMenu());
+  await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+  expect(screen.getByRole('menuitem', { name: 'Copy to campaign' })).toBeDisabled();
   expect(api.copyTokenTemplateToCampaign).toHaveBeenCalledTimes(1);
 
   finish({ ...goblin, id: 'copy-1', campaignId: 'campaign-2' });
-  await waitFor(() => expect(screen.getByText('Copied "Goblin" to Curse of the Crow.')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('Copied “Goblin” to Curse of the Crow.')).toBeInTheDocument());
 });

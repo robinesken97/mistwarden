@@ -1,5 +1,5 @@
 /**
- * "Back to login" on the two-factor code page goes back to the sign-in page.
+ * "Back to sign in" on the two-factor code page goes back to the sign-in page.
  *
  * The sign-in waiting for its code stayed set, so the sign-in page sent the
  * user straight back to the code page: there was no way back to try another
@@ -52,12 +52,12 @@ it('ends the waiting sign-in and stays on the sign-in page', async () => {
   fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'alice@example.com' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Another1!Password' } });
   fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
-  expect(await screen.findByRole('heading', { name: 'Two-Factor Authentication' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Two-factor authentication' })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Back to login' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
 
-  expect(await screen.findByRole('heading', { name: 'Welcome Back' })).toBeInTheDocument();
-  expect(screen.queryByRole('heading', { name: 'Two-Factor Authentication' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Two-factor authentication' })).not.toBeInTheDocument();
   // The server's half of the waiting sign-in is ended too.
   expect(logout).toHaveBeenCalledTimes(1);
 });

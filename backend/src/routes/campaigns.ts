@@ -18,6 +18,7 @@ import type { LeftForm } from '../services/transform';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearEventPrompts } from '../services/eventPrompts';
 import { closeRollProposals } from '../services/deathSaveProposals';
 import { deathSavesMode } from '../utils/rules/hitPoints';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
@@ -1304,6 +1305,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     clearCombatState(campaignId);
     clearStealth(campaignId);
     clearRollRequests(campaignId);
+    clearEventPrompts(campaignId);
 
     return res.status(200).json({
       message: 'Campaign deleted successfully',

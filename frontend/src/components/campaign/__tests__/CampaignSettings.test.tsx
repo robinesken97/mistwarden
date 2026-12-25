@@ -104,7 +104,7 @@ describe('CampaignSettings', () => {
 // refused anyone else; the Delete campaign card, was
 // offered to every GM, such as one the game was handed to.
 describe('the Delete campaign card', () => {
-  const tabs = () => screen.queryByRole('heading', { level: 2, name: 'Delete campaign' });
+  const tabs = () => screen.queryByRole('heading', { level: 3, name: 'Delete campaign' });
 
   it('is not offered to a GM who is neither the owner nor an administrator', () => {
     current = { ...campaign(), ownerId: 'someone-else' } as Campaign;
@@ -211,7 +211,7 @@ describe('the Campaign settings page', () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(screen.getAllByText('The Keep').length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Campaign settings' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back/ }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -220,12 +220,12 @@ describe('the Campaign settings page', () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: /Invite player/ }));
-    const invite = await screen.findByRole('dialog', { name: 'Invite Player' });
+    const invite = await screen.findByRole('dialog', { name: 'Invite player' });
 
     fireEvent.keyDown(invite, { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Invite Player' })).toBeNull());
-    expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Invite player' })).toBeNull());
+    expect(screen.getByRole('heading', { level: 2, name: 'Campaign settings' })).toBeInTheDocument();
   });
 
   it('closes only the Remove Player confirmation on Escape', async () => {
@@ -240,12 +240,12 @@ describe('the Campaign settings page', () => {
     fireEvent.keyDown(confirm, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove Player' })).toBeNull());
-    expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Campaign settings' })).toBeInTheDocument();
   });
 });
 
 /** The Rules tab, where the table's switches are now: each an On/Off pill named for its setting. */
-const openRules = () => fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
+const openRules = () => fireEvent.click(screen.getByRole('tab', { name: 'Rules' }));
 const pill = (name: string) => screen.getByRole('switch', { name });
 
 // Players may draw on the map unless the GM turns it off here; it takes
@@ -667,7 +667,7 @@ describe('the Role picker under Members', () => {
 // The page has an address a player can open: they see the members only, with
 // nothing to change there.
 describe('the tabs by role', () => {
-  const tabNames = () => within(screen.getByRole('navigation', { name: 'Settings sections' })).getAllByRole('button').map((b) => b.textContent);
+  const tabNames = () => within(screen.getByRole('tablist', { name: 'Settings sections' })).getAllByRole('tab').map((b) => b.textContent);
 
   it('offers the GM every tab, Rules among them', () => {
     current = campaign();
@@ -683,10 +683,11 @@ describe('the tabs by role', () => {
       memberships: [{ userId: 'dm', role: 'GM', user: { displayName: 'Dana' } }, { userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }, { userId: 'rok', role: 'PLAYER', user: { displayName: 'Rok' } }],
     } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
-    expect(tabNames()).toEqual(['Campaign']);
-    expect(screen.getByRole('heading', { level: 2, name: 'Members' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { level: 2, name: 'General' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeInTheDocument();
+    // One section, no tab band.
+    expect(screen.queryByRole('tablist', { name: 'Settings sections' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 3, name: 'Members' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: 'General' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Campaign settings' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /the GM$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -778,8 +779,8 @@ describe('the member rows', () => {
   it('keep Delete campaign for the end, behind the typed name', () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['General', 'Chat and players', 'Export', 'Members', 'Invitations', 'Delete campaign']);
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(['General', 'Chat and players', 'Members', 'Invitations', 'Export', 'Delete campaign']);
     expect(screen.getByRole('button', { name: 'Delete campaign' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: 'The Keep' } });
     expect(screen.getByRole('button', { name: 'Delete campaign' })).not.toBeDisabled();
@@ -822,5 +823,10 @@ describe('the member rows', () => {
     fireEvent.change(drafts, { target: { value: '500' } });
     fireEvent.blur(drafts);
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { aiDraftsPerDay: 100 }));
+  });
+
+  it('opens on the tab it is asked for, as a hint that leads to the rules does', () => {
+    render(<CampaignSettings initialTab="rules" onClose={onClose} onDeleted={() => undefined} />);
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
   });
 });

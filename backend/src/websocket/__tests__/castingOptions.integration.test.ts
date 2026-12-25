@@ -14,8 +14,9 @@
 
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import * as dice from '../../services/dice';
 import { prisma } from '../../config/database';
-import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, emitPatiently, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
@@ -58,7 +59,7 @@ type Ack = { ok: boolean; error?: string; eventId?: string };
 // Spaced out: a socket may send 10 requests a second (websocket/shared.ts).
 const ask = async (payload: Record<string, unknown>) => {
   await new Promise((r) => setTimeout(r, 120));
-  return alice.timeout(10000).emitWithAck('combat.request', { kind: 'save', mapId, actorTokenId: 'pc', ability: 'dex', ...payload }) as Promise<Ack>;
+  return emitPatiently<Ack>(alice, 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', ability: 'dex', ...payload });
 };
 const fire = { expression: '4d6', parts: [{ expression: '4d6', type: 'fire' }] };
 // Thirty dice: at least five of them low, all but certainly (Empowered Spell's five).
@@ -183,5 +184,112 @@ describe('Sculpt Spells and Overchannel', () => {
     expect(await ask({ targetTokenIds: ['a'], damage: fire, spell: { name: BLAST, slotLevel: 6 }, casting: { overchannel: true } })).toMatchObject({ ok: false, error: expect.stringMatching(/1st to 5th/) });
     // A 6th-level spell sent with a lower slot is still one of 6th level.
     expect(await ask({ targetTokenIds: ['a'], damage: fire, spell: { name: HIGH, slotLevel: 3 }, casting: { overchannel: true } })).toMatchObject({ ok: false, error: expect.stringMatching(/1st to 5th/) });
+  });
+});
+
+describe('material components at a cast', () => {
+  const MEND = `Opal Mending ${runId}`;
+  const HUM = `Fork Hum ${runId}`;
+  const opal = { name: 'Blue opal', value: 300, quantity: 2 };
+  const missing = 'Missing material component: a blue opal worth 300 gp, which the spell consumes (300 gp not covered)';
+  const carries = (inventory: unknown[]) => prisma.character.update({ where: { id: casterId }, data: { data: toJson({ ...caster, inventory }) } });
+  const table = (materialComponents: string, effects?: string) =>
+    prisma.campaign.update({ where: { id: campaignId }, data: { rules: { materialComponents }, automation: effects ? { effects } : {} } });
+  const left = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: casterId } })).data as { inventory: Array<{ name: string; quantity?: number }> }).inventory.map((r) => [r.name, r.quantity]);
+  const cast = (over: object = {}) => ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 }, ...over });
+  const byGm = (over: object = {}) => emitPatiently<Ack>(gm, 'combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 }, ...over });
+
+  beforeAll(() => prisma.spellTemplate.createMany({ data: [
+    { name: MEND, campaignId, level: 3, school: 'Necromancy', classes: ['Sorcerer', 'Wizard'], components: 'V, S, M (a blue opal worth 300 gp, which the spell consumes)' },
+    { name: HUM, campaignId, level: 1, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], components: 'V, S, M (a tuning fork)' },
+  ] }));
+  afterAll(async () => {
+    await table('off');
+    await prisma.character.update({ where: { id: casterId }, data: { data: toJson(caster) } });
+  });
+
+  it('are not asked for while the rule is off, and nothing is taken', async () => {
+    await table('off', 'auto');
+    await carries([]);
+    expect(await cast()).toMatchObject({ ok: true });
+    await carries([opal]);
+    expect(await cast()).toMatchObject({ ok: true });
+    expect(await left()).toEqual([['Blue opal', 2]]);
+  });
+
+  it('refuse the cast in auto, a player\'s even with anyway; the GM may pass it', async () => {
+    await table('costly', 'auto');
+    await carries([{ ...opal, value: 100, quantity: 1 }]);
+    expect(await cast()).toEqual({ ok: false, error: missing });
+    expect(await cast({ anyway: true })).toEqual({ ok: false, error: missing });
+    expect(await byGm()).toEqual({ ok: false, error: missing, anyway: true });
+    expect(await byGm({ anyway: true })).toMatchObject({ ok: true, warning: expect.stringContaining(missing) });
+    expect(await left()).toEqual([['Blue opal', 1]]);
+  });
+
+  it('ask in suggest and are said in manual, where nothing is taken', async () => {
+    await carries([]);
+    await table('costly', 'suggest');
+    expect(await cast()).toEqual({ ok: false, error: missing, anyway: true });
+    expect(await cast({ anyway: true })).toMatchObject({ ok: true, warning: expect.stringContaining(missing) });
+    await table('costly', 'manual');
+    expect(await cast()).toMatchObject({ ok: true, warning: expect.stringContaining(missing) });
+    await carries([opal]);
+    expect(await cast()).toMatchObject({ ok: true, warning: expect.stringContaining('uses up its material component') });
+    expect(await left()).toEqual([['Blue opal', 2]]);
+  });
+
+  it('take a consumed material once a cast, whatever is sent again, and the row with the last one', async () => {
+    await table('costly', 'auto');
+    await carries([opal, { name: 'Rope' }]);
+    const requestId = `opal-${runId}`;
+    const first = await cast({ requestId });
+    expect(first).toMatchObject({ ok: true });
+    expect(await cast({ requestId })).toEqual(first);
+    expect(await left()).toEqual([['Blue opal', 1], ['Rope', undefined]]);
+    expect(await cast()).toMatchObject({ ok: true });
+    expect(await left()).toEqual([['Rope', undefined]]);
+    expect(await cast()).toEqual({ ok: false, error: missing });
+  });
+
+  it('are taken once by two casts at the same moment where there is one', async () => {
+    await table('costly', 'auto');
+    await carries([{ ...opal, quantity: 1 }]);
+    const payload = { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 } };
+    const answers = await Promise.all([1, 2].map(() => alice.timeout(10000).emitWithAck('combat.request', payload) as Promise<Ack>));
+    expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(await left()).toEqual([]);
+  });
+
+  it.each([['a healing', { kind: 'heal', targetTokenIds: ['a'], heal: { expression: '1d4' } }], ['an attack', { kind: 'attack', targetTokenId: 'a', roll: { expression: '1d20+5' } }]])(
+    'come back where %s could not be rolled after they were taken', async (_what, over) => {
+      await table('costly', 'auto');
+      const request = { mapId, actorTokenId: 'pc', spell: { name: MEND, slotLevel: 3 }, ...over };
+      for (const quantity of [1, 2]) {
+        await carries([{ ...opal, quantity }, { name: 'Rope' }]);
+        const roll = jest.spyOn(dice, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'no dice' });
+        try {
+          expect(await alice.timeout(10000).emitWithAck('combat.request', request)).toMatchObject({ ok: false, error: expect.stringContaining('could not be rolled') });
+          expect(roll).toHaveBeenCalledTimes(1);
+        } finally {
+          roll.mockRestore();
+        }
+        expect((await left()).sort()).toEqual([['Blue opal', quantity], ['Rope', undefined]]);
+      }
+    });
+
+  it('without a price are asked for by "all" alone, and a pouch stands in; not for a cast from an item, a spell gone on with, or by a creature without a sheet', async () => {
+    await carries([]);
+    const hum = { spell: { name: HUM, slotLevel: 1 } };
+    await table('costly', 'auto');
+    expect(await cast(hum)).toMatchObject({ ok: true });
+    await table('all', 'auto');
+    expect(await cast(hum)).toMatchObject({ ok: false, error: expect.stringContaining('a tuning fork') });
+    expect(await cast({ ...hum, castFrom: 'scroll' })).toMatchObject({ ok: true });
+    expect(await cast({ ...hum, goesOn: {} })).toMatchObject({ ok: true });
+    expect(await byGm({ ...hum, actorTokenId: 'b' })).toMatchObject({ ok: true });
+    await carries([{ name: 'Component pouch' }]);
+    expect(await cast(hum)).toMatchObject({ ok: true });
+    expect(await cast()).toMatchObject({ ok: false });
   });
 });

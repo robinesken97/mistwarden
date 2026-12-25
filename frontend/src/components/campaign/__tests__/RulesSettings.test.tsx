@@ -62,7 +62,7 @@ describe('the ruleset', () => {
     show([SRD]);
     await screen.findByText('SRD 5.1');
     expect(ruleset('2024 rules')).toBeDisabled();
-    expect(screen.getByText('2024 rules arrive with the 2024 build')).toBeInTheDocument();
+    expect(screen.getByText('2024 rules arrive with the 2024 build.')).toBeInTheDocument();
   });
 
   it('derives the preset from the values: all 2024 values read 2024, any other mix reads Custom', async () => {
@@ -79,7 +79,7 @@ describe('the ruleset', () => {
   it('asks before switching, and saves the edition, the rule parameters and the content policy once confirmed', async () => {
     show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })]);
     await waitFor(() => expect(ruleset('2024 rules')).toBeEnabled());
-    expect(screen.queryByText('2024 rules arrive with the 2024 build')).toBeNull();
+    expect(screen.queryByText('2024 rules arrive with the 2024 build.')).toBeNull();
 
     fireEvent.click(ruleset('2024 rules'));
     const dialog = await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' });

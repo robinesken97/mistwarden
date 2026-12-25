@@ -178,3 +178,11 @@ describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
     expect(rollParts('attack', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
   });
 });
+
+describe("the sheet's own initiative roll", () => {
+  it('is an initiative roll with no word beside its kind, which the server reads the Lucky trait by', () => {
+    for (const purpose of ['Initiative', 'Initiative (Advantage)']) expect(rollKindLabel({ purpose })).toEqual({ kind: 'initiative', label: '' });
+    expect(rollKindLabel({ kind: 'initiative', label: null, purpose: 'Initiative (Advantage)' })).toEqual({ kind: 'initiative', label: '' });
+    expect(rollKindLabel({ purpose: 'Initiative Banner' }).kind).toBeNull();
+  });
+});

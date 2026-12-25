@@ -12,6 +12,7 @@
  * The compile-time checks at the end keep both in step with the types.
  */
 
+import { THROWN_FLASKS } from '../utils/rules/gearRules';
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { D20_PICKS } from '../utils/rules/effects/reactions';
@@ -84,12 +85,12 @@ export type CastFrom = (typeof CAST_FROM)[number];
  * `requestId`: the client's own id of this request; sent again with it, the first answer stands and nothing counts twice.
  * `spend` false keeps the slot in suggest mode, as for `economy.use`. `castFrom`: checked for a ritual, else the client's word.
  * `goesOn`: no new cast but a spell that runs on the caster gone on with (checked); `slot` is what that takes, for a spell
- * services/runningSpells.ts does not know.
+ * services/runningSpells.ts does not know. `anyway`: cast though a material component is missing (services/castComponents.ts).
  */
-const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
+const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), anyway: z.literal(true).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
 /** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `feature`, with `bonus` 'unlocked', the feature that opened it (economy.open) where several did; `haste`, Haste's extra action pays for it before the action is used up. */
 const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional(), feature: name.optional() };
-export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
+export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; anyway?: true; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
 
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),
@@ -274,15 +275,29 @@ const target = z.object({
   heal: z.object({ amount, applied: z.boolean(), told: amount.optional(), withheld: z.enum(['undead', 'construct']).optional() }).strict().optional(),
   consequences: consequences.optional(),
   reactions: reactions.optional(),
+  knockOut: z.literal(true).optional(),
   pending: z.literal(true).optional(),
   added: z.literal(true).optional(),
   passedBy: name.optional(),
   disadvantage: name.optional(),
   automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
+  oil: id.optional(),
   byTraits: z.array(name).max(20).optional(),
   traitsNotRolled: z.array(name).max(20).optional(),
   followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),
   leftOut: z.enum(SAVE_LEFT_OUT).optional(),
+}).strict();
+
+const combatHit = z.object({
+  damage: attackDamage,
+  traits,
+  weaponAttack: weaponAttack.optional(),
+  knockOut: z.literal(true).optional(),
+  empowered: whole(0, 100).optional(),
+  overchannel: z.literal(true).optional(),
+  critDice: whole(0, 100).optional(),
+  turnId: id.optional(),
+  turnsBegun: whole(0, 1_000_000),
 }).strict();
 
 /** An attack or a cast that waits before its roll (CombatAnnounced); its request is checked again where it goes on. */
@@ -293,6 +308,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
   turnId: id.optional(),
@@ -318,23 +334,16 @@ export const CombatEventSchema = z.object({
     traits: traits.optional(),
   }).strict().optional(),
   awaitsDamage: z.literal(true).optional(),
-  hit: z.object({
-    damage: attackDamage,
-    traits,
-    weaponAttack: weaponAttack.optional(),
-    knockOut: z.literal(true).optional(),
-    empowered: whole(0, 100).optional(),
-    overchannel: z.literal(true).optional(),
-    critDice: whole(0, 100).optional(),
-    turnId: id.optional(),
-    turnsBegun: whole(0, 1_000_000),
-  }).strict().optional(),
+  hit: combatHit.optional(),
+  missed: combatHit.optional(),
+  missedDown: z.literal(true).optional(),
   additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
   feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
+  flask: z.enum(THROWN_FLASKS).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),

@@ -3,6 +3,7 @@
 import {
   collectModifiers,
   critExpression,
+  carriedFlask,
   deriveAttacks,
   manualAttackRow,
   srdWeaponByName,
@@ -328,5 +329,32 @@ describe('critExpression', () => {
     ['4', '4'],
   ])('%s → %s: the dice doubled, the bonus not', (damage, crit) => {
     expect(critExpression(damage)).toBe(crit);
+  });
+});
+
+describe('a carried flask', () => {
+  const stats = Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: a === 'dexterity' ? 16 : 10 }]));
+  const sheet = (over: object = {}) => ({ stats, proficiencyBonus: 3, inventory: [{ name: 'Acid (vial)', quantity: 2 }, { name: 'Holy Water' }, { name: "Alchemist\u2019s Fire (flask)", quantity: 1 }, { name: 'Lamp Oil (flask)' }, { name: 'Acid (vial)' }], ...over });
+  const flasks = (data: object, mods: SourcedModifier[] = []) => deriveAttacks(data, mods).filter((a) => a.name !== 'Unarmed Strike');
+
+  it('is an attack with Dexterity alone at 20 feet, equipped or not; its damage has no modifier', () => {
+    expect(flasks(sheet()).map((a) => [a.name, a.attackBonus, a.damageRoll, a.damageType, a.range, a.proficient, a.derivedFrom.inventoryIndex])).toEqual([
+      ['Acid (vial)', 3, '2d6', 'acid', 20, false, 0], ['Holy Water', 3, '2d6', 'radiant', 20, false, 1], ['Alchemist\u2019s Fire (flask)', 3, '', '', 20, false, 2], ['Lamp Oil (flask)', 3, '', '', 20, false, 3],
+    ]);
+  });
+
+  it('takes a bonus to every attack roll, none of ranged weapons, no damage bonus and no rider', () => {
+    const bonus = (target: string): SourcedModifier => ({ source: { kind: 'feature', name: target }, effectName: target, modifier: { kind: 'bonus', target: target as 'attack.all', amount: 2 } });
+    const [acid] = flasks(sheet(), [bonus('attack.all'), bonus('attack.ranged'), bonus('damage.all')]);
+    expect([acid.attackBonus, acid.damageRoll, acid.riders, acid.attacksPerAction]).toEqual([5, '2d6', [], undefined]);
+  });
+
+  it('is none once it is used up, or where a stored attack row stands for it, and the server reads the same', () => {
+    expect(flasks(sheet({ inventory: [{ name: 'Acid (vial)', quantity: 0 }, { name: 'Acid of Another Kind' }] }))).toEqual([]);
+    expect(carriedFlask(sheet({ inventory: [{ name: 'Acid (vial)', quantity: 0 }] }), 'Acid (vial)')).toEqual({ flask: 'acid', index: null });
+    expect(carriedFlask(sheet(), 'acid (vial)')).toEqual({ flask: 'acid', index: 0 });
+    const stored = sheet({ attacks: [{ name: 'Acid (vial)', attackBonus: 1 }, { name: 'Splash', attackBonus: 1, derivedFrom: { inventoryIndex: 1 } }] });
+    expect(flasks(stored).map((a) => a.derivedFrom.inventoryIndex)).toEqual([2, 3]);
+    expect([carriedFlask(stored, 'Acid (vial)'), carriedFlask(stored, 'Holy Water'), carriedFlask(stored, 'Longsword')]).toEqual([null, null, null]);
   });
 });

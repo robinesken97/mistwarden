@@ -43,7 +43,9 @@ export async function castWithTargets(
   if (!first) return { ok: false, error: 'Pick a target first' };
   const answer = await send(first);
   if (!answer.ok) return answer;
-  await cast(first.kind === 'cast' ? spell : { ...spell, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }), onServer: true });
+  // The server has taken the material with the request.
+  const { material: _material, ...told } = spell;
+  await cast(first.kind === 'cast' ? told : { ...told, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }), onServer: true });
   const eventIds = [answer.eventId];
   for (const request of rest) {
     const more = await send(request.kind === 'attack' && answer.groupId ? { ...request, groupId: answer.groupId } : request);

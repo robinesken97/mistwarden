@@ -3,25 +3,24 @@
 //
 // The picture in a circle, as the map draws it: drag it (mouse, finger or
 // pen) or use the arrow keys on it to choose the part kept in view, and the
-// Zoom slider to zoom in. Reset goes back to the whole picture; Save stores
+// zoom slider to zoom in. Reset goes back to the whole picture; Save stores
 // it on the asset for every table that shows it.
 // ============================================
 
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Block, Hint } from '@/components/ui/Block';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import FramedPicture from './FramedPicture';
 import { api } from '@/services/api';
 import { useAssetFraming, rememberFraming } from '@/hooks/useAssetFraming';
 import { DEFAULT_FRAMING, tidyFraming, type Framing } from '@/utils/framing';
 import { ASSET_LIMITS } from '@/constants/assetLimits';
 import { apiErrorMessage } from '@/utils/errors';
-import { Crop } from 'lucide-react';
+import { Crop, ZoomIn, ZoomOut } from 'lucide-react';
 
 /** The preview circle's side, in CSS pixels. */
-const PREVIEW = 192;
+const PREVIEW = 240;
 /** How far one arrow key press moves the picture, as a share of it. */
 const KEY_STEP = 0.02;
 
@@ -42,7 +41,6 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
   const draft = edited ?? tidyFraming(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const zoomId = useId();
   const drag = useRef<{ x: number; y: number; from: Framing } | null>(null);
 
   const close = () => {
@@ -132,24 +130,26 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
             className="block w-full h-full rounded-full object-cover border-2 border-warm-amber/50"
           />
         </div>
-        <Hint className="text-center">
+        <div className="flex w-full items-center gap-3">
+          <ZoomOut className="size-4.5 shrink-0 text-ink-muted" aria-hidden="true" />
+          <input
+            type="range"
+            aria-label="Zoom"
+            min={1}
+            max={ASSET_LIMITS.maxFramingZoom}
+            step={0.05}
+            value={draft.zoom}
+            aria-valuetext={`${percent} %`}
+            onChange={(e) => setEdited(tidyFraming({ ...draft, zoom: parseFloat(e.target.value) }))}
+            className="block h-10 pointer-coarse:h-11 min-w-0 flex-1 accent-moss-green rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+          />
+          <ZoomIn className="size-4.5 shrink-0 text-ink-muted" aria-hidden="true" />
+          <span className="min-w-11 shrink-0 text-center text-sm text-ink-muted">{percent}%</span>
+          <Button type="button" variant="soft" onClick={() => setEdited(DEFAULT_FRAMING)}>Reset</Button>
+        </div>
+        <Hint className="w-full">
           {draft.zoom > 1 ? 'Drag the picture to choose what shows in the circle.' : 'Zoom in to move the picture in the circle.'}
         </Hint>
-        <FieldLabel htmlFor={zoomId} slider value={`${percent} %`} className="w-full">Zoom</FieldLabel>
-        <input
-          id={zoomId}
-          type="range"
-          min={1}
-          max={ASSET_LIMITS.maxFramingZoom}
-          step={0.05}
-          value={draft.zoom}
-          aria-valuetext={`${percent} %`}
-          onChange={(e) => setEdited(tidyFraming({ ...draft, zoom: parseFloat(e.target.value) }))}
-          className="block h-10 pointer-coarse:h-11 w-full accent-moss-green rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
-        />
-        <Button type="button" variant="ghost" size="sm" onClick={() => setEdited(DEFAULT_FRAMING)} className="self-start">
-          Reset
-        </Button>
         {error && <p role="alert" className="w-full text-sm text-danger-ink">{error}</p>}
       </Block>
     </Modal>

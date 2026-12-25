@@ -50,7 +50,8 @@ export function splitReason(label: string, purpose?: string | null): { what: str
 export function rollKindLabel(roll: { kind?: string | null; label?: string | null; purpose?: string | null }): { kind: RollKind | null; label: string } {
   const purpose = (roll.purpose ?? '').trim();
   if (roll.kind && (ROLL_KINDS as readonly string[]).includes(roll.kind)) {
-    return { kind: roll.kind as RollKind, label: roll.label?.trim() || withoutMode(purpose) };
+    const bare = withoutMode(purpose);
+    return { kind: roll.kind as RollKind, label: roll.label?.trim() || (roll.kind === 'initiative' && bare === 'Initiative' ? '' : bare) };
   }
   const reason = reasonOf(purpose);
   const read = labelOf(withoutMode(purpose));
@@ -65,6 +66,8 @@ function labelOf(bare: string): { kind: RollKind | null; label: string } {
     return { kind: attack ? 'attack' : 'check', label: `${attack ? attack[1] : pct[1]} · target ${pct[2]} %` };
   }
   if (/^Spend a Hit Die\b/.test(bare)) return { kind: 'hitdie', label: bare.replace(/^Spend a Hit Die\s*/, '').replace(/^\((.*)\)$/, '$1') };
+  // The sheet's own initiative roll names nothing beside its kind.
+  if (bare === 'Initiative') return { kind: 'initiative', label: '' };
   for (const [re, kind] of SUFFIXES) {
     const m = bare.match(re);
     if (m) return { kind, label: `${m[1]}${m[2] ?? ''}`.trim() };

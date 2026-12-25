@@ -48,6 +48,19 @@ describe('worked-out attacks on the sheet', () => {
     expect(auto).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('lists a flask without damage to roll, and prints a dash for it', async () => {
+    const onRoll = vi.fn();
+    const data = fighter({ inventory: [{ name: 'Oil (flask)', quantity: 2 }] });
+    const { unmount } = render(<FifthEditionCharacterView character={data} onRoll={onRoll} />);
+    const section = within(actions());
+    expect(section.getByText(/\+0 to hit, range 20 ft\./)).toBeInTheDocument();
+    await userEvent.click(section.getByRole('button', { name: 'To hit +0' }));
+    expect(onRoll.mock.calls[0].slice(0, 2)).toEqual(['1d20+0', 'Oil (flask) Attack']);
+    unmount();
+    render(<PrintSheet character={data} />);
+    expect(screen.getAllByText('Oil (flask)', { selector: 'td' }).map((cell) => cell.closest('tr')!.textContent)).toContainEqual(expect.stringMatching(/\+0—20 ft$/));
+  });
+
   it('shows an equipped weapon in the attack row layout, with a breakdown button that says what it is made of', async () => {
     render(<FifthEditionCharacterView character={fighter()} onRoll={vi.fn()} />);
     const section = within(actions());

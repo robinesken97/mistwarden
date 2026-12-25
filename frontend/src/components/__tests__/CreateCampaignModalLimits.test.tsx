@@ -35,27 +35,27 @@ it.each([
 ])('creates a campaign with %s', async (_label, name) => {
   open();
   fireEvent.change(screen.getByPlaceholderText('The Lantern Road'), { target: { value: name } });
-  fireEvent.click(screen.getByRole('button', { name: /Create Campaign/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Create campaign/ }));
   await waitFor(() => expect(createCampaign).toHaveBeenCalledWith(expect.objectContaining({ name })));
 });
 
 // The first place a new GM reads the role's name says what it is.
-it('tells its creator they become the Dungeon Master (DM)', () => {
+it('tells its creator they will be the DM', () => {
   open();
-  expect(screen.getByText(/You will be automatically assigned/)).toHaveTextContent(
-    'You will be automatically assigned as the Dungeon Master (DM) for this campaign.'
+  expect(screen.getByText(/You will be the DM/)).toHaveTextContent(
+    'You will be the DM of this campaign.'
   );
 });
 
 describe('the ruleset picker', () => {
   const create = async () => {
     fireEvent.change(screen.getByPlaceholderText('The Lantern Road'), { target: { value: 'The Keep' } });
-    fireEvent.click(screen.getByRole('button', { name: /Create Campaign/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create campaign/ }));
     await waitFor(() => expect(createCampaign).toHaveBeenCalledTimes(1));
     return createCampaign.mock.calls[0][0];
   };
   const picker = () => screen.getByRole('radiogroup', { name: 'Ruleset' });
-  const gameSystem = (value: string) => chooseOption(screen.getByLabelText('Game System'), value);
+  const gameSystem = (value: string) => chooseOption(screen.getByLabelText('Game system'), value);
   const openFifth = () => { open(); gameSystem('FIFTH_EDITION'); };
 
   it('starts at 2014 and sends its edition, parameters and content policy', async () => {

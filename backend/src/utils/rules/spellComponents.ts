@@ -9,7 +9,8 @@
  * is two pieces. Verbal and somatic
  * components are not looked at, nor whether a hand is free.
  *
- * Nothing calls this yet: the cast prompt will.
+ * Asked at a cast through effects/castMaterials.ts, by the campaign's
+ * `materialComponents` rule.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in

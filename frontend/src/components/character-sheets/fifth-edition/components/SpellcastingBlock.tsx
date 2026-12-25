@@ -45,6 +45,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import type { SheetRollHandler } from '../../useSheetRolls';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
+import { ORDINAL } from '@/utils/featureUses';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
 import { UsePips } from './FeatureUses';
@@ -478,12 +479,14 @@ const drawsPips = (total: number, label?: string) => total <= (label ? 2 : 4);
  * up to four (two beside "Pact"); more are "5/6" in the same chip, which `onOpen` makes a button (it opens the stepper). `onToggle` makes the pips buttons:
  * it is told whether the slot tapped is available (spend it) or spent (free it).
  */
-export function SlotChip({ level, label, name, left, total, onToggle, onOpen, open = false }: { level: number; label?: string; name: string; left: number; total: number; onToggle?: (spend: boolean) => void; onOpen?: () => void; open?: boolean }) {
+export function SlotChip({ level, label, name, left, total, onToggle, onOpen, open = false, plain }: { plain?: boolean; level: number; label?: string; name: string; left: number; total: number; onToggle?: (spend: boolean) => void; onOpen?: () => void; open?: boolean }) {
   const pips = drawsPips(total, label);
   return (
     <div data-slot-chip={label ?? level} {...(onToggle || onOpen ? {} : { role: 'img', 'aria-label': `${name} slots: ${left} of ${total} left` })}
-      className="flex h-11 shrink-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5">
-      {label ? (
+      className={plain ? 'flex shrink-0 items-center gap-1.5' : 'flex h-11 shrink-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5'}>
+      {plain ? (
+        <span className="text-sm text-ink"><span className={CAP}>{label ? `${label} ` : ''}{ORDINAL[level - 1]}</span></span>
+      ) : label ? (
         <PactTag level={level} left={left > 0} word={label.toUpperCase()} />
       ) : (
         <LevelGem level={level} left={left > 0} className="h-5 w-4.5" />
@@ -523,16 +526,16 @@ export function SlotChip({ level, label, name, left, total, onToggle, onOpen, op
  * four slots is its number "5/6" in the chip, opening a stepper. The strip
  * sits on a row of its own under the tabs.
  */
-export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcasting; live?: SheetLive }) {
+export function SpellSlotStrip({ spellcasting, live, plain }: { spellcasting: Spellcasting; live?: SheetLive; /** One centred line of "1st" and dots, no chips. */ plain?: boolean }) {
   const levels = slotLevels(spellcasting);
   const [stepping, setStepping] = useState<SlotPool | null>(null);
   if (levels.length === 0) return null;
   const open = live ? levels.find((slot) => slot.pool === stepping && !drawsPips(slot.total, slot.label)) : undefined;
   return (
-    <div data-slot-strip className="@container mb-6 pt-6">
-      <div role="group" aria-label="Spell slots" className="flex flex-wrap gap-2">
+    <div data-slot-strip className={plain ? '@container' : '@container mb-6 pt-6'}>
+      <div role="group" aria-label="Spell slots" className={plain ? 'flex flex-wrap justify-center gap-x-4 gap-y-3' : 'flex flex-wrap gap-2'}>
         {levels.map((slot) => (
-          <SlotChip key={slot.pool} level={slot.level} {...(slot.label ? { label: slot.label } : {})} name={slot.label ? `${slot.label} level ${slot.level}` : `Level ${slot.level}`} left={slot.left} total={slot.total}
+          <SlotChip key={slot.pool} plain={plain} level={slot.level} {...(slot.label ? { label: slot.label } : {})} name={slot.label ? `${slot.label} level ${slot.level}` : `Level ${slot.level}`} left={slot.left} total={slot.total}
             onToggle={live && drawsPips(slot.total, slot.label) ? (spend) => live.markSlot(slot.pool, spend) : undefined}
             onOpen={live && !drawsPips(slot.total, slot.label) ? () => setStepping(stepping === slot.pool ? null : slot.pool) : undefined} open={stepping === slot.pool} />
         ))}

@@ -10,6 +10,7 @@
 
 import { it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CharacterTemplatesPage from '../CharacterTemplatesPage';
@@ -48,10 +49,9 @@ function renderPage() {
 
 /** The card holding a template's name. */
 async function card(name: string): Promise<HTMLElement> {
-  const heading = await screen.findByRole('heading', { name });
-  const article = heading.closest('article');
-  if (!article) throw new Error(`no card holds ${name}`);
-  return article;
+  const row = (await screen.findByText(name)).closest<HTMLElement>('.row');
+  if (!row) throw new Error(`no row holds ${name}`);
+  return row;
 }
 
 it('offers no Use on a template of an unsupported system, and keeps its other controls', async () => {
@@ -59,8 +59,9 @@ it('offers no Use on a template of an unsupported system, and keeps its other co
   const old = await card('Old Ranger');
   expect(within(old).getByText(/Unsupported system/)).toBeInTheDocument();
   expect(within(old).queryByRole('button', { name: /^Use$/ })).toBeNull();
-  expect(within(old).getByRole('button', { name: 'Edit Old Ranger' })).toBeInTheDocument();
-  expect(within(old).getByRole('button', { name: 'Delete Old Ranger' })).toBeInTheDocument();
+  await userEvent.click(within(old).getByRole('button', { name: 'More for Old Ranger' }));
+  expect(screen.getByText('Edit')).toBeInTheDocument();
+  expect(screen.getByText('Delete template')).toBeInTheDocument();
 });
 
 it('still offers Use on a template of a supported system', async () => {

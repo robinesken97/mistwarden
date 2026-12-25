@@ -41,6 +41,8 @@ export interface SheetDetails {
 export interface SheetRowProps {
   /** The 40 px ring's symbol. */
   symbol: ReactNode;
+  /** `symbol` is a whole 40 px disc of its own (a creature's token or picture): no ring round it. */
+  bare?: boolean;
   /** What the ring says: helps, harms or neutral, concentration lilac; none, a plain line. */
   tone?: RingKind;
   /** The mark at the ring's lower right: a bonus action, a reaction or a longer casting time, never a plain action. */
@@ -92,7 +94,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -114,7 +116,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
         className={cn(opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
           <span className="relative grid size-10">
-            <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>
+            {bare ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
             {!!warnings?.length && (
               <span className="absolute -right-[2.5px] -bottom-[2.5px] z-10 flex">
                 <Tooltip content={warnings.join('\n')} tap>

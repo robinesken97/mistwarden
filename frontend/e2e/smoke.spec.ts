@@ -16,7 +16,7 @@ async function signIn(page: Page): Promise<void> {
   await page.goto('/auth/login');
   await page.getByLabel('Email').fill(ADMIN.email);
   await page.getByLabel('Password').fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign In' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
@@ -28,7 +28,7 @@ test('signs in and out', async ({ page }) => {
   // A menu under a mouse, a sheet of buttons under a finger.
   await page.getByRole('menuitem', { name: 'Log out' }).or(page.getByRole('button', { name: 'Log out' })).click();
 
-  await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);
 });
 
@@ -37,9 +37,9 @@ test('creates a campaign and opens its table, with a live connection through the
   await signIn(page);
 
   await page.getByRole('button', { name: 'Create campaign', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Create Campaign' });
-  await dialog.getByLabel('Campaign Name').fill(name);
-  await dialog.getByRole('button', { name: 'Create Campaign' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create campaign' });
+  await dialog.getByLabel('Campaign name').fill(name);
+  await dialog.getByRole('button', { name: 'Create campaign' }).click();
   // WebKit on a small runner has taken over five seconds to finish the create.
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 

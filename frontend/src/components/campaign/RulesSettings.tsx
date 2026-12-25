@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { Book, BookOpen, SlidersHorizontal, Swords, Users } from 'lucide-react';
+import { Book, BookOpen, SlidersHorizontal, Swords, UserRound, Users, WandSparkles } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -15,7 +15,7 @@ import api from '@/services/api';
 import { ListGroup, Value, type ListRow } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BLOCK_ROW, BLOCKS, OnOff, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, NEXT_COLUMN, OnOff, RowLabel, SEG, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
@@ -33,7 +33,7 @@ import { GameSystem, type AbilityMethod, type UpdateCampaignRequest } from '@/ty
 import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string, string]> = [
-  ['standard', 'Standard array', '15, 14, 13, 12, 10 and 8'], ['pointBuy', 'Point buy', '27 points to spend'], ['roll', 'Roll', '4d6, the lowest die dropped'], ['manual', 'Manual', 'Any scores, typed in'],
+  ['standard', 'Standard array', '15, 14, 13, 12, 10 and 8.'], ['pointBuy', 'Point buy', '27 points to spend.'], ['roll', 'Roll', '4d6, the lowest die dropped.'], ['manual', 'Manual', 'Any scores, typed in.'],
 ];
 
 const EQUIP_COSTS = [['none', 'None'], ['bonus', 'Bonus action'], ['action', 'Action']] as const;
@@ -77,10 +77,10 @@ const CARRY_HINTS: Record<CarryChoice, string> = {
 
 /** The optional rules' rows (5E 2014): the label, its hint, and what the toast says once it is on or off. */
 const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hint: string; on: string; off: string }> = [
-  { rule: 'cover', label: 'Cover', hint: 'walls and creatures between give +2 or +5 to AC and Dex saves', on: 'Attacks count cover now', off: 'Attacks ignore cover now' },
-  { rule: 'flanking', label: 'Flanking', hint: 'variant: melee advantage with an ally opposite the target', on: 'Flanking gives advantage now', off: 'Flanking gives nothing now' },
-  { rule: 'feats', label: 'Feats', hint: 'a feat in place of an ability score improvement', on: 'Characters may take feats now.', off: 'Characters take no feats now.' },
-  { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now.', off: 'Characters keep to their classes now.' },
+  { rule: 'cover', label: 'Cover', hint: 'Walls and creatures between give +2 or +5 to AC and Dex saves.', on: 'Attacks count cover now', off: 'Attacks ignore cover now' },
+  { rule: 'flanking', label: 'Flanking', hint: 'Variant: melee advantage with an ally opposite the target.', on: 'Flanking gives advantage now', off: 'Flanking gives nothing now' },
+  { rule: 'feats', label: 'Feats', hint: 'A feat in place of an ability score improvement.', on: 'Characters may take feats now.', off: 'Characters take no feats now.' },
+  { rule: 'multiclassing', label: 'Multiclassing', hint: 'A new class at level-up.', on: 'Characters may multiclass now.', off: 'Characters keep to their classes now.' },
 ];
 
 
@@ -240,20 +240,43 @@ export default function RulesSettings() {
   const editionDisabled = (v: LibraryEdition) => v === '2024' && !has2024 && edition !== '2024';
   const pickRuleset = (v: LibraryEdition | 'custom') => { if (v !== 'custom' && v !== ruleset && !editionDisabled(v)) setConfirm({ to: v, open: true }); };
 
+  const equipment = is5e && (
+    <RowGroup title="Changing equipment in combat" icon={Swords}>
+      {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free.')}
+      <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing.">
+        <ChoiceSegments
+          label="Free weapon changes"
+          hideLabel
+          value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
+          onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
+          options={FREE_CHANGES}
+          className={SEG}
+        />
+      </SettingsSegRow>
+      {costRow('equipCostShield', 'Shields', 'Put on or take off.')}
+      {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off.')}
+      <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning.">
+        <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
+      </SettingsRow>
+    </RowGroup>
+  
+  );
+
   return (
     <>
-        {/* Two columns from 1280 px, each its own flow, so a wrapped note in one never moves a row in the other. */}
-        <div className={cn(BLOCKS, 'xl:grid xl:grid-cols-2 xl:items-start')}>
-        <div className={BLOCKS}>
+        {/* Two columns from the tablet up, each its own flow, so a wrapped note in one never moves a row in the other. */}
+        <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+        <div className="flex min-w-0 flex-col">
         {is5e && (
-          <SettingsCard
+          <RowGroup
             title="Ruleset"
-            noteId="rules-ruleset-note"
-            note="Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first."
+            icon={BookOpen}
+            note={<span id="rules-ruleset-note">Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first.</span>}
           >
             <div className={BLOCK_ROW}>
+              <RowLabel label="Edition" />
               <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked disabled2024={editionDisabled('2024')} className={TRACK} describedBy="rules-ruleset-note" />
-              {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-2 text-sm text-warning-ink">2024 rules arrive with the 2024 build</p>}
+              {editionDisabled('2024') && <p id="rules-2024-hint" className="text-sm text-warning-ink">2024 rules arrive with the 2024 build.</p>}
             </div>
             <SettingsSegRow label="Inspiration effect">
               <ChoiceSegments
@@ -265,14 +288,14 @@ export default function RulesSettings() {
                 className={SEG}
               />
             </SettingsSegRow>
-            <SettingsRow label="Inspiration as points" hint="A count per player, not on or off">
+            <SettingsRow label="Inspiration as points" hint="A count per player, not on or off.">
               <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules.', 'Rules saved')} />
             </SettingsRow>
-          </SettingsCard>
+          </RowGroup>
         )}
 
-        <SettingsCard title="At the table" note="What players may do and see in this campaign.">
-          <SettingsRow label="Players may draw" hint="On the map, with the Draw tool">
+        <RowGroup title="At the table" icon={Users} note="What players may do and see in this campaign.">
+          <SettingsRow label="Players may draw" hint="On the map, with the Draw tool.">
             <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map.',
               v ? 'Players may draw on the map now.' : 'Only you can draw on the map now.')} />
           </SettingsRow>
@@ -282,16 +305,16 @@ export default function RulesSettings() {
           </SettingsRow>
           {/* 5E has the Carrying group below; another system keeps the plain switch. */}
           {!is5e && (
-            <SettingsRow label="Track encumbrance" hint="item weights and the carry line, hidden everywhere when off">
+            <SettingsRow label="Track encumbrance" hint="Item weights and the carry line, hidden everywhere when off.">
               <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance.',
                 v ? 'Sheets show what characters carry now.' : 'Sheets hide what characters carry now.')} />
             </SettingsRow>
           )}
-          <SettingsRow label="Players read book texts" hint="Spells, classes, species, feats">
+          <SettingsRow label="Players read book texts" hint="Spells, classes, species, feats.">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts.',
               v ? 'Players can read book texts now.' : 'Only you can read book texts now.')} />
           </SettingsRow>
-          <SettingsRow label="Players see creature defenses" hint="Creature resistances and immunities">
+          <SettingsRow label="Players see creature defenses" hint="Creature resistances and immunities.">
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses.',
               v ? 'Players see creature defenses now.' : 'Only you see creature defenses now.')} />
           </SettingsRow>
@@ -370,7 +393,7 @@ export default function RulesSettings() {
           )}
           {/* Last in its section: no row after it may read as its member. */}
           {is5e && (
-            <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM">
+            <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM.">
               {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
                 <SettingsRow key={rule} label={label} hint={hint}>
                   <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
@@ -378,9 +401,9 @@ export default function RulesSettings() {
               ))}
             </RowGroup>
           )}
-        </SettingsCard>
+        </RowGroup>
 
-        <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
+        <RowGroup title="Character builder" icon={UserRound} note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
           <SettingsSegRow label="Leveling">
             <ChoiceSegments
               label="Leveling"
@@ -418,52 +441,33 @@ export default function RulesSettings() {
               </SettingsRow>
             </RowGroup>
           )}
-          <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from">
+          <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from.">
             {ABILITY_METHODS.map(([m, label, hint]) => (
               <SettingsRow key={m} label={label} hint={hint}>
                 <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
               </SettingsRow>
             ))}
           </RowGroup>
-        </SettingsCard>
+        </RowGroup>
 
         {is5e && (
-          <SettingsCard title="Rule parameters" note="Where the two editions differ. Stored for the sheet. The table does not apply them yet.">
-            <RuleParameterRows rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters.')} />
-          </SettingsCard>
-        )}
-
-        {is5e && (
-          <SettingsCard title="Changing equipment in combat" icon={Swords} titleBold>
-            {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free.')}
-            <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing.">
-              <ChoiceSegments
-                label="Free weapon changes"
-                hideLabel
-                value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
-                onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
-                options={FREE_CHANGES}
-                className={SEG}
-              />
-            </SettingsSegRow>
-            {costRow('equipCostShield', 'Shields', 'Put on or take off')}
-            {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
-            <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning.">
-              <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
-            </SettingsRow>
-          </SettingsCard>
+          <RowGroup title="Rule parameters" icon={SlidersHorizontal} note="Where the two editions differ. Stored for the sheet. The table does not apply them yet.">
+            <RuleParameterRows stacked rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters.')} />
+          </RowGroup>
         )}
 
         </div>
-        <div className={BLOCKS}>
-        <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">
+        <div className={NEXT_COLUMN}>
+        {equipment}
+        <RowGroup title="Automation" icon={WandSparkles} note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
-        </SettingsCard>
+        </RowGroup>
 
         {is5e && (
-          <SettingsCard
+          <RowGroup
             title="Books in this campaign"
+            icon={Book}
             note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
           >
             {/* A group of its own, before the book groups with their heads. */}
@@ -478,7 +482,7 @@ export default function RulesSettings() {
             {books2024.length > 0 && (
               <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
             )}
-          </SettingsCard>
+          </RowGroup>
         )}
         </div>
         </div>
@@ -486,6 +490,7 @@ export default function RulesSettings() {
       <ConfirmDialog
         isOpen={confirm.open}
         title={`Switch to ${confirm.to} rules?`}
+        icon={BookOpen}
         message={`The builder, sheets and Library then follow the ${confirm.to} rules. You can switch back at any time.`}
         confirmLabel={`Switch to ${confirm.to}`}
         variant="info"

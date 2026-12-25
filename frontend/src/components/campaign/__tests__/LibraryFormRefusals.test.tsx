@@ -19,6 +19,7 @@ import { TokenType, TokenDisposition } from '@/types';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -76,6 +77,12 @@ beforeEach(() => {
 
 const maxLength = (element: HTMLElement) => (element as HTMLInputElement).maxLength;
 
+/** The open creature row's "..." menu, then one of its commands. */
+async function pickCreature(item: string) {
+  await userEvent.click(screen.getByRole('button', { name: /^More for / }));
+  await userEvent.click(screen.getByRole('menuitem', { name: item }));
+}
+
 describe('the Creature Library', () => {
   async function openBat() {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
@@ -96,7 +103,7 @@ describe('the Creature Library', () => {
   it('says why a change was refused', async () => {
     api.updateCreature.mockRejectedValue(refusal(TOO_LARGE));
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
+    await pickCreature('Edit');
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
@@ -104,21 +111,21 @@ describe('the Creature Library', () => {
   it('says why a duplicate was refused', async () => {
     api.duplicateCreature.mockRejectedValue(refusal('The campaign has too many creatures'));
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Duplicate/ }));
+    await pickCreature('Duplicate');
     expect(await screen.findByText('The campaign has too many creatures')).toBeTruthy();
   });
 
   it('says why a delete was refused', async () => {
     api.deleteCreature.mockRejectedValue(refusal('Creature belongs to another campaign'));
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Boss Bat' }));
+    await pickCreature('Delete');
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete creature' })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Creature belongs to another campaign')).toBeTruthy();
   });
 
   it('stops each text box at the server\'s limit', async () => {
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
+    await pickCreature('Edit');
     expect(maxLength(screen.getByPlaceholderText('e.g. Hobgoblin'))).toBe(STAT_BLOCK_LIMITS.maxNameLength);
     expect(maxLength(screen.getByPlaceholderText('Small humanoid'))).toBe(STAT_BLOCK_LIMITS.maxCreatureTypeLength);
     expect(maxLength(screen.getByPlaceholderText('neutral evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
@@ -140,14 +147,19 @@ describe('the Creature Library', () => {
       total: 1,
     });
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
+    await pickCreature('Edit');
     const traits = screen.getByText('Traits', { selector: 'label' }).parentElement!.parentElement!;
     expect((within(traits).getByRole('button', { name: /Add/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
 describe('the Token Templates', () => {
-  async function openGoblin() {
+  async function editGoblin() {
+  await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+}
+
+async function openGoblin() {
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
     await userEvent.click(await screen.findByText('Goblin'));
@@ -166,7 +178,7 @@ describe('the Token Templates', () => {
   it('says why a change was refused', async () => {
     api.updateTokenTemplate.mockRejectedValue(refusal(TOO_LARGE));
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), ' Boss');
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
@@ -175,7 +187,8 @@ describe('the Token Templates', () => {
   it('says why a delete was refused', async () => {
     api.deleteTokenTemplate.mockRejectedValue(refusal('Token template belongs to another campaign'));
     await openGoblin();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Goblin' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete token template' })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Token template belongs to another campaign')).toBeTruthy();
   });
@@ -183,7 +196,7 @@ describe('the Token Templates', () => {
   it('says why a picture was refused', async () => {
     api.uploadAsset.mockRejectedValue(refusal('That file is not a PNG, JPEG, WebP or GIF picture'));
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
     const picker = document.querySelector('input[type="file"]') as HTMLInputElement;
     await userEvent.upload(picker, new File(['x'], 'goblin.png', { type: 'image/png' }));
     expect(await screen.findByText('That file is not a PNG, JPEG, WebP or GIF picture')).toBeTruthy();
@@ -191,7 +204,7 @@ describe('the Token Templates', () => {
 
   it('stops the name and notes at the server\'s limit', async () => {
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
     expect(maxLength(screen.getByPlaceholderText('e.g. Treasure Chest'))).toBe(STAT_BLOCK_LIMITS.maxNameLength);
     expect(maxLength(screen.getByPlaceholderText('Optional description or notes'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
   });

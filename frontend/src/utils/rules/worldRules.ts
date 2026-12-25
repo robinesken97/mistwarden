@@ -239,7 +239,8 @@ export function objectArmorClass(substance: ObjectSubstance): number {
   return OBJECT_ARMOR_CLASS[substance];
 }
 
-export type ObjectSturdiness = 'fragile' | 'resilient';
+export const OBJECT_STURDINESS = ['fragile', 'resilient'] as const;
+export type ObjectSturdiness = (typeof OBJECT_STURDINESS)[number];
 
 /** SRD 5.1, "Object Hit Points" table: the average and the dice, Tiny to Large. */
 const OBJECT_HIT_POINTS: Partial<Record<CreatureSize, Record<ObjectSturdiness, { average: number; dice: string }>>> = {
@@ -254,6 +255,31 @@ export function objectHitPoints(size: CreatureSize, sturdiness: ObjectSturdiness
   const row = OBJECT_HIT_POINTS[size];
   return row ? { ...row[sturdiness] } : null;
 }
+
+/** What the tables suggest for an object: its AC and hit points, null where the DM tracks it by section (Huge and Gargantuan). */
+export function suggestedObject(size: CreatureSize, substance: ObjectSubstance, sturdiness: ObjectSturdiness): { ac: number; hitPoints: { average: number; dice: string } | null } {
+  return { ac: objectArmorClass(substance), hitPoints: objectHitPoints(size, sturdiness) };
+}
+
+/** What the DM says an object token is made of (the token's `object`): the DM's alone, never sent to a player. */
+export interface TokenObject {
+  substance: ObjectSubstance;
+  sturdiness: ObjectSturdiness;
+  /** In place of the substance's. */
+  ac?: number;
+  damageThreshold?: number;
+  /** The DC of a Strength check to break it, kept for the DM. */
+  breakDc?: number;
+  /** Damaging areas on the map hit it. */
+  takesAreas?: boolean;
+}
+
+/** The object rules a token follows: null for a creature, and for an object the DM has given no substance. */
+export const objectOf = (token: { type?: string; characterId?: string | null; object?: TokenObject | null } | null | undefined): TokenObject | null =>
+  (token?.type === 'object' && !token.characterId && token.object ? token.object : null);
+
+/** An object fails a Strength or Dexterity save without a roll, and what asks any other save leaves it unaffected. The app's rule: SRD 5.1 says nothing of an object's saves. */
+export const objectFailsSave = (ability: string): boolean => ability === 'str' || ability === 'dex';
 
 /** SRD 5.1, Objects and Damage Types: every object is immune to these. */
 export const OBJECT_IMMUNITIES: readonly DamageType[] = ['poison', 'psychic'];
@@ -275,4 +301,17 @@ export function objectDamage(parts: ReadonlyArray<{ amount: number; type?: Damag
   if (amount === 0) return { amount: 0, reason: dealt.length > 0 ? 'Objects are immune' : null };
   if (amount < damageThreshold) return { amount: 0, reason: 'Below damage threshold' };
   return { amount, reason: null };
+}
+
+/** One hit's parts, after resistances and the like, as an object takes them (objectDamage): a part that does nothing reads as an immunity, its source the reason. */
+export function objectHit<P extends { amount: number; type?: DamageType | null }>(parts: readonly P[], damageThreshold?: number): { amount: number; parts: Array<P | (P & { level: 'immunity'; sources: string[] })>; reason: ObjectDamage['reason'] } {
+  const { amount, reason } = objectDamage(parts, damageThreshold);
+  return {
+    amount, reason,
+    parts: parts.map((p) => {
+      if (p.amount <= 0) return p;
+      const immune = !!p.type && OBJECT_IMMUNITIES.includes(p.type);
+      return immune || amount === 0 ? { ...p, amount: 0, level: 'immunity' as const, sources: [immune ? 'Objects are immune' : 'Below damage threshold'] } : p;
+    }),
+  };
 }

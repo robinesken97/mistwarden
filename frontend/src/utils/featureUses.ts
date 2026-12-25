@@ -15,7 +15,7 @@ import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeat
 import { effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { currentHpInPlay } from '@/utils/characterHp';
 import { baseFeatureName, classLevelUses, formulaReadsAbility, formulaValue, hpMaxBonus, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie, usesUnlimited } from '@/utils/rules/effects';
-import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
+import { effectClockMode, endConcentration, withoutEffects } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
@@ -291,7 +291,9 @@ export function takeRest(
   const ended = (sheet.activeEffects ?? []).filter(ending);
   if (ended.length) {
     changes.push(`Effects ended: ${ended.map((e) => e.name).join(', ')}`);
-    out.activeEffects = sheet.activeEffects!.filter((e) => !ending(e));
+    const { activeEffects, conditions } = withoutEffects({ ...out, activeEffects: sheet.activeEffects }, ending);
+    out.activeEffects = activeEffects;
+    if (conditions) out.conditions = conditions;
   }
   // A penalty that fades (Raise Dead): each long rest takes 1 off it, and it is gone at 0.
   const fading = (out.activeEffects ?? []).filter((e) => e.fades && e.modifiers);

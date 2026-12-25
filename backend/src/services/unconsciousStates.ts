@@ -3,6 +3,9 @@
  * A creature that falls unconscious is out of its rage, and of any other state that ends so (SRD 5.1, Rage: "It ends early
  * if you are knocked unconscious"; utils/rules/effects/states.ts endsUnconscious).
  *
+ * One that ends as its holder is incapacitated or silenced (Countercharm) goes the same way, by `endStates`: from
+ * services/bindingConditions.ts settleIncapacitated, and as a Silence is put on it (services/effects.ts).
+ *
  * `endStatesOfUnconscious` ends them there and then: the table's rows, and the entries a player keeps by hand on the sheet's
  * active effects. So a creature healed later is not in them again. Called from services/bindingConditions.ts, wherever a
  * character or a token without a sheet falls to 0 hit points or becomes unconscious. A Rage kept by hand with modifiers or an Armor Class of its own is the player's own work: it stays, and
@@ -23,28 +26,34 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tell } from './effectClock';
 import { endRows, inForce, sendEffectsState } from './effects';
 
-const OVER = 'is over: its holder fell unconscious';
-const TAKE_OFF = `${OVER}. It has numbers of its own, so it is still on the sheet: take it off by hand`;
+/** What a creature has come to: who falls unconscious is incapacitated too. */
+type Come = 'unconscious' | 'incapacitated' | 'silenced';
+const OVER: Record<Come, string> = { unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced' };
+/** Whether a state's effect ends with it: a Rage only as its holder falls unconscious. */
+const endsWith = (come: Come) => (effect: Pick<Effect, 'name' | 'inState'>): boolean => (come === 'unconscious' ? endsUnconscious(effect) : effect.inState?.ends?.includes(come) === true);
 
 /** The sheet without the hand-kept active effects that switch such a state on, and their names; `kept`: a Rage with numbers of its own. Null where it has neither. */
-function withoutStates(sheet: unknown): { sheet: Record<string, unknown>; names: string[]; kept: string[] } | null {
+function withoutStates(sheet: unknown, come: Come): { sheet: Record<string, unknown>; names: string[]; kept: string[] } | null {
   const data = (sheet ?? {}) as Record<string, unknown>;
   const list = Array.isArray(data.activeEffects) ? data.activeEffects as Array<{ name?: unknown; modifiers?: unknown; acBonus?: unknown; acBase?: unknown } | null> : [];
   const key = (name: unknown) => (typeof name === 'string' ? name.trim().toLowerCase() : '');
-  const states = new Set(switchableStates(data).filter((s) => endsUnconscious(s.effect)).map((s) => key(s.name)));
+  const states = new Set(switchableStates(data).filter((s) => endsWith(come)(s.effect)).map((s) => key(s.name)));
   // One with numbers of its own switches no state on (states.ts statesOn).
   const plain = (e: NonNullable<(typeof list)[number]>) => !(Array.isArray(e.modifiers) && e.modifiers.length > 0) && !e.acBonus && typeof e.acBase !== 'number';
-  const over = list.filter((e) => !!e && plain(e) && (isRageName(e.name) || states.has(key(e.name))));
-  const kept = list.filter((e) => !!e && isRageName(e.name) && !plain(e)).map((e) => String(e!.name));
+  const rage = (e: NonNullable<(typeof list)[number]>) => come === 'unconscious' && isRageName(e.name);
+  const over = list.filter((e) => !!e && plain(e) && (rage(e) || states.has(key(e.name))));
+  const kept = list.filter((e) => !!e && rage(e) && !plain(e)).map((e) => String(e!.name));
   return over.length === 0 && kept.length === 0 ? null : { kept, sheet: { ...data, activeEffects: list.filter((e) => !over.includes(e)) }, names: over.map((e) => String(e!.name)) };
 }
 
-/** End every state of this creature that being unconscious ends, and tell the DM and its player. */
-export async function endStatesOfUnconscious(io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> {
+export const endStatesOfUnconscious = (io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> => endStates(io, campaignId, creature, 'unconscious');
+
+/** End every state of this creature that what it has `come` to ends (Countercharm: incapacitated or silenced), and tell the DM and its player. */
+export async function endStates(io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }, come: Come): Promise<void> {
   await bestEffort('states.unconscious', async () => {
     const target = 'characterId' in creature ? { targetCharacterId: creature.characterId } : { targetTokenId: creature.tokenId };
     const rows = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target } }))
-      .flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect && endsUnconscious(effect) ? [{ row, effect }] : []; });
+      .flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect && endsWith(come)(effect) ? [{ row, effect }] : []; });
     const ended: EndedRow[] = [];
     if (rows.length > 0) await endRows(prisma, { campaignId, id: { in: rows.map((r) => r.row.id) } }, ended);
     let owner: string | null = null;
@@ -56,7 +65,7 @@ export async function endStatesOfUnconscious(io: Server, campaignId: string, cre
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
         const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId } });
         owner = fresh?.userId ?? null;
-        const over = fresh?.gameSystem === 'FIFTH_EDITION' ? withoutStates(sheetAsRead(fresh.gameSystem, fresh.data)) : null;
+        const over = fresh?.gameSystem === 'FIFTH_EDITION' ? withoutStates(sheetAsRead(fresh.gameSystem, fresh.data), come) : null;
         if (!over) return null;
         ({ names, kept } = over);
         if (names.length === 0) return null;
@@ -68,9 +77,9 @@ export async function endStatesOfUnconscious(io: Server, campaignId: string, cre
       await sendEffectsState(io, campaignId);
       await clearEffectConditions(ended);
     }
-    for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name}: ${OVER}`, owner);
+    for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name}: ${OVER[come]}`, owner);
     const shown = new Set(rows.filter(({ row }) => !row.hidden).map(({ effect }) => effect.name.trim().toLowerCase()));
-    const say = [...names.filter((n) => !shown.has(n.trim().toLowerCase())).map((name) => ({ name, text: OVER })), ...kept.map((name) => ({ name, text: TAKE_OFF }))];
+    const say = [...names.filter((n) => !shown.has(n.trim().toLowerCase())).map((name) => ({ name, text: OVER[come] })), ...kept.map((name) => ({ name, text: `${OVER[come]}. It has numbers of its own, so it is still on the sheet: take it off by hand` }))];
     for (const { name, text } of say) {
       const effect: Effect = { name, source: { kind: 'feature', name }, modifiers: [] };
       await tell(io, campaignId, { id: `sheet:${name}`, targetTokenId: null, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: false, ...target }, effect, `${name}: ${text}`, owner);
