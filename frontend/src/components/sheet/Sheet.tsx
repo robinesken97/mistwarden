@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * The new character sheet: the shared head (components/sheet-head), four tabs and their bodies. It takes the old view's
- * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1100 px (SheetWide).
+ * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1100 px (SheetFrame).
  */
 
 import { useId, useState, type FC, type MouseEvent, type ReactNode } from 'react';
@@ -31,7 +31,7 @@ import FormSwitch from './states/FormSwitch';
 import HeadDown from './states/HeadDown';
 import HitPointPanel from './HitPointPanel';
 import SheetMenu from './SheetMenu';
-import SheetWide from './SheetWide';
+import SheetFrame from './SheetFrame';
 import SheetWindows, { type SheetWindow } from './SheetWindows';
 import EffectsTab from './tab-effects';
 import InventoryTab from './tab-inventory';
@@ -75,14 +75,18 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   // The Spells tab goes when the last spell does.
   const tab = tabs.some((t) => t.id === picked) ? picked : 'sheet';
   const [openRows, setOpenRows] = useState<Partial<Record<SheetTabId, string | null>>>({});
+  // Side by side every tab is shown, and stays once the screen is turned.
   const [seen, setSeen] = useState<ReadonlySet<SheetTabId>>(() => new Set([tab]));
-  if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
+  const shown = wide ? tabs.map((t) => t.id) : [tab];
+  if (shown.some((t) => !seen.has(t))) setSeen(new Set([...seen, ...shown]));
   const [hpOpen, setHpOpen] = useState(false);
   // In a form, with the hit point panel open and while a death save is due (its button is in the whole head) the head stays whole.
   const pinned = !!core.held || hpOpen || !!props.live?.deathSave?.due;
-  const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab, pinned);
-  // In a form, with the hit point panel open and at 0 hit points the full head scrolls with the sheet where it is too tall.
-  const whole = !collapsed && (pinned || !!core.down);
+  const { root, head: headBox, body, collapsed: scrolledAway, low, onScroll, open } = useCollapse(tab, pinned, wide);
+  const collapsed = !wide && scrolledAway;
+  // In a form, with the hit point panel open, at 0 hit points and in a box too low for it (a phone held sideways) the
+  // full head scrolls with the sheet.
+  const whole = !wide && !collapsed && (pinned || !!core.down || low);
   const viewOnly = !props.onRoll && !props.live;
   const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(body, 'y');
   const id = useId();
@@ -140,26 +144,22 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
     );
   };
 
+  const headBlock = collapsed ? (
+    <div onContextMenu={openMenu}>
+      <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} {...(mode && { mode })} />
+    </div>
+  ) : fullHead;
+  // In a low box the sheet is one scroller; else the body scrolls under the head and the tabs, and a whole sheet leaves it a minimum.
+  const bodyHeight = !whole ? 'min-h-0 flex-1' : low ? 'shrink-0' : cn(pinned ? 'min-h-48' : 'min-h-12', 'flex-1');
+
   return (
     <div ref={root} data-sheet="" style={sheetAccentVariables(core.data.themeColor)}
-      className={wide ? 'flex h-full min-h-0 items-start justify-center gap-2' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
+      className={wide ? 'h-full min-h-0' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
       {sheetRoll.menu}
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
-      {wide ? <SheetWide head={fullHead} foot={foot} tabs={headTabs} body={bodyOf} /> : (
-        <>
-          {collapsed ? (
-            <div onContextMenu={openMenu}>
-              <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} {...(mode && { mode })} />
-            </div>
-          ) : fullHead}
-          <HeadTabs id={id} tabs={headTabs} active={tab} onSelect={setTab} flush={collapsed} />
-          <div ref={fadeRef} onScroll={onScroll} {...sheetTabPanel(id, tab)} className={cn(!whole ? 'min-h-0' : pinned ? 'min-h-48' : 'min-h-12', 'flex-1 overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' }))}>
-            {/* A tab once shown stays, so what it holds (a search, a folded group) is still there. */}
-            {tabs.filter((t) => seen.has(t.id)).map((t) => <div key={t.id} hidden={t.id !== tab}>{bodyOf(t.id)}</div>)}
-          </div>
-          {foot}
-        </>
-      )}
+      <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={bodyOf} onUse={setTab}
+        headTabs={<HeadTabs id={id} tabs={headTabs} active={tab} onSelect={setTab} flush={collapsed} />}
+        scroller={{ ref: fadeRef, onScroll, ...sheetTabPanel(id, tab), className: cn(bodyHeight, 'overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' })) }} />
     </div>
   );
 }

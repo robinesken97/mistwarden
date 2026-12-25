@@ -24,7 +24,7 @@ import { CombatSavePrompts } from '@/components/campaign/combat/CombatPrompts';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
-import { canRollAsCharacter, characterEditRefusal } from '@/services/permissions';
+import { characterEditRefusal } from '@/services/permissions';
 import { api } from '@/services/api';
 import { MessageType, GameSystem, CampaignStatus, type Campaign, type CampaignMembership, type CampaignSettingsUpdatedBroadcast, type Character } from '@/types';
 import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
@@ -119,7 +119,6 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const campaignId = character.campaignId ?? null;
   const role = campaign ? (campaign.userRole ?? campaign.memberships?.find((m) => m.userId === me.id)?.role) : undefined;
   const membership = role ? ({ role } as CampaignMembership) : undefined;
-  const canRoll = canRollAsCharacter(me, character, membership);
   const paused = campaign?.status === CampaignStatus.PAUSED && role !== 'GM';
   const joined = ws?.status === 'connected';
 
@@ -227,8 +226,8 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
           </InstanceLibraryContext.Provider>
         </div>
       </main>
-      {/* A save the table asks of this player's creature (a Fireball): the table page's card. A GM is sent every one and answers at the table. */}
-      {role === 'PLAYER' && socket && joined && canRoll && (
+      {/* A save the table asks of this player's creature (a Fireball), whoever's sheet is open: the table page's card. A GM is sent every one and answers at the table. */}
+      {role === 'PLAYER' && socket && joined && (
         <>
           <TableNoticeHost />
           <CombatSavePrompts socket={socket} automation={campaign?.automation} onRefused={(error) => showToast(error, 'error')} />
