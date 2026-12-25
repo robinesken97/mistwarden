@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Zap } from 'lucide-react';
+import { Zap, CloudFog, Lightbulb } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
@@ -178,7 +178,7 @@ function RailCards() {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">DM tools</h2>
           <RailCard title="DM tools" onClose={noop} tabs={(
-            <CardTabs label="DM tools" value={tab} onChange={setTab} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'lights', label: 'Lights (2)' }]} />
+            <CardTabs label="DM tools" value={tab} onChange={setTab} tabs={[{ value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'lights', label: 'Lights', icon: Lightbulb, count: 2 }]} />
           )}>
             {tab === 'fog'
               ? <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled onFogEnabledChange={noop} onResetExploration={noop} />

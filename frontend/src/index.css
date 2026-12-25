@@ -1221,8 +1221,6 @@ select:not([multiple], [size]) {
 .row-list.row-list-ruled { margin-top: 0; }
 /* Under a note (Hint) in a card: no line, the first row keeps its air, so the note's ink is 24 px from the first row's ink (head-gap, Robin 15.12.). A control after a note stays 12. */
 .hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
-/* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
-.row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
 /* A list first under a dialog's head line: 24 px of ink to its first ring (12 of them the row's own air) and no second line over it. */
 [data-modal-head-box] + :is(.row-list.row-list-ruled, .row-list, .row, [data-row]), [data-modal-head-box] + * > :is(.row-list.row-list-ruled, .row-list, .row, [data-row]):first-child { margin-top: -.25rem; }
 [data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child { border-top: 0; }
@@ -1292,7 +1290,30 @@ select:not([multiple], [size]) {
 /* A rail card's body (cardParts RailCard): one column, 12 px of ink between its parts. A row there brings its own 12 px of
    air, so it gives the column's gap back on both sides; a group line (Sep) has 16 px of ink on both sides. */
 :root { --card-pad-top: .5rem; }
+/* The colour grid's custom swatch (cardParts ColourGrid): every hue, on any theme. */
+.colour-wheel { background: conic-gradient(#e53935, #f5d547, #1db555, #4a86e8, #a99be0, #e53935); }
+/* A card that starts with a note has it 16 px under the head's line, as a box or a text in a window. */
+[data-card-body] > .hint:first-child { margin-top: -.5rem; }
+/* A field (label and control) stands 24 px under what is before it, 12 more than the column's gap; under a group head 16 (the head's own). */
+[data-card-body] > :not(.group-head) + .field-label { margin-top: .75rem; }
+/* A slider in a map card (karte 7): its value quiet, a 12 px thumb, the line 16 px under the caption's ink and 24 over the next one's. */
+[data-card-body] > .field-label.field-label-slider { margin-bottom: -.875rem; }
+[data-card-body] > .field-label-slider > b { font-weight: 400; color: var(--color-ink-muted); }
+[data-card-body] > .card-slider { margin-bottom: -.875rem; }
+[data-card-body] > .card-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; }
+[data-card-body] > .card-slider::-moz-range-thumb { width: 12px; height: 12px; }
 [data-card-body] { gap: var(--row-in); }
+/* A choice at a row's end in a map card (sketch karte 7, cardParts CardSelect): the row is its 44 px select, without air of its own,
+   so two of them stand 16 px of ink from the line between; against a switch's row the line keeps that row's 12. */
+.row.row-kv { padding-block: 0; }
+.row-list:has(> .row-kv:first-child) { margin-top: -.25rem; }
+.group-head + .row-list:has(> .row-kv:first-child) { margin-top: -1rem; }
+.row-list:has(> .row-kv:last-child) { margin-bottom: -1rem; }
+.row-list > .row-kv + .row:not(.row-kv) { margin-top: -.25rem; }
+.row-list > .row:not(.row-kv) + .row.row-kv { min-height: 2.25rem; }
+.row-list:has(> .row:not(.row-kv) + .row-kv:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+.row.row-kv > .row-trail { margin-right: .25rem; }
+.row-kv [role=combobox] svg { width: .875rem; height: .875rem; color: var(--color-ink); }
 [data-card-body] > .row { margin-block: calc(-1 * var(--row-in)); }
 [data-card-body] > .row + .row { margin-top: 0; }
 [data-card-body] > [data-sep] { margin-block: calc(var(--grp-line) - var(--row-in)); }

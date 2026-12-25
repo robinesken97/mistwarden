@@ -9,8 +9,8 @@
 // strip across the map's foot (RailCard with `strip`).
 // ============================================
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
-import { Pipette, User, X, type LucideIcon } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { Ellipsis, User, X, type LucideIcon } from 'lucide-react';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
 import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -23,6 +23,11 @@ import { Select } from '@/components/ui/Input';
 import { BlockHeader, BlockRow } from '@/components/ui/Block';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
+import InkIcon from '@/components/sheet-head/InkIcon';
+import HeadTabs from '@/components/sheet-head/HeadTabs';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import type { MenuItem } from '@/components/ui/menu';
+import { justShown, pressIsEarly } from '@/components/character-sheets/fifth-edition/components/justShown';
 
 /** A caption above its control: the shared field label (SettingsBlocks FieldLabel), 12 px of ink over the control (the card's gap); a value may sit at its right. */
 export function Caption({ children, value, slider = false, id }: { children: ReactNode; value?: ReactNode; slider?: boolean; id?: string }) {
@@ -60,7 +65,7 @@ interface SegProps<T> {
   onChange: (value: T | null) => void;
   /** Columns; options.length by default. */
   columns?: number;
-  /** Icon over a 12 px label (Draw's tools). */
+  /** A grid of tools, an icon beside each word (Draw, the walls' tools). */
   tools?: boolean;
   /**
    * The Spell area card's sizes (round 7), at any pointer, 16 px words: `field` 44 px segments (a 48 px track),
@@ -120,11 +125,13 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
                 // The house segment (ui/ChoiceSegments): its sizes, its label, its chosen and plain look.
                 'flex min-w-0 items-center justify-center rounded-lg px-2 whitespace-nowrap transition-colors select-none',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-                SEGMENT_SIZE[tools ? 'tools' : size ?? 'control'],
+                SEGMENT_SIZE[tools ? 'tools' : size ?? 'card'],
                 on ? SEGMENT_ON : SEGMENT_OFF,
               )}
             >
-              {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
+              {Icon && (tools
+                ? <InkIcon size={20} line={false}><Icon className="size-5" aria-hidden="true" /></InkIcon>
+                : <Icon className="size-4 shrink-0" aria-hidden="true" />)}
               <span className={cn(SEGMENT_LABEL, !size && !tools && 'segment-label-clip')}>{o.label}</span>
             </button>
           );
@@ -194,8 +201,8 @@ export function Slider({ label, valueText, min, max, step, value, onChange, onCo
  * filled, no border, radius 10, 44 px whatever the pointer, semibold; 14 px words with a mouse so three fit a 336 px card, 16 on touch.
  * Pressed: the same fill, the words in the accent (r5 G3). Mistwarden, 2026-12-14 (Blocks-2 B21).
  */
-export function CardButton({ children, onClick, disabled, danger, icon: Icon, title, label, pressed, onBlur }: {
-  children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; icon?: LucideIcon; title?: string; label?: string; pressed?: boolean; onBlur?: () => void;
+export function CardButton({ children, onClick, disabled, danger, primary, icon: Icon, title, label, pressed, onBlur }: {
+  children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; primary?: boolean; icon?: LucideIcon; title?: string; label?: string; pressed?: boolean; onBlur?: () => void;
 }) {
   return (
     <button
@@ -207,9 +214,9 @@ export function CardButton({ children, onClick, disabled, danger, icon: Icon, ti
       aria-label={label}
       aria-pressed={pressed}
       className={cn(
-        'inline-flex h-11 min-w-0 shrink-0 items-center justify-center gap-2 rounded-[10px] bg-fill px-3 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap transition-colors hover:bg-fill-on',
+        'inline-flex h-11 min-w-0 shrink-0 items-center justify-center gap-2 rounded-[10px] px-3 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-        danger ? 'text-danger-ink' : pressed ? 'text-brand-ink' : 'text-ink',
+        primary ? 'bg-brand-ink text-on-brand hover:bg-brand-ink/90' : cn('bg-fill hover:bg-fill-on', danger ? 'text-danger-ink' : pressed ? 'text-brand-ink' : 'text-ink'),
       )}
     >
       {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
@@ -218,31 +225,70 @@ export function CardButton({ children, onClick, disabled, danger, icon: Icon, ti
   );
 }
 
-/** Buttons side by side in equal columns. */
-export function ButtonRow({ children }: { children: ReactNode }) {
-  return <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-2">{children}</div>;
+/** Buttons side by side in equal columns, 16 px under what they close; `more` is the card's "..." at their end. */
+export function ButtonRow({ children, more }: { children?: ReactNode; more?: ReactNode }) {
+  return (
+    <div data-buttons="" className="mt-u4 flex shrink-0 gap-u8">
+      <div className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-u8">{children}</div>
+      {more}
+    </div>
+  );
+}
+
+export interface MoreAction {
+  id: string;
+  label: string;
+  /** Asked twice: what the row says after its first press. */
+  ask?: string;
+  run: () => void;
+}
+
+/** A card's "...": what is seldom used. A row with `ask` runs on its second press; closing the menu takes the question back. */
+export function CardMore({ actions }: { actions: MoreAction[] }) {
+  const [armed, setArmed] = useState<string | null>(null);
+  if (actions.length === 0) return null;
+  const items: MenuItem[] = actions.map(({ id, label, ask, run }) => {
+    const asking = armed === id;
+    return {
+      kind: 'command',
+      id,
+      label: asking && ask ? ask : label,
+      tone: asking ? 'danger' : undefined,
+      keepsOpen: !!ask && !asking,
+      run: () => {
+        if (!ask) { run(); return; }
+        // A double tap is one press (justShown.ts): it never confirms.
+        if (pressIsEarly()) return;
+        justShown();
+        if (asking) run(); else setArmed(id);
+      },
+    };
+  });
+  return (
+    <ScenesMenu
+      label="More"
+      title="More."
+      items={items}
+      asPanel
+      onClose={() => setArmed(null)}
+      buttonClassName="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-fill text-ink transition-colors hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+    >
+      <Ellipsis className="size-5" aria-hidden="true" />
+    </ScenesMenu>
+  );
 }
 
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
 export const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
 
-/** The app's select, full width under its caption. */
-export function CardSelect({ label, note, value, onChange, children }: { label: string; note?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
-  // With a note it is a settings row (title, note, the select at the right), which stands in a BlockRows.
-  if (note) return (
-    <BlockRow label={label} hint={note}>
-      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={GHOST_IN_ROW}>
+/** A setting that is one of many: a row with its name and the closed select at its end. Stands in a BlockRows. */
+export function CardSelect({ label, title, value, onChange, children }: { label: string; title?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+  return (
+    <BlockRow label={label} className="row-kv">
+      <Select aria-label={label} title={title} value={value} onChange={(e) => onChange(e.target.value)} className={cn(GHOST_IN_ROW, 'text-sm font-semibold pointer-coarse:text-base')}>
         {children}
       </Select>
     </BlockRow>
-  );
-  return (
-    <>
-      <Caption>{label}</Caption>
-      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="shrink-0 text-sm pointer-coarse:text-base">
-        {children}
-      </Select>
-    </>
   );
 }
 
@@ -260,30 +306,37 @@ export const parseHex = (typed: string): string | null => {
   return m ? `#${m[1].toLowerCase()}` : null;
 };
 
+/** A 32 px square swatch (a touch screen's tap reaches 44), the chosen one ringed. */
+const SWATCH = 'relative flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink/20 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const SWATCH_ON = 'outline-2 outline-offset-2 outline-brand';
+
 /**
- * One colour grid (Walls, Lights, Draw): 6 columns of 44 px cells, the
- * swatches, then the pipette (the system's colour picker) and the hex field
- * over the rest of the last row, at least two cells. With `hex` off, the
- * pipette alone ends the row (the grid popover's line colour).
+ * One colour grid (Walls, Lights, Draw): square swatches in a line, or spread
+ * over `columns`, then the colour wheel (the system's colour picker). The hex
+ * field comes once the wheel was pressed, or while the colour is no swatch.
  */
-export function ColourGrid({ label, swatches, value, onChange, valueName, hex = true, custom = true, columns = 6 }: {
+export function ColourGrid({ label, swatches, value, onChange, valueName, hex = true, custom = true, columns }: {
   label: string; swatches: Swatch[]; value: string; onChange: (colour: string) => void;
   /** The chosen colour's name at the caption's right. */
   valueName?: string;
   hex?: boolean;
-  /** The pipette, for any colour; off where only the swatches may be had (the ruler). */
+  /** The wheel, for any colour; off where only the swatches may be had (the ruler). */
   custom?: boolean;
   columns?: number;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [wheel, setWheel] = useState(false);
   const lower = value.toLowerCase();
   const named = swatches.some((s) => s.value.toLowerCase() === lower);
-  const used = (swatches.length % columns) + 1;
-  const span = Math.max(2, columns - used);
   return (
     <>
       <Caption value={valueName}>{label}</Caption>
-      <div role="radiogroup" aria-label={label} className="grid shrink-0 justify-items-center gap-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className={cn('shrink-0', columns ? 'grid justify-between gap-y-u12' : 'flex flex-wrap gap-1.5')}
+        style={columns ? { gridTemplateColumns: `repeat(${columns}, 2rem)` } : undefined}
+      >
         {swatches.map((s) => {
           const on = s.value.toLowerCase() === lower;
           return (
@@ -294,53 +347,45 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
               aria-checked={on}
               aria-label={s.name}
               title={s.name}
-              onClick={() => { setDraft(null); onChange(s.value.toLowerCase()); }}
-              className="flex size-10 pointer-coarse:size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand"
+              onClick={() => { setDraft(null); setWheel(false); onChange(s.value.toLowerCase()); }}
+              className={cn(SWATCH, on && SWATCH_ON)}
+              style={{ background: s.value }}
             >
-              <i
-                className={cn('flex size-6 items-center justify-center rounded-full border border-ink/30 not-italic', on && 'shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-brand)]')}
-                style={{ background: s.value }}
-              >
-                {s.me && <User className="size-3.5 text-canvas" strokeWidth={2.5} aria-hidden="true" />}
-              </i>
+              {s.me && <User className="size-4 text-canvas" strokeWidth={2.5} aria-hidden="true" />}
             </button>
           );
         })}
         {custom && <label
           title="Pick a custom colour"
-          className={cn(
-            'relative flex size-10 pointer-coarse:size-11 cursor-pointer items-center justify-center rounded-xl border text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand',
-            !named ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink/15 bg-ink/5 hover:bg-ink/10',
-          )}
+          className={cn(SWATCH, 'colour-wheel cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand', !named && SWATCH_ON)}
         >
-          <Pipette className="size-4" aria-hidden="true" />
           <input
             type="color"
             aria-label="Pick a custom colour"
             value={/^#[0-9a-f]{6}$/.test(lower) ? lower : '#000000'}
+            onClick={() => setWheel(true)}
             onChange={(e) => { setDraft(null); onChange(e.target.value.toLowerCase()); }}
             className="absolute inset-0 size-full cursor-pointer opacity-0"
           />
         </label>}
-        {custom && hex && (
-          <input
-            type="text"
-            aria-label="Custom colour hex code"
-            value={draft ?? lower}
-            maxLength={7}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => {
-              setDraft(e.target.value);
-              const colour = parseHex(e.target.value);
-              if (colour) onChange(colour);
-            }}
-            onBlur={() => setDraft(null)}
-            className="input-field h-10 pointer-coarse:h-11 w-full min-w-0 justify-self-stretch font-mono text-sm pointer-coarse:text-base"
-            style={{ gridColumn: `span ${span}` }}
-          />
-        )}
       </div>
+      {custom && hex && (wheel || (!named && swatches.length > 0)) && (
+        <input
+          type="text"
+          aria-label="Custom colour hex code"
+          value={draft ?? lower}
+          maxLength={7}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const colour = parseHex(e.target.value);
+            if (colour) onChange(colour);
+          }}
+          onBlur={() => setDraft(null)}
+          className="input-field h-11 w-28 shrink-0 font-mono text-sm pointer-coarse:text-base"
+        />
+      )}
     </>
   );
 }
@@ -440,13 +485,13 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         'pointer-events-auto flex min-h-0 flex-col text-ink',
         strip
           ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-float-edge bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
-          : cn(TABLE_CARD, 'max-h-full w-[21rem] max-w-[min(100%,calc(100vw-2rem))] px-4'),
+          : cn(TABLE_CARD, 'max-h-full w-[21rem] max-w-[min(100%,calc(100vw-2rem))] border-0 px-4 ring-1 ring-float-edge'),
       )}
     >
       <div className="flex shrink-0 flex-col pt-u16">
         {/* The head as the spell area card's: the title's tile, then the X, whose box ends on the card's edge (CLOSE_BUTTON) and whose fill keeps 9 px from it. */}
-        <div className="flex items-center gap-u12">
-          {Icon && <TitleTile icon={Icon} />}
+        <div className="-mx-u16 flex items-center gap-u12 border-b border-hairline px-u16 pb-u16">
+          {Icon && <TitleTile icon={Icon} className="bg-fill-on [&>svg]:size-5.5" />}
           <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>
           <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5')}>
             <X className="size-[1.125rem]" aria-hidden="true" />
@@ -462,31 +507,19 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
   );
 }
 
-/**
- * A card's tabs (GM tools' Fog · Walls · Lights · Terrain): underlined, so they do not read as a mode switch. 16 px as
- * every control in the cards; the line under them ends on the content edge, as the rows' hairlines (terrain mock 4).
- * A tab's count is for screen readers only: four names fit one line at 360 without it.
- */
-export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
+/** A card's tabs (GM tools' Fog · Walls · Lights · Terrain): the sheet's tab band (sheet-head/HeadTabs), a tab's count as its badge. */
+export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; icon: LucideIcon; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="grid auto-cols-fr grid-flow-col border-b border-hairline">
-      {tabs.map((t) => (
-        <button
-          key={t.value}
-          type="button"
-          role="tab"
-          aria-selected={t.value === value}
-          aria-label={t.count ? `${t.label} (${t.count})` : undefined}
-          data-tour={t.tour}
-          onClick={() => onChange(t.value)}
-          className={cn(
-            'flex h-11 items-center justify-center px-1 text-base whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            t.value === value ? 'font-semibold text-brand-ink shadow-[inset_0_-3px_0_var(--color-brand)]' : 'font-medium text-ink-muted hover:text-ink',
-          )}
-        >
-          <span className={SEGMENT_LABEL}>{t.label}</span>
-        </button>
-      ))}
-    </div>
+    <HeadTabs
+      id={useId()}
+      label={label}
+      tabs={tabs.map((t) => ({ id: t.value, label: t.label, icon: t.icon, badge: t.count, tour: t.tour }))}
+      active={value}
+      onSelect={onChange}
+      flush
+      controls={null}
+      className="-mx-u16"
+      card
+    />
   );
 }

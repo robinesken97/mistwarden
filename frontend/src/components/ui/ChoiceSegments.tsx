@@ -22,12 +22,13 @@ export const SEGMENT_OFF = 'font-medium text-ink-secondary hover:text-ink';
  * they do not fit. Every segmented control and tab bar uses it: ChoiceSegments, cardParts Seg and CardTabs, the settings tabs.
  */
 export const SEGMENT_LABEL = 'segment-label';
-/** The segment sizes: `control` 36 px with a mouse, 44 on touch (ChoiceSegments, the rail cards); `field` 44 px and `beside` 40 px, 16 px words (Spell area); `tools` an icon over a 12 px word (Draw). */
+/** The segment sizes: `control` 36 px with a mouse, 44 on touch (ChoiceSegments, the rail cards); `field` 44 px and `beside` 40 px, 16 px words (Spell area); `tools` an icon beside a 14 px word in a grid (Draw, the walls' tools); `card` 40 px in a 44 px track (the rail cards' Seg). */
 export const SEGMENT_SIZE = {
   control: 'h-9 pointer-coarse:h-11 gap-2 text-sm pointer-coarse:text-[1rem]',
   field: 'h-11 gap-2 text-base',
   beside: 'h-10 gap-2 text-base',
-  tools: 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4',
+  tools: 'h-11 gap-1.5 text-sm font-semibold',
+  card: 'h-10 pointer-coarse:h-11 gap-1.5 text-sm font-semibold pointer-coarse:text-[1rem]',
 } as const;
 /** A segment's box: at least 36 px with a mouse, 44 px on a touch screen (16 px text there), its content centred; a long label wraps. */
 export const SEGMENT_BUTTON = 'flex min-h-9 pointer-coarse:min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-1 text-center text-sm pointer-coarse:text-[1rem] leading-tight transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';

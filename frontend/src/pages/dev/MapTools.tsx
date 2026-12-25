@@ -1,0 +1,136 @@
+// ============================================
+// The map's tool cards with the content of the approved sketches
+// (nacht/skizzen/karte, boards 7 to 9), for vergleich.mjs and ui-check:
+// a dev-only route (/dev/map-tools, never in a production build). The real
+// components, fed by hand. ?card=<name> shows one card alone.
+// Names are SRD 5.1 or invented.
+// ============================================
+
+import { useState, type ReactNode } from 'react';
+import { BrickWall, CloudFog, Ghost, Layers, Lightbulb, Mountain, Pencil } from 'lucide-react';
+import { useCampaign, CampaignContext } from '@/contexts/CampaignContext';
+import { useGameStore } from '@/stores/gameStore';
+import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
+import GmFogControls from '@/components/campaign/GmFogControls';
+import GmWallControls from '@/components/campaign/GmWallControls';
+import GmLightControls from '@/components/campaign/GmLightControls';
+import GmTerrainControls from '@/components/campaign/GmTerrainControls';
+import DrawControls, { type DrawControlsProps } from '@/components/campaign/DrawControls';
+import PaintControls from '@/components/campaign/PaintControls';
+import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
+import GridAlign from '@/components/campaign/GridAlign';
+import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
+import { DisplaySettingsButton } from '@/components/campaign/DisplaySettings';
+import { DEFAULT_DRAW_SETTINGS } from '@/components/campaign/map/tools/useDrawTool';
+import { DEFAULT_PAINT_SETTINGS, type PaintSettings } from '@/components/campaign/map/paint/usePaintSurface';
+import { TokenDisposition, TokenLayer, TokenType } from '@/types';
+import { noop, Table, token } from './panelHarness';
+
+const card = new URLSearchParams(window.location.search).get('card');
+
+type GmTab = 'fog' | 'walls' | 'lights' | 'terrain';
+function GmCard({ tab, children }: { tab: GmTab; children: ReactNode }) {
+  return (
+    <RailCard title="DM tools" icon={Layers} onClose={noop} tabs={
+      <CardTabs label="DM tools" value={tab} onChange={noop} tabs={[
+        { value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall, count: 12 },
+        { value: 'lights', label: 'Lights', icon: Lightbulb, count: 3 }, { value: 'terrain', label: 'Terrain', icon: Mountain, count: 4 },
+      ]} />
+    }>
+      {children}
+    </RailCard>
+  );
+}
+
+const fog = (
+  <GmFogControls fogMode="fog-reveal" onFogModeChange={noop} fogShape="brush" onFogShapeChange={noop} brushSquares={1} onBrushSquaresChange={noop}
+    onRevealAll={noop} onHideAll={noop} fogEnabled onFogEnabledChange={noop} onResetExploration={noop} canUndo canRedo={false} onUndo={noop} onRedo={noop} />
+);
+
+const wallProps = {
+  onWallModeChange: noop, wallType: 'wall' as const, onWallTypeChange: noop, snapToGrid: true, onSnapToGridChange: noop, snapToEndpoint: false,
+  onSnapToEndpointChange: noop, wallCount: 12, onClearAll: noop, canUndo: true, canRedo: false, onUndo: noop, onRedo: noop,
+  wallColor: '#f97316', onWallColorChange: noop,
+};
+const walls = <GmWallControls {...wallProps} wallMode="wall-draw" lineInProgress onFinishLine={noop} />;
+const door = (
+  <GmWallControls {...wallProps} wallMode="wall-select" selectedCount={1} selectedSegmentType="door-locked" onSelectedTypeChange={noop}
+    selectedDoorLock={{ lockDc: 15, arcaneLock: false, suppressedRounds: 0 }} onSelectedDoorLockChange={noop} onDeleteSelected={noop}
+    addToSelection={false} onAddToSelectionChange={noop} selectedEndpoint={{ x: 0, y: 0 }} onMergeEndpoint={noop} />
+);
+const lights = (
+  <GmLightControls lightMode="light-select" onLightModeChange={noop} lightCount={3} onClearAll={noop} lightingEnabled globalIllumination={false}
+    onGlobalIlluminationChange={noop} onDeleteSelected={noop} onSelectedLightChange={noop}
+    selectedLight={{ id: 'l1', x: 0, y: 0, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true } as never} />
+);
+const terrain = <GmTerrainControls painting onPaintingChange={noop} count={4} onClearAll={noop} />;
+
+function Draw(extra: Partial<DrawControlsProps>) {
+  return (
+    <RailCard title="Draw" label="Drawing tools" icon={Pencil} onClose={noop} closeLabel="Put the drawing tools away">
+      <DrawControls kind="rect" onKindChange={noop} settings={{ ...DEFAULT_DRAW_SETTINGS, color: '#3b82f6' }} onSettingsChange={noop} isGM
+        polygonCorners={0} onPolygonDone={noop} onPolygonCancel={noop} clearable={6} onClear={noop} onClearMember={noop} onClose={noop} playerColour="#3b82f6"
+        members={[{ authorId: 'a', name: 'Aldric', count: 3 }, { authorId: 'm', name: 'Maren', count: 1 }, { authorId: 'x', name: null, count: 2 }]} {...extra} />
+    </RailCard>
+  );
+}
+
+const selection = { has: true, canPaste: false, copy: noop, cut: noop, paste: noop, remove: noop, selectAll: noop };
+function Paint({ settings }: { settings: Partial<PaintSettings> }) {
+  const [box] = useState(() => ({ current: null as HTMLDivElement | null }));
+  return (
+    <div ref={(el) => { box.current = el; }} className="relative h-[60rem] w-[36rem]">
+      <GmToolPanelContainer containerRef={box} label={null}>
+        <PaintControls settings={{ ...DEFAULT_PAINT_SETTINGS, ...settings }} onSettingsChange={noop} canUndo canRedo={false} onUndo={noop} onRedo={noop}
+          unsaved onSave={noop} onDownload={noop} saving={false} onClose={noop} selection={selection} />
+      </GmToolPanelContainer>
+    </div>
+  );
+}
+
+const PICTURE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="560" height="560"><rect width="560" height="560" fill="#262522"/></svg>')}`;
+
+const SPIRIT = token('mira', 'Mira', TokenType.PLAYER, TokenDisposition.FRIENDLY, { layer: TokenLayer.SPIRIT });
+function Spirit() {
+  useState(() => useGameStore.setState({ tokens: { mira: SPIRIT } }));
+  return <Table tokens={[SPIRIT]}><SpiritOpen /></Table>;
+}
+function SpiritOpen() {
+  const outer = useCampaign();
+  return (
+    <CampaignContext.Provider value={{ ...outer, campaign: { ...outer.campaign!, spiritLayerEnabled: true, spiritLayerStyle: 'wispy' }, gmViewBothPlanes: false, setGmViewBothPlanes: noop }}>
+      <RailCard title="Spirit Layer" icon={Ghost} onClose={noop}>
+        <SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={noop} />
+      </RailCard>
+    </CampaignContext.Provider>
+  );
+}
+
+const CARDS: Record<string, () => ReactNode> = {
+  fog: () => <GmCard tab="fog">{fog}</GmCard>,
+  walls: () => <GmCard tab="walls">{walls}</GmCard>,
+  door: () => <GmCard tab="walls">{door}</GmCard>,
+  lights: () => <GmCard tab="lights">{lights}</GmCard>,
+  terrain: () => <GmCard tab="terrain">{terrain}</GmCard>,
+  draw: () => <Draw />,
+  'draw-off': () => <Draw isGM={false} onlyErase kind="eraser" members={[]} clearable={3} />,
+  paint: () => <Paint settings={{ tool: 'brush', width: 24 }} />,
+  rect: () => <Paint settings={{ tool: 'rect', width: 8 }} />,
+  select: () => <Paint settings={{ tool: 'select' }} />,
+  stamp: () => <Paint settings={{ tool: 'stamp', turn: 1 }} />,
+  fit: () => <div className="flex h-[56rem] w-[21rem] flex-col rounded-2xl border border-float-edge bg-surface p-4"><GridAlign imageUrl={PICTURE} gridType="square" cellsAcross={8} onApply={noop} onCancel={noop} /></div>,
+  spirit: () => <Spirit />,
+  display: () => <div className="flex h-[60rem] w-[21rem] justify-end"><DisplaySettingsButton /></div>,
+};
+
+export default function MapTools() {
+  return (
+    <main className="min-h-page bg-canvas p-4 text-ink">
+      <div className="flex flex-wrap items-start gap-6">
+        {Object.entries(CARDS).filter(([name]) => !card || name === card).map(([name, render]) => (
+          <section key={name} data-sample={name} className="relative">{render()}</section>
+        ))}
+      </div>
+    </main>
+  );
+}

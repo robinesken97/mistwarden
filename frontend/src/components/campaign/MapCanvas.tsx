@@ -7,7 +7,7 @@
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, BookOpen, ScrollText, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, BookOpen, ScrollText, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, CloudFog, BrickWall, Lightbulb, Mountain, type LucideIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -5821,11 +5821,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 value={gmTabShown}
                 onChange={(tab) => { if (tab !== gmTabShown) { putGmToolAway(); setGmTab(tab); } }}
                 tabs={[
-                  { value: 'fog', label: 'Fog', tour: 'fog' },
-                  { value: 'walls', label: 'Walls', count: wallPanel.wallCount, tour: 'walls' },
-                  { value: 'lights', label: 'Lights', count: lightSources.length, tour: 'lights' },
+                  { value: 'fog', label: 'Fog', icon: CloudFog, tour: 'fog' },
+                  { value: 'walls', label: 'Walls', icon: BrickWall, count: wallPanel.wallCount, tour: 'walls' },
+                  { value: 'lights', label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' },
                   // Difficult terrain is counted on square grids only (terrain mock 4).
-                  ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', count: difficultTool.count }] : []),
+                  ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
                 ]}
               />
             )}
