@@ -36,6 +36,7 @@ import { AREA_LIMITS, AREA_SHAPES } from './areaLimits';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from './diceLimits';
 import { DAMAGE_AMOUNT_MAX, EFFECT_JSON_MAX, EFFECT_TARGETS_MAX } from './effects';
 import { BONUS_ATTACKS } from '../services/turnCosts';
+import { typedRollFields } from './typedRoll';
 import { FOLLOW_UP_NOTES_MAX, FOLLOW_UP_TEXT_MAX, FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 
 const id = z.string().min(1).max(100);
@@ -169,6 +170,7 @@ export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackReq
 export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
   z.object({ eventId: id, tokenId: id, choice: z.literal('roll'), ability: ability.optional() }).strict(),
   z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20), ability: ability.optional() }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('typed'), ...typedRollFields, ability: ability.optional() }).strict(),
   z.object({ eventId: id, tokenId: id, choice: z.literal('fail') }).strict(),
 ]);
 

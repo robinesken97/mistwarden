@@ -144,6 +144,13 @@ describe('Inventory tab', () => {
     expect(live.setItemQuantity).toHaveBeenCalledWith(5, 'Javelin', 4);
   });
 
+  it('says the spell and the save DC where the item\'s roll grows with the charges', () => {
+    const wand = { name: 'Wand of Fireballs', charges: { max: 7, used: 0, recharge: 'dawn' }, useRoll: '8d6', useRollPerCharge: '1d6' };
+    const panel = show({ live: fake(), data: { ...gear, inventory: [wand] } });
+    open('Wand of Fireballs');
+    expect(panel.textContent).toContain('Fireball, save DC 15');
+  });
+
   it('asks before spending a charge where the rule suggests', () => {
     const live = fake({ ammoCharges: 'suggest' });
     show({ live });
@@ -338,6 +345,23 @@ describe('Inventory tab', () => {
     expect(await within(panel).findByText('A ring that helps you jump.')).toBeInTheDocument();
     expect(panel.textContent).toContain('Source: SRD 5.1');
     vi.restoreAllMocks();
+  });
+
+  it('says who may attune, and a weapon\'s properties while it is in the pack', async () => {
+    const item = { id: 'i1', name: 'Ring of Jumping', source: 'srd', campaignId: null, kind: 'ring', properties: [], updatedAt: '2026-12-22', description: null, requiresAttunement: true, attunementNote: 'by a wizard' };
+    vi.spyOn(api, 'listCampaignItems').mockResolvedValue([item] as never);
+    vi.spyOn(api, 'getCampaignItem').mockResolvedValue(item as never);
+    const panel = show({ campaignId: 'k1', data: { ...gear, inventory: [{ name: 'Ring of Jumping', libraryItemId: 'i1' }, { name: 'Dagger' }] } });
+    open('Ring of Jumping');
+    expect(await within(panel).findByText('Requires attunement by a wizard.')).toBeInTheDocument();
+    open('Dagger');
+    expect(within(panel).getByText(/finesse, light, thrown/)).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it('says Not attuned on the closed row of a worn item that needs it', () => {
+    const panel = show({ data: { ...gear, inventory: [{ name: 'Cloak of Elvenkind', equippable: true, equipped: true, requiresAttunement: true }] } });
+    expect(panel.textContent).toContain('Not attuned');
   });
 
   it('puts a heart after a healing potion\'s dice', () => {

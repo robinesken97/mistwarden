@@ -26,7 +26,7 @@ import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
-import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import Sheet from '@/components/sheet/Sheet';
 import Button from '@/components/ui/Button';
 import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ChoicePicker, LearnPicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
@@ -66,10 +66,10 @@ Object.assign(api, {
   },
 });
 
-function Sheet({ id }: { id: string }) {
+function SampleSheet({ id }: { id: string }) {
   const [character, setCharacter] = useState(() => STORED.get(id)!);
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !READER, isGm: false });
-  return <><FifthEditionCharacterView character={character} {...sheetProps} />{dialogs}</>;
+  return <><div className="mx-auto h-[calc(100dvh-5rem)] min-h-[32rem] max-w-[30rem] overflow-hidden rounded-2xl border border-float-edge"><Sheet character={character} {...sheetProps} /></div>{dialogs}</>;
 }
 
 /** The picker alone, open; closed, a button that opens it again. */
@@ -116,7 +116,7 @@ export default function Choices() {
   return (
     <main className="min-h-page bg-canvas p-3 text-ink sm:p-6">
       <p className="mb-4 text-sm text-ink-muted">{sample.caption}</p>
-      <Sheet id={sample.id} />
+      <SampleSheet id={sample.id} />
     </main>
   );
 }

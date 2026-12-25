@@ -10,6 +10,7 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
+import { FACE_REFUSAL } from '../../services/typedRolls';
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
@@ -201,6 +202,31 @@ describe('the Spell Scroll', () => {
     expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0, roll: { expression: '20' } })).toMatchObject({ ok: false });
   });
 
+  describe('with the check rolled with real dice', () => {
+    const table = (dice: 'table' | 'app') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice } } });
+    const cone = async (typed: unknown, by = player) => call(by, 'item.scroll.read', { characterId: charId, itemIndex: await at('Spell Scroll (Cone of Cold)'), typed });
+    afterAll(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }); });
+
+    it.each([[15, 'cast'], [14, 'failed'], [-3, 'failed']])('a total of %s is %s, as a roll of it is, and the log says that it was typed', async (total, outcome) => {
+      await table('table');
+      expect(await cone({ total })).toMatchObject({ ok: true, outcome, usedUp: true, check: { total, dc: 15 } });
+      const stored = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+      expect(stored).toMatchObject({ result: total, kind: 'check', purpose: 'Spell Scroll (Cone of Cold): spellcasting ability check (typed)' });
+      expect(await at('Spell Scroll (Cone of Cold)')).toBe(-1);
+    });
+
+    it('is refused out of range, in the app\'s campaign and to a spectator, and the scroll stays', async () => {
+      await table('table');
+      const rolls = await prisma.diceRoll.count({ where: { campaignId } });
+      for (const typed of [{ total: 100 }, { total: -21 }, { total: 12.5 }, { total: '15' }, { total: 15, natural: 7 }, {}]) expect(await cone(typed)).toMatchObject({ ok: false });
+      expect((await cone({ total: 15 }, spectator)).ok).toBe(false);
+      await table('app');
+      expect(await cone({ total: 15 })).toEqual({ ok: false, error: FACE_REFUSAL });
+      expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
+      expect(await at('Spell Scroll (Cone of Cold)')).not.toBe(-1);
+    });
+  });
+
   it('refuses a row that is no Spell Scroll', async () => {
     expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0 })).toEqual({ ok: false, error: 'Longbow is no Spell Scroll' });
   });
@@ -266,7 +292,9 @@ describe('adventuring gear used (item.use)', () => {
     const requestId = randomUUID();
     const answers = await Promise.all([1, 2].map(() => use(player, { targetTokenId: 'oswin', requestId })));
     answers.push(await use(player, { targetTokenId: 'oswin', requestId }));
-    expect(answers).toEqual(Array(3).fill({ ok: true, item: 'healersKit', done: true, spent: true, left: 9 }));
+    const first = { ok: true, item: 'healersKit', done: true, spent: true, left: 9 };
+    // Only the one that was acted on says nothing of it: the others were answered from memory.
+    expect(answers).toEqual([first, { ...first, repeated: true }, { ...first, repeated: true }]);
     expect((await inventory())[0].charges).toMatchObject({ used: 1 });
     // The id is the sender's own: the DM's of the same text is another request.
     expect(await use(gm, { targetTokenId: 'oswin', requestId })).toMatchObject({ ok: true, done: false });

@@ -360,6 +360,13 @@ describe('a plain roll', () => {
     expect(save('Constitution').second).toEqual([]);
   });
 
+  it('says of a total rolled with real dice that it was typed', () => {
+    const typed = (kind: DiceRolledEvent['kind'], purpose: string, label = '') => plain(roll('r', '17', [], { kind, label, purpose })).second.slice(-1)[0];
+    expect(typed('save', 'Dexterity Save (Fireball) (typed)', 'Fireball · DC 15')).toEqual({ kind: 'text', text: 'typed' });
+    expect(typed('initiative', 'Odo Initiative (typed, natural 20)', 'Odo')).toEqual({ kind: 'text', text: 'typed, natural 20' });
+    expect(typed('initiative', 'Odo Initiative', 'Odo')).toBeUndefined();
+  });
+
   it('adds Bless to the bonus and takes Bane off in the equation', () => {
     const row = plain(roll('r', '1d20+1d4-1d6+2', [[10, 20], [3, 4], [5, 6]], { kind: 'check', label: 'Stealth' }));
     expect(row.middle?.show).toMatchObject({ figure: null });

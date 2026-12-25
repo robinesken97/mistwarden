@@ -10,6 +10,8 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TabId } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
+import { useAskRoll } from './useAskRoll';
+import { useSheetView } from './useSheetView';
 import type { PlayRolls } from '@/components/character/play/usePlayRolls';
 import { useSheetActions, type SheetActionsOptions } from '@/components/character/useSheetActions';
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
@@ -155,6 +157,9 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   // Rests, inspiration, uses, level up and the Roll mode (useSheetActions.tsx).
   // Spending a hit die follows the same rule as rolling; the server checks it
   // again (owner or GM), so this only decides whether it is offered.
+  // Real dice (useSheetView): the actions roll nothing; what the sheet must know is asked for.
+  const { realDice } = useSheetView(character.id);
+  const asked = useAskRoll();
   const actions = useSheetActions({
     character,
     setCharacter,
@@ -225,6 +230,16 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       socket: canRoll ? own.socket : null,
       onRoll: canRoll ? own.roll : undefined,
     }),
+    ...(realDice && canRoll && {
+      askTotal: asked.total,
+      rollTotal: undefined,
+      rollForetold: undefined,
+      rollWithDie: undefined,
+      rollForetoldDice: asked.dice,
+      spendHitDie: undefined,
+      hitDiceBySave: true,
+      onRoll: undefined,
+    }),
   });
   const { sheetProblem } = actions;
   // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.
@@ -275,10 +290,11 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     offersRollMode,
     onClickCapture: own?.onClickCapture ?? rollFeedback.onClickCapture,
     /** One of its dialogs or its editor is open and takes Escape. */
-    dialogOpen: showEditor || actions.dialogOpen,
+    dialogOpen: showEditor || actions.dialogOpen || !!asked.dialog,
     dialogs: (
       <>
         {actions.dialogs}
+        {asked.dialog}
         {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} />}
       </>
     ),

@@ -98,8 +98,6 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
     "The 5E editor's five coin fields, as the sheet's purse: about 58 px each on a 360 px phone, which holds five digits.",
   '/src/components/character-sheets/fifth-edition/editor/SpellsSection.tsx grid-cols-[2.75rem_repeat(5,minmax(0,1fr))]':
     "The 5E editor's spell slots, a label and five levels to a row: each box keeps about 48 px on a 360 px phone and holds two digits.",
-  '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx grid-cols-6':
-    "The 5E sheet's vital tiles. Six tracks so that a row of three tiles spans two each and a row of two spans three; Hit Points takes all six, so a phone shows at most three to a row.",
   '/src/components/character-sheets/fifth-edition/components/AttackEditor.tsx grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)]':
     "An attack's card: symbol and field twice in a row (to hit and range, dice and damage type), as drawn. The two symbol tracks take 80 px, so on a 360 px phone each field keeps about 105 px, which holds '+5 to hit' and the longest damage type.",
   '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0.25rem_4.5rem_1fr_auto_0.25rem]':

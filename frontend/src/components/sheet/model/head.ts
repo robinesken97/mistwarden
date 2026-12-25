@@ -1,8 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * What the shared head (components/sheet-head) shows: name, type, states, hit points, the four facts, abilities, saves
- * and the turn. Pure: a press is a `RollSpec`, which useSheetModel wires to the sheet's one roll state. Copied from
- * FifthEditionCharacterView (header, tiles, abilities).
+ * and the turn. Pure: a press is a `RollSpec`, which useSheetModel wires to the sheet's one roll state.
  */
 
 import type { NpcStatBlock } from '@/types';

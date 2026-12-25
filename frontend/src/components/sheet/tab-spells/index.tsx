@@ -32,6 +32,7 @@ import { classSymbol } from '@/utils/libraryRowContent';
 import { useTabFoot } from '../SheetFrame';
 import { AddSpellRow, AddSpellWindow } from './AddSpell';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
+import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
@@ -57,7 +58,15 @@ function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]
   return (
     <>
       {pools.map(({ pool, total, left }) => {
-        const name = pool === 'pact' ? 'Pact' : `${levelName(level)}`;
+        const name = pool === 'pact' ? 'Pact' : levelName(level);
+        // Too many for dots: a stepper keeps the control.
+        if (total > SPELL_SLOTS_MAX && onMark) {
+          return (
+            <span key={pool} data-slots={pool}>
+              <UsePips name={name} noun="slot" uses={{ max: total, used: total - left, recharge: 'none' }} onSet={(used) => onMark(pool, used > total - left)} />
+            </span>
+          );
+        }
         return (
           <span key={pool} data-slots={pool} className="inline-flex items-center gap-2">
             {total <= SPELL_SLOTS_MAX && <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-[2.125rem]">
@@ -142,7 +151,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     return (
       <SpellLine key={key} rowKey={key} aim={preparing ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} open={openRow.key === key} onToggle={() => openRow.toggle(key)}
-        onRollAttack={props.onRoll ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
+        onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {
           on: !!row.spell.alwaysPrepared || (draft.get(spellKey(row.spell)) ?? !!row.spell.prepared),
           locked: !!row.spell.alwaysPrepared,
@@ -182,7 +191,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {/* Trimmed to the baseline: the head below then stands 28 px of ink under it, as drawn (bogen-offen 4-zauber). */}
       {preparing && (
         <p className="mt-4 text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]">
-          {limit.max === undefined ? 'Choose your prepared spells.' : `Choose ${limit.max} spells.`}
+          {limit.max === undefined ? 'Choose your prepared spells.' : `Choose ${limit.max} ${limit.max === 1 ? 'spell' : 'spells'}.`}
           {preparable.some((row) => row.spell.alwaysPrepared) && ' Always prepared spells are locked.'}
         </p>
       )}
@@ -275,8 +284,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
             {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{OVER_MAX}</p>}
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" variant="soft" className="bg-fill-on!" onClick={() => close(false)}>Cancel</Button>
-              <Button type="button" variant={state.complete ? 'primary' : 'soft'} className={state.complete ? undefined : 'bg-fill-on!'} disabled={!state.complete} onClick={() => close(true)}>
-                {state.complete ? 'Done' : `${state.count} of ${limit.max} chosen`}
+              <Button type="button" variant={state.complete ? 'primary' : 'soft'} className={state.complete ? undefined : 'bg-fill-on!'} onClick={() => close(true)}>
+                {/* The rules allow fewer than the maximum, so a swap at 6 of 8 saves too. */}
+                {state.complete ? 'Done' : `Save ${state.count} of ${limit.max}`}
               </Button>
             </div>
           </div>

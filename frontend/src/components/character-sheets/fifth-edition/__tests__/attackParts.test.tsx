@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AttacksList } from '../components/AttacksList';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import { damageTerms, optionTerm, termsTotal, toHitTerms } from '../components/attackParts';
 import { fifthEditionArmorClass, fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -16,7 +16,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { ItemSummary } from '@/types/items';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }), useCampaignItemsQuery: () => ({ data: undefined }), useCampaignSpellsQuery: () => ({ data: undefined }) }));
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const fighter = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
@@ -72,15 +72,15 @@ describe('the fixed parts add up to the number on the row', () => {
 
 describe('the attack rows on the sheet', () => {
   it('shows the parts on one line when the arrow is opened, and the amounts shown add up to the headline of each row', async () => {
-    render(<FifthEditionCharacterView character={fighter()} onRoll={() => {}} />);
-    const entry = screen.getByRole('button', { name: 'How Dagger is worked out' }).closest('[data-attack-entry]') as HTMLElement;
+    render(<WideSheet character={fighter()} onRoll={() => {}} />);
+    const entry = document.querySelector('[data-attack-entry="Dagger"]') as HTMLElement;
     expect(entry.querySelectorAll('[data-term-amount]')).toHaveLength(0);
-    await userEvent.click(screen.getByRole('button', { name: 'How Dagger is worked out' }));
+    await userEvent.click(within(entry).getByRole('button', { name: 'Dagger' }));
     const [hit, damage] = [...entry.querySelectorAll('.parts-line')].filter((p) => p.querySelector('[data-term-amount]'));
     const sum = (line: Element) => [...line.querySelectorAll('[data-term-amount]')].reduce((n, el) => n + Number(el.textContent!.replace('\u2212', '-')), 0);
     const headline = (name: RegExp) => Number(within(entry).getByRole('button', { name }).getAttribute('aria-label')!.match(name)![1]);
-    expect(sum(hit)).toBe(headline(/To hit \+(\d+)/));
-    expect(sum(damage)).toBe(headline(/Damage 1d4\+(\d+)/));
+    expect(sum(hit)).toBe(headline(/to hit \+(\d+)/));
+    expect(sum(damage)).toBe(headline(/damage 1d4\+(\d+)/));
     // One line: the parts of a row are in one parts line.
     expect(hit.querySelector('.library-row-parts')!.textContent).toBe('To hitSTR +3Proficiency +2');
   });
@@ -92,17 +92,9 @@ describe('the attack rows on the sheet', () => {
     expect(screen.getByRole('button', { name: /To hit \+4/ })).toBeInTheDocument();
   });
 
-  it('what is opened stays open across a tab', async () => {
-    render(<FifthEditionCharacterView character={fighter()} onRoll={() => {}} />);
-    await userEvent.click(screen.getByRole('button', { name: 'How Dagger is worked out' }));
-    await userEvent.click(screen.getByRole('tab', { name: /Spells/ }).closest('button') ?? screen.getByText('Spells'));
-    await userEvent.click(screen.getByRole('tab', { name: /Overview/ }));
-    expect(screen.getByRole('button', { name: 'How Dagger is worked out' })).toHaveAttribute('aria-expanded', 'true');
-  });
-
   it('a save shows its parts in a styled tip on hover (no native title), and hides it again', async () => {
-    render(<FifthEditionCharacterView character={fighter()} onRoll={() => {}} />);
-    const save = screen.getByRole('button', { name: /^Dexterity Save/ });
+    render(<WideSheet character={fighter()} onRoll={() => {}} />);
+    const save = screen.getByRole('button', { name: /^Dexterity saving throw/ });
     expect(save).not.toHaveAttribute('title');
     await userEvent.hover(save);
     const tip = await screen.findByRole('tooltip', undefined, { timeout: 2000 });

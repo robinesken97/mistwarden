@@ -20,7 +20,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { SpellSummary, SpellTemplate } from '@/types/spells';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
-import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import Sheet from '@/components/sheet/Sheet';
 
 const CAMPAIGN = 'dev-campaign';
 const QUERY = new URLSearchParams(window.location.search);
@@ -179,7 +179,7 @@ export default function SpellsTab() {
   const [character, setCharacter] = useState(stored);
   const [campaign] = useState(() => ({ id: CAMPAIGN, automation: QUERY.has('slots') ? { slotsOnCast: QUERY.get('slots') } : {} }) as never);
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !QUERY.has('reader'), isGm: false, socket: null });
-  // The sheet opens on its Overview; this page is about the Spells tab.
+  // The sheet opens on its first tab; this page is about the Spells tab.
   useEffect(() => {
     [...document.querySelectorAll<HTMLElement>('[role=tab]')].find((tab) => tab.textContent?.startsWith('Spells'))?.click();
     const spellToCast = QUERY.get('cast');
@@ -189,8 +189,8 @@ export default function SpellsTab() {
   }, []);
   return (
     <main className="min-h-page bg-canvas pb-4 text-ink sm:px-4">
-      <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-hairline bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
-        <FifthEditionCharacterView character={character} onRoll={QUERY.has('reader') ? undefined : () => {}} {...sheetProps} />
+      <div className="mx-auto h-[calc(100dvh-5rem)] min-h-[32rem] max-w-[30rem] overflow-hidden rounded-2xl border border-float-edge">
+        <Sheet character={character} onRoll={QUERY.has('reader') ? undefined : () => {}} {...sheetProps} />
       </div>
       {dialogs}
     </main>

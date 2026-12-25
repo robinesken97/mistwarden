@@ -26,7 +26,7 @@ import { TermAmount, symbolOf } from '@/components/ui/TermParts';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
-import { durationInBrief, lineCoversHigherLevels, readTargetScaling } from '@/utils/spells';
+import { durationInBrief, higherLevelLine, lineCoversHigherLevels, readTargetScaling } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SheetHead } from './SheetHead';
 import { arcaneRecovery, type SlotPool, levelName } from '@/utils/sheetMechanics';
@@ -116,17 +116,6 @@ function slotCount(slot: SpellSlot) {
 /** Every list is optional on the stored sheet; reading a missing one threw. */
 const spellRows = (spellcasting: Spellcasting): Spell[] => (Array.isArray(spellcasting.spells) ? spellcasting.spells : []);
 const typedCantrips = (spellcasting: Spellcasting): string[] => (Array.isArray(spellcasting.cantrips) ? spellcasting.cantrips : []);
-
-/** For the tab's label: how many spells, and the slots left of all slots. */
-export function spellCounts(spellcasting: Spellcasting | undefined): { spells: number; left: number; total: number } {
-  if (!spellcasting) return { spells: 0, left: 0, total: 0 };
-  const chips = slotChips({ spellcasting });
-  return {
-    spells: spellRows(spellcasting).length + typedCantrips(spellcasting).length,
-    left: chips.reduce((sum, chip) => sum + chip.total - chip.expended, 0),
-    total: chips.reduce((sum, chip) => sum + chip.total, 0),
-  };
-}
 
 type Filter = 'all' | Cost | 'ritual' | 'concentration';
 
@@ -245,18 +234,6 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       </div>
     </div>
   );
-}
-
-/** What the library says of a spell above its level or, for a cantrip, as the character grows: the dice, or its text when it is not dice. */
-function higherLevelLine(spell: Spell, higherLevel: string | null | undefined): string | null {
-  const text = (higherLevel ?? '').trim();
-  if (!text) return null;
-  const step = readHigherLevel(text);
-  if (!step) return `At higher levels: ${text}`;
-  if (step.kind === 'cantrip') return spell.level === 0 ? `Damage grows by ${step.dice === 'die' ? 'one die' : step.dice} at levels 5, 11 and 17` : null;
-  // Uneven steps: the spell's own paragraph says them.
-  if (step.kind === 'steps') return null;
-  return spell.level > 0 ? `At higher levels: +${step.dice} per ${step.every === 2 ? 'two slot levels' : 'slot level'} above ${levelName(spell.level).replace(' level', '')}` : null;
 }
 
 /** The prepare pill in the Cast slot: as wide as the slot, 32 px high (44 on a touch screen). */

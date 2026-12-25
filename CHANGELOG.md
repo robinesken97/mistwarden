@@ -13,11 +13,30 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On touch, "Back" from a submenu returns the focus to the entry it was opened from.
 - With two tokens of one character on a map, a move takes along only what the moved token can reach.
 
+### Added (the sheet at an analog table)
+- The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
+
+### Added (rolls typed by hand)
+- Where the campaign rolls its dice at the table, the server takes the total of a saving throw a spell or feature asks for, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice. The log says that it was typed. The fields show with the sheet's switch for real dice.
+
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
 
+### Fixed (Divine Smite keeps its die)
+- Divine Smite no longer loses its extra die against Undead and Fiends when the target is picked after the smite, or when slots are taken off by hand and none is left to ask about at the hit.
+
+### Changed (the old 5E sheet goes)
+- A 5E sheet opened in its window is the new sheet. It asks about Undead or Fiend for a smite against a target of unknown kind, saves fewer prepared spells than the maximum, and closes a concentration save in every mode.
+- In a form, the new sheet says on the own page in every Equipment slots mode that the own attacks are out of use, and no longer says that the form's page is at the table while the sheet shows it. Preparing asks for "1 spell", not "1 spells".
+
+### Added (the new character sheet)
+- In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
+
 ### Fixed (asked once, told only what changed)
-- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After ten minutes, when the server no longer knows the first use, it counts as a new one.
+- A use sent again after a lost answer says that the earlier one counted ("Your earlier use counted: 9 left."), and the next press is a new use.
+- With Action Surge's action still free, a net thrown after another weapon takes that action and is no longer refused.
+- When the turn passes from one hidden creature to another, players are no longer sent anything of it.
+- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After nine minutes, a minute before the server forgets the first use, it counts as a new one.
 - A net thrown after another weapon in the same Attack action is no longer taken silently: a player is asked, the DM is told.
 - A healer's kit can be used on any creature the player is sent, also one shown as unknown.
 - The turn order is sent to a player only when their own view of it changed.
@@ -46,6 +65,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
 
 ### Added (first the spell, then the target)
+- A bard, ranger, sorcerer or warlock can replace one spell it knows at each level-up, from the class list and undone with the level. Skills, tools, weapons and armor offered there and in the builder carry their symbols, and a rolled hit die can be typed.
+- In level-up every symbol of one place has one size, offered skills and proficiencies look as they do in the builder, and a feat's ability point shows in the level-up summary. A choice a feature gives stands under a group head, and the summary lists new features and proficiencies one under the other.
+- Level-up opens in the character builder's step frame, with the step rail, the choices in a head line and the footer of the builder, and an ability improvement is picked on the builder's six score tiles. An opened background row in the builder no longer says its skills twice. Every step has the builder's rows: hit points and the summary show what changes as was and new figures, new features open to their text with their choices under them, spells are counted against what the level gives, and an error of saving stands over the footer.
 - On a map with the character's token, **Cast** on the sheet's Spells tab asks for its targets in the bar at the sheet's foot: a spell attack, each ray, a save, healing, an effect such as Bless, or the place of an area. Where a higher slot only takes more creatures, the bar holds the slot level. The slot, the components and the concentration count once, after the server has taken the cast, and a refused cast costs nothing. What the sheet has no slot, sorcery points or material for is not sent. "Without target" casts as before, but not after a cast no answer came for: the same target counts that one once. Healing dice that count at their highest at 0 hit points follow the chosen creatures.
 - The Metamagic options Careful, Empowered, Heightened and Twinned Spell are offered where the cast goes to targets. Careful and Heightened Spell ask first whom they are for, and Twinned Spell takes two targets. The menu shows what an option costs at each slot's level and turns off the levels the sorcery points do not reach, also where slots are asked about.
 
@@ -59,6 +81,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the character builder)
 - The builder and New character have the look of the rest of the app: a rail of steps with the choices still open, what is chosen in the head, rows instead of cards, and closing with something chosen asks whether to save a draft first.
 - An ability score improvement is chosen on six tiles that are pressed, each with the score before and after, in place of a select. On a phone on its side head and foot are one line high, so the six scores stand whole.
+
+### Added (symbols for species and feats)
+- Every SRD species has a symbol of its own, and a feat shows what kind it is (weapon, armor, magic, skill, body, mind, luck, movement), in the Library, the builder, the feat picker and on sheets. An administrator can change either in Administration, Library.
 
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
@@ -161,9 +186,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Hide** rolls Stealth in secret and keeps the total until **Stop hiding**, in a fight and out of one. Fast Hands offers Use an Object as a bonus action, Patient Defense offers Dodge for 1 ki.
 - Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
 - **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
-
-### Added (symbols for species and feats)
-- Every SRD species has a symbol of its own, and a feat shows what kind it is (weapon, armor, magic, skill, body, mind, luck, movement), in the Library, the builder, the feat picker and on sheets. An administrator can change either in Administration, Library.
 
 ### Fixed (small server and rules leftovers)
 - A refused gift of a cursed item names the item the DM chose, not the library item it was copied from.

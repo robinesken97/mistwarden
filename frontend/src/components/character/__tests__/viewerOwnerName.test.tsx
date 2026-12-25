@@ -28,8 +28,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   }),
 }));
 vi.mock('@/services/api', () => ({ api: { getUser: (id: string) => getUser(id) } }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ character }: { character: Character }) => <p>Sheet of {character.name}</p>,
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ character }: { character: Character }) => <p>Sheet of {character.name}</p>,
 }));
 
 const character = {

@@ -43,7 +43,8 @@ import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { rollForMember } from './dice';
-import { answeredOnce } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
+import { typedExpression, typedRefusal, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
@@ -237,6 +238,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   const scroll = scrollSpellOf(at.row);
   if (!scroll) return refuse(`${at.row.name} is no Spell Scroll`);
   if (!scroll.spell) return refuse('The scroll names no spell: name its spell first');
+  const inApp = data.typed ? await typedRefusal(actor.campaignId) : null;
+  if (inApp) return refuse(inApp);
   const spellName = scroll.spell;
   const library = await librarySpell(actor.campaignId, spellName);
   const level = scroll.level ?? library?.level ?? null;
@@ -259,8 +262,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     const filed = { characterName: character.name, ...data.roll, sheetId: character.id, ...(gmsAlone && { secret: true }) };
     const rolled = await rollForMember(io, actor, {
       ...filed,
-      expression: `${d20}${formatModifier(spellcastingAbilityModifier(withBestSpellAbility(sheet)))}`,
-      purpose: `Spell Scroll (${spellName}): spellcasting ability check`,
+      expression: data.typed ? typedExpression(data.typed) : `${d20}${formatModifier(spellcastingAbilityModifier(withBestSpellAbility(sheet)))}`,
+      purpose: `Spell Scroll (${spellName}): spellcasting ability check${data.typed ? typedWords(data.typed) : ''}`,
       kind: 'check',
       label: `Spell Scroll · DC ${dc}`,
     }, rollerSocket);
@@ -297,7 +300,7 @@ async function campaignToken(campaignId: string, tokenId: string) {
 const once = answeredOnce<Outcome<GearAnswer>>();
 
 /** `item.use`: sent again with its `requestId`, it is answered as the first time and takes no second piece. */
-export const useGear = (io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> =>
+export const useGear = (io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer> & Repeated> =>
   once(actor, data.requestId, () => useGearNow(io, actor, character, data));
 
 /** Use the healer's kit or the antitoxin of the row (utils/rules/itemUse.ts). The DM is answered a warning where a player is refused. */
