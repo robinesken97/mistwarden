@@ -5,6 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (creatures' traits that act by themselves)
+- Scenes panel in the new look: tabs for scenes, tokens and templates, scenes and tokens as rows with one "..." menu (also by right click, long press and the menu key), new tokens in their own "Add token" window; a token's menu also sends it to the Spirit Realm or to another map.
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 
 ### Added (the net and suffocating, server only)

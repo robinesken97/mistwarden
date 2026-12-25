@@ -61,10 +61,11 @@ it('is announced by name, and Escape and its Close button close it', async () =>
 it.each([
   ['Create scene', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'New scene' }));
   }],
   ['Edit scene', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More for Cave' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit…' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
   }],
 ])('closes only %s on Escape', async (name, open) => {
   const onClose = vi.fn();
@@ -86,6 +87,6 @@ it("keeps a card's rarer actions in its ⋯ menu", async () => {
   fireEvent.click(screen.getByRole('button', { name: 'More for Cave' }));
   const menu = screen.getByRole('menu', { name: 'More for Cave' });
   expect(within(menu).getAllByRole('menuitem').map((row) => row.textContent)).toEqual(
-    ['Set active', 'Open to prepare', 'Pin', 'Move to folder…', 'Move up (already first)', 'Move down (already last)', 'Duplicate…', 'Save as template…', 'Edit…', 'Export as .uvtt file', 'Delete…'],
+    ['Set active', 'Open to prepare', 'Pin', 'Move to folder', 'Move up (already first)', 'Move down (already last)', 'Duplicate', 'Save as template', 'Edit', 'Export as .uvtt file', 'Delete'],
   );
 });

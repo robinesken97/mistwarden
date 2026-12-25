@@ -94,7 +94,7 @@ afterEach(() => {
   client.defaults.adapter = browserAdapter;
 });
 
-const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('div.rounded-xl') as HTMLElement;
+const card = async (name: string) => (await screen.findAllByText(name, { selector: '.row *' })).slice(-1)[0].closest('.row') as HTMLElement;
 const menuRow = async (name: string, row: string) => {
   fireEvent.click(within(await card(name)).getByRole('button', { name: `More for ${name}` }));
   fireEvent.click(screen.getByRole('menuitem', { name: row }));
@@ -103,7 +103,7 @@ const menuRow = async (name: string, row: string) => {
 describe('Duplicate scene', () => {
   it('starts as a full copy named "(copy)" and sends all three choices, then opens the copy to prepare', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    await menuRow('Crypt', 'Duplicate…');
+    await menuRow('Crypt', 'Duplicate');
     const dialog = screen.getByRole('dialog', { name: 'Duplicate scene' });
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Crypt (copy)');
     for (const group of ['Tokens', 'Fog', 'Drawings']) {
@@ -117,7 +117,7 @@ describe('Duplicate scene', () => {
 
   it('sends false for each part left out, and the name as typed', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    await menuRow('Crypt', 'Duplicate…');
+    await menuRow('Crypt', 'Duplicate');
     const dialog = screen.getByRole('dialog', { name: 'Duplicate scene' });
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: ' Crypt, flooded ' } });
     fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: 'Tokens' })).getByRole('radio', { name: 'Leave out' }));
@@ -130,12 +130,12 @@ describe('Duplicate scene', () => {
   it('keeps a template\'s copy a template, in its list, and opens nothing', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     fireEvent.click(await screen.findByRole('tab', { name: /^Templates/ }));
-    await menuRow('Ambush', 'Duplicate…');
+    await menuRow('Ambush', 'Duplicate');
     const dialog = screen.getByRole('dialog', { name: 'Duplicate template' });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' })); });
     expect(bodies[0]).toEqual({ url: '/api/campaigns/campaign-1/maps/ambush/duplicate', body: { name: 'Ambush (copy)', tokens: true, fog: true, drawings: true } });
     expect(h.openToPrepare).not.toHaveBeenCalled();
-    expect(within(screen.getByRole('tabpanel', { name: 'Templates' })).getByRole('heading', { name: 'Copy 1' })).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel', { name: /^Templates/ })).getByText('Copy 1', { selector: '.row *' })).toBeInTheDocument();
   });
 });
 
@@ -147,15 +147,15 @@ describe('Templates', () => {
     render(<MapManager isOpen onClose={() => {}} />);
     await waitFor(() => expect(templatesTab()).toHaveTextContent('Templates1'));
     expect(templatesTab()).toHaveAttribute('aria-selected', 'false');
-    await menuRow('Crypt', 'Save as template…');
+    await menuRow('Crypt', 'Save as template');
     const dialog = screen.getByRole('dialog', { name: 'Save as template' });
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Crypt');
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Save as template' })); });
     expect(bodies[0]).toEqual({ url: '/api/campaigns/campaign-1/maps/crypt/save-as-template', body: { name: 'Crypt', tokens: true, fog: true, drawings: true } });
     expect(h.openToPrepare).not.toHaveBeenCalled();
     expect(templatesTab()).toHaveAttribute('aria-selected', 'true');
-    const templates = screen.getByRole('tabpanel', { name: 'Templates' });
-    expect(within(templates).getByRole('heading', { name: 'Copy 1' })).toBeInTheDocument();
+    const templates = screen.getByRole('tabpanel', { name: /^Templates/ });
+    expect(within(templates).getByText('Copy 1', { selector: '.row *' })).toBeInTheDocument();
     expect(templatesTab()).toHaveTextContent('Templates2');
   });
 
@@ -163,33 +163,33 @@ describe('Templates', () => {
     render(<MapManager isOpen onClose={() => {}} />);
     fireEvent.click(await screen.findByRole('tab', { name: /^Templates/ }));
     const ambush = await card('Ambush');
-    expect(within(ambush).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['More for Ambush', 'Use template']);
+    expect(within(ambush).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Use template Ambush', 'More for Ambush']);
     expect(screen.getByText('Templates are never active and never reach players.')).toBeInTheDocument();
     // The scenes list holds no template.
-    expect(screen.getByLabelText('2 scenes')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Village' })).toBeNull();
+    expect(screen.getByText('2 scenes')).toBeInTheDocument();
+    expect(screen.queryByText('Village', { selector: '.row *' })).toBeNull();
   });
 
   it('Use template makes a fresh scene from it, sending no name, and opens it to prepare', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     fireEvent.click(await screen.findByRole('tab', { name: /^Templates/ }));
     const ambush = await card('Ambush');
-    await act(async () => { fireEvent.click(within(ambush).getByRole('button', { name: 'Use template' })); });
+    await act(async () => { fireEvent.click(within(ambush).getByRole('button', { name: 'Use template Ambush' })); });
     expect(bodies).toEqual([{ url: '/api/campaigns/campaign-1/maps/ambush/create-from-template', body: {} }]);
     expect(h.openToPrepare).toHaveBeenCalledWith('copy-1');
     expect(requests.filter((r) => r.startsWith('put'))).toEqual([]);
   });
 
-  it('are one tap away, and the arrow keys move between the two tabs', async () => {
+  it('are one tap away, and the arrow keys move between the tabs', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     await card('Crypt');
-    expect(screen.queryByRole('heading', { name: 'Ambush' })).toBeNull();
+    expect(screen.queryByText('Ambush', { selector: '.row *' })).toBeNull();
     const scenesTab = screen.getByRole('tab', { name: 'Scenes' });
-    fireEvent.keyDown(scenesTab, { key: 'ArrowRight' });
+    fireEvent.keyDown(scenesTab, { key: 'ArrowLeft' });
     expect(templatesTab()).toHaveAttribute('aria-selected', 'true');
     expect(templatesTab()).toHaveFocus();
     expect(await card('Ambush')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Crypt' })).toBeNull();
+    expect(screen.queryByText('Crypt', { selector: '.row *' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Scenes' }));
     expect(await card('Crypt')).toBeInTheDocument();
   });
@@ -200,22 +200,25 @@ describe('the search row', () => {
     render(<MapManager isOpen onClose={() => {}} />);
     await card('Crypt');
     const field = screen.getByRole('searchbox', { name: 'Search scenes' });
-    expect(field).toHaveClass('h-10');
+    expect(field).toHaveClass('h-11');
     const row = field.closest('.flex')!;
-    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['All scenes', 'New scene', 'Import UVTT']);
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['All scenes in one list', 'New scene']);
   });
 
   it('opens New scene at once with +, asking how to make the map, and starts Import UVTT at once', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     await card('Crypt');
     fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
-    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New scene' }));
     const dialog = await screen.findByRole('dialog', { name: 'Create scene' });
     expect(within(dialog).getByRole('group', { name: 'How to make the map' })).toBeInTheDocument();
 
     const input = document.querySelector<HTMLInputElement>('input[type="file"][accept=".uvtt,.dd2vtt,.df2vtt"]')!;
     const picked = vi.spyOn(input, 'click').mockImplementation(() => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Import UVTT' }));
+    // Create scene still stands open over the panel.
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Close/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'New scene', hidden: true }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import UVTT', hidden: true }));
     expect(picked).toHaveBeenCalledTimes(1);
   });
 });

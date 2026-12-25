@@ -79,19 +79,13 @@ const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h
 it('groups the scenes under their folders, in the order sent, and folds a folder', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await screen.findByText('Room 2');
-  // The scenes in no folder under No folder, then each folder's.
-  expect(headings()).toEqual(['No folder', 'Tavern', 'Room 2', 'Room 10', 'Gatehouse']);
-  const arc = screen.getByRole('button', { name: 'Arc C, 2 scenes' });
-  expect(arc).toHaveAttribute('aria-expanded', 'true');
-  // A subfolder sits inside its parent's block, under the parent's one line; a top-level folder does not.
-  const inBlock = (el: HTMLElement) => el.closest('[class*="border-l"]');
-  expect(inBlock(arc)).not.toBeNull();
-  expect(inBlock(arc)?.contains(screen.getByText('Room 2'))).toBe(true);
-  expect(inBlock(screen.getByRole('button', { name: 'Act I, 2 scenes' }))).toBeNull();
+  // Each folder under its path, in the order sent, then what stands in no folder; the live scene heads the list.
+  expect(headings()).toEqual(['Act I2', 'Act I / Arc C2', 'Act II1', 'No folder1']);
+  expect(screen.getByRole('button', { name: 'Act I / Arc C, 2 scenes' })).toHaveAttribute('aria-expanded', 'true');
   // Folding Act I hides Arc C and its scenes.
   fireEvent.click(screen.getByRole('button', { name: 'Act I, 2 scenes' }));
   expect(screen.queryByText('Room 2')).toBeNull();
-  expect(screen.queryByRole('button', { name: /^Arc C/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Act I \/ Arc C/ })).toBeNull();
   expect(screen.getByText('Gatehouse')).toBeInTheDocument();
 });
 
@@ -104,7 +98,8 @@ it('moves a scene down in its folder and a folder up among its siblings', async 
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));
   await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/r2', body: { position: 1 } }));
 
-  fireEvent.click(screen.getByRole('button', { name: 'More for folder Act II' }));
+  // A folder head has no "...": its menu opens by right click, a long press or the menu key.
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Act II, / }));
   fireEvent.click(within(screen.getByRole('menu', { name: 'More for folder Act II' })).getByRole('menuitem', { name: 'Move up' }));
   await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/folders', body: { folders: ['Act II', 'Act I/Arc C', 'Act I'] } }));
 });
@@ -113,7 +108,7 @@ it('moves a scene to a folder typed in Move to folder…', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await screen.findByText('Tavern');
   fireEvent.click(screen.getByRole('button', { name: 'More for Tavern' }));
-  fireEvent.click(within(screen.getByRole('menu', { name: 'More for Tavern' })).getByRole('menuitem', { name: 'Move to folder…' }));
+  fireEvent.click(within(screen.getByRole('menu', { name: 'More for Tavern' })).getByRole('menuitem', { name: 'Move to folder' }));
   const dialog = await screen.findByRole('dialog', { name: 'Move to folder' });
   expect(within(dialog).getByRole('button', { name: 'No folder' })).toHaveAttribute('aria-pressed', 'false');
   fireEvent.change(within(dialog).getByLabelText('Folder'), { target: { value: ' Act III / Inns ' } });
@@ -127,15 +122,15 @@ it('searches the tab shown, scenes or templates, in every folder by name, showin
   await screen.findByText('Room 2');
   fireEvent.click(screen.getByRole('button', { name: 'Act I, 2 scenes' }));
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'room 1' } });
-  const results = screen.getByRole('region', { name: 'Search results' });
-  expect(within(results).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Results1', 'Room 10']);
+  const results = screen.getByRole('region', { name: /^Results/ });
+  expect(within(results).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Results1']);
   expect(within(results).getByText('Act I/Arc C')).toBeInTheDocument();
   // A template is not a scene: the Scenes tab does not find it.
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'crypt' } });
-  expect(within(screen.getByRole('region', { name: 'Search results' })).queryByText('Crypt template')).toBeNull();
+  expect(screen.queryByText('Crypt template')).toBeNull();
   // The Templates tab does, and keeps the words typed.
   fireEvent.click(screen.getByRole('tab', { name: /^Templates/ }));
   expect(screen.getByRole('searchbox', { name: 'Search templates' })).toHaveValue('crypt');
-  expect(within(screen.getByRole('region', { name: 'Search results' })).getByText('Crypt template')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: /^Results/ })).getByText('Crypt template')).toBeInTheDocument();
   expect(screen.getByText('Act II')).toBeInTheDocument();
 });
