@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (an item's effects in the item editor)
+- The Library's item window has a group **Effects**: a bonus, a set value, advantage or disadvantage, damage resistance, condition immunity or a sense, each a row in words, written in a window of its own. They belong to the library item and come along when it is given, added to a sheet, changed for a campaign, exported and imported. An item whose rules the app knows by its name shows them as built in.
+
 ### Added (effects on an item, on the server)
 - **Any item can carry effects**, as a feature does: they count while it is equipped (and attuned, where it asks), and an instance's mapping for an item reaches it when it is given or added, or with a feature re-sync. An unidentified item has none until it is identified. **Gauntlets of Ogre Power, Headband of Intellect, Amulet of Health, the Belts of Giant Strength** (named with their giant) and the **Belt of Dwarvenkind** change their score, on the ability tiles, checks, carrying capacity, Hit Dice and the printed sheet too; reading one of the six **Manuals and Tomes** raises its score by 2 and uses it up. No screen offers the reading yet.
 - On a sheet from before the boxes for other bonuses, an item that raises a score no longer cancels itself in saves, skills and initiative, and the editor no longer saves it as a penalty.

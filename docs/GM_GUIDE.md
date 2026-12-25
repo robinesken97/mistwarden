@@ -914,7 +914,9 @@ Each item's row shows its kind and price (in its largest whole coin: **1,500 gp*
 - **Hide from players** and **Show to players**: a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
 - **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.
 
-A sheet's row from the library keeps a copy of the item's name, weight, value and attunement. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
+**Effects** at the end of an item's window say what the item does while it is equipped, and attuned where it asks for that: a bonus or a penalty, a value it sets, advantage or disadvantage, damage resistance, condition immunity or a sense. **Add effect** opens one window for each, and **When** lets it wait, for example for no armor. The sheet of a character that holds the item counts them. An item whose rules the app knows by its name, such as a Cloak of Protection, shows them as *Built in*. They apply only while the item has no effects of its own. The app reads no effects from an item's description, an imported book's included.
+
+A sheet's row from the library keeps a copy of the item's name, weight, value, attunement and effects. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
 
 ## Token Templates
 
