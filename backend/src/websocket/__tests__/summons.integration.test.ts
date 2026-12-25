@@ -14,9 +14,10 @@ import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupCampaigns, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { prisma as serverPrisma } from '../../config/database';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { onTurnChange } from '../../services/effectClock';
-import { summonsAfterCharacter } from '../../services/summons';
+import { summonAfterDamage, summonsAfterCharacter, summonsOfEndedRows } from '../../services/summons';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import * as mapLocks from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
@@ -435,4 +436,47 @@ it('a write that fails leaves the token and the order, and tells the DM', async 
   expect(getState(campaignId).combatants).toHaveLength(2);
   await until('the notice', () => heardGm.events.some(([e, p]) => e === 'effect.hook' && /by hand/.test((p as { text: string }).text)));
   heardGm.stop();
+});
+
+it('a creature marked for a newer cast while an older change is settled stays; the older cast\'s goes', async () => {
+  const old = await place(mark('Conjure Animals'));
+  await concentrate(caster, null);
+  let newer = '';
+  const locked = mapLocks.withMapsLocked;
+  // The sheet has been read; before the map is locked, the spell is cast again and a creature of that cast is marked.
+  jest.spyOn(mapLocks, 'withMapsLocked').mockImplementationOnce(async (ids, fn) => {
+    const castAt = '2026-12-01T10:05:00.000Z';
+    await concentrate(caster, holds('Conjure Animals', { startedAt: castAt }));
+    newer = randomUUID();
+    const summon = { ...(await find(old))!.summon!, castAt };
+    await prisma.map.update({ where: { id: table }, data: { tokens: toJson([...(await tokensOn()), token(newer, { summon })]) } });
+    return locked(ids, fn);
+  });
+  await summonsAfterCharacter(campaignId, caster);
+  expect((await tokensOn()).map((t) => t.id)).toEqual(['caster', 'plain', newer]);
+});
+
+describe('a failure before any token is touched leaves the tokens and tells the DM alone', () => {
+  const away = () => Promise.reject(new Error('the database is away')) as never;
+  it.each<[string, () => unknown, (id: string) => Promise<unknown>]>([
+    ['the maps, after a sheet change', () => jest.spyOn(serverPrisma.map, 'findMany').mockImplementationOnce(away), () => summonsAfterCharacter(campaignId, caster)],
+    ['the sheet', () => jest.spyOn(serverPrisma.character, 'findFirst').mockImplementationOnce(away), () => summonsAfterCharacter(campaignId, caster)],
+    ['the maps, after damage', () => jest.spyOn(serverPrisma.map, 'findMany').mockImplementationOnce(away), (id) => summonAfterDamage(campaignId, id)],
+    ['the maps, after the clock', () => jest.spyOn(serverPrisma.map, 'findMany').mockImplementationOnce(away), async (id) => summonsOfEndedRows([{ ...(await prisma.activeEffect.findFirstOrThrow({ where: { targetTokenId: id } })), remainingRounds: 0 }])],
+  ])('%s', async (_what, fail, act) => {
+    // Without the concentration and without hit points: any of the checks would end it.
+    const id = await place(mark('Conjure Animals', { rounds: 600 }), { hp: { current: 0, max: 9, temp: 0 } });
+    await concentrate(caster, null);
+    await new Promise((r) => { setTimeout(r, 200); });
+    await Promise.all([settled(gm), settled(owner)]);
+    const [heard, heardGm] = [hear(owner), hear(gm)];
+    fail();
+    await act(id);
+    await until('the notice', () => heardGm.events.some(([e, p]) => e === 'effect.hook' && /by hand/.test((p as { text: string }).text)));
+    await settled(owner);
+    heard.stop();
+    heardGm.stop();
+    expect(await find(id)).toBeDefined();
+    expect(heard.events).toEqual([]);
+  });
 });

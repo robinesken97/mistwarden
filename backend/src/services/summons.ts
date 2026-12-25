@@ -144,6 +144,8 @@ const isSummoned = (t: Token): t is Summoned => !!t.summon && typeof t.summon ==
 /** What becomes of a summoned creature: it goes, or it stays without its caster, `hostile` or as it was. */
 type Fate = 'gone' | 'hostile' | 'uncontrolled';
 type Decide = (token: Summoned) => Fate | null;
+/** Reads through `db` whatever the fates hang on besides the token. Asked again under the map's lock, so no token is judged by what was read before it was marked. */
+type Judge = (db: Pick<Prisma.TransactionClient, 'character'>) => Promise<Decide>;
 
 /** What a clock that ended does to a creature. */
 const fateOfTime = (t: Summoned): Fate => (outlastsControl(t.summon.spell) ? 'uncontrolled' : 'gone');
@@ -154,10 +156,21 @@ async function gmSockets(io: Server, campaignId: string): Promise<GmSocket[]> {
 }
 
 /** A line to the GMs alone, as a turn hook's notice reaches them. */
-async function tellGms(campaignId: string, token: Summoned, text: string): Promise<void> {
+async function tellGms(campaignId: string, text: string, token?: Summoned): Promise<void> {
+  const effect = token?.summon.spell ?? 'Summoned creatures';
   await bestEffort('summon notice', async () => {
-    for (const s of await gmSockets(getSocketInstance(), campaignId)) s.emit('effect.hook', { effect: token.summon.spell, text: `${token.summon.spell}: ${text}`, tokenId: token.id });
+    for (const s of await gmSockets(getSocketInstance(), campaignId)) s.emit('effect.hook', { effect, text: `${effect}: ${text}`, ...(token && { tokenId: token.id }) });
   });
+}
+
+/** Run a check that follows a change already saved. Where it fails, the tokens it did not reach stay as they are and the GMs are told. Never throws. */
+async function checked(what: string, campaignId: string, check: () => Promise<void>): Promise<void> {
+  try {
+    await check();
+  } catch (error) {
+    logger.warn(`${what} failed; the change stands`, { err: error, campaignId });
+    await tellGms(campaignId, 'whether one of them has ended with its spell could not be checked. Remove it by hand if it has.');
+  }
 }
 
 /** Whether some player or spectator at the table now is sent one of these tokens, in sight or not: the order lists it out of sight too. */
@@ -173,20 +186,21 @@ const mapsWith = (campaignId: string, tokens: ReadonlyArray<Record<string, unkno
   prisma.map.findMany({ where: { campaignId, OR: tokens.map((t) => ({ tokens: { array_contains: [t as Prisma.InputJsonObject] } })) }, select: { id: true, tokens: true } });
 
 /** Settle every summoned creature of these maps that `decide` has a fate for. A map that fails keeps its tokens, and the GM is told; the others go on. */
-async function settle(campaignId: string, maps: ReadonlyArray<{ id: string; tokens: Prisma.JsonValue }>, decide: Decide): Promise<void> {
+async function settle(campaignId: string, maps: ReadonlyArray<{ id: string; tokens: Prisma.JsonValue }>, judge: Judge): Promise<void> {
+  const decide = await judge(prisma);
   for (const map of maps) {
     const meant = readTokens(map.tokens).filter(isSummoned).filter((t) => decide(t) !== null);
     if (meant.length === 0) continue;
     try {
-      await settleMap(campaignId, map.id, meant, decide);
+      await settleMap(campaignId, map.id, meant, judge);
     } catch (error) {
       logger.warn('a summoned creature was not settled; its token stays', { err: error, campaignId, mapId: map.id });
-      for (const t of meant) await tellGms(campaignId, t, `${t.name || 'the creature'} should have ended with the spell, but its token could not be changed. Remove it by hand.`);
+      for (const t of meant) await tellGms(campaignId, `${t.name || 'the creature'} should have ended with the spell, but its token could not be changed. Remove it by hand.`, t);
     }
   }
 }
 
-async function settleMap(campaignId: string, mapId: string, meant: readonly Summoned[], decide: Decide): Promise<void> {
+async function settleMap(campaignId: string, mapId: string, meant: readonly Summoned[], judge: Judge): Promise<void> {
   const io = getSocketInstance();
   // Who is sent a bound token now, told to drop the sheet's hit points once it is gone (services/sheetHp.ts).
   const readers = new Map<string, Set<string>>();
@@ -195,7 +209,8 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   const done = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const before = readTokens(map?.tokens ?? null);
-    // Decided on the tokens as they are now: one the GM has kept since is no summon any more.
+    // Decided on the tokens as they are now, by what is read after them: one the GM has kept since is no summon any more, one marked since has a cast of its own.
+    const decide = await judge(tx);
     const fates = new Map(before.filter(isSummoned).flatMap((t) => { const fate = decide(t); return fate ? [[t.id, fate] as const] : []; }));
     if (fates.size === 0) return null;
     const gone = before.filter(isSummoned).filter((t) => fates.get(t.id) === 'gone');
@@ -256,9 +271,9 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
     }
   }
   for (const t of done.freed) {
-    await tellGms(campaignId, t, done.fates.get(t.id) === 'hostile'
+    await tellGms(campaignId, done.fates.get(t.id) === 'hostile'
       ? `the caster's concentration is broken. ${t.name || 'The creature'} stays, hostile and controlled by nobody, until its hour is over.`
-      : `the caster's control of ${t.name || 'the creature'} is over. It stays, controlled by nobody.`);
+      : `the caster's control of ${t.name || 'the creature'} is over. It stays, controlled by nobody.`, t);
   }
   // The acting creature went: the turn passed on, with its hooks, as when it is taken out of the order by hand (initiative.ts removeCombatant).
   if (passed) {
@@ -281,26 +296,28 @@ function isDown(sheet: unknown): boolean {
 
 /**
  * A character's sheet changed: the creatures its concentration held that it no longer holds or, at 0 hit points, cannot
- * hold (that concentration ends then too), and a summoned creature that has this sheet and is at 0 hit points. Judged by the stored sheet, read after the tokens: one sent may be older than a
- * token marked since. Never throws.
+ * hold (that concentration ends then too), and a summoned creature that has this sheet and is at 0 hit points. Judged by the stored sheet, read under the map's lock after its tokens:
+ * a token is marked under that lock, against the sheet as it then is, so a change settled late cannot reach a newer cast's. Never throws.
  */
 export async function summonsAfterCharacter(campaignId: string, characterId: string): Promise<void> {
-  await bestEffort('summons.concentration', async () => {
+  await checked('summons.concentration', campaignId, async () => {
     const maps = await mapsWith(campaignId, [{ summon: { casterCharacterId: characterId } }, { characterId }]);
     if (!maps.some((m) => readTokens(m.tokens).some(isSummoned))) return;
-    const stored = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { gameSystem: true, data: true } });
-    if (stored?.gameSystem !== 'FIFTH_EDITION') return;
-    const sheet = sheetAsRead(stored.gameSystem, stored.data);
-    const down = isDown(sheet);
-    const dropped = down && (await campaignConcentrationMode(campaignId)) === 'auto';
+    const automated = (await campaignConcentrationMode(campaignId)) === 'auto';
     const lost: TokenSummon[] = [];
-    await settle(campaignId, maps, (t) => {
-      if (t.characterId === characterId && down && goneAtZero(t.summon.spell)) return 'gone';
-      if (t.summon.casterCharacterId !== characterId || !t.summon.concentration || t.summon.released) return null;
-      const held = holdsSummon(sheet, t.summon);
-      if (held && !dropped) return null;
-      if (held) lost.push(t.summon);
-      return hostileRounds(t.summon.spell) === null ? 'gone' : 'hostile';
+    await settle(campaignId, maps, async (db) => {
+      const stored = await db.character.findFirst({ where: { id: characterId, campaignId }, select: { gameSystem: true, data: true } });
+      if (stored?.gameSystem !== 'FIFTH_EDITION') return () => null;
+      const sheet = sheetAsRead(stored.gameSystem, stored.data);
+      const down = isDown(sheet);
+      return (t) => {
+        if (t.characterId === characterId && down && goneAtZero(t.summon.spell)) return 'gone';
+        if (t.summon.casterCharacterId !== characterId || !t.summon.concentration || t.summon.released) return null;
+        const held = holdsSummon(sheet, t.summon);
+        if (held && !(down && automated)) return null;
+        if (held) lost.push(t.summon);
+        return hostileRounds(t.summon.spell) === null ? 'gone' : 'hostile';
+      };
     });
     if (lost.length === 0) return;
     // That cast's alone, and only while they are still down: read again under the sheet's lock.
@@ -314,8 +331,8 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
 
 /** A token without a sheet took damage: a summoned one at 0 hit points disappears, where its spell says so. Never throws. */
 export async function summonAfterDamage(campaignId: string, tokenId: string): Promise<void> {
-  await bestEffort('summons.zeroHp', async () => {
-    await settle(campaignId, await mapsWith(campaignId, [{ id: tokenId }]), (t) =>
+  await checked('summons.zeroHp', campaignId, async () => {
+    await settle(campaignId, await mapsWith(campaignId, [{ id: tokenId }]), async () => (t) =>
       (t.id === tokenId && !t.characterId && typeof t.hp?.current === 'number' && t.hp.current <= 0 && goneAtZero(t.summon.spell) ? 'gone' : null));
   });
 }
@@ -327,11 +344,11 @@ export async function summonAfterDamage(campaignId: string, tokenId: string): Pr
 export async function summonsOfEndedRows(rows: ReadonlyArray<Pick<EndedRow, 'id' | 'campaignId' | 'effect' | 'remainingRounds'>>): Promise<void> {
   const clocks = new Map(rows.filter(isSummonClock).map((r) => [r.id, r]));
   if (clocks.size === 0) return;
-  await bestEffort('summons.time', async () => {
-    const { campaignId } = [...clocks.values()][0];
+  const { campaignId } = [...clocks.values()][0];
+  await checked('summons.time', campaignId, async () => {
     const maps = await mapsWith(campaignId, [...clocks.keys()].map((effectId) => ({ summon: { effectId } })));
     const timed = maps.flatMap((m) => readTokens(m.tokens)).filter(isSummoned).filter((t) => clocks.has(t.summon.effectId ?? ''));
-    await settle(campaignId, maps, (t) => (clocks.has(t.summon.effectId ?? '') ? fateOfTime(t) : null));
+    await settle(campaignId, maps, async () => (t) => (clocks.has(t.summon.effectId ?? '') ? fateOfTime(t) : null));
     const held = new Map(timed
       .filter(({ summon }) => summon.concentration && !summon.released && (clocks.get(summon.effectId!)!.remainingRounds ?? 1) <= 0)
       .map(({ summon }) => [`${summon.casterCharacterId} ${summon.spell}`, { concentrationOf: summon.casterCharacterId, spellId: null, label: summon.spell }]));
