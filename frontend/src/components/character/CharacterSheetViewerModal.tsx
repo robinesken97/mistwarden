@@ -4,13 +4,14 @@
 
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Shield, Play, User as UserIcon } from 'lucide-react';
+import { X, Shield, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useAuth } from '@/contexts/AuthContext';
 import { type Campaign, type Character, type CampaignMembership, type DiceRollEvent } from '@/types';
 import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems';
 
 // Import view components
-import { FifthEditionCharacterView } from '../character-sheets/fifth-edition/FifthEditionCharacterView';
+import Sheet from '../sheet/Sheet';
 import FantasyD20CharacterView from '../character-sheets/fantasy-d20/FantasyD20CharacterView';
 import HorrorD100CharacterView from '../character-sheets/horror-d100/HorrorD100CharacterView';
 import { FlexibleCharacterSheetView } from '../character-sheets/flexible/FlexibleCharacterSheetView';
@@ -57,8 +58,6 @@ interface CharacterSheetViewerModalProps {
    * updates to follow, such as the character gallery.
    */
   onCharacterChanged?: (character: Character) => void;
-  /** Offers Play on a 5E sheet: the character's play page. For the character gallery. */
-  onPlay?: () => void;
 }
 
 export default function CharacterSheetViewerModal({
@@ -71,8 +70,8 @@ export default function CharacterSheetViewerModal({
   rollToken,
   onClose,
   onCharacterChanged,
-  onPlay,
 }: CharacterSheetViewerModalProps) {
+  const { user } = useAuth();
   const host = useSheetHost({ character: initialCharacter, membership, campaign, publicName, secretRolls, rollToken, onCharacterChanged });
   const { character, ownerName, isGMEditingOtherCharacter, showOriginalValues, actions, onEdit, rollHandler, offersRollMode } = host;
   const { rollMode, setRollMode, sheetProblem } = actions;
@@ -98,14 +97,16 @@ export default function CharacterSheetViewerModal({
     switch (character.gameSystem) {
       case 'FIFTH_EDITION':
         return (
-          <FifthEditionCharacterView
+          <Sheet
             character={character}
             printable
             onEdit={onEdit}
             onRoll={rollHandler}
             onRollForResult={host.onRollForResult}
             {...actions.sheetProps}
-            // The 5E sheet draws Roll mode in its own header, where it rolls.
+            tokenId={rollToken?.tokenId}
+            viewerId={user?.id}
+            // The 5E sheet has Roll mode in its own menu, where it rolls.
             onRollModeChange={offersRollMode ? setRollMode : undefined}
           />
         );
@@ -132,7 +133,7 @@ export default function CharacterSheetViewerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="character-sheet-viewer-title"
-        className={sheetNamesItself ? `${SHEET_SHELL_DIALOG.replace('max-w-6xl', 'max-w-[1100px]')}` : SHEET_SHELL_DIALOG}
+        className={sheetNamesItself ? `${SHEET_SHELL_DIALOG.replace('max-w-6xl', 'max-w-[30rem]')} sm:h-[95vh]` : SHEET_SHELL_DIALOG}
       >
         {sheetNamesItself ? (
           <>
@@ -158,14 +159,6 @@ export default function CharacterSheetViewerModal({
               </div>
             )}
             {sheetProblem && <p role="alert" className="mr-auto text-sm text-danger-ink">{sheetProblem}</p>}
-            {/* Beside Close, not among the header's chips, so their 2 x 3 grid stays as it is. */}
-            {onPlay && (
-              <button type="button" onClick={onPlay} title="Play this character on a page of its own"
-                className="touch-target inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm text-brand-ink transition-colors hover:bg-stone-gray/10 focus-visible:outline-2 focus-visible:outline-brand">
-                <Play className="size-4" aria-hidden="true" />
-                <span className="[text-box:trim-both_cap_alphabetic]">Play</span>
-              </button>
-            )}
             <button
               onClick={onClose}
               aria-label="Close dialog"
@@ -241,7 +234,7 @@ export default function CharacterSheetViewerModal({
             inside the dialog, and not across the whole page; a new version of
             the character tries it again. Keyed on the character alone, so a
             sheet that is drawn keeps its open tab through every update. */}
-        <div data-sheet-shell="content" className={`flex-1 overflow-y-auto p-3 sm:p-6 short:p-3 ${sheetNamesItself ? 'pt-1 sm:pt-1 short:pt-1' : ''}`} onClickCapture={host.onClickCapture}>
+        <div data-sheet-shell="content" className={sheetNamesItself ? 'min-h-0 flex-1' : 'flex-1 overflow-y-auto p-3 sm:p-6 short:p-3'} onClickCapture={host.onClickCapture}>
           <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
             {renderCharacterSheet()}
           </CharacterSheetErrorBoundary>
