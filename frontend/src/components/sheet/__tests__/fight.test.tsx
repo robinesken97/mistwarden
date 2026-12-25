@@ -17,7 +17,7 @@
  */
 import { useState, type FC } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -568,6 +568,22 @@ describe('with real dice', () => {
     draw({ start: last, realDice: true });
     await userEvent.click(smite());
     expect(screen.getByRole('button', { name: 'Divine Smite again on Longsword' })).toBeDisabled();
+  });
+
+  it('opens the level window at the switch where Again finds no slot of that level left', async () => {
+    fight();
+    const low = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 }, 2: { total: 2, expended: 0 } } as never } };
+    draw({ start: low, realDice: true });
+    await userEvent.click(smite());
+    await userEvent.click(within(await screen.findByRole('dialog')).getByText(/^1st/));
+    const anchors: Element[] = [];
+    const real = Element.prototype.getBoundingClientRect;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { anchors.push(this); return real.call(this); });
+    const again = screen.getByRole('button', { name: 'Divine Smite again on Longsword' });
+    await userEvent.click(again);
+    await screen.findByRole('dialog');
+    spy.mockRestore();
+    expect(anchors.some((el) => el !== document.body && el.contains(again))).toBe(true);
   });
 
   it('asks about Undead or Fiend under the switch, without a window, and leaves the slot as it was', async () => {

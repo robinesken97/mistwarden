@@ -549,7 +549,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
   const state = riderState(option, { sheet, live, targetType, pick, spentPick, used });
   const [asking, setAsking] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
+  const anchor = useRef<HTMLSpanElement>(null); // the row's end: the level button is not drawn beside Again
   const { levels } = state;
   // A smite's extra die (Undead or Fiend) where no target will come: a kind the app does not know is asked, also with one level to take.
   const [byHand, setByHand] = useState<boolean>();
@@ -583,10 +583,10 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
           ...(state.dice && !slot ? [<DiceTerm key="dice" groups={[{ expression: state.dice, type: state.type }]} size={18} tap={false} />] : []),
           ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : said ? [said] : !slot && state.fact ? [state.fact] : state.spent ? ['Slot already spent'] : []),
         ]}>
-        <span className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
+        <span ref={anchor} className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
           {again && <SheetRowButton aria-label={`${option.name} again on ${attackName}`} onClick={smiteAgain} disabled={locked || !levels?.some((l) => l.left > 0)}>Again</SheetRowButton>}
           {slot && state.level !== undefined && !used && !again && (
-            <button ref={anchor} type="button" disabled={!levels || state.noSlot || state.spent || locked} title={state.fact}
+            <button type="button" disabled={!levels || state.noSlot || state.spent || locked} title={state.fact}
               aria-label={`Slot level for ${option.name}`} onClick={() => { setByHand(pick?.versus); setAsking(true); }}
               className="touch-target -mr-1 flex h-9 items-center gap-1 rounded-lg pr-1 pl-2 text-sm text-ink-secondary hover:bg-hover disabled:hover:bg-transparent">
               <span className="[text-box:trim-both_cap_alphabetic]">{`${state.level}${state.level === 1 ? 'st' : state.level === 2 ? 'nd' : state.level === 3 ? 'rd' : 'th'} level`}</span>
