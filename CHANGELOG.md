@@ -10,6 +10,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (the new character sheet)
 - In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
 
+### Fixed (asked once, told only what changed)
+- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After ten minutes, when the server no longer knows the first use, it counts as a new one.
+- A net thrown after another weapon in the same Attack action is no longer taken silently: a player is asked, the DM is told.
+- A healer's kit can be used on any creature the player is sent, also one shown as unknown.
+- The turn order is sent to a player only when their own view of it changed.
+- Two classes' hit dice stand apart in the level-up summary, in "Undo level-up?" and in what a screen reader hears of the character overview.
+
 ### Changed (fields in the middle)
 - Windows with fields show labels, boxes, values and notes in the middle, and their selects and numbers stand in the same boxes as in the editors. Lists, switch rows, search and long text stay left. The labels of game values (coins, weight, AC, hit points, speed, duration, radius and the like) carry their symbol.
 

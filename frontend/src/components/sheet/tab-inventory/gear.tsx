@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { sending } from '@/components/sheet/target/keptIds';
 import { useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
@@ -63,7 +64,10 @@ export function useTableItems(socket: typeof socketClient | undefined, character
   const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
     let done = false;
     await once(async () => {
-      const answer = await socket!.applyItem({ characterId, itemIndex: index, itemName: name, ...how });
+      // Sent again after no answer came, the same use has the same id: the server gives its first answer and takes no second piece.
+      const kept = sending(JSON.stringify(['item.use', characterId, name]), [index, how]);
+      const answer = await socket!.applyItem({ characterId, itemIndex: index, itemName: name, ...how, requestId: kept.id });
+      kept.answered({ lost: !answer.ok && answer.local, taken: answer.ok });
       if (!answer.ok) { refused(sentence(answer.error)); return; }
       done = true;
       if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');

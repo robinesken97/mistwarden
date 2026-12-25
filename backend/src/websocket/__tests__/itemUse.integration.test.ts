@@ -262,6 +262,33 @@ describe('adventuring gear used (item.use)', () => {
     expect((await inventory())[0].charges).toMatchObject({ used: 1 });
   });
 
+  it('answers the same request again as the first time, and takes no second use; a refused one is asked anew', async () => {
+    const requestId = randomUUID();
+    const answers = await Promise.all([1, 2].map(() => use(player, { targetTokenId: 'oswin', requestId })));
+    answers.push(await use(player, { targetTokenId: 'oswin', requestId }));
+    expect(answers).toEqual(Array(3).fill({ ok: true, item: 'healersKit', done: true, spent: true, left: 9 }));
+    expect((await inventory())[0].charges).toMatchObject({ used: 1 });
+    // The id is the sender's own: the DM's of the same text is another request.
+    expect(await use(gm, { targetTokenId: 'oswin', requestId })).toMatchObject({ ok: true, done: false });
+    const again = randomUUID();
+    expect(await use(player, { targetTokenId: 'wolf', requestId: again })).toEqual(CANNOT);
+    await write(friendId, dying);
+    expect(await use(player, { targetTokenId: 'oswin', requestId: again })).toMatchObject({ ok: true, spent: true, left: 8 });
+  });
+
+  it('is used on any token the player is sent, an obscured one too, and on no other', async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).map((t) => (t.id === 'oswin' ? { ...t, obscured: true } : t))) } });
+      expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+      const hidden = await use(player, { targetTokenId: 'unseen' });
+      expect(hidden).toEqual({ ok: false, error: 'You cannot see that token' });
+      expect(await use(player, { targetTokenId: 'nobody' })).toEqual(hidden);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(map.tokens) } });
+    }
+  });
+
   it('is used by a character that can act: another one stabilizes the dying, not it itself', async () => {
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ hp: dying.hp, deathSaves: dying.deathSaves }, 'At 0 hit points: no actions'],
