@@ -43,7 +43,7 @@ export default function GalleryPopup() {
   }, [socket, campaignId, picture]);
 
   return (
-    <Modal open={picture !== null} onClose={() => setPicture(null)} title={picture?.name ?? ''} icon={Images} size="xl">
+    <Modal open={picture !== null} onClose={() => setPicture(null)} title={picture?.name ?? ''} icon={Images} size="xl" backdropClassName="bg-black/70">
       {picture && <img src={pictureAddress(picture.url, FIRST_LEVEL)} alt={picture.name} className="w-full h-auto max-h-[75vh] object-contain" />}
     </Modal>
   );

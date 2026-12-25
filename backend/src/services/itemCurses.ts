@@ -127,6 +127,16 @@ export function curseOfGift(itemName: string, asked: GiftCurse): Curse | null | 
   return { bindsAttunement: false, bindsWearing: false, revealOn: 'attune', ...own, ...asked, text };
 }
 
+/**
+ * The name of a row's item in the library, for what goes by it (srdCurses.ts): of the four cursed SRD items the one its link
+ * leads to, whatever the row or a campaign's version is called; else the row's own, without the base it names.
+ */
+export async function libraryNameOf(tx: Tx, row: Row): Promise<string> {
+  const ids = [row.libraryItemId, row.libraryAppliedId].filter((id): id is string => typeof id === 'string');
+  const linked = ids.length ? await tx.itemTemplate.findMany({ where: { id: { in: ids } }, select: { name: true } }) : [];
+  return linked.find(({ name }) => srdCurse(name))?.name ?? String(row.name).replace(/\s*\([^()]*\)\s*$/, '');
+}
+
 /** What a change of a curse did: `character` only where the sheet's own row was written. */
 type CurseBody = { message: string; revealed: boolean; id?: string; curse?: unknown };
 type CurseChange = Refusal | { status: 200; body: CurseBody } | Awaited<ReturnType<typeof changeInventory<CurseBody>>>;

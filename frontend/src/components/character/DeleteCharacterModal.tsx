@@ -93,6 +93,7 @@ export default function DeleteCharacterModal({
       onClose={handleClose}
       title="Delete Character"
       icon={Trash2}
+      iconInk="text-danger-ink"
       size="sm"
       closeDisabled={loading}
       fitContent
@@ -102,7 +103,7 @@ export default function DeleteCharacterModal({
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary">
             Cancel
           </Button>
-          <Button type="button" onClick={handleConfirm} loading={loading} icon={Trash2} variant="danger">
+          <Button type="button" onClick={handleConfirm} loading={loading} variant="danger">
             {loading ? 'Deleting...' : 'Delete Character'}
           </Button>
         </>
@@ -117,7 +118,7 @@ export default function DeleteCharacterModal({
             : `Are you sure you want to delete "${character.name}"? This cannot be undone.`}
       >
         <PictureGroup name="Deleted" rows={[{ id: character.id, lead: <span className="size-10"><Avatar name={character.name} /></span>, title: character.name, line: classes.length
-          ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}</span>
+          ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}<span>{gameSystemName(character.gameSystem)}</span></span>
           : gameSystemName(character.gameSystem) }]} />
         {campaign && (
           <ListGroup

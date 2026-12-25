@@ -862,6 +862,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `trigger.resolve` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `trigger.fire` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `trap.notice` | 50 a second | `error` once; through the acknowledgement when there is one |
+| `door.notice` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `trap.state` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `trap.disarm` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `trap.sense` | 50 a second | `error` once; through the acknowledgement when there is one |
@@ -957,7 +958,7 @@ A 5E character whose hit points drop to 0 is out of its rage, and of any feature
 
 **Items their player does not know (5E).** An item given with `unidentified` (`POST /api/campaigns/:campaignId/characters/:characterId/inventory`) is on the sheet as the DM described it; what it truly is, is kept apart and sent to the DM alone (`GET .../item-secrets`). `item.identify.ask { characterId, inventoryIndex, name }` (the character's owner) asks the DM about the item at that place, whose name must be `name`. It is answered `{ ok: true, asked: true }`, the same for an ordinary item. The DMs' sockets are sent `item.identify.asked { characterId, characterName, userId, inventoryIndex, name, secretIds }`, `secretIds` naming the entries that carry that name (empty for an ordinary item); the question is not stored, so a DM who is not connected does not get it. `item.secrets.changed { characterId }` tells the DMs' sockets that the list of a character's entries changed: one was given, identified or deleted. An identified item reaches everyone as `character.updated`, and as a chat line.
 
-**Cursed items (5E).** A curse only the DM knows of is sent to nobody else; the DM sets it over REST (`PUT .../item-curses`). `item.curse.revealed { characterId, characterName, inventoryIndex, name, curse: { text, bindsAttunement, bindsWearing } }` goes to the DMs' sockets and the character's owner when it shows itself: the owner's save attuned the item or put it on, or the DM revealed it. The sheet in `character.updated` then holds it as the row's `curse`, for everyone who reads the sheet. `item.curse.notice { characterId, characterName, name, secretId, revealOn, why }` goes to the DMs' sockets alone. `why` is `unclear` where such a save was made and two rows or curses could be meant, so nothing was revealed, `gone` where the owner's save left the item under another name, and `laidDown` where it took the item off, gave it away or used it up.
+**Cursed items (5E).** A curse only the DM knows of is sent to nobody else; the DM sets it over REST (`PUT .../item-curses`). `item.curse.revealed { characterId, characterName, inventoryIndex, name, curse: { text, bindsAttunement, bindsWearing } }` goes to the DMs' sockets and the character's owner when it shows itself: the owner's save attuned the item or put it on, or the DM revealed it. The sheet in `character.updated` then holds it as the row's `curse`, for everyone who reads the sheet. `item.curse.notice { characterId, characterName, name, secretId, revealOn, why }` goes to the DMs' sockets alone. `why` is `unclear` where such a save was made and two rows or curses could be meant, so nothing was revealed, `gone` where the owner's save left the item under another name, and `laidDown` where it took the item off, gave it away or used it up. Rows have no id, so where several rows change in one save, `gone` and `laidDown` are a guess. An item used up over the socket (`item.use` and the other `item.*` events) sends neither.
 
 **The death of an attuned character (5E).** `character.died { characterId, attuned }` goes to the DMs' sockets alone when a save of the sheet, a change of hit points or a death save kills a character attuned to `attuned` items (one or more). SRD 5.1 ends attunement on death; nothing is changed, the DM ends it on the sheet.
 
@@ -1085,7 +1086,13 @@ Four events, the GM's alone and each answered through its acknowledgement (servi
 - `trap.disarm` `{ areaId, tokenId, total, how, setsOff? }` → `{ areaId, disabled, setOff, checks }`: the total of a check against `disableDc` (`how` `tools`, or `arcana` for a magical trap) or `dispelDc` (`dispel`). At the DC it is disabled; below, it stays armed, or with `setsOff` goes off at that creature as `trigger.fire` would.
 - `trap.sense` `{ tokenId }` → `{ line, traps }`: Find Traps cast by that creature. `traps` are the armed ones within 120 feet with no wall between, for the GM's own view; `line` is to read out, and names each general nature once, without count, distance or place.
 
-`trap.noticed` `{ areaId, mapId, characters }` goes to the GMs unasked when a player's creature ends a move within 30 feet of an armed trap the players do not have and notices it, or may: once for each trap and creature, kept in memory.
+`trap.noticed` `{ areaId, mapId, characters }` goes to the GMs unasked when a player's creature ends a move within 30 feet of an armed trap the players do not have and notices it, or may: once for each trap and creature, and once more as the trap first comes into the creature's sight, or, in sight already, as it notices what nobody could say before; never a third time. Kept in memory.
+
+**Secret doors.** A door's wall segment may also carry `secret` (true, never false), `findDc` (1 to 30, the DC to find it), `breakDc` (1 to 30, the DC to force the door where it is not `lockDc`) and `stuck` (true, on a `door-locked` door: stuck or barred). The GM sets them on every path that writes a wall; anyone else is sent a wall without any of the four. A secret door that is shut is sent to them as a segment of type `wall`, on every path, and answers them as one: `wall:update` refuses it with `Players may only toggle doors`, a trigger cannot name it as its door, and a token moved across it is not refused. An open one is an open door; a player who shuts it is sent a wall. Changing `findDc`, the lock or `secret` on a wall they hold as a wall sends them nothing; taking `secret` off sends the door. `stuck` goes when the door is stored as any type but `door-locked`, and `door.knock` frees the door. Where a player shuts a secret door, or the GM's write leaves `stuck` on a door that is not locked, `wall:updated` (and `walls:replaced`, for the latter) goes out without the sender's `opId`: what is stored is not what their page drew, so it takes the event.
+
+- `door.notice` `{ mapId, wallId }` → `{ mapId, wallId, findDc, characters }`: who would notice that secret door, each as in `trap.notice` (a tie notices). The distance is to the square beside the door on the creature's side, and the door itself is no wall in between. Any other wall is refused `That is no secret door on this map`; anyone but the GM is refused before it is read.
+
+`door.noticed` `{ mapId, wallId, characters }` goes to the GMs unasked, as `trap.noticed` does, for a shut secret door with a `findDc`.
 
 ## Music at the table
 
@@ -1559,6 +1566,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `dice.clearHistory` | GM only | GM clears dice roll history (GM-only). |
 | `dice.roll` | GM and players | User rolls dice Validates expression, calculates result, saves to database, and broadcasts. |
 | `door.knock` | GM only | Knock cast on a door (services/doorLocks.ts): a mundane lock is unlocked, an Arcane Lock suppressed for 10 minutes. |
+| `door.notice` | GM only | who would notice a secret door in passing, as trap.notice tells it of a trap (DoorNoticeSchema); only answers. |
 | `drawing:add` | GM, or a player while **Players may draw** is on and the session is live | Draw on a map: the GM, or a player while Players may draw is on and the session is live. |
 | `drawing:clear` | GM only | GM erases every drawing on one layer of a map, the markup layer so far, or one member's. |
 | `drawing:clear_mine` | GM, or the drawing's player | Erase every drawing of the sender's on a map's markup layer, at any time; never a spectator. |
@@ -1690,6 +1698,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `dice.rolled` | Members the handler picks; the campaign | `dice.ts` |
 | `dice.rolled.secret` | Members the handler picks | `dice.ts` |
 | `documents.changed` | One user's sockets | `campaignDocuments.ts` |
+| `door.noticed` | Members the handler picks | `trapDetection.ts` |
 | `drawing:added` | Map readers, as their role sees it | `drawings.ts` |
 | `drawing:previewed` | Members the handler picks | `drawings.ts` |
 | `drawing:removed` | Map readers, as their role sees it | `drawings.ts` |
