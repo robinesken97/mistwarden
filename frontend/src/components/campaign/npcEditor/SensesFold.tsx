@@ -74,7 +74,7 @@ export default function SensesFold({ token, feetPerSquare, save }: { token: Toke
               <Button variant="soft" onClick={() => save(Object.fromEntries(differing.map((r) => [r.field, r.squares])))}>Use the sheet’s values</Button>
             </div>
           )}
-          <Switch title="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." checked={token.visionEnabled !== false} onChange={(on) => save({ visionEnabled: on })} />
+          <Switch title="Vision" hint="Off: its controller sees nothing through it. The token is still shown." checked={token.visionEnabled !== false} onChange={(on) => save({ visionEnabled: on })} />
           <Switch title="Sees invisible" hint="Invisible creatures and objects show up." checked={token.seesInvisible === true} onChange={(on) => save({ seesInvisible: on })} />
           <Switch title="Ignores magical darkness" hint="Darkvision works in Darkness spells." checked={token.ignoresMagicalDarkness === true} onChange={(on) => save({ ignoresMagicalDarkness: on })} />
         </div>

@@ -15,6 +15,7 @@ import Modal from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import { SearchBox } from '@/components/campaign/panelList';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { TOKEN_LIMITS } from '@/constants/tokenLimits';
 import { cn } from '@/utils/cn';
 import { conditionKey } from '@/utils/conditions';
@@ -62,6 +63,7 @@ export function ConditionWindow({ conditions, offeredConditions, offeredEffects,
   const [removed, setRemoved] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const fullId = useId();
+  const scroll = useScrollMore<HTMLDivElement>(undefined, 'y');
   const chosen = applyConditionChoices(conditions, added, removed);
   const full = chosen.length >= TOKEN_LIMITS.maxConditions;
   const typed = query.trim();
@@ -123,7 +125,7 @@ export function ConditionWindow({ conditions, offeredConditions, offeredEffects,
       {/* Always there, empty until the token is full, so a screen reader reads the note out when it appears. */}
       <Hint id={fullId} role="status" className={full ? 'mt-3 text-center' : ''}>{full ? CONDITIONS_FULL_NOTE : null}</Hint>
       {/* Only the list scrolls: the search stays, and the buttons under it. To the card's edge, so the bar lies on no row. */}
-      <div className="block-col -mx-u16 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-u16">
+      <div ref={scroll.ref} className={cn('block-col -mx-u16 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-u16', scrollFade(scroll.more, { axis: 'y' }))}>
         {groups.map((g) => (
           <div key={g.label} role="group" aria-label={g.label} className="block-col flex flex-col gap-3">
             <BlockHeader tone="sub">{g.label}</BlockHeader>

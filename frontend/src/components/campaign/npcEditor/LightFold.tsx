@@ -53,7 +53,6 @@ export default function LightFold({ token, save }: { token: Token; save: (change
   const preset = presetNameOf(LIGHT_PRESETS, light.brightRadius, light.dimRadius);
   const turned = facing(token.rotation);
   const summary = [lit ? preset === 'Custom' ? 'Custom light' : preset : 'No light', turned !== 0 && `facing ${turned}`].filter(Boolean).join(', ');
-  const lightNote = <Hint>Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>;
   return (
     <FoldHead title="Light and facing" value={summary}>
       {/* The switch row brings its own 12 px of air, which this column hides from the head (the sketch: 16 to the row). */}
@@ -94,11 +93,10 @@ export default function LightFold({ token, save }: { token: Token; save: (change
                   />
                 ))}
               </div>
-              {lightNote}
+              <Hint>Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>
             </div>
           </>
         )}
-        {!lit && lightNote}
         <TokenRotationField value={token.rotation} onCommit={(rotation) => save({ rotation })} />
       </div>
     </FoldHead>

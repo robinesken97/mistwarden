@@ -52,11 +52,12 @@ export default function Tile({ label, icon: Icon, value, draft, unit, title, sig
       <input
         autoFocus
         type="text"
-        inputMode={signed ? 'text' : 'numeric'}
+        inputMode={signed ? 'text' : 'decimal'}
         value={shown}
         aria-label={label}
         onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => onType(e.target.value.replace(signed ? /[^0-9-]/g : /[^0-9]/g, '').slice(0, 4))}
+        // A decimal point stays (a comma becomes one), so 12.5 is read as a number and not as 125.
+        onChange={(e) => onType(e.target.value.replace(',', '.').replace(signed ? /[^0-9.-]/g : /[^0-9.]/g, '').slice(0, 5))}
         onBlur={() => { setOpen(false); onDone(); }}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         // As tall as the closed figure's capitals, so the name below stays where it is.

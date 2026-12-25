@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (the token editor)
-- **Edit Token** is a panel beside the map, in one order: hit points, initiative and flying height, disposition, stat block, conditions, what players see, then the folded groups Senses, Light and facing and Token, DM notes and Remove from map. Damage asks for type and weapon, so the creature's defenses act; Half damage, Temporary hit points and Set hit points are behind **⋯**. Conditions are picked in a window with Cancel and Done.
+- **Edit Token** is a panel beside the map, in one order: hit points, initiative and flying height, disposition, stat block, conditions, what players see, then the folded groups Senses, Light and facing and Token, DM notes and Remove from map. Damage asks for type and weapon, so the creature's defenses act; Half damage, Temporary hit points and Set hit points are behind **⋯**. Conditions are picked in a window with Cancel and Done. It closes when the map changes or its token is removed, and on a phone by Back or a bottom tab.
 
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.

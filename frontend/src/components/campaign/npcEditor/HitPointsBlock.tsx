@@ -6,13 +6,14 @@
  * maximum and "Track hit points".
  */
 
-import { useState } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Ellipsis, Heart } from 'lucide-react';
 import HitPointsForm, { HitResultLine, useHitResult } from '@/components/campaign/tokenCard/HitPointsForm';
 import type { HpMode } from '@/components/campaign/tokenCard/handDamage';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
 import Button from '@/components/ui/Button';
+import TitleTile from '@/components/ui/TitleTile';
 import { cn } from '@/utils/cn';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { Token, TokenHp } from '@/types';
@@ -37,7 +38,10 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
   const [result, setResult] = useHitResult(token);
   const amount = typed === '' ? 0 : Number(typed);
   const done = () => setTyped('');
-  const openDamage = (value: number) => { setMode('damage'); setDamage({ amount: value > 0 ? value : undefined }); };
+  // The row and the form take each other's place, with the pressed button: the focus stays on the block, so Escape still closes the editor.
+  const block = useRef<HTMLDivElement>(null);
+  const holdFocus = () => block.current?.focus({ preventScroll: true });
+  const openDamage = (value: number) => { holdFocus(); setMode('damage'); setDamage({ amount: value > 0 ? value : undefined }); };
 
   if (!hp || hp.max <= 0) {
     return (
@@ -56,7 +60,7 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
 
   const half = Math.floor(amount / 2);
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={block} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       <div className="[&>[data-head-hp]]:mt-0"><HeadHitPoints current={hp.current} max={hp.max} temp={hp.temp} /></div>
       {damage ? (
         <HitPointsForm
@@ -64,7 +68,7 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
           mapId={mapId}
           mode={mode}
           onMode={setMode}
-          onClose={() => { setDamage(null); done(); }}
+          onClose={() => { holdFocus(); setDamage(null); done(); }}
           onResult={setResult}
           start={damage}
         />
@@ -77,6 +81,7 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
             <ScenesMenu
               label="More for the hit points"
               title="More for the hit points."
+              sheetLead={<TitleTile icon={Heart} />}
               buttonClassName={cn(MORE_DOTS, 'bg-fill text-ink!')}
               asPanel
               items={[

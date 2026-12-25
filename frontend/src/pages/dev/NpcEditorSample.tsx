@@ -38,7 +38,8 @@ const STATES: Record<string, { token: Partial<Token>; press?: string[] }> = {
 
 /** The picture window's nine sample pictures, each a plain gradient. */
 const TINTS = ['#7a4a3a', '#3f5d52', '#4a4a78', '#6d5a2e', '#5b3a5f', '#2f5668', '#74423f', '#45603a', '#585858'];
-const tint = (id: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${TINTS[Number(id.slice(3))] ?? TINTS[0]}"/></svg>`)}`;
+const pictureId = (i: number) => `00000000-0000-4000-8000-00000000000${i + 1}`;
+const tint = (id: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${TINTS[Number(id.slice(-1)) - 1] ?? TINTS[0]}"/></svg>`)}`;
 
 const member = (userId: string, displayName: string, role = 'PLAYER') => ({ userId, role, user: { displayName } });
 const campaignValue = {
@@ -68,7 +69,7 @@ export default function NpcEditorSample({ state, press }: { state: string; press
     // shortcut: the dev page answers the editor's requests itself; there is no server behind it.
     api.getCharacter = async () => ({ character: { id: 'maren-sheet', gameSystem: GameSystem.FIFTH_EDITION, data: { darkvisionFeet: 60 } } as unknown as Character });
     api.getCreature = (async () => ({ id: 'bandit', name: state === 'picture' ? 'Bandit (Harbour Watch)' : 'Bandit', statBlock: holt.statBlock })) as unknown as typeof api.getCreature;
-    api.listAssets = (async () => ({ assets: TINTS.map((_, i) => ({ id: `pic${i}`, name: `Picture ${i + 1}` })), pagination: { page: 1, totalPages: 1 } })) as unknown as typeof api.listAssets;
+    api.listAssets = (async () => ({ assets: TINTS.map((_, i) => ({ id: pictureId(i), name: `Picture ${i + 1}` })), pagination: { page: 1, totalPages: 1 } })) as unknown as typeof api.listAssets;
     api.getAssetThumbnailUrl = tint;
     api.getAssetFramings = (async () => ({ framings: {} })) as unknown as typeof api.getAssetFramings;
     api.listCreatures = (async () => ({ creatures: [] })) as unknown as typeof api.listCreatures;
@@ -86,7 +87,12 @@ export default function NpcEditorSample({ state, press }: { state: string; press
         await wait();
         if (gone) return;
         if (name.startsWith('=')) type(name.slice(1));
-        else button(name)?.click();
+        else {
+          // A press of the pointer, so the window it opens shows no focus ring, as after a real click.
+          const pressed = button(name);
+          pressed?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+          pressed?.click();
+        }
       }
     })();
     return () => { gone = true; };

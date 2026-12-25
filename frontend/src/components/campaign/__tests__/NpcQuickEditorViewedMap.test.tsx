@@ -7,13 +7,14 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 
 const showToast = vi.fn();
 const onClose = vi.fn();
 const emitMapChange = vi.fn();
+const view = vi.hoisted(() => ({ mapId: 'map-1' }));
 
 vi.mock('framer-motion', () => {
   const MotionDiv = (props: Record<string, unknown>) => {
@@ -31,7 +32,7 @@ vi.mock('framer-motion', () => {
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitMapChange } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 'campaign-1', memberships: [] }, currentMap: { id: 'map-table', feetPerSquare: 5 }, viewedMap: { id: 'map-1', feetPerSquare: 10 } }),
+  useCampaign: () => ({ campaign: { id: 'campaign-1', memberships: [] }, currentMap: { id: 'map-table', feetPerSquare: 5 }, viewedMap: { id: view.mapId, feetPerSquare: 10 } }),
 }));
 const api = vi.hoisted(() => ({
   deleteToken: vi.fn(),
@@ -41,6 +42,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/api', () => ({ api, default: api }));
 vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
 
+import { useGameStore } from '@/stores/gameStore';
 import NpcQuickEditor from '../NpcQuickEditor';
 
 const goblin: Token = {
@@ -52,10 +54,37 @@ const goblin: Token = {
 beforeEach(() => {
   vi.clearAllMocks();
   api.listAssets.mockResolvedValue({ assets: [], pagination: {} });
+  api.updateToken.mockResolvedValue({});
+  view.mapId = 'map-1';
+  useGameStore.getState().clearGameState();
 });
+
+const editor = () => <NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={onClose} onTokenUpdate={() => {}} />;
 
 it('names the feet of a square as the map on screen measures them', () => {
   render(<NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={onClose} onTokenUpdate={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /^Senses/ }));
   expect(screen.getByText('In squares, 10 ft each.')).toBeInTheDocument();
+});
+
+it('closes when another map comes on screen, writing what was typed to the map it was opened on', async () => {
+  useGameStore.getState().setTokens([{ ...goblin, statBlock: { ac: 15, speed: '30 ft.', abilities: { str: 10, dex: 14, con: 10, int: 10, wis: 8, cha: 8 } } }], 'map-1');
+  const { rerender, unmount } = render(editor());
+  fireEvent.click(screen.getByRole('button', { name: 'More for the stat block' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+  fireEvent.change(screen.getByPlaceholderText('30 ft., fly 60 ft.'), { target: { value: '25 ft.' } });
+  expect(onClose).not.toHaveBeenCalled();
+  view.mapId = 'map-2';
+  rerender(editor());
+  expect(onClose).toHaveBeenCalled();
+  await act(async () => unmount());
+  expect(api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { statBlock: expect.objectContaining({ speed: '25 ft.' }) });
+});
+
+it('closes when its token is deleted', () => {
+  useGameStore.getState().setTokens([goblin], 'map-1');
+  render(editor());
+  expect(onClose).not.toHaveBeenCalled();
+  act(() => useGameStore.getState().removeToken('goblin', 'map-1'));
+  expect(onClose).toHaveBeenCalled();
 });

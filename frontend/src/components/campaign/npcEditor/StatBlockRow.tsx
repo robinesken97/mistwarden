@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The stat block: one row with "..." (Edit, View, Remove), the viewer or the editor under it; "Add stat block" without one. */
 
-import { useEffect, useState, type FocusEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FocusEvent, type ReactNode, useRef } from 'react';
 import { Ellipsis, ScrollText } from 'lucide-react';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
@@ -27,9 +27,16 @@ interface StatBlockRowProps {
 export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove, onLeave, children }: StatBlockRowProps) {
   const [removing, setRemoving] = useState(false);
   useEffect(() => { if (!has) setRemoving(false); }, [has]);
+  // Removed, the row gives way to "Add stat block": the focus, gone with the "..." button, goes there.
+  const add = useRef<HTMLButtonElement>(null);
+  const had = useRef(has);
+  useEffect(() => {
+    if (had.current && !has && document.activeElement === document.body) add.current?.focus({ preventScroll: true });
+    had.current = has;
+  }, [has]);
   if (!has) {
     return (
-      <button type="button" onClick={onAdd} className="-mb-2 block w-full rounded-[10px] py-2 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+      <button ref={add} type="button" onClick={onAdd} className="-mb-2 block w-full rounded-[10px] py-2 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
         <AddLine>Add stat block</AddLine>
       </button>
     );

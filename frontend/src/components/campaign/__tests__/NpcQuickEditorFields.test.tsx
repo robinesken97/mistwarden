@@ -33,6 +33,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn(
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', memberships: [] }, currentMap: { id: 'map-1', feetPerSquare: 25 }, viewedMap: { id: 'map-1', feetPerSquare: 25 } }),
+  useOptionalCampaign: () => null,
 }));
 vi.mock('@/services/api', () => {
   const client = {
@@ -114,4 +115,23 @@ it('keeps the panel open on Escape in a window it opened', async () => {
   const window = await waitForDialogFocus(screen.getByRole('dialog', { name: 'Add condition' }));
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it.each([['Initiative', '12.5', { initiative: 12 }], ['Flying height', '7,5', { elevation: 8 }]])('reads a typed decimal %s as the old field did', async (label, typed, change) => {
+  open();
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(label) }));
+  type(label, typed);
+  await waitFor(() => expect(sent()).toEqual([change]));
+});
+
+it('keeps the focus in the editor after a command of a menu, and after its damage form, so Escape closes it', () => {
+  open();
+  const more = screen.getByRole('button', { name: 'More for the hit points' });
+  fireEvent.click(more);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Temporary hit points' }));
+  expect(more).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+  expect(document.activeElement).not.toBe(document.body);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(onClose).toHaveBeenCalled();
 });

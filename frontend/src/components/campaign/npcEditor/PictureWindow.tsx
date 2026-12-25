@@ -11,6 +11,7 @@ import FramingDialog from '@/components/assets/FramingDialog';
 import { SearchBox } from '@/components/campaign/panelList';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import Button from '@/components/ui/Button';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -38,6 +39,7 @@ interface PictureWindowProps {
 
 export default function PictureWindow({ token: current, campaign, type, icon, disposition, save: saveUpdate, onClose }: PictureWindowProps) {
   const { showToast } = useToast();
+  const scroll = useScrollMore<HTMLDivElement>(undefined, 'y');
   // The picker grid fetches and searches the pictures itself; these are what
   // was typed into its search box, and pictures uploaded here, shown first.
   const [pictureSearch, setPictureSearch] = useState('');
@@ -171,32 +173,38 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
         <input ref={imageFileRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
         <div className="flex flex-col gap-3">
           <div className="flex"><SearchBox value={pictureSearch} onChange={setPictureSearch} aria-label="Search token pictures" placeholder="Search by name or tag" /></div>
-          <AssetGrid
-            type={AssetType.TOKEN}
-            search={pictureSearch}
-            prepend={uploadedPictures}
-            onLoadError={handlePictureLoadError}
-            // imageUrl may hold a bare id or a full /api/assets path.
-            selectedId={extractAssetId(current.imageUrl)}
-            onSelect={(asset) => (asset ? handleSelectImage(asset.id) : handleClearImage())}
-            columns={5}
-            gapClass="gap-2"
-            maxHeightClass="max-h-64"
-            leadingItem={
-              <button type="button" onClick={handleClearImage} title="Use the letter." aria-pressed={!current.imageUrl}
-                className={cn('flex aspect-square flex-col items-center justify-center gap-2 rounded-ui border-2 bg-fill text-xs text-ink-muted', current.imageUrl ? 'border-transparent' : 'border-brand')}>
-                <TokenSymbol icon={icon} name={current.name} type={type} disposition={disposition} className="size-8" />
-                <span className="[text-box:trim-both_cap_alphabetic]">None</span>
-              </button>
-            }
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
-            {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen(true)}>Adjust framing</Button>}
+          {/* The pictures scroll here, not in the grid, so a cut row fades. */}
+          <div ref={scroll.ref} className={cn('max-h-64 overflow-y-auto', scrollFade(scroll.more, { axis: 'y' }))}>
+            <AssetGrid
+              type={AssetType.TOKEN}
+              search={pictureSearch}
+              prepend={uploadedPictures}
+              onLoadError={handlePictureLoadError}
+              // imageUrl may hold a bare id or a full /api/assets path.
+              selectedId={extractAssetId(current.imageUrl)}
+              onSelect={(asset) => (asset ? handleSelectImage(asset.id) : handleClearImage())}
+              columns={5}
+              gapClass="gap-2"
+              maxHeightClass=""
+              leadingItem={
+                <button type="button" onClick={handleClearImage} title="Use the letter." aria-pressed={!current.imageUrl}
+                  className={cn('flex aspect-square flex-col items-center justify-center gap-2 rounded-ui border-2 bg-fill text-xs text-ink-muted', current.imageUrl ? 'border-transparent' : 'border-brand')}>
+                  <TokenSymbol icon={icon} name={current.name} type={type} disposition={disposition} className="size-8" />
+                  <span className="[text-box:trim-both_cap_alphabetic]">None</span>
+                </button>
+              }
+            />
           </div>
-          {current.creatureTemplateId && current.imageUrl && (
-            <Button variant="soft" loading={isSavingToCreature} onClick={handleSaveImageToCreature}>Save image to creature template</Button>
-          )}
+          {/* 16 under the pictures, 8 between the button rows (sketch zeigen-npc-2). */}
+          <div className="mt-1 flex flex-col gap-2">
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
+              {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen(true)}>Adjust framing</Button>}
+            </div>
+            {current.creatureTemplateId && current.imageUrl && (
+              <Button variant="soft" loading={isSavingToCreature} onClick={handleSaveImageToCreature}>Save image to creature template</Button>
+            )}
+          </div>
         </div>
       </Modal>
       {showDuplicateNamePrompt && (

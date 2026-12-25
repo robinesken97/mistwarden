@@ -536,7 +536,7 @@ describe("the token menu's Remove from Map", () => {
     render(<MapCanvas />);
     openTokenMenu();
 
-    expect(screen.getByText(/Remove "Goblin" from this map\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Remove “Goblin” from this map\?/)).toBeInTheDocument();
     expect(h.deleteToken).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 

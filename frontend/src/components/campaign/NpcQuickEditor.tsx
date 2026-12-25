@@ -89,6 +89,21 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const liveToken = useGameStore((s) => s.tokens[token.id]);
   const current = liveToken ?? token;
 
+  // The editor is for one token of the map on screen: another map, or the
+  // token deleted, closes it. A field still being typed in (left first) and
+  // what waits in the stat block are written to the map it was opened on.
+  const stored = liveToken !== undefined;
+  const wasStored = useRef(stored);
+  const elsewhere = viewedMap?.id !== mapId;
+  useEffect(() => {
+    if (elsewhere || (wasStored.current && !stored)) {
+      const field = document.activeElement;
+      if (elsewhere && field instanceof HTMLElement && field.closest('[data-token-editor]')) field.blur();
+      onClose();
+    }
+    wasStored.current ||= stored;
+  }, [elsewhere, stored, onClose]);
+
   // Each quick control shows the GM's change at once, in place of the
   // table's value, until its save is answered: then the table's value again,
   // which is the change once stored, or what it was if refused.
