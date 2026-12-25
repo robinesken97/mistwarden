@@ -352,11 +352,21 @@ p > strong + .pp-parts {
 /* What the marks say, under the list. */
 .pp-marks {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 4mm;
+  gap: 1mm 4mm;
   margin-top: 1.5mm;
   font-size: 7.5pt;
   color: var(--pp-muted);
+}
+.pp-facts {
+  white-space: nowrap;
+}
+.pp-facts > .pp-ico {
+  margin: 0 0 0 0.5mm;
+}
+.pp-marks .pp-ico {
+  margin-right: 0;
 }
 .pp-marks > span {
   display: inline-flex;
@@ -368,10 +378,10 @@ p > strong + .pp-parts {
 .pp-values :is(th, td) {
   text-align: center;
 }
-/* The symbols under each other at the left, the names on the column's middle, wide enough for "Unarmed Strike" on one line. */
+/* The symbols under each other at the left, the names on the column's middle; the column takes what the values leave. */
 .pp-table .pp-weapon {
   position: relative;
-  width: 42%;
+  width: 100%;
   padding-inline: 5.5mm;
   text-wrap: balance;
 }

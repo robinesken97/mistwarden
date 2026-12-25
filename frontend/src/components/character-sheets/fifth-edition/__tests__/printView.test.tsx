@@ -165,11 +165,12 @@ describe('the print view', () => {
     const rows = screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling!.querySelectorAll('tbody tr');
     expect([...rows].map((row) => [...row.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
       ['Fist', '+5', '1d1 + 3 bludgeoning', '—'],
-      ['Shortsword' + 'finesse, light', '+5', '1d6 + 3 piercing', '5 ft'],
-      ['Dagger' + 'finesse, light, thrown 20/60 ft', '+5', '1d4 + 3 piercing', '5 ft'],
-      ['Dagger (Off-hand)' + 'finesse, light, thrown 20/60 ft, bonus action', '+5', '1d4 piercing', '5 ft'],
+      ['Shortsword ', '+5', '1d6 + 3 piercing', '5 ft'],
+      ['Dagger ', '+5', '1d4 + 3 piercing', '20/60 ft'],
+      ['Dagger (Off-hand) ', '+5', '1d4 piercing', '20/60 ft'],
       ['Unarmed Strike', '+5', '4 bludgeoning', '5 ft'],
     ]);
+    expect([...rows].map((row) => row.querySelector('.pp-facts')?.getAttribute('aria-label'))).toEqual([undefined, 'Finesse, Light', 'Finesse, Light, Thrown', 'Finesse, Light, Thrown, Bonus action', undefined]);
   });
 
   it('keeps a damage typed as words as it stands, and lets a long list of conditions break', async () => {
@@ -251,6 +252,19 @@ describe('the print view’s Form PDF', () => {
     expect(container).toHaveTextContent('Cleric Ability WIS Save DC 14 Attack +6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
+  });
+
+  it('prints weapon properties as symbols named under the table, a thrown distance as the range', () => {
+    const c = wizard();
+    const row = (name: string, properties: string[], more = {}) => ({ name, attackBonus: 5, damageRoll: '1d6', damageType: 'piercing', range: 5, properties, ...more });
+    const { container } = render(<PrintSheet character={c} derived={[row('Javelin', ['thrown 30/120']), row('Hooked spear', ['versatile', 'barbed'], { notes: 'Light, finesse.' }), row('Old axe', [], { notes: 'Light, chipped.' })] as never} />);
+    const cells = [...container.querySelectorAll('.pp-values tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent!.trim()));
+    const named = (name: string) => [...container.querySelectorAll('.pp-values tbody tr')].find((tr) => tr.textContent!.includes(name))!.querySelector('.pp-facts')?.getAttribute('aria-label');
+    expect([named('Javelin'), named('Hooked spear'), named('Old axe')]).toEqual(['Thrown', 'Versatile, Light, Finesse', undefined]);
+    expect(cells.find((r) => r[0] === 'Javelin')![3]).toBe('30/120 ft');
+    expect(cells.some((r) => r[0]!.includes('Barbed'))).toBe(true);
+    expect(cells.some((r) => r[0]!.includes('Light, chipped.'))).toBe(true);
+    expect([...container.querySelectorAll('.pp-values + .pp-marks > span')].map((s) => s.textContent)).toEqual(['Thrown, or 5 ft in melee', 'Versatile', 'Light', 'Finesse']);
   });
 
   it('marks a proficient skill with a dot and an expert one with a square, each row bold', () => {

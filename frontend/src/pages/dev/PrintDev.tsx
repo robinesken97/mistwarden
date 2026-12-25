@@ -50,7 +50,7 @@ const CHARACTERS: Record<string, Character> = {
     hitDice: hitDice('d10', 5, 'Paladin'), deathSaves: { successes: 1, failures: 2 }, conditions: ['Deafened', 'Poisoned', 'Prone'], exhaustionLevel: 1,
     skills: { athletics: { proficient: true }, insight: { proficient: true }, religion: { proficient: true, expertise: true } },
     customSkills: [{ name: 'River lore', ability: 'wisdom', proficient: true }],
-    attacks: [attack('Longsword', 7, '1d8+4', 'slashing', { additionalDamage: [{ damageRoll: '1d8', damageType: 'radiant', label: 'Divine Smite' }] }), attack('Javelin', 7, '1d6+4', 'piercing', { range: 30, notes: 'Thrown.' }), attack('Fire flask', 5, '1d4', 'fire', { range: 20 })],
+    attacks: [attack('Longsword', 7, '1d8+4', 'slashing', { properties: ['versatile'], additionalDamage: [{ damageRoll: '1d8', damageType: 'radiant', label: 'Divine Smite' }] }), attack('Javelin', 7, '1d6+4', 'piercing', { properties: ['thrown 30/120'] }), attack('Dagger (Off-hand)', 7, '1d4', 'piercing', { properties: ['finesse', 'light', 'thrown 20/60', 'bonus action'] }), attack('Fire flask', 5, '1d4', 'fire', { range: 20 })],
     inventory: [...PACK, ...PACK.slice(5, 16)].map((name, i) => item(name, { kind: KINDS[name] ?? 'gear', quantity: (i % 4) + 1, equippable: i < 3, equipped: i < 3, notes: i % 7 === 0 ? 'Marked with the sign of the lantern.' : '' })),
     currency: { pp: 2, gp: 145, ep: 0, sp: 8, cp: 4 },
     featuresAndTraits: PALADIN_FEATURES,
