@@ -57,6 +57,13 @@ describe('two casting classes', () => {
     expect(by.textContent).toBe('WISDC 14+6');
   });
 
+  it('marks the pact pool with the Warlock\'s symbol beside the shared one', async () => {
+    await open('sp-pact');
+    const pact = document.querySelector('[data-slots="pact"]')!;
+    expect(pact.textContent).toBe('2 of 2pact');
+    expect(pact.querySelector('.sr-only')?.textContent).toBe('pact');
+  });
+
   it('counts and locks each class by itself while preparing', async () => {
     const l = await open('sp-two');
     await userEvent.click(screen.getByRole('button', { name: 'Prepared Cleric: 3 of 8' }));

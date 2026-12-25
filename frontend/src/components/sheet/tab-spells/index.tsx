@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Spells tab: the figures, the action filter, a group per level with its slots, and what the old spell block could do. */
 
-import { useCallback, useId, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useId, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, MoreHorizontal, ShieldCheck } from 'lucide-react';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -59,11 +59,14 @@ function Figure({ label, icon, value, onClick, parts, rollParts }: { label: stri
   return parts ? <Tooltip content={parts} tap side="bottom" className="flex justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">{figure}</Tooltip> : figure;
 }
 
-/** A head's slots: a dot each (pressed, it spends or frees one by hand), then how many are left. */
-function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]; onMark?: (pool: SlotPool, spend: boolean) => void }) {
+/** A head's slots: a dot each (pressed, it spends or frees one by hand), then how many are left.
+ *  `multi` (several casting classes): the pact pool carries the Warlock's symbol; two pools stand 6 px tight with a hairline between. */
+function Slots({ level, pools, onMark, multi = false }: { level: number; pools: SlotPoolCount[]; onMark?: (pool: SlotPool, spend: boolean) => void; multi?: boolean }) {
+  const two = multi && pools.length > 1;
+  const Wrap = two ? 'span' : Fragment;
   return (
-    <>
-      {pools.map(({ pool, total, left }) => {
+    <Wrap {...(two && { className: 'inline-flex items-center gap-1.5' })}>
+      {pools.map(({ pool, total, left }, i) => {
         const name = pool === 'pact' ? 'Pact' : levelName(level);
         // Too many for dots: a stepper keeps the control.
         if (total > SPELL_SLOTS_MAX && onMark) {
@@ -73,9 +76,9 @@ function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]
             </span>
           );
         }
-        return (
-          <span key={pool} data-slots={pool} className="inline-flex items-center gap-2">
-            {total <= SPELL_SLOTS_MAX && <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-[2.125rem]">
+        const count = `${left} of ${total}`;
+        const dots = total <= SPELL_SLOTS_MAX && (
+          <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-[2.125rem]">
               {Array.from({ length: total }, (_, i) => {
                 const full = i < left;
                 const dot = cn('block size-2.5 rounded-full', full ? 'bg-brand' : 'shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-ink)_30%,transparent)]');
@@ -85,12 +88,26 @@ function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]
                     className={cn(dot, 'relative after:absolute after:-inset-x-[3px] after:-inset-y-[1.0625rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand')} />
                 ) : <span key={i} aria-hidden="true" className={dot} />;
               })}
-            </span>}
-            <span className={cn(TRIM, 'text-base font-normal whitespace-nowrap text-ink-muted tabular-nums')}>{left} of {total}{pool === 'pact' ? ' pact' : ''}</span>
           </span>
         );
+        return (
+          <Fragment key={pool}>
+            {i > 0 && two && <span aria-hidden="true" className="h-[1cap] w-px bg-hairline" />}
+            <span data-slots={pool} className={cn('inline-flex items-center', two ? 'gap-1.5' : 'gap-2')}>
+              {/* Under 350 px two pools drop their counts before the head wraps: the dots' tooltip says them. */}
+              {dots && two ? <Tooltip content={count} className="items-center">{dots}</Tooltip> : dots}
+              <span className={cn(TRIM, 'text-base font-normal whitespace-nowrap text-ink-muted tabular-nums', two && '@max-[21.875rem]:sr-only')}>{count}{pool === 'pact' && !multi ? ' pact' : ''}</span>
+              {pool === 'pact' && multi && (
+                <Tooltip content="Pact slots" className="size-4.5">
+                  <ClassMark name="Warlock" className="size-4.5" />
+                  <span className="sr-only">pact</span>
+                </Tooltip>
+              )}
+            </span>
+          </Fragment>
+        );
       })}
-    </>
+    </Wrap>
   );
 }
 
@@ -293,8 +310,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       )}
 
       {groups.map((group, k) => (
-        <RowGroup key={group.title} as="div">
-          <BlockHeader tone="sub" end={!preparing && group.pools.length ? <Slots level={group.level} pools={group.pools} onMark={live?.markSlot} /> : undefined}>
+        <RowGroup key={group.title} as="div" className={multi && group.pools.length > 1 ? '@container' : undefined}>
+          <BlockHeader tone="sub" className={multi && group.pools.length > 1 ? '[&_.group-word]:gap-x-1.5' : undefined} end={!preparing && group.pools.length ? <Slots level={group.level} pools={group.pools} onMark={live?.markSlot} multi={multi} /> : undefined}>
             {group.title}
           </BlockHeader>
           {group.rows.map(line)}
