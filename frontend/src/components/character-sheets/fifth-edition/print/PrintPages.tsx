@@ -11,37 +11,46 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { packPages, type PaperSize } from '@/utils/printSpells';
 import { PrintArt } from './PrintArt';
 
-/** `groups`: each starts a new page; its blocks are never split. False and empty blocks are left out. */
-export function PrintPages({ groups, art, paper }: { groups: ReactNode[][]; art: boolean; paper: PaperSize }) {
+/**
+ * `groups`: each starts a new page; its blocks are never split. False and empty blocks are left out.
+ * `heads`: what stands over a block when the page before is full and it opens the next.
+ */
+export function PrintPages({ groups, art, paper, heads }: { groups: ReactNode[][]; art: boolean; paper: PaperSize; heads?: ReadonlyMap<ReactNode, ReactNode> }) {
   const kept = groups.map((blocks) => blocks.filter(Boolean)).filter((blocks) => blocks.length > 0);
   if (!art) return kept.map((blocks, i) => <section key={i} className="print-page print-paper" data-print-part="sheet">{blocks}</section>);
-  return <FramedPages groups={kept} paper={paper} />;
+  return <FramedPages groups={kept} paper={paper} heads={heads} />;
 }
 
-function FramedPages({ groups, paper }: { groups: ReactNode[][]; paper: PaperSize }) {
+function FramedPages({ groups, paper, heads }: { groups: ReactNode[][]; paper: PaperSize; heads?: ReadonlyMap<ReactNode, ReactNode> }) {
   const root = useRef<HTMLDivElement>(null);
-  const [sizes, setSizes] = useState<{ room: number; heights: number[] }>({ room: 0, heights: [] });
-  const blocks = groups.flatMap((group) => group.map((node, i) => ({ node, starts: i === 0 })));
+  const [sizes, setSizes] = useState<{ room: number; lead: number; heights: number[] }>({ room: 0, lead: 0, heights: [] });
+  const blocks = groups.flatMap((group) => group.map((node, i) => ({ node, starts: i === 0, head: heads?.get(node) })));
+  const head = blocks.find((block) => block.head)?.head;
 
   const measure = useCallback(() => {
     const room = root.current?.querySelector<HTMLElement>('.pp-room')?.offsetHeight ?? 0;
+    const lead = root.current?.querySelector<HTMLElement>('.pp-lead')?.offsetHeight ?? 0;
     const found = [...(root.current?.querySelectorAll<HTMLElement>('[data-block]') ?? [])];
     const heights: number[] = [];
     for (const block of found) heights[Number(block.dataset.block)] = block.offsetHeight;
-    setSizes((old) => (old.room === room && old.heights.join() === heights.join() ? old : { room, heights }));
+    setSizes((old) => (old.room === room && old.lead === lead && old.heights.join() === heights.join() ? old : { room, lead, heights }));
   }, []);
   // After every render: what a block holds may have changed (library items, fonts).
   useLayoutEffect(measure);
   useEffect(() => { void document.fonts?.ready.then(measure); }, [measure]);
 
-  const pages = packPages(blocks.map((_, i) => sizes.heights[i] ?? 0), blocks.map((b) => b.starts), sizes.room);
+  const pages = packPages(blocks.map((_, i) => sizes.heights[i] ?? 0), blocks.map((b) => b.starts), sizes.room, blocks.map((b) => (b.head ? sizes.lead : 0)));
+  // What the blocks of a page leave free at its foot, for the art to stand in; unmeasured, the whole tower.
+  const free = (at: number[]) => (sizes.room ? sizes.room - at.reduce((sum, i) => sum + (sizes.heights[i] ?? 0), 0) : undefined);
   return (
     <div ref={root} className="pp-pages">
       <div className="pp-room" aria-hidden="true" />
+      {head && <div className="pp-framed pp-lead-room" aria-hidden="true"><div className="pp-block pp-lead">{head}</div></div>}
       {pages.map((page, i) => (
         <section key={i} className="print-page print-paper" data-print-part="sheet">
           <div className={page.framed ? 'pp-framed' : 'pp-unframed'}>
-            {page.framed && <PrintArt first={i === 0} paper={paper} />}
+            {page.framed && <PrintArt first={i === 0} paper={paper} free={free(page.blocks)} />}
+            {!blocks[page.blocks[0]!]!.starts && blocks[page.blocks[0]!]!.head}
             {page.blocks.map((at) => <div key={at} data-block={at} className="pp-block">{blocks[at]!.node}</div>)}
           </div>
         </section>

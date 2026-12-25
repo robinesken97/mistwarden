@@ -31,9 +31,14 @@ function box(paper: PaperSize) {
   return { W, H, X2: W - 4, Y2: H - 8, MID: W / 2 };
 }
 
-function Scene({ first, W, Y2 }: { first: boolean; W: number; Y2: number }) {
+/** The scenery gives way to text: with less than 25 mm (95 px) free under the last block there is no tower and no mist, and the hills lie low. */
+function Scene({ first, W, Y2, free = Infinity }: { first: boolean; W: number; Y2: number; free?: number }) {
   const foot = Y2 - 6;
   const k = first ? 0.82 : 0.4;
+  const full = first && free < 95;
+  const hills = full ? 0.4 : k;
+  // The tower's top is 250 k above the foot line; the blocks end 20 px above that line.
+  const tall = full ? 0 : Math.min(k, (free + 12) / 250);
   return (
     <>
       {first && (
@@ -42,15 +47,15 @@ function Scene({ first, W, Y2 }: { first: boolean; W: number; Y2: number }) {
           <circle className="pp-moon-core" cx={W - 104} cy={Y1 + 58} r={27} />
         </>
       )}
-      <polygon className="pp-far" points={points(FAR, 0, foot - 300 * k, W, 300 * k)} />
-      {first && (
+      <polygon className="pp-far" points={points(FAR, 0, foot - 300 * hills, W, 300 * hills)} />
+      {first && !full && (
         <>
-          <polygon className="pp-tower" points={points(TOWER, 107, foot - 250 * k, 56, 190 * k)} />
-          <path className="pp-window" d={`M129 ${foot - 196 * k}v-12a6 6 0 0 1 12 0v12z`} />
+          <polygon className="pp-tower" points={points(TOWER, 107, foot - 250 * tall, 56, 190 * tall)} />
+          <path className="pp-window" d={`M129 ${foot - 196 * tall}v-12a6 6 0 0 1 12 0v12z`} />
         </>
       )}
-      <polygon className="pp-near" points={points(NEAR, 0, foot - 170 * k, W, 170 * k)} />
-      {first && (
+      <polygon className="pp-near" points={points(NEAR, 0, foot - 170 * hills, W, 170 * hills)} />
+      {first && !full && (
         <g className="pp-mist">
           <rect x={-40} y={foot - 120 * k} width={390} height={20} rx={10} />
           <rect x={300} y={foot - 88 * k} width={470} height={24} rx={12} />
@@ -62,7 +67,7 @@ function Scene({ first, W, Y2 }: { first: boolean; W: number; Y2: number }) {
 }
 
 /** `first`: the whole night scene; else only the pale hills, so that long texts stay easy to read. */
-export function PrintArt({ first, paper }: { first: boolean; paper: PaperSize }) {
+export function PrintArt({ first, paper, free }: { first: boolean; paper: PaperSize; free?: number }) {
   const clip = useId();
   const { W, H, X2, Y2, MID } = box(paper);
   // The corners' inner line, inside which the scene and the hills are cut.
@@ -70,7 +75,7 @@ export function PrintArt({ first, paper }: { first: boolean; paper: PaperSize })
   return (
     <svg className="pp-art" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false" data-art-scene={first ? 'night' : 'hills'}>
       <clipPath id={clip}><path d={inside} /></clipPath>
-      <g clipPath={`url(#${clip})`}><Scene first={first} W={W} Y2={Y2} /></g>
+      <g clipPath={`url(#${clip})`}><Scene first={first} W={W} Y2={Y2} free={free} /></g>
       <path className="pp-line" d={`M${X1 + 34} ${Y1}H${MID - TOP_GAP}M${MID + TOP_GAP} ${Y1}H${X2 - 34}M${X1} ${Y1 + 34}V${Y2 - 34}M${X2} ${Y1 + 34}V${Y2 - 34}M${X1 + 34} ${Y2}H${MID - FOOT_GAP}M${MID + FOOT_GAP} ${Y2}H${X2 - 34}`} />
       <path className="pp-line-thin" d={`M${X1 + 34} ${Y1 + 6}H${MID - TOP_GAP}M${MID + TOP_GAP} ${Y1 + 6}H${X2 - 34}M${X1 + 6} ${Y1 + 34}V${Y2 - 34}M${X2 - 6} ${Y1 + 34}V${Y2 - 34}M${X1 + 34} ${Y2 - 6}H${MID - FOOT_GAP}M${MID + FOOT_GAP} ${Y2 - 6}H${X2 - 34}`} />
       {([[X1, Y1, 1, 1], [X2, Y1, -1, 1], [X1, Y2, 1, -1], [X2, Y2, -1, -1]] as const).map(([x, y, sx, sy]) => (

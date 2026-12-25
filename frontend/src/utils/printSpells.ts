@@ -88,9 +88,10 @@ export function defaultPaper(locale: string = navigator.language): PaperSize {
 /**
  * Blocks of known height onto pages of `room` height (0: not measured, all
  * fit): a block with `starts` opens a new page, a block never splits, and one
- * taller than a page stands alone on a page that is not `framed`.
+ * taller than a page stands alone on a page that is not `framed`. `lead`: what
+ * a block takes besides when a full page pushes it to the next (a head there).
  */
-export function packPages(heights: readonly number[], starts: readonly boolean[], room: number): Array<{ blocks: number[]; framed: boolean }> {
+export function packPages(heights: readonly number[], starts: readonly boolean[], room: number, lead: readonly number[] = []): Array<{ blocks: number[]; framed: boolean }> {
   const pages: Array<{ blocks: number[]; framed: boolean }> = [];
   let used = 0;
   heights.forEach((height, i) => {
@@ -98,7 +99,7 @@ export function packPages(heights: readonly number[], starts: readonly boolean[]
     const page = pages[pages.length - 1];
     if (!page || starts[i] || !framed || !page.framed || (room && used + height > room)) {
       pages.push({ blocks: [i], framed });
-      used = height;
+      used = height + (starts[i] ? 0 : lead[i] ?? 0);
     } else {
       page.blocks.push(i);
       used += height;

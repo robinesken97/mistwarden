@@ -12,7 +12,9 @@ import { Check, Circle, CircleCheckBig, Coins, Crosshair, Eye, Footprints, Heart
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
-import { FeatureSymbol, PrintFeatures } from './PrintFeatures';
+import { FeatureSymbol, featureBlocks as pageOneBlocks } from './PrintFeatures';
+import Markdown from '@/components/common/Markdown';
+import { paperText, type Found } from '../components/FeaturePointer';
 import { PrintPages } from './PrintPages';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
@@ -55,7 +57,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { hasField, printFeatures, standingModifiers } from '@/utils/printFeatures';
+import { printFeatures, standingModifiers } from '@/utils/printFeatures';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -116,7 +118,7 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
 const SHORT_LABELS: Record<string, string> = { 'Armor Class': 'AC', Proficiency: 'Prof.' };
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, art = true, paper = 'a4' }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; art?: boolean; paper?: PaperSize }) {
+export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4' }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize }) {
   const data = character.data as FifthEditionCharacterData;
   // Weight only where the character's campaign tracks encumbrance (p12).
   const weighs = showsItemWeight(character.campaign);
@@ -165,8 +167,8 @@ export function PrintSheet({ character, derived, linked, art = true, paper = 'a4
   });
   const perAction = attacksPerActionOf(mods, data)?.count ?? 1;
   const speeds = fifthEditionOtherSpeeds(data, undefined, mods).map(({ kind, feet }) => `${kind} ${feet}`).join(', ');
-  const feats = printFeatures(data);
-  const lines = [['Languages', proficiencies.languages], ['Tools', proficiencies.tools]].filter(([, value]) => value!.trim());
+  const feats = printFeatures(data, texts);
+  const lines = [['Languages', proficiencies.languages], ['Tools', proficiencies.tools]].filter(([, value]) => !/^(none)?$/i.test(value!.trim()));
 
   // [label, symbol, value, note]; no value: the field is written in by hand.
   const tiles: Array<[string, typeof Shield, string | null, string?]> = [];
@@ -186,6 +188,7 @@ export function PrintSheet({ character, derived, linked, art = true, paper = 'a4
     data.playerName && `Player ${data.playerName}`,
   ];
 
+  const pageOne = pageOneBlocks(feats, classNames.length === 1 ? classNames[0] : undefined);
   const first = [
         <header key="head" className="print-keep pp-head">
           <div className="pp-title">{data.characterName || character.name || 'Unnamed Character'}</div>
@@ -319,7 +322,7 @@ export function PrintSheet({ character, derived, linked, art = true, paper = 'a4
             )}
           </div>
         </div>,
-        feats.own.length + feats.other.length > 0 && <PrintFeatures key="page-one-features" own={feats.own} other={feats.other} />,
+        ...pageOne.blocks,
         <Fragment key="casting">
         {caster && (
           <>
@@ -358,15 +361,18 @@ export function PrintSheet({ character, derived, linked, art = true, paper = 'a4
   const onPageOne = new Map([...feats.own, ...feats.other].map((f) => [f.index, f]));
   const toldOnPageOne = (idx: number, text: string) => {
     const row = onPageOne.get(idx);
-    return !!row && (!text.trim() || text.trim() === row.line) && (hasField(row) || !text.trim());
+    return !!row && (!text.trim() || text.trim() === row.line);
   };
-  const featureText = features.flatMap((feature, idx) => (toldOnPageOne(idx, feature.description ?? '') ? [] : [
-    <p key={idx} className="print-keep pp-text">
-      <FeatureSymbol name={feature.name} group={featureGroup.get(idx)} />
-      <strong><em>{feature.name}{feature.description ? '.' : ''}</em></strong>
-      {feature.description && <> {feature.description}</>}
-    </p>,
-  ]));
+  const featureText = features.flatMap((feature, idx) => {
+    const text = paperText(texts[idx], feature.description ?? '');
+    return toldOnPageOne(idx, text) ? [] : [
+      <div key={idx} className="print-keep pp-text pp-md">
+        <FeatureSymbol name={feature.name} group={featureGroup.get(idx)} />
+        <strong><em>{feature.name}{text ? '.' : ''}</em></strong>
+        {text && <> <Markdown>{text}</Markdown></>}
+      </div>,
+    ];
+  });
   const featureBlocks = featureText.length > 0 ? featureText : features.length > 0 ? [] : [<p key="none" className="pp-muted">None recorded</p>];
   const second = [
         <Fragment key="proficiencies">
@@ -443,5 +449,5 @@ export function PrintSheet({ character, derived, linked, art = true, paper = 'a4
         data.treasure?.trim() && (<Fragment key="treasure"><h2 className="pp-h print-heading">Treasure</h2><p className="pp-text">{data.treasure}</p></Fragment>),
   ] : [];
 
-  return <PrintPages art={art} paper={paper} groups={[first, second, story]} />;
+  return <PrintPages art={art} paper={paper} groups={[first, second, story]} heads={new Map(pageOne.blocks.slice(1).map((block, i) => [block, pageOne.heads[i + 1]]))} />;
 }

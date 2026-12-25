@@ -28,6 +28,8 @@ import { useLinkedItems } from '@/components/character-sheets/fifth-edition/comp
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
+import { usePointerTexts } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
+import { collectSheetFeatures } from '@/utils/featureEntries';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -89,7 +91,9 @@ function PrintView({ character }: { character: Character }) {
   const data = character.data as FifthEditionCharacterData;
   const { linked, loading: itemsLoading } = useLinkedItems(character.campaignId ?? null, data.inventory ?? []);
   const derived = sheetDerivedAttacks(data, linked);
-  const ready = spellsReady && !itemsLoading;
+  // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
+  const { found: texts, loading: textsLoading } = usePointerTexts(character.campaignId ?? null, collectSheetFeatures(data));
+  const ready = spellsReady && !itemsLoading && !textsLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -171,7 +175,7 @@ function PrintView({ character }: { character: Character }) {
             data-art={art || undefined}
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
           >
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} art={art} paper={size} />}
+            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} />}
             {part !== 'sheet' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
           </div>
         </div>

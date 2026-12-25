@@ -140,7 +140,7 @@
   display: flow-root;
 }
 /* Margins do not collapse from one block into the next: a text's gap stands above the next text, not above a head. */
-.pp-block > p:first-child {
+.pp-block > :is(p, .pp-md):first-child {
   margin-top: 1.5mm;
 }
 .pp-block > p:last-child {
@@ -163,6 +163,12 @@
   position: absolute;
   visibility: hidden;
   height: calc(var(--pp-height, 279mm) - 21mm);
+}
+/* The head a next page repeats, measured unseen. */
+.pp-framed.pp-lead-room {
+  position: absolute;
+  visibility: hidden;
+  height: auto;
 }
 .pp-pages + .print-page {
   break-before: page;
@@ -238,7 +244,8 @@
   display: inline-block;
   width: 9pt !important;
   height: 9pt !important;
-  margin-right: 3px;
+  /* 6 px of ink to the word. */
+  margin-right: 5px;
   vertical-align: -1.75pt;
 }
 /* A group head: line, word, line. Borders, as a browser leaves backgrounds out. */
@@ -250,7 +257,14 @@
   font-size: 11pt;
   font-weight: 600;
   color: #444;
-  margin: 4mm 0 2mm;
+  /* 12 px of ink to the first line under it; boxes and two-line rows start at another height. */
+  margin: 4mm 0 1.3mm;
+}
+.pp-h:has(+ .pp-abilities) {
+  margin-bottom: 2mm;
+}
+.pp-columns.print-heading .pp-h {
+  margin-bottom: 0.7mm;
 }
 .pp-h::before,
 .pp-h::after {
@@ -367,18 +381,19 @@
   border-left: 0.75pt solid var(--pp-rule);
 }
 
-/* Page one's features: symbol and name at the left, the field at the right on one line for all; passive ones are names, set closely. */
-.pp-feats,
-.pp-passive {
+/* Page one's features: one row each, symbol and name at the left, the field at the right, its sentence under both. A row pair is a block of its own, on one grid. */
+.pp-feats {
   list-style: none;
   margin: 0;
   padding: 0;
   font-size: 9pt;
+  display: grid;
 }
 .pp-feats li {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
+  align-content: start;
   gap: 0 2mm;
   padding-block: 0.6mm;
   border-bottom: 0.5pt solid #ddd;
@@ -403,25 +418,25 @@
 .pp-field .pp-write {
   vertical-align: middle;
 }
-.pp-passive {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4mm 3mm;
-  margin-top: 1mm;
-  line-height: 1.25;
-}
-.pp-passive [role='img'] > .pp-ico {
-  margin: 0 0 0 1mm;
-}
 .pp-columns[data-single] {
   grid-template-columns: 1fr;
 }
-.pp-columns[data-single] :is(.pp-feats, .pp-passive) {
-  columns: 2;
-  column-gap: 6mm;
+p.pp-marks.pp-marks-left {
+  justify-content: flex-start;
+  margin-top: 1.5mm;
 }
-.pp-columns[data-single] .pp-passive {
-  display: flex;
+/* A text with Markdown marks: its first paragraph runs on behind the name. */
+.pp-md.pp-text {
+  white-space: normal;
+  margin-bottom: 1.5mm;
+}
+.pp-md p:first-of-type {
+  display: inline;
+}
+.pp-md :is(ul, ol) {
+  margin: 0 0 1mm;
+  padding-left: 5mm;
+  list-style: revert;
 }
 p.pp-line-mid {
   margin: 1.5mm 0 0;
@@ -529,7 +544,7 @@ p > strong + .pp-parts {
 .pp-tiles[data-tight] .pp-label svg {
   width: 8pt !important;
   height: 8pt !important;
-  margin-right: 2px;
+  margin-right: 4px;
 }
 .pp-tile-value {
   font-size: 14pt;

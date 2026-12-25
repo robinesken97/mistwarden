@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25.
-/** /dev/print/:id (small | large | caster | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
+/** /dev/print/:id (small | large | caster | veteran | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
 
 import CharacterPrintPage from '@/pages/CharacterPrintPage';
 import { api } from '@/services/api';
@@ -118,9 +118,10 @@ for (const [cls, c] of Object.entries(CLASSES)) {
     CHARACTERS[id] = classSample(id, `${cls} ${level}`, c.race, [[cls, level]], [
       ...c.own.filter(([at]) => at <= level).map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'class', cls, at]),
       ...c.sub[1].filter(([at]) => at <= level).map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'subclass', c.sub[0], at]),
-      ...c.species.map((title): [string, FeatureOrigin['kind'], string] => [title, 'species', c.race]),
+      // A subspecies's traits are its species' ("High Elf": Elf).
+      ...c.species.map((title): [string, FeatureOrigin['kind'], string] => [title, 'species', c.race.split(' ').pop()!]),
       ['Shelter of the Faithful', 'background', 'Acolyte'],
-    ], c.scores, c.saves, c.die, c.cast ? { spellcasting: { class: cls, ability: c.cast[1], slots: slots(SLOTS[c.cast[0]][level]), spells: [] } } : {});
+    ], c.scores, c.saves, c.die, { classes: [{ name: cls, level, ...(level >= 3 && { subclass: c.sub[0] }) }], ...(c.cast && { spellcasting: { class: cls, ability: c.cast[1], slots: slots(SLOTS[c.cast[0]][level]), spells: [] } }) });
   }
 }
 
@@ -128,7 +129,7 @@ CHARACTERS['barbarian-fighter'] = classSample('barbarian-fighter', 'Korga', 'Tie
   ...(['Rage', 'Unarmored Defense', 'Reckless Attack', 'Danger Sense', 'Extra Attack', 'Fast Movement'] as const).map((title): [string, FeatureOrigin['kind'], string] => [title, 'class', 'Barbarian']),
   ['Frenzy', 'subclass', 'Path of the Berserker'], ['Fighting Style: Great Weapon Fighting', 'class', 'Fighter'], ['Second Wind', 'class', 'Fighter'],
   ['Hellish Resistance', 'species', 'Tiefling'], ['Infernal Legacy', 'species', 'Tiefling'], ['Grappler', 'feat', 'Grappler'], ['Shelter of the Faithful', 'background', 'Acolyte'],
-], [18, 14, 16, 8, 12, 10], [0, 2], 12);
+], [18, 14, 16, 8, 12, 10], [0, 2], 12, { classes: [{ name: 'Barbarian', level: 5, subclass: 'Path of the Berserker' }, { name: 'Fighter', level: 1 }] });
 
 const diviner = classSample('diviner', 'Ilsa', 'High Elf', [['Wizard', 6]], [
   ['Spellcasting', 'class', 'Wizard'], ['Arcane Recovery', 'class', 'Wizard'], ['Fey Ancestry', 'species', 'High Elf'], ['Trance', 'species', 'High Elf'], ['Shelter of the Faithful', 'background', 'Acolyte'],
@@ -137,6 +138,24 @@ const divinerData = diviner.data as { featuresAndTraits: unknown[] };
 // Two d20 rolled after a long rest (an invented name: the feature itself is not in the SRD).
 divinerData.featuresAndTraits.push({ name: 'Foreseen Rolls', source: 'Wizard', level: 2, description: '', foretold: { count: 2 }, origin: { kind: 'class', owner: 'Wizard' } });
 CHARACTERS.diviner = diviner;
+
+// The baseline for page one: two classes at level 12, three feats, a species with many traits and slots (feats of this sheet are invented).
+const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['Paladin', 7], ['Sorcerer', 5]], [
+  ...(['Divine Sense', 'Lay on Hands', 'Fighting Style: Defense', 'Spellcasting', 'Divine Smite', 'Divine Health', 'Extra Attack', 'Aura of Protection'] as const).map((title): [string, FeatureOrigin['kind'], string] => [title, 'class', 'Paladin']),
+  ['Channel Divinity: Sacred Weapon', 'subclass', 'Oath of Devotion'], ['Aura of Devotion', 'subclass', 'Oath of Devotion'],
+  ...(['Font of Magic', 'Metamagic'] as const).map((title): [string, FeatureOrigin['kind'], string] => [title, 'class', 'Sorcerer']),
+  ['Dragon Ancestor', 'subclass', 'Draconic Bloodline'], ['Draconic Resilience', 'subclass', 'Draconic Bloodline'],
+  ['Lucky', 'species', 'Halfling'], ['Brave', 'species', 'Halfling'], ['Halfling Nimbleness', 'species', 'Halfling'], ['Naturally Stealthy', 'species', 'Halfling'],
+  ['Grappler', 'feat', 'Grappler'], ['Shelter of the Faithful', 'background', 'Acolyte'],
+], [16, 10, 14, 10, 12, 18], [4, 5], 10, {
+  classes: [{ name: 'Paladin', level: 7, subclass: 'Oath of Devotion' }, { name: 'Sorcerer', level: 5, subclass: 'Draconic Bloodline' }],
+  spellcasting: { class: 'Paladin', ability: 'charisma', slots: slots([4, 3, 3, 2]), spells: [] },
+});
+(veteran.data as { featuresAndTraits: unknown[] }).featuresAndTraits.push(
+  { name: 'Lantern Vigil', source: 'Feat', level: 4, description: 'You have advantage on saving throws against being frightened while you carry a lit lantern.', origin: { kind: 'feat', owner: 'Lantern Vigil' } },
+  { name: 'River Stride', source: 'Feat', level: 8, description: 'As a bonus action, you can cross up to 15 feet of water as if it were solid ground.', uses: { max: 3, used: 0, recharge: 'long' }, origin: { kind: 'feat', owner: 'River Stride' } },
+);
+CHARACTERS.veteran = veteran;
 
 const answers = api as unknown as Record<string, unknown>;
 answers.getCharacter = async (id: string) => ({ character: CHARACTERS[id] ?? CHARACTERS.small });

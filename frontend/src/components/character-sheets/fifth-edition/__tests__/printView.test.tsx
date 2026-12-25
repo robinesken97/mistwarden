@@ -23,6 +23,8 @@ const api = vi.hoisted(() => ({
   getCampaignSpell: vi.fn(),
   getServerConfig: vi.fn(),
   getSheetForm: vi.fn(),
+  listCampaignClasses: vi.fn(),
+  getCampaignClass: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 const characterService = vi.hoisted(() => ({ getCharacter: vi.fn() }));
@@ -112,6 +114,8 @@ describe('the artwork of the printed sheet', () => {
     expect(packPages([50, 40, 40], [true, false, false], 100)).toEqual([{ blocks: [0, 1], framed: true }, { blocks: [2], framed: true }]);
     expect(packPages([10, 10], [true, true], 100)).toHaveLength(2);
     expect(packPages([10, 150, 10], [true, false, false], 100)).toEqual([{ blocks: [0], framed: true }, { blocks: [1], framed: false }, { blocks: [2], framed: true }]);
+    // A block the next page takes brings its head there, which counts against that page's room.
+    expect(packPages([60, 50, 45], [true, false, false], 100, [0, 10, 10])).toHaveLength(3);
     // Not measured (no layout): one page to a group.
     expect(packPages([0, 0], [true, false], 0)).toEqual([{ blocks: [0, 1], framed: true }]);
   });
@@ -157,6 +161,27 @@ describe('the artwork of the printed sheet', () => {
       const rgb = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) as [number, number, number];
       expect(contrastRatio(rgb, [255, 255, 255]), colour).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe('a feature the sheet holds as a pointer to the library', () => {
+  it('prints the library’s text and short line, says where there is none for this reader, and keeps the sentence where the library cannot be read', async () => {
+    const owners = ['Lamplighter', 'Snuffer', 'Ghost'];
+    api.listCampaignClasses.mockResolvedValue({ classes: owners.map((name) => ({ id: name, name, source: 'custom:test' })), subclasses: [] });
+    api.getCampaignClass.mockImplementation(async (_c: string, id: string) => {
+      if (id === 'Ghost') throw new Error('offline');
+      if (id === 'Snuffer') return { featureTexts: null, shorts: null, subclasses: [] };
+      return { featureTexts: { 'Lamp Trick': 'You light a lamp with a word. It burns for an hour.' }, shorts: { 'Lamp Trick': 'Light a lamp by word.' }, subclasses: [] };
+    });
+    const pointer = (name: string, owner: string) => ({ name, description: `See ${owner} in the class library.` });
+    const data = { featuresAndTraits: [pointer('Lamp Trick', 'Lamplighter'), pointer('Wick Trick', 'Lamplighter'), pointer('Dim Trick', 'Snuffer'), pointer('Lost Trick', 'Ghost')] };
+    const { container } = renderPage('?show=sheet', { ...fifthEditionCharacter(data), campaignId: 'c1' });
+    await screen.findByText('Light a lamp by word.');
+    const text = [...container.querySelectorAll('.pp-text')].map((p) => p.textContent).join('|');
+    expect(text).toContain('You light a lamp with a word. It burns for an hour.');
+    expect(text).toContain('Wick Trick. The library has no text for this.');
+    expect(text).toContain('Dim Trick. The DM has not shared this text.');
+    expect(text).toContain('Lost Trick. See Ghost in the class library.');
   });
 });
 
@@ -332,14 +357,14 @@ describe('page one of the printed sheet', () => {
     render(<PrintSheet character={fifthEditionCharacter({ class: 'Fighter', level: 5, conditions: ['Blinded'], ...over })} derived={[]} linked={[]} art={false} paper="a4" />).container;
   const rows = (container: HTMLElement) => Object.fromEntries([...container.querySelectorAll('.pp-feats li')].map((li) => [li.querySelector('.pp-feat-name')!.textContent, li.querySelector('.pp-field')!]));
 
-  it('gives every feature with something to fill in its field: circles, a pool, foretold boxes, and names the passive ones', () => {
+  it('gives every feature a row, with its field where there is something to fill in', () => {
     const container = printed({
       featuresAndTraits: [
         { name: 'Ember Breath', description: '', uses: { max: 3, used: 2, recharge: 'short' } },
         { name: 'Mending Well', description: '', pool: { max: 25, used: 5, recharge: 'long' } },
         { name: 'Foreseen Rolls', description: '', foretold: { count: 2 } },
         { name: 'Grand Foresight', description: '', foretold: { count: 3 } },
-        { name: 'Night Manners', description: 'Never printed here.' },
+        { name: 'Night Manners', description: 'You have advantage on saves against coughs. The longer rule stands on the later page.' },
       ],
     });
     const field = rows(container);
@@ -350,10 +375,28 @@ describe('page one of the printed sheet', () => {
     expect(field['Mending Well']!.querySelector('.pp-write')).not.toBeNull();
     expect(field['Foreseen Rolls']!.querySelectorAll('.pp-write')).toHaveLength(2);
     expect(field['Grand Foresight']!.querySelectorAll('.pp-write')).toHaveLength(3);
-    expect([...container.querySelectorAll('.pp-passive li')].map((li) => li.textContent)).toEqual(['Night Manners']);
+    expect(field['Night Manners']).toBeEmptyDOMElement();
+    expect(field['Night Manners']!.nextElementSibling).toHaveTextContent('You have advantage on saves against coughs.');
     // What page one says whole is not said again; what has a text is.
     const later = [...container.querySelectorAll('.pp-text')].map((p) => p.textContent).filter(Boolean);
     expect(later).toEqual([expect.stringContaining('Night Manners')]);
+  });
+
+  it('gives the uses the app counts nowhere their circle, Mystic Arcanum its levels and Ki its save DC', () => {
+    const field = rows(printed({
+      class: 'Warlock',
+      level: 13,
+      classes: [{ name: 'Warlock', level: 13 }],
+      proficiencyBonus: 5,
+      stats: { wisdom: { score: 16, modifier: 3 } } as FifthEditionCharacterData['stats'],
+      featuresAndTraits: ['Stroke of Luck', 'Divine Intervention', 'Mystic Arcanum', 'Ki'].map((name) => ({ name, description: '' })),
+    }));
+    expect(field['Stroke of Luck']!.querySelectorAll('.pp-circles i')).toHaveLength(1);
+    expect(field['Stroke of Luck']).toHaveTextContent('short');
+    expect(field['Divine Intervention']).toHaveTextContent('7 days');
+    expect(field['Mystic Arcanum']!.textContent).toMatch(/^6th .*7th /);
+    expect(field['Mystic Arcanum']).not.toHaveTextContent('8th');
+    expect(field['Ki']).toHaveTextContent('DC 16');
   });
 
   it('says short for uses a class level gives back in a short rest', () => {
