@@ -59,8 +59,20 @@ function isOneOf(name: string, weapons: readonly string[]): boolean {
   return found !== undefined && weapons.some((w) => JSON.stringify(srdWeaponByName(w)) === found);
 }
 
+/** The weapon a name holds, as the weapon table or the net: the longest run of its words that is one ("Trident of Fish Command" is a trident); the name as it is where it holds none. */
+export function baseWeaponName(name: string): string {
+  const words = name.replace(/[()]/g, ' ').split(/\s+/).filter(Boolean);
+  for (let size = Math.min(3, words.length); size >= 1; size--) {
+    for (let at = 0; at + size <= words.length; at++) {
+      const run = words.slice(at, at + size).join(' ');
+      if (isNet(run) || srdWeaponByName(run)) return run;
+    }
+  }
+  return name;
+}
+
 export interface UnderwaterAttack {
-  /** The weapon's name, a magic bonus and all. */
+  /** The weapon's name, a plain magic bonus and all; of any other magic weapon the weapon it is (baseWeaponName). */
   weapon: string;
   /** The kind of weapon attack made: a thrown melee weapon makes a ranged one. */
   attack: 'melee' | 'ranged';
@@ -109,6 +121,8 @@ export interface JumpCheck {
   skill: 'athletics' | 'acrobatics';
   dc: number;
   reason: 'Low obstacle' | 'Landing in difficult terrain';
+  /** Made only where the DM asks for it (SRD 5.1: "At your GM's option"). */
+  optional?: true;
 }
 
 export interface Jumper {
@@ -139,7 +153,7 @@ export function longJump(jumper: Jumper & { obstacleHeightFt?: number; landsInDi
   const maxLowObstacleFt = result.jumpFt / 4;
   const obstacle = feet(jumper.obstacleHeightFt ?? 0);
   const checks: JumpCheck[] = [];
-  if (obstacle > 0 && obstacle <= maxLowObstacleFt) checks.push({ ability: 'str', skill: 'athletics', dc: 10, reason: 'Low obstacle' });
+  if (obstacle > 0 && obstacle <= maxLowObstacleFt) checks.push({ ability: 'str', skill: 'athletics', dc: 10, reason: 'Low obstacle', optional: true });
   if (jumper.landsInDifficultTerrain && result.jumpFt > 0) checks.push({ ability: 'dex', skill: 'acrobatics', dc: 10, reason: 'Landing in difficult terrain' });
   return { ...result, maxLowObstacleFt, checks };
 }

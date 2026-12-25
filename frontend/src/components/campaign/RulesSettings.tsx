@@ -324,6 +324,12 @@ export default function RulesSettings() {
             </SettingsRow>
           )}
           {is5e && (
+            <SettingsRow label="Underwater combat" hint="Suggest disadvantage or a miss for attacks under water.">
+              <OnOff label="Underwater combat" checked={table.waterCombat} onChange={(v) => saveTable({ waterCombat: v },
+                v ? 'Water counts on attacks now.' : 'Water does not count on attacks now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments

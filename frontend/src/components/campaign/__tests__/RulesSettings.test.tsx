@@ -434,6 +434,11 @@ describe('the table rules', () => {
     await saved({ rules: { playersPushFreely: true } });
     fireEvent.click(screen.getByRole('switch', { name: 'Cast spells in a form' }));
     await saved({ rules: { castInForm: true } });
+    // On until the campaign switches it off, as in SRD 5.1.
+    expect(screen.getByRole('switch', { name: 'Underwater combat' })).toBeChecked();
+    expect(screen.getByText('Suggest disadvantage or a miss for attacks under water.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Underwater combat' }));
+    await saved({ rules: { waterCombat: false } });
     // Who is in an area: touched squares unless the campaign chose the centre.
     expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
     expect(within(group('Who is in a line')).getByRole('radio', { name: 'Middle' })).toBeChecked();
