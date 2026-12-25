@@ -10,6 +10,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (material components)
 - The SRD 5.1 rule for material components exists as a tested function; nothing on screen uses it yet.
 
+### Added (groundwork for creature hits)
+- A reader for what a stat block action does besides damage (conditions, saves, escape DC, extra damage, areas). Nothing uses it yet: the table behaves as before
+
 ### Added (rules of the world)
 - The SRD 5.1 rules for suffocating, fighting under water, high and long jumps, travel pace and objects are in the code. Nothing uses them yet.
 
