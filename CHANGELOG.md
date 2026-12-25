@@ -8,7 +8,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
 - The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.
 - Picking another category in the Library starts its list at the top. A creature list sorted by challenge rating says how many there are in all, and "Load more" how many are left.
-- Token menu: the arrow keys no longer move the token while a submenu is open, and in a low window the menu scrolls. A screen reader no longer hears "save" twice before a save DC.
+- Token menu: the arrow keys no longer move the token while a submenu is open, and in a low window the menu scrolls.
+- A screen reader no longer hears "save" twice in a scene condition's save.
 
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
