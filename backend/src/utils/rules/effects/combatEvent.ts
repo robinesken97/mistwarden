@@ -207,6 +207,13 @@ export interface CombatTarget {
    * server found no reason for: `critical` is absent then.
    */
   automatic?: CombatAutomatic[];
+  /**
+   * GMs only: the stat block traits (utils/rules/creatureTraits.ts) the server counted for this target: the attacker's in
+   * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude).
+   */
+  byTraits?: string[];
+  /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
+  traitsNotRolled?: string[];
 }
 
 /** The `reason` of a critical hit the request asked for and the server did not find. */
@@ -378,8 +385,13 @@ export interface CombatAttackRequest {
   mapId: string;
   actorTokenId: string;
   targetTokenId: string;
-  /** The to-hit roll as dice.roll takes it: the modifiers are the sheet's, the server rolls (and reads the character off the actor's token). */
-  roll: { expression: string };
+  /**
+   * The to-hit roll as dice.roll takes it: the modifiers are the sheet's, the server rolls (and reads the character off the
+   * actor's token). Where `conditionsOnRolls` is auto the server adds the advantage of the actor's stat block traits (Pack
+   * Tactics), which a player's client does not have: a `1d20` becomes `2d20kh1`, a `2d20kl1` a `1d20`. `settled`: this d20
+   * stands as sent (an advantage and a disadvantage cancelled in it already, or its roller picked the mode).
+   */
+  roll: { expression: string; settled?: true };
   /**
    * The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. `weapon`: a melee
    * weapon's damage (its own dice the first part), for the extra dice of a critical hit (Brutal Critical, Savage Attacks).

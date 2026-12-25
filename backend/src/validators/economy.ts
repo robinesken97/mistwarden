@@ -18,7 +18,11 @@ export const MOVE_ACTIONS = ['standUp'] as const;
 /** The longest trigger Ready stores. */
 export const READY_TRIGGER_MAX = 200;
 
-/** `economy.use`: take a standard action; `slot` bonus for Cunning Action and the like; `spend: false` keeps the slot in suggest mode; `ki` for Step of the Wind (only kept for `undo`). */
+/**
+ * `economy.use`: take a standard action; `slot` bonus for Cunning Action and the like; `spend: false` keeps the slot in
+ * suggest mode; `ki` for Step of the Wind (only kept for `undo`). Help may name whom it helps (`help` and
+ * `targetTokenId`): `attack` the enemy within 5 feet of the helper, with `allyTokenId` who attacks it; `check` the ally.
+ */
 export const EconomyUseSchema = z.object({
   tokenId: id,
   action: z.enum([...STANDARD_ACTIONS, ...MOVE_ACTIONS], { error: `action must be one of ${[...STANDARD_ACTIONS, ...MOVE_ACTIONS].join(', ')}` }),
@@ -26,7 +30,13 @@ export const EconomyUseSchema = z.object({
   spend: z.boolean().optional(),
   trigger: z.string().trim().min(1).max(READY_TRIGGER_MAX).optional(),
   ki: z.literal(true).optional(),
-}).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' });
+  targetTokenId: id.optional(),
+  help: z.enum(['attack', 'check']).optional(),
+  allyTokenId: id.optional(),
+}).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' })
+  .refine((d) => d.action === 'help' || (!d.targetTokenId && !d.help && !d.allyTokenId), { error: 'Only Help names a creature' })
+  .refine((d) => !!d.targetTokenId === !!d.help, { error: 'Help names a creature and says what it helps with: attack or check' })
+  .refine((d) => !!d.allyTokenId === (d.help === 'attack'), { error: 'Help with an attack, and only that, names the ally who attacks' });
 export type EconomyUse = z.infer<typeof EconomyUseSchema>;
 
 /** The most free weapon changes a turn that `economy.set` takes. */
