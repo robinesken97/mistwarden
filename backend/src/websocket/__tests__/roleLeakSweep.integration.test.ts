@@ -48,6 +48,7 @@ import { clearState, getState, setState } from '../initiativeState';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
+import { clearTurnings } from '../../services/turnUndead';
 import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { changeCharacterHitPoints } from '../handlers/characters';
@@ -1598,6 +1599,102 @@ describe('a creature with a lair a player controls', () => {
     for (const text of [told[who], map]) {
       for (const sentinel of [LAIR, REGION, 'lairActions', 'regionalEffects']) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
     }
+  });
+});
+
+/**
+ * Turn Undead by Alice's character (services/turnUndead.ts), first on a card the GM resolves, then at once: a creature of
+ * undead kind in plain sight that stands its ground, one that is turned, one destroyed, and a hidden and an obscured one that
+ * only hear her. No member learns of the last two, of the one that stood, of a challenge rating, a save, a trait or how many
+ * were asked; then sunlight on the first, the GM's alone.
+ */
+describe('undead turned by a player, some of them not in her sight', () => {
+  const UNSEEN = `veiled-${runId}`;
+  const FORMS: Forms = {
+    'the hidden creature': new RegExp(`${HIDDEN_NAME}|${HIDDEN_TOKEN}`), 'the obscured creature\'s name': /Mournful Shade/, 'challenge rating': /challengeRating|destroyedOnFail/,
+    'the save': /Wisdom Save|"total":\d+,"note"|"outcome":"stands"/, trait: /Turn Resistance/, sunlight: /In Sunlight/, 'the text for the DM': /cannot willingly move/,
+  };
+  const turned = {} as Record<Who, Array<[string, unknown]>>;
+  let from = new Date();
+  let before: { map: { tokens: unknown }; sheet: unknown; automation: unknown };
+
+  beforeAll(async () => {
+    before = {
+      map: await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } }),
+      sheet: (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data,
+      automation: (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation,
+    };
+    const undead = (wis: number, challengeRating: string, traits: string[] = []) => ({
+      characterId: null, hp: { current: 9, max: 9, temp: 0 },
+      statBlock: { ...block, creatureType: 'Medium undead', challengeRating, savingThrows: { wis }, traits: traits.map((name) => ({ name, description: PROSE })) },
+    });
+    const now = tokens();
+    const placed = [
+      ...now.filter((t) => t.id === 'pc' || t.id === 'bob'),
+      { ...now.find((t) => t.id === 'orc')!, position: { x: 3, y: 2 }, ...undead(90, '1/4', ['Turn Resistance', 'Sunlight Sensitivity']) },
+      { ...now.find((t) => t.id === 'warden')!, position: { x: 4, y: 1 }, ...undead(-90, '3') },
+      { ...base, id: 'bones', name: 'Bones', type: 'npc', disposition: 'hostile', controlledBy: null, position: { x: 5, y: 1 }, ...undead(-90, '1/4') },
+      { ...now.find((t) => t.id === HIDDEN_TOKEN)!, ...undead(-90, '1/4') },
+      { ...base, id: UNSEEN, name: 'Mournful Shade', obscured: true, type: 'npc', disposition: 'hostile', controlledBy: null, position: { x: 2, y: 3 }, ...undead(-90, '3') },
+    ];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(placed) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet('Aldra', { class: 'Cleric', classes: [{ name: 'Cleric', level: 5 }], level: 5 })) } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    clearTurnings();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+    expect(await ask('alice', 'undead.turn', { mapId, tokenId: 'pc' })).toEqual({ ok: true });
+    await until(() => of('gm', 'undead.turn.card').length > 0, 'the GM\'s card');
+    for (const who of WHO) sockets[who].emit('reactions.request_state');
+    const { id } = of('gm', 'undead.turn.card')[0] as { id: string };
+    for (const who of MEMBERS) {
+      expect(await ask(who, 'undead.turn.resolve', { id, choice: 'resolve' })).toEqual({ ok: false, error: 'Only the DM can answer a Turn Undead' });
+      expect(await ask(who, 'undead.weakness', { mapId, tokenId: 'orc', weakness: 'sunlight' })).toMatchObject({ ok: false });
+    }
+    expect(await ask('gm', 'undead.turn.resolve', { id, choice: 'resolve' })).toEqual({ ok: true });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    clearTurnings();
+    expect(await ask('alice', 'undead.turn', { mapId, tokenId: 'pc' })).toEqual({ ok: true });
+    await until(() => of('gm', 'undead.turned').length === 2, 'both outcomes');
+    expect(await ask('gm', 'undead.weakness', { mapId, tokenId: 'orc', weakness: 'sunlight' })).toMatchObject({ ok: true });
+    // The hidden one alone: nothing comes of it for a member, as with no undead at all.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(placed.filter((t) => t.id === 'pc' || t.id === UNSEEN)) } });
+    clearTurnings();
+    expect(await ask('alice', 'undead.turn', { mapId, tokenId: 'pc' })).toEqual({ ok: true });
+    await until(() => of('gm', 'undead.turned').length === 3, 'the last outcome');
+    await barrier();
+    for (const who of WHO) turned[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    clearTurnings();
+    await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], string_contains: 'Turned' } } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], string_contains: 'In Sunlight' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.map.tokens) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before.sheet) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(before.automation) } });
+  });
+
+  it('the GM is told every creature, in every form the checks below look for', () => {
+    expect(found(JSON.stringify(turned.gm), FORMS)).toEqual(every(FORMS));
+    const [first] = turned.gm.filter(([e]) => e === 'undead.turned').map(([, p]) => (p as { results: Array<{ tokenId: string; outcome: string }> }).results);
+    expect(Object.fromEntries(first.map((r) => [r.tokenId, r.outcome]))).toEqual({ orc: 'stands', warden: 'turned', bones: 'destroyed', [HIDDEN_TOKEN]: 'destroyed', [UNSEEN]: 'turned' });
+  });
+
+  it.each(MEMBERS)('%s learns only which creatures in plain sight were turned or destroyed', async (who) => {
+    const own = turned[who].filter(([e]) => e.startsWith('undead.'));
+    const told = (results: unknown[]) => ['undead.turned', { mapId, clericTokenId: 'pc', results }];
+    // The second time Bones is down already.
+    expect(own).toEqual([told([{ tokenId: 'warden', outcome: 'turned' }, { tokenId: 'bones', outcome: 'destroyed' }]), told([{ tokenId: 'warden', outcome: 'turned' }])]);
+    expect(turned[who].filter(([e]) => e === 'effect.hook' || e === 'dice.rolled.secret')).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const history = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    // The log holds rolls of earlier stretches: only what this one adds is looked for there.
+    expect(history).not.toMatch(/Turn Undead|Mournful Shade/);
+    expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toMatch(/Turn Undead|Mournful Shade/);
+    expect(found(JSON.stringify(turned[who]), FORMS)).toEqual([]);
   });
 });
 

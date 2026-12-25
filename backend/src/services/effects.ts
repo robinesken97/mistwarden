@@ -59,6 +59,7 @@ import { playerSource } from '../utils/afflictions';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import type { ChangedOnly } from '../websocket/changedOnly';
 import { followEffects } from './effectFollow';
 import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -362,6 +363,8 @@ export type EffectsRecipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
 
 /** Sends to a whole campaign, numbered as they start; a send overtaken by a later one is dropped (as the initiative order's are). */
 const sends = new Map<string, number>();
+/** Campaigns with a send to everyone started and not yet made: one that is overtaken leaves its state to the send that overtook it, a `changed` one too. */
+const owedToAll = new Set<string>();
 
 /** Which characters own the rows' characters, as the table has them. */
 async function ownersOf(campaignId: string, rows: readonly ActiveEffect[]): Promise<Map<string, string>> {
@@ -393,27 +396,37 @@ export async function memberToldLevel(member: EffectMember, row: ActiveEffect): 
 /**
  * Send the campaign's effects to the given sockets, or to every socket in
  * it, each as they may see them. Read afresh each time; a change that lands
- * while this reads starts its own send, and this one is dropped.
+ * while this reads starts its own send, and this one is dropped. `changed`:
+ * a member is sent it only where their copy changed (websocket/changedOnly.ts).
  */
-export async function sendEffectsState(io: Server, campaignId: string, only?: EffectsRecipient[]): Promise<void> {
+export async function sendEffectsState(io: Server, campaignId: string, only?: EffectsRecipient[], changed?: ChangedOnly): Promise<void> {
   const sendNumber = only ? (sends.get(campaignId) ?? 0) : (sends.get(campaignId) ?? 0) + 1;
   if (!only) sends.set(campaignId, sendNumber);
+  if (!only && !changed) owedToAll.add(campaignId);
   // Every change to the effects ends in a full send: hit points and sight follow them first (effectFollow.ts).
   if (!only) await followEffects(io, campaignId);
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   // Every change to what is in force ends in a send of the whole state: the place an ended effect's temporary hit points go.
   if (!only) await dropEndedEffectTempHp(io, campaignId);
   // An effect may change a speed (Haste, Slow), so a fight's order goes out again with the movement budgets (services/movement.ts).
-  if (!only && getCombatState(campaignId).active) await resendInitiativeState(io, campaignId);
+  if (!only && getCombatState(campaignId).active) await resendInitiativeState(io, campaignId, changed);
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
-  if (recipients.length === 0) return;
+  if (recipients.length === 0) {
+    if (!only) owedToAll.delete(campaignId);
+    return;
+  }
   // Dropping expired proposals changes what everyone sees, not only the one asking.
-  if ((await dropExpired(campaignId)) > 0 && only) return sendEffectsState(io, campaignId);
+  if (!changed?.priming && (await dropExpired(campaignId)) > 0 && only) return sendEffectsState(io, campaignId);
   const rows = await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
   if (overtaken()) return;
   const live = stillInCampaign(recipients, campaignId);
+  const send = (r: EffectsRecipient, effects: EffectView[]) => {
+    const passes = !changed || changed.passes(r, 'effects.state', { effects });
+    if (passes || (!changed?.priming && owedToAll.has(campaignId))) r.emit('effects.state', { effects });
+  };
   if (rows.length === 0) {
-    for (const r of live) r.emit('effects.state', { effects: [] });
+    for (const r of live) send(r, []);
+    if (!only) owedToAll.delete(campaignId);
     return;
   }
   const players = live.filter((r) => r.role !== 'GM' && r.userId).map((r) => ({ userId: r.userId as string, role: r.role ?? 'PLAYER' }));
@@ -422,12 +435,13 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const levelsOf = await levelRules(campaignId, rows, owners, players, seen);
   if (overtaken()) return;
   for (const r of live) {
-    if (r.role === 'GM') r.emit('effects.state', { effects: projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners) });
+    if (r.role === 'GM') send(r, projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners));
     else if (r.userId) {
       const viewer = { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' };
-      r.emit('effects.state', { effects: projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer)) });
+      send(r, projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer)));
     }
   }
+  if (!only) owedToAll.delete(campaignId);
 }
 
 /**
@@ -463,9 +477,9 @@ export async function dropEndedEffectTempHp(io: Server, campaignId: string): Pro
 }
 
 /** The same from a place with no socket server in hand, and never failing the change that called it: the next change or a client's request catches everyone up. */
-export async function resendEffects(campaignId: string, io?: Server): Promise<void> {
+export async function resendEffects(campaignId: string, io?: Server, changed?: ChangedOnly): Promise<void> {
   await bestEffort('effects.state', async () => {
-    await sendEffectsState(io ?? getSocketInstance(), campaignId);
+    await sendEffectsState(io ?? getSocketInstance(), campaignId, undefined, changed);
   });
 }
 
@@ -601,7 +615,7 @@ const sendKept = (campaignId: string, sheets: readonly Character[]): Promise<voi
  * those held for the GM. Who may is in the file's head; a refusal changes
  * nothing, and the rows of one call are created together.
  */
-export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, applied: readonly string[]) => Promise<void>): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
+export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, applied: readonly string[]) => Promise<void>, /** As sendEffectsState's. */ changed?: ChangedOnly): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
   if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
@@ -741,7 +755,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   // The tokens change hands before the state goes out: who controls them decides what each is sent.
   if (outcome.ok) await takeControl(member.campaignId, created);
   await sendKept(member.campaignId, kept);
-  await resendEffects(member.campaignId, io);
+  await resendEffects(member.campaignId, io, changed);
   await clearReplaced(ended);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
   if (outcome.ok) await setEffectConditions(io, member.campaignId, created);
