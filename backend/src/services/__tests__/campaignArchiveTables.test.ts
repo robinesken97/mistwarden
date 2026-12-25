@@ -60,6 +60,23 @@ it('imports the tables in their order, each row naming the copy of its table', a
   ]);
 });
 
+it('carries what rows give and the library tables they name, and rolls the import\'s own copies', async () => {
+  const source = (await createTestCampaign(userId, { name: 'Giving' })).id;
+  await prisma.campaignMembership.create({ data: { userId, campaignId: source, role: 'GM', characterIds: [] } });
+  const libraryTable = { source: 'custom:not-here', key: 'beasts' };
+  const coins = [{ dice: '2d10', times: 10, coin: 'gp' }];
+  const inner = await prisma.campaignTable.create({ data: { campaignId: source, name: 'Inner', die: 'd10', rows: [{ from: 1, to: 10, text: 'a', libraryTable }], createdAt: new Date(1) } });
+  const gives = (tableId: string) => ({ coins, items: [{ name: 'Rope', count: '1d4' }, { name: 'Blue stone', value: 10 }], creatures: [{ name: 'Wolf' }], rolls: [{ count: '1d4', tableId }, { count: 1, libraryTable }] });
+  await prisma.campaignTable.create({ data: { campaignId: source, name: 'Outer', die: 'd10', rows: [{ from: 1, to: 10, text: 'b', gives: gives(inner.id) }], createdAt: new Date(2) } });
+
+  const imported = (await importCampaign(await exportTo(source), userId)).campaignId;
+  const [copy, outer] = await tablesOf(imported);
+  expect(copy.rows).toEqual([{ from: 1, to: 10, text: 'a', libraryTable }]);
+  expect(outer.rows).toEqual([{ from: 1, to: 10, text: 'b', gives: gives(copy.id) }]);
+  // The library table itself does not travel.
+  expect(await prisma.libraryTable.count({ where: { source: libraryTable.source } })).toBe(0);
+});
+
 it('writes no file for a campaign without tables, and loads an archive without one', async () => {
   const bare = (await createTestCampaign(userId, { name: 'Bare' })).id;
   const file = await exportTo(bare);

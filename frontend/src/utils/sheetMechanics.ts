@@ -373,8 +373,8 @@ export function recordRiderUses(sheet: Sheet, uses: readonly RiderSpend[]): Shee
 }
 
 /** The turn a once-per-turn use counts in: the fight's turn now where the character fights in it, else null (reset by hand). */
-export const riderTurn = (combat: Pick<CombatState, 'active' | 'turnId' | 'combatants'>, characterId: string | null | undefined): string | null =>
-  combat.active && !!characterId && combat.combatants.some((c) => c.characterId === characterId) ? combat.turnId ?? null : null;
+export const riderTurn = (combat: Pick<CombatState, 'active' | 'turnId' | 'lairStop' | 'combatants'>, characterId: string | null | undefined): string | null =>
+  combat.active && !!characterId && combat.combatants.some((c) => c.characterId === characterId) ? combat.lairStop?.ofTurn ?? combat.turnId ?? null : null;
 
 /** SRD 5.1: "once on each of your turns", not once on every turn (Sneak Attack, Colossus Slayer). By name: sheets hold copies of the rider. */
 export const ownTurnRider = (name: string): boolean => /^(divine strike|foe slayer)\b/i.test(name);

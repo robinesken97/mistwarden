@@ -27,7 +27,7 @@ import { areaSpellName, withSpellCondition } from './areaConditions';
 import { seenBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
-import { getSpiritVisibilityBatch } from '../utils/spirit-layer';
+import { getSpiritVisibilityBatch, wallsSentTo } from '../utils/spirit-layer';
 import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
@@ -258,6 +258,7 @@ const TRAP_UNSENT = {
  * A trigger as a member is sent it: its place, shape, label and look. What it does stays the GM's, and so does that it has a
  * condition or a DC at all, so those fields are left out. A member's own glyph keeps what they gave it: once only and without a
  * DC, as a player places one, so one who was the GM once is not sent the rules of the traps they placed then.
+ * That it is disabled does not count: its missing values would tell them so.
  */
 function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
   const {
@@ -265,7 +266,7 @@ function withoutTrapRules<A extends object>(area: A, userId: string | undefined)
     conditionAlways, escapeDc, escapeAbility, ...kept
   } = area as Partial<AreaSent>;
   const deals = [attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility].some((v) => v != null);
-  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !_disabled && !deals;
+  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !deals;
   if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
   const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
   return { ...shown, ...TRAP_UNSENT } as unknown as A;
@@ -386,8 +387,8 @@ export function playersGlyph(area: Pick<NewArea, 'kind' | 'hiddenFromPlayers' | 
 }
 
 /** Whether a map's walls hold this door. */
-function isDoorOn(walls: Prisma.JsonValue, doorId: string): boolean {
-  return (Array.isArray(walls) ? walls : []).some((w) => {
+function isDoorOn(walls: readonly unknown[], doorId: string): boolean {
+  return walls.some((w) => {
     const wall = w as { id?: unknown; type?: unknown };
     return wall.id === doorId && typeof wall.type === 'string' && wall.type.startsWith('door-');
   });
@@ -413,7 +414,8 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     // How hard it is to find and to disarm is the DM's to say, on a glyph too.
     if (actor.role !== 'GM' && hasTrapFields(area)) return { refused: AREA_TRAP_GM_ONLY };
     if (actor.role !== 'GM' && hasAttackFields(area)) return { refused: AREA_ATTACK_GM_ONLY };
-    if (area.triggerDoorId && !isDoorOn(map.wallSegments, area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
+    // Among the walls as this member is sent them: a secret door is no door to a player.
+    if (area.triggerDoorId && !isDoorOn(wallsSentTo(actor.role, map.wallSegments), area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
     const unheld = await concentrationRefusal(tx, actor, area);
     if (unheld) return { refused: unheld };

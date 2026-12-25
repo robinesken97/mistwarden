@@ -1908,13 +1908,46 @@ model CampaignTable {
   name String
   /// The dice expression that is rolled, e.g. "2d6"
   die  String
-  /// [{ from, to, text, tableId? }], checked against the die (services/randomTables.ts)
+  /// [{ from, to, text, tableId?, libraryTable?, gives? }], checked against the die (services/randomTables.ts)
   rows Json
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([campaignId])
+}
+
+// Mistwarden, 2026-12-26: the numbers an encounter is rated by, stored by an
+// administrator (services/encounterTable.ts). One row, or none: the app ships
+// no table and no default.
+model EncounterTable {
+  /// Always "instance" (a check in the migration keeps it to one row)
+  id        String   @id @default("instance")
+  /// An EncounterTableData, checked with EncounterTableSchema (validators/encounter.ts)
+  table     Json
+  updatedAt DateTime @updatedAt
+}
+
+// Mistwarden, 2026-12-26: a random table of the instance's library, stored by
+// an administrator under a source (services/libraryTables.ts). Every DM reads
+// and rolls it. Rows name it by source and key, so an import again keeps them.
+model LibraryTable {
+  id String @id @default(uuid())
+
+  /// The tag of its LibrarySource ("custom:<tag>")
+  source String
+  /// Its name in references, unique within the source
+  key    String
+
+  name String
+  die  String
+  /// As CampaignTable.rows, without tableId: it names library tables only
+  rows Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([source, key])
 }
 
 // Mistwarden, 2026-12-26: what an item on a 5E sheet truly is while its player

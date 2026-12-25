@@ -39,7 +39,8 @@ interface GroupProps {
 
 function MoreRow({ more }: { more?: number }) {
   if (!more || more < 0) return null;
-  return <li data-row-item=""><Row lead={<span aria-hidden="true" className="size-10" />} title={<span className="font-normal text-ink-muted">and {more.toLocaleString()} more</span>} /></li>;
+  // The empty slot keeps the line in the text column; `.row-more` gives it no height, so the line's own ink counts (12 above it).
+  return <li data-row-item=""><Row className="row-more" lead={<span aria-hidden="true" />} title={<span className="font-normal text-ink-muted">and {more.toLocaleString()} more</span>} /></li>;
 }
 
 /** A group head and its rows; nothing for an empty list. */
@@ -56,11 +57,14 @@ export function ListGroup({ name, count, note, more, rows }: GroupProps & { rows
 }
 
 /** The same, for rows whose ring is a picture: a token, a scene, a member. */
-export function PictureGroup({ name, count, note, rows }: GroupProps & { rows: readonly ({ id: string } & RowProps)[] }) {
+export function PictureGroup({ name, count, note, more, rows }: GroupProps & { rows: readonly ({ id: string } & RowProps)[] }) {
   if (!rows.length) return null;
   return (
     <RowGroup title={name} count={count} note={note}>
-      <ul aria-label={name}>{rows.map(({ id, ...row }) => <li key={id} data-row-item=""><Row {...row} /></li>)}</ul>
+      <ul aria-label={name}>
+        {rows.map(({ id, ...row }) => <li key={id} data-row-item=""><Row {...row} /></li>)}
+        <MoreRow more={more} />
+      </ul>
     </RowGroup>
   );
 }

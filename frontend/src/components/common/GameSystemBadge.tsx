@@ -31,9 +31,9 @@ export default function GameSystemBadge({
     : gameSystem ? UNSUPPORTED_SYSTEM_LABEL : FLEXIBLE_SYSTEM_LABEL;
 
   return (
-    // Muted ink for every system (the tints stay with the roster's marks); cap-trimmed, so it centres on its capitals beside a pill or a row's text.
+    // Muted ink for every system, full ink as a row's value (lg); the tints stay with the roster's marks. cap-trimmed, so it centres on its capitals beside a pill or a row's text.
     <span
-      className={`inline-block text-ink-muted [text-box:trim-both_cap_alphabetic] ${size === 'sm' ? 'text-xs' : 'text-sm'}`}
+      className={`inline-block [text-box:trim-both_cap_alphabetic] ${size === 'lg' ? 'text-base font-bold text-ink' : size === 'sm' ? 'text-xs text-ink-muted' : 'text-sm text-ink-muted'}`}
       title={known && !showFull ? getGameSystemLabel(known) : undefined}
     >
       {label}

@@ -60,6 +60,9 @@ import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
 import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
 import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
+import { NO_ENCOUNTER_TABLE, deleteEncounterTable, readEncounterTable, storeEncounterTable } from '../services/encounterTable';
+import { EncounterTableSchema } from '../validators/encounter';
+import { issueMessages } from '../validators/issueMessages';
 import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
@@ -802,6 +805,45 @@ router.put('/feature-mappings', async (req, res) => {
   } catch (error) {
     logger.error('Error writing a feature mapping', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the feature mapping.' });
+  }
+});
+
+// ============================================
+// GET, PUT and DELETE /api/admin/encounter-table
+// The table encounters are rated by (services/encounterTable.ts): one for the
+// instance, replaced as a whole. The app ships none.
+// ============================================
+router.get('/encounter-table', async (_req, res) => {
+  try {
+    const stored = await readEncounterTable();
+    return res.json({ table: stored?.table ?? null, updatedAt: stored?.updatedAt ?? null });
+  } catch (error) {
+    logger.error('Error reading the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the encounter table.' });
+  }
+});
+
+router.put('/encounter-table', async (req, res) => {
+  try {
+    const parsed = EncounterTableSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: issueMessages(parsed.error) });
+    const stored = await storeEncounterTable(parsed.data);
+    await writeAdminLog(req.session.userId!, 'Stored the encounter table', 'INFO');
+    return res.json(stored);
+  } catch (error) {
+    logger.error('Error storing the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to store the encounter table.' });
+  }
+});
+
+router.delete('/encounter-table', async (req, res) => {
+  try {
+    if (!(await deleteEncounterTable())) return res.status(404).json({ error: 'Not Found', message: NO_ENCOUNTER_TABLE });
+    await writeAdminLog(req.session.userId!, 'Deleted the encounter table', 'INFO');
+    return res.json({ deleted: true });
+  } catch (error) {
+    logger.error('Error deleting the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the encounter table.' });
   }
 });
 

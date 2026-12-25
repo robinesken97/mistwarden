@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-25: the questions that list what happens moved to components/admin/AdminDialogs.
 // Modified for Mistwarden on 2026-12-20: a retired default theme is shown as the one that took its place.
 // Modified for Mistwarden on 2026-12-04: the deployment guide link points at the Mistwarden repository.
 // ============================================
@@ -92,6 +93,7 @@ import {
 import ThemePicker from '@/components/appearance/ThemePicker';
 import TableSkeleton from '@/components/skeletons/TableSkeleton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { AssetDeleteDialog, RestoreDialog, RoleChangeDialog, SignInLockDialog } from '@/components/admin/AdminDialogs';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
@@ -2929,19 +2931,7 @@ export default function AdminPage() {
       </Modal>
 
       {/* Delete asset confirmation; the in-use question follows if the server asks it */}
-      <ConfirmDialog
-        isOpen={assetToDelete !== null}
-        title="Delete Asset"
-        message={
-          assetToDelete
-            ? `Delete "${assetToDelete.name}" (${assetScopeLabel(assetToDelete.scope)} ${assetToDelete.type.toLowerCase()}), uploaded by ${assetToDelete.uploadedBy?.displayName ?? 'a deleted account'}${assetToDelete.campaign ? ` in the campaign "${assetToDelete.campaign.name}"` : ''}? The file is removed from the server and cannot be brought back. If a map, token or anything else still uses it, you will be shown where before it is deleted.`
-            : ''
-        }
-        confirmLabel="Delete"
-        variant="danger"
-        onConfirm={handleAdminDeleteAsset}
-        onCancel={() => setAssetToDelete(null)}
-      />
+      <AssetDeleteDialog asset={assetToDelete} onConfirm={handleAdminDeleteAsset} onCancel={() => setAssetToDelete(null)} />
       {assetDelete.inUseDialog}
 
       {/* Delete backup confirmation */}
@@ -2956,47 +2946,19 @@ export default function AdminPage() {
       />
 
       {/* Role change confirmation */}
-      <ConfirmDialog
-        isOpen={roleChangeTarget !== null}
-        title={roleChangeTarget?.platformRole === PlatformRole.ADMIN ? 'Remove Admin Rights' : 'Make Administrator'}
-        message={
-          roleChangeTarget?.platformRole === PlatformRole.ADMIN
-            ? `Remove ${roleChangeTarget.displayName}'s administrator rights? They become a regular user and can no longer open the Admin Panel.`
-            : `Make ${roleChangeTarget?.displayName ?? ''} an administrator? Administrators can manage every user, campaign, asset and setting on this instance, including deleting other people's work and restoring backups. They will have 7 days to set up two-factor authentication.`
-        }
-        confirmLabel={roleChangeTarget?.platformRole === PlatformRole.ADMIN ? 'Remove admin rights' : 'Make administrator'}
-        variant="warning"
-        onConfirm={() => roleChangeTarget && handleRoleChange(roleChangeTarget)}
-        onCancel={() => setRoleChangeTarget(null)}
-      />
+      <RoleChangeDialog user={roleChangeTarget} onConfirm={handleRoleChange} onCancel={() => setRoleChangeTarget(null)} />
 
       {/* Clear sign-in lock confirmation */}
-      <ConfirmDialog
-        isOpen={lockToClear !== null}
-        title="Clear Sign-in Lock"
-        message={
-          lockToClear?.signInLockedUntil
-            ? `Clear the sign-in lock on ${lockToClear.displayName} (${lockToClear.email})? Too many wrong passwords or sign-in codes locked it until ${formatLockTime(lockToClear.signInLockedUntil)}. Clearing it lets the next correct password sign in at once. If they did not make those attempts, someone may be guessing the password: consider resetting it as well.`
-            : ''
-        }
-        confirmLabel="Clear lock"
-        variant="warning"
+      <SignInLockDialog
+        user={lockToClear}
+        until={lockToClear?.signInLockedUntil ? formatLockTime(lockToClear.signInLockedUntil) : ''}
         isLoading={clearingLock}
-        onConfirm={() => lockToClear && handleClearSignInLock(lockToClear)}
+        onConfirm={handleClearSignInLock}
         onCancel={() => setLockToClear(null)}
       />
 
       {/* Restore backup confirmation */}
-      <ConfirmDialog
-        isOpen={showRestoreConfirm}
-        title="Restore Backup"
-        message="This replaces the whole database with the backup's and copies the backup's uploaded files over yours, and it signs everyone out, you included. A backup of the database as it is now is saved to the backup list first, so it can be put back. Continue?"
-        confirmLabel="Restore Backup"
-        variant="danger"
-        isLoading={restoring}
-        onConfirm={handleRestoreBackupConfirmed}
-        onCancel={() => setShowRestoreConfirm(false)}
-      />
+      <RestoreDialog isOpen={showRestoreConfirm} isLoading={restoring} onConfirm={handleRestoreBackupConfirmed} onCancel={() => setShowRestoreConfirm(false)} />
     </div>
   );
 }

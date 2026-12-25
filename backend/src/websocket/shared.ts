@@ -332,6 +332,8 @@ export const SOCKET_CEILINGS = {
   'initiative.next': initiative,
   'initiative.nextRound': initiative,
   'initiative.end': initiative,
+  'initiative.lair.set': initiative,
+  'initiative.lair.use': initiative,
   // A combatant's own End turn (the GM's or its player's): one tap a turn.
   'initiative.endTurn': {
     windows: [{ limit: 20, windowMs: SECOND }],
@@ -372,6 +374,7 @@ export const SOCKET_CEILINGS = {
   'trigger.fire': gmEvent('triggers set off'),
   // Traps found, disarmed and sensed (Mistwarden, services/trapDetection.ts).
   'trap.notice': gmEvent('trap checks'),
+  'door.notice': gmEvent('trap checks'),
   'trap.state': gmEvent('trap changes'),
   'trap.disarm': gmEvent('trap checks'),
   'trap.sense': gmEvent('trap checks'),

@@ -15,7 +15,7 @@ import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import type { TriggerFiredEvent } from '../../services/areaTriggers';
 import { areaForArchive, areasFor } from '../../services/mapAreas';
-import { forgetReported, trapsAfterMove, type TrapCharacter, type TrapNoticedEvent } from '../../services/trapDetection';
+import { forgetReported, trapsAfterMove, type DoorNoticedEvent, type TrapCharacter, type TrapNoticedEvent } from '../../services/trapDetection';
 import { NewAreaSchema } from '../../validators/areas';
 import * as shared from '../shared';
 import { getSocketInstance } from '../utils';
@@ -168,6 +168,120 @@ describe('who would notice a trap', () => {
   });
 });
 
+describe('a secret door', () => {
+  const DOOR = randomUUID();
+  const WALL = randomUUID();
+  /** On the line between the squares 8 and 9, beside row 10, in a wall across the map. */
+  const door = (over: Record<string, unknown> = {}) => ({ id: DOOR, x1: 450, y1: 450, x2: 450, y2: 500, type: 'door-locked', secret: true, findDc: 15, ...over });
+  const across = (over: Record<string, unknown> = {}) => toJson([
+    { id: WALL, x1: 450, y1: 0, x2: 450, y2: 450, type: 'wall' }, door(over), { id: randomUUID(), x1: 450, y1: 500, x2: 450, y2: 1000, type: 'wall' },
+  ]);
+  const told = () => of<DoorNoticedEvent>('door.noticed');
+  const ask = async () => Object.fromEntries((await call(gm, 'door.notice', { mapId, wallId: DOOR })).characters!.map((c) => [c.name, c]));
+
+  it('is noticed at its DC and not below, from either side, and the door itself hides it from nobody', async () => {
+    await setMap({
+      wallSegments: toJson([...(across() as object[]), { id: randomUUID(), x1: 600, y1: 400, x2: 600, y2: 550, type: 'wall' }]),
+      tokens: toJson([pc('west', 6, 10, 15), pc('east', 9, 10, 14), pc('behind', 14, 10, 20), tok('bandit', 7, 10)]),
+    });
+    const got = await ask();
+    expect(Object.keys(got)).toEqual(['west', 'east', 'behind']);
+    expect(got.west).toMatchObject({ passive: 15, notices: true, distanceFt: 10, inSight: true });
+    expect(got.east).toMatchObject({ passive: 14, notices: false, distanceFt: 0, inSight: true });
+    expect(got.behind).toMatchObject({ notices: true, distanceFt: 25, inSight: false });
+  });
+
+  it('is judged by the light on the watcher\'s side', async () => {
+    await setMap({
+      lightingEnabled: true, wallSegments: across(), lights: toJson([{ id: 'l', ...centre(9, 10), brightRadius: 3, dimRadius: 3, color: '#ffffff', enabled: true }]),
+      tokens: toJson([pc('west', 6, 10, 20), pc('east', 11, 10, 20)]),
+    });
+    const got = await ask();
+    expect([got.west.light, got.west.notices]).toEqual(['dark', null]);
+    expect([got.east.light, got.east.notices]).toEqual(['clear', true]);
+  });
+
+  it('is told of on a map without a trap, once for each character, within 30 feet and shut', async () => {
+    await setMap({ wallSegments: across(), tokens: toJson([pc('mira', 1, 10, 15), pc('tarn', 1, 11, 14)]) });
+    await move('mira', 1, 9);
+    expect(told()).toEqual([]); // 35 feet
+    await move('mira', 2, 10); // 30 feet
+    await until(() => told().length === 1, 'the report');
+    expect(told()[0]).toEqual({ mapId, wallId: DOOR, characters: [expect.objectContaining({ tokenId: 'mira', passive: 15, notices: true, distanceFt: 30, inSight: true })] });
+    await move('mira', 5, 10);
+    await move('tarn', 7, 10);
+    expect(told()).toHaveLength(1);
+    expect(of('trap.noticed')).toEqual([]);
+    expect(of('door.noticed', heard)).toEqual([]);
+  });
+
+  it('is not told of open, shown or without a DC to find it', async () => {
+    for (const over of [{ type: 'door-open' }, { secret: undefined }, { findDc: undefined }]) {
+      await setMap({ wallSegments: across(over) });
+      await move('mira', 7, 10);
+      await move('mira', 8, 10);
+    }
+    expect(told()).toEqual([]);
+  });
+
+  it('is told of beside a trap, each by its own event', async () => {
+    await setMap({ wallSegments: across() });
+    const id = await trap();
+    await move('mira', 8, 11);
+    await until(() => told().length === 1 && of('trap.noticed').length === 1, 'both reports');
+    expect(of<TrapNoticedEvent>('trap.noticed')[0].areaId).toBe(id);
+  });
+
+  it('answers a wall, a door that is no secret, another map and nonsense alike', async () => {
+    await setMap({ wallSegments: across({ secret: undefined }) });
+    for (const data of [{ mapId, wallId: WALL }, { mapId, wallId: DOOR }, { mapId, wallId: randomUUID() }, { mapId: randomUUID(), wallId: DOOR }, { mapId, wallId: 'x' }, null]) {
+      expect(await call(gm, 'door.notice', data)).toEqual({ ok: false, error: 'That is no secret door on this map' });
+    }
+  });
+});
+
+describe('a report made out of sight', () => {
+  /** A wall across the map on the line between the squares 11 and 12, open below row 15; the trap and the door lie west of it. */
+  const wall = { id: randomUUID(), x1: 600, y1: 250, x2: 600, y2: 1000, type: 'wall' };
+  const DOOR = randomUUID();
+  const both = async (over: Record<string, unknown> = {}) => {
+    await setMap({ wallSegments: toJson([wall, { id: DOOR, x1: 450, y1: 450, x2: 450, y2: 500, type: 'door-closed', secret: true, findDc: 15 }]), tokens: toJson([pc('mira', 14, 9, 15)]), ...over });
+    await trap();
+  };
+  const said = (event: string) => of<TrapNoticedEvent | DoorNoticedEvent>(event).map((e) => [e.characters[0].notices, e.characters[0].inSight]);
+  const settled = async (count: number) => {
+    await until(() => said('trap.noticed').length >= count && said('door.noticed').length >= count, 'the reports');
+    await sleep(200);
+  };
+
+  it('is made once more as it first comes into sight, never a third time, for a trap and a door', async () => {
+    await both();
+    await move('mira', 13, 9);
+    await settled(1);
+    // Still behind the wall: nothing new.
+    await move('mira', 13, 10);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[true, false]]);
+    await move('mira', 10, 9);
+    await settled(2);
+    await move('mira', 13, 9);
+    await move('mira', 10, 11);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[true, false], [true, true]]);
+  });
+
+  it('made where nobody could say waits for sight too', async () => {
+    await both({ lightingEnabled: true });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([pc('mira', 14, 9, null)]) } });
+    await move('mira', 13, 9);
+    await settled(1);
+    await setMap({ globalIllumination: true, tokens: toJson([pc('mira', 13, 9, 15)]) });
+    await move('mira', 13, 10);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[null, false]]);
+    await move('mira', 10, 9);
+    await settled(2);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[null, false], [true, true]]);
+  });
+});
+
 describe('the report as a character passes', () => {
   const told = () => of<TrapNoticedEvent>('trap.noticed');
 
@@ -299,6 +413,10 @@ describe('found and hidden again', () => {
     await prisma.mapArea.update({ where: { id }, data: { detectDc: null, disableDc: null } });
     expect((await areasFor(mapId, 'PLAYER', playerId))[0]).toMatchObject({ damage: '2d10', spellId: 'fire-trap' });
     expect((await areasFor(mapId, 'PLAYER', gmId))[0]).toMatchObject({ damage: null, spellId: null });
+    // Nor do they learn that the DM disabled it.
+    const [before] = await areasFor(mapId, 'PLAYER', playerId);
+    await prisma.mapArea.update({ where: { id }, data: { disabled: true } });
+    expect((await areasFor(mapId, 'PLAYER', playerId))[0]).toEqual(before);
   });
 
   it('shows one placed for the DM alone to the players too', async () => {
