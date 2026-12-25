@@ -115,20 +115,6 @@ const sheetOrStateWhen = z.array(z.string().refine((tag) => (SHEET_TAGS as reado
 const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
 const damageType = z.enum(DAMAGE_TYPES);
 
-/** A generic aura's grants (model.ts AuraGrants): at least one. */
-const auraGrants = z.object({
-  resist: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(),
-  conditionImmunity: z.array(z.enum(EFFECT_CONDITIONS)).min(1).max(EFFECT_CONDITIONS.length).optional(),
-  saveAdvantage: z.union([z.literal('all'), z.literal('spells'), z.array(z.enum(Object.keys(AURA_SAVE_CONDITIONS) as [AuraSaveCondition, ...AuraSaveCondition[]])).min(1).max(Object.keys(AURA_SAVE_CONDITIONS).length)]).optional(),
-  healPrompt: z.object({ dice: diceFormula, action: z.enum(['action', 'bonus']) }).strict().optional(),
-  weaponDie: z.object({
-    dice: z.object({ count: whole(1, 10), sides: z.union(AURA_WEAPON_DIE_SIDES.map((n) => z.literal(n)) as unknown as [z.ZodLiteral<4>, z.ZodLiteral<6>, z.ZodLiteral<8>, z.ZodLiteral<10>, z.ZodLiteral<12>]) }).strict(),
-    type: damageType,
-  }).strict().optional(),
-  zeroHpRegain: formulaSchema.optional(),
-  hpMaxKept: z.literal(true).optional(),
-}).strict().refine((g) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
-
 /** Something that ends once two creatures are that far apart, or out of each other's sight (model.ts Apart). */
 const apart = z.object({ feet: whole(5, 1000).optional(), outOfSight: z.literal(true).optional() }).strict().refine((a) => a.feet !== undefined || a.outOfSight, { message: 'Name a distance, or out of sight' });
 /** A feature that asks others for a save (effects/saveAttack.ts, model.ts FeatureSaveAttack). */
@@ -154,6 +140,20 @@ const saveAttack = z.object({
   .refine((m) => m.class === undefined || m.dc === 'spellDC', { message: 'A class is named for its spell save DC' })
   .refine((m) => !(m.atWill && m.cost), { message: 'A feature at will costs nothing' })
   .refine((m) => !m.condition?.extend || m.area?.shape === 'one', { message: 'Only a feature against one creature is extended' });
+
+/** A generic aura's grants (model.ts AuraGrants): at least one. */
+const auraGrants = z.object({
+  resist: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(),
+  conditionImmunity: z.array(z.enum(EFFECT_CONDITIONS)).min(1).max(EFFECT_CONDITIONS.length).optional(),
+  saveAdvantage: z.union([z.literal('all'), z.literal('spells'), z.array(z.enum(Object.keys(AURA_SAVE_CONDITIONS) as [AuraSaveCondition, ...AuraSaveCondition[]])).min(1).max(Object.keys(AURA_SAVE_CONDITIONS).length)]).optional(),
+  healPrompt: z.object({ dice: diceFormula, action: z.enum(['action', 'bonus']) }).strict().optional(),
+  weaponDie: z.object({
+    dice: z.object({ count: whole(1, 10), sides: z.union(AURA_WEAPON_DIE_SIDES.map((n) => z.literal(n)) as unknown as [z.ZodLiteral<4>, z.ZodLiteral<6>, z.ZodLiteral<8>, z.ZodLiteral<10>, z.ZodLiteral<12>]) }).strict(),
+    type: damageType,
+  }).strict().optional(),
+  zeroHpRegain: formulaSchema.optional(),
+  hpMaxKept: z.literal(true).optional(),
+}).strict().refine((g) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
 const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
