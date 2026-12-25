@@ -474,6 +474,15 @@ describe('with real dice', () => {
     expect(roll.record).toHaveBeenCalledTimes(2);
   });
 
+  it('says in the level list that the slot goes right away, not with a damage roll', async () => {
+    fight();
+    const two = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } } as never } };
+    draw({ start: two, realDice: true });
+    await userEvent.click(smite());
+    expect(screen.getByText('The slot is spent right away.')).toBeTruthy();
+    expect(screen.queryByText('The slot is spent with the damage roll.')).toBeNull();
+  });
+
   it('keeps the slot spent where the switch is put off out of a fight', async () => {
     const last = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 } } as never } };
     draw({ start: last, realDice: true });

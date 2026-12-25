@@ -371,7 +371,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         // Real dice: the use the switch saved for this pick, as the row says it.
         const spentAt = byHand && sheet?.riderUses?.some((u) => u.id === pickOf(o.name)?.id) ? pickOf(o.name) : undefined;
         return (
-        <Addable key={o.name} quiet={quiet} dim={dim} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
+        <Addable key={o.name} quiet={quiet} dim={dim} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked} atOnce={byHand}
           pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
           used={usedUp(o.name, o.rider.oncePer) ? (turnKey === null ? 'Used' : 'Used this turn') : notNow(o.name) ? 'Not your turn' : null}
           onReset={() => { setAdded(added.filter((a) => a.name !== o.name)); if (usedUp(o.name, o.rider.oncePer)) live?.resetRider?.(o.name, turnKey); else setAllowed({ ...allowed, [o.name]: turnKey }); }}
@@ -456,9 +456,9 @@ function Switch({ name, symbol, line, quiet, dim, children }: { name: string; sy
 }
 
 /** A class feature that can come on top of the damage (Sneak Attack, Divine Smite): a switch, for a smite with its slot level. */
-function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, said, onReset, onAdd, onUndo, onRestore }: {
+function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, said, atOnce, onReset, onAdd, onUndo, onRestore }: {
   quiet: boolean; dim: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
-  pick?: Pick_; spentPick?: Pick_; used: string | null; /** What switching it on spent (real dice). */ said?: string; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool'>) => void; onUndo: () => void; onRestore: () => void;
+  pick?: Pick_; spentPick?: Pick_; used: string | null; /** What switching it on spent (real dice). */ said?: string; atOnce?: boolean; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool'>) => void; onUndo: () => void; onRestore: () => void;
 }) {
   const { slot } = option.rider;
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
@@ -500,7 +500,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
         </span>
       </Switch>
       {asking && levels && sheet && (
-        <SlotAdd anchor={anchor} name={option.name} sheet={sheet} mode={mode} levels={levels} onClose={() => setAsking(false)}
+        <SlotAdd anchor={anchor} name={option.name} sheet={sheet} mode={mode} levels={levels} atOnce={atOnce} onClose={() => setAsking(false)}
           adds={(level) => { const at = riderAdds(option, sheet, level, targetType); return 'expression' in at ? <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} /> : null; }}
           what={(level) => { const at = riderAdds(option, sheet, level, targetType); return 'expression' in at ? { text: <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} tap={false} /> } : null; }}
           onAdd={(picked) => { setAsking(false); onAdd(picked); }} />
