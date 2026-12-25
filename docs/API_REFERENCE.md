@@ -1001,7 +1001,9 @@ The counts are of what was created. Everything is held to what the app's own rou
 
 List all characters owned by the authenticated user, newest first, each with
 its `campaign` (`{ id, name }` or null) and without its sheet: `data` is left
-out. `GET /api/characters/:id` returns one character with its sheet.
+out. `GET /api/characters/:id` returns one character with its sheet. A 5E
+character also has `classes` (`[{ name, level }]`) and `level`, their sum; both
+are absent where the sheet names no class, and in other systems.
 
 ---
 
