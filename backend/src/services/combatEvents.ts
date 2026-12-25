@@ -194,7 +194,8 @@ import { campaignLibrary } from './librarySources';
 import { castingSheet } from './spellAbility';
 import { sheetSpellAbility, sheetSpellsNamed } from '../utils/rules/spellAbility';
 import { endConcentrationOf } from './concentration';
-import { castConcentration } from './creatureConcentration';
+import { castConcentration, concentrationModeOf } from './creatureConcentration';
+import { isStatBlockCreature, mapOfToken } from './creatureCombat';
 import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -1010,7 +1011,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (concentration && 'refusal' in concentration) return { ...refuse(concentration.refusal), anyway: true };
   /** The GM's answer waits for it, so the next request finds it. A player's never does: it would come later where there is an old one to end. */
   const concentrate = async () => {
-    const begun = concentration?.begin();
+    const begun = concentration?.begin().finally(() => notBegun.delete(event.id));
     if (member.role === 'GM') await begun;
   };
   if (ask) for (const [i, { token }] of targets.entries()) {
@@ -1040,6 +1041,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     counted.undo?.();
     return piece;
   }
+  const forDm = claim?.forDm;
+  if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo) await resendInitiativeState(io, campaignId);
   const warnings = [...[warning, charm.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
@@ -1111,6 +1114,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const asked: Asked = { member, table, actor, seen: checked.seen, ...alsoNamesOf(event) };
   let stands = false;
   let waits = false;
+  if (concentration) notBegun.add(event.id);
   try {
     const groupOf = event.groupId;
     // Behind the cast's first attack: read again in that event's own step, so that its window cannot close between the two.
@@ -1148,6 +1152,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     }
     return { ...done, ...told };
   } finally {
+    if (!stands) notBegun.delete(event.id);
     // So do the turn and the material: an attack or cast that failed with no die rolled took nothing.
     if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll)) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);
@@ -1903,6 +1908,7 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
   const on = waiting.filter((t) => !safe.includes(t));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   if (!effect) return;
+  if (effect.concentration && !(await creatureStillHolds(campaignId, event))) return;
   // A row held by a concentration that is already over would never end: a player's caster that lost it while the event waited puts nothing on.
   if (event.byPlayer && effect.concentration && (await campaignSettings(campaignId)).automation.concentration !== 'manual') {
     const caster = tokens.find((t) => t.id === event.actor?.tokenId);
@@ -1957,6 +1963,22 @@ async function endOlder(tx: Prisma.TransactionClient, campaignId: string, applie
       AND: [{ effect: { path: ['name'], equals: effect.name } }, { effect: { path: ['source', 'kind'], equals: 'feature' } }],
     }, ended);
   }
+}
+
+/** The casts of creatures accepted whose concentration has not begun yet (requestCombat): what they put on at once is their own. */
+const notBegun = new Set<string>();
+
+/**
+ * Whether a stat block creature still concentrates on this event's spell, by that cast, whoever made it: a target's save may
+ * have waited while the concentration ended or went to another cast. True for any other caster, and where the campaign keeps
+ * concentration by hand.
+ */
+async function creatureStillHolds(campaignId: string, event: CombatEvent): Promise<boolean> {
+  if (!event.actor || !event.spell || notBegun.has(event.id)) return true;
+  // Read now: the damage of this event may have ended it.
+  const caster = (await mapOfToken(campaignId, event.actor.tokenId))?.token;
+  if (!isStatBlockCreature(caster) || concentrationModeOf((await campaignSettings(campaignId)).automation) === 'manual') return true;
+  return concentratesOn(caster.creatureState, event.spell) && !(await castAgainSince(campaignId, event));
 }
 
 /**

@@ -34,6 +34,7 @@ import { CAST_SAVE_MS, holdsArea } from './areaConcentration';
 import { endConcentrationOf, type NewConcentration } from './concentration';
 import { isStatBlockCreature, sendCreatureState } from './creatureCombat';
 import { rollRowSave, tell } from './effectClock';
+import { mappingRows } from './featureMappings';
 
 export type ConcentrationMode = 'auto' | 'suggest' | 'manual';
 
@@ -82,7 +83,7 @@ export async function castConcentration(
   },
 ): Promise<CastConcentration> {
   const mode = concentrationModeOf(automation);
-  if (!isStatBlockCreature(actor) || mode === 'manual' || !(row ? row.concentration : spellEffectFor(spell.name, [])?.concentration)) return null;
+  if (!isStatBlockCreature(actor) || mode === 'manual' || !(row?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
   const cast: Spell = row ?? spell;
   const held = heldBy(actor);
   const again = !!held && sameSpell(held, cast);

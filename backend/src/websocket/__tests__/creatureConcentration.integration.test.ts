@@ -17,7 +17,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { clearOffers } from '../../services/reactions';
 
@@ -35,7 +35,7 @@ let player: ClientSocket;
 const spells: Record<string, string> = {};
 
 type Concentration = { spell: string; librarySpellId?: string; round?: number; pendingSaves?: Array<{ dc: number; damage: number }>; effects: string[]; areas: string[] };
-type Answer = { ok: boolean; error?: string; anyway?: true; repeated?: true; id?: string; eventId?: string; creature?: { concentration: Concentration | null } };
+type Answer = { ok: boolean; error?: string; anyway?: true; repeated?: true; id?: string; eventId?: string; groupId?: string | null; warning?: string; creature?: { concentration: Concentration | null } };
 const heard: Array<{ event: string; payload: unknown }> = [];
 const toGm: Array<{ event: string; payload: { text?: string; tokenId?: string; total?: number | null; passed?: boolean; ended?: boolean; dc?: number; damage?: number; spell?: string } }> = [];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -87,7 +87,7 @@ beforeAll(async () => {
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
-  for (const [name, concentration] of [['Bless', true], ['Bane', true], ['Web', true], ['Shield of Faith', true], ['Mage Armor', false]] as const) {
+  for (const [name, concentration] of [['Bless', true], ['Bane', true], ['Web', true], ['Shield of Faith', true], ['Hold Person', true], ['Mage Armor', false]] as const) {
     spells[name] = (await prisma.spellTemplate.create({ data: { name, campaignId, level: 1, concentration } })).id;
   }
   mapId = (await prisma.map.create({ data: {
@@ -216,6 +216,100 @@ describe('a cast through combat.request', () => {
     expect(events()).toEqual(before);
     await until(() => toGm.some((m) => m.event === 'effect.hook'));
     expect(toGm.find((m) => m.event === 'effect.hook')!.payload.text).toBe('mage casts Bless: its concentration on Bane ended.');
+  });
+});
+
+describe('a player going on with a spell of a creature they control (goesOn)', () => {
+  const hidden = () => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'mage', sourceTokenId: 'mage', concentrationOf: 'mage', hidden: true, effect: toJson({ ...srdSpellEffect('bless'), name: 'Bane', source: { kind: 'spell', name: 'Bane' } }) } });
+  const states: Record<string, () => Promise<unknown>> = {
+    nothing: async () => {}, 'the state': () => setTokens(50, { creatureState: { concentration: { spell: 'Bane', startedAt: new Date().toISOString() } } }), 'a hidden row': hidden,
+  };
+
+  it.each(['suggest', 'auto'])('%s: is answered and counted the same whatever it concentrates on; the DM alone is told where the spell does not run', async (standardActions) => {
+    await automation({ concentration: 'auto', standardActions });
+    const got: Record<string, unknown> = {};
+    for (const [name, put] of Object.entries(states)) {
+      await setTokens();
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await put();
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'mage', combatants: [combatant('mage', 20), combatant('gob', 5)] });
+      toGm.length = 0;
+      const { eventId, ...answer } = await say('Bane', { goesOn: { slot: 'action' } }, player);
+      await sleep(150);
+      expect(eventId).toEqual(expect.any(String));
+      const { counted, ...economy } = getState(campaignId).combatants.find((c) => c.tokenId === 'mage')!.economy!;
+      // Counted under the event's own id.
+      got[name] = { answer, economy, counted: counted?.map(({ id, ...took }) => ({ ...took, own: id === eventId })) };
+      const told = toGm.filter((m) => m.event === 'effect.hook').map((m) => m.payload.text);
+      expect({ name, told }).toEqual({ name, told: name === 'nothing' ? ['mage goes on with Bane, which does not run on it.'] : [] });
+    }
+    expect(got.nothing).toMatchObject({ answer: { ok: true, groupId: null }, economy: { action: true } });
+    expect(got['the state']).toEqual(got.nothing);
+    expect(got['a hidden row']).toEqual(got.nothing);
+  });
+
+  it('the DM is still answered by what runs', async () => {
+    await automation({ concentration: 'auto', standardActions: 'suggest' });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'mage', combatants: [combatant('mage', 20)] });
+    expect((await say('Bane', { goesOn: { slot: 'action' } })).warning).toContain('Bane does not run on this creature');
+  });
+});
+
+describe('a cast whose save still waits', () => {
+  /** Hold Person on a creature of the player's, whose save waits for them. */
+  const hold = (more: Record<string, unknown> = {}, socket = gm) => call(socket, 'combat.request', {
+    kind: 'save', mapId, actorTokenId: 'mage', targetTokenIds: ['gob'], ability: 'wis', dc: 30, spell: { id: spells['Hold Person'], name: 'Hold Person', slotLevel: 2 }, ...more,
+  });
+  const fail = async (eventId?: string) => {
+    expect(await call(player, 'combat.save', { eventId, tokenId: 'gob', choice: 'fail' })).toMatchObject({ ok: true });
+    await sleep(250);
+  };
+  const held2 = async () => (await prisma.activeEffect.findMany({ where: { campaignId } })).map(nameOf).sort();
+  beforeEach(async () => {
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.id === 'gob' ? { ...t, controlledBy: playerId } : t))) } });
+  });
+
+  it('puts its effect on while the concentration holds', async () => {
+    await fail((await hold()).eventId);
+    expect(await held2()).toEqual(['Hold Person']);
+    expect(await held()).toMatchObject({ spell: 'Hold Person' });
+  });
+
+  it('puts nothing on once the concentration has ended', async () => {
+    const { eventId } = await hold();
+    await change({ end: true });
+    await fail(eventId);
+    expect(await held2()).toEqual([]);
+  });
+
+  it('puts nothing on once another concentration spell was cast', async () => {
+    const { eventId } = await hold();
+    await cast('Bless', { targetTokenIds: ['gob2'] });
+    await fail(eventId);
+    expect(await held2()).toEqual(['Bless']);
+    expect(await held()).toMatchObject({ spell: 'Bless' });
+  });
+
+  it('puts nothing on once the same spell was cast again', async () => {
+    const { eventId } = await hold();
+    await hold({ targetTokenIds: ['gob2'] });
+    await until(async () => (await held2()).length > 0);
+    await fail(eventId);
+    expect((await prisma.activeEffect.findMany({ where: { campaignId } })).map((r) => r.targetTokenId)).toEqual(['gob2']);
+  });
+
+  it('a second cast answered at once puts its own on', async () => {
+    await cast('Bless');
+    await hold({ targetTokenIds: ['gob2'] });
+    await until(async () => (await held2()).includes('Hold Person'));
+    expect(await held2()).toEqual(['Hold Person']);
+  });
+
+  it('manual: goes on, as the app keeps no concentration there', async () => {
+    await automation({ concentration: 'manual' });
+    await fail((await hold()).eventId);
+    expect(await held2()).toEqual(['Hold Person']);
   });
 });
 
@@ -460,7 +554,9 @@ describe('a copied map', () => {
     await say('Bless');
     const { id: _id, ...mage } = await tokenOf();
     const res = await agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ ...mage, name: 'copy' });
+    expect(res.status).toBe(201);
     const copy = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.name === 'copy');
-    expect([res.status, copy?.creatureState]).toEqual([res.status, undefined]);
+    expect(copy).toMatchObject({ name: 'copy', statBlock: { ac: 12 } });
+    expect(copy).not.toHaveProperty('creatureState');
   });
 });
