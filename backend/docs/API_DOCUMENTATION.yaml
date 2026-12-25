@@ -13603,8 +13603,8 @@ paths:
                 statBlock:
                   type: object
                   description: >
-                    Must have `ac` (integer 0-99), `speed` (string, at most 200
-                    characters) and `abilities` with all six scores as
+                    Must have `speed` (string, at most 200 characters)
+                    and `abilities` with all six scores as
                     integers from 0 to 30, or 0 to 999 when the stat block's
                     own `gameSystem` is `HORROR_D100`. `skills` values
                     are integers from -50 to 50 (up to 999 for
@@ -13752,8 +13752,8 @@ paths:
                 statBlock:
                   type: object
                   description: >
-                    Must have `ac` (integer 0-99), `speed` (string, at most 200
-                    characters) and `abilities` with all six scores as
+                    Must have `speed` (string, at most 200 characters)
+                    and `abilities` with all six scores as
                     integers from 0 to 30, or 0 to 999 when the stat block's
                     own `gameSystem` is `HORROR_D100`. `skills` values
                     are integers from -50 to 50 (up to 999 for
@@ -22546,8 +22546,8 @@ components:
           type: object
           nullable: true
           description: >
-            A creature stat block. When present it must have `ac` (integer
-            0-99), `speed` (string, at most 200 characters) and `abilities` with
+            A creature stat block. When present it must have
+            `speed` (string, at most 200 characters) and `abilities` with
             all six scores as integers from 0 to 30, or 0 to 999 when the
             stat block's own `gameSystem` is `HORROR_D100`. `skills`
             values are integers from -50 to 50 (up to 999 for

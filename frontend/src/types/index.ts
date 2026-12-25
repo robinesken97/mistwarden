@@ -124,8 +124,8 @@ export interface NpcProficiencies {
 }
 
 export interface NpcStatBlock {
-  /** Armor Class / Defense rating */
-  ac: number;
+  /** Armor Class / Defense rating. None where an imported creature's is a sentence, which stands among its traits. */
+  ac?: number;
   /** What the Armor Class is from, as a stat block prints it: "natural armor". */
   armorDescription?: string;
   /**

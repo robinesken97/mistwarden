@@ -66,7 +66,7 @@ export type MarkdownBlockRow =
 
 export interface MarkdownReadResult {
   rows: MarkdownBlockRow[];
-  /** How many bold Armor Class lines the part read holds: each is one row, a creature or refused. */
+  /** How many bold Armor Class lines, and unbolded ones of objects, the part read holds: each is one row, a creature or refused. */
   armorClassLines: number;
 }
 
@@ -99,17 +99,23 @@ const TEXT_FIELDS: Record<string, string> = {
   languages: 'languages',
 };
 const OTHER_FIELDS = new Set(['armor class', 'hit points', 'saving throws', 'skills', 'challenge', 'challenge rating', 'cr', 'proficiency bonus']);
-/** A Challenge line a conversion left unbolded: "Challenge 1/2 (100 XP)", the XP making it one. Added for Mistwarden on 2026-12-18. */
-const PLAIN_CHALLENGE = /^Challenge(?: Rating)?:?\s+(\d+(?:\/\d+)?\s*\(\s*[\d,]+\s*XP\s*\).*)$/i;
+/** A Challenge line a conversion left unbolded: "Challenge 1/2 (100 XP)" or "Challenge — (0 XP)", the XP making it one. Added for Mistwarden on 2026-12-18. */
+const PLAIN_CHALLENGE = /^Challenge(?: Rating)?:?\s+((?:\d+(?:\/\d+)?|[-—–]+)\s*\(\s*[\d,]+\s*XP\s*\).*)$/i;
 
 const SECTIONS: Record<string, ListKey> = {
+  action: 'actions',
   actions: 'actions',
+  'bonus action': 'bonusActions',
   'bonus actions': 'bonusActions',
+  reaction: 'reactions',
   reactions: 'reactions',
+  'legendary action': 'legendaryActions',
   'legendary actions': 'legendaryActions',
+  'mythic action': 'legendaryActions',
+  'mythic actions': 'legendaryActions',
 };
 /** The creature's lair, which follows its stat block. */
-const LAIR_SECTIONS: Record<string, ListKey> = { 'lair actions': 'lairActions', 'regional effects': 'regionalEffects' };
+const LAIR_SECTIONS: Record<string, ListKey> = { 'lair action': 'lairActions', 'lair actions': 'lairActions', 'regional effect': 'regionalEffects', 'regional effects': 'regionalEffects' };
 const LAIR_LISTS = ['lairActions', 'regionalEffects'] as const;
 type LairList = (typeof LAIR_LISTS)[number];
 const isLairList = (list: ListKey): boolean => (LAIR_LISTS as readonly ListKey[]).includes(list);
@@ -129,7 +135,9 @@ function headingOf(line: string): [string, string, string] | null {
   return [line, heading[1], text.slice(0, end).trimEnd()];
 }
 /** A section heading with its condition, "Actions (While the Test Lantern Burns)": read at a block's own `###` too. */
-const BRACKETED_SECTION = /^\**((?:bonus )?actions|reactions)\s*\(([^()]*)\)\**$/i;
+const BRACKETED_SECTION = /^\**((?:bonus )?actions?|reactions?)\s*\(([^()]*)\)\**$/i;
+/** "Legendary Actions (3/Turn)": the bracket says how many, no condition. */
+const COUNTED_LEGENDARY = /^(?:legendary|mythic) actions?\s*\([^()]*\)$/i;
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
 /** Optional rules in a box of their own, never a section of the stat block: "Variant: Moulting Gloomwings", "Sidebar: Variant: ...". */
@@ -142,6 +150,22 @@ const BOLD_ARMOR_CLASS = /^(?:[-*]\s+)?\*\*Armor Class:?\*\*/i;
 const PLAIN_ARMOR_CLASS = /^Armor Class:?\s+\d/i;
 /** A bold run at the start of a line, and the rest: `**Label**`, `**Label:**`, `***Name.***`. */
 const BOLD_START = /^\*{2,3}([^*]+?)\*{2,3}\s*(.*)$/;
+/** A whole line in italics: the size, type and alignment. */
+const ITALIC_LINE = /^[*_][^*_].*[*_]$/;
+const SIZE_FIRST = new RegExp(`^[*_]?(?:${Object.keys(SIZE_MAP).join('|')})\\b`, 'i');
+const FIELD_LABEL = '(?:Armor Class|Hit Points|Speed|Saving Throws|Skills|Damage (?:Threshold|Vulnerabilit(?:y|ies)|Resistances?|Immunit(?:y|ies))|Condition Immunit(?:y|ies)|Senses|Languages|Challenge(?: Rating)?|Proficiency Bonus)';
+/** A second field in bold on a field's line: "**Challenge** 5 (1,800 XP) **Proficiency Bonus** +3". */
+const NEXT_BOLD_FIELD = new RegExp(`[\\s,;|]*\\*\\*(${FIELD_LABEL}):?\\*\\*:?\\s*`);
+/** The fields of an object's line, unbolded: "Armor Class: 12 Hit Points: 40"; in the second with a colon or without. */
+const COLON_FIELD = new RegExp(`(?:^|[\\s,;|]+)(${FIELD_LABEL}):\\s*`);
+const BARE_FIELD = new RegExp(`(?:^|[\\s,;|]+)(${FIELD_LABEL}):?\\s+`);
+const OBJECT_FIELDS = /^Armor Class(:?)\s+\d+\b.*?\bHit Points\1\s+\d/;
+const ATTACK = /^(?:Melee|Ranged)(?: or Ranged)? (?:Weapon |Spell )?Attack\b/i;
+/** An attack whose name has no bold: "Bolt. Ranged Weapon Attack: ...". */
+const PLAIN_ATTACK = /^([A-Z][^.:]{0,60})[.:]\s+((?:Melee|Ranged)(?: or Ranged)? (?:Weapon |Spell )?Attack\b.*)$/;
+const COUNTS: Record<string, number> = { two: 2, three: 3, four: 4 };
+/** The last words of a bonus action that has its options below it: "one of the following:", "picks one of two options." */
+const OFFERS_OPTIONS = /(?::|\b(?:one|either) of (?:the |these )?(?:following|options|two|three|four)\b[^.]*\.?|\b(?:following|these|two|three|four) (?:[a-z]+ )?(?:options|effects|ways)\b[^.]*\.?)\s*$/i;
 
 /** LaTeX as a converter writes dice and sums: `$3\text{d}8 + 6$` → `3d8 + 6`. */
 export function plainLatex(line: string): string {
@@ -201,7 +225,7 @@ const saveKey = (label: string): string | null => {
   return (ABILITY_ORDER as readonly string[]).includes(key) ? key : null;
 };
 
-interface Entry { name: string; parts: string[]; /** How many parts stood on the name's own line. */ own: number }
+interface Entry { name: string; parts: string[]; /** How many parts stood on the name's own line. */ own: number; /** A field's line kept as it stands: no sentence. */ isField?: boolean }
 
 /** Whether a paragraph reads as one item of a list an entry introduced ("1. ...", "At will: ..."). */
 const isListItem = (text: string): boolean => /^\d+(?:-\d+)?\.\s/.test(normaliseMinus(text)) || /^[^.:]{1,60}:\s*\S/.test(text);
@@ -225,8 +249,10 @@ interface OpenBlock {
   name: string;
   /** The index its reading stopped at. */
   stop: number;
-  /** Whether it is a stat block: it has a bold Armor Class. */
+  /** Whether it is a stat block: it has a bold Armor Class, or is an object with its fields on one line. */
   isStatBlock: boolean;
+  /** Its Armor Class stands without bold marks (an object's). */
+  isObject: boolean;
   legendary: boolean;
   /** Its line of size, type and alignment. */
   typeLine: string | null;
@@ -239,42 +265,190 @@ interface OpenBlock {
 /** A description cleaned, and what to say of it; kept by its text, since a family's creatures often share one. */
 interface CheckedText { text: string; warnings: string[] }
 
+/** The lines under the heading at `at`, up to the next heading, page marker or rule. */
+function ownLines(lines: string[], at: number): string[] {
+  let to = at + 1;
+  while (to < lines.length && !HEADING.test(lines[to].trim()) && !PAGE_MARKER.test(lines[to].trim()) && !RULE.test(lines[to].trim())) to++;
+  return lines.slice(at + 1, to).map((l) => l.trim());
+}
+
+/**
+ * Whether the heading at `at` is an object's, its fields on one line without bold marks ("Armor Class: 12 Hit Points:
+ * 40"): with colons, or under a line that calls it an object. An older creature's line has neither, and its scores.
+ */
+function isObjectAt(lines: string[], at: number): boolean {
+  const own = ownLines(lines, at);
+  const first = own.findIndex((l) => PLAIN_ARMOR_CLASS.test(l));
+  if (first < 0 || own.some((l) => BOLD_ARMOR_CLASS.test(l) || /\bSTR\b/.test(l))) return false;
+  const fields = OBJECT_FIELDS.exec(own.slice(first, first + 4).join(' '));
+  return !!fields && (fields[1] === ':' || own.slice(0, first).some((l) => SIZE_FIRST.test(l) && /\bobject\b/i.test(l)));
+}
+
+/** The index of a block's line of size and type: the first line in italics before its fields that starts with a size, else the first in italics; -1 for none. */
+function typeLineAt(lines: string[], start: number, end: number): number {
+  let first = -1;
+  for (let n = start; n < end; n++) {
+    const line = lines[n].trim();
+    if (HEADING.test(line) || PAGE_MARKER.test(line) || RULE.test(line) || line.startsWith('|') || BOLD_ARMOR_CLASS.test(line) || PLAIN_ARMOR_CLASS.test(line)) break;
+    if (!ITALIC_LINE.test(line)) continue;
+    if (SIZE_FIRST.test(line)) return n;
+    if (first < 0) first = n;
+  }
+  return first;
+}
+
 /** One block's lines, from the line after its heading. */
-function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords, checked: Map<string, CheckedText>): OpenBlock {
+function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords, checked: Map<string, CheckedText>, isObject: boolean): OpenBlock {
   const warnings: string[] = [];
   /** The paragraphs after the last entry that are the creature's description. */
   const described: string[] = [];
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
   const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [], lairActions: [], regionalEffects: [] };
-  let hpFormula = false;
-  let section: { list: ListKey; label: string; prefix: string } = { list: 'traits', label: 'Traits', prefix: '' };
+  /** Whether the block has a Hit Points line, one without a number included. */
+  let hpLine = false;
+  let section: Section = { list: 'traits', label: 'Traits', prefix: '' };
   /** The entry last written, and whether the section has one yet. */
   const at: { last: Entry | null; inSection: boolean } = { last: null, inSection: false };
   let typeLine: string | null = null;
-  let boldArmorClass = 0;
+  let armorClasses = 0;
   let plainArmorClass = false;
   let pb: number | null = null;
   /** Whether the block has a Challenge line, a dash's included. */
   let challengeLine = false;
+  const typeAt = typeLineAt(lines, start, end);
   let i = start;
 
-  const readChallenge = (rest: string) => {
+  /** A field's line that is no number, or more than one, stays in the creature's text. */
+  const keepAsTrait = (label: string, text: string) => lists.traits.push({ name: label, parts: [text], own: 1, isField: true });
+  /** Whether what follows a field's value says something: more than a full stop or a bracket. */
+  const says = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
+  const noNumber = (label: string, rest: string) => {
+    if (says(rest)) keepAsTrait(label, rest);
+    warnings.push(`${label}: no number in "${rest}"${says(rest) ? ', kept as a trait' : ''}`);
+  };
+  const readAs = (label: string, value: string, rest: string) => {
+    keepAsTrait(label, rest);
+    warnings.push(`${label}: read as ${value}, the whole line kept as a trait: "${rest}"`);
+  };
+
+  const readChallenge = (line: string) => {
     challengeLine = true;
+    // The proficiency bonus may stand on the same line.
+    const rest = line.replace(/[\s,;|]*\bProficiency Bonus:?\s*\+?(\d+)/i, (_whole, bonus: string) => {
+      pb = Number(bonus);
+      return '';
+    }).trim();
     // A dash means the book gives no rating (a sidekick, for one): the same as no Challenge line.
     if (/^[-—–]*$/.test(rest)) return;
     const cr = /^(\d+(?:\/\d+)?)\s*(?:\(\s*([\d,]+)\s*XP\s*\))?\s*(.*)$/i.exec(rest);
-    if (!cr) errors.push(`Challenge: no rating in "${rest}"`);
-    else {
-      block.challengeRating = cr[1];
-      if (cr[2]) block.xp = Number(cr[2].replace(/,/g, ''));
-      if (cr[3]) warnings.push(`Challenge: kept "${cr[1]}${cr[2] ? ` (${cr[2]} XP)` : ''}", left out "${cr[3]}"`);
+    const xp = cr?.[2] ?? /^[-—–]+\s*\(\s*([\d,]+)\s*XP\s*\)$/i.exec(rest)?.[1];
+    if (xp) block.xp = Number(xp.replace(/,/g, ''));
+    if (!cr) return noNumber('Challenge', rest);
+    block.challengeRating = cr[1];
+    if (says(cr[3])) readAs('Challenge', cr[1], rest);
+  };
+
+  const readHitPoints = (rest: string) => {
+    hpLine = true;
+    const hp = /^(\d+)\s*(?:\(([^)]*)\))?\s*(.*)$/.exec(rest);
+    const most = hp ? Number(hp[1]) : 0;
+    if (!hp || most < 1 || most > 99999) noNumber('Hit Points', rest);
+    // "5 + five times your level": the first number alone is not the maximum, so the words are kept as they stand.
+    else if (/^\d+\s*(?:\+|plus\b|times\b|×|or\b)/i.test(rest.replace(/\([^()]*\)/g, ''))) {
+      keepAsTrait('Hit Points', rest);
+      warnings.push(`Hit Points: a formula, kept as a trait without a maximum: "${rest}"`);
+    } else {
+      block.hpMax = most;
+      const dice = hp[2]?.trim() ?? '';
+      const fits = dice.length <= STAT_BLOCK_LIMITS.maxHitDiceLength;
+      if (dice && fits) block.hitDice = dice;
+      if (!fits || says(hp[3])) readAs('Hit Points', hp[1], rest);
     }
   };
 
-  const addEntry = (entryName: string, text: string) => {
+  /** One field of the stat block, by its label in lower case. */
+  const readField = (label: string, rest: string) => {
+    const key = label.toLowerCase();
+    if (key === 'armor class') {
+      armorClasses++;
+      const ac = /^(\d+)\s*(.*)$/.exec(rest);
+      if (!ac) return noNumber('Armor Class', rest);
+      block.ac = Number(ac[1]);
+      const note = ac[2].replace(/^\((.*)\)$/, '$1').trim();
+      if (note.length > STAT_BLOCK_LIMITS.maxDetailLength) readAs('Armor Class', ac[1], rest);
+      else if (note) block.armorDescription = note;
+    } else if (key === 'hit points') {
+      readHitPoints(rest);
+    } else if (key === 'saving throws' || key === 'skills') {
+      const { values, unread } = readBonuses(rest, key === 'skills' ? (l) => normalizeSkillKey(l) : saveKey);
+      if (Object.keys(values).length) block[key === 'skills' ? 'skills' : 'savingThrows'] = values;
+      if (unread.length) {
+        keepAsTrait(label, rest);
+        warnings.push(`${label}: not read "${unread.join(', ')}", the whole line kept as a trait`);
+      }
+    } else if (key === 'challenge' || key === 'challenge rating' || key === 'cr') {
+      readChallenge(rest);
+    } else if (key === 'proficiency bonus') {
+      const bonus = /^\+?(\d+)\s*(?:Challenge(?: Rating)?:?\s+(.*))?/i.exec(rest);
+      if (!bonus) return noNumber(label, rest);
+      pb = Number(bonus[1]);
+      if (bonus[2]) readChallenge(bonus[2]);
+    } else if (TEXT_FIELDS[key]) {
+      const most = key === 'speed' ? STAT_BLOCK_LIMITS.maxSpeedLength : STAT_BLOCK_LIMITS.maxDetailLength;
+      if (key === 'languages' && /^[-—–]*$/.test(rest)) block.languages = '—';
+      else if (rest) block[TEXT_FIELDS[key]] = cutText(rest, most);
+      if (rest.length > most) {
+        keepAsTrait(label, rest);
+        warnings.push(`${label}: longer than ${most} characters, cut there and kept whole as a trait`);
+      }
+    } else if (rest) {
+      keepAsTrait(label, rest);
+      warnings.push(`${label}: no field of a stat block, kept as a trait`);
+    }
+  };
+  /** A line of several fields, each split off at the next label `next` finds. */
+  const readFields = (label: string, text: string, next: RegExp) => {
+    let [name, rest] = [label, text];
+    for (;;) {
+      const more = next.exec(rest);
+      readField(name, plainEmphasis(more ? rest.slice(0, more.index) : rest).trim());
+      if (!more) return;
+      [name, rest] = [more[1], rest.slice(more.index + more[0].length)];
+    }
+  };
+
+  /** The bonus action whose options stand below it as entries: how many are its own, and their names. */
+  interface Offer { entry: Entry; most: number; names: string[]; /** Its last option still has no words. */ open: boolean }
+  const offers: Offer[] = [];
+  let offer: Offer | null = null as Offer | null;
+  const addOption = (entryName: string, text: string): boolean => {
+    if (section.list !== 'bonusActions' || !at.last || !at.inSection) return false;
+    if (!offer) {
+      const words = at.last.parts.at(-1) ?? '';
+      if (!OFFERS_OPTIONS.test(words)) return false;
+      const count = /\b(two|three|four)\b[^.]*$/i.exec(words.replace(/[.:\s]+$/, ''))?.[1].toLowerCase();
+      // shortcut: where the text gives no number, nothing marks the last option: all entries to the section's end are taken, and said.
+      offer = { entry: at.last, most: count ? COUNTS[count] : Infinity, names: [], open: false };
+      offers.push(offer);
+    }
+    if (offer.names.length >= offer.most) return false;
+    offer.names.push(entryName);
+    offer.entry.parts.push(`${entryName}${/[?!]$/.test(entryName) ? '' : '.'}${text && ` ${text}`}`);
+    offer.entry.own = offer.entry.parts.length;
+    offer.open = !text;
+    return true;
+  };
+
+  const addEntry = (given: string, words: string) => {
+    if (addOption(given, words)) return;
+    offer = null;
+    const tooLong = given.length > STAT_BLOCK_LIMITS.maxEntryNameLength;
+    const entryName = tooLong ? cutText(given, STAT_BLOCK_LIMITS.maxEntryNameLength) : given;
+    const text = tooLong ? `${given} ${words}`.trim() : words;
     at.last = { name: entryName, parts: text ? [text] : [], own: text ? 1 : 0 };
-    lists[section.list].push(at.last);
+    // An object's attacks stand below its fields, under no heading of their own.
+    lists[isObject && section.list === 'traits' && ATTACK.test(text) ? 'actions' : section.list].push(at.last);
     at.inSection = true;
   };
   // Paragraphs after the last entry that do not continue it are the creature's description.
@@ -311,6 +485,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     }
     section = next;
     at.inSection = false;
+    offer = null;
   };
 
   /** Where in the warnings the one about text after the block belongs, if it ended at a line that may have some. */
@@ -368,8 +543,25 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     if (PLAIN_ARMOR_CLASS.test(raw)) plainArmorClass = true;
     const line = plainLatex(raw.replace(/^[-*]\s+(?=\*\*)/, ''));
 
-    if (!typeLine && boldArmorClass === 0 && /^[*_][^*_].*[*_]$/.test(line)) {
+    // Lore between the heading and the line of size and type.
+    if (i < typeAt) {
+      const goesOn = i > start && lines[i - 1].trim() !== '' && described.length > 0;
+      const words = plainEmphasis(line);
+      if (goesOn) described[described.length - 1] += `\n${words}`;
+      else described.push(words);
+      continue;
+    }
+    if (i === typeAt) {
       typeLine = line.slice(1, -1).trim();
+      continue;
+    }
+    if (isObject && !typeLine && armorClasses === 0 && SIZE_FIRST.test(line) && /\bobject\b/i.test(line)) {
+      typeLine = line;
+      continue;
+    }
+    const objectField = isObject ? (/^[A-Z][A-Za-z ]+:/.test(line) ? COLON_FIELD : BARE_FIELD).exec(line) : null;
+    if (objectField?.index === 0) {
+      readFields(objectField[1], line.slice(objectField[0].length), line[objectField[0].trimEnd().length - 1] === ':' ? COLON_FIELD : BARE_FIELD);
       continue;
     }
 
@@ -383,9 +575,12 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     const bold = BOLD_START.exec(line);
     if (bold) {
       const inner = bold[1].trim();
-      const rest = plainEmphasis(bold[2].replace(/^:\s*/, '').trim());
-      if (inner.endsWith('.')) {
-        addEntry(section.prefix + inner.slice(0, -1).trim(), rest);
+      const written = bold[2].replace(/^:\s*/, '').trim();
+      const rest = plainEmphasis(written);
+      const named = inner.endsWith('.') ? inner.slice(0, -1).trim() : inner;
+      // "Lost, Friend?" is a name too, and one in bold italics with a comma, whatever it ends in.
+      if (/[.?!]$/.test(inner) || (line.startsWith('***') && inner.includes(','))) {
+        addEntry(section.prefix + named, rest);
         continue;
       }
       const label = inner.replace(/:$/, '').trim();
@@ -404,46 +599,10 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
         at.last.parts[at.last.parts.length - 1] += ` ${label}: ${rest}`;
         continue;
       }
-      if (key === 'armor class') {
-        boldArmorClass++;
-        const ac = /^(\d+)\s*(.*)$/.exec(rest);
-        if (!ac) errors.push(`Armor Class: no number in "${rest}"`);
-        else {
-          block.ac = Number(ac[1]);
-          const note = ac[2].replace(/^\((.*)\)$/, '$1').trim();
-          if (note) block.armorDescription = note;
-        }
-      } else if (key === 'hit points') {
-        const hp = /^(\d+)\s*(?:\(([^)]*)\))?/.exec(rest);
-        if (!hp) errors.push(`Hit Points: no number in "${rest}"`);
-        // "5 + five times your level": the first number alone is not the maximum, so the words are kept as they stand.
-        else if (/^\d+\s*(?:\+|plus\b|times\b|×|or\b)/i.test(rest.replace(/\([^()]*\)/g, ''))) {
-          hpFormula = true;
-          lists.traits.push({ name: 'Hit Points', parts: [rest], own: 1 });
-          warnings.push(`Hit Points: a formula, kept as a trait without a maximum: "${rest}"`);
-        } else {
-          block.hpMax = Number(hp[1]);
-          if (hp[2]?.trim()) block.hitDice = hp[2].trim();
-        }
-      } else if (key === 'saving throws') {
-        const { values, unread } = readBonuses(rest, saveKey);
-        if (Object.keys(values).length) block.savingThrows = values;
-        if (unread.length) warnings.push(`Saving Throws: left out "${unread.join(', ')}"`);
-      } else if (key === 'skills') {
-        const { values, unread } = readBonuses(rest, (l) => normalizeSkillKey(l));
-        if (Object.keys(values).length) block.skills = values;
-        if (unread.length) warnings.push(`Skills: left out "${unread.join(', ')}"`);
-      } else if (key === 'challenge' || key === 'challenge rating' || key === 'cr') {
-        readChallenge(rest);
-      } else if (key === 'proficiency bonus') {
-        const m = /^\+?(\d+)/.exec(rest);
-        if (m) pb = Number(m[1]);
-      } else if (TEXT_FIELDS[key]) {
-        if (key === 'languages' && /^[-—–]*$/.test(rest)) block.languages = '—';
-        else if (rest) block[TEXT_FIELDS[key]] = rest;
-      } else if (!OTHER_FIELDS.has(key)) {
-        warnings.push(`Left out the field "${label}"`);
-      }
+      if (TEXT_FIELDS[key] || OTHER_FIELDS.has(key)) readFields(label, written, NEXT_BOLD_FIELD);
+      // A name without its full stop: an entry of its section; before the scores, more likely a field of the book's own.
+      else if (at.last || section.list !== 'traits') addEntry(section.prefix + label, rest.replace(/^[.:]\s*/, ''));
+      else readField(label, rest);
       continue;
     }
 
@@ -459,13 +618,24 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       readChallenge(plainChallenge[1].trim());
       continue;
     }
+    const attack = isObject ? PLAIN_ATTACK.exec(text) : null;
+    if (attack) {
+      addEntry(section.prefix + attack[1].trim(), attack[2].trim());
+      continue;
+    }
     // A conversion that lost the bold of an entry's name: "Name (Recharges after a Short or Long Rest). Words".
     const unbolded = PLAIN_ENTRY_NAME.exec(text);
     if (unbolded && !lists[section.list].some((e) => e.name === section.prefix + unbolded[1].trim())) {
       addEntry(section.prefix + unbolded[1].trim(), unbolded[2].trim());
       continue;
     }
-    if (at.last && at.inSection) {
+    // A group whose own words call its options legendary actions: "Rally Actions".
+    if (section.isGroup && !at.inSection && /\blegendary actions?\b/i.test(text)) section = { list: 'legendaryActions', label: section.label, prefix: '' };
+    if (offer?.open) {
+      // The words of an option whose name stood alone on its line.
+      offer.entry.parts[offer.entry.parts.length - 1] += ` ${text}`;
+      offer.open = false;
+    } else if (at.last && at.inSection) {
       at.last.parts.push(text);
     } else {
       addEntry(section.label, text);
@@ -475,7 +645,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   trimTail();
 
   const finish: OpenBlock['finish'] = (lore, assigned) => {
-    if (boldArmorClass === 0) {
+    if (armorClasses === 0) {
       return { status: 'skipped', line: headingLine, name, reason: plainArmorClass ? SKIPPED_ONE_LINE_FORMAT : SKIPPED_NO_ARMOR_CLASS };
     }
     if (endedAt !== null) warnings.splice(endedAt, 0, ...textAfter(assigned));
@@ -483,11 +653,24 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     // A lair section read after the block wins over one from elsewhere.
     const givenLair = LAIR_LISTS.filter((key) => !lists[key].length && lore?.lair[key]);
     for (const key of givenLair) lists[key].push(lore!.lair[key]!);
-    if (boldArmorClass > 1) errors.push(`${boldArmorClass} Armor Class lines under one heading: one stat block each`);
+    if (armorClasses > 1) errors.push(`${armorClasses} Armor Class lines under one heading: one stat block each`);
+    for (const { entry, names } of offers) {
+      warnings.push(`"${entry.name}": read with the ${names.length === 1 ? 'entry' : `${names.length} entries`} under it as its options: ${names.map((n) => `"${n}"`).join(', ')}`);
+    }
+    if (isObject || /\bobject\b/i.test(typeLine ?? '')) {
+      // An object has neither; the stat block needs both.
+      if (!block.abilities && !errors.length) {
+        block.abilities = Object.fromEntries(ABILITY_ORDER.map((k) => [k, 10]));
+        warnings.push('An object with no ability scores: stored with 10 in each, a modifier of 0');
+      }
+      block.speed ??= '0 ft.';
+    } else {
+      if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
+      if (!lists.actions.length) warnings.push('No actions: check the book');
+    }
     if (!block.abilities) errors.push('Ability scores: no STR … CHA table');
-    if (block.hpMax === undefined && !hpFormula) errors.push('Hit Points: missing');
+    if (!hpLine) warnings.push('No Hit Points line: stored without a number');
     if (block.speed === undefined) errors.push('Speed: missing');
-    if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
 
     const type = typeLine ? splitTypeLine(typeLine) : null;
     if (!type) warnings.push('No size and type line');
@@ -502,7 +685,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       if (!lists[key].length) continue;
       block[key] = lists[key].map((e) => {
         const clean = cleanText(e.parts.join('\n'), doc.words);
-        warnings.push(...clean.warnings.map((w) => `"${e.name}": ${w}`), ...finishedTextWarnings(clean.text, doc, e.name));
+        warnings.push(...clean.warnings.map((w) => `"${e.name}": ${w}`), ...(e.isField ? [] : finishedTextWarnings(clean.text, doc, e.name)));
         return { name: e.name, description: clean.text };
       });
     }
@@ -566,7 +749,8 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     line: headingLine - 1,
     name,
     stop: i,
-    isStatBlock: boldArmorClass > 0,
+    isStatBlock: armorClasses > 0,
+    isObject,
     legendary: lists.legendaryActions.length > 0,
     typeLine,
     ownLair: new Set(LAIR_LISTS.filter((key) => lists[key].length)),
@@ -574,20 +758,28 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   };
 }
 
-/** A section a bold line or `####` heading names, or null. "Actions for X" groups actions under X. */
-function sectionOf(label: string): { list: ListKey; label: string; prefix: string } | null {
-  const text = label.replace(/^\*\*|\*\*$/g, '').trim();
+interface Section {
+  list: ListKey;
+  label: string;
+  /** What goes before the name of each of its entries. */
+  prefix: string;
+  /** A group of actions with a name of its own, "Juggler Actions". */
+  isGroup?: boolean;
+}
+
+/** A section a bold line or `####` heading names, or null. "Actions for X" and "X Actions" group actions under X. */
+function sectionOf(label: string): Section | null {
+  const text = label.replace(/^\*\*|\*\*$/g, '').replace(/:$/, '').trim();
   const key = text.toLowerCase();
   if (SECTIONS[key]) return { list: SECTIONS[key], label: text, prefix: '' };
   if (LAIR_SECTIONS[key]) return { list: LAIR_SECTIONS[key], label: text, prefix: '' };
   // The condition in the bracket goes before each of the section's names.
   const bracketed = BRACKETED_SECTION.exec(text);
   if (bracketed) return { list: SECTIONS[bracketed[1].toLowerCase()], label: bracketed[1], prefix: `${bracketed[2].trim()}: ` };
-  const group = /^actions for (.+)$/i.exec(text);
-  if (group) return { list: 'actions', label: text, prefix: `${group[1].trim()}: ` };
-  // Any other "… Actions" but the lair's is taken in place of legendary actions.
-  if (/^\S.* actions$/i.test(text)) return { list: 'legendaryActions', label: text, prefix: '' };
-  return null;
+  if (COUNTED_LEGENDARY.test(text)) return { list: 'legendaryActions', label: text, prefix: '' };
+  // Any other "… Actions" is a group of ordinary ones, unless its own words say otherwise.
+  const group = /^actions for (.+)$/i.exec(text) ?? /^(\S.*) actions$/i.exec(text);
+  return group ? { list: 'actions', label: text, prefix: `${group[1].trim()}: `, isGroup: true } : null;
 }
 
 const headingLevel = (line: string): number => headingOf(line.trim())?.[1].length ?? 99;
@@ -1166,12 +1358,17 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
   const checked = new Map<string, CheckedText>();
   for (let i = 0; i < lines.length; i++) {
     const heading = headingOf(lines[i].trim());
-    if (heading?.[1].length !== 3) continue;
-    const block = readBlock(lines, i + 1, i >= from && i < to ? to : lines.length, heading[2], i + 1, doc, checked);
+    if (!heading) continue;
+    // An object's heading may be of any level.
+    const isObject = isObjectAt(lines, i);
+    if (heading[1].length !== 3 && !isObject) continue;
+    const block = readBlock(lines, i + 1, i >= from && i < to ? to : lines.length, heading[2], i + 1, doc, checked, isObject);
     blocks.set(i, block);
     i = block.stop - 1;
   }
   const { lore, assigned, variants } = assignLore(lines, [...blocks.values()]);
+  // Read as blocks of their own: not text left out after the block before them.
+  for (const b of blocks.values()) if (b.isObject) for (let n = b.line; n < b.stop; n++) assigned.add(n);
   const rows: MarkdownBlockRow[] = [];
   let armorClassLines = 0;
   for (let i = from; i < to; i++) {
@@ -1181,6 +1378,7 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
     const block = blocks.get(i);
     if (block) {
       const { stop } = block;
+      if (block.isObject) armorClassLines++;
       // A variant given to its creatures is no heading left out.
       if (!variants.has(i)) rows.push(block.finish(lore.get(i), assigned));
       for (let n = i + 1; n < stop; n++) if (BOLD_ARMOR_CLASS.test(lines[n].trim())) armorClassLines++;
