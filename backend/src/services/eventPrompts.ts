@@ -78,12 +78,19 @@ export async function saveEventPrompts(campaignId: string, list: readonly EventP
   });
 }
 
-/** An archive's list for the import's campaign: its tables by their new ids, one the import does not hold left out. */
-export const importedEventPrompts = (list: readonly EventPromptInput[], newTableIds: ReadonlyMap<string, string>): EventPrompt[] =>
-  withIds(list).map(({ tableId, ...p }) => {
+/** An archive's list for the import's campaign: its tables by their new ids, one the import does not hold left out. An entry that cannot be read, or is one too many, is left out and said (`warn`). */
+export function importedEventPrompts(raws: readonly unknown[], newTableIds: ReadonlyMap<string, string>, warn: (text: string) => void): EventPrompt[] {
+  const read: EventPromptInput[] = [];
+  raws.forEach((raw, i) => {
+    const parsed = EventPromptListSchema.safeParse([...read, raw]);
+    if (parsed.success) read.push(parsed.data[parsed.data.length - 1]);
+    else warn(`Event prompt ${i + 1} of the archive was left out: ${parsed.error.issues[0]?.message ?? 'it could not be read'}.`);
+  });
+  return withIds(read).map(({ tableId, ...p }) => {
     const table = tableId && newTableIds.get(tableId);
     return table ? { ...p, tableId: table } : p;
   });
+}
 
 // ── The cards ──
 
@@ -158,6 +165,13 @@ export const promptCharacterHit = (io: Server, campaignId: string, sheet: Sheet,
 /** The hit points of a token without a sheet changed. */
 export const promptTokenHit = (io: Server, campaignId: string, mapId: string, token: Pick<Token, 'id' | 'name'>, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {
   await remind(io, campaignId, promptsAfter(await eventPromptsOf(campaignId), { kind: 'hitPoints', who: 'creature', ...change }), { tokenId: token.id, mapId, name: tokenDisplayName(token as Token) });
+});
+
+/** A critical hit of a combat event whose damage came to nothing (immunity): no hit points change, so none of the places above tells it. */
+export const promptBluntedCritical = (io: Server, campaignId: string, mapId: string, token: Token): Promise<void> => bestEffort('event.prompt', async () => {
+  const change = { before: 0, after: 0, max: 0, damage: 0, critical: true };
+  const sheet = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, name: true, userId: true, npc: true } }) : null;
+  await (sheet ? promptCharacterHit(io, campaignId, sheet, change) : promptTokenHit(io, campaignId, mapId, token, change));
 });
 
 /** The turn of this combatant ended. None for one that keeps no hit points. */

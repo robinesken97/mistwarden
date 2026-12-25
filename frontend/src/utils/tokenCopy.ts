@@ -3,6 +3,12 @@ import { extractAssetId } from './assetUrl';
 import { isHexGrid, nearestHexOnMap } from './tokenCentre';
 import { gridFrame, type MapGrid } from '@/components/campaign/map/layers/types';
 
+/** The size a copy or a template of the token takes: a creature in another form is copied in its true one (backend utils/creatureState.ts `form`, sent to the GM alone). */
+export function trueTokenSize(token: Token): Size {
+  const form = (token as { creatureState?: { form?: { size: Size } } | null }).creatureState?.form;
+  return !token.characterId && form ? form.size : token.size;
+}
+
 /**
  * The request that puts an existing token somewhere else.
  *
@@ -23,6 +29,7 @@ export function tokenCopyRequest(token: Token, position: Position): CreateTokenR
   const { id: _id, position: _oldPosition, imageUrl, mountedOn: _mount, ...carried } = token;
   return {
     ...carried,
+    size: trueTokenSize(token),
     // The server stores an asset id and builds the serving path itself, so
     // send what it stores instead of a path it would have to unpick.
     imageUrl: extractAssetId(imageUrl) ?? imageUrl,

@@ -579,8 +579,9 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
 
     // An NPC sheet this reader may not read whole, but whose hit points a
     // token sent to them carries: its id and those alone, for the map's bar.
+    // One whose name is hidden carries them itself.
     const tokenSheets = characters
-      .filter((c) => !rule.whole(reader, c) && rule.hp(reader, c))
+      .filter((c) => !rule.whole(reader, c) && rule.named(reader, c))
       .map((c) => ({ id: c.id, hp: hpFor(c.id, isGm) }));
 
     return res.status(200).json({ roster, tokenSheets });

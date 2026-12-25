@@ -29,7 +29,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clockWritesSheets } from './featureTurn';
 import { sheetReadRule, tokenNamesSentTo } from './sheetHp';
-import { seenBy } from './effects';
+import { nameKept, seenBy } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { tableRulesOf } from '../utils/rules/tableRules';
 
@@ -74,7 +74,8 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
     // A token without a sheet: told to a player only where they are sent that token whole (seenBy `tokenIds`), so the
     // drop of a creature out of their sight never reaches them, nor that of one they are sent only masked as obscured:
     // the mask carries neither `down` nor its disposition (utils/tokenMask.ts), and "hostile" and the drop would.
-    const players = !sheet && target.tokenId ? told.map((s) => s as unknown as AuthenticatedFields).filter((r) => r.role !== 'GM' && !!r.userId) : [];
+    // Of one with a sheet the same read says whether the token keeps its name: then neither the sheet nor its name goes beside it.
+    const players = target.tokenId ? told.map((s) => s as unknown as AuthenticatedFields).filter((r) => r.role !== 'GM' && !!r.userId) : [];
     const seen = players.length ? await seenBy(campaignId, players.map((r) => ({ userId: r.userId!, role: r.role ?? 'PLAYER' }))) : null;
     for (const s of told) {
       const reader = s as unknown as AuthenticatedFields;
@@ -83,8 +84,18 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
         continue;
       }
       if (!rule.hp(reader, sheet)) continue;
+      if (reader.role === 'GM') { s.emit('creature.reducedToZero', event); continue; }
+      const { targetCharacterId, targetTokenId, ...rest } = event;
+      const theirs = seen?.get(reader.userId ?? '');
+      const kept = !!targetTokenId && nameKept(theirs, targetTokenId);
+      // Its token keeps its name from them: the token alone, or, where they are not sent it, the sheet alone.
+      if (kept && theirs!.tokenIds.has(targetTokenId)) { s.emit('creature.reducedToZero', { ...rest, targetName: UNKNOWN_CREATURE, targetTokenId }); continue; }
+      const token = targetTokenId && !kept ? { targetTokenId } : {};
       // A reader who reads the sheet whole knows its name. Any other is sent the name of the token they are sent, never the sheet's.
-      s.emit('creature.reducedToZero', rule.whole(reader, sheet) ? event : { ...event, targetName: (await tokenNamesSentTo(campaignId, [reader], sheet.id, { withHp: true })).get(reader.userId ?? '') ?? UNKNOWN_CREATURE });
+      s.emit('creature.reducedToZero', rule.whole(reader, sheet) ? { ...rest, ...token, targetCharacterId } : {
+        ...rest, ...token, ...(rule.named(reader, sheet) && { targetCharacterId }),
+        targetName: (await tokenNamesSentTo(campaignId, [reader], sheet.id, { withHp: true })).get(reader.userId ?? '') ?? UNKNOWN_CREATURE,
+      });
     }
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
     if (target.tokenId && !tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).unseenKillFeatures) {

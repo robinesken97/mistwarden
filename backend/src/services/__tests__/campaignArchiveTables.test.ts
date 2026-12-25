@@ -15,6 +15,7 @@ process.env.UPLOAD_DIR = path.join(SCRATCH, 'uploads');
 
 import { importCampaign } from '../campaignImporter';
 import { prepareCampaignExport } from '../campaignExporter';
+import { importedEventPrompts } from '../eventPrompts';
 import { prepareTables, ImportReport } from '../campaignImportContent';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers } from '../../__tests__/helpers/db';
 import { openArchiveFile } from '../../utils/archive';
@@ -89,6 +90,10 @@ it('carries the event prompts, each naming the copy of its table; an archive wit
   const imported = (await importCampaign(await exportTo(source), userId)).campaignId;
   const [copy] = await tablesOf(imported);
   expect(await promptsOf(imported)).toEqual([{ ...prompt, tableId: copy.id }, { ...prompt, id: 'p2' }]);
+  // One entry that cannot be read is left out alone, and said.
+  const warned: string[] = [];
+  expect(importedEventPrompts([prompt, { ...prompt, id: 'odd', when: 'full moon' }, { ...prompt, id: 'p3' }], new Map(), (text) => warned.push(text))).toEqual([prompt, { ...prompt, id: 'p3' }]);
+  expect(warned).toEqual([expect.stringContaining('Event prompt 2')]);
   // As an archive made before them reads: the field left out, or nothing that can be read.
   expect(CampaignSettingsSchema.parse({ name: 'Old' })).not.toHaveProperty('eventPrompts');
   expect(CampaignSettingsSchema.parse({ name: 'Odd', eventPrompts: 'x' }).eventPrompts).toBeUndefined();

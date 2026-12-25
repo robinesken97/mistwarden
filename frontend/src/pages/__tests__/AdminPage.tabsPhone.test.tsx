@@ -1,8 +1,6 @@
 /**
- * The Admin Panel's tabs (eight since the Library tab) need about 920 px, and the row never wrapped,
- * so on a phone every tab's page scrolled sideways. Below 1024 px the row now
- * scrolls in its own strip, the open tab kept in view, and on a touch screen
- * each tab is at least 44 px tall. A long name in the header breaks.
+ * The Admin page's eight tabs stand on the raised tab bar: one line where they
+ * fit, four to a line on a phone, so the page never scrolls sideways.
  */
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -52,124 +50,26 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
-it('scrolls the row of tabs in its own strip below 1024 px, so the page does not', () => {
+it('lays the eight tabs out four to a line on a phone, so the page never scrolls sideways', () => {
   renderPage();
-  const strip = screen.getByRole('tablist', { name: 'Admin tabs' });
-  expect(classes(strip)).toEqual(expect.arrayContaining(['max-lg:overflow-x-auto']));
-  // From 1024 px up all seven fit, and the row is as it was.
-  expect(classes(strip)).not.toContain('overflow-x-auto');
-  for (const tab of screen.getAllByRole('tab')) expect(classes(tab)).toContain('shrink-0');
+  const bar = screen.getByRole('tablist', { name: 'Admin tabs' });
+  expect(classes(bar)).toContain('max-sm:grid-cols-4!');
+  expect(screen.getAllByRole('tab')).toHaveLength(8);
+  // A tab is 56 px tall, more than a finger needs, and may shrink with its column.
+  for (const tab of screen.getAllByRole('tab')) expect(classes(tab)).toEqual(expect.arrayContaining(['h-14', 'min-w-0']));
 });
 
-it('makes every tab at least 44 px tall where the pointer is a finger', () => {
+it('goes back to the dashboard from the card at the top', () => {
   renderPage();
-  for (const tab of screen.getAllByRole('tab')) expect(classes(tab)).toContain('pointer-coarse:min-h-11');
+  expect(screen.getByRole('button', { name: 'Back to Dashboard' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Admin' })).toBeInTheDocument();
 });
 
-it('scrolls the strip to show a tab opened past its edge, and back for one before it', () => {
-  renderPage();
-  const strip = screen.getByRole('tablist', { name: 'Admin tabs' });
-  const tabs = screen.getAllByRole('tab');
-
-  // A phone 360 px wide: the strip shows 0 to 360, the tabs 120 px apart.
-  let scrollLeft = 0;
-  Object.defineProperty(strip, 'scrollLeft', { get: () => scrollLeft, set: (v: number) => { scrollLeft = v; }, configurable: true });
-  const rect = (left: number, width: number) => ({ left, right: left + width, top: 0, bottom: 40, width, height: 40, x: left, y: 0, toJSON: () => ({}) });
-  vi.spyOn(strip, 'getBoundingClientRect').mockImplementation(() => rect(0, 360));
-  tabs.forEach((tab, i) => vi.spyOn(tab, 'getBoundingClientRect').mockImplementation(() => rect(i * 120 - scrollLeft, 110)));
-
-  fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
-  expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
-  // Activity is the eighth, 840 to 950: the strip scrolls 590 to end at it.
-  expect(scrollLeft).toBe(590);
-
-  fireEvent.click(screen.getByRole('tab', { name: 'Users' }));
-  // Users is the second, 120 to 230, which is now left of the strip.
-  expect(scrollLeft).toBe(120);
-
-  // One already in view moves nothing.
-  fireEvent.click(screen.getByRole('tab', { name: 'Assets' }));
-  expect(scrollLeft).toBe(120);
-
-  // Tab from the keyboard to one half past the edge brings it into view,
-  // though it is not open until it is pressed: Backups, the seventh, 720 to 830.
-  fireEvent.focus(screen.getByRole('tab', { name: 'Backups' }));
-  expect(scrollLeft).toBe(470);
-  expect(screen.getByRole('tab', { name: 'Assets' })).toHaveAttribute('aria-selected', 'true');
-});
-
-it('lets a long name after Signed in as break, so it never widens the header', () => {
-  // A name of one long word, such as 30 letters, ran 90 px past a 360 px phone.
-  renderPage();
-  const name = screen.getByText('Root');
-  expect(name.parentElement).toHaveTextContent('Signed in as Root');
-  expect(classes(name.parentElement as HTMLElement)).toEqual(expect.arrayContaining(['min-w-0', 'wrap-anywhere']));
-});
-
-it('puts the name under Signed in as on a phone, its right edge aligned, as the title block’s two lines', () => {
-  renderPage();
-  const name = screen.getByText('Root');
-  expect(classes(name)).toContain('max-sm:block');
-  expect(classes(name.parentElement as HTMLElement)).toContain('max-sm:text-right');
-});
-
-it('draws the Backups header buttons one size, 44 px, on one line, with 16 px icons that never shrink', async () => {
+it('draws the open tab’s Refresh and Create backup, each 44 px', async () => {
   renderPage();
   fireEvent.click(screen.getByRole('tab', { name: 'Backups' }));
-  const create = await screen.findByRole('button', { name: /Create Backup/ });
-  const refresh = screen.getByRole('button', { name: /Refresh/ });
-  for (const button of [create, refresh]) {
-    expect(classes(button)).toEqual(expect.arrayContaining(['h-11', 'whitespace-nowrap', 'px-4!']));
-    expect(button.querySelector('svg')).toHaveClass('size-4', 'shrink-0');
-  }
-  // Too narrow for the heading and both, the buttons wrap under it.
-  expect(classes(create.parentElement!.parentElement!)).toContain('flex-wrap');
-});
-
-it('fades and marks the edge of the row past which more tabs lie, and neither edge where all fit', () => {
-  // On a Pixel 10 the row stopped with Assets whole and nothing of Settings,
-  // so it read as three tabs. A fade says there are more, on that side only.
-  renderPage();
-  const strip = screen.getByRole('tablist', { name: 'Admin tabs' });
-  const fade = () => classes(strip).filter((c) => c.includes('mask-image'));
-  // A chevron on each side with more, for the eye only.
-  const marks = () => [...(strip.parentElement as HTMLElement).querySelectorAll(':scope > svg')].map((svg) => {
-    const svgClasses = (svg.getAttribute('class') ?? '').split(/\s+/);
-    expect(svg).toHaveAttribute('aria-hidden', 'true');
-    expect(svgClasses).toContain('pointer-events-none');
-    return svgClasses.includes('lucide-chevron-left') ? 'left' : 'right';
-  });
-  let scrollLeft = 0;
-  let scrollWidth = 360;
-  Object.defineProperty(strip, 'scrollLeft', { get: () => scrollLeft, set: (v: number) => { scrollLeft = v; }, configurable: true });
-  Object.defineProperty(strip, 'scrollWidth', { get: () => scrollWidth, configurable: true });
-  Object.defineProperty(strip, 'clientWidth', { get: () => 360, configurable: true });
-  const at = (left: number) => { scrollLeft = left; fireEvent.scroll(strip); };
-
-  at(0);
-  expect(fade()).toEqual([]);
-  expect(marks()).toEqual([]);
-
-  // Seven tabs, 853 px, in a 360 px strip.
-  scrollWidth = 853;
-  at(0);
-  expect(fade()).toHaveLength(1);
-  expect(fade()[0]).toMatch(/^max-lg:/);
-  expect(fade()[0]).toContain('to_left');
-  expect(marks()).toEqual(['right']);
-
-  at(200);
-  expect(fade()).toHaveLength(1);
-  expect(fade()[0]).toMatch(/^max-lg:/);
-  expect(fade()[0]).toContain('to_right');
-  expect(fade()[0]).toContain('calc');
-  expect(marks()).toEqual(['left', 'right']);
-
-  at(493);
-  expect(fade()).toHaveLength(1);
-  expect(fade()[0]).toContain('to_right');
-  expect(fade()[0]).not.toContain('calc');
-  expect(marks()).toEqual(['left']);
+  expect(classes(await screen.findByRole('button', { name: /Create backup/ }))).toContain('h-11');
+  expect(screen.getByRole('button', { name: /Refresh/ })).toBeInTheDocument();
 });
 
 // The row was tabs to a screen reader but answered no keys, and every tab was

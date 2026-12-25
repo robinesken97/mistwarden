@@ -8,6 +8,7 @@ import { sightTest, type AreaLight, type DarknessOutline, type FogArea } from '.
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
 import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
+import type { CharacterHpInfo } from './characterHp';
 import { sceneConditionsSentTo, type SceneConditionShown } from './sceneConditions';
 import type { SceneCondition } from '../validators/maps';
 import logger from './logger';
@@ -254,11 +255,19 @@ export async function getSpiritVisibilityAcrossCampaigns(
  * - `characterId` only where `sheetIdSent` says the sheet is theirs to know
  *   of (services/sheetHp.ts sheetIdsSentTo), and to the controller; null to
  *   anyone else. Left out, no sheet is: forgetting it can only hide too much.
+ *
+ * - A token whose name is hidden goes without that link (tokenSentTo), and a
+ *   client reads a bound token's hit points through it. So where this
+ *   recipient is shown them, they go with the token (`sheetIdSent.hpOf`), as
+ *   on one that keeps its own. Mistwarden, 2026-12-25.
  */
 export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false, sheetIdSent: SheetIdSent = NO_SHEET_IDS): Token {
   // Revealed: an obscured token the GM shows this one player as it is.
   const revealed = userId !== undefined && Array.isArray(token.revealedTo) && token.revealedTo.includes(userId);
-  return tokenSentTo(token, userId !== undefined && token.controlledBy === userId, mountSent, revealed, !!token.characterId && sheetIdSent(token.characterId));
+  const own = userId !== undefined && token.controlledBy === userId;
+  const named = !!token.characterId && sheetIdSent(token.characterId) && (sheetIdSent.owns?.(token.characterId) ? 'owner' : true);
+  const hp = !own && named !== 'owner' && token.nameHidden === true && token.characterId && (named || token.showHpBar === true) ? sheetIdSent.hpOf?.(token.characterId) : null;
+  return tokenSentTo(hp ? { ...token, hp, showHpBar: true } : token, own, mountSent, revealed, named);
 }
 
 /**
@@ -266,7 +275,13 @@ export function tokenForRecipient(token: Token, userId: string | undefined, moun
  * (services/sheetHp.ts sheetIdsSentTo builds it for them). Asked only for a
  * token they do not control; the controller is always sent it.
  */
-export type SheetIdSent = (characterId: string) => boolean;
+export interface SheetIdSent {
+  (characterId: string): boolean;
+  /** Whether the sheet is this recipient's own: then a hidden name does not keep the link from them. */
+  owns?: (characterId: string) => boolean;
+  /** The hit points of a sheet a token with a hidden name is bound to, as the players are sent them (services/sheetHp.ts tokenSheetIdsSentTo). */
+  hpOf?: (characterId: string) => CharacterHpInfo | null;
+}
 
 /** No sheet's id: what a caller that names none gets. */
 export const NO_SHEET_IDS: SheetIdSent = () => false;

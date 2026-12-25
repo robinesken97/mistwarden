@@ -55,8 +55,9 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
    * `resistance: { spend: true }`, `{ step }` or `{ used }`, `daily: { key, step }`
    * or `{ key, used }` (the uses of an "X/Day" entry spent; a step counts from
    * what is stored), `slot: { level, step }` or `{ level, used }` (spell slots spent),
-   * `spell: { key, step }` or `{ key, used }` (uses spent of a spell with uses a day, by name), `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
-   * the GM's pages are sent `token.creature.state`.
+   * `spell: { key, step }` or `{ key, used }` (uses spent of a spell with uses a day, by name), `clearDamage: true`,
+   * `form: name` (a form its Shapechanger trait names, which sets the token's size too) or `form: null` (its true form). Answered `{ ok: true, creature }` or `{ ok: false, error }`;
+   * the GM's pages are sent `token.creature.state`, and after a `form` the table the map, a player only where their copy changed.
    */
   socket.on('token.creature.update', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);

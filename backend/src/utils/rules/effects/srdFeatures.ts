@@ -24,6 +24,7 @@
  */
 
 import type { AbilityKey, FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
+import { NET } from '../gearRules';
 import type { FeatureChoice } from './choices';
 import type { Effect, Formula } from './model';
 import { SRD_CHOICE_FEATURES } from './srdFeatures.choices';
@@ -161,6 +162,16 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   ...Object.fromEntries(Object.entries(IOUN_SCORES).map(([variant, key]) => [`item:*:ioun stone of ${variant}`, { effects: [{ name: `Ioun Stone of ${titled(variant)}`, source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: `score.${key}`, amount: 2, max: 20 }] }] }])),
   'item:*:ioun stone of protection': { effects: [{ name: 'Ioun Stone of Protection', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }] },
   'item:*:ioun stone of mastery': { effects: [{ name: 'Ioun Stone of Mastery', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'proficiencyBonus', amount: 1 }] }] },
+  // SRD 5.1, Special Weapons. A hit with it alone (evaluate.ts collectTriggers); cutting it free is the DM ending the effect.
+  'item:*:net': {
+    effects: [{
+      name: 'Net', source: { kind: 'item', name: 'Net' }, modifiers: [],
+      trigger: {
+        on: 'hit', action: { modifiers: [{ kind: 'condition', condition: NET.condition }] }, maxSize: NET.sizes[NET.sizes.length - 1], needsForm: true, escape: NET.free,
+        hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Held by a net: an action and a DC ${NET.free.dc} Strength check frees it, its own or that of a creature within reach. So does ${NET.cut.damage} ${NET.cut.type} damage to the net (AC ${NET.cut.ac}), which destroys the net` } }],
+      },
+    }],
+  },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
   // Bonus Cantrip: one druid cantrip more.

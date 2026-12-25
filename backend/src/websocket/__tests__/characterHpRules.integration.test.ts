@@ -141,6 +141,58 @@ describe('damage and healing', () => {
 // The open d100 rules have a character lose more hit points than they have
 // and keep track of the number below 0, so damage does not stop at 0 as it
 // does in 5E and Fantasy d20. Healing still stops at the maximum.
+describe('Relentless Endurance (SRD 5.1)', () => {
+  type Stored = { hp: Hp; featuresAndTraits?: Array<{ uses?: { used: number } }>; concentration?: { pendingSaves?: Array<{ damage: number }> } };
+  const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as unknown as Stored;
+  /** Damage by hand to a character that stands at 10 of 30; its hit points, the uses spent and what the GM and its player are told. */
+  const hurt = async (delta: number, { used = 0, over = {}, mode }: { used?: number; over?: object; mode?: string } = {}) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: mode ? { deathSaves: mode } : {} } });
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet({ current: 10, maximum: 30, temporary: 0 }), featuresAndTraits: [{ name: 'Relentless Endurance', uses: { max: 1, used, recharge: 'long' } }], ...over }) } });
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    const hooks: Array<[string, string]> = [];
+    gm.on('effect.hook', (p: { text: string }) => hooks.push(['gm', p.text]));
+    player.on('effect.hook', (p: { text: string }) => hooks.push(['player', p.text]));
+    await gm.timeout(5000).emitWithAck('character.hp.update', { characterId, delta });
+    await new Promise((r) => setTimeout(r, 150));
+    gm.disconnect(); player.disconnect();
+    const now = await stored();
+    return { hp: now.hp.current, used: now.featuresAndTraits?.[0]?.uses?.used, told: hooks.sort(), saves: now.concentration?.pendingSaves?.map((s) => s.damage) };
+  };
+  const both = (text: string) => [['gm', `Relentless Endurance: ${text}`], ['player', `Relentless Endurance: ${text}`]];
+  afterAll(() => prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }));
+
+  it('leaves 1 hit point in place of 0 and spends the use', async () => {
+    expect(await hurt(-10)).toEqual({ hp: 1, used: 1, told: both('1 hit point instead of 0, used until a long rest'), saves: undefined });
+    // The most that does not kill outright: 29 left over, below the maximum of 30.
+    expect(await hurt(-39)).toMatchObject({ hp: 1, used: 1 });
+  });
+
+  it('counts all the damage for the concentration save', async () => {
+    expect(await hurt(-35, { over: { concentration: { spell: 'Bless', pendingSaves: [] } } })).toMatchObject({ hp: 1, saves: [35] });
+  });
+
+  it('counts temporary hit points first', async () => {
+    expect(await hurt(-45, { over: { hp: { current: 10, maximum: 30, temporary: 6 } } })).toMatchObject({ hp: 1, used: 1 });
+  });
+
+  it.each([
+    ['instant death', -40, {}],
+    ['a use already spent', -10, { used: 1 }],
+    ['no such feature', -10, { over: { featuresAndTraits: [] } }],
+    ['a maximum of 0', -10, { over: { hp: { current: 10, maximum: 0, temporary: 0 } } }],
+    ['damage at 0', -5, { over: { hp: { current: 0, maximum: 30, temporary: 0 } } }],
+  ])('does nothing for %s', async (_what, delta, given: { used?: number; over?: object }) => {
+    const { hp, used, told } = await hurt(delta, given);
+    expect([hp, told]).toEqual([0, []]);
+    if (used !== undefined) expect(used).toBe(given.used ?? 0);
+  });
+
+  it.each(['suggest', 'manual'])('only says so under %s', async (mode) => {
+    expect(await hurt(-10, { mode })).toMatchObject({ hp: 0, used: 0, told: both('may stand at 1 hit point instead of 0, once per long rest') });
+  });
+});
+
 describe('a Horror d100 character', () => {
   type Sent = { hp: { current: number; max: number; temp: number } };
   const stored = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: horrorId } })).data as { hitPoints: unknown }).hitPoints;

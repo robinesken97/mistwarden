@@ -17,9 +17,11 @@ type OpenRowProps = Omit<RowProps, 'fill' | 'lineId'> & {
   onOpen: () => void;
   /** What the leading ring says, as its tooltip and for a screen reader. */
   leadTitle?: string;
+  /** For a row that opens in its place: whether it is open. */
+  expanded?: boolean;
 };
 
-export default function OpenRow({ label, onOpen, leadTitle, lead, line, disabled, ...row }: OpenRowProps) {
+export default function OpenRow({ label, onOpen, leadTitle, expanded, lead, line, disabled, ...row }: OpenRowProps) {
   const lineId = useId();
   const hintId = useId();
   const described = [leadTitle && hintId, line && lineId].filter(Boolean).join(' ');
@@ -35,6 +37,7 @@ export default function OpenRow({ label, onOpen, leadTitle, lead, line, disabled
       <button
         type="button"
         aria-label={label}
+        aria-expanded={expanded}
         aria-describedby={described || undefined}
         disabled={disabled}
         onClick={onOpen}

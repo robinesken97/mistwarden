@@ -41,6 +41,8 @@ function renderCard(a: Asset, viewMode: 'grid' | 'list' = 'grid') {
   return render(<AssetCard asset={a} viewMode={viewMode} onView={vi.fn()} onDelete={vi.fn()} />);
 }
 
+const openMore = () => fireEvent.click(screen.getByRole('button', { name: 'More for Thing' }));
+
 describe('AssetCard', () => {
   it.each([
     [AssetType.MAP, 'maps'],
@@ -71,7 +73,8 @@ describe('AssetCard', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     try {
       renderCard(asset(AssetType.DOCUMENT, 'rules.pdf'), 'list');
-      fireEvent.click(screen.getByTitle('Download'));
+      openMore();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Download' }));
       expect(open).toHaveBeenCalledWith('https://api.example.com/api/assets/a1/download', '_blank', 'noopener,noreferrer');
     } finally {
       open.mockRestore();
@@ -86,26 +89,35 @@ describe('AssetCard', () => {
 describe('AssetCard Delete', () => {
   it('is offered where the server will allow it, whoever uploaded the asset', () => {
     renderCard({ ...asset(AssetType.MAP, 'm.png'), uploadedById: 'someone-else', scope: AssetScope.CAMPAIGN, canChange: true }, 'list');
-    expect(screen.getByRole('button', { name: 'Delete Thing' })).toBeInTheDocument();
+    openMore();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
   });
 
   it('is not offered where the server would refuse it, even to the uploader', () => {
     renderCard({ ...asset(AssetType.MAP, 'm.png'), scope: AssetScope.CAMPAIGN, canChange: false }, 'list');
-    expect(screen.queryByRole('button', { name: 'Delete Thing' })).not.toBeInTheDocument();
+    openMore();
+    expect(screen.getByRole('menuitem', { name: 'Download' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+
+  it('asks before it deletes', () => {
+    const onDelete = vi.fn();
+    render(<AssetCard asset={{ ...asset(AssetType.MAP, 'm.png'), canChange: true }} viewMode="grid" onView={vi.fn()} onDelete={onDelete} />);
+    openMore();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
   });
 });
 
 // With transition-all the card's CSS transition also covered its opacity, so
 // in Firefox each card faded in twice: once by framer-motion, then again as
-// the CSS transition replayed the final opacity it wrote. Hover changes only
-// the shadow, so only the shadow is transitioned.
+// the CSS transition replayed the final opacity it wrote.
 describe('AssetCard transitions', () => {
-  it.each(['grid', 'list'] as const)('transitions at most the shadow in %s view', (viewMode) => {
+  it.each(['grid', 'list'] as const)('never transitions opacity in %s view', (viewMode) => {
     const { container } = renderCard(asset(AssetType.MAP, 'm.png'), viewMode);
-    const card = container.firstElementChild as HTMLElement;
-    // A list row is a plain ruled row with no hover shadow, so it has no CSS transition at all.
-    if (viewMode === 'grid') expect(card.className).toMatch(/\btransition-shadow\b/);
-    expect(card.className).not.toMatch(/\btransition-(all|opacity)\b/);
+    expect((container.firstElementChild as HTMLElement).className).not.toMatch(/\btransition-(all|opacity)\b/);
   });
 });
 
@@ -120,69 +132,25 @@ describe('AssetCard picture that fails to load', () => {
   });
 });
 
-// The grid card drew View, Download and Delete only once the mouse entered
-// it, so Tab could not reach them and a touch screen showed them only after a
-// tap. They are always there now, shown on hover, while one has keyboard
-// focus, and always on a screen with no hover.
-describe('AssetCard grid actions', () => {
-  it('are reachable by name without hovering the card', () => {
-    renderCard({ ...asset(AssetType.MAP, 'm.png'), canChange: true });
-    expect(screen.getByRole('button', { name: 'View Thing' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download Thing' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete Thing' })).toBeInTheDocument();
-  });
-
-  it('are shown on hover, while one has keyboard focus, and on a screen with no hover', () => {
-    renderCard(asset(AssetType.MAP, 'm.png'));
-    const overlay = screen.getByRole('button', { name: 'View Thing' }).parentElement as HTMLElement;
-    const classes = overlay.className.split(/\s+/);
-    expect(classes).toContain('opacity-0');
-    expect(classes).toContain('group-hover:opacity-100');
-    expect(classes).toContain('focus-within:opacity-100');
-    expect(classes).toContain('[@media(hover:none)]:opacity-100');
-    // Hidden, it does not catch a click meant for the card.
-    expect(classes).toContain('pointer-events-none');
-    expect(classes).toContain('group-hover:pointer-events-auto');
-  });
-
-  // On a touch screen they were always over the whole picture, dimmed and
-  // blurred, so no thumbnail in the library could be seen.
-  it('sit in a strip in a corner on a screen with no hover, leaving the picture clear', () => {
-    renderCard({ ...asset(AssetType.MAP, 'm.png'), canChange: true });
-    const overlay = screen.getByRole('button', { name: 'View Thing' }).parentElement as HTMLElement;
-    const classes = overlay.className.split(/\s+/);
-    for (const touch of ['inset-auto', 'bottom-2', 'right-2', 'gap-2', 'bg-transparent', 'backdrop-blur-none']) {
-      expect(classes).toContain(`[@media(hover:none)]:${touch}`);
-    }
-    // With a mouse, hovering or focusing still covers the picture as before.
-    for (const hover of ['inset-0', 'bg-black/50', 'backdrop-blur-xs', 'gap-3']) {
-      expect(classes).toContain(hover);
-    }
-    for (const name of ['View Thing', 'Download Thing', 'Delete Thing']) {
-      const button = screen.getByRole('button', { name });
-      expect(button.className.split(/\s+/)).toContain('[@media(hover:none)]:p-2');
-      expect(button.className.split(/\s+/)).toContain('p-3');
-    }
-  });
-
-  it('name View and Download in list view too', () => {
-    renderCard(asset(AssetType.MAP, 'm.png'), 'list');
-    expect(screen.getByRole('button', { name: 'View Thing' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download Thing' })).toBeInTheDocument();
+// The grid card once drew its actions only while the mouse was over it, so Tab could not reach them and a touch screen
+// showed them only after a tap. Opening and "..." are always there.
+describe('AssetCard actions', () => {
+  it.each(['grid', 'list'] as const)('are reachable by name without hovering, in %s view', (viewMode) => {
+    const onView = vi.fn();
+    render(<AssetCard asset={asset(AssetType.MAP, 'm.png')} viewMode={viewMode} onView={onView} onDelete={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'More for Thing' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View Thing' }));
+    expect(onView).toHaveBeenCalledTimes(1);
   });
 });
 
-// Heading navigation lists the assets by name; the tag symbol and the scope's symbol tell a tag and a scope from the facts.
-describe('AssetCard list row parts', () => {
-  it('names the asset with an h3, and puts the scope symbol and the tag symbol before the first of each', () => {
-    const { container } = renderCard({ ...asset(AssetType.MAP, 'm.png'), tags: ['road', 'night'] }, 'list');
+// Heading navigation lists the assets by name; the tile shows two tags and counts the rest, the row three.
+describe('AssetCard parts', () => {
+  it.each([['grid', '+2'], ['list', '+1']] as const)('names the asset with an h3 and counts the tags that do not fit, in %s view', (viewMode, rest) => {
+    renderCard({ ...asset(AssetType.MAP, 'm.png'), tags: ['road', 'night', 'ford', 'keep'] }, viewMode);
     expect(screen.getByRole('heading', { level: 3, name: 'Thing' })).toBeInTheDocument();
-    expect(container.querySelectorAll('svg.lucide-tag')).toHaveLength(1);
-    expect(container.querySelector('svg.lucide-user')).not.toBeNull();
-  });
-
-  it('puts the tag symbol before the first tag in the tile too', () => {
-    const { container } = renderCard({ ...asset(AssetType.MAP, 'm.png'), tags: ['road', 'night'] });
-    expect(container.querySelectorAll('svg.lucide-tag')).toHaveLength(1);
+    expect(screen.getByText('road')).toBeInTheDocument();
+    expect(screen.getByText(rest)).toBeInTheDocument();
+    expect(screen.getByText('Personal')).toBeInTheDocument();
   });
 });

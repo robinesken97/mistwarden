@@ -241,6 +241,7 @@ const TESTED: Record<string, string> = {
   'PUT /api/campaigns/:campaignId/maps/:id/set-current': 'websocket/__tests__/initiativeResend.integration.test.ts',
   'POST /api/campaigns/:campaignId/maps/:id/tokens': 'routes/__tests__/spectatorNeverControls.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/maps/:id/tokens/:tokenId': 'websocket/__tests__/initiativeResend.integration.test.ts',
+  'POST /api/campaigns/:campaignId/maps/:id/summons': 'websocket/__tests__/summons.integration.test.ts',
   'POST /api/campaigns/:campaignId/maps/:id/tokens/move': 'routes/__tests__/mapTokenLimits.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/maps/:id/tokens/:tokenId': 'websocket/__tests__/initiativeResend.integration.test.ts',
   'GET /api/campaigns/:campaignId/maps/:id/walls': 'routes/__tests__/preparedMapsGmOnly.e2e.test.ts',

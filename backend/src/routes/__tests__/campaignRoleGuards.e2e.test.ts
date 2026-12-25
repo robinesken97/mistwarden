@@ -102,6 +102,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/maps/:id/create-from-template',
   'PUT /api/campaigns/:campaignId/maps/:id/set-current',
   'POST /api/campaigns/:campaignId/maps/:id/tokens',
+  'POST /api/campaigns/:campaignId/maps/:id/summons',
   'POST /api/campaigns/:campaignId/maps/:id/tokens/move',
   'DELETE /api/campaigns/:campaignId/maps/:id/tokens/:tokenId',
   'PUT /api/campaigns/:campaignId/maps/:id/walls',

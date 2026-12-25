@@ -142,6 +142,15 @@ describe('a card as hit points change', () => {
     expect(await attack()).toMatchObject({ ok: true });
     await quiet();
     expect(await cards()).toMatchObject([{ labels: ['critical'], who: { tokenId: 'orc' } }]);
+    // Immune to all of it: a critical hit all the same, told once.
+    heard.gm = [];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).map((t) => (t.id === 'orc' ? { ...t, position: { x: 4, y: 2 }, conditions: ['Paralyzed'], statBlock: { ac: 10, creatureType: 'Medium humanoid', damageImmunities: 'bludgeoning' } } : t))) } });
+    expect(await attack()).toMatchObject({ ok: true });
+    await quiet();
+    expect(await cards()).toMatchObject([{ labels: ['critical'], who: { tokenId: 'orc' } }]);
+    // The 1 it lost is the first attack's.
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    expect((tokens as Array<{ id: string; hp: object }>).find((t) => t.id === 'orc')!.hp).toMatchObject({ current: 30 });
   });
 });
 
@@ -195,5 +204,27 @@ describe('the cards', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: { not: 'a list' } } });
     expect(await changeCharacterHitPoints(io(), campaignId, heroId, -31)).toMatchObject({ taken: 31 });
     expect(await cards()).toEqual([]);
+  });
+});
+
+describe('a Horror d100 sheet, whose hit points stand elsewhere', () => {
+  const investigator = (current: number) => prisma.character.update({ where: { id: heroId }, data: { gameSystem: 'HORROR_D100', data: toJson({ hitPoints: { maximum: 12, current } }) } });
+  afterAll(() => prisma.character.update({ where: { id: heroId }, data: { gameSystem: 'FIFTH_EDITION', data: sheetData() } }));
+
+  it.each([
+    ['by the server', (delta: number) => changeCharacterHitPoints(io(), campaignId, heroId, delta)],
+    ['by its player', (delta: number) => ask('character.hp.update', { characterId: heroId, delta }, 'alice')],
+  ])('counts from where it stood, changed %s', async (_name, change) => {
+    await list(entry('half'), entry('zero'));
+    await investigator(5);
+    await change(-1);
+    await investigator(0);
+    await change(-1);
+    expect(await cards()).toEqual([]);
+    await investigator(7);
+    await change(-1);
+    await investigator(1);
+    await change(-1);
+    expect((await cards()).map((c) => c.labels)).toEqual([['half'], ['zero']]);
   });
 });

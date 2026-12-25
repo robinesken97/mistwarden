@@ -7,16 +7,58 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (reminders of your own rules, server only)
 - The DM can list up to ten moments of the table's own rules, such as a creature falling to half its hit points, a critical hit or the end of a turn, each with a save, a random table or a note. As one happens the DMs get a card; players are told nothing, and nothing is rolled. No screen for it yet.
 
+### Added (creatures' traits that act by themselves)
+- In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
+
+### Added (the net and suffocating, server only)
+- A hit with a net restrains a creature of Large size or smaller, with the DC 10 Strength check to get free; the DM ends the effect when the net is cut (AC 10, 5 slashing damage). Huge and formless creatures are left alone.
+- The DM can mark a creature as out of breath. Its last rounds are counted and said at its turns, and then it drops to 0 hit points, by itself or by the DM's hand as the campaign's effects are set. No button for it yet.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 
+### Added (reactions of features written as data, server only)
+- A feature written as data can change opportunity attacks, answer an attack, a spell or a saving throw near its holder with a reaction, and roll another d20 against an attack on its holder. No SRD feature uses this, so no existing sheet plays differently.
+
 ### Added (more reactions, on the server)
 - In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
+
+### Fixed (five rules of SRD 5.1)
+- Lucky rolls a 1 on an initiative roll again. A melee weapon that is thrown no longer rolls Savage Attacks' or Brutal Critical's die. A Small character or creature has disadvantage with a heavy weapon, where conditions on rolls are automatic. The Sleep spell sets no condition on a creature with Fey Ancestry, and the DM is told. Relentless Endurance leaves 1 hit point in place of 0 once per long rest where death saves are automatic, and is only said otherwise.
+
+### Changed (Party and Initiative in the new look)
+- The Party panel stands in its groups under lined heads, hit points at the row's end with the bar under the name. A press on the figure opens one row: number, Damage, Heal and "..." (half damage, temporary hit points, set). The one-point steppers are gone.
+- The overview is a button in the panel's head, the invitation the last row under Players, and Leave campaign stays at the foot.
+- The Initiative panel has the new look: rows with the ring, the hit points and up to three state symbols behind the name, a ring in the turn's gold, a row of its own for a lair's turn, and whose turn it is large over the button at the panel's foot, which stays in place while the list scrolls.
+- A press on a row opens its hit points for the DM (number, Damage, Heal and "..."). "..." and a right click or long press offer the stat block or sheet, rolls, Move up, Move down, Roll initiative and Remove.
+- Next round, Pass time and End combat stand behind "..." at the foot, and Pass time is a window of its own.
+
+### Changed (the Admin page in the new look)
+- Admin stands on the shared page frame with a raised tab bar (four tabs to a line on a phone). Lists are rows in groups, a row's rare commands sit behind "...", Refresh is in the head. The Library's books are a table of counts from 1024 px and a row per book below; the activity log's lines open in place.
+
+### Added (a summoning spell's creatures in one step, server only)
+- The DM can place all creatures of a conjuring spell, Animate Dead or Create Undead at once. The server checks their number, challenge rating and type or form for the slot, and they leave with the spell. No screen uses it yet.
+
+### Fixed (two items with one name)
+- Of two different items with one name, a change now never lands on the wrong one when someone else removed or moved the other in the meantime: editing, removing, the quantity, charges, use and equipment say that the inventory changed, and nothing is written.
+- On the new sheet, the opened row of the inventory stays the same item when a row above it is removed.
+
+### Changed (the Asset Library in the new look)
+- The Asset Library stands on the shared page frame: search, view, Import ZIP and Upload asset in one row, the folders under it, then type, tags and sort. A press on a tile or row opens the asset; Download and Delete are behind "...", a right click or a long press.
+
+### Changed (the Documents page in the new look)
+- Documents stands on the shared page frame, grouped by who may read it. A press on a row opens the document; Open in a new tab and Delete are behind "...". The reader and the New document window follow the same look.
+
+### Added (a monster's forms)
+- The card of a creature with the Shapechanger trait (vampire, lycanthropes, imp, quasit) has a **Form** select for the DM. A form sets the token's size, marks what belongs to another form, and ends at 0 hit points where the trait says so. Mist saves with advantage on Strength, Dexterity and Constitution, takes no nonmagical damage except from sunlight, and has no actions. At 0 hit points the DM is reminded of Misty Escape. Players see the token's size change and nothing else.
 
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
 - Lair actions and regional effects show in the block, in the library's viewer and in the stat block editor. Hovering or long pressing a skill or a save shows its parts. XP of five digits has a point.
+
+### Fixed (a hidden name and the sheet behind it)
+- A token whose name the DM hides no longer tells the other players and spectators which character sheet it belongs to, on the map, in the order, in fights, rolls and effects. Hit points they were shown on it stay.
 
 ### Fixed (book import keeps choices, penalties and variants)
 - An imported species or background keeps a choice of languages, skills or tools as a choice (a species' listed skills limit the builder's skill step), reads penalties, unbolded background fields, a general ability rule, and subraces or variants that join their species; creature sections headed "Actions (…)" are read, a hit point formula is kept as words, and what has no place is warned about. Already imported rows do not change.

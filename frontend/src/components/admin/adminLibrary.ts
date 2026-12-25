@@ -53,37 +53,16 @@ export function sortSources(sources: LibrarySource[]): LibrarySource[] {
     || sortKey(sourceName(a)).localeCompare(sortKey(sourceName(b)), undefined, { sensitivity: 'base' }));
 }
 
-/** "A and B", "A, B and C". */
-function listed(names: string[]): string {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** One row per kind and pair of books: "12 classes" beside "SRD and ABC, shown: ABC". */
-export function duplicateRows(duplicates: LibraryDuplicate[]): Array<{ label: string; detail: string }> {
-  const groups = new Map<string, { kind: LibraryKind; n: number; detail: string }>();
-  for (const d of duplicates) {
-    const detail = `${listed(d.sources.map(tagLabel))}, shown: ${listed(d.shown.map(tagLabel))}`;
-    const key = `${d.kind}|${detail}`;
-    const group = groups.get(key) ?? { kind: d.kind, n: 0, detail };
-    group.n += 1;
-    groups.set(key, group);
-  }
-  return [...groups.values()]
-    .sort((a, b) => LIBRARY_KINDS.indexOf(a.kind) - LIBRARY_KINDS.indexOf(b.kind))
-    .map((g) => ({ label: countOf(g.kind, g.n), detail: g.detail }));
-}
-
 export function totalCounts(sources: LibrarySource[]): LibrarySourceCounts {
   const total = Object.fromEntries(LIBRARY_KINDS.map((k) => [k, 0])) as unknown as LibrarySourceCounts;
   for (const s of sources) for (const k of LIBRARY_KINDS) total[k] += s.counts[k];
   return total;
 }
 
-/** "13 classes, 44 species": what the lists show once each name shared by two books is shown once. */
-export function afterDuplicates(total: LibrarySourceCounts, duplicates: LibraryDuplicate[]): string {
-  return (['classes', 'species'] as const)
-    .map((kind) => countOf(kind, total[kind] - duplicates.filter((d) => d.kind === kind).reduce((n, d) => n + d.sources.length - d.shown.length, 0)))
-    .join(', ');
+/** The totals as the lists show them: each name shared by two books counted once. */
+export function afterDuplicates(total: LibrarySourceCounts, duplicates: LibraryDuplicate[]): LibrarySourceCounts {
+  const hidden = (kind: string) => duplicates.filter((d) => d.kind === kind).reduce((n, d) => n + d.sources.length - d.shown.length, 0);
+  return Object.fromEntries(Object.entries(total).map(([kind, n]) => [kind, n - hidden(kind)])) as unknown as LibrarySourceCounts;
 }
 
 /** "28 Nov". */

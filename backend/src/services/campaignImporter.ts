@@ -1048,7 +1048,7 @@ export async function importCampaign(
           }
           // The DM's event prompts, each naming the import's own copy of its table.
           if (campaignSettings.eventPrompts?.length) {
-            await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds)) }, select: { id: true } });
+            await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds, (text) => report.warn(text))) }, select: { id: true } });
           }
 
           // The campaign's own classes and subclasses, each keeping its source (Mistwarden, 2026-12-06).

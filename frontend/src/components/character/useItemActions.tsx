@@ -19,7 +19,7 @@ import { lineText } from '@/utils/logLine';
 import { scrollSpellOf } from '@/utils/rules/itemUse';
 import { spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
 import { withBestSpellAbility } from '@/utils/rules/spellAbility';
-import { fireAmmunition } from '@/utils/sheetMechanics';
+import { fireAmmunition, seenRow } from '@/utils/sheetMechanics';
 import ItemCastResult, { type CastView } from './ItemCastResult';
 
 export interface ItemActions {
@@ -133,7 +133,10 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
 
   const items: ItemActions = {
     busy,
-    fire: (index, name) => void move((sheet) => fireAmmunition(sheet, index, name, { overrule: isGm }), 'The shot could not be saved.'),
+    fire: (index, name) => {
+      const seen = seenRow(sheet.inventory, index);
+      void move((stored) => fireAmmunition(stored, index, name, { overrule: isGm, seen }), 'The shot could not be saved.');
+    },
     ...(socket && campaignId && {
       table: {
         read: (index, name) => read(index, name),

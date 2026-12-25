@@ -77,7 +77,7 @@ describe('the Settings tab', () => {
     await userEvent.clear(name);
     await userEvent.type(name, 'The Mossy Lantern');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
 
     await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledTimes(1));
     expect(adminService.updateSettings.mock.calls[0][0]).toMatchObject({ instanceName: 'The Mossy Lantern' });
@@ -95,7 +95,7 @@ describe('the Settings tab', () => {
 describe('settings that could not be loaded', () => {
   const failure = () => Object.assign(new Error('Request failed'), { response: { status: 500, data: { error: 'Internal Server Error', message: 'Failed to fetch settings' } } });
 
-  it('show the error and Retry on the Settings tab, with nothing to save', async () => {
+  it('show the error and Try again on the Settings tab, with nothing to save', async () => {
     adminService.getSettings.mockRejectedValueOnce(failure());
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -107,16 +107,16 @@ describe('settings that could not be loaded', () => {
     await userEvent.click(screen.getByRole('tab', { name: /Settings/ }));
 
     expect(await screen.findByText('Failed to fetch settings')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save Settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save settings' })).toBeNull();
     expect(screen.queryByRole('radiogroup')).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByDisplayValue('Friday Night Table')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeInTheDocument();
     expect(adminService.updateSettings).not.toHaveBeenCalled();
   });
 
-  it('show the error and Retry on the Appearance tab, with nothing to save', async () => {
+  it('show the error and Try again on the Appearance tab, with nothing to save', async () => {
     adminService.getSettings.mockRejectedValueOnce(failure());
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -128,7 +128,7 @@ describe('settings that could not be loaded', () => {
     await userEvent.click(screen.getByRole('tab', { name: /Appearance/ }));
 
     expect(await screen.findByText('Failed to fetch settings')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save Default Theme' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save default theme' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

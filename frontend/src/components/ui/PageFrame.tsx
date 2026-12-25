@@ -29,10 +29,14 @@ export interface PageFrameProps {
   back?: { label: string; onClick: () => void };
   /** The top right card's buttons (FRAME_BUTTON). */
   actions?: ReactNode;
+  /** A button at the right of the board's head (a page's Refresh). */
+  headActions?: ReactNode;
+  /** A tab band under the head (sheet-head/HeadTabs); the head then has no line of its own. */
+  tabs?: ReactNode;
   children: ReactNode;
 }
 
-export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, children }: PageFrameProps) {
+export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, children }: PageFrameProps) {
   // A phone scrolls the whole board, a wider screen only what stands under its head.
   const board = useScrollMore<HTMLElement>(undefined, 'y');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y');
@@ -61,7 +65,8 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
           scrollFade(board.more, { axis: 'y' }),
         )}
       >
-        <PanelHeader page icon={icon} title={title} subtitle={subtitle} className="max-md:mx-4 max-md:px-0 max-md:pt-2" />
+        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className="max-md:mx-4 max-md:px-0 max-md:pt-2" />
+        {tabs}
         <div ref={body.ref} data-page-scroll="" className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', scrollFade(body.more, { axis: 'y' }))}>
           {children}
         </div>
