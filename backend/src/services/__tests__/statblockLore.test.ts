@@ -229,3 +229,40 @@ describe('the words on a group, a kind or a creature', () => {
     expect(all.Gloomwing.warnings).toEqual(['Description: cut to 10000 characters']);
   });
 });
+
+describe('optional rules under a "Variant:" heading', () => {
+  const group = [
+    '## Gloomwings', 'They hoard candles.',
+    '### Variant: Moulting', 'A moulting one sheds wax.', '<!-- p. 4 -->', 'It lasts a week.',
+    '#### Variant: Ashen Hunger', '**Hunger.** It eats light.', '**Lair Actions**', '***Soot Breath (Recharge 6).*** It breathes soot.',
+    "## A Gloomwing's Lair", 'Belfries.', LAIR_LISTS,
+    block('Ashen Gloomwing', '\nIts own words.\n'), legendary('Gilded Gloomwing'),
+  ];
+
+  it('go last into the description, a group\'s to all of it and one creature\'s to that one, as text alone', () => {
+    const all = read(group);
+    const moulting = '**Variant: Moulting**\n\nA moulting one sheds wax.\n\nIt lasts a week.';
+    expect(all['Ashen Gloomwing'].description).toBe(`They hoard candles.\n\nIts own words.\n\n${moulting}\n\n**Variant: Ashen Hunger**\n\n**Hunger.** It eats light.\n\n**Lair Actions**\n\n***Soot Breath (Recharge 6).*** It breathes soot.`);
+    expect(all['Gilded Gloomwing'].description).toBe(`They hoard candles.\n\nBelfries.\n\n${moulting}`);
+    for (const c of Object.values(all)) {
+      expect(c.actions?.map((a) => a.name)).toEqual(['Bite']);
+      expect(c).not.toHaveProperty('traits');
+    }
+    expect(all['Ashen Gloomwing']).not.toHaveProperty('lairActions');
+    expect(all['Gilded Gloomwing'].lairActions).toEqual(LAIR_ACTIONS);
+    expect(readStatBlockMarkdown(group.join('\n\n')).rows.map((r) => r.name)).toEqual(['Ashen Gloomwing', 'Gilded Gloomwing']);
+  });
+
+  it.each(['###', '####'])('stand after a block too (%s), also where the title reads like a section', (level) => {
+    const all = read(['## Gloomwings', block('Ashen Gloomwing'), block('Pale Moth'), `${level} Variant: Pale Moth Actions`, '**Flutter.** It flutters.']);
+    expect(all['Pale Moth']).toMatchObject({ description: '**Variant: Pale Moth Actions**\n\n**Flutter.** It flutters.', warnings: [] });
+    expect(all['Pale Moth']).not.toHaveProperty('legendaryActions');
+    expect(all['Ashen Gloomwing']).not.toHaveProperty('description');
+  });
+
+  it('are left out, and said so, where no heading above them and no name says whose they are', () => {
+    const { rows } = readStatBlockMarkdown([block('Bell Ringer'), '### Variant: Moulting', 'It sheds wax.'].join('\n\n'));
+    expect(rows.map((r) => [r.name, r.status])).toEqual([['Bell Ringer', 'creature'], ['Variant: Moulting', 'skipped']]);
+    expect(read([block('Bell Ringer'), '#### Variant: Moulting', 'It sheds wax.'])['Bell Ringer'].warnings).toEqual([expect.stringMatching(/^Stopped reading/)]);
+  });
+});
