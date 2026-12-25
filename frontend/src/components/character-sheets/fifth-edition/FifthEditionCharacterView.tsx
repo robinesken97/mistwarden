@@ -10,12 +10,12 @@
  * opens the roll menu on a right-click or a press and hold.
  */
 
+import type { SheetProps } from '@/components/sheet/types';
 import React, { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
 import { AlertTriangle, Box, Check, Eye, Minus, NotebookPen, PawPrint, Pencil, Plus, Target, X } from 'lucide-react';
-import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
-import { Character, type InspirationEffect } from '../../../types';
+import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { SheetAttacksList, StandardActionsSection, type RiderPicks } from './components/AttacksList';
@@ -27,14 +27,12 @@ import { SpellSymbols } from './components/LibraryLink';
 import { critRangeOf, deriveAttacks, isCriticalHit } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { keptD20 } from '@/utils/rollKinds';
-import type { DiceRolledEvent } from '@/types';
 import { EquipmentPlaces } from './components/EquipmentPlaces';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
 import DeathButtons from './components/DeathButtons';
 import { isDead, isDying } from '@/components/character/useDeathActions';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
-import type { SheetLive } from './sheetLive';
 import { ConcentrationTile, SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { IdentityLine } from './components/IdentityLine';
 import { FeaturesSection } from './components/FeatureGroups';
@@ -49,9 +47,7 @@ import { VITAL_SYMBOLS, VitalLabel } from './components/VitalLabel';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { useCharacterChoices } from '@/hooks/useCharacterChoices';
-import { type SheetForetold } from './components/ForetoldRolls';
 import { foretoldRolls } from '@/utils/foretold';
-import type { RestKind } from '@/utils/featureUses';
 import {
   fifthEditionPassiveBreakdown,
   fifthEditionOtherSpeeds,
@@ -91,7 +87,7 @@ import { heavyLoad, tableRulesOf } from '@/utils/rules/tableRules';
 import { rollDiceExpression, rollDiceTerms, statTerms } from '@/utils/rules/effects/evaluate';
 import type { StatTarget } from '@/utils/rules/effects/model';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
-import { dieHints, dieRollKind, dieRows, grantOptions, sheetPools, type DieUse, type HeldDie } from '@/utils/featureBlocks';
+import { dieHints, dieRollKind, dieRows, grantOptions, sheetPools } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp, weaponMarksOf, xpText } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
@@ -99,7 +95,6 @@ import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/u
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, rollNoteParts, type RollSelector } from '@/utils/rules/effects';
 import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
-import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
 import { RollModeControl } from '../RollModeControl';
@@ -168,84 +163,11 @@ function VitalFlag({ kind }: { kind: 'manual' | 'warning' }) {
   );
 }
 
-interface FifthEditionCharacterViewProps {
-  character: Character;
-  /**
-   * The form's values while the sheet holds one (`hp.form`): the sheet opens on the form's stat block, the character's own sheet one tap
-   * beside it (sheetForm.ts). Without it the sheet is the character's own.
-   */
-  form?: SheetForm;
-  /** Ends the form the sheet holds, where its values are not here (`form` absent). */
-  onRevertForm?: () => void;
-  /**
-   * The campaign's rule `castInForm` (Rules tab, later from the server; like `playersPushFreely` a boolean): a new cast in a form goes through. Off, the default,
-   * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
-   */
-  castInForm?: boolean;
-  onEdit?: () => void;
-  /** Called when the user clicks a rollable stat. Omit outside campaign context. */
-  onRoll?: SheetRollHandler;
-  /**
-   * Rolls at the table and gives back whether the roll was made and its
-   * result: an attack is rolled through it, so a natural 20 turns its damage
-   * chips into the critical hit's. Without it attacks roll through `onRoll`.
-   */
-  onRollForResult?: (expression: string, purpose: string) => Promise<{ made: boolean; result: DiceRolledEvent | null }>;
-  /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
-  rollMode?: RollMode;
-  /** Changes the Roll mode; given, the header offers Normal, Advantage and Disadvantage. */
-  onRollModeChange?: (mode: RollMode) => void;
-  /**
-   * Called when a hit die is spent, with the position of the pool. Omit and
-   * the dice still roll but nothing is decremented.
-   */
-  /** Spends a hit die and rolls it, once: at the table the server rolls and heals (character.hitdice.spend), off it the page rolls `roll` itself. */
-  onSpendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
-  /** Offers Print (the print view in a new tab): for a stored character, not a template. */
-  printable?: boolean;
-  /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
-  onLevelUp?: () => void;
-  /** Disables the Level up button when the campaign requires GM approval and this character is not yet approved. */
-  levelUpDisabled?: boolean;
-  /** Short hint shown beside the disabled Level up button (e.g. "Waiting for your GM"). */
-  levelUpHint?: string;
-  /** Takes back the last level-up; offered while the sheet keeps one. */
-  onUndoLevelUp?: () => void;
-  /**
-   * Ticks a feature's uses: its position as collectSheetFeatures lists them,
-   * its name, and how many are now spent. For the owner and the GM; without
-   * it the uses are shown and not changed (Mistwarden, 2026-12-06).
-   */
-  onSetFeatureUses?: (index: number, name: string, used: number) => void;
-  /** Given, a feature that offers a choice (Fighting Style, Invocations, Metamagic ...) has its Choose button; it takes in the character a pick saved. For the owner and the GM. */
-  onChoicesChanged?: (character: Character) => void;
-  /** Offers Short rest and Long rest, each confirmed before it changes anything. */
-  onRest?: (kind: RestKind) => void;
-  /** What the owner and the GM do with the d20s a foretelling feature rolled; without it they are shown to nobody who may not read them. */
-  foretold?: SheetForetold;
-  /** Rolls a row of the roll menu that spends a feature (a die added to the roll, a granted die, an extra d20); without it the menu lists none. */
-  rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
-  /** Gives up a granted die whose time is over; without it the menu only rolls them. */
-  onDropDie?: (die: HeldDie) => void;
-  /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
-  /** The campaign tracks what a character carries; off, the Inventory hides the carried weight and capacity. Default on, as for a sheet without a campaign. */
-  trackEncumbrance?: boolean;
-  inspirationAsPoints?: boolean;
-  /** What spending inspiration does; with advantage, the roll menu offers "Advantage (use Inspiration)" to whoever may Use it. */
-  inspirationEffect?: InspirationEffect;
-  /** Spends one inspiration: for the owner (Mistwarden, 2026-12-07). */
-  onUseInspiration?: () => void;
-  /** Gives (+1) or takes (-1) one inspiration: for the GM. */
-  onAdjustInspiration?: (delta: number) => void;
-  /** Hit points, death saves, slots, casting, items, coins, conditions and XP by tap: for the owner and the GM (slice 2a). */
-  live?: SheetLive;
-  /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */
-  advancement?: Advancement;
-  /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
+/** The new sheet's input (sheet/types.ts), and the old tiles' dev variant. */
+type FifthEditionCharacterViewProps = Omit<SheetProps, 'tokenId' | 'viewerId'> & {
   /** Dev variant (set only by the harness, ?stack=1): in a sheet of 45 to 61 rem the symbol stands over the word, no tile abbreviates. */
   stackLabels?: boolean;
-  rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** Its rolls are secret: the GM-only effects the GM holds count in them. */ secret?: boolean; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
-}
+};
 
 /** What each kind of test is, for the conditions that change it (rules/fifthEdition.ts rollModeFor). */
 const ATTACK: RollTest = { kind: 'attack' };
