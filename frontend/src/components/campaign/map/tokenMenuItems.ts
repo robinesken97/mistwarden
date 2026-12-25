@@ -47,6 +47,8 @@ export interface TokenMenuActions {
   remove: (token: Token) => void;
   /** Opens the Teleport card for the token (p08). */
   teleport?: (token: Token) => void;
+  /** Opens the window that places what this caster summoned or raised (map/SummonWindow.tsx). */
+  placeCreatures?: (token: Token) => void;
   /** Opens Push or pull for the token: forced movement (D2, map/PushDialog.tsx). */
   push?: (token: Token) => void;
   /** The GM rolls initiative for these tokens, identical creatures together. */
@@ -103,6 +105,8 @@ export interface TokenMenuView {
   mayTeleport?: boolean;
   /** The viewer may push or pull the token: the GM, or a player with a creature of theirs to push it from (D2); off by default. */
   mayPush?: boolean;
+  /** The token is a character of a 5E campaign, so may have cast a summoning spell; read for the GM alone. */
+  mayPlaceCreatures?: boolean;
   /** What applies of the GM's rare actions on a creature (map/creatureMenu.ts); read for the GM alone. */
   creature?: CreatureMenuView;
   /** The viewer is the token's player and may move it, so sets its height; the GM does in Edit Token. Off by default. */
@@ -243,6 +247,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
       children: weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], run: () => act.weakness?.(token, w) })),
     });
   }
+  if (ctx.mayPlaceCreatures && act.placeCreatures) items.push(command('place-creatures', 'Place creatures', () => act.placeCreatures?.(token), { tone: 'accent' }));
   if (mayAfflict) items.push(command('affliction', 'Affliction', () => act.afflict?.(token)));
 
   items.push(

@@ -1,67 +1,68 @@
 // Flow 4: after a summoning or raising spell, pick how many and which creature, then place them one after the other.
-// Server: POST /maps/:id/summons takes all creatures at once (validators/tokens.ts SummonCastSchema), so the squares
-// stay on the page until "Done" and "Undo last" costs nothing. Options and highest CR: utils/rules/effects/summons.ts.
+// The window, the bar and the log's button are the table's own (map/SummonWindow.tsx, map/SummonBar.tsx, log/useLogSummon.tsx) with
+// sample creatures; the map behind the bar is a stand-in. States: window, undead, menu, log, start, place, all.
 import { useState } from 'react';
-import { Check, PawPrint, X } from 'lucide-react';
-import Modal from '@/components/ui/Modal';
-import Button from '@/components/ui/Button';
-import IconButton from '@/components/ui/IconButton';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { Row, RowGroup } from '@/components/ui/Row';
-import { Footer, nothing, ring } from './kit';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import LogStream from '@/components/campaign/log/LogStream';
+import { PlaceCreaturesButton } from '@/components/campaign/log/useLogSummon';
+import type { LogBlock } from '@/components/campaign/log/model';
+import SummonBar from '@/components/campaign/map/SummonBar';
+import SummonWindow from '@/components/campaign/map/SummonWindow';
+import { api } from '@/services/api';
+import type { Character, CreatureTemplate, Message } from '@/types';
+import type { SummonCast } from '@/utils/summoning';
+import { nothing, ring } from './kit';
 
-const beast = (name: string) => ring(name, 'friendly', 'monster');
-const OPTIONS = [['1', '1'], ['2', '2'], ['4', '4'], ['8', '8']] as const;
-const MAX_CR: Record<string, string> = { 1: '2', 2: '1', 4: '1/2', 8: '1/4' };
-const BEASTS: Record<string, [string, string][]> = {
-  1: [['Giant Elk', 'CR 2'], ['Rhinoceros', 'CR 2']],
-  2: [['Brown Bear', 'CR 1'], ['Dire Wolf', 'CR 1'], ['Giant Spider', 'CR 1']],
-  4: [['Black Bear', 'CR 1/2'], ['Crocodile', 'CR 1/2'], ['Warhorse', 'CR 1/2']],
-  8: [['Elk', 'CR 1/4'], ['Giant Badger', 'CR 1/4'], ['Wolf', 'CR 1/4']],
+const creature = (name: string, challengeRating: string, creatureType = 'Medium beast') =>
+  ({ id: name, name, challengeRating, creatureType, imageUrl: null, statBlock: { creatureType, challengeRating }, size: { width: 1, height: 1 }, disposition: 'friendly' }) as unknown as CreatureTemplate;
+const LIBRARY = [
+  creature('Giant Elk', '2'), creature('Rhinoceros', '2'), creature('Brown Bear', '1'), creature('Dire Wolf', '1'), creature('Giant Spider', '1'),
+  creature('Black Bear', '1/2'), creature('Crocodile', '1/2'), creature('Warhorse', '1/2'), creature('Elk', '1/4'), creature('Giant Badger', '1/4'), creature('Wolf', '1/4'),
+  creature('Ghoul', '1', 'Medium undead'), creature('Ghast', '2', 'Medium undead'), creature('Wight', '3', 'Medium undead'),
+  creature('Skeleton', '1/4', 'Medium undead'), creature('Zombie', '1/4', 'Medium undead'),
+];
+/** Only while this page is drawn: the window reads the campaign's library and the caster's sheet. */
+function sample() {
+  api.listCreatures = async (_campaign, { search, type } = {}) => {
+    const creatures = LIBRARY.filter((c) => (!search || c.name.toLowerCase().includes(search)) && (!type || c.creatureType!.endsWith(type.toLowerCase())));
+    return { creatures, total: creatures.length, limit: 100, offset: 0, creatureKinds: ['Beast', 'Undead'] };
+  };
+  api.getCharacter = async () => ({ character: { data: { concentration: { spell: 'Conjure Animals' } } } as unknown as Character }) as Awaited<ReturnType<typeof api.getCharacter>>;
+}
+
+const CASTS: Record<string, SummonCast> = {
+  window: { casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3 },
+  undead: { casterCharacterId: 'maren', spell: 'Create Undead', slotLevel: 8 },
+  menu: { casterCharacterId: 'maren', spell: null, slotLevel: null },
 };
 
+const at = '2026-12-25T18:00:00.000Z';
+const text = 'Maren casts Conjure Animals (3rd level)';
+const LOG: LogBlock[] = [{
+  kind: 'message', key: 'cast', at, name: 'Maren', dm: false, own: false, text, whisper: null, state: { kind: 'sent' },
+  message: { id: 'cast', campaignId: 'c', userId: 'u', type: 'PLAYER', content: text, metadata: null, createdAt: at } as unknown as Message,
+}];
+const offer = () => <PlaceCreaturesButton onClick={nothing} />;
+
 export default function Summon({ state }: { state: string }) {
-  const [count, setCount] = useState('8');
-  const [pick, setPick] = useState('Wolf');
-  if (state === 'window') {
-    return (
-      <Modal open onClose={nothing} title="Conjure Animals" icon={PawPrint} size="sm" phoneSheet fitContent
-        footer={<Footer primary={`Place ${count}`} />}>
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pb-1.5">
-          <ChoiceSegments label="How many" value={count} options={OPTIONS} onChange={(c) => { setCount(c); setPick(BEASTS[c][0][0]); }} />
-          <RowGroup title={`Beasts up to CR ${MAX_CR[count]}`}>
-            {BEASTS[count].map(([name, line]) => (
-              <Row key={name} as="button" className="w-full text-left" aria-pressed={pick === name} onClick={() => setPick(name)}
-                lead={beast(name)} title={name} line={line} trailing={<Check className={pick === name ? 'size-5 text-brand-ink' : 'size-5 invisible'} aria-hidden="true" />} />
-            ))}
-          </RowGroup>
-        </div>
-      </Modal>
-    );
+  const [client] = useState(() => { sample(); return new QueryClient(); });
+  if (state in CASTS) {
+    return <QueryClientProvider client={client}><SummonWindow campaignId="c" cast={CASTS[state]} onPlace={nothing} onClose={nothing} /></QueryClientProvider>;
   }
-  const placed = state === 'start' ? 0 : state === 'all' ? 8 : 3;
-  return <Table placed={placed} />;
+  if (state === 'log') return <div className="mx-auto max-w-md bg-paper-white p-4"><LogStream blocks={LOG} under={offer} /></div>;
+  return <Table placed={state === 'start' ? 0 : state === 'all' ? 8 : 3} />;
 }
 
 /** The squares already chosen, on a stand-in for the map; the bar at the foot is the sketch bogen-final/ablauf.png. */
 function Table({ placed }: { placed: number }) {
   const spots = [[2, 2], [3, 2], [4, 2], [2, 3], [4, 3], [2, 4], [3, 4], [4, 4]];
-  const all = placed === 8;
   return (
     <div className="mx-auto flex h-dvh w-full max-w-md flex-col bg-surface-dark">
       <div className="relative min-h-0 flex-1 bg-[size:48px_48px] bg-[image:linear-gradient(to_right,color-mix(in_srgb,var(--color-ink)_8%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_srgb,var(--color-ink)_8%,transparent)_1px,transparent_1px)]">
         <span className="absolute" style={{ left: 3 * 48 + 4, top: 3 * 48 + 4 }}>{ring('Maren')}</span>
-        {spots.slice(0, placed).map(([x, y]) => <span key={`${x}-${y}`} className="absolute" style={{ left: x * 48 + 4, top: y * 48 + 4 }}>{beast('Wolf')}</span>)}
+        {spots.slice(0, placed).map(([x, y]) => <span key={`${x}-${y}`} className="absolute" style={{ left: x * 48 + 4, top: y * 48 + 4 }}>{ring('Wolf', 'friendly', 'monster')}</span>)}
       </div>
-      <div className="flex flex-col gap-3 border-t border-hairline bg-paper-white p-4">
-        <Row lead={beast('Wolf')} title="Wolf"
-          line={all ? '8 of 8 placed.' : `${placed} of 8 placed. Click a square.`}
-          trailing={<IconButton ghost icon={X} label="Place none" onClick={nothing} />} />
-        <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="soft" disabled={placed === 0}>Undo last</Button>
-          <Button type="button" variant={all ? 'soft-accent' : 'soft'} disabled={placed === 0}>Done</Button>
-        </div>
-      </div>
+      <SummonBar className="border-t border-hairline" creature={LIBRARY.find((c) => c.name === 'Wolf')!} placed={placed} count={8} onUndo={nothing} onDone={nothing} onCancel={nothing} />
     </div>
   );
 }

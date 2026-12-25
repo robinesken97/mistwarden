@@ -39,7 +39,7 @@ const LOG: LogBlock[] = [{
 
 export default function BreakFree({ state }: { state: string }) {
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-md bg-paper-white px-4 py-4">
+    <div className="mx-auto min-h-page w-full max-w-md bg-paper-white px-4 py-4">
       {state === 'turn' && (
         <RowGroup title="Actions">
           <div className="grid grid-cols-2 gap-2">

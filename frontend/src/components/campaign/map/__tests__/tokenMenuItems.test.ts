@@ -25,7 +25,7 @@ function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => 
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
-    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), push: spy(),
+    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), placeCreatures: spy(), push: spy(),
     rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(),
   };
 }
@@ -77,6 +77,16 @@ describe('what a viewer who is not the DM is offered', () => {
     commandOf(items, 'teleport').run?.();
     expect(ctx.actions.teleport).toHaveBeenCalledWith(pc);
     expect(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayRotate: false }))).toEqual([]);
+  });
+
+  it('offers Place creatures to the DM on a character that may have cast, and to nobody else', () => {
+    const pc = token({ characterId: 'char-1' });
+    const gm = context({ role: CampaignRole.GM, mayPlaceCreatures: true });
+    commandOf(tokenMenuItems(pc, gm), 'place-creatures').run?.();
+    expect(gm.actions.placeCreatures).toHaveBeenCalledWith(pc);
+    for (const ctx of [context({ role: CampaignRole.GM }), context({ role: CampaignRole.PLAYER, mayPlaceCreatures: true })]) {
+      expect(labels(tokenMenuItems(pc, ctx))).not.toContain('Place creatures');
+    }
   });
 
   it('offers Push or pull where the viewer may push the token, after Teleport (D2)', () => {
