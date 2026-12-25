@@ -146,7 +146,10 @@ export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string
       if (takesDice(d.stat) && d.dice !== '' && !d.die) return 'Choose the die.';
       if (dice && dice.count < 1) return 'Give at least one die.';
       if (d.amount === 0 && !dice) return 'Give an amount.';
-      const { amount: _a, dice: _d, ...more } = rest;
+      const { amount: _a, dice: _d, ...same } = rest;
+      // Another number: what limited the old one (a damage type, a weapon, a cap) is not its business, and the window does not show it.
+      const { damageType: _t, onWeapon: _w, max: _m, ...other } = same;
+      const more = same.target === d.stat ? same : other;
       return { ...more, kind: 'bonus', target: d.stat, ...(d.amount !== 0 && { amount: d.amount }), ...(dice && { dice }), ...when } as Modifier;
     }
     case 'set': {

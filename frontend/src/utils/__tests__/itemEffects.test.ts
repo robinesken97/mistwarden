@@ -62,6 +62,13 @@ describe('the fields', () => {
     for (const m of [{ kind: 'bonus', target: 'ac', amount: { proficiency: true } }, { kind: 'set', target: 'ac', value: 13, plusAbility: 'dex' }, { kind: 'speedScale', factor: 2 }, { kind: 'resist', damage: ['fire', 'cold'], level: 'resistance' }] as Modifier[]) expect(effectDraft(m)).toBeNull();
   });
 
+  it('drops what limited the old number once another is chosen', () => {
+    const was = { kind: 'bonus', target: 'damage.all', amount: 2, damageType: 'fire' } as unknown as Modifier;
+    const drafted = effectDraft(was)!;
+    expect(draftModifier({ ...drafted, amount: 3 }, was)).toEqual({ ...was, amount: 3 });
+    expect(draftModifier({ ...drafted, stat: 'ac' }, was)).toEqual({ kind: 'bonus', target: 'ac', amount: 2 });
+  });
+
   it('say what is missing', () => {
     expect([draftModifier(draft({ amount: 0 })), draftModifier(draft({ stat: 'save.all', dice: '1' })), draftModifier(draft({ stat: 'save.all', dice: '0', die: 'd4' })), draftModifier(draft({ what: 'conditionImmunity' }))])
       .toEqual(['Give an amount.', 'Choose the die.', 'Give at least one die.', 'Choose a condition.']);

@@ -107,7 +107,7 @@ export function itemSummary(item: ItemSummary): string {
 
 /** The library item's own data a row keeps (rules/fifthEdition.ts itemRowData, its effects); its kind is one the server's validators/items.ts allows. */
 // An SRD wand or staff also takes its charges and per-charge roll by name (effects/chargedItems.ts), as a row the GM gives does (backend services/itemGive.ts).
-export const libraryRowData = (item: ItemSummary) => ({ ...itemRowData(item), ...chargedItemFields({ name: item.name }), ...(item.effects?.length && { effects: item.effects }) }) as Pick<FifthEditionInventoryItem, 'effects' | 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'charges' | 'useRoll' | 'useRollPerCharge' | 'useRollType'>;
+export const libraryRowData = (item: ItemSummary) => ({ ...itemRowData(item), ...chargedItemFields({ name: item.name }), ...(item.effects?.length && { effects: item.effects, libraryEffects: true }) }) as Pick<FifthEditionInventoryItem, 'effects' | 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'charges' | 'useRoll' | 'useRollPerCharge' | 'useRollType'>;
 
 /** The library's fields as the row holds them, and the link to the row they came from. */
 function itemFields(item: ItemSummary) {
@@ -149,8 +149,8 @@ export const appliedItem = (row: FifthEditionInventoryItem, item: ItemSummary): 
   const variant = row.libraryBonus || row.libraryBaseItemId
     ? { name: row.name, value: row.value, weight: row.weight, requiresAttunement: row.requiresAttunement, equippable: row.equippable, effects: row.effects, ...(row.armor && !fields.armor ? { armor: row.armor } : {}) }
     : {};
-  // Effects the item no longer has are taken off: left out, the server would keep the row's (backend services/itemEffects.ts).
-  if (!fields.effects && row.effects?.length && !('name' in variant)) fields.effects = [];
+  // Effects that came with the item and that it no longer has are taken off: left out, the server would keep the row's (backend services/itemEffects.ts). Those set by hand stay.
+  if (!fields.effects && row.libraryEffects && row.effects?.length && !('name' in variant)) fields.effects = [];
   // A magic bonus the player set stays theirs; else the library item's own (armorOf).
   return { ...row, ...fields, ...(fields.armor && row.armor?.bonus ? { armor: { ...fields.armor, bonus: row.armor.bonus } } : {}), ...(ownNamed(row, item) && { name: row.name }), ...variant };
 };

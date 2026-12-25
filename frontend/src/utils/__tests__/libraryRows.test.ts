@@ -66,6 +66,8 @@ describe('the effects of an item', () => {
     expect(withLibraryItem([], item({ effects: null }))[0]).not.toHaveProperty('effects');
     expect(appliedItem(row, item({ effects: effects(2) })).effects).toEqual(effects(2));
     expect(appliedItem(row, item()).effects).toEqual([]);
+    // Set by hand on the row: the library's price does not cost it its effects.
+    expect(appliedItem({ ...row, libraryEffects: undefined }, item({ costCp: 300 })).effects).toEqual(effects(1));
     expect(appliedItem({ name: 'Ironwood Staff' }, item())).not.toHaveProperty('effects');
   });
 

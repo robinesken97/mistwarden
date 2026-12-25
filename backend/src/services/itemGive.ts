@@ -81,7 +81,7 @@ export function summary(item: Pick<ItemTemplate, 'kind' | 'damage' | 'properties
 /** The effects of the library's items together, for the row given of them: a magic variant does what its base and its entry do. */
 const effectsOf = (...items: Array<Pick<ItemTemplate, 'effects'> | null>) => {
   const effects = items.flatMap((item) => readEffects(item?.effects) ?? []).slice(0, EFFECTS_PER_SOURCE_MAX);
-  return effects.length > 0 ? { effects } : {};
+  return effects.length > 0 ? { effects, libraryEffects: true } : {};
 };
 
 /** The sheet's new inventory row, copied from the row applied, linked to the root. */
