@@ -25,6 +25,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The server works out a day of travel for a group by SRD 5.1: the miles, a Constitution save for each hour beyond eight, food, water and the exhaustion that follows. The DM looks first, then applies it. No screen uses it yet.
 - A long rest no longer takes off exhaustion that came from hunger or thirst until the character has had a day with full food and water. The food count on a sheet is its owner's and the DM's to read.
 
+### Added (attacks and casts take their part of the turn, on the server)
+- In a fight, an attack or a cast sent to the server marks what it takes on the creature's own turn: the first weapon attack marks the action, and Extra Attack or Multiattack counts down; an off-hand attack and the bonus attacks of Martial Arts, Flurry of Blows and Frenzy take the bonus action; Haste gives one attack more, and Action Surge the action again. A cast takes what its casting time says, once for all its rays. **Standard actions** in the campaign's settings decides: automatic refuses what is over, suggest marks and warns, by hand does nothing. The DM is only told.
+- A wizard, cleric, druid or paladin is told, or refused, when a spell is not prepared; rituals, items, scrolls and spells a feature gives are left out.
+- The advantage from Help ends after the first attack of the ally it names, and a rage with Frenzy ends with one level of exhaustion.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.
