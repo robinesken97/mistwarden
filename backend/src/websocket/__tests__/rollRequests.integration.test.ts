@@ -130,6 +130,28 @@ describe('asking', () => {
     expect((await told('bob')).map(([, p]) => p.creatureId)).toEqual(['wolf']);
   });
 
+  it('names the token of the character only where its player is sent it', async () => {
+    const place = async (visible: boolean) => {
+      const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((tokens as Array<{ id: string }>).map((t) => (t.id === 'aldra' ? { ...t, visible } : t))) } });
+    };
+    await ask([{ tokenId: 'aldra' }], STRENGTH);
+    expect((await told('alice')).at(-1)![1]).toMatchObject({ creatureId: aliceId, tokenId: 'aldra' });
+    await place(false);
+    try {
+      await ask([{ tokenId: 'aldra' }], STRENGTH);
+      expect((await told('alice')).at(-1)![1]).toMatchObject({ creatureId: aliceId, tokenId: null });
+    } finally { await place(true); }
+  });
+
+  it('is forgotten with its campaign, another\'s kept', async () => {
+    const request = await ask([{ characterId: aliceId }], STRENGTH);
+    clearRollRequests(randomUUID());
+    expect((await openRollRequests(campaignId, 'GM', ids.gm)).states.map((s) => s.requestId)).toEqual([request.requestId]);
+    clearRollRequests(campaignId);
+    expect((await openRollRequests(campaignId, 'GM', ids.gm)).states).toEqual([]);
+  });
+
   it('is the DM\'s alone, of creatures there are', async () => {
     for (const who of ['alice', 'spec'] as const) {
       expect(await call(who, 'check.request', { targets: [{ characterId: aliceId }], check: STRENGTH })).toEqual({ ok: false, error: 'Only the DM can ask for a check' });
@@ -159,7 +181,8 @@ describe('answering', () => {
     const rolled = await answer('alice', request, aliceId);
     expect(rolled).toEqual({ ok: true, creatureId: aliceId, total: expect.any(Number), rollId: expect.any(String) });
     expect(await prisma.diceRoll.findUniqueOrThrow({ where: { id: rolled.rollId } })).toMatchObject({ expression: '1d20+7', secret: false, purpose: 'Strength (Intimidation) Check', characterName: 'Aldra', kind: 'check', userId: ids.alice });
-    expect(await answer('alice', request, aliceId)).toEqual({ ok: false, error: 'That check is rolled already' });
+    expect(await answer('alice', request, aliceId)).toEqual({ ok: false, error: NOT_ASKED });
+    expect(await answer('gm', request, aliceId)).toEqual({ ok: false, error: 'That check is rolled already' });
     expect(await prisma.diceRoll.count({ where: { campaignId, userId: ids.alice, rolledAt: { gte: (await prisma.diceRoll.findUniqueOrThrow({ where: { id: rolled.rollId } })).rolledAt } } })).toBe(1);
     // The skill's own ability, a plain check and a save.
     expect(await expressionOf(await answer('alice', await ask([{ characterId: aliceId }], { kind: 'skill', skill: 'intimidation' }), aliceId))).toBe('1d20+3');
@@ -180,7 +203,9 @@ describe('answering', () => {
     }
     expect((await answer('spec', request, aliceId)).ok).toBe(false);
     expect((await answer('gm', request, aliceId)).ok).toBe(true);
-    expect((await told('alice')).at(-1)).toEqual(['check.answered', { requestId: request.requestId, creatureId: aliceId, total: expect.any(Number) }]);
+    expect((await told('alice')).slice(-2)).toEqual([
+      ['check.answered', { requestId: request.requestId, creatureId: aliceId, total: expect.any(Number) }], ['check.over', { requestId: request.requestId, verdict: null }],
+    ]);
   });
 
   it('rolls a creature from its stat block, for the GM and its player alone', async () => {
@@ -200,6 +225,15 @@ describe('answering', () => {
     expect((await answer('gm', request, 'blank')).error).toMatch(/no bonus to read/);
     expect(await expressionOf(await answer('gm', request, 'blank', { bonus: -1 }))).toBe('1d20-1');
     expect(await answer('alice', request, aliceId, { bonus: 30 })).toEqual({ ok: false, error: 'Only the DM can give the bonus' });
+  });
+
+  it('reads no +0 off a sheet with no scores', async () => {
+    await sheet(aliceId, { stats: {}, savingThrows: {} });
+    for (const check of [STRENGTH, FORCE, { kind: 'save', ability: 'dex' }]) {
+      const request = await ask([{ characterId: aliceId }], check);
+      expect((await answer('alice', request, aliceId)).error).toMatch(/no bonus to read/);
+      expect(await expressionOf(await answer('gm', request, aliceId, { bonus: 2 }))).toBe('1d20+2');
+    }
   });
 
   it('takes a d20 rolled at the table where the campaign rolls its dice there', async () => {
@@ -276,6 +310,25 @@ describe('what counts on the roll', () => {
     expect(await expressionOf(await rolledFor(FORCE))).toBe('1d20+3');
   });
 
+  it('a condition only the DM knows of, in no save the creature\'s player reads', async () => {
+    const wolf = async (conditions: string[], hiddenConditions: string[]) => {
+      const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((tokens as Array<{ id: string }>).map((t) => (t.id === 'wolf' || t.id === 'orc' ? { ...t, conditions, hiddenConditions } : t))) } });
+    };
+    const save = async (who: Who, id: string) => answer(who, await ask([{ tokenId: id }], { kind: 'save', ability: 'dex' }), id);
+    try {
+      await wolf(['Paralyzed'], ['paralyzed']);
+      expect(await expressionOf(await save('bob', 'wolf'))).toBe('1d20+1');
+      expect(await save('gm', 'orc')).toMatchObject({ total: null, automatic: true, success: false });
+      await wolf(['Restrained'], ['Restrained']);
+      expect(await expressionOf(await save('bob', 'wolf'))).toBe('1d20+1');
+      expect(await expressionOf(await save('gm', 'orc'))).toBe('2d20kl1+1');
+      // One the player is shown counts.
+      await wolf(['Restrained'], []);
+      expect(await expressionOf(await save('bob', 'wolf'))).toBe('2d20kl1+1');
+    } finally { await wolf([], []); }
+  });
+
   it('a condition that fails a save without a roll', async () => {
     await sheet(aliceId, { conditions: ['paralyzed'] });
     expect(await rolledFor({ kind: 'save', ability: 'dex' })).toEqual({ ok: true, creatureId: aliceId, total: null, success: false, automatic: true });
@@ -301,22 +354,46 @@ describe('the group\'s verdict', () => {
     const hidden = await ask([{ characterId: aliceId }], STRENGTH, { dc: 15 });
     expect(await high('alice', hidden, aliceId)).not.toHaveProperty('success');
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'done', verdict: 'success' });
-    expect((await told('alice')).map(([e]) => e)).toEqual(['check.prompt', 'check.answered']);
+    expect((await told('alice')).map(([e]) => e)).toEqual(['check.prompt', 'check.answered', 'check.over']);
     await high('alice', await ask([{ characterId: aliceId }], STRENGTH), aliceId);
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'done', successes: null, verdict: null });
     await high('alice', await ask([{ characterId: aliceId }], { kind: 'save', ability: 'dex' }, { dc: 10, showDc: true }), aliceId);
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'done', successes: 1, verdict: null });
-    expect((await told('alice')).map(([e]) => e)).not.toContain('check.over');
+    expect((await told('alice')).filter(([e]) => e === 'check.over').map(([, p]) => p.verdict)).toEqual([null, null, null]);
   });
 
   it('comes when the DM closes, who has not rolled being no success', async () => {
     const request = await ask([{ characterId: aliceId }, { characterId: bobId }, { tokenId: 'orc' }], STRENGTH, { dc: 15 });
     await high('alice', request, aliceId);
     expect((await call('gm', 'check.close', { requestId: request.requestId })).request).toMatchObject({ status: 'closed', successes: 1, missing: [bobId, 'orc'], verdict: 'failure' });
-    // Bob's prompt was open; Alice had answered and hears nothing.
+    // Bob's prompt was open; Alice's was over with her answer, and she hears nothing.
     expect((await told('bob')).at(-1)).toEqual(['check.over', { requestId: request.requestId, verdict: null }]);
-    expect((await told('alice')).map(([e]) => e)).toEqual(['check.prompt', 'check.answered']);
+    expect((await told('alice')).map(([e]) => e)).toEqual(['check.prompt', 'check.answered', 'check.over']);
     expect(await answer('bob', request, bobId)).toEqual({ ok: false, error: NOT_ASKED });
+  });
+
+  it('is told to a player who knows every creature asked, and else to none: over with their own answer', async () => {
+    const ofGroup = async (other: string, face: number) => {
+      heard.alice = [];
+      const request = await ask([{ characterId: aliceId }, { characterId: bobId }, { tokenId: other }], STRENGTH, { dc: 15, showDc: true });
+      await high('alice', request, aliceId);
+      const after = (await told('alice')).map(([e]) => e);
+      await low('bob', request, bobId);
+      await showing(face, () => answer('gm', request, other));
+      return { after, verdict: (await told('gm')).at(-1)![1].verdict, over: (await told('alice')).filter(([e]) => e === 'check.over').map(([, p]) => p.verdict) };
+    };
+    expect(await ofGroup('orc', 20)).toEqual({ after: ['check.prompt', 'check.answered'], verdict: 'success', over: ['success'] });
+    for (const [face, verdict] of [[20, 'success'], [1, 'failure']] as const) {
+      expect(await ofGroup('kept', face)).toEqual({ after: ['check.prompt', 'check.answered', 'check.over'], verdict, over: [null] });
+    }
+  });
+
+  it('waits for the last of a player\'s own creatures', async () => {
+    const request = await ask([{ characterId: bobId }, { tokenId: 'wolf' }, { characterId: aliceId }], STRENGTH);
+    await answer('bob', request, 'wolf');
+    expect((await told('bob')).map(([e]) => e)).toEqual(['check.prompt', 'check.prompt', 'check.answered']);
+    await answer('bob', request, bobId);
+    expect((await told('bob')).map(([e]) => e).slice(3)).toEqual(['check.answered', 'check.over']);
   });
 
   it('never comes of a request withdrawn', async () => {

@@ -23,6 +23,10 @@ describe('blockCheckBonus', () => {
     expect(blockCheckBonus(block, 'str', 'stealth')).toBe(4);
     expect(blockCheckBonus(block, 'cha')).toBe(-1);
   });
+  it('reads a bonus kept as text, and skills kept as one text', () => {
+    expect(blockCheckBonus({ ...block, skills: { stealth: '+6' } }, 'dex', 'stealth')).toBe(6);
+    expect(blockCheckBonus({ ...block, skills: 'Sleight of Hand +5, Stealth +6' }, 'str', 'sleightOfHand')).toBe(7);
+  });
   it('is null where the scores it needs are not there', () => {
     expect(blockCheckBonus(block, 'wis', 'perception')).toBeNull();
     expect(blockCheckBonus({ skills: { stealth: 5 } }, 'str', 'stealth')).toBeNull();

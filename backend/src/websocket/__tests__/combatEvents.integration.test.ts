@@ -1322,10 +1322,10 @@ describe('what decided a result, and what a player is sent of a cast', () => {
     }
   });
 
-  it('names what failed a save without a roll: a condition on the map to everyone, a DM-only one to the DM, players the plain fail', async () => {
+  it('names what failed a save without a roll: a condition on the map to everyone, a DM-only one to the DM, players the plain fail, and no such one counts where a player reads the save', async () => {
     await place({ orc: { conditions: ['Paralyzed'] }, golem: { conditions: ['Stunned'], hiddenConditions: ['Stunned'], controlledBy: ids.carl, statBlock: { ac: 87, savingThrows: { dex: 0 } } }, lurker: { visible: true, conditions: ['Petrified'], hiddenConditions: ['Petrified'] } });
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc', 'golem', 'lurker'], ability: 'dex', dc: 39 });
-    // Carl's creature waits for him as before; the automatic fail comes with his answer.
+    // Carl's creature waits for him, and he reads its save: what only the DM knows of does not count, and it is rolled.
     await until(() => !!targetOf('carl', eventId!, 'golem')?.pending, 'the golem\'s waiting save');
     expect(await ask('carl', 'combat.save', { eventId, tokenId: 'golem', choice: 'roll' })).toMatchObject({ ok: true });
     await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'resolved'), 'the resolved event');
@@ -1333,7 +1333,9 @@ describe('what decided a result, and what a player is sent of a cast', () => {
     expect(targetOf('gm', eventId!, 'orc')?.automatic).toEqual([{ result: 'fail', reason: 'Paralyzed' }]);
     expect(targetOf('gm', eventId!, 'lurker')).toMatchObject({ outcome: 'fail', automatic: [{ result: 'fail', reason: 'Petrified', hidden: true }] });
     expect(targetOf('gm', eventId!, 'lurker')).not.toHaveProperty('roll');
-    expect(targetOf('gm', eventId!, 'golem')?.automatic).toEqual([{ result: 'fail', reason: 'Stunned', hidden: true }]);
+    expect(targetOf('gm', eventId!, 'golem')).toMatchObject({ outcome: 'fail', roll: { total: expect.any(Number) } });
+    expect(targetOf('gm', eventId!, 'golem')).not.toHaveProperty('automatic');
+    expect(targetOf('carl', eventId!, 'golem')?.roll).toBeDefined();
     for (const who of PLAYERS) {
       expect(targetOf(who, eventId!, 'orc')).toMatchObject({ outcome: 'fail', automatic: [{ result: 'fail', reason: 'Paralyzed' }] });
       expect(targetOf(who, eventId!, 'golem')).toMatchObject({ outcome: 'fail' });

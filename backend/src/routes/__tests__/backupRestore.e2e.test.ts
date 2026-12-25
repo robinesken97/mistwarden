@@ -59,6 +59,7 @@ import {
   getState as getCombatState,
   setState as setCombatState,
 } from '../../websocket/initiativeState';
+import * as rollRequests from '../../services/rollRequests';
 import * as stealth from '../../services/stealth';
 import logger from '../../utils/logger';
 import * as setupGate from '../../middleware/setup';
@@ -690,6 +691,7 @@ describe('POST /api/admin/backups/restore', () => {
     // identity and role it cached from the database that was replaced.
     const ws = await createWsTestServer();
     const stealthCleared = jest.spyOn(stealth, 'clearAllStealth');
+    const requestsCleared = jest.spyOn(rollRequests, 'clearRollRequests');
     const campaignId = `restore-combat-${Date.now()}`;
     setCombatState(campaignId, { active: true, round: 3, currentTokenId: null, combatants: [] });
     try {
@@ -710,8 +712,10 @@ describe('POST /api/admin/backups/restore', () => {
       expect(await dropped).toBe('io server disconnect');
       expect(getCombatState(campaignId).active).toBe(false);
       expect(stealthCleared).toHaveBeenCalled();
+      expect(requestsCleared).toHaveBeenCalledWith();
     } finally {
       stealthCleared.mockRestore();
+      requestsCleared.mockRestore();
       clearCombatState(campaignId);
       await ws.close();
     }
