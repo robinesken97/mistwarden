@@ -2123,12 +2123,13 @@ export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean
 //
 // Neither SRD has a third caster, nor a half caster that counts its levels
 // rounded up in SRD 5.1: both multiclass texts name only the five full
-// casters and the Paladin and Ranger. The third caster here is a generic
-// kind for a class the library calls one (an imported book's), and its
-// numbers are a convention, marked where they are used.
+// casters and the Paladin and Ranger. The third caster and the half caster
+// that rounds up (`half-up`) here are generic kinds for a class the library
+// calls one (an imported book's), and their numbers are a convention, marked
+// where they are used.
 
 /** How a class casts: its own table's shape (backend validators/classes.ts ClassProgressionSchema). */
-export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
+export type CasterKind = 'full' | 'half' | 'half-up' | 'third' | 'pact' | 'none';
 
 /** The edition whose slot rules apply: the campaign's, 2014 where it says none. */
 export type SlotEdition = '2014' | '2024';
@@ -2189,7 +2190,7 @@ export const HALF_CASTER_SPELL_SLOTS_2014: readonly (readonly number[])[] = [
   [4, 3, 3, 3, 2],
 ];
 
-/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. */
+/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. Also a `half-up` caster's in both editions: the full table at half the level, rounded up. */
 export const HALF_CASTER_SPELL_SLOTS_2024: readonly (readonly number[])[] = [
   [2],
   [2],
@@ -2272,10 +2273,11 @@ const tableRow = (table: readonly (readonly number[])[], level: number) => table
 /**
  * Whether a class at its level has the Spellcasting feature (Pact Magic is
  * not it). A full caster from 1st level; a half caster from 2nd in SRD 5.1 and
- * from 1st in SRD 5.2 (each class's table); a third caster from 3rd (no SRD).
+ * from 1st in SRD 5.2 (each class's table); a half caster that rounds up from
+ * 1st in both, a third caster from 3rd (no SRD for either).
  */
 export function hasSpellcastingFeature(c: CasterClass, edition: SlotEdition): boolean {
-  if (c.kind === 'full') return c.level >= 1;
+  if (c.kind === 'full' || c.kind === 'half-up') return c.level >= 1;
   if (c.kind === 'half') return c.level >= (edition === '2024' ? 1 : 2);
   return c.kind === 'third' && c.level >= 3;
 }
@@ -2285,22 +2287,23 @@ export function singleClassSpellSlots(c: CasterClass, edition: SlotEdition): num
   if (!hasSpellcastingFeature(c, edition)) return nineSlots(undefined);
   const table = c.kind === 'full' ? FULL_CASTER_SPELL_SLOTS
     : c.kind === 'third' ? THIRD_CASTER_SPELL_SLOTS
-      : edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
+      : c.kind === 'half-up' || edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
   return nineSlots(tableRow(table, c.level));
 }
 
 /**
  * The level the Multiclass Spellcaster table is read at: all levels of a full
  * caster, half a half caster's rounded down (SRD 5.1) or up (SRD 5.2), each
- * class on its own; a third caster's third rounded down (no SRD: the
- * convention for one). Warlock levels never count. Only classes with the
+ * class on its own; a `half-up` caster's half rounded up in both, a third
+ * caster's third rounded down (no SRD: the conventions for them). Warlock levels never count. Only classes with the
  * Spellcasting feature count.
  */
 export function multiclassCasterLevel(classes: readonly CasterClass[], edition: SlotEdition): number {
   return classes.filter((c) => hasSpellcastingFeature(c, edition)).reduce((total, c) => total + (
     c.kind === 'full' ? c.level
-      : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
-        : Math.floor(c.level / 3)
+      : c.kind === 'half-up' ? Math.ceil(c.level / 2)
+        : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
+          : Math.floor(c.level / 3)
   ), 0);
 }
 

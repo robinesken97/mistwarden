@@ -25,7 +25,7 @@ export const CLASS_LIMITS = {
 } as const;
 
 export const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
-export const CASTER_KINDS = ['full', 'half', 'third', 'pact', 'none'] as const;
+export const CASTER_KINDS = ['full', 'half', 'half-up', 'third', 'pact', 'none'] as const;
 
 const ability = z.enum(ABILITIES);
 const featureName = z.string().trim().min(1).max(CLASS_LIMITS.maxFeatureNameLength);
