@@ -14,9 +14,10 @@
 
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
-import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
+import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
 import { METAMAGIC } from '../utils/rules/effects/castingOptions';
 import {
+  ANNOUNCED_MOMENTS,
   COMBAT_CONSEQUENCE_KINDS,
   COMBAT_EVENT_KINDS,
   COMBAT_EVENT_STAGES,
@@ -52,7 +53,7 @@ const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optiona
 /** The weapon an attack is made with, by name (the log's "attacks with Longsword"). */
 // Trimmed, and refused where nothing is left: the name labels the rolls (the sheet trims it too, combatRequests.ts).
 const weapon = z.object({ name: z.string().trim().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH) }).strict();
-const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict();
+const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional(), attack: z.boolean().optional() }).strict();
 const tokenIds = z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' });
 /** A cast's options (CombatCasting); whether the sheet has them and how many it may name is the server's check. */
 const casting = z.object({
@@ -72,7 +73,7 @@ const breakdown = z
 
 /** What an attack's damage roll is made of, as the request sends it and as a hit keeps it (CombatHit). */
 const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict();
-const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional() }).strict();
+const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional(), thrown: z.boolean().optional() }).strict();
 
 /** What a cast is made from besides the sheet's prepared spells: none of these asks for a prepared one. */
 export const CAST_FROM = ['ritual', 'item', 'scroll', 'feature'] as const;
@@ -226,9 +227,13 @@ const reactions = z.array(z.object({
   name,
   by: creature,
   ac: whole(0, 100).optional(),
-  damage: z.enum(['half', 'none']).optional(),
+  damage: z.enum(['half', 'less', 'none']).optional(),
+  reduced: amount.optional(),
+  disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
+  failed: z.literal(true).optional(),
   rollId: id.optional(),
+  hidden: z.literal(true).optional(),
 }).strict()).max(8);
 
 const storedEffect = z.unknown().refine((e) => e === undefined || JSON.stringify(e).length <= EFFECT_JSON_MAX, { error: 'Effect too large' }).optional();
@@ -278,6 +283,20 @@ const target = z.object({
   leftOut: z.enum(SAVE_LEFT_OUT).optional(),
 }).strict();
 
+/** An attack or a cast that waits before its roll (CombatAnnounced); its request is checked again where it goes on. */
+const announced = z.object({
+  at: z.enum(ANNOUNCED_MOMENTS),
+  request: z.unknown(),
+  by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict(),
+  empowered: whole(0, 100).optional(),
+  overchannel: z.literal(true).optional(),
+  frenzy: z.literal(true).optional(),
+  empty: z.literal(true).optional(),
+  behind: id.optional(),
+  turnId: id.optional(),
+  turnsBegun: whole(0, 1_000_000),
+}).strict();
+
 export const CombatEventSchema = z.object({
   id,
   kind: z.enum(COMBAT_EVENT_KINDS),
@@ -315,6 +334,9 @@ export const CombatEventSchema = z.object({
   action: weapon.optional(),
   feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
   melee: z.literal(true).optional(),
+  attackKind: z.enum(REACTION_ATTACKS).optional(),
+  announced: announced.optional(),
+  dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),

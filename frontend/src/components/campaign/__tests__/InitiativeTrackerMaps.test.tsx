@@ -54,8 +54,9 @@ beforeEach(() => {
 
 describe('a combatant whose token is on another map', () => {
   it('is rolled for on its own map', () => {
+    useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [{ ...moved, initiative: null }] });
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByTitle('Roll initiative for this token'));
+    fireEvent.click(screen.getByTitle('Roll initiative for this token.'));
     expect(emitInitiativeRoll).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'goblin', mapId: 'map-elsewhere' }));
   });
 

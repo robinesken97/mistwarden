@@ -42,7 +42,7 @@ import { damageByType, MAX_PARTS, type DamageRollPart } from '../utils/rules/eff
 import { readEffects } from '../utils/rules/effects/model';
 import type { HitPart } from '../utils/rules/effects/res';
 import type { CombatAttackRequest, CombatConsequence, CombatEvent, CombatFollowUp, CombatTarget } from '../utils/rules/effects/combatEvent';
-import { damageForOutcome, halveParts } from '../utils/rules/combatResolve';
+import { damageForOutcome, partsAfterReactions } from '../utils/rules/combatResolve';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { targetContext, type CreatureSize } from '../utils/rules/targetContext';
 import type { GridType } from '../utils/tokenCentre';
@@ -85,7 +85,7 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
 }
 
 /** Whether a request is a melee weapon attack: its range says so (up to 10 ft), as for the extra dice of a critical hit. */
-export const isMeleeAttack = (request: CombatAttackRequest): boolean => !request.spell && typeof request.weaponAttack?.range === 'number' && request.weaponAttack.range <= 10;
+export const isMeleeAttack = (request: CombatAttackRequest): boolean => !request.spell && typeof request.weaponAttack?.range === 'number' && request.weaponAttack.range <= 10 && !request.weaponAttack.thrown;
 
 /** The attack's damage with what its text or a feature adds to the hit itself and the request leaves out; the same damage where nothing is missing or no more fits. */
 export async function withPlainDamage(campaignId: string, actor: Token | null, request: CombatAttackRequest, mode: Mode): Promise<NonNullable<CombatAttackRequest['damage']>> {
@@ -108,7 +108,7 @@ async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, tar
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
   if (maxSize) {
     const map = await prisma.map.findUnique({ where: { id: event.targets[0].creature.mapId } });
-    const size = map && targetContext(actor, { ...target, ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
+    const size = map && targetContext(actor, { ...target, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
     if (!size) return 'size';
     if (SIZE_ORDER.indexOf(size) > SIZE_ORDER.indexOf(maxSize)) return false;
   }
@@ -319,8 +319,8 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
 async function addDamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, dealt: readonly HitPart[]): Promise<void> {
   if (dealt.length === 0) return;
   const own = event.damage?.parts ?? [];
-  // A reaction that halved the attack's damage did not halve this (SRD 5.1, Uncanny Dodge: "the attack's damage").
-  const met = target.reactions?.some((r) => r.damage === 'half') ? halveParts(own) : own;
+  // A reaction that lowered the attack's damage did not lower this (SRD 5.1, Uncanny Dodge: "the attack's damage").
+  const met = partsAfterReactions(own, target.reactions);
   const parts = addUp([...own, ...dealt]).slice(0, MAX_PARTS);
   event.damage = { rollId: null, traits: {}, ...event.damage, parts, total: parts.reduce((sum, p) => sum + p.amount, 0) };
   await redamage(campaignId, event, target, token, addUp([...met, ...dealt]));

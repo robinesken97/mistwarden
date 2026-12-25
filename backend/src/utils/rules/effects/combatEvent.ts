@@ -158,16 +158,25 @@ export const COMBAT_CONSEQUENCE_KINDS = ['condition', 'effect', 'moved', 'transf
  * window (services/reactions.ts). `ac`: the target's Armor Class after it
  * (a +5 to AC spell turns a hit into a miss; withheld as `CombatTarget.ac` is).
  * `damage`: what it does to this target's damage (a feature that halves an
- * attack's damage). `cancels`: on the event, the reaction stops the whole
- * event (a spell that counters a cast). The event is re-sent with the same id.
+ * attack's damage, or takes a number of points off it: `less`, `reduced` of them).
+ * `disadvantage`: the attack against this target was rolled with it. `cancels`:
+ * on the event, the reaction stops the whole event (a spell that counters a
+ * cast); `failed`, it was tried and did not. The event is re-sent with the same id.
  */
 export interface CombatReaction {
   name: string;
   by: CombatCreature;
   ac?: number;
-  damage?: 'half' | 'none';
+  damage?: 'half' | 'less' | 'none';
+  /** GMs only: the points `less` took off, before the target's defenses. */
+  reduced?: number;
+  disadvantage?: true;
   cancels?: true;
+  failed?: true;
+  /** The reaction's own roll. Withheld where the reactor's rolls are not the viewer's to read. */
   rollId?: string;
+  /** GMs only: a stat block's own (Parry), told to no player. */
+  hidden?: true;
 }
 
 /**
@@ -235,7 +244,8 @@ export interface CombatTarget {
   automatic?: CombatAutomatic[];
   /**
    * GMs only: the stat block traits (utils/rules/creatureTraits.ts) the server counted for this target: the attacker's in
-   * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude).
+   * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude; a character's
+   * Relentless Endurance), and what else gave the roll disadvantage (HEAVY_FOR_SMALL).
    */
   byTraits?: string[];
   /**
@@ -268,7 +278,8 @@ export interface CombatAutomatic {
  * Where an event stands. Damage and consequences are applied only once the
  * reaction window has closed:
  * - `rolled`: the rolls are made; outcomes are provisional.
- * - `awaitingReaction`: a reaction card is open (services/reactions.ts); a target may change the result.
+ * - `awaitingReaction`: a reaction card is open (services/reactions.ts); a target may change the result. Before the rolls too
+ *   (`announced`): the GMs are sent such an event as `rolled` without a roll, the others nothing of it.
  * - `resolved`: the window is closed and every outcome and amount is final, not yet applied (the GM's to accept under suggest).
  * - `applied`: hit points changed and consequences put on (or proposed), as the automation says.
  * An event no reaction can answer goes from `rolled` to `resolved` at once.
@@ -303,6 +314,33 @@ export interface CombatHit {
   /** The fight's turn the hit was made in: a use once per turn counts there, however late the answer comes. Absent outside a fight. */
   turnId?: string;
   /** How many turns the target had begun then, so that a reaction of a later turn is not spent on this hit (services/reactions.ts CardMoment). */
+  turnsBegun: number;
+}
+
+/** The windows an attack or a cast waits in before anything of it is rolled (model.ts ReactionMoment), in their order. */
+export const ANNOUNCED_MOMENTS = ['castSpell', 'allyAttacked'] as const;
+
+/**
+ * Server only: an attack or a cast that waits for reactions before anything of it is rolled, with what it was asked with, so
+ * that it goes on as asked, also after a restart (services/combatEvents.ts). Such an event goes to nobody but the GMs.
+ */
+export interface CombatAnnounced {
+  /** The window open now. */
+  at: (typeof ANNOUNCED_MOMENTS)[number];
+  /** The CombatRequest, read back through its schema, and who sent it. */
+  request: unknown;
+  by: { userId: string; role: 'GM' | 'PLAYER' };
+  /** The cast's options that touch its dice, as CombatHit's. */
+  empowered?: number;
+  overchannel?: true;
+  /** The attack starts a frenzy. */
+  frenzy?: true;
+  /** An area with nobody in it: nothing follows but the spell being countered, and nobody is told that there was nobody. */
+  empty?: true;
+  /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
+  behind?: string;
+  /** As CombatHit's. */
+  turnId?: string;
   turnsBegun: number;
 }
 
@@ -357,6 +395,12 @@ export interface CombatEvent {
   feature?: { name: string; effect?: unknown; immunity?: unknown };
   /** Server only: the attack is a melee weapon's, by the range its request names. */
   melee?: true;
+  /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */
+  attackKind?: 'melee' | 'ranged';
+  /** Server only: it waits before its roll. */
+  announced?: CombatAnnounced;
+  /** Server only: its open reaction card is the GMs' alone (a stat block's), so no player is told that one is open. */
+  dmWindow?: true;
   /** GMs only: the follow-ups offered to the attacker for a cost (rules/effects/model.ts Trigger `cost`), by name, and whether they were taken and their cost spent. */
   offered?: Array<{ name: string; spent: boolean }>;
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
@@ -408,7 +452,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'announced' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** GMs only. */
@@ -466,10 +510,10 @@ export interface CombatAttackRequest {
    * A weapon attack's range in feet (its reach for a melee weapon, up to 10 ft is melee), properties and ability
    * (rules/effects/attacks.ts OptionAttack), for the extra weapon dice a critical hit rolls (critDiceOf: Brutal Critical,
    * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `cover` is; without a range, no extra dice. A
-   * thrown melee weapon names its throw's range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
+   * thrown melee weapon names its throw's range and says `thrown`: it is no melee attack, whatever the range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
    * Fighting's rerolls, which touch the weapon's own dice (the first damage part) only, never a rider's (Divine Smite).
    */
-  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean };
+  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean; thrown?: boolean };
   /** The weapon's name, for the log; stored on the event as `weapon`. A stat block's action goes by its entry's name: what follows its hit is read there. */
   weapon?: { name: string };
   /**

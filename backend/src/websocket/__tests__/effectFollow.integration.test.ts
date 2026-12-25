@@ -19,6 +19,8 @@ import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { passTime } from '../../services/effectClock';
+import { endStatesOfUnconscious } from '../../services/unconsciousStates';
 import { castSpellEffect } from '../../utils/rules/effects/upcast';
 
 jest.setTimeout(20000);
@@ -159,5 +161,22 @@ describe('Darkvision: sight from effects', () => {
     expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
     expect('effectSightRadius' in (await tokA())).toBe(false);
     expect((await resent).mapData.tokens.find((t) => t.id === 'tokA')!.sightRadius).toBe(0);
+  });
+
+  it('one that waits for a state is on the token only while the state is: switched on, run out, its bearer unconscious', async () => {
+    const put = (effect: object) => call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect });
+    const glow = { name: 'Test Glow', source: { kind: 'manual', name: 'Test Glow' }, modifiers: [], duration: { rounds: 10 }, inState: { key: 'test-eyes', ends: ['unconscious'] } };
+    expect(await put({ name: 'Test Eyes', source: { kind: 'spell', name: 'Test Eyes' }, modifiers: [{ kind: 'sense', sense: 'darkvision', feet: 60, when: ['state:test-eyes'] }] })).toMatchObject({ ok: true });
+    expect('effectSightRadius' in (await tokA())).toBe(false);
+    expect(await put(glow)).toMatchObject({ ok: true });
+    expect((await tokA()).effectSightRadius).toBe(12);
+    await passTime(server.io, campaignId, { minutes: 1 });
+    expect('effectSightRadius' in (await tokA())).toBe(false);
+
+    expect(await put(glow)).toMatchObject({ ok: true });
+    expect((await tokA()).effectSightRadius).toBe(12);
+    await prisma.character.update({ where: { id: charA }, data: { data: sheet(0) } });
+    await endStatesOfUnconscious(server.io, campaignId, { characterId: charA });
+    expect('effectSightRadius' in (await tokA())).toBe(false);
   });
 });

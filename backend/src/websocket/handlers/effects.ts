@@ -15,9 +15,11 @@ import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectHid
 import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { dispelEffect } from '../../services/effectDispel';
+import { passSceneTime } from '../../services/sceneSaves';
 import { giveBackControl, passControlTime } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
-import type { EconomyActor } from '../../services/turnEconomy';
+import { campaignSettings, type EconomyActor } from '../../services/turnEconomy';
+import { restMinutes, tableRulesOf } from '../../utils/rules/tableRules';
 import { claimsServerSource, setConditionSource } from '../../services/bindingSources';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
@@ -218,7 +220,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * TIME.PASS — the GM lets time pass outside a fight.
-   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it.
+   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`.
    */
   socket.on('time.pass', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -230,8 +232,11 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = TimePassSchema.safeParse(data);
       if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
       const ended = await passTime(io, socket.campaignId, parsed.data);
+      // A rest is as long as the campaign's variant says, as passTime has it.
+      const minutes = 'rest' in parsed.data ? restMinutes(tableRulesOf((await campaignSettings(socket.campaignId)).rules).restVariant, parsed.data.rest) : parsed.data.minutes;
+      await passSceneTime(socket.campaignId, minutes);
       // The control an effect hands over counts its own rounds (services/effectControl.ts).
-      await passControlTime(socket.campaignId, 'rest' in parsed.data ? (parsed.data.rest === 'short' ? 60 : 480) : parsed.data.minutes);
+      await passControlTime(socket.campaignId, minutes);
       ack?.({ ok: true, ended });
     } catch (error) {
       logger.error('time.pass failed', { err: error });

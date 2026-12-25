@@ -23,7 +23,7 @@
  */
 
 import { rollReasons, type SourcedModifier } from './effects/evaluate';
-import type { AbilityKey, ContextTag, DamageType, Modifier, RollSelector } from './effects/model';
+import { MAGICAL_SLEEP, type AbilityKey, type ContextTag, type DamageType, type Modifier, type RollSelector } from './effects/model';
 import type { RollModeReason } from './fifthEdition';
 
 /** What the DM can say befalls a creature that a trait makes it suffer from. */
@@ -65,7 +65,8 @@ export const CREATURE_TRAITS: readonly CreatureTrait[] = [
   // Illusions have no tag: a spell's illusion counts as the spell it is.
   savesAgainst('Duergar Resilience', ['vsPoison', 'vsSpell', 'vsCharmed', 'vsParalyzed']),
   savesAgainst('Dwarven Resilience', ['vsPoison']),
-  savesAgainst('Fey Ancestry', ['vsCharmed']),
+  // Magic cannot put it to sleep either (sheetConditions.ts effectImmunities).
+  { name: 'Fey Ancestry', modifiers: [...savesAgainst('Fey Ancestry', ['vsCharmed']).modifiers, { kind: 'conditionImmunity', conditions: [MAGICAL_SLEEP] }] },
   savesAgainst('Gnome Cunning', ['vsMagic'], ['int', 'wis', 'cha']),
   // The Rakshasa's: the spells it cannot be affected by at all stay the DM's.
   savesAgainst('Limited Magic Immunity', ['vsMagic']),

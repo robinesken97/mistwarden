@@ -54,3 +54,9 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
 
 /** Whether an effect gives an aura of any kind: its holder radiates it while the effect is in force. */
 export const effectGivesAura = (effect: Pick<Effect, 'modifiers'>): boolean => effect.modifiers.some((m) => m.kind === 'aura');
+
+/**
+ * Whether an aura may begin or end as this effect does: it gives one, or it puts its creature in a state (`inState`,
+ * states.ts), which an aura of that creature's features may wait for. Such an effect has no modifiers of its own.
+ */
+export const effectTouchesAura = (effect: Pick<Effect, 'modifiers' | 'inState'>): boolean => effectGivesAura(effect) || effect.inState !== undefined;

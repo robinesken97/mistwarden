@@ -284,7 +284,9 @@ describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use
     const spear = { ...longsword, name: 'Spear', damageRoll: '1d6+3', damageType: 'piercing', properties: ['thrown (20/60)', 'versatile (1d8)'], additionalDamage: [{ label: 'Two-handed', damageRoll: '1d8+3', damageType: 'piercing' }], hands: 2 as const };
     const request = sent(spear, { situation: { thrownRange: 20 } });
     expect(request.damage).toEqual({ expression: '1d6+3', parts: [{ expression: '1d6+3', type: 'piercing' }] });
-    expect(request.weaponAttack).toEqual({ range: 20, properties: spear.properties, ability: 'str' });
+    expect(request.weaponAttack).toEqual({ range: 20, properties: spear.properties, ability: 'str', thrown: true });
+    // The same spear in melee is not.
+    expect(sent(spear).weaponAttack).not.toHaveProperty('thrown');
   });
 
   it('a rider\'s dice ride on the two-handed line as on the first: the weapon\'s own dice stay the first part', () => {

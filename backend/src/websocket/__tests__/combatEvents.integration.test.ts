@@ -996,7 +996,7 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
   it('a critical melee weapon hit rolls the attacker\'s extra weapon die (Savage Attacks); a ranged one, one without a range and a spell attack do not', async () => {
     await place({ orc: { position: { x: 2, y: 2 }, conditions: ['Paralyzed'] } });
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'] }) } });
-    const crit = async (weaponAttack?: { range?: number }, spell?: { name: string }) => {
+    const crit = async (weaponAttack?: { range?: number; thrown?: boolean }, spell?: { name: string }) => {
       // A shot from within 5 feet is an automatic critical too (rules/targetContext.ts autoCritReason).
       const { eventId } = await ask('alice', 'combat.request', {
         ...attack, mapId, autoCrit: true, ...(weaponAttack && { weaponAttack }), ...(spell && { spell }),
@@ -1008,10 +1008,53 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     };
     expect(await crit({ range: 80 })).toBe(21);
     expect(await crit({ range: 5 })).toBe(22);
+    // A melee weapon thrown at arm's length is a ranged attack (SRD 5.1, Thrown).
+    expect(await crit({ range: 5, thrown: true })).toBe(21);
     expect(await crit()).toBe(21);
     // A weapon attack that names no range is not read as melee; a spell attack rolls no weapon dice.
     expect(await crit({})).toBe(21);
     expect(await crit({ range: 5 }, { name: 'Shocking Grasp' })).toBe(21);
+  });
+
+  it('a heavy weapon gives a Small attacker disadvantage: an advantage cancels it, a settled roll stands, and the DM alone reads why', async () => {
+    const swing = async (race: string, over: object = {}, name = 'Greataxe') => {
+      await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), race }) } });
+      const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId, damage: undefined, weapon: { name }, roll: { expression: '1d20+100' }, ...over });
+      await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'resolved'), 'the resolved event');
+      for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toMatch(/heavy|small|byTraits/i);
+      const { roll, targets } = last('gm', eventId!)!;
+      return [roll?.mode, targets[0].byTraits];
+    };
+    const why = ['Heavy weapon for a Small creature'];
+    expect(await swing('Lightfoot Halfling')).toEqual(['disadvantage', why]);
+    expect(await swing('Human')).toEqual([undefined, undefined]);
+    expect(await swing('Rock Gnome', {}, 'Handaxe')).toEqual([undefined, undefined]);
+    // The request's own properties come first: a homebrew weapon.
+    expect(await swing('Rock Gnome', { weaponAttack: { range: 5, properties: ['heavy'] } }, 'Moonscythe')).toEqual(['disadvantage', why]);
+    expect(await swing('Rock Gnome', { roll: { expression: '2d20kh1+100' } })).toEqual([undefined, why]);
+    // The sheet counted it already, or its player settled the roll.
+    expect(await swing('Rock Gnome', { roll: { expression: '2d20kl1+100' } })).toEqual(['disadvantage', undefined]);
+    expect(await swing('Rock Gnome', { roll: { expression: '1d20+100', settled: true } })).toEqual([undefined, undefined]);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { conditionsOnRolls: 'suggest' } } });
+    expect(await swing('Rock Gnome')).toEqual([undefined, undefined]);
+  });
+
+  it('a hit that would bring a character with Relentless Endurance to 0 leaves it 1, spends the use, and is no drop in the event', async () => {
+    const hit = async (used: number) => {
+      await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), hp: { maximum: 40, current: 10, temporary: 0 }, featuresAndTraits: [{ name: 'Relentless Endurance', uses: { max: 1, used, recharge: 'long' } }] }) } });
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'bob' });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      return last('gm', eventId!)!.targets[0];
+    };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    const kept = await hit(0);
+    expect(kept).toMatchObject({ damage: { amount: 20, applied: true }, byTraits: ['Relentless Endurance'] });
+    expect(kept.consequences).toBeUndefined();
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data).toMatchObject({ hp: { current: 1 }, featuresAndTraits: [{ uses: { used: 1 } }] });
+    const fell = await hit(1);
+    expect(fell.byTraits).toBeUndefined();
+    expect(fell.consequences).toEqual([{ kind: 'down', status: 'applied' }]);
+    expect(await sheetHp(bobPcId)).toBe(0);
   });
 
   it('Improved Critical makes a 19 critical on a weapon attack, not on a spell attack; a spell attack\'s 20 stays one', async () => {

@@ -32,7 +32,6 @@ import { usePresenceSync } from '@/hooks/usePresenceSync';
 import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
 
 // Campaign components
-import { InvitePlayerButton } from '@/components/campaign/CampaignInfo';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
 // Lazy-loaded — MapCanvas is by far the largest component in the app; splitting
@@ -278,18 +277,13 @@ function CampaignPageContent() {
     ),
     session: <SessionPanels />,
     party: (
-      <div className="flex flex-col gap-y-6">
-        {/* The Campaign Info card is in ⋯ › Campaign info, Leave campaign in ⋯; the
-            Party tab keeps the DM's Invite Player at the top. */}
-        {userRole === 'GM' && <InvitePlayerButton />}
-        {/* Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are. */}
-        <div className="flex flex-col gap-y-(--block-gap)">
-          <CampaignRoster />
-          {/* Token Roster — GM only */}
-          {userRole === 'GM' && (
-            <TokenRoster onEditToken={editToken} />
-          )}
-        </div>
+      // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
+      <div className="flex flex-col gap-y-(--block-gap)">
+        <CampaignRoster onLeft={endTable} />
+        {/* Token Roster — GM only */}
+        {userRole === 'GM' && (
+          <TokenRoster onEditToken={editToken} />
+        )}
       </div>
     ),
     // The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact).

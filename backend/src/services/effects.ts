@@ -52,7 +52,6 @@ import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
 import { readConditionSource } from './areaConditions';
-import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
@@ -763,12 +762,14 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   await clearReplaced(ended);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
   if (outcome.ok) await setEffectConditions(io, member.campaignId, created);
-  // An effect that gives an aura (a generic aura from a spell) starts it at once: the map's zones are worked out again (services/areaZones.ts).
-  if (outcome.ok && created.length > 0 && effectGivesAura(effect)) {
-    await bestEffort('areas.auras', async () => aurasAfterEffects(io, member.campaignId, await prisma.activeEffect.findMany({ where: { id: { in: created } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } })));
-  }
+  if (outcome.ok) await startAuras(io, member.campaignId, created);
   return outcome.ok ? { ok: true, applied, pending, created } : outcome;
 }
+
+/** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts). */
+const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
+  if (ids.length > 0) await aurasAfterEffects(io, campaignId, await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } }));
+});
 
 /** What only the replaced rows had put on their targets comes off; no end hook runs (Haste's lethargy), as the spell goes on. */
 const clearReplaced = (ended: readonly EndedRow[]): Promise<void> => (ended.length > 0 ? clearEffectConditions(ended, { endHooks: false, concentration: false }) : Promise.resolve());
@@ -869,6 +870,7 @@ export async function acceptEffect(io: Server, member: EffectMember, id: string)
   await resendEffects(member.campaignId, io);
   await clearReplaced(ended);
   await setEffectConditions(io, member.campaignId, [id]);
+  await startAuras(io, member.campaignId, [id]);
   return { ok: true };
 }
 
