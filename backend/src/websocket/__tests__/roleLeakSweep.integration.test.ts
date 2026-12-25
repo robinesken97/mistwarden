@@ -4913,6 +4913,8 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
 
     // Her character's token in the DM's hands: Alice owns the sheet and does not control the token.
     await place(false, null);
+    // Everyone is sent the order anew, so that its copy can be read below.
+    forgetSentOrders();
     for (const who of WHO) heard[who] = [];
     sockets.gm.emit('map.change', { mapId });
     await hurt(wizardId, -(await now(wizardId)));
