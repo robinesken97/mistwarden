@@ -108,6 +108,7 @@ import {
   hasOutOfBounds,
 } from '@/utils/uvttImport';
 import type { UvttImportDecision } from '@/utils/uvttImport';
+import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { lightsDecidingPeriod } from '@/utils/lightsDecide';
 
 // The sketch's row button: as wide as its word, 40 px with a mouse.
