@@ -7,6 +7,7 @@ import { readDamageType } from '@/utils/rules/effects/res';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { NpcStatBlock } from '@/types';
 import type { Ability } from '@/utils/levelUp';
+import type { RollOption } from '@/utils/characterRolls';
 
 /** "Medium humanoid" and "CR 1/8": no alignment, no "(any race)". */
 export function typeParts({ creatureType, challengeRating }: Pick<NpcStatBlock, 'creatureType' | 'challengeRating'>): string[] {
@@ -53,6 +54,16 @@ export function damageGroups(description: string): Array<{ expression: string; t
     const type = readDamageType(found[2]);
     return { expression: found[1]!.replace(/\s+/g, ' '), ...(type && { type }) };
   });
+}
+
+/** Dice the prose joins by "plus" are one damage roll (a Bite's 2d10+6 and its 1d8 acid); anything else ("or") keeps a die of its own. */
+export function damageRolls(description: string, damage: RollOption[]): RollOption[] {
+  const between = description.split(/\b\d+d\d+(?:\s*[+-]\s*\d+)?/i);
+  return damage.reduce<RollOption[]>((rolls, option, i) => {
+    const last = rolls[rolls.length - 1];
+    if (!last || !/\bplus\b/i.test(between[i] ?? '')) return [...rolls, option];
+    return [...rolls.slice(0, -1), { ...last, expression: `${last.expression}+${option.expression}`, purpose: last.purpose.replace(/ \d+$/, '') }];
+  }, []);
 }
 
 /** The damage types a block is simply immune to, for the hit points' line; a qualified one ("from nonmagical attacks") is not one. */

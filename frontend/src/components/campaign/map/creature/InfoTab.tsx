@@ -13,6 +13,7 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
 import Markdown from '@/components/common/Markdown';
 import { xpText } from '@/utils/sheetMechanics';
+import { cn } from '@/utils/cn';
 import { said, hitDie } from './model';
 
 /** The library's creature this token was placed from: its description and where it comes from. */
@@ -33,7 +34,10 @@ function useLibraryCreature(token: Token) {
   return found && found.id === id ? found : null;
 }
 
-const SYMBOL = 'size-3.5 shrink-0';
+/** The sketch's line symbols keep 1.6 px of stroke at 14 px. */
+const SYMBOL = 'size-3.5 shrink-0 [stroke-width:1.6] [&_*]:[vector-effect:non-scaling-stroke]';
+/** Text in 20 px line boxes, measured by ink as the sketch: the half leading takes no room over or under it. */
+const TRIMMED = 'my-[calc((1cap-1.25rem)/2)] text-sm leading-5';
 
 export default function InfoTab({ token, statBlock }: { token: Token; statBlock: NpcStatBlock }) {
   const library = useLibraryCreature(token);
@@ -51,7 +55,7 @@ export default function InfoTab({ token, statBlock }: { token: Token; statBlock:
     <>
       {facts.length > 0 && (
         <RowGroup title="Details">
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm leading-5">
+          <dl className="-mt-1 -mb-[3px] grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm leading-5">
             {facts.map((fact) => (
               <div key={fact.label} className="contents">
                 <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted">{fact.icon}{fact.label}</dt>
@@ -63,12 +67,12 @@ export default function InfoTab({ token, statBlock }: { token: Token; statBlock:
       )}
       {description && (
         <RowGroup title="Description">
-          <div className="text-sm leading-5 break-words text-ink-secondary"><Markdown>{description}</Markdown></div>
+          <div className={cn(TRIMMED, 'break-words text-ink-secondary')}><Markdown>{description}</Markdown></div>
         </RowGroup>
       )}
       {notes && (
         <RowGroup title="Notes">
-          <p className="text-sm leading-5 whitespace-pre-wrap break-words text-ink-secondary">{notes}</p>
+          <p className={cn(TRIMMED, 'whitespace-pre-wrap break-words text-ink-secondary')}>{notes}</p>
         </RowGroup>
       )}
       {library?.source === 'srd' && <p className="mt-4 text-sm text-ink-secondary [text-box:trim-both_cap_alphabetic]"><b className="font-bold text-ink">Source:</b> SRD 5.1</p>}

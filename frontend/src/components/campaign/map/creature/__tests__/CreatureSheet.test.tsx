@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
@@ -29,11 +30,11 @@ function open(over: Partial<Token> = {}) {
   useGameStore.getState().setTokens([token(over)]);
   useStatBlockCards.setState({ cards: [], slots: 2 });
   render(
-    <ToastProvider>
-      <WebSocketContext.Provider value={{ socket: {}, joinedEpoch: 0 } as never}>
+    <QueryClientProvider client={new QueryClient()}><ToastProvider>
+      <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn() }, joinedEpoch: 0 } as never}>
         <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
       </WebSocketContext.Provider>
-    </ToastProvider>,
+    </ToastProvider></QueryClientProvider>,
   );
   act(() => { useStatBlockCards.getState().open('mage'); });
   return screen.getByRole('region', { name: 'Mage stat block' });
@@ -65,6 +66,21 @@ describe('the creature block', () => {
       tab(name);
       expect(card.querySelector('[data-head-turn]')).not.toBeNull();
     }
+  });
+
+  it('offers the standard actions under Actions, as buttons only in a fight', () => {
+    fight(17);
+    expect(within(open()).getByRole('button', { name: /Dodge/ })).toBeInTheDocument();
+  });
+
+  it('rolls dice joined by "plus" with one die, and "or" with two', () => {
+    const card = open({ statBlock: { ...block, actions: [
+      { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit. Hit: 17 (2d10 + 6) piercing damage plus 4 (1d8) acid damage.' },
+      { name: 'Spear', description: 'Melee Weapon Attack: +3 to hit. Hit: 4 (1d6 + 1) piercing damage, or 5 (1d8 + 1) piercing damage if used with two hands.' },
+    ] } });
+    fireEvent.click(within(card).getByRole('button', { name: /^Damage 2d10/ }));
+    expect(onRoll).toHaveBeenLastCalledWith(expect.anything(), '2d10+6+1d8', 'Bite Damage');
+    expect(within(card).getAllByRole('button', { name: /^Damage 1d[68]/ })).toHaveLength(2);
   });
 
   it('has no turn row outside a fight', () => {

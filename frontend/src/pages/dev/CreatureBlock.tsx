@@ -8,13 +8,18 @@ import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import StatBlockCards from '@/components/campaign/map/StatBlockCards';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
-import { noop, token, useWide } from './panelHarness';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { api } from '@/services/api';
+import { CAMPAIGN_ID, noop, token, useWide } from './panelHarness';
 
 const QUERY = new URLSearchParams(location.search);
+// The library creature behind the token: its description and source, as the Info tab reads them.
+api.getCreature = async () => ({ source: 'srd', statBlock: {} }) as never;
+const CAMPAIGN = { campaign: { id: CAMPAIGN_ID, automation: { movement: 'auto' } }, userRole: 'GM' } as unknown as React.ContextType<typeof CampaignContext>;
 
 const BANDIT = {
   creatureType: 'Medium humanoid (any race)', challengeRating: '1/8', alignment: 'Any non-lawful alignment', xp: 25,
-  ac: 12, speed: '30 ft.', hpMax: 11, hitDice: '2d8+2', armorDescription: 'Leather armor', languages: 'Any one language (usually Common)',
+  ac: 12, speed: '30 ft.', hpMax: 11, hitDice: '2d8+2', armorDescription: 'Leather armor', languages: 'Any one language (usually Common)', senses: 'passive Perception 10',
   abilities: { str: 11, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
   description: 'Bandits work the old trade roads in small gangs, often under a captain who plans the ambush. Most rob out of need and run once a fight turns against them. A few can be talked out of it for coin or a warm meal.',
   actions: [
@@ -33,10 +38,15 @@ const DRAGON = {
     { name: 'Multiattack', description: 'The dragon can use its Frightful Presence. It then makes three attacks: one with its bite and two with its claws.' },
     { name: 'Bite', description: 'Melee Weapon Attack: +11 to hit, reach 10 ft., one target. Hit: 17 (2d10 + 6) piercing damage plus 4 (1d8) acid damage.' },
     { name: 'Claw', description: 'Melee Weapon Attack: +11 to hit, reach 5 ft., one target. Hit: 13 (2d6 + 6) slashing damage.' },
+    { name: 'Tail', description: 'Melee Weapon Attack: +11 to hit, reach 15 ft., one target. Hit: 15 (2d8 + 6) bludgeoning damage.' },
     { name: 'Frightful Presence', description: 'Each creature of the dragon\'s choice must succeed on a DC 16 Wisdom saving throw or become frightened for 1 minute.' },
     { name: 'Acid Breath (Recharge 5-6)', description: 'The dragon exhales acid in a 60-foot line. Each creature in that line must make a DC 18 Dexterity saving throw, taking 54 (12d8) acid damage on a failed save.' },
   ],
-  legendaryActions: [{ name: 'Detect', description: 'The dragon makes a Wisdom (Perception) check.' }, { name: 'Wing Attack (Costs 2 Actions)', description: 'The dragon beats its wings.' }],
+  legendaryActions: [
+    { name: 'Detect', description: 'The dragon makes a Wisdom (Perception) check.' },
+    { name: 'Tail Attack', description: 'The dragon makes a tail attack.' },
+    { name: 'Wing Attack (Costs 2 Actions)', description: 'The dragon beats its wings. Each creature within 10 feet of the dragon must succeed on a DC 19 Dexterity saving throw or take 13 (2d6 + 6) bludgeoning damage and be knocked prone. The dragon can then fly up to half its flying speed.' },
+  ],
   lairActions: [{ name: 'Pools', description: 'Water within 120 feet of the dragon surges outward in a grasping tide.' }],
   regionalEffects: [{ name: 'Fouled Water', description: 'Water sources within 1 mile of the lair are fouled.' }],
 };
@@ -47,10 +57,11 @@ export default function CreatureBlock() {
     const dragon = QUERY.get('c') === 'dragon';
     const t: Token = token('c', dragon ? 'Adult Black Dragon' : 'Bandit', TokenType.NPC, TokenDisposition.HOSTILE, {
       statBlock: (dragon ? DRAGON : BANDIT) as unknown as NonNullable<Token['statBlock']>,
-      hp: dragon ? { current: 195, max: 195, temp: 0 } : { current: 9, max: 11, temp: 0 },
+      creatureTemplateId: 'srd',
+      hp: dragon ? { current: 119, max: 195, temp: 0 } : { current: 11, max: 11, temp: 0 },
     });
-    useGameStore.setState({ tokens: { c: t }, combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', initiative: 14 }] } : { active: false, combatants: [] }) as never });
-    useStatBlockCards.setState({ slots: 1, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });
+    useGameStore.setState({ tokens: { c: t }, combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
+    useStatBlockCards.setState({ slots: 2, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });
     return null;
   });
   useEffect(() => {
@@ -59,11 +70,13 @@ export default function CreatureBlock() {
   }, []);
   return (
     <ToastProvider>
+      <CampaignContext.Provider value={CAMPAIGN}>
       <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, getCreature: async () => ({ ok: false, error: '' }) }, joinedEpoch: 0 } as never}>
         <div className="relative h-screen overflow-hidden bg-[#14161b]">
           <StatBlockCards phone={!wide} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={noop} />
         </div>
       </WebSocketContext.Provider>
+      </CampaignContext.Provider>
     </ToastProvider>
   );
 }

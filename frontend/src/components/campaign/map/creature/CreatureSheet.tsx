@@ -28,6 +28,8 @@ import HeadFacts, { type HeadFact } from '@/components/sheet-head/HeadFacts';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
 import HeadTabs from '@/components/sheet-head/HeadTabs';
 import HeadTurn from '@/components/sheet-head/HeadTurn';
+import { TurnActions } from '@/components/sheet/tab-sheet/Actions';
+import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import type { Turn } from '@/components/sheet-head/turnState';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
@@ -166,7 +168,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
           creature
           name={name}
           type={typeParts(statBlock)}
-          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10" />}
+          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>*]:size-5!" />}
           buttons={buttons}
         />
         {max != null && (
@@ -188,7 +190,11 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       </div>
       <HeadTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
-        {tab === 'block' && <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} />}
+        {tab === 'block' && (
+          <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll}
+            // As the character sheet: buttons in a fight, else the one line to read.
+            standard={combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
+        )}
         {tab === 'info' && <InfoTab token={token} statBlock={statBlock} />}
         {tab === 'effects' && (
           <>

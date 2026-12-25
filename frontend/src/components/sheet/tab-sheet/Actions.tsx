@@ -16,7 +16,7 @@ import { useBonusMoves } from '@/components/character/useBonusMoves';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -60,7 +60,8 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
-  const dodging = useEffectsOfCharacter(characterId).find((e) => e.effect.name === 'Dodging' && !e.pending);
+  // A creature has no character (''): its effects and its Dodging stand on its token.
+  const dodging = useEffectsOfToken({ id: combatant.tokenId, characterId }).find((e) => e.effect.name === 'Dodging' && !e.pending);
   const target = useAttackTarget(characterId);
   const { showToast } = useToast();
   const [asking, setAsking] = useState<'ready' | 'shove' | null>(null);
@@ -76,7 +77,7 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
 
   const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push' } = {}) => {
     if (key === 'grapple' || key === 'shove') {
-      if (!target?.tokenId) { showToast('Select the creature on the map first.', 'info'); return; }
+      if (!target?.tokenId || target.tokenId === tokenId) { showToast('Select the creature on the map first.', 'info'); return; }
       if (key === 'shove' && !extra.shove) { setAsking(asking === 'shove' ? null : 'shove'); return; }
       setAsking(null);
       void socket.startContest({ tokenId, targetTokenId: target.tokenId, mapId: combatant.mapId, kind: key, ...(extra.shove && { shove: extra.shove }) }).then(said);
@@ -166,4 +167,6 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
   );
 }
 
+/** The same buttons under a creature's block. */
+export { Turn as TurnActions };
 export default Actions;

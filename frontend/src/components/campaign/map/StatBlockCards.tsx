@@ -247,14 +247,15 @@ function StatCard({ id, name, square, pinned, onPin, onClose, own, children }: {
       data-holds="block"
       aria-label={`${name} stat block`}
       onClickCapture={holdPressAfterMove}
-      className={cn('pointer-events-auto flex max-h-full min-h-0 flex-col text-ink', CARD_WIDTH, TABLE_CARD)}
+      // A creature's block stands edge to edge as its sketch: the float edge lies outside the card's measure.
+      className={cn('pointer-events-auto flex max-h-full min-h-0 flex-col text-ink', CARD_WIDTH, TABLE_CARD, own && 'border-0 shadow-[0_0_0_1px_var(--color-float-edge),0_8px_24px_rgb(0_0_0/0.5)]')}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
       {own ? own({
         grip,
         buttons: <>
-          {pinned !== null && <IconButton ghost size="hit" icon={Pin} label={pinned ? 'Unpin' : 'Pin'} title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open.'} active={pinned} aria-pressed={pinned} onClick={onPin} />}
-          <IconButton ghost size="hit" icon={X} label="Close" onClick={onClose} />
+          {pinned !== null && <IconButton ghost size="hit" icon={Pin} label={pinned ? 'Unpin' : 'Pin'} title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open.'} className="w-8" active={pinned} aria-pressed={pinned} onClick={onPin} />}
+          <IconButton ghost size="hit" icon={X} label="Close" onClick={onClose} className="-mr-1.5 w-8" />
         </>,
       }) : (
         <>

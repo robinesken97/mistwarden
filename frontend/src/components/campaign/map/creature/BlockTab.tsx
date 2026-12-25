@@ -25,7 +25,7 @@ import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { proficiencyWorkings, readSkillRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
-import { ABILITY_OF, damageGroups, reachParts, said, saveOf } from './model';
+import { ABILITY_OF, damageGroups, damageRolls, reachParts, said, saveOf } from './model';
 
 interface Entry { name: string; description: string }
 
@@ -33,10 +33,12 @@ interface Props {
   statBlock: NpcStatBlock;
   creature?: CreatureParts;
   onRoll: (expression: string, purpose: string) => void;
+  /** Dash, Disengage, Dodge and the rest, under the entries of "Actions". */
+  standard?: ReactNode;
 }
 
 /** The attack rows' die buttons (sheet/tab-sheet/fight/AttackBlock). */
-const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-6!';
+const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-[1.125rem]!';
 const TEXT = 'min-w-0 text-base font-bold [text-box:trim-both_cap_alphabetic]';
 const BUTTON = 'relative z-10 inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-[.42]';
 const HAIR = 'relative before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline';
@@ -59,7 +61,7 @@ function Pips({ left, max, word }: { left: number; max: number; word?: string })
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll }: Props) {
+export default function BlockTab({ statBlock, creature, onRoll, standard }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
 
@@ -81,8 +83,8 @@ export default function BlockTab({ statBlock, creature, onRoll }: Props) {
     const parts = [
       cost !== undefined && `Costs ${cost}`,
       counted?.spent && <span className="text-warning-ink">Spent</span>,
-      reach.reach && <span className="inline-flex items-center gap-1.5"><ArrowRightFromLine aria-hidden="true" className="size-3.5" />{reach.reach}</span>,
-      reach.range && <span className="inline-flex items-center gap-1.5"><Ruler aria-hidden="true" className="size-3.5" />{reach.range}</span>,
+      reach.reach && <span className="inline-flex items-center gap-1.5"><ArrowRightFromLine aria-hidden="true" className="-my-1 size-4.5" />{reach.reach}</span>,
+      reach.range && <span className="inline-flex items-center gap-1.5"><Ruler aria-hidden="true" className="-my-1 size-4.5" />{reach.range}</span>,
       counted?.count && <Pips {...counted.count} word="today" />,
       counted?.note,
     ].filter(Boolean) as ReactNode[];
@@ -96,7 +98,7 @@ export default function BlockTab({ statBlock, creature, onRoll }: Props) {
         )}
         {groups.length > 0 && (
           <div className={cn('flex min-h-10 min-w-0 flex-wrap items-center gap-2', rolls.attack && HAIR)}>
-            {rolls.damage.map((option, i) => <DieButton key={i} expression={option.expression} symbol aria-label={`Damage ${option.expression}`} onClick={() => roll(option)} className={DIE} />)}
+            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol aria-label={`Damage ${option.expression}`} onClick={() => roll(option)} className={DIE} />)}
             <DiceTerm groups={groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
           </div>
         )}
@@ -169,7 +171,12 @@ export default function BlockTab({ statBlock, creature, onRoll }: Props) {
   return (
     <>
       {group('Attacks', 'actions', attacks)}
-      {group('Actions', 'actions', others, 'Action', attacks.length)}
+      {(others.length > 0 || standard) && (
+        <RowGroup title="Actions">
+          {others.map((item, i) => entry('actions', item, attacks.length + i, 'Action'))}
+          {standard}
+        </RowGroup>
+      )}
       {group('Bonus actions', 'bonusActions', statBlock.bonusActions, 'Bonus Action')}
       {group('Reactions', 'reactions', statBlock.reactions, 'Reaction')}
       {!!statBlock.legendaryActions?.length && (
@@ -189,6 +196,8 @@ export default function BlockTab({ statBlock, creature, onRoll }: Props) {
       {group('Traits', 'traits', statBlock.traits, 'Trait')}
       {skills.length > 0 && (
         <RowGroup title="Skills">
+          {/* The rows' own air above the first word and under the last is no gap to the group heads (sketch: 16 to the words). */}
+          <div className="my-[calc((1cap-2.75rem)/2)] text-base">
           {skills.map((row) => {
             const name = row.isCustomSkill ? skillLabel(row.key) : row.label;
             const Icon = SKILL_ICONS[row.key as keyof typeof SKILL_ICONS];
@@ -207,6 +216,7 @@ export default function BlockTab({ statBlock, creature, onRoll }: Props) {
               </button>
             );
           })}
+          </div>
         </RowGroup>
       )}
       {defences.length > 0 && (
