@@ -786,6 +786,8 @@ function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mod
 function netAttack(name: string, origin: AttackOrigin, proficient: boolean, magic: number, mods: readonly SourcedModifier[], data: unknown): DerivedAttack {
   const { normal, long } = NET.rangeFt;
   const built = build({ name, origin, source: 'srd', ranged: true, ability: 'dex', proficient, magic, dice: '', damageType: 'piercing', range: long, properties: ['special', 'thrown', `range ${normal}/${long}`] }, mods, data, []);
+  // One attack with it however many the character has (NET): no "2 per action" on its row.
+  delete built.attacksPerAction;
   return { ...built, damageRoll: '', damageType: '', damage: breakdown([]) };
 }
 

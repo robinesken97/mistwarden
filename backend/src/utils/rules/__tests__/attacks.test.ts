@@ -367,6 +367,12 @@ describe('an equipped net', () => {
     expect(nets({ equipped: true }, false)[0]!.attackBonus).toBe(2);
   });
 
+  it('is one attack for a character with two: its row says no count', () => {
+    const two: SourcedModifier = { source: { kind: 'feature', name: 'Extra Attack' }, effectName: 'Extra Attack', modifier: { kind: 'attackCount', count: 2 } };
+    const rows = deriveAttacks({ stats: { dexterity: { score: 14 } }, proficiencyBonus: 3, inventory: [{ name: 'Net', equipped: true }, { name: 'Longbow', equipped: true }] }, [two]);
+    expect(rows.map((a) => [a.name, a.attacksPerAction?.count])).toEqual(expect.arrayContaining([['Longbow', 2], ['Net', undefined]]));
+  });
+
   it('is none while it lies in the pack', () => {
     expect(nets({ equipped: false })).toEqual([]);
   });

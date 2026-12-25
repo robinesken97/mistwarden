@@ -181,6 +181,15 @@ describe('healing by hand', () => {
     expect(healed(1).requestId).toBe(healed(0).requestId);
   });
 
+  it('other points for the open choice start it anew', async () => {
+    await lay();
+    await userEvent.click(button('Use Lay on Hands'));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Points' }), '{Control>}a{/Control}10');
+    await userEvent.click(button('Choose target'));
+    await press('orc');
+    expect(healed()).toMatchObject({ targets: [{ tokenId: 'orc', points: 10 }] });
+  });
+
   it('Without target opens the window with its list', async () => {
     await lay();
     await userEvent.click(button('Without target'));
