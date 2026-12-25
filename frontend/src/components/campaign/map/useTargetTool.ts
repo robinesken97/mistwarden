@@ -8,7 +8,7 @@
 // same whether or not another creature stands there.
 // ============================================
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Token } from '@/types';
 import type { ContextMap } from '@/utils/rules/targetContext';
 import { cancelTargets, clearTargetResult, pressTarget, rollWithoutTarget, tableSeen, takesCreatures, useTargets, type TargetChoice } from '@/stores/targetStore';
@@ -105,7 +105,8 @@ export function useTargetTool({
     if (before.area && !area && templateUp) putTemplateAway();
     else if (area && before.area === area && before.templateUp && !templateUp) cancelTargets();
   });
-  useEffect(() => pairTemplate(), [area, templateUp]);
+  // Before the paint: the tool's own card would flash up otherwise.
+  useLayoutEffect(() => pairTemplate(), [area, templateUp]);
 
   const press = useRef<{ x: number; y: number; id: string | null } | null>(null);
   const takes = owns && look !== null;

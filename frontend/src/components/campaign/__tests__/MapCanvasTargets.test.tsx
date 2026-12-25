@@ -8,6 +8,8 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 import { contact, mouse } from '@/test/pointer';
 
@@ -22,6 +24,7 @@ const h = vi.hoisted(() => {
     characters: [] as Array<{ id: string; userId: string; name: string; gameSystem?: string }>,
     maps: [] as Array<{ id: string; name: string }>,
     gameSystem: null as string | null,
+    joinedEpoch: 1,
   };
   const sent: Array<[string, unknown]> = [];
   const handlers = new Map<string, Set<(data: never) => void>>();
@@ -110,7 +113,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     useOptionalWebSocket: () => null,
     useWebSocket: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
+      return { socket: client, joinedEpoch: h.state.joinedEpoch, status: 'connected', reconnectCount: 0 };
     },
   };
 });
@@ -141,7 +144,8 @@ import { useGameStore } from '@/stores/gameStore';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useStatBlockCards } from '../map/statCardSlots';
-import { cancelTargets, chooseTargets, useTargets, type Sent, type TargetChoice } from '@/stores/targetStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { cancelTargets, chooseTargets, pressTarget, useTargets, type Sent, type TargetChoice } from '@/stores/targetStore';
 
 const MAP = {
   id: 'map-a', campaignId: 'campaign-1', name: 'Map A', imageUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, feetPerSquare: 5,
@@ -186,6 +190,9 @@ beforeAll(() => {
   class RO { observe() {} unobserve() {} disconnect() {} }
   Object.defineProperty(window, 'ResizeObserver', { value: RO, configurable: true });
 });
+/** The card of a placed area asks for the caster's spells. */
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+
 beforeEach(() => {
   h.sent.length = 0;
   send.mockClear();
@@ -194,7 +201,10 @@ beforeEach(() => {
   useTableChrome.setState({ asPlayerSlot: slot, noticeHeadSlot: null });
   useStatBlockCards.setState({ cards: [], head: null });
   useOpenSheet.setState({ asked: null });
-  useTargets.setState({ choice: null, marks: [], area: null, sending: false, refusal: null, result: null, last: null, drawn: null });
+  useTargets.setState({ choice: null, marks: [], area: null, sending: false, refusal: null, result: null, last: null, drawn: null, sent: {}, aside: [] });
+  useCombatEvents.setState({ events: {} });
+  useGameStore.getState().clearGameState();
+  h.state.joinedEpoch = 1;
   useGameStore.getState().setTokens([]);
   useGameStore.getState().selectToken(null);
   seat('PLAYER');
@@ -211,7 +221,7 @@ function seat(userRole: string, map: Partial<CampaignMap> = {}) {
 describe('a press while targets are chosen', () => {
   it('takes the creature, and neither selects it nor opens or moves anything', async () => {
     seat('GM');
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf);
     choose();
     click(3);
@@ -224,7 +234,7 @@ describe('a press while targets are chosen', () => {
   });
 
   it('a creature out of reach can be taken too', async () => {
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf, bandit);
     choose();
     expect([...looks.last!.marks]).toEqual([['wolf', 'can'], ['bandit', 'dim']]);
@@ -233,7 +243,7 @@ describe('a press while targets are chosen', () => {
   });
 
   it.each([{ kind: 'one' }, { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }] as const)('no details card lies over the map while $kind is chosen', (need) => {
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf);
     mouse.move(surface(), at(3));
     expect(screen.queryByText('Wolf')).not.toBeNull();
@@ -243,7 +253,7 @@ describe('a press while targets are chosen', () => {
   });
 
   it('empty ground and a drag that starts on a creature take nothing', () => {
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf);
     choose();
     click(6, 4);
@@ -254,7 +264,7 @@ describe('a press while targets are chosen', () => {
   });
 
   it('several are marked by finger; Escape lets the marks go, then the choice', () => {
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf, bandit);
     choose({ need: { kind: 'several', max: 3 } });
     for (const x of [3, 8]) { const f = contact('touch', 7); f.down(surface(), at(x)); f.up(surface(), at(x)); f.leave(surface()); }
@@ -267,7 +277,7 @@ describe('a press while targets are chosen', () => {
   });
 
   it('a press adds a ray, the same creature again too', () => {
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf);
     choose({ need: { kind: 'rays', count: 3 } });
     click(3);
@@ -276,7 +286,7 @@ describe('a press while targets are chosen', () => {
   });
 
   it('the keys step from the nearest on and Enter takes the one they stand on', async () => {
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, bandit, wolf);
     choose();
     expect(stepped()).toEqual(['Wolf', 'Bandit, out of reach']);
@@ -287,7 +297,7 @@ describe('a press while targets are chosen', () => {
 
   it('leaving the map, its actor going and Player Preview each end the choice', () => {
     seat('GM');
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf);
     choose();
     show(wolf);
@@ -309,13 +319,110 @@ describe('a press while targets are chosen', () => {
   });
 });
 
+/** A sword hit whose result stands in the bar. */
+const RESULT = { source: { key: 'sword', name: 'Longsword', symbol: null }, actorTokenId: 'pc', targets: ['wolf'], eventIds: ['e1'] };
+const FIREBALL = { need: { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } } } as const;
+
+describe('what else is up while targets are chosen', () => {
+  it('a creature chosen after an area leaves the Spell area tool away', () => {
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose({ ...FIREBALL, source: { key: 'fireball', name: 'Fireball', symbol: null } });
+    choose();
+    const tool = () => screen.getByRole('button', { name: 'Spell area' });
+    expect(tool()).toHaveAttribute('aria-pressed', 'false');
+    act(cancelTargets);
+    expect(tool()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('a press on a door places the area and leaves the door shut', async () => {
+    seat('GM', { wallSegments: [{ id: 'd1', x1: 400, y1: 500, x2: 500, y2: 500, type: 'door-closed' }] } as unknown as Partial<CampaignMap>);
+    render(<MapCanvas />, { wrapper });
+    show(actor);
+    choose(FIREBALL);
+    const door = { clientX: 450, clientY: 500 };
+    mouse.move(surface(), door);
+    mouse.down(surface(), door);
+    mouse.up(surface(), door);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith([], expect.objectContaining({ shape: 'sphere', sizeFt: 10 }), {}));
+    expect(h.sent.filter(([event]) => event === 'wall:update')).toEqual([]);
+  });
+
+  it('a right click takes nothing and opens no menu', () => {
+    seat('GM');
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose();
+    mouse.down(surface(), at(3), 2);
+    fireEvent.contextMenu(surface(), at(3));
+    mouse.up(surface(), at(3), 2);
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(state().choice).not.toBeNull();
+  });
+
+  it('a long press opens no menu; the finger let go takes the creature', async () => {
+    seat('GM');
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose();
+    vi.useFakeTimers();
+    const finger = contact('touch', 3);
+    finger.down(surface(), at(3));
+    act(() => { vi.advanceTimersByTime(700); });
+    vi.useRealTimers();
+    expect(screen.queryByRole('menu')).toBeNull();
+    finger.up(surface(), at(3));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+  });
+
+  it('two fingers that pinch take nothing, wherever they stand', () => {
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf, bandit);
+    choose();
+    const [one, two] = [contact('touch', 1), contact('touch', 2, false)];
+    one.down(surface(), at(3));
+    two.down(surface(), at(8));
+    two.move(surface(), at(10));
+    two.up(surface(), at(10));
+    one.up(surface(), at(3));
+    expect(send).not.toHaveBeenCalled();
+    expect(state().choice).not.toBeNull();
+  });
+});
+
+describe('what ends a result', () => {
+  const turn = (id: string) => act(() => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: id, combatants: [] } } as never));
+  it.each<[string, () => void]>([
+    ['the turn passing', () => turn('wolf')],
+    ['the table joined again after a lost connection', () => act(() => h.set({ joinedEpoch: 2 }))],
+    ['Player Preview', () => {
+      fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
+      fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
+    }],
+  ])('%s, but not a hit that still waits for its damage', (_, happens) => {
+    for (const open of [false, true]) {
+      h.state.joinedEpoch = 1;
+      seat('GM');
+      render(<MapCanvas />, { wrapper });
+      show(actor, wolf);
+      turn('pc');
+      useCombatEvents.setState({ events: { e1: { id: 'e1', awaitsDamage: open, damageQuestion: open ? {} : undefined } } } as never);
+      act(() => useTargets.setState({ result: RESULT }));
+      happens();
+      expect(state().result).toEqual(open ? RESULT : null);
+      cleanup();
+    }
+  });
+});
+
 describe('what a player may not know', () => {
   const fogged = { ...bandit, position: { x: 4, y: 10 } } as Token;
   /** On a map with fog it is lifted over the actor and the wolf only. */
   const lift = () => act(() => h.handlers.get('fog:cells')?.forEach((fn) => fn({ mapId: 'map-a', revealedCells: [182, 183] } as never)));
   /** Everything the choice tells: the keys' list, the marks, the bar's world. */
   const told = (...more: Token[]) => {
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf, ...more);
     lift();
     choose({ need: { kind: 'several', max: 3 } });
@@ -327,13 +434,12 @@ describe('what a player may not know', () => {
     return out;
   };
 
-  it('a fogged creature leaves everything as it is without it, and no list can mark it', async () => {
-    const { pressTarget } = await import('@/stores/targetStore');
+  it('a fogged creature leaves everything as it is without it, and no list can mark it', () => {
     seat('PLAYER', { fogEnabled: true });
     const without = told();
     expect(without.list).toEqual(['Wolf']);
     expect(told(fogged)).toEqual(without);
-    render(<MapCanvas />);
+    render(<MapCanvas />, { wrapper });
     show(actor, wolf, fogged);
     lift();
     choose({ need: { kind: 'several', max: 3 } });
@@ -357,10 +463,23 @@ describe('what a player may not know', () => {
     expect(list).toEqual(['Wolf', 'Unknown creature, out of reach']);
   });
 
+  it('a creature that goes into the fog leaves the selection, a DM keeps it', () => {
+    for (const [role, kept] of [['PLAYER', null], ['GM', 'wolf']] as const) {
+      seat(role, { fogEnabled: true });
+      render(<MapCanvas />, { wrapper });
+      show(actor, wolf);
+      lift();
+      act(() => useGameStore.getState().selectToken('wolf'));
+      show(actor, { ...wolf, position: { x: 4, y: 10 } } as Token);
+      expect(useGameStore.getState().selectedTokenId).toBe(kept);
+      cleanup();
+    }
+  });
+
   it('an area with an unseen creature in it is sent and told as an empty one', async () => {
     const sent = async (...more: Token[]) => {
       send.mockClear();
-      render(<MapCanvas />);
+      render(<MapCanvas />, { wrapper });
       show(actor, ...more);
       choose({ need: { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } } });
       mouse.move(surface(), at(8));

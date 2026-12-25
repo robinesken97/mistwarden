@@ -30,6 +30,11 @@ const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'au
 const slots = vi.hoisted(() => ({ mode: 'auto' }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
+const judged = vi.hoisted(() => vi.fn<(table: { map: { tokens: readonly { id: string }[] } }, target: string) => void>());
+vi.mock('../reach', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../reach')>();
+  return { ...real, judgeTarget: (...args: Parameters<typeof real.judgeTarget>) => { judged(args[0], args[1]); return real.judgeTarget(...args); } };
+});
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 
 const paladin = {
@@ -37,6 +42,7 @@ const paladin = {
   classes: [{ name: 'Paladin', level: 5 }], inventory: [{ name: 'Longsword', equipped: true }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
   spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [] },
 } as unknown as FifthEditionCharacterData;
+const sheet = { now: paladin };
 const token = (id: string, x: number, more: object = {}) => ({ id, name: id === 'orc' ? 'Orc' : 'Aldric', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more }) as unknown as Token;
 const roll = { attack: vi.fn(), damage: vi.fn() };
 const spent: RiderSpend[] = [];
@@ -44,7 +50,7 @@ const spent: RiderSpend[] = [];
 function Sheet() {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
-  const props = { character: character(paladin, { campaignId: 'k1' }), onRoll: roll.damage };
+  const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
   const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; } } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
@@ -55,9 +61,13 @@ function Sheet() {
 }
 const draw = () => {
   const client = new QueryClient();
-  client.setQueryData(turnSheetKey('c1'), paladin);
+  client.setQueryData(turnSheetKey('c1'), sheet.now);
   return render(<Sheet />, { wrapper: ({ children }) => <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
 };
+/** The sheet's weapons in place of the Longsword. */
+const armed = (...names: string[]) => { sheet.now = { ...paladin, inventory: names.map((name) => ({ name, equipped: true })) } as unknown as FifthEditionCharacterData; };
+/** What the last press sent. */
+const asked = () => (socket.requestCombat.mock.lastCall as unknown as [Record<string, unknown>])[0];
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
 const hit = (more: object = {}): CombatEventSent => ({
@@ -82,6 +92,7 @@ beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
   spent.length = 0;
+  sheet.now = paladin;
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile' }) }, tokenOrder: ['pc', 'orc'] });
   useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, sent: {}, aside: [] });
@@ -150,6 +161,30 @@ describe('the bar at the sheet\'s foot', () => {
     await act(async () => useGameStore.getState().selectToken('orc'));
     expect(socket.requestCombat).not.toHaveBeenCalled();
     expect(useTargets.getState().choice).not.toBeNull();
+  });
+
+  it('an off-hand weapon goes as the bonus action, the main one as the action\'s', async () => {
+    armed('Shortsword', 'Scimitar');
+    draw();
+    await userEvent.click(button(/^Roll Scimitar \(Off-hand\): to hit/));
+    await act(async () => pressTarget('orc'));
+    expect(asked().bonus).toBe('offHand');
+    arrives(hit());
+    await userEvent.click(button(/^Roll Shortsword: to hit/));
+    await act(async () => pressTarget('orc'));
+    expect(asked().bonus).toBeUndefined();
+  });
+
+  it('only the pressed target is judged, among the creatures drawn for the viewer', async () => {
+    useGameStore.setState(({ tokens }) => ({ tokens: { ...tokens, lurker: token('lurker', 1, { disposition: 'hostile' }) }, tokenOrder: ['pc', 'orc', 'lurker'] }));
+    useTargets.setState({ drawn: new Set(['pc', 'orc']) });
+    draw();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await act(async () => pressTarget('lurker'));
+    expect(judged).not.toHaveBeenCalled();
+    await act(async () => pressTarget('orc'));
+    expect(judged).toHaveBeenCalled();
+    for (const [table, target] of judged.mock.calls) expect([target, table.map.tokens.map((t) => t.id)]).toEqual(['orc', ['pc', 'orc']]);
   });
 
   it('several: the primary button counts them and is off at none', async () => {
