@@ -271,6 +271,22 @@ describe('a rule changed away from "propose" gives the turn\'s save back', () =>
     expect((await applied).deathSaves).toEqual({ successes: 1, failures: 0 });
   });
 
+  it('not of a save an accept took first: it counts, and the turn stays used', async () => {
+    fight();
+    const owner = await connect('owner');
+    await roll(owner);
+    const { findMany } = prisma.deathSaveProposal;
+    const spy = jest.spyOn(prisma.deathSaveProposal, 'findMany').mockImplementationOnce((async (args: Parameters<typeof findMany>[0]) => {
+      const rows = await findMany(args);
+      await prisma.deathSaveProposal.deleteMany({ where: { campaignId } });
+      return rows;
+    }) as never);
+    await closeRollProposals(campaignId, { again: true });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(deathSaveRolledNow(campaignId)).toBe(true);
+  });
+
   it('of one owed from a passed turn, which is owed again', async () => {
     fight('goblin');
     oweDeathSave(campaignId, characterId);

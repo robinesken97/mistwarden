@@ -13,7 +13,7 @@
  */
 
 import type { Server } from 'socket.io';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { deathSavesMode, type DeathSaveChange } from '../utils/rules/hitPoints';
@@ -98,9 +98,16 @@ export async function keepRoll(id: string, step: DeathSaveStep, change: DeathSav
  */
 export async function closeRollProposals(campaignId: string, { characterId, again = false }: { characterId?: string; again?: boolean } = {}): Promise<void> {
   await bestEffort('deathSave.proposals closed', async () => {
-    const rows = await prisma.deathSaveProposal.findMany({ where: { ...openRolls(campaignId), characterId }, select: { id: true, characterId: true, step: true } });
-    if (rows.length === 0) return;
-    await prisma.deathSaveProposal.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    const found = await prisma.deathSaveProposal.findMany({ where: { ...openRolls(campaignId), characterId }, select: { id: true } });
+    // One by one, read as deleted: an accept may take a row first (its save counts), a roll in the air may be kept meanwhile.
+    const rows: { characterId: string; step: Prisma.JsonValue }[] = [];
+    for (const { id } of found) {
+      try {
+        rows.push(await prisma.deathSaveProposal.delete({ where: { id }, select: { characterId: true, step: true } }));
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025')) throw error;
+      }
+    }
     for (const { characterId: id, step } of again ? rows : []) {
       // A roll still in the air gives its own back (deathSave.roll).
       if (isStep(step) && step.kind === 'roll' && step.turn) unmarkDeathSaveRolled(campaignId, step.turn === 'owed' ? id : undefined, step.turn);
