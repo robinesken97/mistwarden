@@ -239,6 +239,14 @@ describe('items', () => {
     expect(on.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`)[0].body).toEqual({ itemId: ITEM, quantity: 2 });
   });
 
+  it('gives an item its player does not know, with what the DM says of it and of its curse', async () => {
+    const h = harness({ coGm: true }, give);
+    for (const unidentified of [{ name: 'Slim sword' }, { name: 'Odd axe', notes: 'Notched', looksLike: ITEM, curse: { text: 'Kept close', bindsAttunement: true } }, { name: 'Black plate', curse: false }]) {
+      expect(JSON.parse((await h.call('give_item', { campaignId: C, characterId: CHAR, itemId: ITEM, unidentified })).text)).toMatchObject({ added: true });
+      expect(h.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`).at(-1)!.body).toEqual({ itemId: ITEM, quantity: 1, unidentified });
+    }
+  });
+
   it('imports items as a dry run unless asked otherwise', async () => {
     await mkdir(path.join(dir, 'files'));
     await writeFile(path.join(dir, 'files', 'gear.md'), '## Reed Rope\n');

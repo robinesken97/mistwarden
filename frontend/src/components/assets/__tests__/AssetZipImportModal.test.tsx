@@ -107,7 +107,8 @@ describe('the ZIP import dialog', () => {
     chooseZip();
     fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
 
-    expect(await screen.findByText('and 1,200 more', {}, { timeout: 3000 })).toBeInTheDocument();
+    // One line under the list: the ring's column without its height (.row-more), so its own ink counts.
+    expect((await screen.findByText('and 1,200 more', {}, { timeout: 3000 })).closest('.row')).toHaveClass('row-more');
     expect(screen.getByText('They have the same name and tags.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/^0 imported, 1,201 already in the library$/);
     expect(screen.getByRole('status')).not.toContainElement(screen.getByText('wolf.png'));

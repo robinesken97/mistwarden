@@ -100,7 +100,10 @@ describe('Administration › Library', () => {
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for The Amber Codex' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(screen.getByText(/everything it brought: 1 class, 2 feats/)).toBeInTheDocument();
+    // Each kind the book brought is a row with its count; a kind it has none of is left out.
+    expect(within(screen.getByRole('list', { name: 'Deleted' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Classes1', 'Feats2']);
+    expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Copied content kept');
+    expect(screen.getByText(/This cannot be undone\./)).toBeInTheDocument();
     expect(api.deleteAdminLibrarySource).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete The Amber Codex' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.deleteAdminLibrarySource).toHaveBeenCalledWith('custom:abc'));
@@ -156,9 +159,8 @@ describe('Administration › Library', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
 
     // Feats only from the file in which nothing else was found.
-    expect(await within(dialog).findByText('3 spells')).toBeInTheDocument();
-    expect(within(dialog).getByText('2 feats')).toBeInTheDocument();
-    expect(within(dialog).getByText('5 items')).toBeInTheDocument();
+    const foundRows = within(await within(dialog).findByRole('list', { name: 'Found' })).getAllByRole('listitem');
+    expect(foundRows.map((li) => li.textContent)).toEqual(['Spells3', 'Items5', 'Feats2']);
     expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.objectContaining({ sourceTag: 'abc', edition: '2024', dryRun: true }));
     expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
 
@@ -198,17 +200,38 @@ describe('Administration › Library', () => {
     expect(replace).not.toBeChecked();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
 
-    expect(await within(dialog).findByText('2 creatures')).toBeInTheDocument();
-    expect(within(dialog).getByText(', 1 kept as stored')).toBeInTheDocument();
-    expect(within(dialog).getByText(', 2 with a description')).toBeInTheDocument();
-    expect(within(dialog).getByText('1 warning to check')).toBeInTheDocument();
-    expect(within(dialog).getByText('marsh.md, line 3, Reed Toad: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added')).toBeInTheDocument();
+    const found = await within(dialog).findByRole('list', { name: 'Found' });
+    expect(found).toHaveTextContent('Creatures2 with a description1 kept as stored2');
+    expect(within(dialog).getByText('1 warning to check.').closest('[role="status"]')).not.toBeNull();
+    // The warnings are a group of their own, open, a row each.
+    const warnings = within(dialog).getByRole('list', { name: 'Warnings' });
+    expect(within(warnings).getByRole('listitem')).toHaveTextContent('Reed Toadmarsh.md, line 3: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added');
     expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.not.objectContaining({ replaceExisting: true }));
 
     // Switching it on asks for a new check, which sends it.
     await userEvent.click(replace);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
-    await within(dialog).findByText('2 creatures');
+    await within(dialog).findByRole('list', { name: 'Found' });
     expect(api.importCreatureMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, replaceExisting: true }));
   });
+
+  it('counts the warnings past the 300th in the last row of their group', async () => {
+    const none = { dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 0 }, rows: [] };
+    const rows = Array.from({ length: 305 }, (_, i) => ({ line: i + 1, name: `Toad ${i + 1}`, status: 'imported', warnings: ['looks split'] }));
+    api.importCreatureMarkdown.mockResolvedValue({ dryRun: true, counts: { imported: 305, updated: 0, skipped: 0, errors: 0 }, rows });
+    api.importSpellMarkdown.mockResolvedValue(none);
+    api.importItemMarkdown.mockResolvedValue(none);
+    api.importOptionMarkdown.mockResolvedValue(none);
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, [new File(['# x'], 'marsh.md', { type: 'text/markdown' })]);
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+
+    const items = within(await within(dialog).findByRole('list', { name: 'Warnings' })).getAllByRole('listitem');
+    expect(items).toHaveLength(301);
+    expect(items[300]).toHaveTextContent('and 5 more');
+  }, 15000);
 });
