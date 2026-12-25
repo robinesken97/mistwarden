@@ -1745,8 +1745,9 @@ describe('a hidden trap a player passes, then found', () => {
   const DISPEL = 19;
   const DISABLE = 23;
   const LABEL = `Dart trap ${runId}`;
+  // 9d10 is hexadecimal too: not within an id.
   const RULES: Forms = {
-    'a dc': new RegExp(`Dc":(${DETECT}|${DISPEL}|${DISABLE})\\b`), 'a field of it': /detectDc|disableDc|dispelDc|"disabled"/, dice: /9d10|"necrotic"/, condition: /"condition"|poisoned/, kind: /"undead"/, 'the save': /"saveDc":\d|"saveAbility":"con"/,
+    'a dc': new RegExp(`Dc":(${DETECT}|${DISPEL}|${DISABLE})\\b`), 'a field of it': /detectDc|disableDc|dispelDc|"disabled"/, dice: /(?<![\w-])9d10(?![\w-])|"necrotic"/, condition: /"condition"|poisoned/, kind: /"undead"/, 'the save': /"saveDc":\d|"saveAbility":"con"/,
   };
   const quiet = {} as Record<Who, Array<[string, unknown]>>;
   const passing = {} as Record<Who, Array<[string, unknown]>>;
@@ -1856,9 +1857,12 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
   let trapId = '';
   let pitId = '';
   let history = '';
+  let before: { playersSeeTargetNumbers: boolean };
   beforeAll(async () => {
-    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
-    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' } } });
+    const { automation, playersSeeTargetNumbers } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    before = { playersSeeTargetNumbers };
+    // Off, so the DC to get free is no target number the table is shown (services/effects.ts escapeTold).
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' }, playersSeeTargetNumbers: false } });
     // The orc beside the hidden creature, everyone else out of the darts' range.
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens().map((t) => ({ ...t, position: { orc: { x: 10, y: 9 }, [HIDDEN_TOKEN]: { x: 10, y: 10 }, pc: { x: 1, y: 1 }, bob: { x: 2, y: 1 } }[t.id] ?? t.position }))) } });
     const { x, y } = tokenCentre({ position: { x: 9, y: 10 }, size: { width: 1, height: 1 } }, FRAME);
@@ -1896,6 +1900,7 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
   });
   afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: before });
     await prisma.mapArea.deleteMany({ where: { id: { in: [trapId, pitId] } } });
     await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], equals: LABEL } } });
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
@@ -1932,6 +1937,32 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
     for (const who of MEMBERS) {
       expect(pits(who).length).toBeGreaterThan(1);
       for (const area of pits(who)) expect(area).not.toHaveProperty('fallFt');
+    }
+  });
+
+  it('tells the DC to get free of it to Alice alone, once it holds her, and never its save\'s', async () => {
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' } } });
+    const from = Object.fromEntries(WHO.map((who) => [who, heard[who].length])) as Record<Who, number>;
+    const net = await ask('gm', 'area:add', { mapId, area: {
+      kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 75, anchorY: 25, label: LABEL, onceOnly: false, saveAbility: 'dex', saveDc: SAVE_DC, condition: 'prone', conditionLasts: 'removed', conditionAlways: 'restrained', escapeDc: ESCAPE, escapeAbility: 'str',
+    } });
+    expect(net).toMatchObject({ ok: true });
+    try {
+      const cards = of('gm', 'trigger.fired').length;
+      expect(await ask('gm', 'trigger.fire', { mapId, areaId: net.id!, tokenId: 'pc' })).toMatchObject({ ok: true });
+      await until(() => of('gm', 'trigger.fired').length > cards, 'the net\'s card');
+      expect(await ask('gm', 'trigger.resolve', { id: (of('gm', 'trigger.fired').at(-1) as { id: string }).id, choice: 'resolve' })).toMatchObject({ ok: true });
+      await until(() => JSON.stringify(heard.gm.slice(from.gm).filter(([e]) => e === 'effects.state')).includes(`"escape":{"dc":${ESCAPE}`), 'the net on her');
+      await barrier();
+      const got = (who: Who) => JSON.stringify(heard[who].slice(from[who]));
+      expect(got('alice')).toMatch(new RegExp(`"escape":\\{"dc":${ESCAPE},"ability":"str"\\}`));
+      expect(got('alice')).not.toMatch(new RegExp(`[dD][cC]":${SAVE_DC}\\b|DC ${SAVE_DC}`));
+      for (const who of MEMBERS.filter((m) => m !== 'alice')) expect(got(who)).not.toMatch(new RegExp(`"escape":|DC ${ESCAPE}|DC ${SAVE_DC}`));
+    } finally {
+      await prisma.mapArea.deleteMany({ where: { id: net.id! } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId, effect: { path: ['name'], equals: LABEL } } });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
     }
   });
 

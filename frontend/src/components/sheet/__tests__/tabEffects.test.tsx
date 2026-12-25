@@ -4,7 +4,7 @@
  * concentration did, on the new rows. A reader without `live` and without a connection has nothing to press.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '@/contexts/AuthContext';
@@ -166,6 +166,20 @@ describe('breaking free', () => {
     const ids = socket.escapeEffect.mock.calls.map(([data]) => (data as { requestId: string }).requestId);
     expect(ids[1]).toBe(ids[0]);
     expect(ids[2]).not.toBe(ids[1]);
+  });
+
+  it('is a new try on another turn, where the last answer was lost', async () => {
+    socket.escapeEffect.mockResolvedValue({ ok: false, error: 'No answer from the server.', local: true });
+    const turn = (round: number) => act(() => useGameStore.setState({ combat: { active: true, round, currentTokenId: 't1', combatants: [] } as never }));
+    const panel = held(net());
+    turn(1);
+    await press(panel, 'Net', 'Escape Net');
+    await press(panel, 'Net', 'Escape Net');
+    turn(2);
+    await press(panel, 'Net', 'Escape Net');
+    const ids = socket.escapeEffect.mock.calls.map(([data]) => (data as { requestId: string }).requestId);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 });
 

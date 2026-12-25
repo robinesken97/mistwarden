@@ -162,7 +162,8 @@ export async function giveAreaCondition(
   const condition = area.condition as EffectCondition;
   const gm = await prisma.campaignMembership.findFirst({ where: { campaignId, role: 'GM' }, select: { userId: true } });
   const spellEscape = spellAreaCondition(await areaSpellName(prisma, area))?.escape;
-  // A trap's own check frees from the condition no save prevents, else from the save's. The DC is the DMs' (areaZones.ts escapeText).
+  // A trap's own check frees from the condition no save prevents, else from the save's: the effect carries it (`escape`), and its DC goes to
+  // who controls the creature it holds (services/effects.ts projectEffects). A spell's area only says so: its DC is the caster's.
   const escape = trapEscape(area, condition) ? `${ABILITY_LABELS[area.escapeAbility as AbilityKey]} check to get free`
     : spellEscape && `${spellEscape} against the spell save DC; on a success you are free`;
   const rounds = area.conditionLasts === 'rounds' || area.conditionLasts === 'save' ? area.conditionRounds : null;
@@ -174,6 +175,7 @@ export async function giveAreaCondition(
     name, source: { kind: 'area', name, id: conditionSourceId(bond, area.id) }, modifiers: [{ kind: 'condition', condition }], tone: 'harmful',
     ...(rounds && { duration: { rounds } }),
     ...(hooks.length > 0 && { hooks }),
+    ...(trapEscape(area, condition) && { escape: { dc: area.escapeDc!, ability: area.escapeAbility as AbilityKey } }),
   };
   const id = randomUUID();
   const made = await withMapsLocked([area.mapId], async (tx) => {

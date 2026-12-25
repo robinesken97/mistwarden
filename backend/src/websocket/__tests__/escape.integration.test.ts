@@ -10,6 +10,7 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import * as dice from '../../services/dice';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 
@@ -179,6 +180,21 @@ describe('the action it takes', () => {
     expect(await rolls()).toHaveLength(1);
   });
 
+  it('is given back where the holder\'s dice are refused after its own fell', async () => {
+    fight();
+    const id = await grapple();
+    const original = dice.rollForMember;
+    const spy = jest.spyOn(dice, 'rollForMember').mockImplementation((...args) => ((args[2] as { purpose: string }).purpose === 'Athletics (Grapple)'
+      ? Promise.resolve({ ok: false, status: 400, error: 'No dice' }) : original(...args)));
+    try {
+      expect(await escape(player, id)).toEqual({ ok: false, error: 'No dice' });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(action()).toBe(false);
+    expect(await stands(id)).toBe(true);
+  });
+
   it('is the table\'s own to mark in manual', async () => {
     await settings({ automation: { standardActions: 'manual' } });
     fight();
@@ -214,7 +230,27 @@ describe('who may ask', () => {
     expect(await escape(player, randomUUID())).toEqual(gone);
     expect(await escape(player, id, { tokenId: 'nobody' })).toEqual(gone);
     expect(await rolls()).toHaveLength(0);
+    // The DM tries for it: the DMs' roll alone, and no player hears of it.
+    const heard: string[] = [];
+    const listen = (event: string, payload: unknown) => { heard.push(`${event} ${JSON.stringify(payload)}`); };
+    for (const s of [player, other]) s.onAny(listen);
     expect((await escape(gm, hidden)).ok).toBe(true);
+    const held = await grapple({ sourceTokenId: 'ogre', hidden: true });
+    expect((await escape(gm, held)).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    for (const s of [player, other]) s.offAny(listen);
+    expect((await rolls()).map((r) => [r.purpose, r.secret, r.userId])).toEqual([['Escape (Strength)', true, gmId], ['Escape (Athletics)', true, gmId], ['Athletics (Grapple)', true, gmId]]);
+    expect(heard.filter((h) => /dice\.|Escape|Grapple/.test(h))).toEqual([]);
+  });
+
+  it("rolls a hidden hold by a player's own creature as the DM's too, never as that player's", async () => {
+    await place({}, { controlledBy: otherId });
+    const shown = await grapple();
+    await escape(player, shown);
+    expect((await rolls()).map((r) => r.userId)).toEqual([playerId, otherId]);
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    await escape(gm, await grapple({ sourceTokenId: 'ogre', hidden: true }));
+    expect((await rolls()).map((r) => [r.userId, r.secret])).toEqual([[gmId, true], [gmId, true]]);
   });
 
   it('refuses a proposal, an effect that says nothing of it, and a malformed request', async () => {

@@ -48,13 +48,14 @@ export interface EscapeSaid { text: string; refused?: true; free?: true }
 export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, view: EffectView) => void) {
   const socket = useOptionalWebSocket()?.socket;
   const inFlight = usePending();
-  // The try whose answer never came: pressed again it is the same one, so it is rolled once and takes one action.
-  const open = useRef<{ effectId: string; requestId: string } | null>(null);
+  // The try whose answer never came: pressed again on the same turn it is the same one, so it is rolled once and takes one action.
+  const open = useRef<{ effectId: string; turn: string; requestId: string } | null>(null);
+  const turn = useGameStore((s) => (s.combat.active ? `${s.combat.round}:${s.combat.currentTokenId}` : ''));
   const escape = (view: EffectView) => {
     if (!socket || !tokenId) return;
     void inFlight.run('escape', async () => {
-      const requestId = open.current?.effectId === view.id ? open.current.requestId : randomId();
-      open.current = { effectId: view.id, requestId };
+      const requestId = open.current?.effectId === view.id && open.current.turn === turn ? open.current.requestId : randomId();
+      open.current = { effectId: view.id, turn, requestId };
       const answer = await socket.escapeEffect({ effectId: view.id, tokenId, requestId });
       if (answer.ok || !answer.local) open.current = null;
       if (!answer.ok) { say({ text: asSentence(answer.error), refused: true }, view); return; }
