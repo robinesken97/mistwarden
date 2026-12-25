@@ -11,6 +11,8 @@
  *  real dice | cannot happen: target choice is off                | at the switch (in the slot window, else under it);
  *            |                                                    | one slot as the switch goes on, back with it off in
  *            |                                                    | the same turn, nothing rolled
+ * App dice, aimed, and no hit will ask about the pick (slots by hand or "Keep slot", the last one gone since the switch):
+ * asked at the press, before the target is chosen, unless every creature there shows its kind. The answer stays on the pick.
  * Aimed cases: target/__tests__/TargetBar.test.tsx. Slots taken off by hand (the table's rule): no slot moves in any case.
  */
 import { useState, type FC } from 'react';

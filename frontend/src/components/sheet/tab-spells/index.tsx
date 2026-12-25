@@ -191,7 +191,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {/* Trimmed to the baseline: the head below then stands 28 px of ink under it, as drawn (bogen-offen 4-zauber). */}
       {preparing && (
         <p className="mt-4 text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]">
-          {limit.max === undefined ? 'Choose your prepared spells.' : `Choose ${limit.max} spells.`}
+          {limit.max === undefined ? 'Choose your prepared spells.' : `Choose ${limit.max} ${limit.max === 1 ? 'spell' : 'spells'}.`}
           {preparable.some((row) => row.spell.alwaysPrepared) && ' Always prepared spells are locked.'}
         </p>
       )}

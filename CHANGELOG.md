@@ -12,6 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the old 5E sheet goes)
 - A 5E sheet opened in its window is the new sheet. It asks about Undead or Fiend for a smite against a target of unknown kind, saves fewer prepared spells than the maximum, and closes a concentration save in every mode.
+- In a form, the new sheet says on the own page in every Equipment slots mode that the own attacks are out of use, and no longer says that the form's page is at the table while the sheet shows it. Preparing asks for "1 spell", not "1 spells".
 
 ### Added (the new character sheet)
 - In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
