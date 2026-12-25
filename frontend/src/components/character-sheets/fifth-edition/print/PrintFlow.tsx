@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
 import { levelCut } from '@/utils/printSpells';
+import type { RuleFigures } from '@/utils/ruleTerms';
 
 /** Up to as many lines a text stays over the whole width. */
 const ONE_COLUMN_LINES = 8;
@@ -89,8 +90,8 @@ function lay(root: HTMLElement) {
   src.style.width = '';
 }
 
-/** `lead`: what stands before the first words, on their line. `always`: two columns however short. */
-export function Flow({ text, lead, always = false }: { text: string; lead?: ReactNode; always?: boolean }) {
+/** `lead`: what stands before the first words, on their line. `always`: two columns however short. `terms`, `figures`: a rule text (common/Markdown). */
+export function Flow({ text, lead, always = false, terms, figures }: { text: string; lead?: ReactNode; always?: boolean; terms?: boolean; figures?: RuleFigures }) {
   const root = useRef<HTMLDivElement>(null);
   const laid = useRef('');
   // Only where the text or its place changed: a page is drawn many times while it is measured.
@@ -111,7 +112,7 @@ export function Flow({ text, lead, always = false }: { text: string; lead?: Reac
   }, []);
   return (
     <div ref={root} className="pp-flow" data-always={always || undefined}>
-      <div className="pp-flow-src"><div>{lead}<Markdown>{text}</Markdown></div></div>
+      <div className="pp-flow-src"><div>{lead}<Markdown terms={terms} figures={figures}>{text}</Markdown></div></div>
       <div className="pp-flow-cols" />
     </div>
   );

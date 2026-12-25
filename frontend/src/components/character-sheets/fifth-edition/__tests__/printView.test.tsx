@@ -379,6 +379,15 @@ describe('the print view', () => {
     expect(card('Hellish Rebuke').querySelector('.pp-card-cast')!.textContent).toContain('long');
   });
 
+  it('says the sheet’s numbers in a spell’s text, as the Spells tab does', async () => {
+    TEXT.shield = 'It regains 1d4 plus your spellcasting ability modifier.';
+    renderPage('?show=spells');
+    await ready();
+    const figure = card('Shield').querySelector('[data-rule-figure]')!;
+    expect(figure.textContent!.replace(/\s/g, ' ').trim()).toMatch(/^\(INT \+\d\)$/);
+    expect(card('Shield').querySelector('[data-dice-term]')).toHaveTextContent('1d4');
+  });
+
   it('prints a text the server keeps from this reader as a hint, with name and stats, and marks in bold', async () => {
     TEXT.shield = 'A barrier. **At Higher Levels.** It holds longer.';
     renderPage('?show=spells');

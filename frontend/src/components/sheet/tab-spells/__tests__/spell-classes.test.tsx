@@ -82,6 +82,30 @@ describe('two casting classes', () => {
   });
 });
 
+describe('an opened spell', () => {
+  const figures = (name: string) => [...row(name).getByText(/./, { selector: 'p:has([data-rule-figure])' }).querySelectorAll('[data-rule-figure]')].map((f) => f.textContent!.replace(/[\u00a0\u200b]/g, (c) => (c === '\u200b' ? '' : ' ')).trim());
+
+  it('has its healing as a roll, and what the number is made of in its description', async () => {
+    await open('sp-heal');
+    expect(row('Healing Word').getByText('+ 6')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Healing Word' }));
+    expect(row('Healing Word').getByLabelText('Roll healing 1d4+3+3 for Healing Word')).toBeInTheDocument();
+    expect(figures('Healing Word')).toEqual(['(WIS +3, Disciple of Life +3)']);
+  });
+
+  it('says the parts of its attack behind the words, once', async () => {
+    await open('sp-heal');
+    await userEvent.click(screen.getByRole('button', { name: 'Guiding Bolt' }));
+    expect(figures('Guiding Bolt')).toEqual(['(Proficiency +3, WIS +3)']);
+  });
+
+  it('says its DC behind the saving throw', async () => {
+    await open('sp-wizard');
+    await userEvent.click(screen.getByRole('button', { name: 'Fireball' }));
+    expect(figures('Fireball')).toEqual(['(DC 19)']);
+  });
+});
+
 describe('a spell no class gave', () => {
   const data = part.cases!.find((c) => c.id === 'sp-two')!.character!.data as FifthEditionCharacterData;
   const of = (spell: object, more: object = {}, lists?: string[]) => rowClassOf(data, {

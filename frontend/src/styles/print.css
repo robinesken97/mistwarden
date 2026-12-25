@@ -984,10 +984,30 @@ p.pp-marks-grid {
   -webkit-hyphenate-limit-after: 3;
   -webkit-hyphenate-limit-lines: 2;
   hyphenate-limit-chars: 6 3 3;
+  /* No `text-wrap: pretty`: Safari then hyphenates nothing. */
 }
 /* A paragraph the second column goes on with: its last line here is none of its own. */
 .pp-flow-cols > [data-goes-on] > :last-child {
   text-align-last: justify;
+}
+/* The rule terms' symbols and the sheet's numbers in a text, at the words' own size, on the middle of their capitals (ui/RuleText). */
+.print-root :is([data-rule-term], [data-rule-figure], [data-dice-term]) :is(svg, .bg-current) {
+  width: 1.3em !important;
+  height: 1.3em !important;
+  margin: -0.2em 0.35em -0.2em 0 !important;
+  display: inline-block;
+  vertical-align: calc(0.5cap - 0.45em) !important;
+}
+/* The gem's holder: its drawing alone stands in the line. */
+.print-root [data-rule-term='spellSlot'] > span {
+  display: contents;
+}
+.print-root [data-rule-figure] {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.print-root [data-rule-figure] .sr-only {
+  display: none;
 }
 /* A table in a text holds the narrowest card. */
 .pp-card-text table {

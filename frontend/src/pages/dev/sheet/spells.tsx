@@ -137,6 +137,11 @@ const everyClass = {
     ...of('Druid', [faerieFire]), ...of('Sorcerer', some(sorcerer, 'Burning Hands')), ...of('Warlock', some(warlock, 'Eldritch Blast', 'Hex')), ...of('Lamplighter', some(wizard, 'Light')),
   ],
 };
+const healing = [
+  sacredFlame,
+  spell('Healing Word', 1, '60 feet', 'Instantaneous', { s: 'E', castingTime: '1 bonus action', components: 'V', healing: '1d4+mod', higherLevel: '1d4' }),
+  guidingBolt,
+];
 const moonlit = { name: 'Moonlit Pact', effects: [{ name: 'Moonlit Pact', source: { kind: 'feature', name: 'Moonlit Pact' }, modifiers: [{ kind: 'spell', spell: 'Faerie Fire', level: 1, ability: 'cha', uses: { max: 1, recharge: 'long' } }] }] };
 
 // Class lists for the picker of a character with two casting classes.
@@ -153,7 +158,9 @@ for (const lib of library) {
       ? 'A bright streak flashes from your pointing finger to a point you choose within range and then blossoms with a low roar into an explosion of flame. Each creature in a 20-foot-radius sphere centered on that point must make a Dexterity saving throw. A target takes 8d6 fire damage on a failed save, or half as much damage on a successful one.\n\n**At Higher Levels.** When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d6 for each slot level above 3rd.'
       : lib.name === 'Guiding Bolt'
         ? 'A flash of light streaks toward a creature of your choice within range. Make a ranged spell attack against the target. On a hit, the target takes 4d6 radiant damage, and the next attack roll made against this target before the end of your next turn has advantage.\n\n**At Higher Levels.** When you cast this spell using a spell slot of 2nd level or higher, the damage increases by 1d6 for each slot level above 1st.'
-        : 'A sample text of the spell.',
+        : lib.name === 'Healing Word'
+          ? 'A creature of your choice that you can see within range regains hit points equal to 1d4 + your spellcasting ability modifier. This spell has no effect on undead or constructs.\n\n**At Higher Levels.** When you cast this spell using a spell slot of 2nd level or higher, the healing increases by 1d4 for each slot level above 1st.'
+          : 'A sample text of the spell.',
   });
 }
 
@@ -214,6 +221,7 @@ const part: DevPart = {
     { id: 'sp-two', title: 'Sable, a cleric 5 and wizard 3', character: many('Sable', [{ name: 'Cleric', level: 5 }, { name: 'Wizard', level: 3 }], 16, 10, 16, twoClasses) },
     { id: 'sp-same', title: 'A paladin and sorcerer, one ability', character: many('Oriel', [{ name: 'Paladin', level: 6 }, { name: 'Sorcerer', level: 3 }], 10, 16, 10, sameAbility) },
     { id: 'sp-pact', title: 'A warlock and sorcerer: pact slots beside the shared ones', character: many('Corvin', [{ name: 'Warlock', level: 3 }, { name: 'Sorcerer', level: 4 }], 10, 16, 10, pactAndSlots) },
+    { id: 'sp-heal', title: 'Wren, a life cleric 5', character: caster('Wren', 'Cleric', 5, 10, 10, { ability: 'wisdom', slots: slots(4, 3, 2), spells: healing }, { stats: { strength: score(10), dexterity: score(12), constitution: score(14), intelligence: score(10), wisdom: score(16), charisma: score(10) }, featuresAndTraits: [{ name: 'Disciple of Life' }] }) },
     { id: 'sp-feat', title: 'A wizard with a Charisma spell of a feat', character: caster('Lumen', 'Wizard', 3, 16, 14, { ability: 'intelligence', slots: slots(4, 2), spells: some(wizard, 'Fire Bolt', 'Magic Missile', 'Shield') }, { featuresAndTraits: [moonlit] }) },
     { id: 'sp-everyone', title: 'Every class at once, level 19', character: many('Vell', EVERY, 16, 14, 14, everyClass) },
     { id: 'sp-empty', title: 'A caster with nothing recorded', character: caster('Ode', 'Wizard', 1, 16, 10, { ability: 'intelligence' }) },
