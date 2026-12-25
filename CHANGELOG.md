@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (grapple, charm and fear, on the server)
+- A grappler can take the creature it holds along with its own move, at half speed unless that creature is two or more sizes smaller. A grapple now also ends when the grappler walks out of reach. No screen asks for the drag yet.
+- A charmed creature cannot attack or harm its charmer, a frightened one cannot move closer to what frightens it, and its disadvantage counts while that is in sight. This follows the **Conditions on rolls** setting; the DM is only told, and players learn nothing of a hidden source. For a condition ticked by hand the server lets the DM name the source; the field for it comes later.
+
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
 - A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.

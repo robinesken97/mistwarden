@@ -301,6 +301,8 @@ describe('charmed: not against the charmer', () => {
   });
 
   it('a charm only the DM knows of is told to the DM alone', async () => {
+    // Past the ceiling on requests a second.
+    await sleep(1000);
     await table();
     await spell('Charm Person', 'charmed', 'brann', 'goblin', { hidden: true });
     const answer = await attack(player, 'goblin');

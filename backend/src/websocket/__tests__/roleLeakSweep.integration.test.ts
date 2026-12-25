@@ -2905,6 +2905,107 @@ describe('a move through and into the space of a hidden creature, and a flyer th
 });
 
 /**
+ * Alice's wizard is charmed and frightened by a hidden creature, which an orc drags about (services/bindingSources.ts,
+ * drag.ts). Her moves, her attack and her check are answered as if nothing were known; only the GM is told. Then the source
+ * is a creature she is sent, and what she is told names none.
+ */
+describe('a charm and a fear from a hidden creature, dragged by another', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const told: Array<[string, unknown]> = [];
+  let answers: Reply[] = [];
+  let before: ReturnType<typeof getState>;
+  let kept: { fogEnabled: boolean; automation: unknown };
+  let secondStretch: Array<[string, unknown]> = [];
+  const bind = (sourceTokenId: string, name: string, condition: string, extra: object = {}) => prisma.activeEffect.create({ data: {
+    campaignId, targetCharacterId: wizardId, sourceTokenId, effect: toJson({ name, source: { kind: 'spell', name }, modifiers: [{ kind: 'condition', condition }], tone: 'harmful' }), ...extra,
+  } });
+  const drop = async (who: Who, tokenId: string, x: number, y: number, extra: object = {}) => {
+    const from = heard[who].length;
+    sockets[who].emit('token.move.end', { tokenId, mapId, x, y, ...extra });
+    await until(() => heard[who].slice(from).some(([e, p]) => e === 'error' || (e === 'token.moved' && (p as { tokenId: string }).tokenId === tokenId)), `the drop of ${tokenId}`);
+  };
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    kept = {
+      ...(await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { fogEnabled: true } })),
+      ...(await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } })),
+    };
+    const at: Record<string, object> = { pc: { position: { x: 1, y: 3 } }, [HIDDEN_TOKEN]: { position: { x: 6, y: 3 } }, orc: { position: { x: 7, y: 3 } } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...at[t.id] }))), lightingEnabled: false, wallSegments: toJson([]), fogEnabled: false } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(kept.automation as object), conditionsOnRolls: 'auto' } } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), conditions: ['Charmed', 'Frightened'] }) } });
+    setState(campaignId, { ...before, active: false, currentTokenId: null, combatants: [] });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await bind(HIDDEN_TOKEN, 'Fear', 'frightened');
+    await bind(HIDDEN_TOKEN, 'Charm Person', 'charmed');
+    await prisma.activeEffect.create({ data: {
+      campaignId, targetCharacterId: hiddenSheetId, sourceTokenId: 'orc',
+      effect: toJson({ name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] }),
+    } });
+    for (const who of WHO) heard[who] = [];
+    await drop('alice', 'pc', 2, 3);
+    answers = [
+      await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: HIDDEN_TOKEN, roll: { expression: '1d20' } }),
+      await ask('alice', 'check.roll', { tokenId: 'pc', skill: 'athletics' }),
+      await ask('alice', 'condition.source', { tokenId: 'pc', condition: 'frightened', sourceTokenId: HIDDEN_TOKEN }),
+    ];
+    await drop('alice', 'pc', 3, 3, { drag: [HIDDEN_TOKEN] });
+    await drop('gm', 'orc', 9, 3, { drag: [HIDDEN_TOKEN] });
+    await until(() => of('gm', 'effect.hook').length >= 2, 'the GM\'s notices');
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+    // The source is the orc now, which Alice is sent.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await bind('orc', 'Fear', 'frightened');
+    await bind('orc', 'Charm Person', 'charmed');
+    for (const who of WHO) heard[who] = [];
+    await drop('alice', 'pc', 3, 3);
+    await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d20' } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(kept.automation as object), conditionsOnRolls: 'suggest' } } });
+    await drop('alice', 'pc', 3, 3);
+    await until(() => of('alice', 'effect.hook').length > 0, 'Alice\'s warning');
+    await barrier();
+    told.push(...heard.alice.filter(([e]) => ['error', 'effect.hook', 'ack:combat.request'].includes(e)));
+    secondStretch = [...heard.bob, ...heard.carl, ...heard.spec].filter(([e]) => e === 'effect.hook' || e === 'error');
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: kept.automation as object } });
+    setState(campaignId, before);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), fogEnabled: kept.fogEnabled } });
+  });
+
+  it('tells the GM, so its absence below is meaningful', () => {
+    expect(live.gm.filter(([e]) => e === 'effect.hook').map(([, p]) => (p as { text: string }).text)).toEqual([
+      expect.stringMatching(new RegExp(`moved closer to ${HIDDEN_NAME}`)), expect.stringMatching(new RegExp(`though ${HIDDEN_NAME}, which frightens it, is in sight`)),
+    ]);
+    expect(live.gm.filter(([e, p]) => e === 'token.moved' && (p as { tokenId: string }).tokenId === HIDDEN_TOKEN)).toHaveLength(1);
+  });
+
+  it('Alice is answered as for a creature that is not there', () => {
+    expect(answers.map(({ ok, error }) => (ok ? 'ok' : error))).toEqual(['Token not found', 'ok', 'Only the DM can say what a condition comes from']);
+    expect(live.alice.filter(([e]) => e === 'error')).toEqual([['error', { message: 'Token not found' }]]);
+    expect(live.alice.filter(([e]) => e === 'dice.rolled').map(([, p]) => (p as { expression: string }).expression).filter((e) => e !== '1d1')).toEqual([expect.stringMatching(/^1d20/)]);
+  });
+
+  it.each(MEMBERS)('%s hears no notice and nothing of the hidden creature', (who) => {
+    expect(live[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(found(JSON.stringify(live[who]), HIDDEN_FORMS)).toEqual([]);
+  });
+
+  it('a refusal and a warning name no creature, and only the mover hears them', () => {
+    expect(told).toEqual([
+      ['error', { message: 'You cannot move closer to what frightens you.' }],
+      ['ack:combat.request', { ok: false, error: 'You are charmed: you cannot attack your charmer or target it with anything harmful' }],
+      ['effect.hook', { effect: 'Frightened', text: 'Frightened: you moved closer to what frightens you.', tokenId: 'pc' }],
+    ]);
+    expect(secondStretch).toEqual([]);
+  });
+});
+
+/**
  * A hidden creature sneaks up on the players (services/stealth.ts): the GM rolls its Stealth, compares it and asks who is
  * surprised. No member is sent anything of it, live, in an answer, in the history or in the players' AI summary; Alice's own
  * Stealth is hers and the GM's.

@@ -37,6 +37,8 @@
  * - Climbing or swimming (`economy.moving`, set from the token card) without
  *   a climbing or swimming speed costs 1 extra foot per foot, on top of
  *   difficult terrain (utils/movementCost.ts moveIsSlowed, moveMultiplier).
+ * - A grappler that takes its creature along pays double for each foot, so
+ *   on difficult terrain four times (services/drag.ts); the creature nothing.
  *
  * The budget is the speed for how the creature moves (services/creatureSpeeds.ts
  * turnSpeed), the same again after Dash. It is worked out here alone and sent
@@ -111,7 +113,7 @@ const entersSpaces = (statBlock: unknown): boolean => /can (?:enter|occupy) (?:a
 const sharesSpace = (statBlock: unknown): boolean => /occupy another creature['’]s space and vice versa|other creatures can enter the space/i.test(traitText(statBlock));
 
 /** The tokens the map's manual fog covers for a player who does not control them, by the square the page asks (frontend map/coords.ts tokenFogCell). */
-function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknown }, tokens: readonly Token[]): Set<string> {
+export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknown }, tokens: readonly Token[]): Set<string> {
   if (!map.fogEnabled) return new Set();
   let revealed: readonly boolean[] = [];
   try {
@@ -211,13 +213,15 @@ export const SPACE_TAKEN = 'Another creature stands there: a move cannot end in 
  * then happen, the tokens moved with it included. `reserved` is null where
  * the move costs nothing. `sight` is moveSight's, read before the lock.
  * `told` is what the GMs are to hear once it is written (tellMove).
+ * `drag`: the grappled creatures it takes along, moved in `after` already
+ * (services/drag.ts); one of them pays nothing on its own turn either.
  */
-export async function reserveMove(tx: Prisma.TransactionClient, campaignId: string, mapId: string, before: readonly Token[], after: readonly Token[], sight: MoveSight | null): Promise<{ refused: string } | { reserved: ReservedMove | null; told?: MoveNotice }> {
+export async function reserveMove(tx: Prisma.TransactionClient, campaignId: string, mapId: string, before: readonly Token[], after: readonly Token[], sight: MoveSight | null, drag?: { ids: readonly string[]; halved: boolean }): Promise<{ refused: string } | { reserved: ReservedMove | null; told?: MoveNotice }> {
   const free = { reserved: null };
   const tokenId = getState(campaignId).active ? getState(campaignId).currentTokenId : null;
   const token = before.find((t) => t.id === tokenId);
   const next = after.find((t) => t.id === tokenId);
-  if (!token || !next || token.mountedOn) return free;
+  if (!token || !next || token.mountedOn || drag?.ids.includes(token.id)) return free;
   const to = next.position;
   const shifted = token.position.x !== to.x || token.position.y !== to.y;
   const climbedFt = Math.abs((next.elevation ?? 0) - (token.elevation ?? 0));
@@ -274,13 +278,16 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     return Math.round(pathCostFt(token.position, way, rulesOf(slowed, difficult, dear)) + climbedFt * (slowed ? 2 : 1));
   };
   // The move's own cost. Creatures on the line add to it only what no way round them saves; never less than the line without them.
-  const moveCost = (slowed: boolean) => {
+  const ownCost = (slowed: boolean) => {
     const plain = cost(slowed, terrain);
     if (hex || !inTheWay) return plain;
     const through = cost(slowed, inTheWay);
     const up = climbedFt * (slowed ? 2 : 1);
     return Math.max(plain, Math.round(cheapestCostFt(token.position, to, rulesOf(slowed, inTheWay, costly), map, through - up) + up));
   };
+  // SRD 5.1, Grappling: the speed is halved while it drags, so whatever a foot costs costs double.
+  const times = drag?.halved ? 2 : 1;
+  const moveCost = (slowed: boolean) => ownCost(slowed) * times;
   let feet = 0;
   let turn = '';
   let kind: MoveMode = 'walk';
@@ -299,8 +306,9 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     if (feet <= 0) return null;
     turn = turnOf(state);
     if (feet > used.left) {
-      const around = feet > cost(used.slowed, new Set(), new Map()) ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
-      return `That is ${feet} ft, ${used.left} ft left this turn${around}`;
+      const dragging = times > 1 ? '. Dragging a creature costs double' : '';
+      const around = feet > cost(used.slowed, new Set(), new Map()) * times ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
+      return `That is ${feet} ft, ${used.left} ft left this turn${dragging}${around}`;
     }
     return { ...e, movementFt: Math.min(10000, e.movementFt + feet) };
   });

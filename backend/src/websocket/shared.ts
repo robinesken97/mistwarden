@@ -396,6 +396,7 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects hidden at once. Wait a moment, then try again.',
   },
+  'condition.source': gmEvent('condition sources set'),
   'effect.mark': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many marks moved at once. Wait a moment, then try again.',

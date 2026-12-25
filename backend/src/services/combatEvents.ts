@@ -138,6 +138,7 @@ import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
+import { againstCharmer, attackInFear } from './bindingSources';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -788,7 +789,11 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   // SRD 5.1, Incapacitated: no action; the DM is told in the answer (`warning`), not refused.
   const { refusal, warning } = actor ? await incapacitatedRefusal(campaignId, member.role, actor) : {};
   if (refusal) return refuse(refusal);
-  const told = warning ? { warning } : {};
+  // SRD 5.1, Charmed: nothing harmful against the charmer (services/bindingSources.ts).
+  const charm = actor ? await againstCharmer(member, actor, mapId, checked.named.map((t) => t.id), request) : {};
+  if (charm.refusal) return refuse(charm.refusal);
+  const warnings = [warning, charm.warning].filter(Boolean).join('. ');
+  const told = warnings ? { warning: warnings } : {};
 
   let groupId: string | null = null;
   // Whether the group began in this turn of the fight (its round and acting creature): what Wild Shape lets go on.
@@ -980,7 +985,7 @@ async function resolveAttack(
   const target = event.targets[0];
   const byTrait = await traitAttack(asked, token, request, actorSheet);
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: byTrait?.expression ?? request.roll.expression, kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
+    expression: await attackInFear(asked.member, asked.actor, event.secret, request.roll, byTrait?.expression), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
   if (byTrait) target.byTraits = byTrait.traits;

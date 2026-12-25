@@ -40,14 +40,16 @@
  *   60s the card counts as Skip when the time runs out; with no limit (the
  *   default) it waits for the holder or the DM. Either way the outcome goes
  *   out as `reaction.resolved`.
- * - A grapple ends when the grappled creature is moved out of its
- *   grappler's reach (SRD 5.1, Grappled).
+ * - A grapple ends when the grappled creature is out of its grappler's
+ *   reach after a move of either (SRD 5.1, Grappled); a grappler takes the
+ *   creature along only where its move says so (services/drag.ts).
  *
  * The cards are held in memory: a restart drops the open ones, as a fight
  * that ends does (an offer outside an active fight is dropped when next read).
  */
 
 import { randomUUID } from 'crypto';
+import type { ActiveEffect } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
@@ -450,25 +452,37 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   return offered;
 }
 
+/** The grapples in force: the rows a won contest left (services/turnEconomy.ts decide). */
+export async function grappleRows(campaignId: string): Promise<ActiveEffect[]> {
+  return (await prisma.activeEffect.findMany({ where: inForce(campaignId) }))
+    .filter((r) => { const e = readEffects([r.effect])?.[0]; return e?.name === 'Grappled' && e.source.kind === 'condition' && e.source.name === 'Grapple'; });
+}
+
+const names = (token: Pick<Token, 'id' | 'characterId'>, tokenId: string | null, characterId: string | null): boolean =>
+  (!!tokenId && token.id === tokenId) || (!!characterId && token.characterId === characterId);
+
+/** Whether this row is `target` held by `grappler`. */
+export const heldBy = (row: ActiveEffect, target: Token, grappler: Token): boolean =>
+  names(target, row.targetTokenId, row.targetCharacterId) && names(grappler, row.sourceTokenId, row.sourceCharacterId);
+
 /**
- * End the grapples a move breaks: the grappled creature moved out of its
- * grappler's reach. A grappler that moves drags the creature along (SRD 5.1,
- * Moving a Grappled Creature), so its own move ends nothing.
+ * End the grapples a move breaks: the grappled creature is out of its
+ * grappler's reach, whichever of the two moved and however. A creature the
+ * grappler dragged along is stored with its move, so it is still in reach here.
  */
 export async function grapplesAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
-  const rows = (await prisma.activeEffect.findMany({ where: inForce(event.campaignId) }))
-    .filter((r) => { const e = readEffects([r.effect])?.[0]; return e?.name === 'Grappled' && e.source.kind === 'condition' && e.source.name === 'Grapple'; });
+  const rows = await grappleRows(event.campaignId);
   if (rows.length === 0) return 0;
   const map = await mapTokens(event.campaignId, event.mapId);
   if (!map) return 0;
-  const tokenOf = (tokenId: string | null, characterId: string | null) => map.tokens.find((t) => (tokenId && t.id === tokenId) || (characterId && t.characterId === characterId));
   const moved = map.tokens.find((t) => t.id === event.tokenId);
   if (!moved) return 0;
   const broken = rows.filter((r) => {
-    const target = tokenOf(r.targetTokenId, r.targetCharacterId);
-    const grappler = tokenOf(r.sourceTokenId, r.sourceCharacterId);
-    if (!target || !grappler || target.id !== moved.id) return false;
-    return !withinReach(grappler, target, reachFt(grappler), map);
+    const targets = map.tokens.filter((t) => names(t, r.targetTokenId, r.targetCharacterId));
+    const grapplers = map.tokens.filter((t) => names(t, r.sourceTokenId, r.sourceCharacterId));
+    if (![...targets, ...grapplers].includes(moved) || targets.length === 0 || grapplers.length === 0) return false;
+    // A character with several tokens on the map: any of them that still holds keeps it.
+    return !grapplers.some((g) => targets.some((t) => withinReach(g, t, reachFt(g), map)));
   });
   if (broken.length === 0) return 0;
   const ended: EndedRow[] = [];

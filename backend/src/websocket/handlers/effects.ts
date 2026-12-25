@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Effect handlers (services/effects.ts, services/effectClock.ts):
-// effect.apply / end / dispel / accept / hide / mark / giveBack, effects.request_state, time.pass.
+// effect.apply / end / dispel / accept / hide / mark / giveBack, effects.request_state, time.pass, condition.source.
 //
 // The effects are sent to each member as they may see them (`effects.state`).
 // Each handler checks the socket and calls the service, which holds the
@@ -11,12 +11,14 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { EffectApplySchema, EffectDispelSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
+import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
 import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { dispelEffect } from '../../services/effectDispel';
 import { giveBackControl, passControlTime } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
+import type { EconomyActor } from '../../services/turnEconomy';
+import { setConditionSource } from '../../services/bindingSources';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 
@@ -174,6 +176,28 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     } catch (error) {
       logger.error('effect.hide failed', { err: error });
       refuse('Failed to hide the effect');
+    }
+  });
+
+  /**
+   * CONDITION.SOURCE — the GM says which creature a Charmed or Frightened condition ticked by hand comes from, or that none does.
+   * Takes `{ tokenId, condition, sourceTokenId }`, `sourceTokenId` null to clear it (services/bindingSources.ts). Only the GMs are sent it, as a DM-only effect.
+   */
+  socket.on('condition.source', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'condition.source', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can say what a condition comes from'); return; }
+      const parsed = ConditionSourceSchema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not a condition\'s source');
+      const outcome = await setConditionSource(io, member() satisfies EconomyActor, parsed.data);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true });
+    } catch (error) {
+      logger.error('condition.source failed', { err: error });
+      refuse('Failed to set the source of the condition');
     }
   });
 
