@@ -20,7 +20,13 @@ import socketService from '@/services/socket';
 import type { SheetProps } from '../types';
 import { aldric, bear, character } from './fixtures';
 
-const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn() };
+const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn(), emitEffectHide: vi.fn(), emitEffectGiveBack: vi.fn() };
+/** Who looks, and the movement rule; no table without them. */
+const seat = vi.hoisted(() => ({ role: undefined as string | undefined, movement: undefined as string | undefined }));
+vi.mock('@/contexts/CampaignContext', async (original) => ({
+  ...(await original<typeof import('@/contexts/CampaignContext')>()),
+  useOptionalCampaign: () => (seat.role ? { userRole: seat.role, campaign: { automation: { movement: seat.movement } } } : undefined),
+}));
 let connected = true;
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => (connected ? { socket } : undefined), useWebSocket: () => ({ socket }) }));
 
@@ -53,9 +59,11 @@ const open = (panel: ReturnType<typeof show>, title: string) => userEvent.click(
 beforeEach(() => {
   cleanup();
   connected = true;
+  Object.assign(seat, { role: undefined, movement: undefined });
   Object.values(socket).forEach((fn) => fn.mockReset());
   useGameStore.getState().clearGameState();
   forgetCasts();
+  vi.restoreAllMocks();
 });
 
 describe('concentration and inspiration', () => {
@@ -146,6 +154,133 @@ describe('the DM on a character', () => {
     await open(panel, 'Frightened');
     expect(panel.queryByRole('combobox', { name: 'From, frightened' })).toBeNull();
     expect(panel.queryByRole('button', { name: /Next save/ })).toBeNull();
+  });
+});
+
+describe('standing up from Prone', () => {
+  const gm = { onAdjustInspiration: vi.fn() };
+  const lies = { ...aldric, conditions: ['Prone'] };
+  const onMap = (id: string, more: object = {}) => ({ id, name: 'Aldric', type: 'player', characterId: 'c1', conditions: ['Prone'], controlledBy: null, ...more });
+  /** Two tokens of the character, the second in the fight. */
+  const fight = (movementFt = 0, more: object = {}) => useGameStore.setState({
+    tokens: { t1: onMap('t1', { conditions: [] }), t2: onMap('t2', more) },
+    combat: { active: true, round: 1, currentTokenId: 't2', combatants: [{ tokenId: 't2', characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt, budgetFt: 30, walkFt: 30 } }] },
+  } as never);
+  const stand = (panel: ReturnType<typeof show>) => within(row(panel, 'Prone')).queryByRole('button', { name: 'Stand up' });
+  const offFor = () => document.querySelector<HTMLOptionElement>('option[value="Prone"]')!.disabled;
+
+  it('costs the DM the movement it says, in place of a free Remove', async () => {
+    seat.role = 'GM';
+    fight();
+    const take = vi.spyOn(socketService, 'takeStandardAction').mockResolvedValue({ ok: false, error: 'Surprised: no move this turn.' } as never);
+    const panel = show(lies, gm);
+    expect(row(panel, 'Prone').textContent).toContain('15 ft to stand up');
+    expect(panel.queryByRole('button', { name: 'Remove Prone' })).toBeNull();
+    // The DM's menu still takes it off: a mistake has to be set right.
+    expect(offFor()).toBe(false);
+    await userEvent.click(stand(panel)!);
+    expect(take).toHaveBeenCalledWith({ tokenId: 't2', action: 'standUp' });
+    expect(row(panel, 'Prone').textContent).toContain('Surprised: no move this turn.');
+  });
+
+  it('says why there is not enough movement left', () => {
+    seat.role = 'GM';
+    fight(20);
+    const panel = show(lies, gm);
+    expect(row(panel, 'Prone').textContent).toContain('Standing up takes 15 ft of movement: not enough left this turn.');
+    expect((stand(panel) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('is the player\'s whom the token names, and nobody\'s Remove or menu takes it off', () => {
+    seat.role = 'PLAYER';
+    fight(0, { controlledBy: 'ann' });
+    const panel = show(lies, { viewerId: 'ann' });
+    expect(stand(panel)).toBeTruthy();
+    expect(panel.queryByRole('button', { name: 'Remove Prone' })).toBeNull();
+    expect(offFor()).toBe(true);
+    cleanup();
+    // Its owner without the token may not: no free way either.
+    const other = show(lies, { viewerId: 'ben' });
+    expect(stand(other)).toBeNull();
+    expect(other.queryByRole('button', { name: 'Remove Prone' })).toBeNull();
+  });
+
+  it('is offered to a controller who may read the sheet only', () => {
+    seat.role = 'PLAYER';
+    fight(0, { controlledBy: 'ann' });
+    expect(stand(show(lies, { viewerId: 'ann' }, null))).toBeTruthy();
+  });
+
+  it('costs nothing with the movement rule off', () => {
+    Object.assign(seat, { role: 'GM', movement: 'manual' });
+    fight();
+    const panel = show(lies, gm);
+    expect(row(panel, 'Prone').textContent).not.toContain('to stand up');
+    expect(stand(panel)).toBeTruthy();
+  });
+
+  it('leaves Remove outside a fight', async () => {
+    useGameStore.setState({ tokens: { t1: onMap('t1') } } as never);
+    const actions = live();
+    const panel = show(lies, {}, actions);
+    expect(stand(panel)).toBeNull();
+    await press(panel, 'Prone', 'Remove Prone');
+    expect(actions.toggleCondition).toHaveBeenCalledWith('Prone');
+  });
+
+  it('reads whom a condition comes from on the token the sheet was opened from', async () => {
+    const setSource = vi.spyOn(socketService, 'setConditionSource').mockResolvedValue({ ok: true } as never);
+    useGameStore.setState({ tokens: { t1: onMap('t1', { conditions: ['Frightened'] }), t2: onMap('t2', { conditions: ['Frightened'] }), 'tok-mage': { id: 'tok-mage', name: 'Mage', type: 'npc', characterId: null, conditions: [] } } as never });
+    const panel = show({ ...aldric, conditions: ['Frightened'] }, { ...gm, tokenId: 't2' });
+    await open(panel, 'Frightened');
+    await userEvent.click(within(row(panel, 'Frightened')).getByRole('combobox', { name: 'From, frightened' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Mage' }));
+    expect(setSource).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 't2' }));
+  });
+});
+
+describe('what the token card did for an effect', () => {
+  const gm = { onAdjustInspiration: vi.fn() };
+
+  it('lets the DM hide one and reveal it, marked while hidden', async () => {
+    useGameStore.setState({ effects: [shield] });
+    let panel = show(aldric, gm);
+    expect(row(panel, 'Shield of Faith').textContent).not.toContain('Hidden');
+    await open(panel, 'Shield of Faith');
+    await press(panel, 'Shield of Faith', 'Hide Shield of Faith');
+    expect(socket.emitEffectHide).toHaveBeenCalledWith('fx-Shield of Faith', true);
+    cleanup();
+    useGameStore.setState({ effects: [{ ...shield, hidden: true }] });
+    panel = show(aldric, gm);
+    expect(row(panel, 'Shield of Faith').textContent).toContain('Hidden');
+    await open(panel, 'Shield of Faith');
+    await press(panel, 'Shield of Faith', 'Hide Shield of Faith');
+    expect(socket.emitEffectHide).toHaveBeenLastCalledWith('fx-Shield of Faith', false);
+  });
+
+  it('gives a player no switch', async () => {
+    useGameStore.setState({ effects: [shield] });
+    const panel = show();
+    await open(panel, 'Shield of Faith');
+    expect(panel.queryByRole('button', { name: 'Hide Shield of Faith' })).toBeNull();
+  });
+
+  it('gives a controlled creature back from its row, and says a refusal', async () => {
+    const held = view('Dominate Person', { canEnd: false, canGiveBack: true } as never);
+    useGameStore.setState({ effects: [held] });
+    socket.emitEffectGiveBack.mockResolvedValue({ ok: false, error: 'It is not yours to give back' });
+    const panel = show(aldric, {}, null);
+    // The long word has the creature block's slot.
+    expect(panel.getByRole('button', { name: 'Give back Dominate Person' }).className).toContain('w-24');
+    await press(panel, 'Dominate Person', 'Give back Dominate Person');
+    expect(socket.emitEffectGiveBack).toHaveBeenCalledWith('fx-Dominate Person');
+    expect(row(panel, 'Dominate Person').textContent).toContain('It is not yours to give back');
+    cleanup();
+    // The DM ends the effect instead.
+    useGameStore.setState({ effects: [{ ...held, canEnd: true }] });
+    const dm = show(aldric, gm);
+    expect(dm.queryByRole('button', { name: 'Give back Dominate Person' })).toBeNull();
+    expect(dm.getByRole('button', { name: /^(End|Remove) Dominate Person$/ })).toBeTruthy();
   });
 });
 

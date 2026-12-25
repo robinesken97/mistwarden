@@ -314,7 +314,9 @@ describe('the token card', () => {
 
   it('has no menu for who may not move the token', async () => {
     block(false);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Use Dash' })).toBeDisabled());
+    // Nothing to press at all, not a dead button (MovementSlot).
+    await waitFor(() => expect(screen.getByRole('meter', { name: 'Movement used' })).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Use Dash' })).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 });

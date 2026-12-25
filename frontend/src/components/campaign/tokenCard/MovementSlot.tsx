@@ -26,7 +26,7 @@
 
 import { useState, type ReactNode } from 'react';
 import socket from '@/services/socket';
-import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '@/utils/movementCost';
+import { movementBudgetFt, movementRule } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -39,7 +39,7 @@ import MoveButton from '@/components/character/MoveButton';
 import type { BonusMove } from '@/utils/bonusMoves';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { useGameStore } from '@/stores/gameStore';
-import { ALWAYS_MODES, MOVE_LABEL, MOVE_SPEED, useSheetHasSpeed, useSpeedModes, type CardMode, type SpeedMode } from './moveModes';
+import { ALWAYS_MODES, MOVE_LABEL, MOVE_SPEED, standUpOf, useSheetHasSpeed, useSpeedModes, type CardMode, type SpeedMode } from './moveModes';
 import { ActionDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -69,14 +69,13 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
-  // The speed the budget is made of: Dash gives it again. Standing up costs half the walking speed.
+  // The speed the budget is made of: Dash gives it again.
   const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
-  const standSpeed = standUpSpeedFt(walkFt, speed);
   const left = budgetFt === null ? null : leftChip(budgetFt, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
   const prone = (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
-  // Said on the row before asking: the server checks the same (utils/movementCost.ts standUpRefusal).
-  const cannotStand = counted && speed !== null && standSpeed !== null ? standUpRefusal(standSpeed, { dashed, dashes, movementFt: movedFt }, speed) : null;
+  // Said on the row before asking.
+  const stand = standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }, counted);
   const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);
@@ -108,12 +107,12 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
     />
   );
-  const standRow = prone && (
+  const standRow = canDash && prone && (
     <Row
       lead={<ActionDisc name="standUp" />}
       title="Stand up"
-      line={<Parts parts={cannotStand ? [cannotStand] : ['Prone', ...(!counted ? [] : [standSpeed === null ? 'Half speed' : `${standUpCostFt(standSpeed)} ft`])]} />}
-      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
+      line={<Parts parts={stand.refusal ? [stand.refusal] : ['Prone', ...(stand.cost ? [stand.cost] : [])]} />}
+      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!stand.refusal} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
     />
   );
   const surprisedRow = (gmView || surprised) && (
@@ -124,6 +123,8 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       trailing={<OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />}
     />
   );
+  // Who may not move the token sees what it is doing, never a switch it cannot press.
+  const shownModes = canDash ? ALWAYS_MODES : ALWAYS_MODES.filter((mode) => mode === moving);
   const problem = refused && <Hint className="text-danger-ink">{refused}</Hint>;
   if (!counted) {
     if (!standRow && !surprisedRow) return null;
@@ -157,23 +158,28 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
           <i className="block h-full rounded-[5px] bg-ink/35" style={{ width: `${Math.min(100, (movedFt / budgetFt) * 100)}%` }} />
         </div>
       )}
-      <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>
+      {canDash && <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>}
       {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note above (index.css .hint + .row-list). */}
-      <BlockRows>
-      {token.characterId && canDash
-        ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
-        : <DashRow {...dash} />}
-      {standRow}
-      {ALWAYS_MODES.map(modeRow)}
-      {canDash && (token.characterId && !formSpeeds
-        ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
-        : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
-      {surprisedRow}
-      </BlockRows>
-      <div className={AFTER_ROWS}>
-        {problem}
-        <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
-      </div>
+      {(canDash || dashed || surprisedRow || shownModes.length > 0) && (
+        <BlockRows>
+          {!canDash ? dashed && <DashRow {...dash} />
+            : token.characterId
+              ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
+              : <DashRow {...dash} />}
+          {standRow}
+          {shownModes.map(modeRow)}
+          {canDash && (token.characterId && !formSpeeds
+            ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
+            : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
+          {surprisedRow}
+        </BlockRows>
+      )}
+      {canDash && (
+        <div className={AFTER_ROWS}>
+          {problem}
+          <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
+        </div>
+      )}
     </Block>
   );
 }

@@ -554,6 +554,7 @@ export default function InitiativeTracker() {
   // Initiative reads token names/ids, not coordinates — skip move re-renders.
   const tokens = useTokenListIgnoringMovement();
   const { socket } = useWebSocket();
+  const { showToast } = useToast();
   const tableRoll = useTableRoll(socket);
   // Combat state is mirrored into the game store by useInitiativeSync(), which
   // CampaignPage owns — the map's active-token ring reads the same snapshot,
@@ -673,6 +674,12 @@ export default function InitiativeTracker() {
     }
     if (canRollFor(entry.tokenId)) items.push({ kind: 'command', id: 'roll-initiative', label: 'Roll initiative', run: () => handleRollForToken(entry.tokenId) });
     if (isGM) {
+      // Who the DM forgot at the start of the fight, or marked by mistake.
+      if (combatState.active) items.push({
+        kind: 'command', id: 'surprised', label: entry.surprised ? 'Not surprised' : 'Surprised',
+        run: () => void socket?.setEconomy({ tokenId: entry.tokenId, patch: { surprised: !entry.surprised } })
+          .then((answer) => { if (!answer.ok) showToast(answer.error, 'error'); }),
+      });
       // The die stands where the value would be: typing one by hand is a row of the menu.
       if (entry.initiative === null) items.push({ kind: 'command', id: 'set-initiative', label: 'Set initiative', run: () => setTypeValueFor(entry.tokenId) });
       items.push(
