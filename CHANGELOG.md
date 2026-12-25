@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Help, grapple size and Flyby)
+- **Help** can name a creature: an enemy within 5 feet then gives attacks against it advantage, or an ally gets advantage on ability checks, until the helper's next turn (the DM ends it by hand once used). **Grapple** and **Shove** reach at most one size larger. A flying creature with **Flyby** provokes no opportunity attack.
+
 ### Changed (Session, Notes and leaving a campaign)
 - **Notes** has two tabs, **My notes** and, for everyone, **Sessions** with the recaps of past sessions. The **Session** tab is the DM's: the session with Start, Pause, Resume and End, and the time of day, which everyone sees in the top bar. **Leave campaign** is in the **⋯** menu and in Campaign info.
 

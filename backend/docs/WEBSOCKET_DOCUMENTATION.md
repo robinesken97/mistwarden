@@ -1469,7 +1469,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `concentration.dismiss` | GM, or the character's owner, never a spectator | CONCENTRATION.DISMISS: the oldest concentration save owed taken off unrolled (rolled at the table by hand, or not wanted). |
 | `concentration.roll` | GM, or the character's owner, never a spectator | CONCENTRATION.ROLL: the oldest Constitution save the 5E character owes for damage taken while concentrating (utils/concentrationSaves.ts), rolled on the server and logged as any roll: 1d20 plus the sheet's Constitution save, in `mode` (the roller's pick), for the token `tokenId` on `mapId` where given (masked or secret as that token's own rolls are, services/dice.ts) and secret with `secret`. |
 | `contest.roll` | GM and players | one side of a contest rolls its check on the server (ContestRollSchema). |
-| `contest.start` | GM and players | start a Grapple or Shove contest against a creature on the same map (ContestStartSchema). |
+| `contest.start` | GM and players | start a Grapple or Shove contest against a creature on the same map, at most one size larger (ContestStartSchema); a player is refused a larger one, the GM's answer carries a `warning`. |
 | `deathSave.accept` | GM, or the character's owner, never a spectator | DEATHSAVE.ACCEPT: apply a death save outcome the server proposed in `suggest` mode (`proposalId`, an id from `deathSave.proposals`). |
 | `deathSave.dismiss` | GM, or the character's owner, never a spectator | DEATHSAVE.DISMISS: an open proposal (`proposalId`) declined: dropped unapplied, for the owner and the GM alike. |
 | `deathSave.proposals.request` | GM, or the character's owner, never a spectator | DEATHSAVE.PROPOSALS.REQUEST: the open proposals of a character, sent back as `deathSave.proposals` to this socket alone, for its owner or the GM. |
@@ -1486,7 +1486,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `drawings:request` | Any member | Any campaign member asks for a map's drawings, on (re)join and on opening a map. |
 | `economy.equip` | GM and players | change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. |
 | `economy.set` | GM and players | change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy, and after an `undo` of a move that cost ki with `ki: true`. |
-| `economy.use` | GM and players | take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. |
+| `economy.use` | GM and players | take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); Help may name the enemy and the ally who attacks it, or the ally it helps (`help`, `targetTokenId`, `allyTokenId`); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
 | `effect.apply` | Any member | put an effect on characters or tokens. |
 | `effect.dispel` | Any member | Dispel Magic on one spell effect (services/effectDispel.ts). |
