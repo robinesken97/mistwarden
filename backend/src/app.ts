@@ -27,6 +27,7 @@ import authRoutes from './routes/auth';
 import campaignRoutes from './routes/campaigns';
 import campaignMacroRoutes from './routes/campaignMacros';
 import campaignXpRoutes from './routes/campaignXp';
+import campaignTravelRoutes from './routes/campaignTravel';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import campaignGalleryRoutes from './routes/campaignGallery';
 import campaignPlaylistRoutes from './routes/campaignPlaylists';
@@ -52,6 +53,8 @@ import instanceCharacterOptionRoutes from './routes/instanceCharacterOptions';
 import itemRoutes from './routes/items';
 import campaignItemRoutes from './routes/campaignItems';
 import campaignInventoryRoutes from './routes/campaignInventory';
+import campaignItemSecretRoutes from './routes/campaignItemSecrets';
+import campaignItemCurseRoutes from './routes/campaignItemCurses';
 import tokenTemplateRoutes from './routes/tokenTemplates';
 import adminRoutes from './routes/admin';
 import adminStorageRoutes from './routes/adminStorage';
@@ -266,6 +269,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns', campaignRoutes);
   app.use('/api/campaigns', campaignMacroRoutes);
   app.use('/api/campaigns/:campaignId/xp', campaignXpRoutes);
+  app.use('/api/campaigns/:campaignId/travel', campaignTravelRoutes);
   app.use('/api/campaigns', campaignDocumentRoutes);
   app.use('/api/campaigns', campaignGalleryRoutes);
   app.use('/api/campaigns', campaignPlaylistRoutes);
@@ -312,6 +316,8 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/items', itemRoutes);
   app.use('/api/campaigns/:campaignId/items', campaignItemRoutes);
   app.use('/api/campaigns/:campaignId/characters/:characterId/inventory', campaignInventoryRoutes);
+  app.use('/api/campaigns/:campaignId/characters/:characterId/item-secrets', campaignItemSecretRoutes);
+  app.use('/api/campaigns/:campaignId/characters/:characterId/item-curses', campaignItemCurseRoutes);
 
   // Token Templates (nested under campaigns)
   app.use('/api/campaigns/:campaignId/token-templates', tokenTemplateRoutes);

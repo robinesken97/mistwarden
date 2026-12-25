@@ -13,6 +13,8 @@
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
 import { CASTER_KINDS } from '../utils/rules/fifthEdition';
+import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
+import { listSpellsSchema } from './effects';
 import { PROF_GRANTS_MAX, profGrantSchema } from './featureMappings';
 
 export const CLASS_LIMITS = {
@@ -24,6 +26,7 @@ export const CLASS_LIMITS = {
   /** One feature's text; the SRD's longest (Spellcasting, Wild Shape) is under 6,000 characters. */
   maxFeatureTextLength: 20_000,
   maxFeatureTexts: 100,
+  maxOptionalFeatures: 60,
 } as const;
 
 export const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
@@ -44,6 +47,9 @@ const classLevelSchema = z.object({
   /** The table's other columns as it prints them: "Rages": "3", "Sneak Attack": "2d6". */
   columns: z.record(z.string().max(40), z.string().max(40)).optional(),
 });
+
+/** Marks a level with an ability score improvement, which no optional feature replaces. */
+const ASI_FEATURE = 'Ability Score Improvement';
 
 /** Abilities a class asks for, each once. */
 const minimumAbilities = z.array(ability).min(1).max(6).refine((list) => new Set(list).size === list.length, { message: 'Each ability once' });
@@ -66,6 +72,11 @@ export const ClassProgressionSchema = z.object({
   /** A class that prepares its spells: the ability's modifier (the spellcasting ability's where absent) plus the class level, or half of it rounded down; at least one. */
   preparedSpells: z.object({ level: z.enum(['full', 'half']), ability: ability.optional() }).strict().optional(),
   multiclass: multiclassSchema.optional(),
+  /**
+   * Features the class may take at a level while the campaign's Optional features rule is on: added to its own, or in the place of
+   * the class feature `replaces` names. Their texts are in featureTexts, as the others'.
+   */
+  optionalFeatures: z.array(z.object({ name: featureName, level, replaces: featureName.optional() }).strict()).max(CLASS_LIMITS.maxOptionalFeatures).optional(),
   /** What the class calls its subclass, as its table names the feature: "Sacred Oath". */
   subclassTitle: z.string().trim().max(60).optional(),
   /** The class level its subclass is chosen at. */
@@ -78,11 +89,26 @@ export const ClassProgressionSchema = z.object({
   proficiencies: z.object({ armor: proficiencyText, weapons: proficiencyText, tools: proficiencyText }).partial().optional(),
   /** Starting equipment, one entry per line: its options as written ("a greataxe", "any martial melee weapon"), one for a fixed line. */
   startingEquipment: z.array(z.array(z.string().trim().min(1).max(200)).min(1).max(4)).max(12).optional(),
-}).refine((p) => !p.preparedSpells || !!(p.preparedSpells.ability ?? p.spellcastingAbility), { message: 'Name an ability here or a spellcastingAbility', path: ['preparedSpells', 'ability'] });
+}).refine((p) => !p.preparedSpells || !!(p.preparedSpells.ability ?? p.spellcastingAbility), { message: 'Name an ability here or a spellcastingAbility', path: ['preparedSpells', 'ability'] })
+  .superRefine((p, ctx) => {
+    const seen = new Set<string>();
+    (p.optionalFeatures ?? []).forEach((f, i) => {
+      const key = `${f.level}:${baseFeatureName(f.name)}`;
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['optionalFeatures', i, 'name'], message: 'Listed twice at this level' });
+      seen.add(key);
+      // A name the class does not have by then would leave the feature never offered, without a word.
+      const has = p.levels.slice(0, f.level).some((l) => l.features.some((n) => n !== ASI_FEATURE && baseFeatureName(n) === baseFeatureName(f.replaces ?? '')));
+      if (f.replaces !== undefined && !has) ctx.addIssue({ code: 'custom', path: ['optionalFeatures', i, 'replaces'], message: `The class has no feature "${f.replaces}" to replace by level ${f.level}` });
+    });
+  });
 
 export const SubclassProgressionSchema = z.object({
   /** Each at the class level it is gained at. */
-  features: z.array(z.object({ level, name: featureName })).max(60).default([]),
+  features: z.array(z.object({
+    level, name: featureName,
+    /** Spells the feature adds to the class's spell list, by name: offered beside the list's own and counted as those are. */
+    listSpells: listSpellsSchema.optional(),
+  })).max(60).default([]),
   /**
    * A subclass that casts where its class does not (a third caster): how it casts, with what ability, and its
    * table's counts by class level, 1 to 20 in order. The class's own casting, where it has any, is never replaced.

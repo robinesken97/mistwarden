@@ -77,9 +77,10 @@ describe('riders', () => {
 });
 
 describe('Preserve Life', () => {
-  it('is a pool of five times the cleric level', () => {
+  it('costs a use of Channel Divinity and keeps no pool of its own', () => {
     const entry = mappedEntry({ name: 'Channel Divinity: Preserve Life' }, { kind: 'subclass', owner: 'Life Domain' }, [], sheet('Cleric', 6));
-    expect(entry.pool).toEqual({ max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' });
+    expect(entry.pool).toBeUndefined();
+    expect(entry.cost).toEqual({ from: 'Channel Divinity' });
   });
   it('leaves the class feature Channel Divinity its own uses', () => {
     expect(srdMappingByName('Channel Divinity')?.key).toBe('class:*:channel divinity');

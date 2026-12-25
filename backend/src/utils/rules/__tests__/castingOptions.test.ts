@@ -106,6 +106,10 @@ describe('Sculpt Spells and Overchannel', () => {
     expect(overchannelProblem(wizard('Overchannel'), { level: 6, damage: true })).toMatch(/1st to 5th/);
     expect(overchannelProblem(wizard('Overchannel'), { level: 3, damage: true, classes: ['Cleric'] })).toMatch(/wizard spell/);
     expect(overchannelProblem(wizard('Overchannel'), { level: 3 })).toMatch(/damage/);
+    // A spell a feature adds to the wizard's list is a wizard spell; one of another name is not.
+    const lore = { classes: [{ name: 'Wizard', level: 14 }], featuresAndTraits: [{ name: 'Overchannel' }, { name: 'Test Lore', listSpells: ['Flame Strike'], origin: { kind: 'class', owner: 'Wizard' } }] };
+    expect(overchannelProblem(lore, { name: 'Flame Strike', level: 5, damage: true, classes: ['Cleric'] })).toBeNull();
+    expect(overchannelProblem(lore, { name: 'Sacred Flame', level: 1, damage: true, classes: ['Cleric'] })).toMatch(/wizard spell/);
   });
 
   it('maximizes each die of an expression', () => {

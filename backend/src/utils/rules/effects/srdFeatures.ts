@@ -43,7 +43,7 @@ export type FeatureKind = (typeof FEATURE_KINDS)[number];
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
 
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
-export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects'] as const;
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
 export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 
@@ -100,6 +100,12 @@ export interface FeatureMapping extends FeatureBlocks {
    * maximum does not count (rules/fifthEdition.ts countsAsPrepared).
    */
   alwaysSpells?: AlwaysSpells[];
+  /**
+   * Spells the feature adds to the spell list of its class, by name (the Fiend's expanded spells): a class's or a subclass's
+   * to that class, any other's to every class the character casts with (rules/spellAbility.ts joinedSpells). They are offered
+   * beside the list's own and count as those do, where `alwaysSpells` are given on top.
+   */
+  listSpells?: string[];
   /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
   choice?: FeatureChoice;
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */

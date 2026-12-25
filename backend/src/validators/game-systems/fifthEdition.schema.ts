@@ -307,6 +307,14 @@ const libraryLink = {
 const ITEM_USE_COUNT_MAX = 10000;
 const ITEM_SPELLS_MAX = 30;
 
+/** A curse the row shows (utils/rules/itemUse.ts RowCurse). One nobody knows of but the DM is not on the sheet (services/itemCurses.ts). */
+export const rowCurseSchema = z.object({
+  text: longText,
+  bindsAttunement: z.boolean(),
+  bindsWearing: z.boolean(),
+  lifted: z.literal(true).optional(),
+});
+
 const inventoryItemSchema = z.object({
   name: shortText.min(1),
   quantity: z.number().int().min(0).optional(),
@@ -375,6 +383,8 @@ const inventoryItemSchema = z.object({
   // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
   // by the owner, never by a migration.
   ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
+  // Mistwarden (2026-12-25): the curse the item has, once it has shown itself.
+  curse: rowCurseSchema.optional(),
   itemSpells: z.object({
     spells: z.array(z.object({
       name: shortText.min(1),
@@ -578,6 +588,8 @@ const levelUpChangeSchema = z.object({
   before: z.unknown().optional(),
   after: z.unknown().optional(),
   added: z.array(z.unknown()).max(SHEET_LIST_MAX).optional(),
+  // Entries taken out of a list (a class feature an optional one replaced), whole, with the place each had.
+  removed: z.array(z.object({ index: z.number().int().min(0).max(SHEET_LIST_MAX), item: z.unknown() })).max(SHEET_LIST_MAX).optional(),
 });
 
 const levelUpEntrySchema = z.object({
@@ -678,6 +690,11 @@ export const fifthEditionCharacterDataSchema = z.object({
   // level 6 is death. It used to be a checkbox in the list above, which could
   // not tell those apart. 0 means none.
   exhaustionLevel: z.number().int().min(0).max(6).optional(),
+  // Mistwarden (2026-12-25): a day of travel (services/travelDay.ts). Days without food, in halves; how many of the present
+  // exhaustion levels come from hunger or thirst, which no rest takes off; the id of the last day applied. Absent is 0 or none.
+  daysWithoutFood: z.number().min(0).max(1000).multipleOf(0.5).optional(),
+  needsExhaustion: z.number().int().min(0).max(6).optional(),
+  lastTravelDay: z.string().max(64).optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),
