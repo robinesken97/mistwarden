@@ -8,6 +8,7 @@
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import { armorOf, itemRowData, sheetClassLevels } from '@/utils/rules/fifthEdition';
+import { listedClass } from '@/utils/rules/spellAbility';
 import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { itemMeta, libraryItemFacts, type ItemFacts, type MetaPart } from '@/utils/libraryRowContent';
@@ -179,12 +180,12 @@ function spellFields(spell: SpellSummary) {
 
 /**
  * The spells with the library spell added, unprepared; a spell already linked is not added twice. It is the spell of
- * the character's one class (`sheet`) that has it on its list; several, or none, name no class.
+ * the character's one class (`sheet`) that has it on its list, or else on what a feature adds to it; several, or none, name no class.
  */
 export function withLibrarySpell(spells: readonly FifthEditionSpell[], spell: SpellSummary, sheet?: unknown): FifthEditionSpell[] {
   if (spells.some((row) => row.librarySpellId === spell.id)) return [...spells];
-  const [own, ...more] = sheetClassLevels(sheet).filter((c) => spell.classes?.some((name) => name.toLowerCase() === c.name.toLowerCase()));
-  return [...spells, { ...spellFields(spell), prepared: false, ...(own && !more.length && { class: own.name }) }];
+  const own = listedClass(sheet, sheetClassLevels(sheet).map((c) => c.name), spell);
+  return [...spells, { ...spellFields(spell), prepared: false, ...(own && { class: own }) }];
 }
 
 /** The row with the library's fields copied again; prepared stays the player's. */

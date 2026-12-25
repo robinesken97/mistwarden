@@ -27,7 +27,7 @@
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
 import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
-import { rollReasons } from './effects/evaluate';
+import { replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
@@ -536,7 +536,7 @@ export interface FeatureOnTarget {
  */
 export function appliesOnTarget(sheet: unknown, ctx: TargetContext, mode: TargetContext['suggestedMode'] = ctx.suggestedMode, sneakWeapon?: boolean): FeatureOnTarget[] {
   const out: FeatureOnTarget[] = [];
-  if (sheetHasClass(sheet, 'rogue')) {
+  if (sheetHasClass(sheet, 'rogue') && !replacedFeatures(sheet).has('rogue:sneak attack')) {
     if (sneakWeapon === false) out.push({ feature: 'Sneak Attack', applies: false, reason: 'Needs a finesse or a ranged weapon' });
     else if (mode === 'advantage') out.push({ feature: 'Sneak Attack', applies: true, reason: 'Advantage' });
     else if (mode === 'disadvantage') out.push({ feature: 'Sneak Attack', applies: false, reason: 'Disadvantage' });

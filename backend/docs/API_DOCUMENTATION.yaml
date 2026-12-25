@@ -14551,7 +14551,19 @@ paths:
         at `score` (1 to 30, 13 where absent) or higher; `{}` asks for
         nothing. `multiclass.proficiencies` is what the class gives as a
         second class, at most 6 of `{ what, give }` or `{ what, pick }` as in
-        a feature mapping's `grants`; an empty list gives nothing. A class
+        a feature mapping's `grants`; an empty list gives nothing.
+        `optionalFeatures` (at most 60 of `{ name, level, replaces? }`) are
+        features the class may take at that level, beside its own or in the
+        place of the class feature `replaces` names, which the class must
+        have by then; the level-up offers them only while the campaign's
+        `optionalRules.optionalFeatures` is on (off by default), and a
+        player's save that takes one while it is off answers 403
+        `OPTIONAL_FEATURES_OFF`. Always-prepared spells and proficiencies a
+        replaced feature gave at an earlier level stay on the sheet. A subclass's feature may carry `listSpells`
+        (1 to 60 spell names): spells that join the class's spell list for
+        the character, chosen and counted as the list's own. Other features
+        get theirs from a feature mapping, which is the instance's and does
+        not travel in a campaign archive. A class
         without one of these goes by the SRD's tables for its name. A
         `progression` field the server does not know is dropped without an
         error, so a server older than these fields stores the class without
@@ -18064,7 +18076,10 @@ paths:
         **Platform admins only** (Mistwarden). Every `FeatureMapping` row:
         what a library feature or item does on this instance, keyed by
         `kind`, `owner` (lower case, `*` for any) and `name`, in the SRD
-        feature table's shape (uses, pool, grant, reroll, rider, effects).
+        feature table's shape (uses, pool, grant, reroll, rider, effects,
+        listSpells: 1 to 60 spells the feature adds to its class's spell
+        list, or for a species, background or feat to the list of every
+        class the character casts with).
       operationId: listFeatureMappings
       security:
         - cookieAuth: []
