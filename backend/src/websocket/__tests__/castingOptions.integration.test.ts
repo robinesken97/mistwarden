@@ -89,7 +89,7 @@ beforeAll(async () => {
     { name: CHARM, campaignId, level: 2, school: 'Enchantment', classes: ['Sorcerer', 'Wizard'], range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'none' },
   ] });
   mapId = (await prisma.map.create({
-    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) },
+    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();

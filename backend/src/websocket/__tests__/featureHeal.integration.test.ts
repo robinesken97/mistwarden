@@ -85,7 +85,7 @@ beforeAll(async () => {
     { userId: otherId, campaignId, role: 'PLAYER', characterIds: [friendId] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Ward', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]),
+    campaignId, name: 'Ward', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson([]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -331,7 +331,7 @@ describe('what goes out, and what goes wrong', () => {
     const all = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(all.filter((t) => t.id !== 'oda')) } });
     const elsewhere = await prisma.map.create({ data: {
-      campaignId, name: 'Attic', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson(all.filter((t) => t.id === 'oda')),
+      campaignId, name: 'Attic', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(all.filter((t) => t.id === 'oda')),
     } });
     expect(await use([{ tokenId: 'finn', points: 1 }])).toMatchObject({ ok: false, ask: 'range', error: expect.stringMatching(/another map/) });
     expect(await use([{ tokenId: 'finn', points: 1 }], {}, gm)).toMatchObject({ ok: true, warning: expect.stringMatching(/another map/) });
