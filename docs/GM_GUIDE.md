@@ -699,8 +699,8 @@ A description holds the words on the group first, then the kind, the creature it
 **Administration › Library › Tables and rules** takes what your own books bring beside their entries. Each is a JSON file:
 
 - **Encounter budget**: the XP thresholds by level and the factors by number of creatures that encounters are rated by. Mistwarden brings none. **Import** stores the file in place of the one there, **Remove** in its **...** menu deletes it after a question.
-- **Roll tables**: every roll table of one book. **Check import** says first what is new, changed or deleted: a table of that book that is not in the file is deleted. **Import** then stores them.
-- **Feature rules**: what features of your own books do on a sheet. **Download** in its **...** menu saves those stored as a file that can be imported again. An import replaces the rules it names and leaves the others. It lists every rule the server refused, and every warning. A long file takes a few minutes, as the server takes a limited number of requests a minute.
+- **Roll tables**: every roll table of one book. **Check import** says first what is new, changed or deleted: a table of that book that is not in the file is deleted. **Import** then stores them. For a file without any table it asks once more, as that deletes all tables of the book.
+- **Feature rules**: what features of your own books do on a sheet. **Download** in its **...** menu saves those stored as a file that can be imported again. An import replaces the rules it names, removes those whose `mapping` is `null` in the file, and leaves the rest. The window says how many will be removed before you press **Import**. It lists every rule the server refused, and every warning. A long file takes a few minutes, as the server takes a limited number of requests a minute.
 
 The shapes of the files stand in the [API catalogue](../backend/docs/API_DOCUMENTATION.yaml), under the `PUT` of `/api/admin/encounter-table`, `/api/admin/library-tables` and `/api/admin/feature-mappings`.
 

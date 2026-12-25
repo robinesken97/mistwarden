@@ -57,6 +57,30 @@ describe('the rows', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Morale' })).toBeChecked());
   });
 
+  it('keep what another device has stored since the list was read', async () => {
+    show();
+    await screen.findByRole('switch', { name: 'Morale' });
+    const FEAR: EventPrompt = { ...MORALE, id: 'p3', label: 'Fear' };
+    const renamed = { ...MORALE, label: 'Morale check' };
+    api.getEventPrompts.mockResolvedValue([WOUND, renamed, FEAR]);
+    await userEvent.click(screen.getByRole('switch', { name: 'Morale' }));
+    expect(api.putEventPrompts).toHaveBeenCalledWith('c1', [WOUND, { ...renamed, on: true }, FEAR]);
+    expect(await screen.findByText('Fear')).toBeInTheDocument();
+  });
+
+  it('say so where the switched rule is gone, and send nothing where the list cannot be read again', async () => {
+    show();
+    await screen.findByRole('switch', { name: 'Morale' });
+    api.getEventPrompts.mockRejectedValueOnce(refusal('No answer.'));
+    await userEvent.click(screen.getByRole('switch', { name: 'Morale' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('No answer.', 'error'));
+    expect(api.putEventPrompts).not.toHaveBeenCalled();
+    api.getEventPrompts.mockResolvedValue([WOUND]);
+    await userEvent.click(screen.getByRole('switch', { name: 'Morale' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('"Morale" has been removed in the meantime.', 'error'));
+    expect(screen.queryByText('Morale')).toBeNull();
+  });
+
   it('leave the switch as it was where the server refuses, with its message', async () => {
     api.putEventPrompts.mockRejectedValue(refusal('An event prompt names a table that is not one of this campaign'));
     show();
@@ -110,6 +134,50 @@ describe('the window', () => {
     await pick('When', 'Critical hit');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(api.putEventPrompts).toHaveBeenCalledWith('c1', [WOUND, { id: 'p2', label: 'Morale', when: 'critical', who: 'creatures', on: false }]);
+  });
+
+  it('adds, edits and removes in the list as it is stored by then', async () => {
+    show();
+    const FEAR: EventPrompt = { ...MORALE, id: 'p3', label: 'Fear' };
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Morale' }));
+    await userEvent.type(screen.getByLabelText('Note'), 'Flee');
+    api.getEventPrompts.mockResolvedValue([WOUND, { ...MORALE, on: true }, FEAR]);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // The switch, turned on elsewhere, is no field of the window.
+    expect(api.putEventPrompts).toHaveBeenLastCalledWith('c1', [WOUND, { ...MORALE, note: 'Flee', on: true }, FEAR]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add house rule' }));
+    await userEvent.type(screen.getByLabelText(/Name/), 'Shaken');
+    api.getEventPrompts.mockResolvedValue([FEAR]);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.putEventPrompts).toHaveBeenLastCalledWith('c1', [FEAR, { label: 'Shaken', when: 'half', who: 'both', on: true }]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Fear' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    api.getEventPrompts.mockResolvedValue([WOUND, FEAR]);
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove this house rule?' })).getByRole('button', { name: 'Remove' }));
+    expect(api.putEventPrompts).toHaveBeenLastCalledWith('c1', [WOUND]);
+  });
+
+  it('stores an edited rule that is gone by then as a new one', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Morale' }));
+    await userEvent.type(screen.getByLabelText('Note'), 'Flee');
+    api.getEventPrompts.mockResolvedValue([WOUND]);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const { id: _id, ...typed } = MORALE;
+    expect(api.putEventPrompts).toHaveBeenCalledWith('c1', [WOUND, { ...typed, note: 'Flee' }]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('Morale')).toBeInTheDocument();
+  });
+
+  it('says so where the random tables cannot be loaded', async () => {
+    api.listCampaignTables.mockRejectedValue(refusal('No answer.'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add house rule' }));
+    expect(await screen.findByText('The random tables could not be loaded.')).toBeInTheDocument();
   });
 
   it('refuses a number out of range before it is sent', async () => {

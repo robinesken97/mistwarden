@@ -43,8 +43,8 @@ const ADMIN_LIBRARY = ['admin-library'] as const;
 const ADMIN_SETTINGS = ['admin-settings'] as const;
 const INSTANCE_CLASSES = ['campaign-classes', 'instance'] as const;
 
-/** Every list a book's rows reach, by key prefix: the campaigns' and the instance's Library tabs and the builder's. */
-const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items'];
+/** Every list a book's rows reach, by key prefix: the campaigns' and the instance's Library tabs and the builder's. The last two are this tab's own (LibraryData). */
+const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items', 'admin-encounter-table', 'admin-feature-mappings'];
 
 /** How many shared names show before "Show all". */
 const DUPLICATES_SHOWN = 6;

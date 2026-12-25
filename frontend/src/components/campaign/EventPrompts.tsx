@@ -2,7 +2,8 @@
 /**
  * Campaign settings › Rules › House rules: up to ten moments of the table's own rules, of which the DM gets a card
  * (backend services/eventPrompts.ts). A row per rule with its switch, a window for its fields. The server stores the whole
- * list, so every change sends all of it, the ids as read, and shows what it answers.
+ * list, so every change reads it again, is made to that by id, and sends all of it: the list on screen may be older than
+ * what another device has stored since.
  */
 
 import { useState } from 'react';
@@ -80,27 +81,38 @@ export default function EventPrompts({ saves }: { saves: boolean }) {
   if (!mine) return null;
   const list = rules.data ?? [];
 
-  /** Store the whole list; throws the server's refusal. */
-  const store = async (next: EventPromptInput[]) => {
+  /** Make a change to the list as the server has it now, and store that; throws the server's refusal. */
+  const store = async (change: (fresh: EventPrompt[]) => EventPromptInput[]) => {
     setBusy(true);
     try {
-      queryClient.setQueryData(key(campaignId), await api.putEventPrompts(campaignId, next));
+      const fresh = await api.getEventPrompts(campaignId);
+      queryClient.setQueryData(key(campaignId), fresh);
+      queryClient.setQueryData(key(campaignId), await api.putEventPrompts(campaignId, change(fresh)));
     } finally {
       setBusy(false);
     }
   };
   const toggle = async (rule: EventPrompt, on: boolean) => {
+    let gone = false;
     try {
-      await store(list.map((r) => (r.id === rule.id ? { ...r, on } : r)));
+      await store((fresh) => {
+        gone = !fresh.some((r) => r.id === rule.id);
+        return fresh.map((r) => (r.id === rule.id ? { ...r, on } : r));
+      });
+      if (gone) showToast(`"${rule.label}" has been removed in the meantime.`, 'error');
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Could not change the house rule.', 'error');
     }
   };
 
+  /** An edited rule in its place, its switch as stored; one removed in the meantime comes back as a new one, so what was typed is kept. */
+  const edited = (id: string, { id: _id, ...rule }: EventPromptInput) => (fresh: EventPrompt[]): EventPromptInput[] => (fresh.some((r) => r.id === id)
+    ? fresh.map((r) => (r.id === id ? { ...rule, id, on: r.on } : r)) : [...fresh, rule]);
+
   const full = list.length >= LIMITS.prompts;
   return (
     <RowGroup title="House rules" icon={Gavel} count={list.length || undefined} note="Moments of your own rules. You get a card when one happens. Nothing is rolled, and players see nothing.">
-      {rules.isPending && <Row title={<span className="font-normal text-ink-muted">Loading the house rules</span>} />}
+      {rules.isPending && <Row title={<span className="font-normal text-ink-muted">Loading the house rules.</span>} />}
       {rules.isError && (
         <Row
           title={<span role="alert" className="text-danger-ink">{apiErrorMessage(rules.error) ?? 'The house rules could not be loaded.'}</span>}
@@ -142,8 +154,8 @@ export default function EventPrompts({ saves }: { saves: boolean }) {
           rule={editing === 'new' ? null : editing}
           saves={saves}
           busy={busy}
-          onSave={(rule) => store(editing === 'new' ? [...list, rule] : list.map((r) => (r.id === editing.id ? rule : r)))}
-          onRemove={() => store(list.filter((r) => editing === 'new' || r.id !== editing.id))}
+          onSave={(rule) => store(editing === 'new' ? (fresh) => [...fresh, rule] : edited(editing.id, rule))}
+          onRemove={() => store((fresh) => fresh.filter((r) => editing === 'new' || r.id !== editing.id))}
           onClose={() => setEditing(null)}
         />
       )}
@@ -251,8 +263,8 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
               {(control) => <Input {...control} inputMode="numeric" className="min-h-11 text-base" value={draft.dc} maxLength={2} onChange={(e) => set({ dc: e.target.value })} />}
             </Field>
           )}
-          {(choices.length > 0 || unlisted) && (
-            <Field label="Random table" hint="Named on the card for you to roll.">
+          {(choices.length > 0 || unlisted || tables.isError) && (
+            <Field label="Random table" hint="Named on the card for you to roll." error={tables.isError ? 'The random tables could not be loaded.' : null}>
               {(control) => (
                 <Select {...control} value={draft.tableId} onChange={(e) => set({ tableId: e.target.value })}>
                   <option value="">None</option>

@@ -113,6 +113,9 @@ describe('Administration › Library', () => {
     expect(api.deleteAdminLibrarySource).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete The Amber Codex' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.deleteAdminLibrarySource).toHaveBeenCalledWith('custom:abc'));
+    // The rows under Tables and rules are read again with the books.
+    await waitFor(() => expect(api.getEncounterTable).toHaveBeenCalledTimes(2));
+    expect(api.listAdminFeatureMappings).toHaveBeenCalledTimes(2);
   });
 
   it('below 1024 px lists each book with its counts, Edit and Delete in its ⋯; the SRD has no Delete', async () => {

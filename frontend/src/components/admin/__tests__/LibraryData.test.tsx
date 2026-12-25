@@ -78,7 +78,7 @@ describe('the encounter budget', () => {
 });
 
 describe('the roll tables of a book', () => {
-  const BODY = { sourceTag: 'glass', edition: '2014', tables: [] };
+  const BODY = { sourceTag: 'glass', edition: '2014', tables: [{ key: 'ruins' }] };
   const report = (dryRun: boolean) => ({ source: 'custom:glass', dryRun, counts: { imported: 3, updated: 0, unchanged: 0, deleted: 2 }, missing: [{ source: 'custom:ash', key: 'embers' }], warnings: ['custom:glass is stored as a 2024 source'] });
 
   it('are checked by a dry run that lists what goes, and stored on a second press', async () => {
@@ -92,6 +92,20 @@ describe('the roll tables of a book', () => {
     expect(onTables).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: 'Import' }));
     expect(api.putLibraryTables).toHaveBeenLastCalledWith({ ...BODY, dryRun: false });
+    await waitFor(() => expect(onTables).toHaveBeenCalled());
+  });
+
+  it('ask once before a file without tables takes all of them away', async () => {
+    api.putLibraryTables.mockImplementation(async (body: { dryRun: boolean }) => ({ ...report(body.dryRun), counts: { imported: 0, updated: 0, unchanged: 0, deleted: 2 } }));
+    show();
+    const dialog = await open('roll tables', json({ ...BODY, tables: [] }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Check import' }));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Import' }));
+    const question = await screen.findByRole('dialog', { name: 'Delete all roll tables of this book?' });
+    expect(question).toHaveTextContent('every roll table of custom:glass is deleted: 2.');
+    expect(api.putLibraryTables).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(question).getByRole('button', { name: 'Delete' }));
+    expect(api.putLibraryTables).toHaveBeenLastCalledWith({ ...BODY, tables: [], dryRun: false });
     await waitFor(() => expect(onTables).toHaveBeenCalled());
   });
 
@@ -119,6 +133,15 @@ describe('the rules of features', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Import' }));
     const { updatedAt: _at, source: _source, ...sent } = RULE;
     await waitFor(() => expect(api.putFeatureMapping).toHaveBeenCalledWith(sent));
+  });
+
+  it('say before the import how many the file removes', async () => {
+    show();
+    const dialog = await open('feature rules', json([RULE, { ...RULE, name: 'tide step', mapping: null }]));
+    expect(await dialog.findByText('2 entries in this file. 1 rule will be removed.')).toBeInTheDocument();
+    expect(api.putFeatureMapping).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Import' }));
+    expect(await dialog.findByRole('list', { name: 'Result' })).toHaveTextContent('Stored1Deleted1');
   });
 
   it('go one after another: what is refused or warned of is listed, the rest is stored', async () => {

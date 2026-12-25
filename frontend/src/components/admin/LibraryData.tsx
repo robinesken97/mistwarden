@@ -28,6 +28,7 @@ import { downloadTextFile } from '@/utils/download';
 import { apiErrorMessage } from '@/utils/errors';
 import { MORE_SLOT, shortDay } from './adminShared';
 
+/** Both are read again with the tab's lists (AdminLibraryTab LIBRARY_QUERIES). */
 const ENCOUNTER = ['admin-encounter-table'] as const;
 const MAPPINGS = ['admin-feature-mappings'] as const;
 /** The most warnings and refusals a window shows; the rest are counted. */
@@ -143,6 +144,7 @@ function TablesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [check, setCheck] = useState<{ body: Record<string, unknown>; report: LibraryTablesReport } | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const send = async (dryRun: boolean) => {
     setBusy(true);
@@ -164,12 +166,16 @@ function TablesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     } catch (err) {
       setError(problemOf(err, dryRun ? 'The roll tables could not be checked.' : 'The roll tables could not be stored.'));
     } finally {
+      setAsking(false);
       setBusy(false);
     }
   };
 
   const counts = check?.report.counts;
+  // An empty list is a book without tables: it takes all of them away.
+  const empties = !!check && !!counts && counts.deleted > 0 && Array.isArray(check.body.tables) && check.body.tables.length === 0;
   return (
+    <>
     <Modal
       icon={Dices}
       open
@@ -182,7 +188,7 @@ function TablesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
       footer={(
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={() => void send(!check)} disabled={!file || busy} loading={busy}>{check ? 'Import' : 'Check import'}</Button>
+          <Button onClick={() => (empties ? setAsking(true) : void send(!check))} disabled={!file || busy} loading={busy && !asking}>{check ? 'Import' : 'Check import'}</Button>
         </>
       )}
     >
@@ -212,31 +218,52 @@ function TablesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
       </ListScroll>
       {error && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm break-words text-danger-ink')}>{error}</p>}
     </Modal>
+    <ConfirmDialog
+      isOpen={asking}
+      title="Delete all roll tables of this book?"
+      icon={Trash2}
+      message={`The file holds no tables, so every roll table of ${check?.report.source ?? 'the book'} is deleted: ${counts?.deleted ?? 0}. This cannot be undone.`}
+      confirmLabel="Delete"
+      isLoading={busy}
+      onConfirm={() => void send(false)}
+      onCancel={() => setAsking(false)}
+    />
+    </>
   );
 }
 
 interface Told { id: string; name: string; owner: string; text: string }
 interface MappingResult { stored: number; deleted: number; refused: Told[]; warnings: Told[] }
 
-/** The rules of features: one request each, then what became of them. */
+/** The rules of features: the file is read as it is chosen and says how many go, then one request each, then what became of them. */
 function MappingsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<{ done: number; of: number; waiting: boolean } | null>(null);
   const [result, setResult] = useState<MappingResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [list, setList] = useState<FeatureMappingInput[] | null>(null);
   const running = useRef(false);
+  const picked = useRef<File | null>(null);
+
+  const pick = async (next: File | null) => {
+    picked.current = next;
+    setFile(next);
+    setList(null);
+    setError(null);
+    if (!next) return;
+    const read = await readJson(next);
+    // Another file was chosen while this one was read.
+    if (picked.current !== next) return;
+    const found = 'value' in read ? mappingsOf(read.value) : null;
+    setList(found);
+    if (!found) setError('problem' in read ? read.problem : `${next.name} holds no feature rules.`);
+  };
+  const removed = list?.filter((m) => m.mapping === null).length ?? 0;
 
   const run = async () => {
-    if (running.current) return;
+    if (running.current || !list) return;
     running.current = true;
     setError(null);
-    const read = await readJson(file!);
-    const list = 'value' in read ? mappingsOf(read.value) : null;
-    if (!list) {
-      setError('problem' in read ? read.problem : `${file!.name} holds no feature rules.`);
-      running.current = false;
-      return;
-    }
     const next: MappingResult = { stored: 0, deleted: 0, refused: [], warnings: [] };
     for (const [i, mapping] of list.entries()) {
       setProgress({ done: i, of: list.length, waiting: false });
@@ -275,12 +302,15 @@ function MappingsDialog({ onClose, onDone }: { onClose: () => void; onDone: () =
       fitContent
       footer={result
         ? <Button onClick={onClose}>Done</Button>
-        : <><Button variant="secondary" onClick={onClose} disabled={progress !== null}>Cancel</Button><Button onClick={() => void run()} disabled={!file || progress !== null} loading={progress !== null}>Import</Button></>}
+        : <><Button variant="secondary" onClick={onClose} disabled={progress !== null}>Cancel</Button><Button onClick={() => void run()} disabled={!list || progress !== null} loading={progress !== null}>Import</Button></>}
     >
       <ListScroll>
-        <ModalLead>A JSON file with what features of your own books do, as Download writes it. A rule with the same name is replaced, the others stay.</ModalLead>
+        <ModalLead>A JSON file with what features of your own books do, as Download writes it. A rule with the same name is replaced. An entry whose mapping is null removes its rule. Rules not in the file stay.</ModalLead>
         <BlockStack>
-          {!result && <FileField id="import-mappings-file" file={file} disabled={progress !== null} onPick={(f) => { setFile(f); setError(null); }} />}
+          {!result && <FileField id="import-mappings-file" file={file} disabled={progress !== null} onPick={(f) => void pick(f)} />}
+          {list && !progress && !result && (
+            <Hint role="status">{`${list.length} ${list.length === 1 ? 'entry' : 'entries'} in this file. ${removed === 0 ? 'No rule' : removed === 1 ? '1 rule' : `${removed} rules`} will be removed.`}</Hint>
+          )}
           {progress && (
             <Hint role="status">{progress.waiting ? `${progress.done} of ${progress.of} sent. The server takes a limited number a minute, the rest follows by itself.` : `${progress.done} of ${progress.of} sent.`}</Hint>
           )}
