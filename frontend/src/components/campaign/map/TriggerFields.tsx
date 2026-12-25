@@ -86,7 +86,7 @@ export default function TriggerFields({ campaignId, choices, more }: { campaignI
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
       <SaveRow choices={choices} />
-      {more && <Row as="button" type="button" onClick={more.onOpen} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={more.line} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />}
+      {more && <Row as="button" onClick={more.onOpen} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={more.line} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />}
     </BlockRows>
     <Block>
       <FieldLabel as="div">Stays</FieldLabel>

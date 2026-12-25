@@ -18,7 +18,7 @@ import { Footer, nothing, Num } from './kit';
 const ITEM = { id: 'i1', name: 'Ring of Warding', kind: 'wondrous', magical: true, rarity: 'rare', requiresAttunement: true, costCp: 500000, hidden: false, properties: [] } as never;
 
 function EffectRow({ symbol, title, line, onOpen }: { symbol: ReactNode; title: string; line: string; onOpen: () => void }) {
-  return <Row as="button" type="button" className="w-full text-left" onClick={onOpen} lead={<RingSymbol grey>{symbol}</RingSymbol>} title={title} line={line} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />;
+  return <Row as="button" className="w-full text-left" onClick={onOpen} lead={<RingSymbol grey>{symbol}</RingSymbol>} title={title} line={line} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />;
 }
 
 function EffectsGroup({ empty, onOpen }: { empty: boolean; onOpen: () => void }) {
@@ -32,7 +32,7 @@ function EffectsGroup({ empty, onOpen }: { empty: boolean; onOpen: () => void })
             <EffectRow onOpen={onOpen} symbol={<DamageTypeIcon type="fire" size={20} />} title="Resistance to fire" line="While in use, nonmagical fire only" />
           </>
         )}
-        <Row as="button" type="button" className="w-full text-left" onClick={onOpen} lead={<RingSymbol grey><Plus aria-hidden="true" /></RingSymbol>} title="Add effect" line={empty ? 'What the item does while equipped or attuned.' : undefined} />
+        <Row as="button" className="w-full text-left" onClick={onOpen} lead={<RingSymbol grey><Plus aria-hidden="true" /></RingSymbol>} title="Add effect" line={empty ? 'What the item does while equipped or attuned.' : undefined} />
       </SettingsGroup>
     </div>
   );

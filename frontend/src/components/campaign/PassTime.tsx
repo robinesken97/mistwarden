@@ -63,7 +63,7 @@ export default function PassTime({ open, rules, onClose, onTravel }: { open: boo
           <ModalLead>A minute is ten rounds. A rest also ends what lasts until it.</ModalLead>
           <PictureGroup name="Time" rows={rows(MINUTES)} />
           <PictureGroup name="Rest" rows={rows(rests)} />
-          {onTravel && <PictureGroup name="Travel" rows={[{ id: 'travel', as: 'button', type: 'button', onClick: onTravel, className: 'w-full text-left', fill: 'hover:before:bg-fill', lead: <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Footprints className="size-5" /></span>, title: 'Travel day', line: 'Pace, rations, forced march' }]} />}
+          {onTravel && <PictureGroup name="Travel" rows={[{ id: 'travel', as: 'button', onClick: onTravel, className: 'w-full text-left', fill: 'hover:before:bg-fill', lead: <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Footprints className="size-5" /></span>, title: 'Travel day', line: 'Pace, rations, forced march' }]} />}
         </div>
       </Modal>
     </>

@@ -31,7 +31,7 @@ export default function Summon({ state }: { state: string }) {
           <ChoiceSegments label="How many" value={count} options={OPTIONS} onChange={(c) => { setCount(c); setPick(BEASTS[c][0][0]); }} />
           <RowGroup title={`Beasts up to CR ${MAX_CR[count]}`}>
             {BEASTS[count].map(([name, line]) => (
-              <Row key={name} as="button" type="button" className="w-full text-left" aria-pressed={pick === name} onClick={() => setPick(name)}
+              <Row key={name} as="button" className="w-full text-left" aria-pressed={pick === name} onClick={() => setPick(name)}
                 lead={beast(name)} title={name} line={line} trailing={<Check className={pick === name ? 'size-5 text-brand-ink' : 'size-5 invisible'} aria-hidden="true" />} />
             ))}
           </RowGroup>
