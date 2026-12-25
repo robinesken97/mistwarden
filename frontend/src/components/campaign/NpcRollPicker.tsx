@@ -23,7 +23,9 @@ import { BottomSheet } from '@/components/campaign/compact/BottomSheet';
 import { tokenPublicName } from '@/utils/tokenDisplayName';
 import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
 import { BlockHeader } from '@/components/ui/Block';
+import RollRowSymbol from '@/components/campaign/RollRowSymbol';
 import { cn } from '@/utils/cn';
+import { CLOSE_BUTTON_IN_ROW, DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -72,7 +74,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false
           onClick={() => onRoll(opt)}
           className={rollRow(compact)}
         >
-          <Dices className="w-3 h-3 text-brand-ink shrink-0" />
+          <RollRowSymbol option={opt} />
           <span className="flex-1">{opt.label}</span>
         </button>
       ))}
@@ -255,17 +257,11 @@ export default function NpcRollPicker({
           maxHeight:  'min(620px, calc(100dvh - 2rem))',
         }}
       >
-        {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-3 py-2 bg-moss-green/10 border-b border-hairline">
-          <div className="flex items-center gap-2">
-            <Dices className="w-4 h-4 text-brand-ink" />
-            <span className="text-sm font-semibold text-stone-gray truncate">
-              Roll for {token.name}
-            </span>
+        <div className="shrink-0 px-4 pt-4">
+          <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'flex items-center justify-between gap-u8')}>
+            <DialogHeading icon={Dices} title={`Roll for ${token.name}`} />
+            <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_IN_ROW}><X aria-hidden="true" /></button>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-0.5 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 transition-colors">
-            <X className="w-4 h-4 text-warm-gray" aria-hidden="true" />
-          </button>
         </div>
 
         {body}

@@ -124,7 +124,7 @@ import type { SpellSummary } from '@/types/spells';
 import { durationInBrief } from '@/utils/spells';
 import { srdAreaPreset } from '@/utils/spellAreaPresets';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaHitFor, areaHitsToken, areaIsMagical, areaMovementCosts, areaPath, goesRoundCorners, areaWalls, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { isLightPicture } from './map/mapLuma';
@@ -155,7 +155,7 @@ import { burningSideArea, isBurningSide } from './map/spellWalls';
 import { trapDoors } from './map/trapRules';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
-import { isPointVisible } from '@/utils/raycasting';
+import { blocksSight, isPointVisible } from '@/utils/raycasting';
 
 /** A player's revealed set before the server has answered: nothing revealed. */
 const EMPTY_REVEALED: ReadonlySet<number> & Set<number> = new Set<number>();
@@ -244,6 +244,7 @@ import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import ActionSheet, { headedMenu, type SheetEdge } from '@/components/campaign/compact/ActionSheet';
+import { PartsLine } from '@/components/ui/TermParts';
 import { TokenSheetPicture, tokenSheetLine } from '@/components/campaign/compact/tokenSheetHeader';
 import { anyMenuShown, menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import '@/styles/spirit-effects.css';
@@ -309,6 +310,10 @@ type GmTool =
   | { kind: 'wall'; mode: NonNullable<WallToolMode> }
   | { kind: 'fog'; mode: NonNullable<FogToolMode> }
   | { kind: 'light'; mode: NonNullable<LightToolMode> };
+
+/** A popover menu kept this far from the window's edges, in px, and scrolling inside them. */
+const MENU_EDGE = 8;
+const SCROLLS = 'max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain';
 
 interface MapCanvasProps {
   onEditToken?: (token: Token) => void;
@@ -596,6 +601,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [isMovingTokenLayer, setIsMovingTokenLayer] = useState(false);
   /** The token menu's submenu that is open, by its item's id (Move to Map…). */
   const [tokenMenuSubmenu, setTokenMenuSubmenu] = useState<string | null>(null);
+  // The token menu is taller than the window: it scrolls, with any pointer.
+  const [tokenMenuTall, setTokenMenuTall] = useState(false);
   /** The token whose Apply effect the menu opened. */
   const [applyingFrom, setApplyingFrom] = useState<string | null>(null);
   /**
@@ -1029,11 +1036,24 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => useAreasOnScreen.setState({ areas: mapAreas.areas }), [mapAreas.areas]);
   const coneRule = campaign?.gameSystem === GameSystem.FANTASY_D20 ? 'quarter-circle' as const : 'width-equals-distance' as const;
   // Who is in an area, by the campaign's table rule (utils/rules/tableRules.ts areaHit), as the server reads it.
-  const { areaHit, lineHit } = tableRulesOf(campaign?.rules);
+  const { areaHit, lineHit, wallsStopAreas } = tableRulesOf(campaign?.rules);
   const areaFrame = useMemo<AreaFrame | null>(
     () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule, areaHit, lineHit } : null),
     [currentMap, coneRule, areaHit, lineHit]
   );
+  // The same frame for who a spell's area reaches: walls, closed doors and the walls spells raise that nothing passes stop it, as on the server (backend services/areaZones.ts
+  // coveredFrame). Not for the terrain the ruler counts, which the server counts through walls. A secret door is sent to players as a wall.
+  const reachFrame = useMemo<AreaFrame | null>(() => {
+    if (!areaFrame || !wallsStopAreas || campaign?.gameSystem !== GameSystem.FIFTH_EDITION) return areaFrame;
+    const walls = [...wallSegments.filter(blocksSight), ...areaWalls(mapAreas.areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers), areaFrame).filter((w) => w.blocksMovement)];
+    return walls.length > 0 ? { ...areaFrame, cover: { walls, round: (area) => goesRoundCorners(area.label) } } : areaFrame;
+  }, [areaFrame, wallsStopAreas, campaign?.gameSystem, wallSegments, mapAreas.areas]);
+  // The spell or feature whose area is aimed from a sheet: traced as the server traces it, a cube from its caster.
+  const aimedArea = useTargets((s) => (s.choice?.need.kind === 'area' && s.choice.mapId === currentMap?.id ? s.choice : null));
+  const castAimed = useMemo(() => {
+    const caster = aimedArea && tokens.find((t) => t.id === aimedArea.actorTokenId);
+    return caster && areaFrame ? { spellId: 'asked', label: aimedArea.source.name, from: tokenCentre(caster, areaFrame) } : null;
+  }, [aimedArea, tokens, areaFrame]);
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   // The fog no line of sight crosses (Fog Cloud), for the same rule. The GM holds areas a player is not sent, about a token hidden from them or on the other plane: those hide nothing in a preview.
@@ -1045,6 +1065,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The squares areas make difficult terrain (Spike Growth, Web): the move ruler counts them as the server does (terrain mock 7).
   const areaTerrain = useMemo(() => (areaFrame ? areaDifficultCells(mapAreas.areas, areaFrame) : new Set<string>()), [areaFrame, mapAreas.areas]);
   const areaCosts = useMemo(() => (areaFrame ? areaMovementCosts(mapAreas.areas, areaFrame) : new Map<string, number>()), [areaFrame, mapAreas.areas]);
+  // Those of a spell alone: what is left for a creature nonmagical difficult terrain does not slow (Land's Stride).
+  const magicTerrain = useMemo(() => {
+    const areas = mapAreas.areas.filter(areaIsMagical);
+    return { cells: areaFrame ? areaDifficultCells(areas, areaFrame) : new Set<string>(), costs: areaFrame ? areaMovementCosts(areas, areaFrame) : new Map<string, number>() };
+  }, [areaFrame, mapAreas.areas]);
   /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
   const terrainUnder = (token: Token): string | null => {
     if (!currentMap || !areaFrame || (currentMap.gridType ?? 'square') !== 'square') return null;
@@ -1354,13 +1379,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Grappled creatures a move takes along (map/grapples.ts), on for each new grapple; `leftBehind` holds the grapples switched off.
   const [leftBehind, setLeftBehind] = useState<ReadonlySet<string>>(new Set());
   const takenAlong = (token: Pick<Token, 'id' | 'characterId'>): Token[] =>
-    grapplesOf(token, tokens, tableEffects).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
+    grapplesOf(token, tokens, tableEffects, currentMap).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
   // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
   const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -2931,7 +2956,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             follows: auraPlaced,
             avoid: aoeAvoidRef.current,
             // While aiming the squares that are hit light up by themselves (ui-design-rules §5); once placed, only with the switch.
-            hits: { areaHit: areaFrame?.areaHit, lineHit: areaFrame?.lineHit },
+            hits: { areaHit: reachFrame?.areaHit, lineHit: reachFrame?.lineHit, cover: reachFrame?.cover },
+            cast: castAimed ?? { spellId: areaChoices.spellId, label: areaChoices.label },
             lightMap: isLightPicture(mapImageRef.current),
             rgb: aimRgb,
             targets: areaDotTokensRef.current,
@@ -3015,9 +3041,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // Paint's strokes on their way, until the lift paints them into the picture.
       for (const preview of paintStrokes()) drawPaintPreview(ctx, preview);
       // The spell areas, with the drawings: over the fog and the darkness.
-      if (areaFrame && mapAreas.areas.length > 0) {
+      if (reachFrame && mapAreas.areas.length > 0) {
         drawAreas(ctx, {
-          areas: mapAreas.areas, frame: areaFrame, showGmOnly: renderIsGM, visible,
+          areas: mapAreas.areas, frame: reachFrame, showGmOnly: renderIsGM, visible,
           now: areasMoving ? performance.now() : null, motion: areasMoveHere && !prefersReducedMotion,
           selectedId: selectedAreaId, highlighted: areaHighlightRef.current, cache: areaFxCache,
           show: areaShowRef.current,
@@ -3046,7 +3072,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, mapAreas.areas, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -3185,10 +3211,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // the server sent that manual fog keeps off it (drawnTokens), so the list
   // gives away nothing the map does not show.
   const areaCovers = useMemo(
-    () => (selectedArea && areaFrame && currentMap
-      ? tokensInPlacedArea(drawnTokens, selectedArea, areaFrame)
+    () => (selectedArea && reachFrame && currentMap
+      ? tokensInPlacedArea(drawnTokens, selectedArea, reachFrame)
       : []),
-    [selectedArea, areaFrame, currentMap, drawnTokens]
+    [selectedArea, reachFrame, currentMap, drawnTokens]
   );
   const areaHighlightRef = useRef<Array<{ x: number; y: number; r: number }>>([]);
   areaHighlightRef.current = currentMap
@@ -3258,7 +3284,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
     if (burning) mapAreas.place(burning);
     // Faerie Fire's outline: a light following each token in the area, on the same clock (map/spellLights.ts).
-    if (isGM && !trigger && areaChoices.tokenLight && areaFrame) for (const light of tokenLightAreas(placed, areaFrame, tokens, areaChoices.tokenLight)) mapAreas.place(light);
+    if (isGM && !trigger && areaChoices.tokenLight && reachFrame) for (const light of tokenLightAreas(placed, reachFrame, tokens, areaChoices.tokenLight)) mapAreas.place(light);
   };
 
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */
@@ -4553,7 +4579,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
     mayRaise: isOwnToken(token) && canMoveToken(token),
-    takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects).length > 0 ? takenAlong(token).length > 0 : undefined,
+    takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects, currentMap).length > 0 ? takenAlong(token).length > 0 : undefined,
   });
 
   /**
@@ -4721,6 +4747,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const x = rect.left + centre.x * mapControls.zoom + mapControls.panOffset.x + dx;
     const y = rect.top + centre.y * mapControls.zoom + mapControls.panOffset.y + dy;
     rememberMenuPoint(x, y);
+    setTokenMenuTall(false);
     setContextMenu({ token, x, y, fromKeyboard: true });
   };
 
@@ -4737,6 +4764,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const selected = selectedShown();
     switch (action.kind) {
       case 'move': {
+        // With a submenu of the token menu open the arrows are the menu's, wherever its focus is: no token moves under it.
+        if (contextMenu && tokenMenuSubmenu) {
+          e.preventDefault();
+          return true;
+        }
         // Every selected token this viewer may move, together.
         const movable = selectedShownAll().filter(canMoveToken);
         if (movable.length === 0) return false;
@@ -4921,7 +4953,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const tokenMenuActions: TokenMenuActions = {
     ...creatureActions.actions,
     setTakeAlong: (token, on) => {
-      const held = grapplesOf(token, tokens, tableEffects).map((g) => g.effectId);
+      const held = grapplesOf(token, tokens, tableEffects, currentMap).map((g) => g.effectId);
       setLeftBehind((off) => new Set(on ? [...off].filter((id) => !held.includes(id)) : [...off, ...held]));
     },
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
@@ -5114,6 +5146,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       }
       // A new menu opens with its submenu shut, as Enter's does, whatever was open in the last.
       setTokenMenuSubmenu(null);
+      setTokenMenuTall(false);
       setContextMenu({ token, x: clientX, y: clientY });
       return true;
     }
@@ -5285,9 +5318,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // its first item itself.
       if (contextMenu) focusMenuOnOpenRef.current = false;
       setContextMenuPos(null);
+      setTokenMenuTall(false);
       return;
     }
     const rect = contextMenuRef.current.getBoundingClientRect();
+    // Measured again once it scrolls, which places it.
+    if (!tokenMenuTall && rect.height > window.innerHeight - 2 * MENU_EDGE) {
+      setTokenMenuTall(true);
+      return;
+    }
     let { x: adjustedX, y: adjustedY } = flipOntoScreen(contextMenu, rect, { width: window.innerWidth, height: window.innerHeight });
     // A menu opened by Enter sits at a token, which may be near any edge of
     // the map: it is held inside the map on all four.
@@ -5296,10 +5335,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       adjustedX = Math.max(area.left, Math.min(contextMenu.x, area.right - rect.width));
       adjustedY = Math.max(area.top, Math.min(contextMenu.y, area.bottom - rect.height));
     }
+    // One that scrolls keeps its whole height on the window, wherever the map begins.
+    if (tokenMenuTall) adjustedY = Math.max(MENU_EDGE, Math.min(adjustedY, window.innerHeight - rect.height - MENU_EDGE));
     setContextMenuPos({ x: adjustedX, y: adjustedY });
     // `compact`: a menu open as the layout turns from the compact one, which
     // drew it as an action sheet, is placed as the popover and shown.
-  }, [contextMenu, tokenMenuSubmenu, compact]);
+  }, [contextMenu, tokenMenuSubmenu, tokenMenuTall, compact]);
   // The door menu is placed as the token menu is, flipped to stay on the screen.
   useEffect(() => {
     if (!doorContextMenu || !doorMenuRef.current) {
@@ -6646,7 +6687,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div className="absolute inset-0 flex items-center justify-center bg-parchment/80" style={{ padding: coverPadding }}>
           <div className="text-center">
             <div className="w-8 h-8 border-4 border-moss-green/30 border-t-moss-green rounded-full animate-spin mx-auto mb-2" />
-            <p className="text-sm text-stone-gray">Loading map...</p>
+            <p className="text-sm text-stone-gray">Loading map.</p>
           </div>
         </div>
       )}
@@ -6735,7 +6776,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
-            className={cn(MAP_MENU_BOX, 'fixed z-50 w-64 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain')}
+            className={cn(MAP_MENU_BOX, 'fixed z-50 w-64 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain', tokenMenuTall && SCROLLS)}
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
               top: `${contextMenuPos ? contextMenuPos.y : contextMenu.y}px`,
@@ -6751,7 +6792,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 <p className={`m-0 break-words text-base leading-6 ${TITLE_FACE}`}>{tokenDisplayName(contextMenu.token)}</p>
                 {(() => {
                   const line = tokenSheetLine(contextMenu.token, user?.id, campaign?.memberships, visibleTokenHp(contextMenu.token, shownHp, isGM && !previewing));
-                  return line && <p className="m-0 truncate text-xs text-ink-muted">{line}</p>;
+                  return line && <PartsLine spoken parts={line} className="text-ink-muted" />;
                 })()}
               </div>
             </div>
@@ -6759,6 +6800,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
               onClose={closeTokenMenu}
               openSubmenu={tokenMenuSubmenu}
+              inline={tokenMenuTall}
               onToggleSubmenu={(id) => setTokenMenuSubmenu((open) => (open === id ? null : id))}
             />
           </div>

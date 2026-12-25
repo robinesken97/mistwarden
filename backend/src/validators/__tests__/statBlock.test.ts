@@ -21,9 +21,11 @@ describe('NpcStatBlockSchema', () => {
     expect(NpcStatBlockSchema.safeParse(baseStatBlock).success).toBe(true);
   });
 
-  it('requires ac, speed and abilities', () => {
+  it('requires speed and abilities, and takes a block without an Armor Class (an imported creature\'s may be a sentence)', () => {
     expect(NpcStatBlockSchema.safeParse({}).success).toBe(false);
-    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, ac: undefined }).success).toBe(false);
+    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, speed: undefined }).success).toBe(false);
+    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, ac: undefined }).success).toBe(true);
+    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, ac: 'as its keeper' }).success).toBe(false);
   });
 
   it('takes a description up to its limit, and a campaign import cuts a longer one rather than dropping the block', () => {

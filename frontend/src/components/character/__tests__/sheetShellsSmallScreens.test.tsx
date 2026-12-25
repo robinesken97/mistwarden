@@ -91,7 +91,7 @@ describe('the character sheet', () => {
   it('wraps the player and system line under a long name', () => {
     const { dialog } = open();
     const line = within(dialog).getByText(/^Player:/).parentElement;
-    expect(classes(line)).toContain('flex-wrap');
+    expect(classes(line)).toContain('library-row-parts'); // wraps whole parts (index.css)
   });
 
   it('sizes both ways out for a finger', () => {

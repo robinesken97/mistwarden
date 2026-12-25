@@ -6,6 +6,7 @@
  * (CharacterSheetViewerModal).
  */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TabId } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
@@ -126,6 +127,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   // shown. The role is read as canEditCharacterIn reads it.
   const viewerRole = membership?.role ?? campaign?.userRole ?? campaign?.memberships?.find((m) => m.userId === user?.id)?.role;
   const isGmViewer = viewerRole === 'GM';
+  // Looking through a player's eyes, the sheet offers the DM nothing of their own.
+  const previewing = useTableChrome((s) => s.playerPreview);
   const showOriginalValues = character.userId === user?.id || isGmViewer;
   const isGMEditingOtherCharacter =
     membership?.role === 'GM' && character.userId !== user?.id;
@@ -164,7 +167,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     canEdit,
     visible,
     // Without a campaign the owner is their own GM: they give themselves inspiration and XP, which the server accepts from the owner.
-    isGm: isGmViewer || (!character.campaignId && character.userId === user?.id),
+    isGm: (isGmViewer && !previewing) || (!character.campaignId && character.userId === user?.id),
     // The server rolls the die and heals, filed as this sheet files its rolls.
     spendHitDie: canRoll && socket
       ? (index: number) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) }))

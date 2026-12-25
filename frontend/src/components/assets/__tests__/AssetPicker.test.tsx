@@ -50,7 +50,7 @@ it('keeps naming the chosen asset after a search that leaves it out', async () =
   expect(screen.getByText('Cavern')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Browse Assets' }));
-  await userEvent.type(screen.getByPlaceholderText('Search assets...'), 'des');
+  await userEvent.type(screen.getByPlaceholderText('Search assets'), 'des');
   // The grid now shows the search's results, which leave Cavern out.
   await waitFor(() => expect(screen.queryByTitle('Cavern')).not.toBeInTheDocument());
   expect(screen.getByTitle('Desert')).toBeInTheDocument();

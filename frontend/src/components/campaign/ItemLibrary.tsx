@@ -38,6 +38,7 @@ import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from
 import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
 import ScenesMenu from './ScenesMenu';
 import SheetRow, { SheetRowButton, type SheetFact } from '@/components/sheet/SheetRow';
+import { PartsLine, WeaponFact } from '@/components/ui/TermParts';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { characterRing } from '@/components/character/characterFacts';
 import { EditorField, EditorHead } from './EditorWindow';
@@ -247,7 +248,7 @@ function ItemLibraryContent() {
 
       <LibraryStatus message={message} />
 
-      <LibraryScroll className={LIST_SCROLL}>
+      <LibraryScroll className={LIST_SCROLL} of={kind}>
         <div {...menuHandlers}>
           {itemsQuery.isLoading && <p className={NONE}>Loading items.</p>}
           {itemsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
@@ -411,6 +412,9 @@ function healing(i: ItemSummary, text: string | null, node: ReactNode): ReactNod
   return <span className="whitespace-nowrap">{node}<Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></span>;
 }
 
+/** A weapon's properties as parts with their symbols, never a comma list. */
+const PropertyParts = ({ properties }: { properties: string[] }) => <PartsLine spoken parts={properties.map((p) => <WeaponFact key={p} word={capital(p)} />)} />;
+
 /** An opened row's facts, the calm list: only what this item has. */
 export function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] {
   const armor = (i.kind === 'armor' || i.kind === 'shield') && i.armorClass;
@@ -423,7 +427,7 @@ export function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] 
     [icon(EyeOff), 'Hidden from players', i.hidden && 'Yes'],
     // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
     [<SymbolGlyph src={itemSymbol('weapon', i).src} className="size-3.5" />, 'Damage', i.kind === 'weapon' && i.damage && (dice.length ? <span className="[&_[role=img]>svg]:size-3.5!"><DiceTerm groups={dice} size={18} /></span> : i.damage)],
-    [icon(Info), 'Properties', i.kind === 'weapon' && i.properties.join(', ')],
+    [icon(Info), 'Properties', i.kind === 'weapon' && i.properties.length > 0 && <PropertyParts properties={i.properties} />],
     [icon(ShieldHalf), 'Armor Class', armor],
     [icon(Info), 'Requirement', i.strengthReq && `STR ${i.strengthReq}`],
     [icon(Info), 'Stealth', i.stealthDisadvantage && 'Disadvantage'],
@@ -458,7 +462,9 @@ export function ItemDescription({ campaignId, item, showWeight = true }: { campa
   if (extra.length === 0 && !full.isLoading && !full.data?.description) return null;
   return (
     <Block>
-      {extra.map((part) => <Hint key={part}>{part === item.damage && dice.length ? <DiceTerm groups={dice} size={18} /> : part}</Hint>)}
+      {extra.map((part) => (item.kind === 'weapon' && part === item.properties.join(', ')
+        ? <Hint as="div" key={part}><PropertyParts properties={item.properties} /></Hint>
+        : <Hint key={part}>{part === item.damage && dice.length ? <DiceTerm groups={dice} size={18} /> : part}</Hint>))}
       {full.isLoading && <Hint>Loading description</Hint>}
       {/* prose-notes sets its own size and colour (unlayered CSS), so the Hint's are forced. */}
       {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown terms>{full.data.description}</Markdown></Hint>}

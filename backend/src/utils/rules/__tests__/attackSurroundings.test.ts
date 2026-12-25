@@ -151,6 +151,13 @@ describe('unseen in magical darkness', () => {
     expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], effects: [on('orc', effect('Invisibility', [{ kind: 'condition', condition: 'invisible' }]))] })).toEqual([]);
   });
 
+  it('gives a lance disadvantage within 5 feet alone, by whatever name', () => {
+    const at = (x: number, name: string) => attackSituation(hero(), orc(x), { feetPerSquare: 5, tokens: [hero(), orc(x)] }, { reach: 10 }, OPTIONAL_RULE_DEFAULTS, { areas: [], weapon: { name, swimSpeedFt: 0 } }).reasons;
+    for (const name of ['Lance', '+1 Lance', 'Lance of the Vale']) expect(at(3, name)).toEqual([{ label: 'Too close for the weapon', effect: 'dis' }]);
+    expect(at(4, 'Lance')).toEqual([]);
+    expect(at(3, 'Pike')).toEqual([]);
+  });
+
   it('gives nothing on a map whose frame is not known', () => {
     const [a, b] = [hero(), orc(10)];
     expect(attackSituation(a, b, { feetPerSquare: 5, tokens: [a, b] }, SWORD, OPTIONAL_RULE_DEFAULTS, { areas: [darkness(10), water()], weapon: { name: 'Longsword', swimSpeedFt: 0 } }).reasons).toEqual([]);

@@ -438,6 +438,39 @@ describe('the menus on a touch screen', () => {
     expect(menu.style.top).toBe('125px');
   });
 
+  // A window lower than the menu, with a mouse: its last items could not be reached.
+  it('lets the token menu scroll in a window too low for it, submenus opening inside it', () => {
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 9)]); });
+    const tall = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => box(0, 0, 200, window.innerHeight + 100));
+    try {
+      fireEvent.contextMenu(surface(), square(0, 9));
+      const menu = screen.getByText('Edit').closest<HTMLElement>('.fixed')!;
+      expect(classesOf(menu)).toEqual(expect.arrayContaining(['max-h-[calc(100dvh-1rem)]', 'overflow-y-auto']));
+      expect(menu.style.top).toBe('8px');
+      fireEvent.click(screen.getByText('Move to Map'));
+      // In place under its row: a box beside it would be cut off by the scrolling menu.
+      expect(screen.getByRole('group', { name: 'Move to Map' }).className).not.toContain('absolute');
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it('measures anew when another token\'s menu takes the place of one that scrolled', () => {
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 9), token('tok-wolf', 'Wolf', 3, 9)]); });
+    const tall = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => box(0, 0, 200, window.innerHeight + 100));
+    try {
+      fireEvent.contextMenu(surface(), square(0, 9));
+    } finally {
+      tall.mockRestore();
+    }
+    const menu = () => screen.getByText('Edit').closest<HTMLElement>('.fixed')!;
+    expect(classesOf(menu())).toContain('overflow-y-auto');
+    fireEvent.contextMenu(surface(), square(3, 9));
+    expect(classesOf(menu())).not.toContain('overflow-y-auto');
+  });
+
   it("makes the door menu's items tall enough for a finger", () => {
     const door: WallSegment = { id: 'd1', x1: 100, y1: 100, x2: 200, y2: 100, type: 'door-closed' };
     h.set({ currentMap: mapWith({ wallSegments: [door] }) });

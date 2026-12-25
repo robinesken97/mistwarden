@@ -42,7 +42,9 @@
  * Added for Mistwarden on 2026-12-25: choices stay choices (languages, a list
  * of skills, tools), background fields are read unbolded too, and so are
  * penalties, a document's own "Ability Score Increases" rule, and subraces or
- * variants that stand on their own, which join their species by its name. What
+ * variants that stand on their own, which join their species by its name; a
+ * species' traits may be a list under its own heading, its heading a plural or
+ * a pair, its size a height; and a line `**Feat: Name**` marks a feat. What
  * has no place is a warning. A paragraph "**In short:** …" at the start of a
  * trait's or feat's text stays in it: the import stores it apart (shortLine.ts).
  */
@@ -51,6 +53,9 @@ import { ZodError } from 'zod';
 import { issueMessages } from '../validators/issueMessages';
 import { transformBackground, speciesNumbers, LANGUAGES } from './characterOptionSeed';
 import { skillsNamed } from './classSeed';
+import { CLASS_LIMITS } from '../validators/classes';
+import { SPECIES_ICONS } from '../validators/characterOptions';
+import { cutText } from '../utils/cutText';
 import { IN_SHORT } from './shortLine';
 import { HeadingNotFoundError, plainLatex } from './statblockMarkdown';
 import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
@@ -58,7 +63,7 @@ import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWor
 export type OptionKind = 'species' | 'background' | 'feat';
 
 export type OptionBlockRow =
-  | { status: 'entry'; line: number; name: string; entry: unknown; warnings: string[] }
+  | { status: 'entry'; line: number; name: string; entry: unknown; warnings: string[]; /** In a file that marks its feats: whether this is one of those, a heading with a sign of a feat, or one with none. */ sign?: 'marked' | 'signed' | 'none' }
   | { status: 'skipped'; line: number; name: string; reason: string }
   | { status: 'error'; line: number; name: string; errors: string[]; warnings: string[] };
 
@@ -66,6 +71,11 @@ export const SKIPPED_NOT_BACKGROUND = 'No Skill Proficiencies field: not a backg
 export const SKIPPED_NOT_SPECIES = 'No "… Traits" heading below it: not a species';
 export const SKIPPED_NO_TEXT = 'No text';
 export const SKIPPED_FEAT_LIST = 'A list of feats: read one per item';
+export const SKIPPED_BESIDE_FEAT = 'Not a feat: the file marks its feats with a line "Feat: Name"';
+/** A species' name that stands for none: a rule's heading, not a people. */
+const NO_ONE = /^(?:(?:choosing|choose|playing|creating) .*|(?:the )?(?:races?|species|peoples?|lineages?|ancestr(?:y|ies)|characters?|traits|racial|common)(?: (?:options|rules|traits))?)$/i;
+const noSpecies = (name: string) => `Subrace of "${name}", which has no traits in this file and is not in the SRD: not imported. Put both in one file`;
+const NO_TRAITS = 'No traits, size or speed: an empty species is not imported';
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const NOISE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
@@ -74,8 +84,29 @@ const FIELD = /^\s*(?:[-*+]\s+)?\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.*)$/;
 /** A background's field a conversion left unbolded: `Skill Proficiencies: History, Insight`. */
 const PLAIN_FIELD = /^\s*(?:[-*+]\s+)?(Skill Proficienc(?:y|ies)|Tool Proficienc(?:y|ies)|Languages?|Equipment):\s+(.*)$/;
 const fieldOf = (line: string) => FIELD.exec(line) ?? PLAIN_FIELD.exec(line);
-/** `**Name.** text`, `***Name.*** text`, `**_Name._** text`, `- **Name:** text`. */
-const TRAIT = /^\s*(?:[-*+]\s+)?\*{2,3}_?([^*_\n]+?)[.:]_?\*{2,3}[ \t]*(.*)$/;
+/** `**Name.** text`, `***Name.*** text`, `**_Name._** text`, `- **Name:** text`; a name may end in "?" or "!" instead, which stays. */
+const TRAIT = /^\s*(?:[-*+]\s+)?\*{2,3}_?([^*_\n]+?(?:[?!]|(?=[.:])))[.:]?_?\*{2,3}[ \t]*(.*)$/;
+/** `**Name**: text`, and in bold italics a name with a comma, whatever it ends in: `***Come, Sit*** text`. Read by hand: an expression would go over a long line again for each of its commas. */
+function looseTrait(line: string): { name: string; text: string } | null {
+  const start = /^\s*(?:[-*+]\s+)?(\*{2,3})(?=[^*\s])/.exec(line);
+  if (!start) return null;
+  const [marks, stars] = start;
+  const from = marks.length;
+  const to = line.indexOf('*', from);
+  if (to < 0 || !line.startsWith(stars, to)) return null;
+  const name = line.slice(from, to);
+  const after = line.slice(to + stars.length);
+  const words = after.replace(/^:/, '');
+  if (name.includes('_') || !/^[ \t]+\S/.test(words) || !(after !== words || (stars.length === 3 && name.includes(',')))) return null;
+  return { name: name.trim(), text: words.trimStart() };
+}
+function traitLine(line: string): { name: string; text: string } | null {
+  const m = TRAIT.exec(line);
+  if (m) return { name: m[1].trim(), text: m[2] };
+  return looseTrait(line);
+}
+/** A feat marked by a line in bold, `**Feat: Lantern Keeper**`, whatever headings stand around it. */
+const FEAT_LINE = /^\s*\*{2,3}Feat:\s*([^*]+?)\*{2,3}\s*(.*)$/i;
 /** A scan's unbolded trait, a paragraph of its own: `Darkvision. text`, `Warm Hands. text`. */
 const PLAIN_TRAIT = /^([A-Z][A-Za-z'’-]*(?: (?:[A-Z][A-Za-z'’-]*|of|the|and|from|to|a|an|in|on|or|for|with|at|by)){0,5}(?: \([^)]{1,60}\))?)\.\s+(\S.*)$/;
 /** `- **Name:** text`, `- **Name** *(Prerequisite: …)*: text`, `- **Name.** text`. */
@@ -83,7 +114,7 @@ const LIST_FEAT = /^\s*[-*+]\s+\*\*([^*]+?)[.:]?\*\*\s*(?:\*\(?Prerequisites?:\s
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
 const COUNTS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
 
-interface Heading { at: number; level: number; text: string }
+interface Heading { at: number; level: number; text: string; /** Its place among the headings read. */ index: number }
 
 const plainName = (text: string) => text.replace(/[*_]/g, '').replace(/\s+/g, ' ').trim();
 /** Lines as text: rules out, LaTeX plain, runs of blank lines one, cleaned (markdownText.ts); what the cleaning changed goes to `notes`. */
@@ -132,25 +163,39 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
   const headings: Heading[] = [];
   for (let i = from; i < to; i++) {
     const m = HEADING.exec(lines[i].trim());
-    if (m) headings.push({ at: i, level: m[1].length, text: plainName(m[2]) });
+    if (m) headings.push({ at: i, level: m[1].length, text: plainName(m[2]), index: headings.length });
+  }
+  // Looked up, not searched for: a file may hold tens of thousands of headings.
+  const ends = new Map<Heading, number>();
+  const later: Heading[] = [];
+  for (const h of [...headings].reverse()) {
+    while (later.length && later[later.length - 1].level > h.level) later.pop();
+    ends.set(h, later[later.length - 1]?.at ?? to);
+    later.push(h);
   }
   /** Where a heading's section ends: the next heading at its level or above. */
-  const end = (h: Heading) => headings.find((o) => o.at > h.at && o.level <= h.level)?.at ?? to;
+  const end = (h: Heading) => ends.get(h)!;
   /** Where a heading's own text ends: the next heading of any level. */
-  const ownEnd = (h: Heading) => headings.find((o) => o.at > h.at)?.at ?? to;
+  const ownEnd = (h: Heading) => headings[h.index + 1]?.at ?? to;
   const read = kind === 'feat' ? readFeats : kind === 'background' ? readBackgrounds : readSpecies;
-  return read(lines, headings, end, ownEnd, docWords(markdown));
+  return read(lines, headings, end, ownEnd, docWords(markdown), [from, to]);
 }
 
-type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords) => OptionBlockRow[];
+/** `range`: the first line read, and the one after the last. */
+type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords, range: [number, number]) => OptionBlockRow[];
 
 /** Every heading not inside an entry (up to its `stop`), as skipped; entries in line order. */
-function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }>, reason: string): OptionBlockRow[] {
+function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }>, reason: string, reasons?: Map<Heading, string>): OptionBlockRow[] {
   const rows: OptionBlockRow[] = [];
+  const at = new Map<Heading, typeof entries>();
+  for (const e of entries) at.set(e.h, [...(at.get(e.h) ?? []), e]);
+  /** The furthest end of the entries so far. */
+  let covered = -1;
   for (const h of headings) {
-    const own = entries.filter((e) => e.h === h);
-    if (own.length) rows.push(...own.flatMap((e) => (e.row ? [e.row] : [])));
-    else if (!entries.some((e) => h.at > e.h.at && h.at < e.stop)) rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason });
+    const own = at.get(h);
+    if (own) rows.push(...own.flatMap((e) => (e.row ? [e.row] : [])));
+    else if (h.at >= covered) rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason: reasons?.get(h) ?? reason });
+    for (const e of own ?? []) covered = Math.max(covered, e.stop);
   }
   return rows;
 }
@@ -290,8 +335,9 @@ function traitsIn(lines: string[], doc: DocWords, notes: string[]): { before: st
   const traits: Array<[string, string[]]> = [];
   for (const [i, line] of lines.entries()) {
     // "**In short:** …" is the first paragraph of the trait above it, not a trait.
-    const m = IN_SHORT.test(line) ? null : TRAIT.exec(line) ?? (i === 0 || !lines[i - 1].trim() ? PLAIN_TRAIT.exec(line.trim()) : null);
-    if (m) traits.push([m[1].trim(), [m[2]]]);
+    const plain = () => (i === 0 || !lines[i - 1].trim() ? PLAIN_TRAIT.exec(line.trim()) : null);
+    const m = IN_SHORT.test(line) ? null : traitLine(line) ?? (([, name, text]) => (name ? { name: name.trim(), text } : null))(plain() ?? []);
+    if (m) traits.push([m.name, [m.text]]);
     else if (traits.length) traits[traits.length - 1][1].push(line);
     else before.push(line);
   }
@@ -382,45 +428,225 @@ function loneSubrace(lines: string[], h: Heading, ownEnd: (h: Heading) => number
   return of.length ? { of, sub: { name: named ? named[3] : alone![1], intro, traits: read.traits } } : undefined;
 }
 
+/** "Wisp Subraces". */
+const SUBRACES_OF = /^(.+?)\s+Subraces$/i;
+/** "Traits", "Racial Traits" below a species' heading: its traits, under no name. */
+const NAMELESS_TRAITS = /^(?:(?:Racial|Species|Common|Subrace)\s+)?Traits$/i;
+/** A box beside the text: a subrace's only with an ability score increase of its own. */
+const SIDEBAR = /^Sidebar:\s*/i;
+/** Headings whose text is no people's: rules for a kind of creature. */
+const NO_ENTRY = /^Example:|^(?:Running|Choosing)\s|\sTemplate$/i;
+/** The headings between two lines, from the first one's line on. */
+function within(headings: Heading[], from: number, to: number): Heading[] {
+  let [low, high] = [0, headings.length];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (headings[mid].at < from) low = mid + 1;
+    else high = mid;
+  }
+  const out: Heading[] = [];
+  for (let i = low; i < headings.length && headings[i].at < to; i++) out.push(headings[i]);
+  return out;
+}
+/** "You have the wisp traits plus the traits below." */
+const INHERITS = /\b(?:have|has) (?:all (?:of )?)?the ([A-Za-z][\w'’-]*(?: [A-Za-z][\w'’-]*){0,2}) traits\b[^.]*\b(?:below|following|plus|in addition|as well as)\b/i;
+const NO_SPECIES = /^(?:following|same|these|those|above|usual|other|subrace|racial|species|common)$/i;
+
+/** A subrace with a section of its own that takes its species' size, speed and traits. */
+interface OwnSubrace { of: string[]; sub: Subrace; notes: string[]; from: number; stop: number; /** The "… Subraces" heading above it. */ under?: Heading }
+
+/**
+ * Subraces with sections of their own (Mistwarden, 2026-12-25): "### Mistfolk Traits", or "### Mistfolk" over a list of
+ * traits, under "## Wisp Subraces"; or anywhere, where the words say "have the wisp traits plus the traits below". By
+ * their first heading, the "### Mistfolk" above its traits included.
+ */
+function ownSubraces(lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords): Map<Heading, OwnSubrace> {
+  const found = new Map<Heading, OwnSubrace>();
+  const byItself = new Map<Heading, boolean>();
+  const isTitled = (h: Heading) => /\sTraits$/i.test(h.text);
+  /** The headings the one at hand stands under, the nearest last. */
+  const over: Heading[] = [];
+  for (const [i, h] of headings.entries()) {
+    while (over.length && over[over.length - 1].level >= h.level) over.pop();
+    const under = [...over].reverse().find((o) => SUBRACES_OF.test(o.text));
+    over.push(h);
+    if (NAMELESS_TRAITS.test(h.text) || SUBRACES_OF.test(h.text) || NO_ENTRY.test(h.text)) continue;
+    const titled = isTitled(h);
+    // A section with "Subrace Traits" is read by its species' own path, its subraces below that heading.
+    if (under && !byItself.has(under)) byItself.set(under, within(headings, under.at, end(under)).some((o) => /^Subrace Traits$/i.test(o.text)));
+    if (under && byItself.get(under)) continue;
+    // The nearest heading of its name above it, with no other species' traits between them.
+    let lead: Heading | undefined;
+    for (let k = i - 1; titled && !lead && k >= 0 && headings[k].at > (under?.at ?? -1) && !isTitled(headings[k]); k--) {
+      if (headings[k].level <= h.level && core(headings[k].text) === core(h.text)) lead = headings[k];
+    }
+    const notes: string[] = [];
+    const stop = titled ? end(h) : ownEnd(h);
+    const text = (from: number, to: number) => lines.slice(from, to).map((l) => HEADING.exec(l.trim())?.[2] ?? l);
+    // Only a section that may be a subrace's is read: under such a heading, or one that speaks of traits.
+    if (!under && !lines.slice((lead ?? h).at + 1, stop).some((l) => /\btraits\b/i.test(l))) continue;
+    const read = traitsIn(text(h.at + 1, stop), doc, notes);
+    if (!read.traits.length || (SIDEBAR.test(h.text) && !increases(read.traits))) continue;
+    const above = lead ? [...text(lead.at + 1, h.at), ''] : [];
+    const intro = textOf([...above, ...read.before], doc, notes);
+    const said = INHERITS.exec(intro.replace(/[*_]/g, '').replace(/\s+/g, ' '))?.[1];
+    const host = said && !NO_SPECIES.test(said) ? said.replace(/(^|[ -])([a-z])/g, (_m, b: string, c: string) => b + c.toUpperCase()) : under && SUBRACES_OF.exec(under.text)![1];
+    if (!host || core(host) === core(h.text)) continue;
+    const first = lead ?? h;
+    found.set(first, { of: [host], sub: { name: titled ? bare(h.text) : h.text.replace(SIDEBAR, ''), intro, traits: read.traits }, notes, from: first.at, stop, under });
+  }
+  return found;
+}
+
+/** Whether `many` is the plural of `one`: "Glimmers", "Wolves", "Bogeymen". */
+function isPlural(many: string, one: string): boolean {
+  const [m, o] = [many.toLowerCase(), one.toLowerCase()];
+  return [`${o}s`, `${o}es`, o.replace(/y$/, 'ies'), o.replace(/fe?$/, 'ves'), o.replace(/man$/, 'men')].some((p) => p !== o && p === m);
+}
+const PAIR = /\s*(?:,|&|\/|\band\b)\s*/i;
+/** The name a traits heading gives a species whose own heading is a plural or names several ("Moths and Half-Moths"); undefined for any other. */
+function singularName(heading: string, traits: string): string | undefined {
+  const one = bare(traits);
+  if (isPlural(heading, one)) return one;
+  const parts = heading.split(PAIR).filter(Boolean);
+  return parts.length > 1 && parts.some((p) => p.toLowerCase() === one.toLowerCase() || isPlural(p, one)) ? one : undefined;
+}
+
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const FEET = new RegExp(`\\b(\\d+|${NUMBER_WORDS.join('|')})(?:\\s*(?:feet|foot|ft\\.?))?(?:\\s*(?:to|and|or|[-–—])\\s*(\\d+|${NUMBER_WORDS.join('|')}))?[\\s-]*(?:feet|foot|ft)\\b`, 'gi');
+/** A size from a height in feet, where the words name none: Small from 2 to 4 feet, Medium from 4 to 8, by the middle of the two numbers. */
+function sizeFromHeight(text: string): { size: string; said: string } | undefined {
+  /** The words of the clause before a number, and those right after it: "you stand 3 feet tall". */
+  const heights = [...text.matchAll(FEET)].slice(0, 20).map((m) => ({ m, before: text.slice(0, m.index).split(/[.,;:]|\b(?:and|but|while|with) (?=(?:you|your|a|an|the|its?)\b)/i).pop()!, after: text.slice(m.index + m[0].length) }))
+    .filter(({ before, after }) => !/\b(?:wing\w*|tails?|long|length|wide|width|speed|arms?|jump|leap)\b/i.test(before) && !/^\s*(?:long|wide|across|in length)\b/i.test(after));
+  const m = (heights.find(({ after }) => /^\s*(?:tall|high|in height)\b/i.test(after)) ?? heights.find(({ before }) => /\b(?:stands?|standing|height|tall(?:er)?|grow|reach|average)\b/i.test(before)))?.m;
+  if (!m) return undefined;
+  const feet = [m[1], m[2] ?? m[1]].map((n) => (/\d/.test(n) ? Number(n) : NUMBER_WORDS.indexOf(n.toLowerCase())));
+  const middle = (feet[0] + feet[1]) / 2;
+  const size = middle >= 4 && middle <= 8 ? 'Medium' : middle >= 2 && middle < 4 ? 'Small' : undefined;
+  return size && { size, said: m[0] };
+}
+
 const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
   const rule = generalRuleAt(lines);
-  const lone = new Map<Heading, { of: string[]; sub: Subrace; notes: string[] }>();
+  const own = ownSubraces(lines, headings, end, ownEnd, doc);
+  const lone = new Map<Heading, OwnSubrace>(own);
   for (const h of headings) {
     const notes: string[] = [];
     const found = loneSubrace(lines, h, ownEnd, doc, notes);
-    if (found) lone.set(h, { ...found, notes });
+    if (!found) continue;
+    own.delete(h);
+    lone.set(h, { ...found, notes, from: h.at, stop: ownEnd(h) });
   }
+  // Looked up once: a file may hold thousands of headings.
+  const inOwn = new Set<Heading>();
+  for (const s of own.values()) for (const h of within(headings, s.from, s.stop)) inOwn.add(h);
+  const isLone = (h: Heading) => lone.has(h) || inOwn.has(h);
   // "Dwarf Traits" below "Dwarf", or after it at its level ("### Goblin", lore, "### Goblin Traits"), before
   // the section above it ends; the traits heading names the species ("Common Traits" below "Choosing a People" does not).
-  const traitsOf = (h: Heading) => {
-    const i = headings.indexOf(h);
-    const names = (o: Heading) => {
-      const [a, b] = [o.text.replace(/\s+Traits$/i, '').toLowerCase(), h.text.toLowerCase()];
-      return /\sTraits$/i.test(o.text) && (a.includes(b) || b.includes(a));
-    };
-    const parentEnds = headings.findIndex((o, n) => n > i && o.level < h.level);
-    return headings.slice(i + 1, parentEnds < 0 ? undefined : parentEnds)
-      .find((o) => o.level >= h.level && o.level <= h.level + 1 && names(o));
+  const titled = headings.filter((o) => /\sTraits$/i.test(o.text) && !isLone(o)).map((o) => ({ o, name: o.text.replace(/\s+Traits$/i, '').toLowerCase() }));
+  /** Where the section above each heading ends. */
+  const parentEnds = new Map<Heading, number>();
+  const shallower: Heading[] = [];
+  for (const h of [...headings].reverse()) {
+    while (shallower.length && shallower[shallower.length - 1].level >= h.level) shallower.pop();
+    parentEnds.set(h, shallower[shallower.length - 1]?.at ?? lines.length);
+    shallower.push(h);
+  }
+  const allTraitsOf = (h: Heading, most = Infinity): Heading[] => {
+    const name = h.text.toLowerCase();
+    const parentEnd = parentEnds.get(h)!;
+    let [low, high] = [0, titled.length];
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (titled[mid].o.at <= h.at) low = mid + 1;
+      else high = mid;
+    }
+    const out: Heading[] = [];
+    for (let i = low; i < titled.length && titled[i].o.at < parentEnd && out.length < most; i++) {
+      const { o, name: a } = titled[i];
+      if (o.level >= h.level && o.level <= h.level + 1 && (a.includes(name) || name.includes(a) || singularName(h.text, o.text) !== undefined)) out.push(o);
+    }
+    return out;
   };
+  const traitsOf = (h: Heading): Heading | undefined => allTraitsOf(h, 1)[0];
   const found: Array<{ h: Heading; t?: Heading; stop: number; parts: Species }> = [];
+  /** The end of the last species found. */
+  let read = -1;
+  /** The headings inside a species found, and those that lead one. */
+  const taken = new Set<Heading>();
+  const take = (h: Heading, stop: number) => { for (const o of within(headings, h.at, stop)) taken.add(o); };
   for (const first of headings) {
-    if (lone.has(first) || found.some((e) => first.at < e.stop)) continue;
+    if (isLone(first) || first.at < read) continue;
     const t = traitsOf(first);
     if (!t) continue;
     // Several headings can lead to one traits heading ("Deep Testkin", "Testkin"): the one with its name wins, else the first.
-    const h = headings.find((o) => o.at >= first.at && o.at < t.at && !lone.has(o) && core(o.text) === core(t.text) && traitsOf(o) === t) ?? first;
+    const h = within(headings, first.at, t.at).find((o) => !isLone(o) && core(o.text) === core(t.text) && traitsOf(o) === t) ?? first;
+    // A heading that names several species ("Moths and Half-Moths") has the traits of each below it.
+    const several = h.text.split(PAIR).length > 1 ? allTraitsOf(h).filter((o, n, all) => singularName(h.text, o.text) && all.findIndex((x) => core(x.text) === core(o.text)) === n) : [];
+    const all = several.length > 1 ? several : [t];
+    const stop = Math.max(end(h), ...all.map(end));
+    for (const one of all) found.push({ h, t: one, stop, parts: speciesParts(lines, h, one, stop, headings, end, ownEnd, doc, all, own) });
+    read = stop;
+    take(h, stop);
+  }
+  // A species whose traits stand as a list under its own heading, or under one that says only "Traits".
+  const reasons = new Map<Heading, string>();
+  const over: Heading[] = [];
+  for (const t of headings) {
+    while (over.length && over[over.length - 1].level >= t.level) over.pop();
+    const above = over[over.length - 1];
+    over.push(t);
+    if (isLone(t) || SUBRACES_OF.test(t.text) || taken.has(t) || SIDEBAR.test(t.text) || NO_ENTRY.test(t.text)) continue;
+    const nameless = NAMELESS_TRAITS.test(t.text);
+    const h = nameless ? above : t;
+    if (!h || (nameless && (/^Subrace/i.test(t.text) || taken.has(h) || SIDEBAR.test(h.text) || NO_ENTRY.test(h.text))) || NO_ONE.test(h.text)) continue;
+    const text = lines.slice(t.at + 1, ownEnd(t));
+    if (!text.some((l) => /\b(?:size|speed|increase)\b/i.test(l)) || text.some((l) => /\b(?:Armor Class|Hit Points|Skill Proficienc(?:y|ies))[.:*]/i.test(l))) continue;
+    const missing = missingOf(traitsIn(text, doc, []).traits);
+    if (!missing) continue;
+    if (missing.length) {
+      reasons.set(t, `A list of traits without ${missing.join(' and ')}: not read as a species`);
+      continue;
+    }
     const stop = Math.max(end(h), end(t));
-    found.push({ h, t, stop, parts: speciesParts(lines, h, t, stop, headings, end, ownEnd, doc) });
+    found.push({ h, t, stop, parts: speciesParts(lines, h, t, stop, headings, end, ownEnd, doc, [t], own) });
+    take(h, stop);
   }
   // A lone subrace joins the species of its name in this file, else one entry holds all of that species' subraces.
-  for (const [h, { of, sub, notes }] of lone) {
+  /** The "… Subraces" headings whose subraces joined a species. */
+  const joined = new Set<Heading>();
+  /** The headings below a traits heading. */
+  const inTraits = new Set(found.flatMap((e) => (e.t ? within(headings, e.t.at + 1, end(e.t)) : [])));
+  const byName = new Map<string, (typeof found)[number]>();
+  const byCore = new Map<string, (typeof found)[number]>();
+  const know = (e: (typeof found)[number]) => {
+    const [name, short] = [e.parts.name.toLowerCase(), core(e.parts.name)];
+    if (!byName.has(name)) byName.set(name, e);
+    if (!byCore.has(short)) byCore.set(short, e);
+  };
+  found.forEach(know);
+  /** Subraces whose species has nothing to give them. */
+  const orphans: Array<{ h: Heading; stop: number; row: OptionBlockRow }> = [];
+  for (const [h, { of, sub, notes, stop, under }] of lone) {
     // One below a traits heading is read there.
-    if (found.some((e) => e.t && h.at > e.t.at && h.at < end(e.t))) continue;
+    if (inTraits.has(h)) continue;
     for (const name of of) {
-      let entry = found.find((e) => e.parts.name.toLowerCase() === name.toLowerCase());
+      let entry = byName.get(name.toLowerCase()) ?? (own.has(h) ? byCore.get(core(name)) : undefined);
+      // The builder joins the row of an SRD species to the SRD's own; any other would be a species of nothing.
+      if (own.has(h) && !(entry && (hasNumbers(entry.parts) || entry.parts.container)) && !SRD_SPECIES.has(core(name))) {
+        orphans.push({ h, stop, row: { status: 'error', line: h.at + 1, name: sub.name, errors: [noSpecies(name)], warnings: [noSpecies(name)] } });
+        continue;
+      }
       if (!entry) {
-        entry = { h, stop: ownEnd(h), parts: { name, description: [], traits: [], intro: '', subspecies: [], container: true, warnings: [] } };
+        entry = { h: under ?? h, stop: under ? ownEnd(under) : stop, parts: { name, description: [], pre: 0, traits: [], intro: '', subspecies: [], container: true, warnings: [] } };
         found.push(entry);
+        know(entry);
+      }
+      // The words over the subraces, once, unless they stand in the species' own section.
+      if (under && !joined.has(under)) {
+        joined.add(under);
+        if (!(entry.t && under.at > entry.h.at && under.at < entry.stop)) entry.parts.description.push('', ...lines.slice(under.at + 1, ownEnd(under)));
       }
       entry.parts.subspecies.push(sub);
       entry.parts.warnings.push(...notes);
@@ -445,15 +671,47 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
   const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }> = [
     ...found.map((e) => ({ h: e.h, stop: e.stop, row: speciesRow(e.parts, e.h.at, e.h.at > rule, doc) })),
     ...folded.map((e) => ({ h: e.h, stop: e.stop, row: null })),
+    ...orphans,
   ];
+  const listed = new Set(entries.map((e) => e.h));
   // A heading that names two species ("… Or …") has one row each; one that joined another has none.
-  for (const h of lone.keys()) if (!entries.some((e) => e.h === h)) entries.push({ h, stop: ownEnd(h), row: null });
-  return withSkipped(headings, entries, SKIPPED_NOT_SPECIES);
+  for (const [h, { stop }] of lone) if (!listed.has(h)) entries.push({ h, stop, row: null });
+  for (const h of joined) if (!listed.has(h)) entries.push({ h, stop: ownEnd(h), row: null });
+  return withSkipped(headings, entries, SKIPPED_NOT_SPECIES, reasons);
 };
+
+/** The sizes a text names, each once, in its order. */
+const sizesIn = (text: string): string[] => [...new Set((text.match(/\b(?:Tiny|Small|Medium|Large|Huge|Gargantuan)\b/gi) ?? []).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()))];
+const SIZE_SAID = /\bsize is (tiny|small|medium|large)\b/i;
+/** Several sizes to choose from: "You are Small or Medium (your choice)." */
+const isSizeChoice = (text: string): boolean => sizesIn(text).length > 1 && !SIZE_SAID.test(text) && /\bchoice\b|\bchoos\w*|\bchosen\b/i.test(text);
+/** "30" alone, a speed whose unit is left out. */
+const BARE_NUMBER = /^\s*(\d+)\s*(?:\.\s*)?$/;
+
+/**
+ * What a list of traits lacks to be a species': a size (one word, a choice of several, or a height that gives it) and a
+ * speed in feet. Rules on what a size or a speed is name neither. A size that cannot be read is no lack where the list
+ * has an ability score increase and a speed. Undefined where the list has nothing of a species.
+ */
+function missingOf(traits: Array<[string, string]>): string[] | undefined {
+  if (!['size', 'speed', 'ability score increase'].some((n) => get(traits, n) !== undefined)) return undefined;
+  const [size, speed] = [get(traits, 'size') ?? '', get(traits, 'speed') ?? ''];
+  const sizes = sizesIn(size).length;
+  const hasSize = sizes === 1 || SIZE_SAID.test(size) || isSizeChoice(size) || (sizes === 0 && !!sizeFromHeight(size));
+  const hasSpeed = /\d+\s*-?(?:feet|foot|ft)\b/i.test(speed) || BARE_NUMBER.test(speed);
+  const isComplete = hasSpeed && size !== '' && sizes === 0 && abilityBonuses(get(traits, 'ability score increase')).length > 0;
+  return [...(hasSize || isComplete ? [] : ['a size']), ...(hasSpeed ? [] : ['a speed in feet'])];
+}
+/** The SRD's species, by core. */
+const SRD_SPECIES: ReadonlySet<string> = new Set(SPECIES_ICONS);
+/** Whether a species has anything of its own to give a subrace. */
+const hasNumbers = (s: Species): boolean => s.traits.length > 0;
 
 interface Species {
   name: string;
   description: string[];
+  /** How many of the description's lines stand before the traits. */
+  pre: number;
   intro: string;
   traits: Array<[string, string]>;
   subspecies: Subrace[];
@@ -462,22 +720,34 @@ interface Species {
   warnings: string[];
 }
 
-function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords): Species {
+function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords, all: Heading[], apart: Map<Heading, OwnSubrace>): Species {
   const warnings: string[] = [];
-  const description = [...lines.slice(h.at + 1, t.at), ...lines.slice(end(t), stop)];
+  // Every line of its section but the traits, of each species where the heading names several, and the subraces read apart.
+  const elsewhere = new Set<number>();
+  for (const [from, to] of [...all.map((o) => [o.at, end(o)]), ...within(headings, h.at, stop).flatMap((o) => { const s = apart.get(o); return s ? [[s.from, s.stop]] : []; })]) {
+    for (let at = from; at < to; at++) elsewhere.add(at);
+  }
+  const numbered = lines.slice(h.at + 1, stop).map((line, i) => ({ line, at: h.at + 1 + i })).filter((l) => !elsewhere.has(l.at));
+  const description = numbered.map((l) => l.line);
   const own = traitsIn(lines.slice(t.at + 1, ownEnd(t)), doc, warnings);
   description.push(...own.before);
   const traits = [...own.traits];
   const subspecies: Subrace[] = [];
-  for (const sub of headings.filter((o) => o.at > t.at && o.at < end(t))) {
+  for (const sub of within(headings, t.at + 1, end(t))) {
+    // "### Wisp Names" below a list of traits under the species' own heading is on the species, not on its last trait.
+    const isLore = h === t && !lines.slice(sub.at + 1, ownEnd(sub)).some((l) => l.trim().startsWith('|'));
     const read = traitsIn(lines.slice(sub.at + 1, ownEnd(sub)), doc, warnings);
     // A table below the traits (a lineage or ancestry table) is the trait before it's; traits after it are the species'.
     const table = read.before.some((l) => l.trim().startsWith('|'));
-    if (read.traits.length && !table) {
-      subspecies.push({ name: sub.text.replace(/\s+Traits$/i, ''), intro: textOf(read.before, doc, warnings), traits: read.traits });
+    if (SIDEBAR.test(sub.text) && read.traits.length && !increases(read.traits)) {
+      description.push('', sub.text, '', ...lines.slice(sub.at + 1, ownEnd(sub)));
       continue;
     }
-    if (traits.length) traits[traits.length - 1][1] += `\n\n${sub.text}\n\n${textOf(read.before, doc, warnings)}`;
+    if (read.traits.length && !table) {
+      subspecies.push({ name: sub.text.replace(/\s+Traits$/i, '').replace(SIDEBAR, ''), intro: textOf(read.before, doc, warnings), traits: read.traits });
+      continue;
+    }
+    if (traits.length && !isLore) traits[traits.length - 1][1] += `\n\n${sub.text}\n\n${textOf(read.before, doc, warnings)}`;
     else description.push(sub.text, ...read.before);
     traits.push(...read.traits);
   }
@@ -486,9 +756,12 @@ function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, hea
   // "Testfolk Characters" above "Testfolk Traits" is "Testfolk", where it has its own numbers or subraces.
   const plain = name.replace(/\s+Characters$/i, '');
   if (plain.toLowerCase() === bare(t.text).toLowerCase() && (subspecies.length || get(traits, 'size') || get(traits, 'speed'))) name = plain;
+  // "Glimmers" and "Moths and Half-Moths" are named by the traits heading.
+  if (h !== t) name = singularName(name, t.text) ?? name;
   return {
     name,
     description,
+    pre: numbered.filter((l) => l.at < t.at).length,
     intro: own.before.join(' '),
     traits,
     subspecies,
@@ -497,8 +770,41 @@ function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, hea
   };
 }
 
+const OWN_TO_SPECIES = ['size', 'speed', 'age', 'alignment', 'creature type'];
+
+/**
+ * A species' description: its lore, then what its traits say of age, alignment and size. One over the limit is cut, never
+ * the species refused for it: the paragraphs right above the traits stay, back to the limit, then those after them.
+ */
+function speciesDescription(species: Species, doc: DocWords): string {
+  const facts = ['age', 'alignment', 'size'].flatMap((n) => get(species.traits, n) || []);
+  const whole = [textOf(species.description, doc, species.warnings), ...facts].filter(Boolean).join('\n\n');
+  const most = CLASS_LIMITS.maxDescriptionLength;
+  if (whole.length <= most) return whole;
+  let room = most - facts.reduce((sum, f) => sum + f.length + 2, 0);
+  const paragraphs = (lines: string[]) => textOf(lines, doc).split(/\n\s*\n/).filter(Boolean);
+  const take = (from: string[]): string[] => {
+    const taken: string[] = [];
+    for (const p of from) {
+      // The first paragraph is cut where it alone is too long; a later one is left out whole.
+      const fits = p.length <= room ? p : room > 0 && !kept.length && !taken.length ? cutText(p, room) : null;
+      if (fits === null) break;
+      taken.push(fits);
+      room -= fits.length + 2;
+      if (fits !== p) break;
+    }
+    return taken;
+  };
+  let kept: string[] = [];
+  kept = take(paragraphs(species.description.slice(0, species.pre)).reverse()).reverse();
+  kept = [...kept, ...take(paragraphs(species.description.slice(species.pre)))];
+  species.warnings.push(`Description: ${whole.length.toLocaleString('en-US')} characters, over the limit of ${most.toLocaleString('en-US')}: only the text next to the traits is kept, from "${cutText(kept[0] ?? '', 40)}"`);
+  return cutText([...kept, ...facts].join('\n\n'), most);
+}
+
 function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords): OptionBlockRow {
   const { name, traits, subspecies, warnings } = species;
+  if (!traits.length && !subspecies.length) return { status: 'error', line: at + 1, name, errors: [NO_TRAITS], warnings: [NO_TRAITS] };
   const kept = (list: Array<[string, string]>) => list.filter(([n]) => !NUMBER_TRAITS.includes(n.toLowerCase()));
   const flexible = (list: Array<[string, string]>) => FLEXIBLE_ABILITIES.test(get(list, 'ability score increase') ?? '') || undefined;
   const numbers = (list: Array<[string, string]>) => {
@@ -537,8 +843,16 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
   if (increases(traits) && abilityBonuses(get(traits, 'ability score increase')).length === 0 && !flexible(traits)) {
     warnings.push('Ability Score Increase not read: the bonuses are left for the sheet');
   }
-  const size = /\b(Tiny|Small|Medium|Large)\b/.exec(get(traits, 'size') ?? '')?.[1];
-  const speed = feet(get(traits, 'speed'));
+  const sizeText = get(traits, 'size');
+  const printed = SIZE_SAID.exec(sizeText ?? '')?.[1] ?? /\b(Tiny|Small|Medium|Large)\b/.exec(sizeText ?? '')?.[1];
+  if (sizeText && isSizeChoice(sizeText)) warnings.push(`Size: a choice, stored as ${printed}: "${sizeText}"`);
+  const height = printed || !sizeText ? undefined : sizeFromHeight(sizeText);
+  const size = printed ? printed[0].toUpperCase() + printed.slice(1).toLowerCase() : height?.size;
+  if (height) warnings.push(`Size: none named, worked out as ${height.size} from "${height.said}"`);
+  else if (sizeText && !size) warnings.push(`Size: none read in "${sizeText}"`);
+  const bareSpeed = BARE_NUMBER.exec(get(traits, 'speed') ?? '')?.[1];
+  const speed = feet(get(traits, 'speed')) ?? (Number(bareSpeed) || undefined);
+  if (bareSpeed) warnings.push(`Speed: "${bareSpeed}" has no unit, read as feet`);
   if (!species.container) {
     if (!['ability score increase', 'size', 'speed', 'age'].some((n) => get(traits, n) !== undefined)) {
       warnings.push('This does not look like a species: no ability score increase, size, speed or age was read');
@@ -557,11 +871,17 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
     if (replaces && REPLACES_MORE.test(said)) warnings.push(`${s.name}: replaces more than the ability score increase, which is not stored`);
     return { name: s.name, ...read, ...(replaces ? { replacesAbilityBonuses: true } : {}) };
   });
+  // A subrace has no size, speed, age or alignment of its own in the library: its words on them stay in its text.
+  const introOf = (s: Subrace): string => {
+    const numbersOfItsOwn = s.traits.filter(([n]) => OWN_TO_SPECIES.includes(n.toLowerCase()));
+    for (const [n] of numbersOfItsOwn) if (/^(?:size|speed)$/i.test(n)) warnings.push(`${s.name}: its own ${n} is kept as text, the number is the species'`);
+    return [s.intro, ...numbersOfItsOwn.map(([n, text]) => `**${n}.** ${text}`)].filter(Boolean).join('\n\n');
+  };
   const byRule = ruled && (size || speed) && !increases(traits) && !subspecies.some((s) => increases(s.traits));
   const entry = {
     name,
     gameSystem: 'FIFTH_EDITION',
-    description: [textOf(species.description, doc, warnings), get(traits, 'age'), get(traits, 'alignment'), get(traits, 'size')].filter(Boolean).join('\n\n'),
+    description: speciesDescription(species, doc),
     data: {
       size,
       speed,
@@ -571,7 +891,7 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
     },
     featureTexts: Object.fromEntries([
       ...kept(traits),
-      ...subspecies.flatMap((s) => [[s.name, s.intro] as [string, string], ...kept(s.traits)]),
+      ...subspecies.flatMap((s) => [[s.name, introOf(s)] as [string, string], ...kept(s.traits)]),
     ]),
   };
   warnings.push(...entryTextWarnings(entry, doc, false));
@@ -635,30 +955,123 @@ function feat(name: string, body: string[], line: number, doc: DocWords, heldPre
   return row;
 }
 
-const readFeats: Reader = (lines, headings, end, _ownEnd, doc) => {
+/** The lines that mark a feat each, where one of them has a prerequisite below it: else the words may be anything's. */
+function featLines(lines: string[], [from, to]: [number, number]): Array<{ at: number; name: string; rest: string }> {
+  const marks: Array<{ at: number; name: string; rest: string; sure: boolean }> = [];
+  for (let i = from; i < to; i++) {
+    const m = FEAT_LINE.exec(lines[i]);
+    if (!m) continue;
+    let next = i + 1;
+    while (next < to && !lines[next].trim()) next++;
+    const below = m[2].trim() || (next < to ? lines[next] : '');
+    marks.push({ at: i, name: plainName(m[1]), rest: m[2], sure: typeof prerequisiteLine(below) === 'string' });
+  }
+  return marks.some((m) => m.sure) ? marks : [];
+}
+
+/** Whether every feat read from a file is certain: marked by a line of its own ("**Feat: Lantern Keeper**"), or a heading with a sign of a feat. */
+export const marksItsFeats = (rows: OptionBlockRow[]): boolean =>
+  rows.some((r) => r.status === 'entry' && r.sign === 'marked') && !rows.some((r) => r.status === 'entry' && r.sign === 'none');
+
+/**
+ * The feats of a file that marks some: each up to the next one, or the next heading that is not below the one it stands
+ * under. The other headings are read as in any file of feats where one of them has a sign of a feat (a prerequisite, an
+ * ability increase, "Feat:" in its name) or stands under a heading "Feats"; in a file of something else none is a feat.
+ */
+function markedFeats(lines: string[], headings: Heading[], end: (h: Heading) => number, doc: DocWords, marks: ReturnType<typeof featLines>, to: number): OptionBlockRow[] {
+  const rows: OptionBlockRow[] = [];
+  /** The headings inside a marked feat's text, and those a marked feat stands under. */
+  const inside = new Set<Heading>();
+  const above = new Set<Heading>();
+  let k = 0;
+  const over: Heading[] = [];
+  marks.forEach((mark, i) => {
+    for (; k < headings.length && headings[k].at < mark.at; k++) {
+      while (over.length && over[over.length - 1].level >= headings[k].level) over.pop();
+      over.push(headings[k]);
+    }
+    const nearest = headings[k - 1];
+    const limit = marks[i + 1]?.at ?? to;
+    let next = k;
+    while (next < headings.length && headings[next].at < limit && nearest && nearest.level > 1 && headings[next].level > nearest.level) inside.add(headings[next++]);
+    const stop = Math.min(headings[next]?.at ?? to, limit);
+    for (const h of over) if (!inside.has(h)) above.add(h);
+    const body = [mark.rest, ...lines.slice(mark.at + 1, stop)];
+    const row: OptionBlockRow = body.some((l) => l.trim() && !NOISE.test(l)) ? feat(mark.name, body, mark.at + 1, doc, undefined, []) : { status: 'skipped', line: mark.at + 1, name: mark.name, reason: SKIPPED_NO_TEXT };
+    rows.push(row.status === 'entry' ? { ...row, sign: 'marked' } : row);
+  });
+  const bare: OptionBlockRow[] = [];
+  let m = 0;
+  const others = headings.filter((h) => !inside.has(h));
+  const read = headingFeats(lines, others, (h) => {
+    while (m < marks.length && marks[m].at <= h.at) m++;
+    return Math.min(end(h), marks[m]?.at ?? to);
+  }, doc, bare);
+  const unsigned = new Set(bare);
+  /** Every heading under "Feats" or "Lantern Feats". */
+  const underFeats = new Set<Heading>();
+  let until = -1;
+  for (const h of headings) {
+    if (h.at < until) underFeats.add(h);
+    else if (/\bfeats$|^feat descriptions$/i.test(h.text)) until = end(h);
+  }
+  const hasSign = (h: Heading, row: OptionBlockRow) => /^Feat:/i.test(h.text) || !unsigned.has(row);
+  const isFeatFile = read.some(({ h, row }) => row.status === 'entry' && hasSign(h, row));
+  const byHeading = new Map<Heading, OptionBlockRow[]>();
+  for (const { h, row } of read) byHeading.set(h, [...(byHeading.get(h) ?? []), row]);
+  const left: string[] = [];
+  for (const h of others) {
+    const own = byHeading.get(h);
+    const signed = own?.some((row) => row.status === 'entry' && hasSign(h, row));
+    // A heading over a marked feat is that feat's, unless it is plainly one itself.
+    if (own && (signed || ((isFeatFile || underFeats.has(h)) && !above.has(h)))) {
+      rows.push(...own.map((row): OptionBlockRow => (row.status === 'entry' ? { ...row, sign: hasSign(h, row) || underFeats.has(h) ? 'signed' : 'none' } : row)));
+      continue;
+    }
+    rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason: SKIPPED_BESIDE_FEAT });
+    if (own?.some((row) => row.status === 'entry')) left.push(h.text);
+  }
+  rows.sort((a, b) => a.line - b.line);
+  const first = rows.find((row) => row.status === 'entry');
+  if (first?.status === 'entry' && left.length) {
+    first.warnings.push(`The file marks its feats: ${left.length === 1 ? 'the heading' : `${left.length} headings`} not read as feats: ${left.slice(0, 5).map((n) => `"${n}"`).join(', ')}${left.length > 5 ? ' and more' : ''}`);
+  }
+  return rows;
+}
+
+/** The headings at the level most of them have, each as a feat; `stopOf`: where its text ends. */
+function headingFeats(lines: string[], headings: Heading[], stopOf: (h: Heading) => number, doc: DocWords, bare: OptionBlockRow[]): Array<{ h: Heading; row: OptionBlockRow }> {
   if (headings.length === 0) return [];
   const byLevel = new Map<number, number>();
   for (const h of headings) byLevel.set(h.level, (byLevel.get(h.level) ?? 0) + 1);
   // The most headings' level; of two as many, the deeper one.
   const level = [...byLevel].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
-  const rows: OptionBlockRow[] = [];
-  const bare: OptionBlockRow[] = [];
+  const rows: Array<{ h: Heading; row: OptionBlockRow }> = [];
   for (const h of headings) {
     if (h.level !== level) continue;
-    const body = lines.slice(h.at + 1, end(h));
+    const add = (row: OptionBlockRow) => rows.push({ h, row });
+    const body = lines.slice(h.at + 1, stopOf(h));
     const content = body.filter((l) => l.trim() && !NOISE.test(l));
-    if (content.length === 0) { rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason: SKIPPED_NO_TEXT }); continue; }
+    if (content.length === 0) { add({ status: 'skipped', line: h.at + 1, name: h.text, reason: SKIPPED_NO_TEXT }); continue; }
     if (content.length > 1 && content.every((l) => LIST_FEAT.test(l))) {
-      rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason: SKIPPED_FEAT_LIST });
+      add({ status: 'skipped', line: h.at + 1, name: h.text, reason: SKIPPED_FEAT_LIST });
       body.forEach((l, i) => {
         const m = LIST_FEAT.exec(l);
-        if (m) rows.push(feat(plainName(m[1]), [m[3]], h.at + 2 + i, doc, m[2]?.trim(), bare));
+        if (m) add(feat(plainName(m[1]), [m[3]], h.at + 2 + i, doc, m[2]?.trim(), bare));
       });
       continue;
     }
     const heading = /^(.*?)\s*\((?:Prerequisites?:\s*)(.+)\)$/i.exec(h.text);
-    rows.push(feat((heading?.[1] ?? h.text).replace(/^Feat:\s*/i, ''), body, h.at + 1, doc, heading?.[2], bare));
+    add(feat((heading?.[1] ?? h.text).replace(/^Feat:\s*/i, ''), body, h.at + 1, doc, heading?.[2], bare));
   }
+  return rows;
+}
+
+const readFeats: Reader = (lines, headings, end, _ownEnd, doc, range) => {
+  const marks = featLines(lines, range);
+  if (marks.length) return markedFeats(lines, headings, end, doc, marks, range[1]);
+  const bare: OptionBlockRow[] = [];
+  const rows = headingFeats(lines, headings, end, doc, bare).map(({ row }) => row);
   // A file of something else reads as feats all the same: said once, nothing refused. Real feat files have many with neither mark.
   const entries = rows.filter((r) => r.status === 'entry');
   if (entries.length >= 3 && bare.length * 3 > entries.length * 2) {

@@ -19,6 +19,8 @@
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
  *   shortcut: "Helped" outlasts the one check the rule gives, and "Helped against" serves every attacker until then: the DM ends it by hand.
+ *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
+ *   slot is marked, the check is rolled as any other.
  * - `economy.set` changes the economy by hand (a turn field tapped by hand).
  *   While the campaign's movement rule is on (utils/movementCost.ts
  *   movementRule) Dash is not taken back once the feet moved need it, and the
@@ -71,13 +73,13 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
-import { forceMove, memberSent, playersSeeing, sightAudience } from './forcedMove';
+import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 // A cycle (bindingSources.ts reads this file), used at call time only.
 import { againstCharmer } from './bindingSources';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
-import { applyEffect, endRows, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { applyEffect, drawnFor, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
@@ -90,6 +92,7 @@ import { skillCheck } from './effectClock';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
+import { endHiding } from './stealth';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
@@ -99,7 +102,7 @@ import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { sheetClassLevel } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
-import { attackActionCount, dashEvent, effectsKnownOn, FRENZY } from './combatCosts';
+import { attackActionCount, dashEvent, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -259,9 +262,10 @@ export const HELPED = 'Helped';
 /** Help that names a creature: the effect and who carries it, checked before anything is spent (SRD 5.1, Help). */
 async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string): Promise<Outcome<{ targetTokenId: string; effect: EffectApply['effect'] }>> {
   const map = await mapTokens(actor.campaignId, mapId);
-  // A player names and measures only what they are sent whole; the answer is the same for a token that is not there.
+  // A player names and measures only what they are sent whole and is drawn for them; the answer is the same for a token that is not there.
   const seen = actor.role === 'GM' ? null : (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
-  const named = (tokenId: string) => (actor.role === 'GM' || seen?.tokenIds.has(tokenId) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
+  const drawn = actor.role === 'GM' ? () => true : await drawnFor(actor, seen);
+  const named = (tokenId: string) => (actor.role === 'GM' || (seen?.tokenIds.has(tokenId) && drawn(tokenId)) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
   const helper = map?.tokens.find((t) => t.id === data.tokenId);
   const target = named(data.targetTokenId!);
   const ally = data.allyTokenId ? named(data.allyTokenId) : undefined;
@@ -298,6 +302,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const mode = modeOf(settings.automation, 'standardActions');
   if (data.action === 'actionSurge') return actionSurge(io, actor, found.token, mode, data.spend, warning);
   const slot = data.slot ?? 'action';
+  const barred = data.action === 'sleightOfHand' || data.action === 'thievesTools' ? await lacksBonusAction(actor.campaignId, found.token, data.action) : null;
+  if (barred && actor.role !== 'GM') return refuse(barred);
   const spend = spendsSlot(mode, data.spend);
   const dashed = data.action === 'dash' && slot === 'action' ? await dashEvent(actor.campaignId, found.token, await tokenSheet(actor.campaignId, found.token)) : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
@@ -333,7 +339,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     });
     if (!applied.ok) return refuse(`The action is marked, but ${help.effect.name} was not set: ${applied.error}`);
   }
-  return { ...changed, ...(warning && { warning }) };
+  const told = [warning, barred].filter(Boolean).join('. ');
+  return { ...changed, ...(told && { warning: told }) };
 }
 
 /** Action Surge: the head of this file. A creature without a sheet has the DM's word; the DM is told where a sheet does not have it. Where it would change nothing a player in auto is refused, anyone else told; `spent` false says that the sheet keeps the use. */
@@ -606,9 +613,11 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const map = await mapTokens(actor.campaignId, data.mapId);
   const attacker = map?.tokens.find((t) => t.id === data.tokenId);
   const target = map?.tokens.find((t) => t.id === data.targetTokenId);
-  if (!attacker || !target) return refuse('Token not found');
+  if (!attacker) return refuse('Token not found');
   if (!canControlToken(actor.role, attacker.controlledBy, actor.userId)) return refuse('You can only act for your own token');
-  if (actor.role !== 'GM' && (target.visible === false || !(await memberSent(actor.campaignId, actor, target.id)))) return refuse('Token not found');
+  // Asked before it is said whether the target is there: neither the words nor the time tell a player of one they cannot name.
+  const nameable = await mayName(actor, data.targetTokenId);
+  if (!target || !nameable) return refuse('Token not found');
   if (campaignContests(actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
 
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), rules, 'act');
@@ -677,6 +686,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
     },
   };
   contests.set(held.contest.id, held);
+  // A grapple and a shove are attacks: they give the position away.
+  await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack'));
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
   const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];

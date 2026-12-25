@@ -10,7 +10,7 @@ import type {
 } from '@/types/economy';
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
-import type { FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
+import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
@@ -670,7 +670,7 @@ class SocketClient {
   }
 
   /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
-  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; spend?: boolean; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; spend?: boolean; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
     return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
   }
 
@@ -682,6 +682,11 @@ class SocketClient {
   /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */
   healByFeature(data: FeatureHealRequest): Promise<FeatureHealAck> {
     return this.askFor<FeatureHealAck>('feature.heal', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Use a feature that works by a percentile roll (Divine Intervention): the server rolls and spends the use. */
+  chanceByFeature(data: FeatureChanceRequest): Promise<FeatureChanceAck> {
+    return this.askFor<FeatureChanceAck>('feature.chance', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Turn Undead, or a paladin's Turn the Unholy (`feature`). Answered the same whatever stands there; `repeated`: a double press, nothing was done. */
@@ -1401,6 +1406,11 @@ class SocketClient {
   /** An event as this member may see it, each time it changes (same id); open ones come again with `reactions.request_state`. */
   onCombatEvent(callback: EventCallback<CombatEventSent>) {
     this.addListener('combat.event', callback);
+  }
+
+  /** An attack or a spell ended the hiding this member rolled for this token (backend services/stealth.ts endHiding). */
+  onStealthEnded(callback: EventCallback<{ tokenId: string }>) {
+    this.addListener('stealth.ended', callback);
   }
 
   /** A save this member answers (their creature's; every one for a GM); sent again with `reactions.request_state`. */

@@ -133,7 +133,7 @@ export function spendItemCharge(sheet: Sheet, index: number, n = 1): Sheet {
   const uses = readFeatureUses(row.charges);
   if (!uses || !row.charges) throw new Error(`${row.name} has no charges.`);
   if (!Number.isInteger(n) || n < 1) throw new Error('Spend one charge or more.');
-  if (uses.max - uses.used < n) throw new Error(`${row.name} has ${uses.max - uses.used} charge(s) left.`);
+  if (uses.max - uses.used < n) throw new Error(`${row.name} has ${uses.max - uses.used} ${uses.max - uses.used === 1 ? 'charge' : 'charges'} left.`);
   return withItem(sheet, index, { ...row, charges: { ...row.charges, used: uses.used + n } });
 }
 
@@ -1045,7 +1045,7 @@ export function recoverSlots(sheet: Sheet, pools: readonly SlotPool[]): Sheet {
   if (levels.some((l) => !Number.isInteger(l) || l < 1 || l > maxLevel)) throw new Error(`${state.name} gives back slots of ${maxLevel === 5 ? '5th level or lower' : `level ${maxLevel} or lower`}.`);
   if (levels.reduce((sum, l) => sum + l, 0) > state.budget) throw new Error(`${state.name} gives back at most ${state.budget} slot levels in all.`);
   for (const { pool, level, expended } of state.spent) {
-    if (pools.filter((p) => p === pool).length > expended) throw new Error(`Only ${expended} ${pool === 'pact' ? 'pact' : `level ${level}`} slot(s) are spent.`);
+    if (pools.filter((p) => p === pool).length > expended) throw new Error(`Only ${expended} ${pool === 'pact' ? 'pact' : `level ${level}`} ${expended === 1 ? 'slot is' : 'slots are'} spent.`);
   }
   if (pools.some((p) => !state.spent.some((s) => s.pool === p))) throw new Error('Choose slots that are spent.');
   const features = collectSheetFeatures(sheet);

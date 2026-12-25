@@ -351,7 +351,7 @@ export function drawRuler(
 
 import { drawEdge, drawRim, withAlpha } from './drawAreaLooks';
 import { drawMapTip } from '../mapTip';
-import { aimAngle, areaBounds, areaCellSetting, areaHitFor, areaHitsToken, placedAreaPath, pointInArea, type AreaHitSetting, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
+import { aimAngle, areaBounds, areaCellSetting, areaHitFor, areaHitsToken, placedAreaPath, pointInArea, type AreaCover, type AreaHitSetting, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
 import type { GridFrame } from '@/utils/tokenCentre';
 
 export type AoEShape = 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
@@ -407,7 +407,9 @@ export interface AoEOverlayState {
   /** The tokens on the map: a circle's size plate leaves its top edge for the bottom one where it would cover one (areaPlateY). */
   avoid?: ReadonlyArray<{ position: { x: number; y: number }; size?: { width: number; height: number } }>;
   /** This device shows the squares that are hit: the campaign's rules for who is in an area, by which the shape's squares are lit (areaGeometry.ts hitCells). Left out, none. */
-  hits?: { areaHit?: AreaHitSetting; lineHit?: LineHitSetting };
+  hits?: { areaHit?: AreaHitSetting; lineHit?: LineHitSetting; cover?: AreaCover };
+  /** The spell being placed: walls stop its area (`hits.cover`), unless it goes round corners. */
+  cast?: Pick<AreaSpec, 'spellId' | 'label' | 'from'>;
   /** The map's picture is a light one (mapLuma.ts): the lit squares are drawn dark on it. */
   lightMap?: boolean;
   /** The colour of the spell or element being aimed, "r g b" (drawAreas.ts areaLook). Left out, a plain grey. */
@@ -483,7 +485,7 @@ export function drawAoEOverlay(
   if (!spec) return;
   const { zoom } = viewport;
   const areaFrame = { ...frame, feetPerSquare: state.feetPerSquare, coneRule: state.coneRule, ...state.hits };
-  const { outline, origin, reach, hit } = placedAreaPath({ ...spec, damageWhen: state.turnEnd ? 'turnEnd' : null }, areaFrame);
+  const { outline, origin, reach, hit } = placedAreaPath({ ...spec, ...state.cast, damageWhen: state.turnEnd ? 'turnEnd' : null }, areaFrame);
   const { x: ox, y: oy } = origin;
 
   const { rgb = '168 162 158' } = state;

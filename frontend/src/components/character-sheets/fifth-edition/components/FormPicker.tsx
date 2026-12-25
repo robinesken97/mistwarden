@@ -5,6 +5,7 @@
  */
 
 import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { Footprints } from 'lucide-react';
 import { Hint } from '@/components/ui/Block';
 import { tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
 import type { FormShapeActions } from '@/components/character/useSheetForm';
@@ -53,13 +54,18 @@ export function FormPicker({ title, subtitle, icon, shape, onClose }: {
   const wanted = search.trim().toLowerCase();
   // Where only one type may be taken (Wild Shape: beasts), a row says the size alone: "Medium", not "Medium beast".
   const only = answer?.ok && answer.limit.types.length === 1 ? new RegExp(`\\s+${answer.limit.types[0]}\\b.*`, 'i') : null;
+  // A speed that says more than the parts can is shown as printed, behind the footprints.
+  const speedsOf = (speed: string | null | undefined) => {
+    const parts = speedParts(speed, SYMBOL, 18);
+    return parts.length || !speed ? parts : [<span key="speed"><Footprints className={SYMBOL} strokeWidth={2} aria-hidden="true" />{speed}</span>];
+  };
   const rows = listed.filter((o) => o.name.toLowerCase().includes(wanted)).map((o) => ({
     id: o.id,
     name: o.name,
     group: 'Beasts',
     // The creature's own picture, as its page shows it; else its type's symbol.
     symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), picture: o.picture, ring: tokenRing(tokenKind('npc', null)), ...CREATURE_DISC },
-    parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : []), ...speedParts(o.speed, SYMBOL, 18)],
+    parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : []), ...speedsOf(o.speed)],
   }));
   return (
     <PickerDialog

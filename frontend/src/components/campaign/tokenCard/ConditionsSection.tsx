@@ -16,6 +16,7 @@ import { conditionState } from '@/utils/tokenStates';
 import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import EffectRow from '@/components/ui/EffectRow';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import StatusPill from '@/components/ui/StatusPill';
 import { KIND_RING } from '@/utils/spellKinds';
 import { StateDisc } from './stateTone';
@@ -29,9 +30,11 @@ SUMMARIES.set('exhaustion', CONDITION_TEXTS.Exhausted.summary);
 
 export default function ConditionsSection({ token, gmView, interactive, stands }: TokenCardSlotProps & { stands?: boolean }) {
   const standUp = useStandUp(token.id);
-  const conditions = (token.conditions ?? []).filter((c) => c.trim() !== '');
-  if (conditions.length === 0) return null;
+  const previewing = useTableChrome((s) => s.playerPreview);
   const hidden = new Set((token.hiddenConditions ?? []).map(conditionKey));
+  // A player is never sent a hidden one; the DM's player preview still holds them.
+  const conditions = (token.conditions ?? []).filter((c) => c.trim() !== '' && (!previewing || !hidden.has(conditionKey(c))));
+  if (conditions.length === 0) return null;
   return (
     <Block>
       <BlockHeader tone="sub" as="div" count={conditions.length}>Conditions</BlockHeader>

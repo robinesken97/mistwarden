@@ -9,6 +9,8 @@
  *   `manual` does neither. The DM is warned, never refused.
  * - How many attacks the Attack action gives: the sheet's `attackCount` modifiers (Extra Attack), a stat block's
  *   Multiattack, in a form the form's (Wild Shape keeps the class's Extra Attack, the higher of the two counts).
+ * - A weapon with the loading property shoots once an action, Haste's and Action Surge's each their own; a bonus action and a
+ *   reaction give one attack anyway. No modifier sets it aside so far (model.ts ATTACK_IGNORES has none for it).
  * - A spell that is not prepared is told the same way, outside a fight too: only a levelled spell the sheet lists, for a
  *   class that prepares; not one cast as a ritual, from an item or a scroll, or that a feature gives.
  *   shortcut: a spell the sheet does not list at all is let through: nothing there says whether an item gives it.
@@ -25,7 +27,7 @@ import { heldEffectsOn } from '../utils/sheetConditions';
 import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { bonusHooks, opensBonus, type AttackFacts } from '../utils/rules/effects/bonusAttacks';
+import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove } from '../utils/rules/effects/bonusAttacks';
 import { attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
@@ -43,7 +45,7 @@ import { playerController } from './effectClock';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
 import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
-import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
+import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
 export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
@@ -113,6 +115,10 @@ function weaponFacts(request: CombatAttackRequest): AttackFacts & { light: boole
     melee: !ranged && !request.weaponAttack?.thrown && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
   };
 }
+
+/** How many weapons of this name the sheet carries, at least one. */
+const carriedCount = (sheet: unknown, name: string): number =>
+  Math.max(1, list(rec(sheet).inventory).map(rec).filter((row) => lower(row.name) === lower(name)).reduce((sum, row) => sum + (typeof row.quantity === 'number' ? row.quantity : 1), 0));
 
 /** The modifiers a creature acts by: its sheet's and the effects on it, in a form the form's. */
 const modifiersOf = (sheet: unknown, held: readonly Effect[]): SourcedModifier[] => {
@@ -321,8 +327,29 @@ export async function turnClaim(
   claim.cost = {
     kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk, ...(isNet(facts.name) && { net: true }),
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
+    // A stat block's Multiattack says itself how often its weapon shoots.
+    ...(!!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) && { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } }),
   };
   return claim;
+}
+
+/** Why this creature's sheet does not let it do `what` as a bonus action (Fast Hands), or null; a creature without a sheet has the DM's word. */
+export async function lacksBonusAction(campaignId: string, token: Token, what: BonusActionMove): Promise<string | null> {
+  const sheet = await tokenSheet(campaignId, token);
+  if (!sheet || bonusActionMoves(modifiersOf(sheet, await effectsKnownOn(campaignId, token))).some((m) => m.does.includes(what))) return null;
+  return 'This character has no feature that makes that a bonus action';
+}
+
+/**
+ * What using an object takes of the turn (SRD 5.1, Use an Object): the action, or the bonus action for whom a feature lets (Fast
+ * Hands), where it is asked for or the action is used already. A refusal where it is asked for and no feature gives it.
+ */
+export async function objectSlot(campaignId: string, token: Token, asked?: 'action' | 'bonus'): Promise<'action' | 'bonus' | { error: string }> {
+  if (asked === 'action') return 'action';
+  const economy = getState(campaignId).combatants.find((c) => c.tokenId === token.id)?.economy;
+  if (!asked && (!economy?.action || economy.bonus)) return 'action';
+  const lacks = await lacksBonusAction(campaignId, token, 'useObject');
+  return !lacks && token.characterId ? 'bonus' : asked ? { error: lacks ?? 'This creature has no feature that makes that a bonus action' } : 'action';
 }
 
 /** What a feature used on the turn asks of it (services/featureHeal.ts): its action or bonus action. Null as turnClaim's. */

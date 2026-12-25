@@ -523,7 +523,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               type="text"
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
-              placeholder="e.g. Goblin, Party Wizard…"
+              placeholder="e.g. Goblin, Party Wizard"
               className={cn(FIELD_BOX, 'w-full')}
             />
           </Block>
@@ -587,7 +587,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
-                  placeholder="Guard post, key holder…"
+                  placeholder="Guard post, key holder"
                   rows={2}
                   className={AREA_BOX}
                 />
@@ -644,7 +644,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
-                  placeholder="Locked with iron key…"
+                  placeholder="Locked with iron key"
                   rows={2}
                   className={AREA_BOX}
                 />

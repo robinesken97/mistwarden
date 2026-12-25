@@ -52,6 +52,7 @@ import { areaParts } from './areaWords';
 import { CardButton, Seg, GHOST_IN_ROW } from './cardParts';
 import { NO_TRAP_RULES, trapRuleFields, trapRulesProblem, type TrapRules } from './trapRules';
 import TriggerFields from './TriggerFields';
+import { nameOption } from '@/components/ui/nameSymbol';
 
 const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
 /** The four shapes the card offers; a cylinder (a spell's) is drawn as a circle and shows as Circle. */
@@ -65,9 +66,9 @@ type DurationUnit = keyof typeof UNITS | 'none';
 const DICE = /^[1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?$/;
 
 /** An element's symbol in the Look menu: its damage type's, in that type's colour; water a drop; a plain template none. */
-const elementIcon = (element: string) => (element === 'water'
-  ? <Droplet className="size-4 text-info-ink" aria-hidden="true" />
-  : (DAMAGE_TYPES as readonly string[]).includes(element) ? <DamageTypeIcon type={element as DamageType} /> : null);
+const elementIcon = (element: string, closed?: boolean) => (element === 'water'
+  ? <Droplet className={cn('text-info-ink', closed ? 'size-3.5' : 'size-4')} aria-hidden="true" />
+  : (DAMAGE_TYPES as readonly string[]).includes(element) ? <DamageTypeIcon type={element as DamageType} size={closed ? 14 : 16} /> : null);
 
 /**
  * A closed ghost select in a block: 44 px, its words on the text edge, and the 16 px of air over and under its
@@ -595,7 +596,7 @@ export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaCho
             className={DC_BOX}
           />
         )}
-        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
+        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
           {/* A condition spell's save cannot be switched off: the server fills it in. */}
           {(!locked || !choices.saveAbility) && <option value="">None</option>}
           {/* The code, as the meta line writes the save, so Constitution and its DC leave "Half damage" one line at 360; the name in the menu. */}

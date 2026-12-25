@@ -10,6 +10,8 @@ import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { RowGroup } from '@/components/ui/Row';
 import { DieButton } from '@/components/ui/DieButton';
+import { InlineGlyph } from '@/components/campaign/OptionIcon';
+import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
 import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
 import ProficiencyPip from '@/components/ui/ProficiencyPip';
@@ -111,7 +113,11 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim }:
     ];
     const title = shown.reduce((name: string, fact) => (fact ? name.replace(fact, '') : name), item.name);
     const parts = [
-      ...(counted?.steps ?? []),
+      // "2 Claws": each step behind its attack's symbol.
+      ...(counted?.steps ?? []).map((step) => {
+        const glyph = creatureGlyph(step.replace(/^\d+\s*/, ''));
+        return glyph ? <InlineGlyph src={glyph}>{step}</InlineGlyph> : step;
+      }),
       cost !== undefined && `Costs ${cost}`,
       !counted?.spent && recharges && `Recharge ${recharges.replace('-', '\u2013')}`,
       counted?.otherForm && <span className="text-warning-ink">Not in this form</span>,

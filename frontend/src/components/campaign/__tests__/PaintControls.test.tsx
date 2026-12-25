@@ -44,14 +44,14 @@ describe("Mapmaker's card", () => {
     expect(props.onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('offers Save only with paint not saved, and says Saving… while a save is under way', () => {
+  it('offers Save only with paint not saved, and says Saving while a save is under way', () => {
     panel({ unsaved: false });
     expect(button('Save')).toBeDisabled();
   });
 
   it('is off while saving', () => {
     panel({ saving: true });
-    expect(button('Saving…')).toBeDisabled();
+    expect(button('Saving')).toBeDisabled();
   });
 
   it('keeps Download picture behind "..."', () => {

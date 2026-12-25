@@ -35,6 +35,8 @@ export interface CombatantEntry {
   characterId: string | null;
   /** Set only on a projected copy, never stored: the token is down and `hp` was kept back (tokenSentTo). */
   down?: boolean;
+  /** Set only on a projected copy, never stored: the form it has taken (a character's Wild Shape or Polymorph, a creature's Shapechanger), for who may know it (services/initiative.ts formsIn). */
+  form?: string;
   /** What the combatant has spent this turn (TurnEconomy). Always on a sent copy; read a stored one through economyOf. */
   economy?: TurnEconomy;
   /**
@@ -64,6 +66,8 @@ export interface TurnEconomy {
   budgetFt?: number | null;
   /** Set beside `budgetFt`, for the same readers: the walking speed before Dash, half of which standing up costs; null for an unknown one. */
   walkFt?: number | null;
+  /** Set beside `budgetFt`, for the same readers: nonmagical difficult terrain costs it no extra movement (Land's Stride). */
+  strides?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
@@ -133,6 +137,10 @@ export interface CountedAct {
   light?: true;
   /** That attack was an unarmed strike or with a monk weapon (Martial Arts). */
   monk?: true;
+  /** What the turn's first action had left as this attack opened Action Surge's: comes back with it. */
+  before?: TurnEconomy['attacks'];
+  /** That attack was a shot of this weapon, which has the loading property. */
+  loaded?: string;
   /** A spell: cast with a bonus action, a cantrip with a casting time of 1 action, or any other. */
   spell?: 'bonus' | 'cantrip' | 'other';
   /** The cast's group of attacks, and how many of its rays are still to roll where the spell says how many it has. */
@@ -762,6 +770,8 @@ export interface CombatantSource {
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
   characterId?: string | null;
   down?: boolean;
+  /** Its form's name, where this recipient may know it. */
+  form?: string;
   /** Who controls it: their readied trigger is sent to them (projectCombatState). */
   controlledBy?: string | null;
   position?: { x: number; y: number };
@@ -788,7 +798,7 @@ export function projectCombatState(
   /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
   viewerId?: string,
   /** Each combatant's movement budget (services/movement.ts budgetsOf). */
-  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt'>>,
+  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>>,
   /** deathSavesOwedNow, those of them this recipient is told (the GM all, a player their own characters'). */
   deathSavesOwed: readonly string[] = []
 ): CombatState {
@@ -813,6 +823,7 @@ export function projectCombatState(
         : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),
+      ...(token.form && { form: token.form }),
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;

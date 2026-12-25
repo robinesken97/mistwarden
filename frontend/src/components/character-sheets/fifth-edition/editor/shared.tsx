@@ -13,6 +13,8 @@ import NumberField from '@/components/ui/NumberField';
 
 type NumberFieldProps = React.ComponentProps<typeof NumberField>;
 import { AREA_BOX, NUMBER_BOX, FIELD_BOX } from '@/components/campaign/npcEditor/shared';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { classSymbol } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
 
 export interface EditorForm {
@@ -24,6 +26,11 @@ export interface EditorForm {
   newRow: <T extends object>(row: T) => T;
   campaignId: string | null;
 }
+
+/** A class's symbol before a label; "Fighter 3 / Wizard 2" typed by hand takes the first one's. */
+export const classIcon = (name: string | undefined) => (
+  <SymbolGlyph src={classSymbol({ name: (name ?? '').split('/')[0]!.replace(/\d+/g, '') }).src} className="block size-3.5" />
+);
 
 /** A label over a number box. */
 export function NumberEntry({ label, id, hint, hintId, icon, className, children, ...props }: NumberFieldProps & {
@@ -38,11 +45,11 @@ export function NumberEntry({ label, id, hint, hintId, icon, className, children
 }
 
 /** A label over a text box. */
-export function TextEntry({ label, id, value, onChange, hint, error, ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'id'> & {
-  label: string; id: string; value: string; onChange: (value: string) => void; hint?: ReactNode; error?: string;
+export function TextEntry({ label, id, value, onChange, hint, error, icon, ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'id'> & {
+  label: string; id: string; value: string; onChange: (value: string) => void; hint?: ReactNode; error?: string; icon?: ReactNode;
 }) {
   return (
-    <EditorField label={label} htmlFor={id} hint={hint}>
+    <EditorField label={label} htmlFor={id} hint={hint} icon={icon}>
       <input
         id={id}
         type="text"

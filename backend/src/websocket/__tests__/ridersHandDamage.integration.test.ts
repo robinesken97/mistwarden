@@ -93,7 +93,7 @@ beforeAll(async () => {
   ] });
   const hp = { current: 45, max: 45, temp: 0 };
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([
       tok(`tamsin-${runId}`, { characterId: rangerChar, controlledBy: rangerId, type: 'player' }),
       tok(wight, { hp, statBlock: WIGHT_BLOCK }),

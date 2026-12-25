@@ -85,7 +85,7 @@ beforeAll(async () => {
   npcSheet = (await make(gmId, 'Vizier', true)).id;
   barSheet = (await make(gmId, 'Captain', true)).id;
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50,
+    campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false,
     annotations: [], tokens: tokens(),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });

@@ -66,9 +66,9 @@ interface Props {
 const ICON = 'size-3.5';
 export const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
-/** The head's first facts: AC and each speed. */
+/** The head's first facts: AC, where the block has a number for it, and each speed. */
 export const acAndSpeedFacts = (statBlock: NpcStatBlock): HeadFact[] => [
-  { id: 'ac', figure: statBlock.ac, word: 'AC', icon: <Shield className={ICON} aria-hidden="true" /> },
+  ...(statBlock.ac != null ? [{ id: 'ac', figure: statBlock.ac, word: 'AC', icon: <Shield className={ICON} aria-hidden="true" /> }] : []),
   ...speedFacts(statBlock.speed).map(({ kind, word, feet }) => ({
     id: kind, figure: feet, word,
     icon: kind === 'walk' || kind === 'burrow' ? <Footprints className={ICON} aria-hidden="true" /> : <ActionIcon name={kind} size={16} className="shrink-0" />,

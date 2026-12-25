@@ -46,7 +46,7 @@ export default function ProtectedRoute({
       <div className="min-h-page flex items-center justify-center">
         <div className="text-center">
           <Loader2 className="mx-auto mb-4 size-8 animate-spin text-brand-ink" aria-hidden="true" />
-          <p className="text-ink-muted">Loading...</p>
+          <p className="text-ink-muted">Loading.</p>
         </div>
       </div>
     );

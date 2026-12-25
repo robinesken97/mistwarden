@@ -8,12 +8,13 @@
  * library (InstanceLibraryContext).
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ScrollText } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
-import { featureText } from '@/utils/levelUp';
+import { featureText, parseFeaturePointer } from '@/utils/levelUp';
+import { shortOf } from '@/utils/featureLines';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { cn } from '@/utils/cn';
 import { CAP, HEAD_GHOST } from '../sheetStyle';
@@ -22,7 +23,7 @@ import { useLibraryReadable } from './LibraryLink';
 /** What a group's header says at its right in plain words: "Feat", "Typed by hand". */
 export const GROUP_NOTE = 'shrink-0 text-[13px] leading-[18px] text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
-type Found = { text: string | null; withheld: boolean };
+export type Found = { text: string | null; withheld: boolean; /** The row's own short line of this feature. */ short?: string | null };
 
 /** The rows of one name, an imported book's first: the sentence is only ever written for a book's row, and an SRD row of the same name is listed beside it. */
 const bookFirst = <T extends { source: string }>(rows: T[]): T[] => [...rows].sort((a, b) => Number(b.source.startsWith(IMPORTED_SPELL_PREFIX)) - Number(a.source.startsWith(IMPORTED_SPELL_PREFIX)));
@@ -41,14 +42,14 @@ async function readText(campaignId: string | null, library: 'class library' | 'c
     const row = cls ? detail : detail.subclasses.find((s) => same(s.name) && (!sub || s.source === sub.source));
     if (feature === undefined) return { text: row?.description ?? null, withheld: row?.description === null };
     const texts = row?.featureTexts;
-    return { text: featureText(texts, feature) ?? null, withheld: !texts };
+    return { text: featureText(texts, feature) ?? null, withheld: !texts, short: shortOf(row?.shorts, feature) };
   }
   const options = await api.listCampaignCharacterOptions(campaignId, true);
   const feat = bookFirst(options.feats.filter((f) => same(f.name)))[0];
-  if (feat) return { text: feat.description, withheld: feat.description === null };
+  if (feat) return { text: feat.description, withheld: feat.description === null, short: feature === undefined ? null : shortOf(feat.shorts, feature) };
   const row = bookFirst([...options.species, ...options.backgrounds].filter((r) => same(r.name)))[0];
   if (feature === undefined) return row ? { text: row.description, withheld: row.description === null } : null;
-  return row ? { text: featureText(row.featureTexts, feature) ?? null, withheld: !row.featureTexts } : null;
+  return row ? { text: featureText(row.featureTexts, feature) ?? null, withheld: !row.featureTexts, short: shortOf(row.shorts, feature) } : null;
 }
 
 type Pointer = { campaignId: string | null; library: 'class library' | 'character options'; owner: string; /** Undefined for the origin's own description. */ feature?: string };
@@ -59,14 +60,37 @@ function usePointerText({ campaignId, library, owner, feature }: Pointer, enable
   return { readable, found };
 }
 
+const WITHHELD = 'The DM has not shared this text.';
+const NO_TEXT = 'The library has no text for this.';
+
+/** What paper says for a feature: the library's answer where it is a pointer, else what the sheet stores (also where the library cannot be read). */
+export function paperText(found: Found | null | undefined, stored: string): string {
+  return found ? found.text || (found.withheld ? WITHHELD : NO_TEXT) : stored;
+}
+
+/** `usePointerText` for a whole sheet, as paper prints it: one answer per feature, undefined where it is no pointer or could not be read. */
+export function usePointerTexts(campaignId: string | null, features: ReadonlyArray<{ name: string; description?: string }>): { found: Array<Found | null | undefined>; loading: boolean } {
+  const readable = useLibraryReadable(campaignId);
+  const pointers = features.flatMap((feature, at) => {
+    const pointer = parseFeaturePointer(feature.description);
+    return pointer ? [{ ...pointer, feature: feature.name, at }] : [];
+  });
+  const results = useQueries({
+    queries: pointers.map(({ library, owner, feature }) => ({ queryKey: ['feature-pointer', campaignId, library, owner, feature], queryFn: () => readText(campaignId, library, owner, feature), enabled: readable, staleTime: 5 * 60_000, retry: false })),
+  });
+  const found: Array<Found | null | undefined> = features.map(() => undefined);
+  pointers.forEach(({ at }, i) => { found[at] = results[i]!.data; });
+  return { found, loading: results.some((result) => result.isLoading) };
+}
+
 /** The library's text of the feature (or of the origin), under its row; the stored sentence where the sheet cannot read the library. */
 export function PointerText({ sentence, ...pointer }: Pointer & { sentence: string }) {
   const { readable, found } = usePointerText(pointer, true);
   if (!readable) return <span className="text-ink-secondary">{sentence}</span>;
-  return found.isLoading ? <span className="text-ink-muted">Loading...</span>
+  return found.isLoading ? <span className="text-ink-muted">Loading.</span>
     : found.isError ? <span className="text-danger-ink">The library could not be read.</span>
       : found.data?.text ? <span className="prose-notes block"><Markdown terms>{found.data.text}</Markdown></span>
-        : <span className="text-ink-muted">{found.data?.withheld ? 'The DM has not shared this text.' : 'The library has no text for this.'}</span>;
+        : <span className="text-ink-muted">{found.data?.withheld ? WITHHELD : NO_TEXT}</span>;
 }
 
 /**

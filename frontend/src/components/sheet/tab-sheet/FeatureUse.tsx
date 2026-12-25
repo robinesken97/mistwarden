@@ -1,13 +1,14 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * "Use" on a feature the server works out at the table: healing (Lay on Hands, Second Wind, Stillness of Mind), Turn Undead
- * and Turn the Unholy, Action Surge. Without the table's socket, or a token or a fight where it needs one, no row gets it and
+ * and Turn the Unholy, Action Surge, Divine Intervention's roll. Without the table's socket, or a token or a fight where it needs one, no row gets it and
  * the plain use stays, which spends by hand.
  *
- * Who takes the use from the sheet: the server for healing and Turn the Unholy, this sheet for Turn Undead and Action Surge,
+ * Who takes the use from the sheet: the server for healing, Turn the Unholy and a percentile roll, this sheet for Turn Undead and Action Surge,
  * once and only on an answer that says it was used.
  */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useSheetView } from '../useSheetView';
 import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
@@ -35,6 +36,7 @@ import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries'
 import { baseFeatureName } from '@/utils/rules/effects';
 import { namedCostAfter, namedLeft } from '@/utils/rules/effects/dice';
 import { replacedFeatures } from '@/utils/rules/effects/evaluate';
+import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
 import type { FeatureHeal } from '@/utils/rules/effects/model';
 import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
@@ -45,7 +47,7 @@ import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
-type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' };
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' };
 
 const CHANNEL = 'Channel Divinity';
 const TURNINGS: readonly Turning[] = ['Turn Undead', 'Turn the Unholy'];
@@ -56,6 +58,7 @@ const bare = (name: string) => baseFeatureName(name).replace(/^channel divinity:
 function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): TableUse | undefined {
   const heal = featureHealOf(sheet, feature);
   if (heal) return { kind: 'heal', heal };
+  if (featureChanceOf(sheet, feature)) return { kind: 'chance' };
   const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
   if (name) return { kind: 'turn', name };
   return bare(feature.name) === 'action surge' ? { kind: 'surge' } : undefined;
@@ -89,10 +92,11 @@ export function useFeatureTable(characterId: string, campaignId: string | null, 
   const socket = useOptionalWebSocket()?.socket;
   const campaign = useOptionalCampaign();
   const own = useOwnToken(characterId);
+  const previewing = useTableChrome((s) => s.playerPreview);
   const { realDice } = useSheetView(characterId);
   const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === characterId));
   if (!socket || !campaignId || !may) return null;
-  return { characterId, campaignId, socket, realDice: !!realDice, isGm: campaign?.userRole === 'GM', own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
+  return { characterId, campaignId, socket, realDice: !!realDice, isGm: campaign?.userRole === 'GM' && !previewing, own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
 }
 
 interface UseProps {
@@ -120,6 +124,7 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     const off = left === 0 || (left === undefined && !healsNothing(heal) && spent);
     return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
   }
+  if (use.kind === 'chance') return { node: <ChanceUse {...props} off={spent} /> };
   if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
   return { node: <TurnUse {...props} name={use.name} short /> };
 }
@@ -185,6 +190,18 @@ function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: b
     // Where nothing was freed the use stays, and the warning says why.
     if (answer.spent && feature.uses) onSetUses(index, feature.name, feature.uses.used + 1);
     if (answer.warning) told(answer.warning);
+  });
+  return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
+}
+
+function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) {
+  const { busy, once, refused, told } = useAsked();
+  const press = () => once(async () => {
+    const kept = sending(JSON.stringify(['feature.chance', table.characterId, index, feature.name]), []);
+    const answer = await table.socket.chanceByFeature({ requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name });
+    kept.answered({ lost: !answer.ok && 'local' in answer && !!answer.local, taken: answer.ok });
+    if (!answer.ok) return refused(answer.error);
+    told([answer.repeated && EARLIER_COUNTED, `${feature.name}: ${answer.success ? 'success' : 'no success'}${answer.rolled === undefined ? '' : `, ${answer.rolled} on ${answer.atMost} or lower`}`, answer.warning].filter(Boolean).join('. '));
   });
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
 }

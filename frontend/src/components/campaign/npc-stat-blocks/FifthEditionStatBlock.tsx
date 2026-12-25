@@ -7,12 +7,16 @@
 import type { ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { Award, CirclePlus, Dices, Eye, Footprints, PawPrint, Shield, Sword, Target, Zap, type LucideIcon } from 'lucide-react';
+import { Award, CirclePlus, Dices, Eye, Footprints, Heart, PawPrint, Shield, Sword, Target, Zap, type LucideIcon } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import type { RollOption } from '@/utils/characterRolls';
 import { actionRolls, buildNpcRolls } from '@/utils/npcRolls';
-import { formatSaveList, formatSkillList } from './statBlockProficiency';
-import { ABILITY_KEYS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, ABILITY_LABELS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
+import type { Ability } from '@/utils/levelUp';
+import AbilityWord from '@/components/ui/AbilityWord';
+import { elementSymbol, symbolPart } from '@/components/ui/nameSymbol';
+import { SAVE_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import { runInName } from './buildStatBlock';
 import { SHEET_COLUMN } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { SheetHead } from '@/components/character-sheets/fifth-edition/components/SheetHead';
 import { xpText } from '@/utils/sheetMechanics';
@@ -101,6 +105,38 @@ export function RollButtons({ rolls, onRoll, className = 'grid grid-cols-2 gap-2
   );
 }
 
+type FactRow = [string, ReactNode, ReactNode];
+
+const armorText = (b: NpcStatBlock) => b.ac != null && `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`;
+
+/** As the picker's row shows them (Walk, Climb, each with its symbol); a speed that names none of them stays as printed. */
+function speedFact(b: NpcStatBlock): FactRow {
+  const speeds = speedParts(b.speed, cn(PART_ICON, 'text-ink-secondary'), 14);
+  return ['Speed', <Footprints className={FACT_ICON} />, speeds.length ? <p className="parts-line"><span className="library-row-parts text-ink!">{speeds}</span></p> : b.speed];
+}
+
+/** The facts both forms of the block share, between `first` and `last`; a dash is the library's "none" (Languages): it says nothing. */
+function statFacts(b: NpcStatBlock, first: FactRow[], last: FactRow[]) {
+  // shortcut: the paw and the eye stand in until the owner has picked the symbols for type and senses.
+  const facts: FactRow[] = [
+    ...first,
+    ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
+    ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities && <DamageWords text={b.damageVulnerabilities} />],
+    ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances && <DamageWords text={b.damageResistances} />],
+    ['Immunities', <ElementIcon name="immune" size={14} className={FACT_ICON} />, (b.damageImmunities || b.conditionImmunities) && <>{b.damageImmunities && <DamageWords text={b.damageImmunities} />}{b.damageImmunities && b.conditionImmunities && ', '}{b.conditionImmunities}</>],
+    ['Languages', <ElementIcon name="languages" size={14} className={FACT_ICON} />, b.languages],
+    ...last,
+  ];
+  return facts.filter((f) => !!f[2] && f[2] !== '\u2014').map(([label, icon, value]) => (
+    <Fact key={label} label={label} icon={icon} parts={typeof value === 'object' && (label === 'Senses' || label === 'Speed')}>{value}</Fact>
+  ));
+}
+
+const abilityName = (key: (typeof ABILITY_KEYS)[number]) => ABILITY_LABELS[key].toLowerCase() as Ability;
+/** A save's or a skill's bonus behind its name, the name behind its symbol. */
+const saveLabel = (key: (typeof ABILITY_KEYS)[number], bonus: number) => <><AbilityWord ability={abilityName(key)} inherit /> {formatModifier(bonus)}</>;
+const skillText = (key: string, bonus: number) => <>{symbolPart(skillLabel(key), skillLabel(key), 'skill')} {formatModifier(bonus)}</>;
+
 const abilityMod = (score: number) => formatModifier(abilityModifier(score));
 
 export default function FifthEditionStatBlock({ statBlock, tokenName, headless = false, onRoll, sheet }: Props) {
@@ -109,11 +145,14 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
   const rolls = onRoll ? buildNpcRolls(statBlock, 'FIFTH_EDITION') : null;
   const saveRolls = rolls ? ABILITY_KEYS.flatMap((ability, i) => {
     const bonus = statBlock.savingThrows?.[ability];
-    return typeof bonus === 'number' ? [{ label: `${ability.toUpperCase()} ${formatModifier(bonus)}`, roll: rolls.savingThrows[i] }] : [];
+    return typeof bonus === 'number' ? [{ label: saveLabel(ability, bonus), roll: rolls.savingThrows[i] }] : [];
   }) : [];
   const skillRolls = rolls ? Object.entries(statBlock.skills ?? {})
     .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
-    .map(([key, bonus], i) => ({ label: `${skillLabel(key)} ${formatModifier(bonus)}`, roll: rolls.skills[i] })) : [];
+    .map(([key, bonus], i) => ({ label: skillText(key, bonus), roll: rolls.skills[i] })) : [];
+  const saves = ABILITY_KEYS.flatMap((key) => (typeof statBlock.savingThrows?.[key] === 'number' ? [<span key={key}>{saveLabel(key, statBlock.savingThrows[key]!)}</span>] : []));
+  const skills = Object.entries(statBlock.skills ?? {}).flatMap(([key, bonus]) => (typeof bonus === 'number' ? [<span key={key}>{skillText(key, bonus)}</span>] : []));
+  const partsValue = (items: ReactNode[]) => <p className="parts-line"><span className="library-row-parts text-ink!">{items}</span></p>;
   return (
     <div className="space-y-2 text-xs text-ink">
       {/* ── Header ── */}
@@ -125,70 +164,37 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
         </div>
       </div>
 
-      {/* ── Core stats ── */}
-      <div className="border-b border-warning/20 pb-1.5 space-y-0.5">
-        <div><span className="font-semibold text-warning-ink">Armor Class</span> {statBlock.ac}{statBlock.armorDescription && ` (${statBlock.armorDescription})`}</div>
-        {statBlock.hpMax != null && (
-          <div>
-            <span className="font-semibold text-warning-ink">Hit Points</span> {statBlock.hpMax}
-            {statBlock.hitDice && ` (${statBlock.hitDice})`}
-          </div>
-        )}
-        <div><span className="font-semibold text-warning-ink">Speed</span> {statBlock.speed}</div>
-        {statBlock.challengeRating && (
-          <div>
-            <span className="font-semibold text-warning-ink">Challenge</span> {statBlock.challengeRating}
-            {statBlock.xp != null && ` (${xpText(statBlock.xp)} XP)`}
-          </div>
-        )}
-      </div>
+      <FactList>{statFacts(statBlock, [
+        ['Armor Class', <Shield className={FACT_ICON} />, armorText(statBlock)],
+        ['Hit Points', <Heart className={FACT_ICON} />, statBlock.hpMax != null && `${statBlock.hpMax}${statBlock.hitDice ? ` (${statBlock.hitDice})` : ''}`],
+        speedFact(statBlock),
+        ['Challenge', elementSymbol('challenge', 14, FACT_ICON), statBlock.challengeRating && (
+          <>{statBlock.challengeRating}{statBlock.xp != null && <span className="ml-3">{elementSymbol('xp', 14, PART_ICON)}{xpText(statBlock.xp)} XP</span>}</>
+        )],
+      ], [])}</FactList>
 
       {/* ── Ability Scores ── */}
-      <div className="grid grid-cols-6 gap-1 text-center bg-warning/10 rounded-sm p-1.5 border border-warning/10">
-        {(['str', 'dex', 'con', 'int', 'wis', 'cha'] as const).map((ab) => (
+      <div className="grid grid-cols-3 gap-x-1 gap-y-2 text-center bg-ink/5 rounded-lg p-2 sm:grid-cols-6">
+        {ABILITY_KEYS.map((ab) => (
           <div key={ab}>
-            <div className="font-bold text-warning-ink uppercase">{ab}</div>
-            <div className="font-semibold">{statBlock.abilities[ab]}</div>
-            <div className="text-ink-muted">({abilityMod(statBlock.abilities[ab])})</div>
+            <AbilityWord ability={abilityName(ab)} className="text-xs" />
+            <div className="font-semibold">{statBlock.abilities[ab]} <span className="font-normal text-ink-muted">({abilityMod(statBlock.abilities[ab])})</span></div>
           </div>
         ))}
       </div>
 
-      {/* ── Detail lines ── */}
-      <div className="border-b border-warning/20 pb-1.5 space-y-0.5">
-        {statBlock.savingThrows && Object.keys(statBlock.savingThrows).length > 0 && (
-          <div>
-            <span className="font-semibold text-warning-ink">Saving Throws</span>{' '}
-            {!onRoll && formatSaveList(statBlock.savingThrows)}
-          </div>
-        )}
-        {onRoll && <RollButtons rolls={saveRolls} onRoll={onRoll} />}
-        {statBlock.skills && Object.keys(statBlock.skills).length > 0 && (
-          <div>
-            <span className="font-semibold text-warning-ink">Skills</span>{' '}
-            {!onRoll && formatSkillList(statBlock.skills)}
-          </div>
-        )}
-        {onRoll && <RollButtons rolls={skillRolls} onRoll={onRoll} />}
-        {statBlock.damageVulnerabilities && (
-          <div><span className="font-semibold text-warning-ink">Damage Vulnerabilities</span> {statBlock.damageVulnerabilities}</div>
-        )}
-        {statBlock.damageResistances && (
-          <div><span className="font-semibold text-warning-ink">Damage Resistances</span> {statBlock.damageResistances}</div>
-        )}
-        {statBlock.damageImmunities && (
-          <div><span className="font-semibold text-warning-ink">Damage Immunities</span> {statBlock.damageImmunities}</div>
-        )}
-        {statBlock.conditionImmunities && (
-          <div><span className="font-semibold text-warning-ink">Condition Immunities</span> {statBlock.conditionImmunities}</div>
-        )}
-        {statBlock.senses && (
-          <div><span className="font-semibold text-warning-ink">Senses</span> {statBlock.senses}</div>
-        )}
-        {statBlock.languages && (
-          <div><span className="font-semibold text-warning-ink">Languages</span> {statBlock.languages}</div>
-        )}
-      </div>
+      {/* ── Saves and skills ── */}
+      {onRoll ? (
+        <>
+          <RollButtons rolls={saveRolls} onRoll={onRoll} />
+          <RollButtons rolls={skillRolls} onRoll={onRoll} />
+        </>
+      ) : (saves.length > 0 || skills.length > 0) && (
+        <FactList>
+          {saves.length > 0 && <Fact label="Saves" icon={<SAVE_ICON className={FACT_ICON} />} parts>{partsValue(saves)}</Fact>}
+          {skills.length > 0 && <Fact label="Skills" icon={<Target className={FACT_ICON} />} parts>{partsValue(skills)}</Fact>}
+        </FactList>
+      )}
 
       {/* ── Traits ── */}
       {statBlock.traits && statBlock.traits.length > 0 && (
@@ -250,7 +256,7 @@ function ActionSection({ title, items, kind, onRoll }: {
       <div className="space-y-1.5">
         {items.map((item, i) => (
           <div key={i} className="leading-snug">
-            <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
+            <span className="font-semibold italic text-ink">{runInName(item.name)}</span>{' '}
             <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown terms>{item.description}</Markdown></span>
             <RollButtons rolls={onRoll && kind && item.name ? rollsOf(item) : []} onRoll={(expression, purpose) => onRoll?.(expression, purpose)} />
           </div>
@@ -264,28 +270,16 @@ const FACT_BOX = 'rounded-xl bg-ink/5 p-4 text-sm leading-5';
 
 /** The block across a sheet: hit points beside the facts, the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
 function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; parts: StatBlockSheetParts }) {
-  // shortcut: the paw and the eye stand in until the owner has picked the symbols for type and senses.
-  // As the picker's row shows them (Walk, Climb, each with its symbol); a speed that names none of them stays as printed.
-  const speeds = speedParts(b.speed, cn(PART_ICON, 'text-ink-secondary'), 14);
-  const facts: Array<[string, ReactNode, ReactNode]> = [
-    ['Armor Class', <Shield className={FACT_ICON} />, `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
-    ['Speed', <Footprints className={FACT_ICON} />, speeds.length ? <p className="parts-line"><span className="library-row-parts text-ink!">{speeds}</span></p> : b.speed],
+  const facts = statFacts(b, [
+    ['Armor Class', <Shield className={FACT_ICON} />, armorText(b)],
+    speedFact(b),
     ['Initiative', <Zap className={FACT_ICON} />, parts.initiative],
-    ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
-    ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities && <DamageWords text={b.damageVulnerabilities} />],
-    ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances && <DamageWords text={b.damageResistances} />],
-    ['Immunities', <ElementIcon name="immune" size={14} className={FACT_ICON} />, (b.damageImmunities || b.conditionImmunities) && <>{b.damageImmunities && <DamageWords text={b.damageImmunities} />}{b.damageImmunities && b.conditionImmunities && ', '}{b.conditionImmunities}</>],
-    ['Languages', <ElementIcon name="languages" size={14} className={FACT_ICON} />, b.languages],
-    ['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR\u00a0${b.challengeRating}`].filter(Boolean).join(', ')],
-  ];
-  // A dash is the library's "none" (Languages): it says nothing.
-  const shown = facts.filter((f) => !!f[2] && f[2] !== '\u2014');
-  const row = ([label, icon, value]: (typeof facts)[number]) => <Fact key={label} label={label} icon={icon} parts={label === 'Senses' || (label === 'Speed' && speeds.length > 0)}>{value}</Fact>;
+  ], [['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR\u00a0${b.challengeRating}`].filter(Boolean).join(', ')]]);
   const entries = (items: Entry[] | undefined) => !!items?.length && (
     <div className="flex flex-col gap-4">
       {items.map((item) => (
         <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
-          <span className="font-bold text-ink">{item.name}.</span> <Markdown terms>{item.description}</Markdown>
+          <span className="font-bold text-ink">{runInName(item.name)}</span> <Markdown terms>{item.description}</Markdown>
         </div>
       ))}
     </div>
@@ -307,7 +301,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     <div data-sheet-stat-block className="@container">
       <div className="grid gap-4 @min-[45rem]:grid-cols-2">
         {parts.hitPoints}
-        <FactList className={cn(FACT_BOX, 'content-center')}>{shown.map(row)}</FactList>
+        <FactList className={cn(FACT_BOX, 'content-center')}>{facts}</FactList>
       </div>
       {parts.concentration && <div className="mt-4">{parts.concentration}</div>}
       <div className="mt-4">{parts.abilities}</div>

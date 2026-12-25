@@ -149,7 +149,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
           ...(drag?.reset ? [{ id: 'reset', label: 'Reset position', run: drag.reset }] : []),
         ]} />}>
           <CardButton onClick={onClose} label="Done painting" title="Put Mapmaker away; what is not saved stays on the map.">Done</CardButton>
-          <CardButton onClick={onSave} disabled={!unsaved || saving} primary label={saving ? 'Saving…' : undefined} title={saving ? 'Saving…' : 'Save the picture as the map\'s'}>
+          <CardButton onClick={onSave} disabled={!unsaved || saving} primary label={saving ? 'Saving' : undefined} title={saving ? 'Saving' : 'Save the picture as the map\'s'}>
             {saving ? <Loader2 className="mx-auto size-5 animate-spin" aria-hidden="true" /> : 'Save'}
           </CardButton>
         </ButtonRow>

@@ -248,7 +248,7 @@ export default function ImportCharacterModal({
         {isLoading && !previewData && (
           <div className="text-center py-8">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-moss-green mb-4"></div>
-            <p className="text-ink">Reading file...</p>
+            <p className="text-ink">Reading the file.</p>
           </div>
         )}
 
@@ -257,7 +257,6 @@ export default function ImportCharacterModal({
           <div className="bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-semibold text-danger-ink mb-1">Import Error</h4>
               <p className="text-sm text-ink">{error}</p>
             </div>
           </div>
@@ -270,13 +269,12 @@ export default function ImportCharacterModal({
             <ModalLead>{isTemplate ? 'Loaded. Check the details, then publish.' : 'Loaded. Check the details, then import.'}</ModalLead>
 
             {(nameConflict || notice) && <div className="space-y-4">
-            {/* Name Conflict Warning */}
+            {/* Name conflict */}
             {nameConflict && (
               <div className="bg-sunset-orange/10 border border-sunset-orange/30 rounded-lg p-4">
                 <div className="flex items-start gap-3">
                   <AlertCircle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="font-semibold text-accent-ink mb-1">Name Conflict</h4>
                     <p className="text-sm text-ink">
                       {isTemplate
                         ? `A template named "${previewData.name}" already exists. This one will be named "${importName}" — edit it below if you'd rather use something else.`

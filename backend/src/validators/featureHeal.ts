@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25.
-/** The payload of `feature.heal` (services/featureHeal.ts): one use of a feature that heals (utils/rules/effects/heal.ts). */
+/** The payloads of `feature.heal` (services/featureHeal.ts), one use of a feature that heals (utils/rules/effects/heal.ts), and `feature.chance` (services/featureChance.ts). */
 
 import { z } from 'zod';
 import { FEATURE_POOL_MAX } from '../utils/rules/fifthEdition';
@@ -32,3 +32,7 @@ export const FeatureHealSchema = z.object({
   spend: z.boolean().optional(),
 }).strict();
 export type FeatureHealRequest = z.infer<typeof FeatureHealSchema>;
+
+/** One use of a feature that works by chance (utils/rules/effects/chance.ts); its fields as above. */
+export const FeatureChanceSchema = FeatureHealSchema.pick({ requestId: true, characterId: true, featureIndex: true, featureName: true, spend: true }).strict();
+export type FeatureChanceRequest = z.infer<typeof FeatureChanceSchema>;

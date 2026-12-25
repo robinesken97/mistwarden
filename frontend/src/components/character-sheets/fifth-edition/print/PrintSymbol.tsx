@@ -2,15 +2,43 @@
 /** Symbols and separated parts on the printed sheet (styles/print.css). */
 
 import { Fragment, type ReactNode } from 'react';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 
 // The library drawings, inline: they print black and stay vectors, which a CSS mask (the screen's SymbolGlyph) or an <img> filter would not.
-const RAW = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
-const URLS = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const RAW = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../../assets/dice/d20-20.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+const URLS = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../../assets/dice/d20-20.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const BY_URL = new Map(Object.entries(URLS).map(([path, url]) => [url, RAW[path]!.replace(/#fff\b/g, 'currentColor').replace(/>\s+</g, '><').trim()]));
+const BY_NAME = new Map(Object.entries(URLS).map(([path, url]) => [path.split('/').pop()!.replace('.svg', ''), BY_URL.get(url)!]));
+
+/** A drawing by its file name, placed at x/y with a side of `size`, to stand inside another SVG (PrintArt). */
+export function placedDrawing(name: string, x: number, y: number, size: number): string {
+  return (BY_NAME.get(name) ?? '').replace(/^.*?(<svg)([^>]*>)/s, (_, svg: string, rest: string) => `${svg} x="${x}" y="${y}" width="${size}" height="${size}"${rest.replace(/ (width|height)="[^"]*"/g, '')}`);
+}
 
 /** A symbol before its word; hidden from screen readers, which read the word. */
 export function Ico({ children }: { children: ReactNode }) {
   return <span className="pp-ico" aria-hidden="true">{children}</span>;
+}
+
+/** How much of its box a symbol's ink takes, on its larger side. */
+const INK_SHARE = 0.9;
+
+/**
+ * Every symbol under `root` at one size by eye: the drawings leave unlike air in
+ * their boxes, so each view box is set round its ink. A stroke keeps its width.
+ */
+export function evenSymbols(root: ParentNode): void {
+  for (const svg of root.querySelectorAll<SVGSVGElement>('.pp-ico svg:not([data-even]), svg.lucide:not([data-even])')) {
+    const ink = typeof svg.getBBox === 'function' ? svg.getBBox() : undefined;
+    const width = svg.viewBox?.baseVal?.width;
+    if (!ink || !width || !(ink.width || ink.height)) continue;
+    const { stroke, strokeWidth } = getComputedStyle(svg);
+    const pen = stroke && stroke !== 'none' ? parseFloat(strokeWidth) || 0 : 0;
+    const side = (Math.max(ink.width, ink.height) + pen) / INK_SHARE;
+    if (pen) svg.style.strokeWidth = String((pen * side) / width);
+    svg.setAttribute('viewBox', `${ink.x + (ink.width - side) / 2} ${ink.y + (ink.height - side) / 2} ${side} ${side}`);
+    svg.setAttribute('data-even', '');
+  }
 }
 
 /** A library drawing by the URL the app's symbol helpers give (utils/libraryRowContent). */
@@ -24,6 +52,24 @@ export function Parts({ parts }: { parts: readonly ReactNode[] }) {
   return (
     <span className="pp-parts">
       {parts.filter(Boolean).map((part, i) => <Fragment key={i}><span>{part}</span>{' '}</Fragment>)}
+    </span>
+  );
+}
+
+const ABILITY_KEYS = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' } as const;
+
+/** An ability as the app writes it: its symbol and three letters; a word that names none stays as it is. */
+export function Ability({ name }: { name: string }) {
+  const short = name.trim().slice(0, 3).toLowerCase();
+  const key = ABILITY_KEYS[short as keyof typeof ABILITY_KEYS];
+  return key ? <><Ico><AbilityIcon ability={key} /></Ico>{short.toUpperCase()}</> : <>{name || '—'}</>;
+}
+
+/** Empty circles to tick by hand, one per use, slot or save; `label` says what they count. */
+export function Circles({ count, label }: { count: number; label: string }) {
+  return (
+    <span className="pp-circles" role="img" aria-label={`${count} ${label}`}>
+      {Array.from({ length: count }, (_, i) => <i key={i} />)}
     </span>
   );
 }

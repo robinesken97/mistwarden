@@ -174,7 +174,7 @@ describe('GmCharacterOverviewModal', () => {
     const fighterCard = await screen.findByTestId('overview-card-char-1');
     expect(within(fighterCard).getByText('Bram')).toBeInTheDocument();
     // Class and player: two parts of the row's second line, a hairline between them, no middle dot.
-    expect(within(fighterCard).getByText('Level 5 Fighter')).toBeInTheDocument();
+    expect(fighterCard).toHaveTextContent('Fighter 5');
     expect(within(fighterCard).getByText('Alex')).toBeInTheDocument();
     expect(fighterCard).not.toHaveTextContent('·');
     // Four figures over their words: HP its temporary points before the maximum on the same line, AC as short as HP (the full name in the tooltip); each says itself in full.
@@ -193,7 +193,7 @@ describe('GmCharacterOverviewModal', () => {
 
     const wizardCard = screen.getByTestId('overview-card-char-2');
     expect(within(wizardCard).getByText('Mira')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('Level 5 Wizard')).toBeInTheDocument();
+    expect(wizardCard).toHaveTextContent('Wizard 5');
     expect(within(wizardCard).getByText('None')).toBeInTheDocument();
     // The sheet's slot strip, read-only: a chip per level that has slots, and no buttons in it.
     expect(within(wizardCard).getByRole('img', { name: 'Level 1 slots: 3 of 4 left' })).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe('GmCharacterOverviewModal', () => {
     const base = makeCharacter({ id: 'char-4', name: 'Twin' });
     const twin: GmOverviewCharacter = {
       ...base,
-      owner: { ...base.owner!, displayName: 'Level 5 Fighter' },
+      owner: { ...base.owner!, displayName: 'Fighter 5' },
       data: { ...(base.data as Record<string, unknown>), conditions: ['Poisoned', 'Poisoned'] },
     };
     getCampaignCharacterOverview.mockResolvedValue({ characters: [twin] });
@@ -239,7 +239,7 @@ describe('GmCharacterOverviewModal', () => {
       render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
       const card = await screen.findByTestId('overview-card-char-4');
       expect(within(card).getAllByText('Poisoned')).toHaveLength(2);
-      expect(within(card).getAllByText('Level 5 Fighter')).toHaveLength(2);
+      expect(card.textContent!.replace(/\u00a0/g, ' ').split('Fighter 5')).toHaveLength(3);
       expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
     } finally {
       errors.mockRestore();
@@ -434,7 +434,7 @@ describe('GmCharacterOverviewModal', () => {
       });
     });
 
-    await waitFor(() => expect(within(card).getByText('Level 6 Fighter')).toBeInTheDocument());
+    await waitFor(() => expect(card).toHaveTextContent('Fighter 6'));
     expect(within(card).getByText('Allow level 7')).toBeInTheDocument();
     expect(approval()).toHaveAttribute('aria-checked', 'false');
   });
