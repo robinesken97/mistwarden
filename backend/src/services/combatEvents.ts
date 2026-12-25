@@ -115,6 +115,8 @@ import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { allyNearTarget, autoCritReason, targetContext, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
+import { formDefenses } from '../utils/creatureForms';
+import { formOfToken } from '../utils/creatureState';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
@@ -443,7 +445,7 @@ export async function defend(campaignId: string, token: Token, parts: HitPart[],
     }
     : sheet
       ? { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, collectModifiers({ sheet: sheet.data, applied: held.map((h) => h.effect) }))), unread: [] as string[] }
-      : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits, { attacker, conditions: token.conditions });
+      : defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...formDefenses(formOfToken(token))], parts, traits, { attacker, conditions: token.conditions });
   // A GM-only effect among the sources is never told to the table (handlers/damage.ts does the same).
   const hidden = secretSources(held, token.hiddenConditions);
   const secret = hit.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((n) => hidden.has(n)));

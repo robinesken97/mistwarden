@@ -44,7 +44,7 @@ import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/hel
 import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { DROW, MAGE } from '../../__tests__/helpers/srdCreatures';
+import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState } from '../initiativeState';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
@@ -5293,6 +5293,73 @@ describe('a creature with traits, controlled by a player who is not sent its sta
     expect(found(await historyText(agent), TRAIT_FORMS)).toEqual([]);
     expect(found(JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who])), TRAIT_FORMS)).toEqual([]);
     expect(found(await visibleLog(campaignId, ids[who], false, from, new Date()), TRAIT_FORMS)).toEqual([]);
+  });
+});
+
+/**
+ * A creature's forms (services/creatureCombat.ts, utils/creatureForms.ts): Carl controls the vampire the GM turns into a bat and
+ * into mist, hits and brings to 0; a hidden one changes too. Members are sent the token's size and hit points as ever, never the
+ * form, the trait, the prompt or the state, and nobody but the GM changes a form.
+ */
+describe('a creature that changes its form, controlled by a player', () => {
+  const SECRETS: Forms = { mist: /\bmist\b/i, bat: /\bbat\b/i, trait: /shapechanger/i, escape: /misty|resting place/i, state: /creatureState|token\.creature\.state/ };
+  const told = {} as Record<Who, Array<[string, unknown]>>;
+  const hiddenChange = {} as Record<Who, string[]>;
+  let before: unknown;
+  let from = new Date();
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    const vampire = { ...block, savingThrows: { dex: 9 }, traits: VAMPIRE_FORMS.traits };
+    const lurker = { ...base, id: 'lurker', name: HIDDEN_NAME, visible: false, position: { x: 6, y: 2 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9, max: 9, temp: 0 }, statBlock: vampire };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.carl, statBlock: vampire, hp: { current: 30, max: 30, temp: 0 } } : t)), lurker]), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeDefenses: true, automation: { effects: 'auto' } } });
+    sockets.gm.emit('map.change', { mapId });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'token.creature.update', { mapId, tokenId: 'lurker', form: 'bat' })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) hiddenChange[who] = heard[who].map(([e]) => e).filter((e) => e === 'map.changed');
+    for (const who of MEMBERS) expect(await ask(who, 'token.creature.update', { mapId, tokenId: 'orc', form: 'bat' })).toMatchObject({ ok: false });
+    expect(await ask('gm', 'token.creature.update', { mapId, tokenId: 'orc', form: 'bat' })).toMatchObject({ ok: true });
+    await barrier();
+    expect(await ask('gm', 'token.creature.update', { mapId, tokenId: 'orc', form: 'mist' })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 5, type: 'slashing' }] })).toMatchObject({ ok: true, amount: 0 });
+    const save = await ask('gm', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 },
+      damage: { expression: '1d1+1', parts: [{ expression: '1d1+1', type: 'fire' }] },
+    });
+    expect(save).toMatchObject({ ok: true });
+    expect(await ask('carl', 'combat.save', { eventId: save.eventId!, tokenId: 'orc', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => last('gm', save.eventId!)?.stage === 'applied', 'the applied Fireball on mist');
+    expect(last('gm', save.eventId!)!.targets[0].byTraits).toEqual(['Shapechanger (mist form)']);
+    expect(await ask('gm', 'token.damage', { mapId, tokenId: 'orc', magical: true, parts: [{ amount: 999, type: 'fire' }] })).toMatchObject({ ok: true, hp: { current: 0 } });
+    await until(() => of('gm', 'effect.hook').length > 0, 'the prompt of Misty Escape');
+    await barrier();
+    await reload(save.eventId!);
+    for (const who of WHO) told[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeDefenses: false, automation: {} } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(found(JSON.stringify(told.gm), SECRETS)).toEqual(Object.keys(SECRETS));
+  });
+
+  it.each(MEMBERS)('%s sees the size change and reads nothing of why', async (who) => {
+    const sizes = told[who].filter(([e]) => e === 'map.changed').map(([, p]) => (p as { mapData: { tokens: Array<{ id: string; size: { width: number } }> } }).mapData.tokens.find((t) => t.id === 'orc')?.size.width);
+    expect(sizes).toEqual(expect.arrayContaining([0.5, 1]));
+    expect(hiddenChange[who]).toEqual([]);
+    expect(found(JSON.stringify(told[who]), SECRETS)).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(found(JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200)).body), SECRETS)).toEqual([]);
+    expect(found(await historyText(agent), SECRETS)).toEqual([]);
+    expect(found(await visibleLog(campaignId, ids[who], false, from, new Date()), SECRETS)).toEqual([]);
   });
 });
 

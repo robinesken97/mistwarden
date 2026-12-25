@@ -39,6 +39,7 @@ import { WallSegmentSchema, LightSourceSchema, MAX_WALL_SEGMENTS, MAX_LIGHT_SOUR
 import { NewAreaSchema, areaOutsideMap, AREA_LIMITS, type NewArea } from '../validators/areas';
 import { NewDrawingSchema, drawingOutsideMap, markupLimitReached, archiveShare, DRAWING_LIMITS, MARKUP_SHARES, type MarkupShare } from '../validators/drawings';
 import { clampTokenPosition, roundTokenPosition } from '../utils/mapTokens';
+import { readCreatureState } from '../utils/creatureState';
 import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { cutText } from '../utils/cutText';
 import { toJson } from '../utils/prisma-json';
@@ -351,7 +352,10 @@ function prepareTokens(
     if (cutFields.has('notes')) tally.notes++;
     if (cutFields.has('statBlock')) tally.statBlocks++;
 
-    const token = fitted.value;
+    // What a creature spent is not carried over, nor its form (utils/creatureState.ts): it arrives at its true size.
+    const { characterId, creatureState } = entry as { characterId?: unknown; creatureState?: unknown };
+    const trueSize = characterId ? undefined : readCreatureState(creatureState).form?.size;
+    const token = trueSize ? { ...fitted.value, size: trueSize } : fitted.value;
     // Whole squares where the map's tokens snap, hundredths where they do
     // not, as the token routes store them, with the whole footprint on the map.
     const square = snap ? { x: Math.round(token.position.x), y: Math.round(token.position.y) } : roundTokenPosition(token.position);

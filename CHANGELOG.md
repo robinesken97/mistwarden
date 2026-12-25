@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a monster's forms)
+- The card of a creature with the Shapechanger trait (vampire, lycanthropes, imp, quasit) has a **Form** select for the DM. A form sets the token's size, marks what belongs to another form, and ends at 0 hit points where the trait says so. Mist saves with advantage on Strength, Dexterity and Constitution, takes no nonmagical damage except from sunlight, and has no actions. At 0 hit points the DM is reminded of Misty Escape. Players see the token's size change and nothing else.
+
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
