@@ -7,8 +7,8 @@
  * to push, drag or lift (SRD 5.1, "Lifting and Carrying").
  */
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import WideSheet from '@/test/wideSheet';
 import { InventoryList } from '../components/InventoryList';
 import { FIFTH_EDITION_SHEET, fifthEditionCharacter } from './fifthEditionFixture';
 
@@ -37,17 +37,19 @@ describe('the inventory', () => {
 
 describe('the read-only sheet', () => {
   it("works the carrying capacity out from the character's Strength", () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
+    render(<WideSheet character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
     expect(screen.getByText(/^[0-9]+ \/ 240 lb$/)).toBeInTheDocument();
   });
 
   it('hides the carry line from the whole sheet when the campaign does not track encumbrance', () => {
-    render(<FifthEditionCharacterView trackEncumbrance={false} character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
+    render(<WideSheet trackEncumbrance={false} character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
     expect(screen.queryByText(/lb$/)).toBeNull();
   });
 
   it('names the player', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ playerName: 'Robin' })} />);
-    expect(screen.getByText('Player: Robin')).toBeInTheDocument();
+    render(<WideSheet character={fifthEditionCharacter({ playerName: 'Robin' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Notes' }));
+    expect(within(screen.getByRole('dialog')).getByText('Player').parentElement!.textContent).toBe('PlayerRobin');
   });
 });

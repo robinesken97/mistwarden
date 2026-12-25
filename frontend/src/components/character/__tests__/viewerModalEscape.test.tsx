@@ -23,8 +23,8 @@ vi.mock('@/services/api', () => ({
 vi.mock('../CharacterSheetEditorModal', () => ({
   default: () => <div role="dialog" aria-label="Editor stand-in" />,
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onEdit }: { onEdit?: () => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onEdit }: { onEdit?: () => void }) => (
     <button type="button" onClick={onEdit}>Edit</button>
   ),
 }));

@@ -1,13 +1,12 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * A score an item in use raises (Gauntlets of Ogre Power, Amulet of Health) wherever the sheet shows or computes from it: the tile
- * and the check on both sheets, the roll picker, the carrying capacity, the Hit Die, the paper and the form. A form keeps its own.
+ * and the check of the sheet, the roll picker, the carrying capacity, the Hit Die, the paper and the form. A form keeps its own.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withForm, type SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
-import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { getCharacterRolls } from '@/utils/characterRolls';
@@ -44,12 +43,6 @@ describe.each([
     const props = { character: character(data), onRoll: vi.fn(), movementCounted: false, gameSystem: 'FIFTH_EDITION' as const, characterName: 'Aldric' };
     const strength = headModel(sheetCore(props, []), props).abilities[0];
     expect(strength).toMatchObject({ score, modifier, check: { expression: `1d20${modifier}` } });
-  });
-
-  it('the old view, its tile and its capacity', () => {
-    render(inClient(<FifthEditionCharacterView character={character(data)} />));
-    expect(document.body.textContent).toContain(`STR${score} (${modifier})`);
-    expect(screen.getByRole('heading', { name: /^Inventory/, level: 3 }).textContent).toContain(`/ ${capacity} lb`);
   });
 
   it('the capacity of the Inventory tab', () => {

@@ -143,9 +143,48 @@ describe('Attacks', () => {
   it('spends the smite slot with the damage roll, not with the switch', async () => {
     draw({ start: paladin });
     await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement); // nothing targeted: asked
     expect(roll.record).not.toHaveBeenCalled();
     await userEvent.click(button('Roll Longsword: damage 1d8+3+2d8'));
     expect(roll.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about Undead or Fiend where the kind of target is not known, also with one slot level; a known kind asks nothing', async () => {
+    const smite = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' });
+    const versus = () => screen.queryByRole('switch', { name: 'Undead or fiend' });
+    draw({ start: paladin });
+    await userEvent.click(smite());
+    expect(versus()!.getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(versus()!);
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement);
+    await userEvent.click(button('Roll Longsword: damage 1d8+3+3d8'));
+    expect(roll.record).toHaveBeenCalledTimes(1);
+    cleanup();
+    act(() => useGameStore.setState({ tokens: { b: { id: 'b', name: 'Bandit', characterId: null, statBlock: { creatureType: 'Medium humanoid' } } as never }, selectedTokenId: 'b' }));
+    draw({ start: paladin });
+    await userEvent.click(smite());
+    expect(versus()).toBeNull();
+    button('Roll Longsword: damage 1d8+3+2d8');
+  });
+
+  it('keeps the smite\'s die for a target picked after an untouched Undead or Fiend switch', async () => {
+    draw({ start: paladin });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement);
+    act(() => useGameStore.setState({ tokens: { z: { id: 'z', name: 'Zombie', characterId: null, statBlock: { creatureType: 'Medium undead' } } as never }, selectedTokenId: 'z' }));
+    button('Roll Longsword: damage 1d8+3+3d8');
+  });
+
+  it('opens the slot level on the pick\'s answer, not on one that was left unpicked', async () => {
+    draw({ start: paladin });
+    const versus = () => screen.getByRole('switch', { name: 'Undead or fiend' });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement);
+    await userEvent.click(button('Slot level for Divine Smite'));
+    await userEvent.click(versus());
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(button('Slot level for Divine Smite'));
+    expect(versus().getAttribute('aria-checked')).toBe('false');
   });
 
   it('switches the smite off when no slot is left', () => {
@@ -202,6 +241,7 @@ describe('Attacks', () => {
     expect(entry.querySelector('.row')!.textContent).not.toContain('Melee 5 ft');
     expect(entry.querySelector('dl')!.textContent).toContain('Reach');
     await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement); // nothing targeted: asked
     const damage = [...entry.querySelectorAll<HTMLElement>('p.parts-line')].find((line) => line.textContent!.includes('Damage'))!;
     expect(damage.querySelector('[data-term="die"] [role="img"][aria-label="Slashing"]')).toBeTruthy();
     expect(damage.querySelector('[role="img"][aria-label="Radiant"]')).toBeTruthy();
@@ -411,6 +451,7 @@ describe('uses on a damage roll', () => {
     draw({ start: paladin, refuse: true });
     const toggle = screen.getByRole('switch', { name: 'Divine Smite on Longsword' });
     await userEvent.click(toggle);
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement); // nothing targeted: asked
     await userEvent.click(button('Roll Longsword: damage 1d8+3+2d8'));
     expect(roll.damage).not.toHaveBeenCalled();
     expect(toggle).toBeChecked();
@@ -429,6 +470,7 @@ describe('uses on a damage roll', () => {
     const second = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 4 }, 2: { total: 2, expended: 0 } } as never } };
     draw({ start: second });
     await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="2"]') as HTMLElement); // nothing targeted: asked
     await userEvent.click(button('Roll Longsword: damage 1d8+3+3d8'));
     expect(roll.record.mock.lastCall![0]).toEqual([expect.objectContaining({ spend: 2 })]);
   });

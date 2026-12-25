@@ -28,8 +28,8 @@ vi.mock('../useSheetActions', async (original) => {
   const real = await original<typeof import('../useSheetActions')>();
   return { ...real, useSheetActions: (options: Parameters<typeof real.useSheetActions>[0]) => { Object.assign(said, { logLine: options.logLine, rollTotal: options.rollTotal }); return real.useSheetActions(options); } };
 });
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll, rollRules }: { onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean } }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onRoll, rollRules }: { onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean } }) => (
     <button type="button" data-secret={rollRules?.secret} onClick={() => onRoll?.('1d20+3', 'Perception')}>Perception</button>
   ),
 }));
@@ -74,7 +74,7 @@ describe('rolls from a character sheet', () => {
     expect(rollDice.mock.lastCall![0]).toMatchObject({ expression: '1d20+3', sheetId: 'char-1', characterId: 'char-1' });
   });
 
-  // Which decides whether the GM-only effects the GM holds count in the numbers (FifthEditionCharacterView rolledMods).
+  // Which decides whether the GM-only effects the GM holds count in the numbers (useSheetModel).
   it('tell the sheet whether they are secret: asked for, or for a hidden token', () => {
     const initial = useGameStore.getState();
     const secret = (props: { secretRolls?: boolean }, visible: boolean) => {

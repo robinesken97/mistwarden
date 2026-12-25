@@ -90,6 +90,7 @@ export function rowParts(group: GroupId, inventory: readonly InventoryItem[], in
     const says = !open && inHand && `${inHand}${inHand === 'Main hand' && row.hands === 2 && rowWeapon(row)?.versatile ? ', 2 hands' : ''}`;
     return [
       ...(says ? [{ text: says }] : []),
+      ...(!open && row.requiresAttunement && !row.attuned ? [{ text: 'Not attuned' }] : []),
       ...(charges ? [{ text: charges }] : []),
       // A weapon's dice stand on the Sheet tab's attacks and in the opened row.
       ...(!open && fact && !weaponOf(row, linked) && !charges ? [fact] : []),
