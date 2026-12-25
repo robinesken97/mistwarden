@@ -9,8 +9,11 @@
  * GM's edit, the MCP), so the prompt is worked out from the sheet and shows
  * on the table, the play page and the sheet until it is rolled
  * (`concentration.roll`) or dismissed. Every path that lowers a sheet's hit
- * points calls `withConcentrationSave`.
+ * points calls `withConcentrationSave`. One that leaves 0 hit points owes none,
+ * and takes off those still open.
  */
+
+import { currentHpInPlay } from './characterHp';
 
 /**
  * A save owed: its DC and the damage it came from. `hidden`: those two count hit points the players are not shown
@@ -56,6 +59,8 @@ export function withConcentrationSave<T>(stored: unknown, next: T, hidden = fals
   const held = sheet?.concentration;
   if (!before || !after || before.maximum !== after.maximum || !held || typeof held.spell !== 'string') return next;
   if (!(stored as SheetHp)?.concentration) return next;
+  // At 0 hit points it is incapacitated and the concentration over (services/bindingConditions.ts): no save can hold it.
+  if ((currentHpInPlay(sheet.hp) ?? 1) <= 0) return held.pendingSaves?.length ? { ...sheet, concentration: { ...held, pendingSaves: [] } } as unknown as T : next;
   const damage = before.total - after.total;
   if (damage <= 0) return next;
   const pendingSaves = [...(held.pendingSaves ?? []), { dc: concentrationSaveDc(damage), damage, ...(hidden && { hidden: true as const }) }].slice(-MAX_PENDING_CONCENTRATION_SAVES);

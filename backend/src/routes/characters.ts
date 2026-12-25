@@ -52,6 +52,7 @@ import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
+import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { tableRulesOf } from '../utils/rules/tableRules';
@@ -1045,6 +1046,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId
+      && await settleHitPoints(updatedCharacter.campaignId, id, extractCharacterHp(sheetSystem, readJsonObject(character.data))?.current ?? null)) {
+      updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
+    }
+
     // A map token stores its own COPY of the character's image, taken when it
     // was placed — there is no Token table, tokens live as JSON on the map. So
     // changing the sheet's token image left every placed token showing the old
@@ -1877,7 +1884,8 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     // A Horror d100 sheet still in the shape before 1.7.0 is copied converted.
     const name = copyName(originalCharacter.name);
     const sheet = sheetWithoutGmNotes(originalCharacter.gameSystem, sheetAsRead(originalCharacter.gameSystem, originalCharacter.data));
-    const stored = readJsonObject(sheet);
+    // Nor what 0 hit points set by themselves: the row that would take it off again stays with the original.
+    const stored = originalCharacter.campaignId ? await sheetOffAtZero(prisma, originalCharacter.campaignId, id, readJsonObject(sheet)) : readJsonObject(sheet);
     // A copy is in no form and under no effect: the form's row, its tokens and its hit points belong to the character copied.
     const copiedSheet = droppedForm(originalCharacter.gameSystem && stored
       ? applyIdentityToSheet(originalCharacter.gameSystem, sheetOffEffects(originalCharacter.gameSystem, stored), name, '')

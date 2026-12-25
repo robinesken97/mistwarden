@@ -16,6 +16,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import logger from '../utils/logger';
+import type { MoveMode } from '../utils/movementCost';
 
 export interface CombatantEntry {
   tokenId: string;
@@ -59,6 +60,8 @@ export interface TurnEconomy {
    * would tell a creature's speed. Absent while the campaign's movement rule is off.
    */
   budgetFt?: number | null;
+  /** Set beside `budgetFt`, for the same readers: the walking speed before Dash, half of which standing up costs; null for an unknown one. */
+  walkFt?: number | null;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
@@ -67,8 +70,8 @@ export interface TurnEconomy {
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */
   readied?: { trigger: string };
-  /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts moveIsSlowed). Walking where absent. */
-  moving?: 'climb' | 'swim';
+  /** The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts moveIsSlowed). Absent: not chosen, any speed the creature has (services/creatureSpeeds.ts moveKinds). */
+  moving?: MoveMode;
   /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
   weaponChanges?: number;
   /** Each Dash and Disengage taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
@@ -564,7 +567,7 @@ export function projectCombatState(
   /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
   viewerId?: string,
   /** Each combatant's movement budget (services/movement.ts budgetsOf). */
-  budgets?: ReadonlyMap<string, number | null>,
+  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt'>>,
   /** deathSavesOwedNow, those of them this recipient is told (the GM all, a player their own characters'). */
   deathSavesOwed: readonly string[] = []
 ): CombatState {
@@ -584,7 +587,7 @@ export function projectCombatState(
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
       economy: isGM || (!!viewerId && token.controlledBy === viewerId)
-        ? { ...economyOf(entry), ...(budgets?.has(entry.tokenId) && { budgetFt: budgets.get(entry.tokenId) }) }
+        ? { ...economyOf(entry), ...budgets?.get(entry.tokenId) }
         : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),

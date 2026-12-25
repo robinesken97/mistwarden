@@ -1097,16 +1097,22 @@ export function fifthEditionSkillBonus(data: unknown, skillKey: string): number 
  * a feature gives where the skill has none, statTerms: the skill, checks with
  * its ability, all checks) come after "Other", which is still worked
  * out without them, so a stored sheet's total moves only by what its effects add.
+ * `used`: the ability the check is made with in place of the skill's own (SRD 5.1, "Variant: Skills with Different
+ * Abilities"). Proficiency, expertise and "Other" stay; the modifier and the effects on an ability's checks are its.
  */
-export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
-  const ability = findSkill(skillKey)?.ability;
+export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods: readonly SourcedModifier[] = sheetModifiers(data), used?: AbilityKey): Breakdown {
+  const ability = used ?? findSkill(skillKey)?.ability;
   const entry = sheetEntry(data, 'skills', skillKey);
   const have = entry?.expertise === true ? 'expertise' : entry?.proficient === true ? 'proficient' : 'none';
   const extra = [
     ...grantedProficiencyTerms({ what: 'skill', skill: skillKey, ability: ability ?? null }, have, mods, data),
     ...statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data),
   ];
-  return withTerms(otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey)), extra);
+  // "Other" is worked out with the skill's own ability, so a stored total keeps what it held; then the first term, the ability's, changes.
+  const own = otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey));
+  if (!used) return withTerms(own, extra);
+  const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(used)];
+  return breakdown([abilityTermOf(name, sheetAbilityModifier(data, name)), ...own.terms.slice(1), ...extra]);
 }
 
 /** A saving throw's total, read the same way as a skill's. */
@@ -1838,8 +1844,11 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left }] : withExhaustion);
 }
 
-/** The conditions that make a creature's speed 0 (SRD 5.1, Conditions: Grappled, Restrained). */
-export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained'] as const;
+/**
+ * The conditions that make a creature's speed 0 (SRD 5.1, Conditions): Grappled and Restrained say so, and a paralyzed,
+ * petrified, stunned or unconscious creature "can't move". Incapacitated alone stops no movement.
+ */
+export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'] as const;
 
 /** The first condition in `conditions` that makes the speed 0, as a term names it ("Grappled"), or null. Any spelling of the name counts. */
 export function speedZeroCondition(conditions: unknown): string | null {
@@ -1848,7 +1857,7 @@ export function speedZeroCondition(conditions: unknown): string | null {
   return found ? found.charAt(0).toUpperCase() + found.slice(1) : null;
 }
 
-/** A speed with the conditions counted: 0 while grappled or restrained, else as it is. */
+/** A speed with the conditions counted: 0 under one of SPEED_ZERO_CONDITIONS, else as it is. */
 export function conditionSpeed(speed: number, conditions: unknown): number {
   return speedZeroCondition(conditions) ? 0 : speed;
 }

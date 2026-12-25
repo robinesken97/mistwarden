@@ -22,7 +22,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clampTokenPosition } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
 import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
-import { releaseMove, reserveMove, type ReservedMove } from '../../services/movement';
+import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../../services/movement';
 import { resendInitiativeState } from '../../services/initiative';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
@@ -710,6 +710,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // the map as they are there too: a token the GM hid, a map the GM lit
       // or a door the GM closed meanwhile was judged as it had been. The
       // current map is read there as well, for who may read this one.
+      // Who is sent the creatures in the way, read before the lock (services/movement.ts moveSight).
+      const sight = placeAnyway ? null : await moveSight(campaignId, mapId, { userId: socket.userId, role: socket.role }, drops.map((d) => d.tokenId));
+      let told: MoveNotice | undefined;
       const dropped = await withMapsLocked([mapId], async (tx) => {
         const fresh = await tx.map.findUniqueOrThrow({
           where: { id: mapId },
@@ -767,9 +770,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         }
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
         if (!placeAnyway) {
-          const speed = await reserveMove(tx, campaignId, mapId, tokens, next);
+          const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight);
           if ('refused' in speed) return { refused: speed.refused, putBack: true, pastSpeed: true, standing: tokens };
-          reserved = speed.reserved;
+          ({ reserved, told } = { told: undefined, ...speed });
         }
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
         return { written: moved[0], moved, before: tokens, stored: { ...fresh, tokens: next } };
@@ -899,6 +902,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group });
       }
       if (spent) await resendInitiativeState(io, campaignId);
+      await tellMove(campaignId, told);
 
       logger.debug('token.move.end', { tokenId, x: written.position.x, y: written.position.y, userId: socket.userId });
     } catch (error) {

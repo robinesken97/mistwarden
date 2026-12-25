@@ -384,6 +384,8 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
     request: {
       kind: 'save', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...targetTokenIds], ability: abilityOf(save[2]), dc: Number(save[1]),
       ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed }, onSuccess }),
+      // What else a failed save does, the server reads in the entry of this name.
+      ...(action.name?.trim() && action.name.trim().length <= NAME_MAX && { action: { name: action.name.trim() } }),
       ...secretOf(ctx),
     },
   };

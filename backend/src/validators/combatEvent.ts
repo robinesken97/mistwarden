@@ -21,6 +21,7 @@ import {
   COMBAT_EVENT_KINDS,
   COMBAT_EVENT_STAGES,
   COMBAT_OUTCOMES,
+  FOLLOW_UP_RESULTS,
   type CombatConsequence,
   type CombatDamageAnswer,
   type CombatEvent,
@@ -29,7 +30,8 @@ import {
 } from '../utils/rules/effects/combatEvent';
 import { AREA_LIMITS, AREA_SHAPES } from './areaLimits';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from './diceLimits';
-import { DAMAGE_AMOUNT_MAX, EFFECT_TARGETS_MAX } from './effects';
+import { DAMAGE_AMOUNT_MAX, EFFECT_JSON_MAX, EFFECT_TARGETS_MAX } from './effects';
+import { FOLLOW_UP_NOTES_MAX, FOLLOW_UP_TEXT_MAX, FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 
 const id = z.string().min(1).max(100);
 const name = z.string().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH);
@@ -115,6 +117,7 @@ const CombatSaveRequestSchema = z.object({
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
   onSuccess: z.enum(['half', 'none']).optional(),
+  action: weapon.optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   secret: z.boolean().optional(),
@@ -171,7 +174,7 @@ const partDefense = z.object({
   from: amount,
 }).strict();
 
-const consequenceTail = { status: z.enum(['applied', 'proposed']), effectId: id.optional(), hidden: z.literal(true).optional() };
+const consequenceTail = { status: z.enum(['applied', 'proposed']), effectId: id.optional(), hidden: z.literal(true).optional(), followUp: whole(0, FOLLOW_UPS_MAX - 1).optional() };
 const knownConsequence = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS), ...consequenceTail }).strict(),
   z.object({ kind: z.literal('effect'), name, ...consequenceTail }).strict(),
@@ -199,6 +202,20 @@ const reactions = z.array(z.object({
   cancels: z.literal(true).optional(),
   rollId: id.optional(),
 }).strict()).max(8);
+
+const followUpText = z.string().max(FOLLOW_UP_TEXT_MAX);
+const followUp = z.object({
+  name,
+  from: z.enum(['action', 'feature']),
+  result: z.enum(FOLLOW_UP_RESULTS),
+  does: followUpText,
+  notes: z.array(followUpText).max(FOLLOW_UP_NOTES_MAX).optional(),
+  save: z.object({ ability, dc: whole(1, 40), roll: roll.optional() }).strict().optional(),
+  damage: z.object({ rollId: id.nullable(), parts: z.array(z.object({ amount, type: storedType }).strict()).max(8) }).strict().optional(),
+  // Read back through readEffects where it is put on.
+  effect: z.unknown().refine((e) => e === undefined || JSON.stringify(e).length <= EFFECT_JSON_MAX, { error: 'Effect too large' }).optional(),
+  clock: z.enum(['source', 'target']).optional(),
+}).strict();
 
 const target = z.object({
   creature,
@@ -228,6 +245,7 @@ const target = z.object({
   automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
   byTraits: z.array(name).max(20).optional(),
   traitsNotRolled: z.array(name).max(20).optional(),
+  followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
@@ -264,6 +282,9 @@ export const CombatEventSchema = z.object({
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   weapon: weapon.optional(),
+  action: weapon.optional(),
+  melee: z.literal(true).optional(),
+  offered: z.array(z.object({ name, spent: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),

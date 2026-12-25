@@ -10,7 +10,9 @@
  *   the card to open at once or wait to be tapped). Only a combatant whose
  *   reaction is not spent, that is not incapacitated and not at 0 hit points,
  *   on the other side (players and friendly creatures against hostile ones)
- *   is offered one.
+ *   is offered one, and only where it notices the mover (noticesMover). The
+ *   reach is that of the character's equipped melee weapons, or of the stat
+ *   block (its form's in a form); height counts in the distance.
  * - A mover with Flyby on its stat block, sheet or form provokes none while it
  *   flies (SRD 5.1). The server does not tell walking from flying: a move
  *   counts as flight unless the creature is prone.
@@ -30,6 +32,8 @@
  *   of your own turn, so a late `use` spends the slot and counts for that attack only (no reaction marked, no effect
  *   row). A reaction spent now closes only the cards that are not late, a late `use` the other late ones; one marked
  *   used by hand (`economy.set`) closes the cards that are not late.
+ * - An event card may also offer the attacker what a feature does on its hit for a cost (services/hitFollowUps.ts, Stunning
+ *   Strike). It costs no reaction, so a reaction spent meanwhile leaves it open (`free`).
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
  *   spends the reaction (the attack itself is rolled from the card as any
  *   attack), `skip` lets it pass. With `automation.reactionTimeout` 30s or
@@ -47,8 +51,11 @@ import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
+import { INCAPACITATING } from '../utils/creatureState';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { readEffects } from '../utils/rules/effects/model';
+import { rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
 import { canControlToken } from './permissions';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
@@ -99,10 +106,10 @@ export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'pla
 export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 'text'>;
 
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
-interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number }
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The card costs no reaction. */ free?: true }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -217,7 +224,7 @@ export const cardsOfTurn = (campaignId: string, turnId: string): ReactionOffer[]
  */
 export async function skipEventCardsOf(campaignId: string, tokenId: string, spent?: { late: boolean; exceptId?: string }): Promise<void> {
   const closing = [...offers.values()]
-    .filter((held) => held.close && held.campaignId === campaignId && held.offer.reactorTokenId === tokenId && held.offer.id !== spent?.exceptId && (!spent || cardLate(held) === spent.late))
+    .filter((held) => held.close && held.campaignId === campaignId && held.offer.reactorTokenId === tokenId && held.offer.id !== spent?.exceptId && (!spent || (!held.free && cardLate(held) === spent.late)))
     .map((held) => finish(getSocketInstance(), held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err })));
   await Promise.all(closing);
 }
@@ -264,35 +271,71 @@ export function clearOffers(): void {
   for (const held of [...offers.values()]) drop(held);
 }
 
-// ── Geometry (square grid; positions and sizes in squares) ──
+// ── Reach ──
 
-/** Squares between two tokens' footprints: 0 when they touch or overlap. */
-export function squaresBetween(a: Pick<Token, 'position' | 'size'>, b: Pick<Token, 'position' | 'size'>): number {
-  const gap = (a0: number, aw: number, b0: number, bw: number) => Math.max(0, b0 - (a0 + aw), a0 - (b0 + bw));
-  const w = (t: Pick<Token, 'size'>) => t.size?.width ?? 1;
-  const h = (t: Pick<Token, 'size'>) => t.size?.height ?? 1;
-  return Math.max(gap(a.position.x, w(a), b.position.x, w(b)), gap(a.position.y, h(a), b.position.y, h(b)));
+/** What a distance on a map is measured by (rules/targetContext.ts tokenDistanceFt). */
+export type ReachMap = Omit<ContextMap, 'tokens'>;
+
+/** Whether `b` stands within `reachFt` of `a`, measured as an attack is: in the map's grid and diagonal rule, height counted. A creature next to another is 5 feet from it. */
+export function withinReach(a: Token, b: Token, reachFt: number, map: ReachMap): boolean {
+  return tokenDistanceFt(a, b, { ...map, tokens: [] }) <= reachFt;
 }
 
 /**
- * Whether `b` stands within `reachFt` of `a`: a creature next to another is 5
- * feet from it, every diagonal one square (5E flat).
- * shortcut: square grid only, elevation ignored; hex maps and flying tokens count as squares on the ground.
- */
-export function withinReach(a: Pick<Token, 'position' | 'size'>, b: Pick<Token, 'position' | 'size'>, reachFt: number, feetPerSquare: number): boolean {
-  return (squaresBetween(a, b) + 1) * feetPerSquare <= reachFt;
-}
-
-/**
- * A creature's reach in feet: the longest "reach N ft." in its stat block,
- * else 5.
- * shortcut: a character's reach weapon (glaive, whip) is not read off the sheet; it counts 5 ft until the sheet's attacks are read here.
+ * A stat block's reach in feet: the longest "reach N ft." in it, else 5. What a grapple holds by; an opportunity attack
+ * reaches as far as attackReachFt says.
  */
 export function reachFt(token: Pick<Token, 'statBlock'>): number {
   // Not the description: prose about a creature gives it no reach.
   const text = token.statBlock ? JSON.stringify({ ...token.statBlock, description: undefined }) : '';
   const found = [...text.matchAll(/reach (\d+) ?(?:ft|feet)/gi)].map((m) => Number(m[1]));
   return Math.max(5, ...found);
+}
+
+/** The reach of the melee weapons a 5E sheet has equipped: 10 feet with the reach property (SRD 5.1, Weapon Properties), else 5. */
+export function weaponReachFt(sheet: unknown): number {
+  const inventory = (sheet as { inventory?: unknown } | null)?.inventory;
+  const long = (Array.isArray(inventory) ? inventory : []).some((row: Record<string, unknown> | null) => {
+    if (!row?.equipped || (row.requiresAttunement && !row.attuned)) return false;
+    // As the sheet's attacks read a row (effects/attacks.ts deriveAttacks): its own weapon data, else the SRD table by its name.
+    const stats = rowWeaponStats(row) ?? srdWeaponByName(typeof row.name === 'string' ? row.name : '');
+    return !!stats && !stats.ranged && stats.properties.includes('reach');
+  });
+  return long ? 10 : 5;
+}
+
+/** What a creature reacts by: its stat block, or its form's while its character is in one (the sheet's weapons are then not in hand), and how far its melee attacks reach. */
+interface ReactorBody { reachFt: number; senses: unknown }
+async function reactorBody(campaignId: string, token: Token): Promise<ReactorBody> {
+  const sheet = await tokenSheet(campaignId, token);
+  if (sheet && formOf(sheet)) {
+    const statBlock = (await formCreatureOf(sheet))?.statBlock as Token['statBlock'];
+    return { reachFt: reachFt({ statBlock }), senses: (statBlock as { senses?: unknown } | null | undefined)?.senses };
+  }
+  return { reachFt: Math.max(reachFt(token), sheet ? weaponReachFt(sheet) : 0), senses: (token.statBlock as { senses?: unknown } | null | undefined)?.senses };
+}
+
+const hasCondition = (token: Pick<Token, 'conditions'>, name: string): boolean =>
+  (Array.isArray(token.conditions) ? token.conditions : []).some((c) => String(c).trim().toLowerCase() === name);
+
+/**
+ * Whether the reactor notices the mover where it left from: "a hostile creature that you can see" (SRD 5.1, Opportunity
+ * Attacks). A blinded one, or one against an invisible mover, only by a sense that does without: blindsight in range,
+ * tremorsense with both on the ground; truesight and seeing invisible against an invisible mover, not while blinded.
+ * Range from the token's senses (in squares) or the `senses` line of its stat block.
+ */
+export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses?: unknown): boolean {
+  const blinded = hasCondition(reactor, 'blinded');
+  if (!blinded && !hasCondition(mover, 'invisible')) return true;
+  const away = tokenDistanceFt(reactor, mover, { ...map, tokens: [] });
+  const line = typeof senses === 'string' ? senses : '';
+  const by = (sense: 'blindsight' | 'truesight' | 'tremorsense', squares?: number | null): boolean => {
+    const range = Math.max((squares ?? 0) * (map.feetPerSquare || 5), Number(new RegExp(`\\b${sense}\\s+(\\d+)`, 'i').exec(line)?.[1] ?? 0));
+    return range > 0 && away <= range;
+  };
+  if (by('blindsight', reactor.blindsightRadius)) return true;
+  if (!reactor.elevation && !mover.elevation && by('tremorsense')) return true;
+  return !blinded && (reactor.seesInvisible === true || by('truesight', reactor.truesightRadius));
 }
 
 /** Which side a token fights on: players and friendly creatures, or hostile ones; neutral takes none. */
@@ -302,7 +345,7 @@ export function sideOf(token: Pick<Token, 'type' | 'disposition'>): 'party' | 'f
   return null;
 }
 
-const OUT_OF_ACTION = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+const OUT_OF_ACTION = INCAPACITATING;
 
 /**
  * The creatures among `tokens` that an effect in force keeps from reacting (a `noReactions` modifier: Confusion, Slow),
@@ -336,19 +379,20 @@ export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
 
 /**
  * The foes whose reach the mover left in this move: on the other side, able
- * to react, within reach where it started and out of it where it stopped.
+ * to react, within reach where it started (`from`) and out of it where it stopped, noticing it there. `bodies`: each
+ * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block.
  * shortcut: only where the move starts and ends counts; a drag that passes through a reach and out again in one go offers nothing.
  */
-export function reachesLeft(mover: Token, from: { x: number; y: number }, reactors: readonly Token[], feetPerSquare: number): Token[] {
+export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map()): Token[] {
   const moverSide = sideOf(mover);
   if (!moverSide) return [];
-  const before = { ...mover, position: from };
+  const before = { ...mover, position: { x: from.x, y: from.y }, elevation: from.elevation ?? mover.elevation };
   return reactors.filter((r) => {
     const side = sideOf(r);
     if (r.id === mover.id || !side || side === moverSide || !canReact(r)) return false;
     if (r.mountedOn === mover.id || mover.mountedOn === r.id) return false;
-    const reach = reachFt(r);
-    return withinReach(r, before, reach, feetPerSquare) && !withinReach(r, mover, reach, feetPerSquare);
+    const body = bodies.get(r.id) ?? { reachFt: reachFt(r), senses: (r.statBlock as { senses?: unknown } | null | undefined)?.senses };
+    return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses);
   });
 }
 
@@ -375,6 +419,8 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const state = getState(event.campaignId);
   // SRD 5.1, Opportunity Attacks: none "when you teleport or when someone or something moves you without using your movement, action, or reaction" (a push).
   if (!state.active || event.kind === 'drop' || event.kind === 'teleport' || event.kind === 'push') return 0;
+  // The DM putting its height right by hand is no movement of the creature's.
+  if (event.kind === 'put' && event.from.x === event.to.x && event.from.y === event.to.y) return 0;
   const moverEntry = state.combatants.find((c) => c.tokenId === event.tokenId);
   if (moverEntry && economyOf(moverEntry).disengaged) return 0;
   const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && !economyOf(c).reaction);
@@ -389,7 +435,9 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   if (!isProne(mover) && (await hasFlyby(event.campaignId, mover))) return 0;
   // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
-  const foes = reachesLeft(mover, event.from, map.tokens.filter((t) => ids.has(t.id)), map.feetPerSquare);
+  const reactors = map.tokens.filter((t) => ids.has(t.id));
+  const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
+  const foes = reachesLeft(mover, { ...event.from, elevation: event.fromElevation }, reactors, map, bodies);
   const barred = await reactionsBarred(event.campaignId, foes);
   let offered = 0;
   for (const foe of foes.filter((f) => !barred.has(f.id))) {
@@ -420,7 +468,7 @@ export async function grapplesAfterMove(io: Server, event: TokenMovedEvent): Pro
     const target = tokenOf(r.targetTokenId, r.targetCharacterId);
     const grappler = tokenOf(r.sourceTokenId, r.sourceCharacterId);
     if (!target || !grappler || target.id !== moved.id) return false;
-    return !withinReach(grappler, target, reachFt(grappler), map.feetPerSquare);
+    return !withinReach(grappler, target, reachFt(grappler), map);
   });
   if (broken.length === 0) return 0;
   const ended: EndedRow[] = [];
