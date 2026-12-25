@@ -1940,7 +1940,7 @@ A mood sets the map's tint, the weather and the music in one tap. Every campaign
 - **Tap the active mood again** to end its tint. The weather and the music stay until you change them.
 - **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music** (the campaign's, and **Yours, in every campaign**), or none.
 - A mood naming another DM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
-- **Edit** turns the tiles into doors: tap one to change it or delete it, then **Done**. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
+- **Right-click a tile, or press and hold it**, to edit or delete the mood. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
 
 The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.
 
@@ -1950,7 +1950,7 @@ Moods go into a campaign archive with the campaign. An imported campaign's moods
 
 ### Weather
 
-Visual particle overlays render on top of the map to complement your audio. Choose one of the pills under **Weather** in the panel, each with its icon; click the active one again, or **None**, to clear it. A mood sets the weather too. Six effects are available:
+Visual particle overlays render on top of the map to complement your audio. Choose one under **Weather**, **Over the map**, in the panel, or **None** to clear it. A mood sets the weather too. Six effects are available:
 
 | Effect | Description |
 |--------|-------------|

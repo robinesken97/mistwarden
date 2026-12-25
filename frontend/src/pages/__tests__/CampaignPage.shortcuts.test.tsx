@@ -74,8 +74,8 @@ describe('the keyboard shortcuts window on the campaign page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
 
     expect(shortcutsWindow()).not.toBeNull();
-    expect(screen.getByText('Move the selected token one square')).toBeInTheDocument();
-    expect(screen.queryByText('Undo the last wall change')).not.toBeInTheDocument();
+    expect(screen.getByText('Move the selected token one square.')).toBeInTheDocument();
+    expect(screen.queryByText('Undo the last wall change.')).not.toBeInTheDocument();
   });
 
   it("opens when the map hears ?, and closes again", async () => {
