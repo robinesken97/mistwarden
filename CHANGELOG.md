@@ -8,6 +8,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
 
+### Added (what a DM's own features and spells can say, server and rules)
+- **Resistances** can hold against damage from spells alone, on a creature or from an aura.
+- **Spell modifiers** can add dice, count once a cast (the first ray of several), heal by a formula, and put healing dice at their highest on a creature shown as down alone.
+- **Auras** can give advantage on attacks against who is in them, hinder saves, change initiative, stop a creature or speed it up for the turn it starts there, and deal damage or give temporary hit points as a turn starts or ends. Damage reaches creatures without a sheet too. While its holder is hidden, players read neither the aura's name, a reason on a roll nor a line of it; what stops them or changes their initiative stands on the sheet as an "Aura" from "Unknown", and such an initiative roll is a secret one.
+- **Crit dice, damage rerolls and a bonus to weapon damage** can be for one damage type.
+- **A spell of the DM's own** can hold up to six effects; the Apply effect dialog offers them by name. No SRD feature changes, and nothing here has a form to fill in yet.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 

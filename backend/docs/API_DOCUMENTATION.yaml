@@ -18805,7 +18805,15 @@ paths:
         **Platform admins only** (Mistwarden). Upserts the mapping for
         `kind`, `owner` and `name`; `mapping: null` deletes it (404 when there
         is none). Keyed by name, not by a library row, so it outlasts a book's
-        delete and re-import and an SRD re-seed.
+        delete and re-import and an SRD re-seed. Modifiers of its effects may
+        say: `resist` with `fromSpells`; `spellMod` damage with `dice` and
+        `once`, heal with a formula `amount`, maximize with `atZeroHp`;
+        `damageType` on `critDice`, a damage reroll and a `damage.*` bonus; an
+        `aura` whose `grants` hold `attackedAdvantage`, `saveDisadvantage`
+        (`all` or abilities), `initiative`, `speed` (0 or `{ turnStart }`) and
+        `turns` (up to 2 of `{ at, tempHp }` or `{ at, damage, type }`). A
+        spell (kind `spell`, no owner) maps to 1 to 6 effects of distinct
+        names and nothing else.
       operationId: setFeatureMapping
       security:
         - cookieAuth: []

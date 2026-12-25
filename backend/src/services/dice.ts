@@ -94,7 +94,7 @@ import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { MISS_HITS } from '../utils/rules/effects/dice';
-import { soundDamageParts, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
+import { soundDamageParts, typesOfDice, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { keptD20 } from '../utils/rules/combatResolve';
@@ -501,8 +501,10 @@ export async function rollForMember(
   // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.
   const parts = parsed.data.weapon ? soundDamageParts(parsed.data.damageParts, parsed.data.expression) : null;
   const ownDice = parts ? (parts[0].expression.match(/\d*d\d+/gi) ?? []).length : Infinity;
+  // A rule for one damage type keeps to the dice the roll says are of it.
+  const types = rerolls.some((r) => r.damageType) ? typesOfDice(parsed.data.damageParts, parsed.data.expression) : [];
   const diceRolled = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
-    ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value, at) ?? null
+    ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value, types[at.term]) : null) ?? castReroll?.(sides, value, at) ?? null
     : undefined);
   const rollResult = floor ? withD20Floor(diceRolled, plainReason ? { ...floor, reason: 'Minimum' } : floor) : diceRolled;
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);

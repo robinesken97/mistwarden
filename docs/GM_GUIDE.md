@@ -716,6 +716,15 @@ A description holds the words on the group first, then the kind, the creature it
 - **Roll tables**: every roll table of one book. **Check import** says first what is new, changed or deleted: a table of that book that is not in the file is deleted. **Import** then stores them. For a file without any table it asks once more, as that deletes all tables of the book.
 - **Feature rules**: what features of your own books do on a sheet. **Download** in its **...** menu saves those stored as a file that can be imported again. An import replaces the rules it names, removes those whose `mapping` is `null` in the file, and leaves the rest. The window says how many will be removed before you press **Import**. It lists every rule the server refused, and every warning. A long file takes a few minutes, as the server takes a limited number of requests a minute.
 
+A feature rule can say, beside what the SRD's own features do:
+
+- a resistance that holds only against damage from spells
+- extra dice on a spell's damage, on every roll or once a cast; extra healing by a formula; healing dice at their highest on a creature at 0 hit points
+- an aura that gives attackers of its holder's side advantage, hinders saves, changes initiative, stops a creature or speeds it up, or deals damage or gives temporary hit points as a turn starts or ends. While its holder is hidden, players do not read its name
+- crit dice, a damage reroll or a bonus to weapon damage for one damage type
+
+A rule for a spell holds one effect, or up to six with names of their own. With several, **Apply effect** asks which one the spell is cast with, and a cast at a target is rolled without one.
+
 The shapes of the files stand in the [API catalogue](../backend/docs/API_DOCUMENTATION.yaml), under the `PUT` of `/api/admin/encounter-table`, `/api/admin/library-tables` and `/api/admin/feature-mappings`.
 
 ### Browsing and Searching

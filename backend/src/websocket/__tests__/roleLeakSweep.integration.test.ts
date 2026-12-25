@@ -46,6 +46,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState } from '../initiativeState';
+import { rollInitiative } from '../../services/initiative';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -57,7 +58,7 @@ import { onReducedToZero } from '../../services/featureKill';
 import { zoneDamage } from '../../services/areaZones';
 import { emitTokensChanged } from '../../services/sheetHp';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
-import { onTurnChange } from '../../services/effectClock';
+import { onTurnChange, rollRowSave } from '../../services/effectClock';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
@@ -3814,6 +3815,70 @@ describe('Countercharm by a hidden bard, and by a creature in sight', () => {
     expect(heardThen[who]).toMatch(/"name":"Aura"/);
     expect(found(heardThen[who], HIDDEN_FORMS)).toEqual([]);
     expect(heardOpen[who]).toMatch(/Countercharm \(open\)/);
+  });
+});
+
+/**
+ * The hidden creature's own feature harms who is near it: damage as a turn starts, a disadvantage on saves, less initiative, a
+ * resistance against spells it shares with all. A player whose character stands in it sees the hit points go, and is sent
+ * no name, no reason and no line of it, live, after a reload or in the sheet.
+ */
+describe('a hidden enemy with a damaging aura', () => {
+  const DREAD = /Zinnober|zinnober|fromAuraSide/;
+  const told = {} as Record<Who, string>;
+  const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number } }).hp.current;
+  let sheets: Array<{ id: string; data: Prisma.JsonValue }>;
+  let hurt = 0;
+  let fight: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    fight = structuredClone(getState(campaignId));
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    sheets = await prisma.character.findMany({ where: { id: { in: [hiddenSheetId, wizardId] } }, select: { id: true, data: true } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(sheets.find((s) => s.id === hiddenSheetId)!.data as object), hp: { current: 20, maximum: 20, temporary: 0 }, conditions: [] }) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { current: 60, maximum: 60, temporary: 0 } }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const from = new Date();
+    const grants = { turns: [{ at: 'turnStart', damage: { count: 2, sides: 6 }, type: 'fire' }], saveDisadvantage: 'all', attackedAdvantage: true, initiative: -3, resist: ['fire'], fromSpells: true };
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect: { name: 'Zinnober Dread', source: { kind: 'feature', name: 'Zinnober Dread' }, modifiers: [{ kind: 'aura', feet: 60, reach: 'all', grants }] } })).toMatchObject({ ok: true });
+    expect(await prisma.activeEffect.count({ where: { campaignId, targetCharacterId: wizardId } })).toBe(1);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [{ tokenId: 'pc', mapId, name: 'pc', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: wizardId }] });
+    await onTurnChange(getSocketInstance(), campaignId, { prev: null, next: 'pc', roundWrapped: false });
+    hurt = 60 - await hpOf(wizardId);
+    // A spell's fire meets the shared resistance, whose line the whole room may read; then initiative, and a save the server rolls.
+    sockets.gm.emit('character.hp.update', { characterId: wizardId, delta: -10, damageType: 'fire', magical: true, spell: true });
+    await until(() => of('gm', 'character.hp.updated').some((p) => JSON.stringify(p).includes('"defense"')), 'the resisted hit');
+    expect(await rollInitiative(getSocketInstance(), { campaignId, userId: ids.gm, role: 'GM' }, { tokenId: 'pc', mapId }, null)).toMatchObject({ ok: true });
+    await rollRowSave(getSocketInstance(), campaignId, { targetCharacterId: wizardId, targetTokenId: null, hidden: false }, 'wis', 'Test Snare', 12);
+    await barrier();
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      const { rolls } = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ createdAt: string }> };
+      const { messages } = (await agent.get(`/api/campaigns/${campaignId}/messages?limit=100`).expect(200)).body as { messages: Array<{ createdAt: string }> };
+      const sheet = await agent.get(`/api/characters/${wizardId}`);
+      told[who] = JSON.stringify([heard[who], rolls.filter((r) => new Date(r.createdAt) >= from), messages.filter((m) => new Date(m.createdAt) >= from), sheet.body]);
+    }
+  });
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const s of sheets) await prisma.character.update({ where: { id: s.id }, data: { data: toJson(s.data) } });
+  });
+
+  it('the GM is told it by name, and the damage was done', () => {
+    expect(told.gm).toMatch(/Zinnober Dread: takes \d+ fire damage/);
+    expect(hurt).toBeGreaterThan(0);
+  });
+
+  it.each(MEMBERS)('%s is told neither the aura, a reason, nor its holder', (who) => {
+    expect(told[who]).not.toMatch(DREAD);
+    expect(found(told[who], HIDDEN_FORMS)).toEqual([]);
+    expect(told[who]).not.toMatch(/"effect\.hook"/);
   });
 });
 

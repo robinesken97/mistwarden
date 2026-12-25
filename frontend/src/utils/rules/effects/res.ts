@@ -16,7 +16,8 @@
  * (a stat block's "... from nonmagical attacks that aren't silvered").
  * One against "nonmagical attacks" (`attacks`) does not hold against damage
  * that no attack deals: a fall, or a trap that asks for a save. Stoneskin's
- * "nonmagical ... damage" does.
+ * "nonmagical ... damage" does. One `fromSpells` holds only against damage
+ * the caller says a spell deals.
  * Damage with no type is never changed: nothing here knows what it was.
  *
  * Also here: the effects a hand-added active effect gets by its name where it
@@ -50,8 +51,10 @@ export function readDamageType(raw: unknown): DamageType | null {
   return (DAMAGE_TYPES as readonly string[]).includes(text) ? (text as DamageType) : null;
 }
 
-/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save). */
-export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean }
+/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save). `spell`: a spell deals it. */
+export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean }
+/** The traits of an event's damage by whether a spell deals it: a spell's is magical. */
+export const spellTraits = (spell: boolean): HitTraits => (spell ? { magical: true, spell: true } : { magical: false });
 const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hit === 'boolean' ? { magical: hit } : hit ?? {});
 
 /** Whether the modifier holds against a hit of this kind. */
@@ -69,6 +72,7 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
     if (m.kind !== 'resist' || !m.damage.includes(type)) continue;
     // Not got through by what the hit is made with: it was never against this.
     if (m.attacks && traits.attack === false && !traits.magical) continue;
+    if (m.fromSpells && !traits.spell) continue;
     if (!holds(m, type, traits)) { missed.push({ m, name: source.name }); continue; }
     held.push(m);
     if (!by[m.level].includes(source.name)) by[m.level].push(source.name);

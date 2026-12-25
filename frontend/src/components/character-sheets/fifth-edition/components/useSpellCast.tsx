@@ -30,7 +30,7 @@ import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import {
   METAMAGIC, namedLeft, metamagicCost, extendedDuration, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable,
-  spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
+  formulaValue, spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { castMaterials } from '@/utils/rules/effects/castMaterials';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -378,13 +378,17 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const healAt = (slotLevel: number | null): CastPreview['heal'] => {
     if (!linked?.healing) return null;
     const input = { healing: linked.healing, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel };
-    const healed = spellHeal({ ...input, abilityMod: sheet ? spellcastingAbilityModifier(sheet) : 0, mods, school: linked.school ?? spell.school, classes: linked.classes });
+    const healed = spellHeal({ ...input, abilityMod: sheet ? spellcastingAbilityModifier(sheet) : 0, mods, school: linked.school ?? spell.school, classes: linked.classes, data: sheet, targetDown: live?.targetDown });
     if (!healed) return null;
     const abilityTerm = healed.abilityMod ? `${ability} ${signed(healed.abilityMod)}` : null;
     const level = slotLevel ?? spell.level;
     // What each feature's term is made of, from its rule (Disciple of Life: 2 plus the slot level), and what makes the dice count at their highest.
-    const notes = mods.flatMap(({ source, modifier }) => (modifier.kind === 'spellMod' && modifier.mod.do === 'heal' && modifier.mod.to === 'target' && healed.terms.some((t) => t.label === source.name)
-      ? [`${source.name} adds ${modifier.mod.flat}${modifier.mod.plusSpellLevel ? ' plus the slot level' : ''} to each healing spell${modifier.mod.plusSpellLevel ? `, here ${modifier.mod.flat}\u00a0+\u00a0${level}` : ''}.`] : []));
+    const notes = mods.flatMap(({ source, modifier }) => {
+      if (modifier.kind !== 'spellMod' || modifier.mod.do !== 'heal' || modifier.mod.to !== 'target' || !healed.terms.some((t) => t.label === source.name)) return [];
+      const { flat, amount, plusSpellLevel } = modifier.mod;
+      const fixed = flat + (amount === undefined ? 0 : formulaValue(amount, sheet));
+      return [`${source.name} adds ${fixed}${plusSpellLevel ? ' plus the slot level' : ''} to each healing spell${plusSpellLevel ? `, here ${fixed}\u00a0+\u00a0${level}` : ''}.`];
+    });
     return {
       ...healed,
       purpose: healPurpose(spell.name, [...(slotLevel !== null ? [levelName(slotLevel)] : []), ...(abilityTerm ? [abilityTerm] : []), ...healed.terms.map(spellTermText), ...(healed.maximizedBy ? [`${healed.maximizedBy}: highest`] : [])].join(', ') || undefined),

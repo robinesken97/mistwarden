@@ -2728,7 +2728,8 @@ export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
  * `reroll`: a die showing `atMost` or less is rolled once more, and the new
  * roll stands even if it is as low (once: a rerolled die is not rerolled).
  * On an attack, check or save it is the d20 that is rerolled; on damage every
- * die of the roll, and with `weaponOnly` only on a weapon's damage roll.
+ * die of the roll, with `weaponOnly` only on a weapon's damage roll, and with
+ * `damageType` only the dice of that type.
  *   The halfling's Lucky trait: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 }
  *   Great Weapon Fighting:      { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true }
  *
@@ -2740,6 +2741,7 @@ export interface RerollRule {
   on: RerollRollKind[];
   atMost?: number;
   weaponOnly?: boolean;
+  damageType?: DamageType;
 }
 
 /** A reroll rule as stored, or undefined. `extraD20` takes d20 rolls only; `reroll` needs `atMost` from 1 to 19. */
@@ -2748,17 +2750,19 @@ export function readRerollRule(raw: unknown): RerollRule | undefined {
   if (r.type !== 'reroll' && r.type !== 'extraD20') return undefined;
   const on = Array.isArray(r.on) ? [...new Set(r.on.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
   if (!on.length || (r.atMost !== undefined && !wholeIn(r.atMost, 1, 19))) return undefined;
+  if (r.damageType !== undefined && !(DAMAGE_TYPES as readonly unknown[]).includes(r.damageType)) return undefined;
   // What the rule does not use is kept as stored, so a save writes back what it read.
-  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }) };
+  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
   if (r.type === 'extraD20') return on.includes('damage') ? undefined : { type: 'extraD20', on, ...kept };
   return r.atMost === undefined ? undefined : { type: 'reroll', on, ...kept };
 }
 
-/** A reroll that applies to one roll: dice of these sides (20, or any for damage) showing `atMost` or less, and why. */
+/** A reroll that applies to one roll: dice of these sides (20, or any for damage), of `damageType` where it names one, showing `atMost` or less, and why. */
 export interface ApplicableReroll {
   sides: number | 'any';
   atMost: number;
   reason: string;
+  damageType?: DamageType;
 }
 
 /**
@@ -2770,17 +2774,18 @@ export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: Rero
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
     // An initiative roll is a Dexterity check (SRD 5.1).
     if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
-    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name }];
+    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
     return [{ sides: 20, atMost: reroll.atMost, reason: name }];
   });
 }
 
 /**
  * Whether a die showing `value` on `sides` is rolled again, and by which
- * rule's reason; null for none. The first rule that applies is named.
+ * rule's reason; null for none. The first rule that applies is named. `type`: the
+ * damage type the die is of, where the roll says so.
  */
-export function rerollReason(applicable: readonly ApplicableReroll[], sides: number, value: number): string | null {
-  return applicable.find((r) => (r.sides === 'any' || r.sides === sides) && value <= r.atMost)?.reason ?? null;
+export function rerollReason(applicable: readonly ApplicableReroll[], sides: number, value: number, type?: DamageType | null): string | null {
+  return applicable.find((r) => (r.sides === 'any' || r.sides === sides) && value <= r.atMost && (!r.damageType || r.damageType === type))?.reason ?? null;
 }
 
 /** The dice of a roll as the log line lists the rerolled ones: "Lucky: 1 → 14; Great Weapon Fighting: 2 → 5". */

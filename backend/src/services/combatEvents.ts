@@ -118,7 +118,7 @@ import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheet
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
+import { defensesAgainst, hitAfterDefenses, spellTraits, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
 import { critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';
@@ -1341,13 +1341,13 @@ async function resolveAttack(
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
     const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true);
     const traits: HitTraits = {
-      magical: !!request.spell || request.traits?.magical === true,
+      ...spellTraits(!!request.spell), ...(request.traits?.magical && { magical: true }),
       ...(request.traits?.silvered && { silvered: true }), ...(request.traits?.adamantine && { adamantine: true }),
     };
     // A weapon attack's own extra dice on a critical hit (Brutal Critical, Savage Attacks), only where the request names
     // the weapon's range (up to 10 ft is melee: attacks.ts attackFits); without one nothing is read as melee.
     const weapon = request.weaponAttack;
-    const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf(weapon, mods, actorSheet.data).count : 0;
+    const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf({ ...weapon, damageType: request.damage.parts?.[0]?.type }, mods, actorSheet.data).count : 0;
     const hit: CombatHit = {
       damage, traits, ...(weapon && { weaponAttack: weapon }), ...(request.knockOut && { knockOut: true as const }),
       ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }),
@@ -1500,7 +1500,7 @@ async function gripReroll(actor: Token | null, event: CombatEvent, { damage, wea
   const rules = rerollsFor((await featuresOf(actor.characterId)).filter((f) => f.reroll?.weaponOnly), 'damage', true);
   const terms = (own.match(/\d*d\d+/gi) ?? []).length;
   if (rules.length === 0 || terms === 0) return undefined;
-  return (sides, value, at) => (at.term < terms ? rerollReason(rules, sides, value) : null);
+  return (sides, value, at) => (at.term < terms ? rerollReason(rules, sides, value, damage.parts?.[0]?.type) : null);
 }
 
 /**
@@ -1511,7 +1511,7 @@ async function gripReroll(actor: Token | null, event: CombatEvent, { damage, wea
 async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: CombatSaveRequest, mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: CastDice | null, atOnce: boolean): Promise<void> {
   const campaignId = asked.member.campaignId;
   if (request.damage && mode !== 'manual') {
-    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, labelOf(request.spell?.name ?? event.feature?.name) ?? 'Save', false, event.secret, { magical: !!request.spell }, 0, cast);
+    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, labelOf(request.spell?.name ?? event.feature?.name) ?? 'Save', false, event.secret, spellTraits(!!request.spell), 0, cast);
     if (rolled) event.damage = rolled;
   }
   const players = new Set((await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId));
@@ -1577,7 +1577,7 @@ async function saveDamage(campaignId: string, event: CombatEvent, target: Combat
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
   // Sculpt Spells: the creatures it names take nothing on their success, whatever the spell does on one.
   const onSuccess = target.passedBy === SCULPT_SPELLS ? 'none' : event.onSuccess?.damage ?? 'half';
-  await damageTarget(campaignId, event, token, target, event.damage.parts, onSuccess, event.damage.traits ?? { magical: !!event.spell }, acts, false, await evadesSave(campaignId, token, ability));
+  await damageTarget(campaignId, event, token, target, event.damage.parts, onSuccess, event.damage.traits ?? spellTraits(!!event.spell), acts, false, await evadesSave(campaignId, token, ability));
 }
 
 /** The prompt card of a pending save, to the creature's player and the GMs, each as they may read it. */
@@ -1737,7 +1737,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   } else {
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).filter((p) => !wasSpared(event, p)).map((p) => ({ amount: p.from, type: p.type ?? null }));
-    await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy) => dealt(tx, amount, amount, keptBy));
+    await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? spellTraits(!!event.spell), attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy) => dealt(tx, amount, amount, keptBy));
   }
   if (target.oil) await sendEffectsState(io, campaignId);
 }
@@ -2597,7 +2597,7 @@ export async function redamage(campaignId: string, event: CombatEvent, target: C
   else delete target.consequences;
   delete target.damage;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
-  await damageTarget(campaignId, event, token, target, parts, 'half', event.damage?.traits ?? { magical: !!event.spell }, acts, knockOut);
+  await damageTarget(campaignId, event, token, target, parts, 'half', event.damage?.traits ?? spellTraits(!!event.spell), acts, knockOut);
 }
 
 // ── Pending saves answered, resolved, accepted ──
