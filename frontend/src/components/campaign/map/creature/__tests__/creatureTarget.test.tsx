@@ -11,8 +11,10 @@ import ActionsSlot from '@/components/campaign/tokenCard/ActionsSlot';
 import StatBlockCards from '../../StatBlockCards';
 import { useStatBlockCards } from '../../statCardSlots';
 import CreatureBar from '../CreatureBar';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ReactionCard } from '@/components/campaign/TurnPrompts';
 
-const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
+const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
 const campaign = vi.hoisted(() => ({
   campaign: { gameSystem: 'FIFTH_EDITION', automation: { attackDamage: 'auto' } as Record<string, string> },
   userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
@@ -171,5 +173,33 @@ describe('a creature\'s action with a target on the map', () => {
     press('Bite');
     await choose('orc');
     expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake' });
+  });
+});
+
+describe('an opportunity attack from the turn prompt', () => {
+  const offer = { id: 'o1', kind: 'opportunityAttack' as const, reactorTokenId: 'drake', mapId: 'm', reactorName: 'Drake', triggerTokenId: 'orc', triggerName: 'Orc', text: 'Orc leaves your reach.', mode: 'auto' as const, expiresAt: null };
+  const answer = async (drake: Partial<Token> = {}) => {
+    place(drake);
+    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ReactionCard offer={offer} isGm /></ToastProvider></QueryClientProvider>);
+    await act(async () => press('Attack'));
+  };
+
+  it('sends the creature\'s attack at the one who left, in one press', async () => {
+    await answer();
+    expect(socket.resolveReaction).toHaveBeenCalledWith('o1', 'use');
+    expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake', targetTokenId: 'orc' });
+    expect(sent().secret).toBeFalsy();
+  });
+
+  it('keeps a hidden attacker\'s secret', async () => {
+    await answer({ visible: false });
+    expect(sent()).toMatchObject({ secret: true });
+  });
+
+  it('stays the plain roll where damage is rolled by hand', async () => {
+    campaign.campaign.automation = { attackDamage: 'manual' };
+    await answer();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(socket.rollDice).toHaveBeenCalled();
   });
 });
