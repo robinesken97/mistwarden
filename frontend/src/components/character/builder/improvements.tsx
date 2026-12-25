@@ -13,7 +13,7 @@ import type { Ability, ClassProgression } from '@/utils/levelUp';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding } from '@/utils/featPrerequisite';
-import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented } from './ui';
+import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented, Sep } from './ui';
 
 const MODES: Array<{ value: Improvement['mode']; label: string }> = [{ value: 'one', label: '+2 to one' }, { value: 'two', label: '+1 to two' }, { value: 'feat', label: 'Feat' }];
 // A phone: a card per slot, stacked. Wider: rows of one list, label | controls | remove; from 1024 px the controls are two columns, the same in every row.
@@ -49,7 +49,7 @@ export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: 
   const [picking, setPicking] = useState(false);
   const [search, setSearch] = useState('');
   const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
-  const BTN = 'h-11 rounded-[10px] border border-ink-muted/30 bg-surface-light px-3 text-sm text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
+  const BTN = 'h-11 rounded-[10px] border border-ink-muted/30 bg-surface-light px-3 text-sm text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand pointer-coarse:text-base';
   const shown = [...feats].sort((a, b) => a.name.localeCompare(b.name)).filter((f) => f.name.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className={cn(className, 'flex gap-2 max-sm:flex-col')}>
@@ -61,7 +61,7 @@ export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: 
         {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
       </div>
       {feat && bonus && bonus.from.length > 1 && (
-        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="min-h-11! min-w-0 sm:flex-1 rounded-[10px]">
+        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="min-h-11! min-w-0 sm:flex-1 rounded-[10px] border border-ink-muted/30 bg-surface-light text-sm">
           <option value="">+{bonus.value} to an ability</option>
           {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
         </Select>
@@ -71,8 +71,8 @@ export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: 
           rows={shown.map((f) => {
             const s = facts?.sheet && featStanding(f, facts.sheet, facts.species, facts.holdsChoice ? feat?.name : undefined);
             return {
-              id: f.id, name: f.name, disabled: s?.blocked,
-              parts: [f.data.prerequisite, s?.unmet && <span className="text-warning-ink">Not met</span>, s?.taken && 'Taken already'].filter(Boolean),
+              id: f.id, name: f.name, group: 'Feats', disabled: s?.blocked,
+              parts: [f.data.prerequisite, s?.unmet && <span className="text-warning-ink">Not met</span>, s?.taken && (s.blocked ? 'Taken already' : 'Taken, can be taken again')].filter(Boolean),
               details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined,
             };
           })}
@@ -96,7 +96,7 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
   const row = feats.find((f) => f.id === feat?.id);
   if (!row || !hasFeatText(row)) return null;
   return (
-    <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted')}>
+    <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:last-child]:[text-box:trim-end_cap_text]')}>
       <FeatText row={row} />
     </div>
   );
@@ -158,7 +158,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
 
   return (
     <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
-      <div className={CARD_TITLE}>Improvements and feats{state.cls ? ` · ${state.cls.name} ${state.cls.level}` : ''}</div>
+      <div className={CARD_TITLE}>Improvements and feats{state.cls && <><Sep />{state.cls.name} {state.cls.level}</>}</div>
       {levels.length === 0 && (
         <p className="text-[13px] text-ink-muted">
           {!state.cls ? 'Choose a class for its ability score improvements.'

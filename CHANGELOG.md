@@ -13,6 +13,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - The level-up offers the campaign's feats with the builder's picker: a feat brings its ability point, uses, proficiencies and spells. A prerequisite that is not met is marked, a feat already taken too.
 - The builder asks for the spells a species or a feat teaches (the High Elf's cantrip) and stores each with the ability it names, not the class's. The level-up offers the choice of class list where a feat gives several, and the editor's spell row can name the species.
+- A feat's or species' spells take the class's place where both teach one, a feat's hit points count for every level held, and a repeatable lesson asks again. The builder's chosen spells are the shared rows, with a way to change the pick, and the feat pickers count their feats.
 
 ### Fixed (book import of species and feats)
 - A subspecies' own darkvision ("Superior Darkvision" too) is stored and used, an ability increase written with "the" is read, and where a file has a "Feat Descriptions" heading only the entries under it become feats. Rows already in the library need a re-import; sheets keep what they have.

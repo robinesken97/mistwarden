@@ -33,7 +33,7 @@ import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
 import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep } from './gearSteps';
 import { showsItemWeight } from '@/utils/encumbrance';
-import { Pill } from './ui';
+import { Pill, Sep } from './ui';
 import { withSubclassCasting } from '@/utils/levelUp';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -214,7 +214,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
             <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="min-w-0 flex-1">
               <div className={cn('break-words leading-6', CARD_TITLE_CLASS)}>{step.label}</div>
-              <div className="truncate text-[13px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species ? ` · ${state.species.subspecies || state.species.name}` : ''}</div>
+              <div className="truncate text-[13px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species && <><Sep />{state.species.subspecies || state.species.name}</>}</div>
             </div>
             <button type="button" aria-label="All steps" aria-expanded={stepsOpen} onClick={() => setStepsOpen((o) => !o)} className={cn(FRAME_BUTTON, 'text-sm px-3')}><List className="size-4" aria-hidden="true" />Steps</button>
           </div>
@@ -249,7 +249,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
               );
             })}
           </div>
-          <p className="mt-2 hidden text-[13px] text-ink-muted md:max-lg:block">Step {index + 1} of {STEPS.length} · <b className="text-ink">{step.label}</b> · tap an icon to jump to a step</p>
+          <p className="mt-2 hidden text-[13px] text-ink-muted md:max-lg:block">Step {index + 1} of {STEPS.length}<Sep /><b className="text-ink">{step.label}</b><Sep />tap an icon to jump to a step</p>
         </nav>
 
         <main ref={mainRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto py-3 sm:py-4 lg:overflow-hidden', GUTTER)}>
