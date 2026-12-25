@@ -815,7 +815,8 @@ const lairLines = (lines: string[], at: number[]): string[] =>
  *
  * Optional rules ("Variant: ...", a `####` heading, or a `###` one with no Armor Class) go to the creatures the title names
  * (variantTargets), of those the `#` or `##` heading above them goes to, or of the whole file where that goes to nobody;
- * else to the creature whose own `####` heading stands nearest above; else to all that heading goes to. `variants` are
+ * else, unless the title holds the name of that heading, to the creature whose own `####` heading stands nearest above;
+ * else to all that heading goes to. `variants` are
  * the lines of the `###` ones whose words all went to a creature.
  */
 function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, Lore>; assigned: Set<number>; variants: Set<number> } {
@@ -976,8 +977,12 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
   const byTag = new Map<string, Array<{ tag: Word[]; creature: NamedBlock }>>();
   for (const creature of creatures) {
     for (const [, tags] of (creature.typeLine ?? '').matchAll(/\(([^()]*)\)/g)) {
-      for (const tag of tags.split(',').map(nameWords)) {
-        for (const form of tag[0] ?? []) byTag.set(form, [...(byTag.get(form) ?? []), { tag, creature }]);
+      for (const tag of new Map(tags.split(',').map(nameWords).map((words) => [keyOf(words), words])).values()) {
+        for (const form of tag[0] ?? []) {
+          const known = byTag.get(form);
+          if (known) known.push({ tag, creature });
+          else byTag.set(form, [{ tag, creature }]);
+        }
       }
     }
   }
@@ -1056,7 +1061,9 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
     const kind = kindOf(section.variant);
     const key = keyOf(kind);
     if (!known.byTitle.has(key)) known.byTitle.set(key, variantTargets(kind, known.among, holders));
-    const targets = known.byTitle.get(key) ?? (above.length ? above : under);
+    // A title with the name of the heading above in it ("Rogue Modrons" under "Modrons") is on that whole group.
+    const ofGroup = under.length > 0 && holds(kind.slice(0, MOST_WORDS), kindOf(chapter!.lair ?? chapter!.title), false);
+    const targets = known.byTitle.get(key) ?? (above.length && !ofGroup ? above : under);
     if (!targets.length) continue;
     matched.set(section, targets);
     for (const n of at) assigned.add(n);
@@ -1088,6 +1095,8 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
   /** For each lair heading of a chapter's level, the first heading after it that is no lair's: a ### one starts its blocks. */
   const pastLairs = new Map<number, number>();
   for (const s of [...sections].reverse()) if (s.level <= 2 && s.lair) pastLairs.set(s.line, pastLairs.get(nextOf3[s.line]) ?? nextOf3[s.line]);
+  /** The chapters without blocks before a creature that went to nobody: told in one line. */
+  const rulesBefore = new Map<NamedBlock, string[]>();
   for (const [k, section] of sections.entries()) {
     if (section.level > 2) continue;
     const stretch = nextOf3[section.line];
@@ -1101,13 +1110,25 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
     const next = creatures[firstFrom(first)];
     // A lair after its blocks is told of by the one before it, a chapter without blocks by the next one under the same `#`.
     const following = creatures[firstFrom(section.line)];
+    const isRules = !(next && next.line < end) && !left.some((s) => inSomeLair.has(s));
     const at = next && next.line < end ? next
       : left.some((s) => inSomeLair.has(s)) ? creatures[firstFrom(section.line) - 1]
         : isChapter(section) && !matched.has(section) && isLeft(section) && following?.line < nextTop[k] ? following : undefined;
     if (!at) continue;
+    if (isRules) {
+      const known = rulesBefore.get(at);
+      if (known) known.push(section.title);
+      else rulesBefore.set(at, [section.title]);
+      continue;
+    }
     loreOf(at).warnings.push(matched.has(section)
       ? `Left out the lair or other sections of the introduction under "${section.title}"`
       : `Left out the introduction under "${section.title}": the heading does not say which creatures it describes`);
+  }
+  for (const [at, titled] of rulesBefore) {
+    loreOf(at).warnings.push(titled.length === 1
+      ? `Left out the introduction under "${titled[0]}": the heading does not say which creatures it describes`
+      : `Left out the introductions under ${titled.length} headings that do not say which creatures they describe: ${titled.slice(0, 3).map((t) => `"${t}"`).join(', ')}${titled.length > 3 ? ' and more' : ''}`);
   }
   return { lore, assigned, variants };
 }

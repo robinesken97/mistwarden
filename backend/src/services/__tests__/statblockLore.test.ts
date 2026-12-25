@@ -201,6 +201,17 @@ describe('the words on a group, a kind or a creature', () => {
     expect(Object.values(none).every((c) => c.description === undefined)).toBe(true);
   });
 
+  it('do not go by the tag of a type where the chapter has blocks of its own', () => {
+    const tagged = (name: string) => block(name).replace('monstrosity', 'fiend (demon)');
+    expect(descriptions(['## Demons', 'They burn.', tagged('Ash Lord'), '## Cinder', tagged('Cinder')])).toEqual({ 'Ash Lord': 'They burn.', Cinder: undefined });
+  });
+
+  it('are named in one line where several chapters before a block go to nobody', () => {
+    const rules = ['Travel', 'Weather', 'Food', 'Sleep'].flatMap((title) => [`## ${title}`, 'Words.']);
+    expect(read([...rules, '## Ringers', block('Bell Ringer'), block('Reed Stalker')])['Bell Ringer'].warnings)
+      .toEqual(['Left out the introductions under 4 headings that do not say which creatures they describe: "Travel", "Weather", "Food" and more']);
+  });
+
   it('are counted once where the file repeats them, so that what follows is not lost', () => {
     const long = 'They hoard candles. '.repeat(150).trim();
     expect(descriptions([...Array.from({ length: 10 }, () => `#### Gloomwing\n\n${long}`), '#### Gloomwing', 'The last word.', block('Gloomwing')])).toEqual({ Gloomwing: `${long}\n\nThe last word.` });
@@ -310,6 +321,11 @@ describe('optional rules under a "Variant:" heading', () => {
     expect(readStatBlockMarkdown(file.join('\n\n')).rows).toHaveLength(3);
   });
 
+  it.each(['Rogue Wax Moths', 'Rogue Wax Moth'])('go to the whole group where the title "%s" has its name, not to the nearest #### heading', (title) => {
+    const variant = `**Variant: ${title}**\n\nIt strays.`;
+    expect(descriptions(['## Wax Moths', '#### Duskwing', `#### Variant: ${title}`, 'It strays.', '#### Dawnwing', block('Duskwing'), block('Dawnwing')])).toEqual({ Duskwing: variant, Dawnwing: variant });
+  });
+
   it('are left out, and said so, where no heading above them and no name says whose they are', () => {
     const { rows } = readStatBlockMarkdown([block('Bell Ringer'), '### Variant: Moulting', 'It sheds wax.'].join('\n\n'));
     expect(rows.map((r) => [r.name, r.status])).toEqual([['Bell Ringer', 'creature'], ['Variant: Moulting', 'skipped']]);
@@ -326,6 +342,11 @@ describe('a match at the end of a word', () => {
   it('is none for a lair of another chapter, and a match on whole words stays', () => {
     const all = read(['## Liches', "#### A Lich's Lair", LAIR_LISTS, '## Demilich', 'A skull.', legendary('Demilich'), '## Old Lich', 'A crown.', legendary('Old Lich'), legendary('Semilich')]);
     expect(Object.keys(all).filter((name) => all[name].lairActions)).toEqual(['Old Lich', 'Semilich']);
+  });
+
+  it('stands for a lair in the chapter of the block where the creature\'s own heading is in another', () => {
+    const all = read(['## Moths', "#### A Moth's Lair", LAIR_LISTS, legendary('Duskmoth'), '## Duskmoth', 'Dusk.']);
+    expect(all.Duskmoth).toMatchObject({ lairActions: LAIR_ACTIONS, description: 'Dusk.' });
   });
 
   it('stands for a lair in the chapter of the creature\'s own heading or block', () => {
