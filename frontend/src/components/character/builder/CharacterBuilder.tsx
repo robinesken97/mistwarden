@@ -176,7 +176,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     ...(state.spells.length ? [{ key: 'sp', lead: disc(Sparkles), title: 'Spells', text: state.spells.length === 1 ? '1 spell' : `${state.spells.length} spells` }] : []),
   ];
 
-  const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices);
+  const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons);
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
   const facts = [state.name.trim(), species || 'No species yet', state.cls ? `${state.cls.name} ${state.cls.level}` : 'No class yet', state.background?.name || 'No background yet'].filter((f): f is string => !!f);
   // Text typed for the AI writing help, or its draft, is in no choice yet and goes with the builder too.

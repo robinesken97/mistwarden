@@ -67,7 +67,7 @@ import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollow
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
-import { addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
+import { addedLevelUps, addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -93,12 +93,9 @@ function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
   return Math.max(level, sum);
 }
 
-const levelUpsOf = (data: unknown): number => {
-  const ups = readJsonObject(data as Prisma.JsonValue)?.levelUps;
-  return Array.isArray(ups) ? ups.length : 0;
-};
-/** Whether the incoming sheet has a level-up entry more than the stored one. */
-const addsLevelUp = (stored: unknown, next: unknown): boolean => levelUpsOf(next) > levelUpsOf(stored);
+/** Whether the incoming sheet has a level-up entry the stored one lacks. */
+const addsLevelUp = (stored: unknown, next: unknown): boolean =>
+  addedLevelUps(readJsonObject(stored as Prisma.JsonValue), readJsonObject(next as Prisma.JsonValue)).length > 0;
 
 /** How many levels the incoming sheet adds over the stored one (a new levelUps entry counts as 1). */
 function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {

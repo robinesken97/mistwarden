@@ -21,4 +21,13 @@ describe('openChoices', () => {
   it('counts the open picks of the features\' choices with the skills', () => {
     expect(openChoices(emptyBuilderState(), numbers, undefined, [], 0, [{ open: 1 }, { open: 2 }])).toEqual({ skills: 3, spells: 0 });
   });
+
+  it('counts Magical Secrets within the spells known, another lesson on top', () => {
+    const state = {
+      ...emptyBuilderState(), cls, spells: [{ name: 'Sleep', level: 1 }],
+      lessons: { secrets: { spells: [{ name: 'Fireball', level: 3 }] }, lore: { spells: [{ name: 'Shield', level: 1 }] } },
+    };
+    const lesson = (key: string, withinKnown?: true) => ({ key, pick: { count: 2, level: 9, ...(withinKnown && { withinKnown }) } }) as never;
+    expect(openChoices(state, numbers, prog, [], 0, [], [lesson('secrets', true), lesson('lore')]).spells).toBe(2 + 1);
+  });
 });
