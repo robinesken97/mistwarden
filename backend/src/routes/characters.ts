@@ -48,6 +48,7 @@ import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
+import { secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
 import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
@@ -843,6 +844,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       && addsLevelUpOrClass(readJsonObject(character.data), readJsonObject(sheetData as Prisma.JsonValue))) {
       const refusal = await levelUpRuleRefusal(character.campaignId, character.data, sheetData);
       if (refusal) return res.status(403).json(refusal);
+    }
+    // No attunement to a second copy of an item (SRD 5.1, Attunement): a player's save is refused, the DM's never. Two stored before stay.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm) {
+      const inventoryOf = (sheet: unknown) => (sheet as { inventory?: unknown } | null)?.inventory;
+      const copy = secondCopyAttuned(inventoryOf(character.data), inventoryOf(sheetData));
+      if (copy !== null) return res.status(403).json({ error: 'Forbidden', code: 'ATTUNED_TO_A_COPY', message: secondCopyReason(copy) });
     }
     // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
     // campaign's "Inspiration as points" (or outside a campaign) every write,

@@ -99,4 +99,42 @@ describe('attunement on a save', () => {
     expect(stored.inventory.filter((i) => i.attuned)).toHaveLength(4);
     expect((await put(ringed(5))).status).toBe(200);
   });
+
+  describe('to a second copy of an item', () => {
+    let playerId: string;
+    let ownId: string;
+    let player: ReturnType<typeof request.agent>;
+    const rings = (...attuned: boolean[]) => ({ ...sheet(5, { successes: 0, failures: 0 }), inventory: attuned.map((on) => ({ name: 'Ring of Protection', requiresAttunement: true, attuned: on })) });
+    const store = (data: unknown) => prisma.character.update({ where: { id: ownId }, data: { data: toJson(data) } });
+    const save = (who: typeof player, data: unknown) => who.put(`/api/characters/${ownId}`).send({ data });
+
+    beforeAll(async () => {
+      const user = await createTestUser({ email: `attune-${randomUUID().slice(0, 8)}@test.mistwarden.local`, displayName: 'Player' });
+      playerId = user.id;
+      ownId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Mirela', gameSystem: 'FIFTH_EDITION', data: toJson(rings(true, false)) } })).id;
+      await prisma.campaignMembership.create({ data: { userId: playerId, campaignId, role: 'PLAYER', characterIds: [ownId] } });
+      player = request.agent(app);
+      expect((await player.post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
+    });
+    afterAll(async () => {
+      await prisma.character.deleteMany({ where: { id: ownId } });
+      await cleanupUsers([playerId]);
+    });
+
+    it('refuses a player\'s save with the reason, and takes the DM\'s', async () => {
+      await store(rings(true, false));
+      const refused = await save(player, rings(true, true));
+      expect(refused.status).toBe(403);
+      expect(refused.body).toMatchObject({ code: 'ATTUNED_TO_A_COPY', message: expect.stringContaining('Already attuned to Ring of Protection') });
+      expect((await save(player, rings(false, true))).status).toBe(200);
+      expect((await save(gm, rings(true, true))).status).toBe(200);
+    });
+
+    it('still reads and saves a sheet stored with two', async () => {
+      await store(rings(true, true));
+      expect((await player.get(`/api/characters/${ownId}`)).status).toBe(200);
+      expect((await save(player, { ...rings(true, true), level: 1 })).status).toBe(200);
+      expect((await save(player, rings(true, false))).status).toBe(200);
+    });
+  });
 });

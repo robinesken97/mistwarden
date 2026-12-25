@@ -1517,6 +1517,64 @@ describe('a Spell Scroll read, a wand cast and arrows fired on NPC sheets', () =
 });
 
 /**
+ * Adventuring gear used (services/itemUse.ts useGear, 2026-12-25). Alice's healer's kit does nothing for a creature that has hit
+ * points, is dead or keeps no sheet, and says so in one sentence; a creature she is not sent is answered as one that is not there.
+ * What the DM does with it on NPC sheets, and the note on a creature without death saves, reach the DM alone.
+ */
+describe('a healer\'s kit used on creatures the players know little of', () => {
+  const HELD = 'The healer\'s kit cannot help that creature';
+  const KIT = { name: 'Healer\'s Kit', quantity: 1 };
+  const NOTE = 'which makes no death saves';
+  const down = { hp: { maximum: 300, current: 0, temporary: 0 } };
+  const told = {} as Record<Who, string>;
+  const answers: Record<string, string | undefined> = {};
+
+  beforeAll(async () => {
+    const npc = (more: Record<string, unknown>) => prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { inventory: [KIT], ...more })) } });
+    const orcAt = (current: number) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current, max: NPC_HP, temp: 0 } } : t))) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), inventory: [KIT] }) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME, down)) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const use = async (targetTokenId: string) => (await ask('alice', 'item.use', { characterId: wizardId, itemIndex: 0, targetTokenId })).error;
+    await npc({});
+    answers.standing = await use('warden');
+    await npc({ ...down, deathSaves: { successes: 0, failures: 3 } });
+    answers.dead = await use('warden');
+    await orcAt(NPC_HP);
+    answers.orc = await use('orc');
+    await orcAt(0);
+    answers.orcDown = await use('orc');
+    answers.hidden = await use(HIDDEN_TOKEN);
+    answers.missing = await use('no-such-token');
+    // The DM's own: the Warden's kit on the hidden creature, then on itself.
+    await npc(down);
+    for (const targetTokenId of [HIDDEN_TOKEN, 'warden']) expect(await ask('gm', 'item.use', { characterId: npcId, itemIndex: 0, targetTokenId })).toMatchObject({ ok: true, done: true, spent: true });
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME)) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('answers Alice one sentence whatever the reason, and a hidden creature as one that is not there', () => {
+    expect([answers.standing, answers.dead, answers.orc, answers.orcDown]).toEqual([HELD, HELD, HELD, HELD]);
+    expect(answers.hidden).toBe(answers.missing);
+  });
+
+  it('the GM is sent the note and both sheets, so their absence is meaningful', () => {
+    for (const sentinel of [NOTE, NPC_NAME, HIDDEN_SHEET_NAME]) expect(told.gm).toContain(sentinel);
+  });
+
+  it.each(MEMBERS)('%s is sent no note, sheet name, id of a sheet or hidden creature', (who) => {
+    for (const sentinel of [NOTE, NPC_NAME, HIDDEN_SHEET_NAME, HIDDEN_NAME, npcId, hiddenSheetId]) expect(told[who]).not.toContain(sentinel);
+  });
+});
+
+/**
  * A plain creature's spellcasting (utils/creatureSpells.ts): what the GM's state counts of it goes to no member, not even
  * the one who controls the creature, as of a summoned one.
  */

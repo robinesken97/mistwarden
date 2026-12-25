@@ -461,11 +461,12 @@ export const SOCKET_CEILINGS = {
   'surprise.suggest': gmEvent('surprise checks'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
-  // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read.
+  // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read, gear used.
   'item.ammo.spend': gmEvent('shots'),
   'item.ammo.recover': gmEvent('searches for ammunition'),
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
+  'item.use': gmEvent('items used'),
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
   // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.

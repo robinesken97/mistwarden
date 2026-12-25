@@ -8,6 +8,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
+  ANTITOXIN_EFFECT, gearLeft, healersKitOn, secondCopyAttuned, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
@@ -235,5 +236,63 @@ describe('the Spell Scroll', () => {
     const inventory: UseRow[] = [{ name: 'Spell Scroll (Light)', quantity: 2 }, { name: 'Rope' }];
     expect(useUpOne(inventory, 0)).toEqual([{ name: 'Spell Scroll (Light)', quantity: 1 }, { name: 'Rope' }]);
     expect(useUpOne([{ name: 'Spell Scroll (Light)' }, { name: 'Rope' }], 0)).toEqual([{ name: 'Rope' }]);
+  });
+});
+
+describe('the healer\'s kit and antitoxin', () => {
+  it('are known by their names', () => {
+    expect(['Healer\u2019s kit', "Healer's Kit (10 uses)", 'Antitoxin (vial)', 'Potion of Healing', 'constructor'].map((name) => usedGearOf({ name }))).toEqual(['healersKit', 'healersKit', 'antitoxin', null, null]);
+  });
+
+  it('gives a kit stored without charges ten uses at its first use, and keeps the ones stored', () => {
+    const kit: UseRow = { name: "Healer's Kit", quantity: 1 };
+    expect(gearLeft(kit)).toBe(10);
+    expect(spendGear([kit], 0)).toEqual({ ok: true, inventory: [{ ...kit, charges: { max: 10, used: 1, recharge: 'none' } }], left: 9 });
+    expect(spendGear([{ ...kit, charges: { max: 10, used: 9, recharge: 'none' } }], 0)).toMatchObject({ ok: true, left: 0, inventory: [{ charges: { used: 10 } }] });
+  });
+
+  it('opens the next kit of the row, and refuses an empty last one', () => {
+    const empty: UseRow = { name: "Healer's Kit", quantity: 2, charges: { max: 10, used: 10, recharge: 'none' } };
+    expect(spendGear([empty], 0)).toEqual({ ok: true, inventory: [{ ...empty, quantity: 1, charges: { max: 10, used: 1, recharge: 'none' } }], left: 9 });
+    expect(spendGear([{ ...empty, quantity: 1 }], 0)).toEqual({ ok: false, error: "Healer's Kit has 0 charges left" });
+    expect(spendGear([{ ...empty, quantity: 0 }], 0)).toEqual({ ok: false, error: "No Healer's Kit left" });
+  });
+
+  it('drinks one vial, the row gone at none', () => {
+    expect(spendGear([{ name: 'Antitoxin', quantity: 2 }], 0)).toEqual({ ok: true, inventory: [{ name: 'Antitoxin', quantity: 1 }], left: 1 });
+    expect(spendGear([{ name: 'Antitoxin' }], 0)).toEqual({ ok: true, inventory: [], left: 0 });
+  });
+
+  it('makes a dying creature stable, and nobody else', () => {
+    const hp = { current: 0, maximum: 20 };
+    expect(healersKitOn({ hp, deathSaves: { successes: 1, failures: 2 } })).toEqual({ helps: true, deathSaves: { successes: 3, failures: 0 } });
+    expect(healersKitOn({ hp })).toMatchObject({ helps: true });
+    expect(healersKitOn({ hp, deathSaves: { successes: 0, failures: 3 } })).toEqual({ helps: false, why: 'dead' });
+    expect(healersKitOn({ hp, exhaustionLevel: 6 })).toEqual({ helps: false, why: 'dead' });
+    expect(healersKitOn({ hp, deathSaves: { successes: 3, failures: 0 } })).toEqual({ helps: false, why: 'stable' });
+    expect(healersKitOn({ hp: { current: 1, maximum: 20 }, deathSaves: { successes: 0, failures: 3 } })).toEqual({ helps: false, why: 'hasHitPoints' });
+    // In a form its hit points are the ones in play.
+    expect(healersKitOn({ hp: { ...hp, form: { current: 5, maximum: 11 } } })).toEqual({ helps: false, why: 'hasHitPoints' });
+    expect(healersKitOn({})).toEqual({ helps: false, why: 'noDeathSaves' });
+    expect(healersKitOn(null)).toEqual({ helps: false, why: 'noDeathSaves' });
+  });
+
+  it('gives antitoxin\'s advantage against poison for an hour', () => {
+    expect(ANTITOXIN_EFFECT).toMatchObject({ duration: { rounds: 600 }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPoison'] }] });
+  });
+});
+
+describe('attunement to a second copy', () => {
+  const ring = (attuned: boolean, name = 'Ring of Protection') => ({ name, attuned });
+  it('names the item a change attunes a second copy of', () => {
+    expect(secondCopyAttuned([ring(true), ring(false)], [ring(true), ring(true, ' ring of  protection')])).toBe('Ring of Protection');
+    expect(secondCopyAttuned([], [ring(true), ring(true)])).toBe('Ring of Protection');
+    expect(secondCopyAttuned([ring(true), ring(true)], [ring(true), ring(true), ring(true)])).toBe('Ring of Protection');
+  });
+  it('leaves alone two held already, one swapped for the other, and different items', () => {
+    expect(secondCopyAttuned([ring(true), ring(true)], [ring(true), ring(true)])).toBeNull();
+    expect(secondCopyAttuned([ring(true), ring(false)], [ring(false), ring(true)])).toBeNull();
+    expect(secondCopyAttuned([ring(true)], [ring(true), ring(true, 'Cloak of Protection'), ring(false)])).toBeNull();
+    expect(secondCopyAttuned(undefined, null)).toBeNull();
   });
 });

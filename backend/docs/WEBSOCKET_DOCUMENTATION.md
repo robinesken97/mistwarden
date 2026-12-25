@@ -827,7 +827,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.form.options` | 5 a second | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
-| `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read`, `item.use` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.giveBack` | 20 a second | `error` once; through the acknowledgement when there is one |
@@ -1526,6 +1526,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `item.ammo.spend` | GM, or the character's owner, never a spectator | one attack with a weapon that has the ammunition property fires a piece (AmmoSpendSchema); answered with the row spent from, what is left, and a warning when none was left. |
 | `item.charges.cast` | GM, or the character's owner, never a spectator | cast a spell from a wand or staff, its charges spent (ChargesCastSchema); answered with the level, the save DC and attack bonus it uses, and what is left. |
 | `item.scroll.read` | GM, or the character's owner, never a spectator | read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots (ScrollReadSchema); answered with the reading and whether the scroll is used up. |
+| `item.use` | GM, or the character's owner, never a spectator | use a healer's kit (a dying creature is stable, one use spent) or antitoxin (advantage on saves against poison for an hour, one vial spent), on the character or a creature it is sent (ItemUseSchema); answered with whether it did anything, what was spent and what is left. |
 | `light:add` | GM only | GM places a single light source. |
 | `light:remove` | GM only | GM removes a light source by id. |
 | `light:update` | GM only | GM updates a light source (position, radius, color, enabled, etc.). |

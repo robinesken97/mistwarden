@@ -4,7 +4,7 @@
  * attack fires, the charges an item spends to cast a spell, and a Spell
  * Scroll read. Pure functions over inventory rows; the server spends with
  * them (services/itemUse.ts: item.ammo.spend, item.ammo.recover,
- * item.charges.cast, item.scroll.read).
+ * item.charges.cast, item.scroll.read, item.use).
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -29,13 +29,20 @@
  *   ability check with the spellcasting ability, DC 10 + the spell's level,
  *   and a failure takes the spell off the scroll; cast or failed, the scroll
  *   is gone. The spell's level gives its save DC and attack bonus.
+ * - Adventuring Gear (rules/gearRules.ts): a healer's kit's use stabilizes a
+ *   creature at 0 hit points without a check, ten uses a kit; antitoxin gives
+ *   advantage on saving throws against poison for 1 hour.
+ * - Attunement: a creature can't attune to more than one copy of an item.
  *
  * shortcut: which ammunition a weapon fires is read off the names (a bow arrows, a crossbow bolts, a sling bullets, a blowgun needles); the SRD names the pairs only in its item names. A weapon of another name takes any ammunition row, the first that has some.
  * shortcut: half the expended ammunition is rounded down; the SRD sections read state no rounding for it.
  */
 
 import { srdChargedItem } from './effects/chargedItems';
+import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
+import { ANTITOXIN, gearKey, HEALERS_KIT_USES } from './gearRules';
+import { deathSaveStatus, makesDeathSave, stabilize, type DeathSaves } from './hitPoints';
 
 /** What these rules read of an inventory row (validators/game-systems/fifthEdition.schema.ts inventoryItemSchema). */
 export interface UseRow {
@@ -277,9 +284,10 @@ export function itemSpellCast(row: Pick<UseRow, 'name' | 'itemSpells'>, spellNam
   return { ok: true, spell: found.name, level, charges: n, from: list.from, ...numbers };
 }
 
-/** A row's charges as stored, else (none stored) the SRD's full charges for its name (effects/chargedItems.ts); undefined for an item without. */
+/** A row's charges as stored, else (none stored) the SRD's full charges for its name (effects/chargedItems.ts; a healer's kit's ten uses); undefined for an item without. */
 export function chargesOf(row: Pick<UseRow, 'name' | 'charges'>): UseRow['charges'] | undefined {
   if (row.charges && Number.isInteger(row.charges.max) && Number.isInteger(row.charges.used)) return row.charges;
+  if (usedGearOf(row) === 'healersKit') return { max: HEALERS_KIT_USES, used: 0, recharge: 'none' };
   const srd = srdChargedItem(row.name);
   return srd ? { ...srd.charges, used: 0 } : undefined;
 }
@@ -384,3 +392,85 @@ export function onClassList(spellClasses: readonly string[], readerClasses: read
   const mine = new Set(readerClasses.map(lower).filter(Boolean));
   return spellClasses.some((c) => mine.has(lower(c)));
 }
+
+// ---------------------------------------------------------------------------
+// Adventuring gear used: the healer's kit and antitoxin
+// ---------------------------------------------------------------------------
+
+/** The gear `item.use` knows. */
+export type UsedGear = 'healersKit' | 'antitoxin';
+const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin']]);
+
+/** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
+export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? null;
+
+/** What is left to use in the row: a kit's uses (those of the open one), else its pieces. */
+export const gearLeft = (row: UseRow): number => {
+  const charges = usedGearOf(row) === 'healersKit' ? chargesOf(row) : undefined;
+  return charges && quantityOf(row) > 0 ? Math.max(0, charges.max - charges.used) : quantityOf(row);
+};
+
+/** useUpOne by a name the browser's lint does not take for a React hook. */
+const takeOne = useUpOne;
+
+/**
+ * The inventory with one use of the gear at `index` taken: a use of a healer's kit (written as charges on a row that kept
+ * none; the next kit of the row is opened once one is empty, and the last stays, empty), or one piece (useUpOne). Refused where none is left.
+ */
+export function spendGear(inventory: readonly UseRow[], index: number): UseOutcome<{ inventory: UseRow[]; left: number }> {
+  const row = inventory[index];
+  if (!row) return { ok: false, error: 'No item at that place in the inventory' };
+  if (quantityOf(row) === 0) return { ok: false, error: `No ${row.name} left` };
+  if (usedGearOf(row) !== 'healersKit') return { ok: true, inventory: takeOne(inventory, index), left: quantityOf(row) - 1 };
+  const charges = chargesOf(row)!;
+  const open = charges.used >= charges.max && quantityOf(row) > 1 ? { ...row, quantity: quantityOf(row) - 1, charges: { ...charges, used: 0 } } : row;
+  const spent = spendItemCharges(open, 1);
+  return spent.ok ? { ok: true, inventory: inventory.map((r, i) => (i === index ? spent.row : r)), left: spent.left } : spent;
+}
+
+/** What a healer's kit does for a sheet: the counters of a creature made stable, or why it does nothing. */
+export type KitHelp = { helps: true; deathSaves: DeathSaves } | { helps: false; why: 'noDeathSaves' | 'dead' | 'stable' | 'hasHitPoints' };
+
+/** SRD 5.1, Healer's Kit: a creature that has 0 hit points is stabilized, no Wisdom (Medicine) check needed. */
+export function healersKitOn(stored: unknown): KitHelp {
+  const sheet = stored as { hp?: { current?: unknown; maximum?: unknown; form?: unknown }; deathSaves?: DeathSaves; exhaustionLevel?: unknown } | null;
+  if (typeof sheet?.hp?.maximum !== 'number') return { helps: false, why: 'noDeathSaves' };
+  const change = makesDeathSave(sheet.hp, sheet.deathSaves, sheet.exhaustionLevel) ? stabilize(sheet.deathSaves) : null;
+  if (change) return { helps: true, deathSaves: change.proposed };
+  // At 0 hit points and not helped: dead or stable already. Above them the counters say nothing.
+  if (!makesDeathSave(sheet.hp, undefined)) return { helps: false, why: 'hasHitPoints' };
+  return { helps: false, why: deathSaveStatus(sheet.deathSaves, sheet.exhaustionLevel).dead ? 'dead' : 'stable' };
+}
+
+/** What antitoxin puts on who drinks it: an hour of 6-second rounds. */
+export const ANTITOXIN_EFFECT = {
+  name: 'Antitoxin',
+  source: { kind: 'item', name: 'Antitoxin' },
+  modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPoison'] }],
+  duration: { rounds: ANTITOXIN.hours * 600 },
+  tone: 'beneficial',
+} satisfies Effect;
+
+// ---------------------------------------------------------------------------
+// Attunement
+// ---------------------------------------------------------------------------
+
+/** The names of the attuned rows, one entry for each row. */
+const attunedNames = (inventory: unknown): string[] => (Array.isArray(inventory) ? inventory : []).flatMap((row: { name?: unknown; attuned?: unknown } | null) =>
+  (row?.attuned === true && typeof row.name === 'string' ? [straight(row.name).trim().replace(/\s+/g, ' ')] : []));
+
+/**
+ * SRD 5.1, Attunement: "a creature can't attune to more than one copy of an item". The name of an item `after` attunes one
+ * copy more of than `before` did, a second or later one; null for none. Two copies `before` held already are left alone.
+ *
+ * shortcut: a copy is known by its name, whatever its case; one renamed by hand is not seen, and two different items of one name count as copies (the DM overrules).
+ */
+export function secondCopyAttuned(before: unknown, after: unknown): string | null {
+  const [had, has] = [attunedNames(before).map(lower), attunedNames(after)];
+  const count = (names: readonly string[], name: string) => names.filter((n) => n === name).length;
+  const now = has.map(lower);
+  return has.find((name) => count(now, lower(name)) > Math.max(1, count(had, lower(name)))) ?? null;
+}
+
+/** Why a second copy is refused. */
+export const secondCopyReason = (name: string): string => `Already attuned to ${name}: a creature can't attune to more than one copy of an item. The DM may allow it.`;
