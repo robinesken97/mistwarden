@@ -118,7 +118,7 @@ describe('a feature\'s trigger on a hit', () => {
     const data = sheet([trigger({})]);
     const found = collectTriggers({ sheet: data, applied, mind: 'form' }, 'hit');
     expect(found.map((t) => t.source.name)).toEqual(['Test Coating']);
-    expect(triggerFollowUps(found, data, undefined)[0]).toMatchObject({ effect: null, notes: ['Its DC is not known: roll it by hand'] });
+    expect(triggerFollowUps(found, data, undefined)[0]).toMatchObject({ effect: null, notes: ['Its DC is not known: roll it by hand.'] });
   });
 
   it('of a weapon counts for that weapon alone', () => {
@@ -130,7 +130,7 @@ describe('a feature\'s trigger on a hit', () => {
   it('adds plain damage to the hit whatever the roll holds, and leaves a reaction to the table', () => {
     const fire = plan([trigger({ action: { damage: { count: 1, sides: 6 }, type: 'fire' } })]);
     expect(missingPlainDamage(fire, [{ expression: '1d8', type: 'fire' }])).toEqual([{ expression: '1d6', type: 'fire' }]);
-    expect(plan([trigger({ reaction: true })])[0]).toMatchObject({ effect: null, notes: ['Not run by itself: it costs the reaction'] });
+    expect(plan([trigger({ reaction: true })])[0]).toMatchObject({ effect: null, notes: ['Not run by itself: it costs the reaction.'] });
   });
 
   it('passes the check of a stored effect, and a rider may wait for a state', () => {

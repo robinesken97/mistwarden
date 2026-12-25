@@ -110,10 +110,10 @@ const SKULL: StateIconGlyph = { x: 0, y: -0.5, parts: [{ d: 'M12 3a8 8 0 0 0-5 1
 const PERSON: StateIconGlyph = { x: 0, y: 0.5, parts: [{ d: 'M8 8A4 4 0 1 0 16 8A4 4 0 1 0 8 8Z' }, { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }] };
 
 /** A token's symbol in the target menu, in its side's colour (mock ctx 5): hostile a skull in red, anyone else a person, a friend's in blue. */
-function TargetSymbol({ token }: { token: Token }) {
+function TargetSymbol({ token, size }: { token: Token; size: number }) {
   const hostile = token.disposition === 'hostile';
   const tone = hostile ? 'text-danger-ink' : token.disposition === 'friendly' || token.type === 'player' ? 'text-info-ink' : 'text-ink-muted';
-  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={16} className={tone} />;
+  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={size} className={tone} />;
 }
 
 const NO_TARGET = '';
@@ -143,7 +143,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
         aria-label="Target"
         value={chosen ? chosen.token.id : NO_TARGET}
         onChange={(e) => onTarget(e.target.value || null)}
-        optionIcon={(value) => { const token = byId.get(value); return token ? <TargetSymbol token={token} /> : null; }}
+        optionIcon={(value, closed) => { const token = byId.get(value); return token ? <TargetSymbol token={token} size={closed ? 14 : 16} /> : null; }}
         className={SELECT_BOX}
       >
         <option value={NO_TARGET}>{chosen ? 'No target' : 'Choose target'}</option>

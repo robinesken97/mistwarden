@@ -24,7 +24,8 @@ import { Dices, Heart, Shield, Users } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
-import { Row, RowGroup, RowText } from '@/components/ui/Row';
+import OpenRow from '@/components/common/OpenRow';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -370,22 +371,16 @@ export default function GmCharacterOverviewModal({
               const savingInspiration = Boolean(busyInspiration[character.id]);
               const savingApproval = Boolean(busyApproval[character.id]);
 
-              // The app's row (ui/Row): the picture, or a player token's ring (class symbol or initial), 40 px, the name over the second line.
-              const identity = (
-                <>
-                  <span className="row-ring">
-                    {character.tokenImageUrl ? (
-                      <FramedPicture src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
-                    ) : (
-                      <TokenSymbol icon={null} name={displayName} type={TokenType.PLAYER} disposition={null} className="size-10" />
-                    )}
-                  </span>
-                  <RowText
-                    title={hpKnown && hpCurrent <= 0 ? <>{displayName} <span className="ml-1 text-sm text-danger-ink">Down</span></> : displayName}
-                    line={subLine}
-                  />
-                </>
-              );
+              // The app's row: the picture, or a player token's ring (class symbol or initial), 40 px, the name over the second line.
+              const identity = {
+                lead: character.tokenImageUrl ? (
+                  <FramedPicture src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
+                ) : (
+                  <TokenSymbol icon={null} name={displayName} type={TokenType.PLAYER} disposition={null} className="size-10" />
+                ),
+                title: hpKnown && hpCurrent <= 0 ? <>{displayName} <span className="ml-1 text-sm text-danger-ink">Down</span></> : displayName,
+                line: subLine,
+              };
 
               return (
                 <article
@@ -393,18 +388,11 @@ export default function GmCharacterOverviewModal({
                   data-testid={`overview-card-${character.id}`}
                   className={cn(PANEL, 'grid grid-rows-subgrid row-span-5 gap-y-0 p-u16')}
                 >
-                  {/* Row 1: who. The whole row opens the sheet; at least 44 px to press (hit-44 over the 40 px row, which keeps its height). */}
+                  {/* Row 1: who. The whole row opens the sheet (44 px to press over the 40 px row, which keeps its height); the class line's own press stays its own. */}
                   {onOpenCharacter ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCharacter(character.id)}
-                      aria-label={`Open the sheet of ${displayName}`}
-                      className="row row-lead row-flush hit-44 self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
-                    >
-                      {identity}
-                    </button>
+                    <OpenRow {...identity} label={`Open the sheet of ${displayName}`} onOpen={() => onOpenCharacter(character.id)} className="row-flush self-start [&>button]:-inset-y-0.5" />
                   ) : (
-                    <div className="row row-lead row-flush self-start">{identity}</div>
+                    <Row {...identity} flush className="self-start" />
                   )}
 
                   {/* One item of the card's subgrid, so the figures and what follows line up across siblings. */}

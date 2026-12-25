@@ -211,7 +211,7 @@ export default function PreparingBanner() {
             onClick={() => { void goBack(); }}
             loading={leaving}
             aria-label="Back to the table"
-            title="Show the table's map again; the map you are preparing stays as you left it."
+            title="Show the table's map again. The map you are preparing stays as you left it."
           >
             {short ? 'Back' : 'Back to the table'}
           </Button>

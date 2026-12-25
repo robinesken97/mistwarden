@@ -56,7 +56,7 @@ describe('the Original values panel', () => {
     expect(within(panel()).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Charm45%', 'Status20%', 'Survival (Sea)10%', 'Spare box: "kept as written"', 'STR: "sixty"',
     ]);
-    expect(within(panel()).getByText(/This sheet was rebuilt on Nov 12, 2026/)).toBeInTheDocument();
+    expect(within(panel()).getByText(/This sheet was rebuilt on 12 Nov( 2026)?\./)).toBeInTheDocument();
   });
 
   it('marks the experience check the rebuilt sheet has no place for', () => {

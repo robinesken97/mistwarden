@@ -16,7 +16,10 @@ const SOURCES = Object.fromEntries(
 );
 
 const GAME = /\b(abilit\w*|skill|die|damage type|conditions?|school|element|saving throw|save with|kind of creature)\b/i;
-const SYMBOL = /optionIcon=|withSymbol|nameOption|nameSymbol|elementSymbol|Icon|Arrow/;
+// A symbol that is drawn, not a word that only holds "Icon" or "Arrow" (a chevron's class, an ArrowLeft key).
+const SYMBOL = /optionIcon=|\b(withSymbol|nameOption|nameSymbol|elementSymbol)\(|<\w*(Icon|Glyph)\b|<(ArrowBig\w+|ModeArrow)\b|\bicon: /;
+/** A wrapper's own list, named by what it is handed (`aria-label={label}`): its callers may hand it a game value. */
+const FORWARDED = /^(label|name)$/;
 
 /** `file:label` that needs none, and why. */
 const ALLOWED: Record<string, string> = {
@@ -26,6 +29,15 @@ const ALLOWED: Record<string, string> = {
   'campaign/tokenCard/ConditionSource.tsx:From, ${condition': 'picks the creature it comes from, not a condition',
   'character-sheets/horror-d100/components/SkillsList.tsx:skill to add': 'an old system without the rules',
   'campaign/RulesSettings.tsx:Inspiration effect': 'a settings row has no symbols (rules §5)',
+  // Forwarded names (`aria-label={label}`), looked at one by one: none of these lists is a game value.
+  'campaign/AutomationTiles.tsx:label': 'a settings row: how the app does it',
+  'campaign/EditorSections.tsx:label': 'the tabs of an editor',
+  'campaign/RulesSettings.tsx:label': 'a settings row has no symbols (rules §5)',
+  'campaign/RulesetControls.tsx:label': 'a settings row has no symbols (rules §5)',
+  'campaign/map/cardParts.tsx:label': 'map settings (texture, atmosphere, new walls)',
+  'character-sheets/fantasy-d20/FantasyD20CharacterEditor.tsx:label': 'an old system without the rules',
+  'character-sheets/fifth-edition/components/ListChoice.tsx:label': 'class lists in the builder and level-up, held by level-up-look',
+  'ui/QuantitySelect.tsx:label': 'a number',
   'character-sheets/fantasy-d20/FantasyD20CharacterEditor.tsx:Spellcasting Key Attribute': 'an old system without the rules',
   'campaign/npc-stat-blocks/FantasyD20ProficiencyEditor.tsx:Add a trained skill': 'an old system without the rules',
 };
@@ -61,7 +73,7 @@ describe('a choice of a game value', () => {
   });
 
   it('draws a symbol on every option', () => {
-    const bare = all.filter((c) => (GAME.test(c.name) || /Disadvantage/.test(c.text)) && !SYMBOL.test(c.text) && !Object.keys(ALLOWED).some((key) => c.at.startsWith(key)));
+    const bare = all.filter((c) => (GAME.test(c.name) || FORWARDED.test(c.name) || /Disadvantage/.test(c.text)) && !SYMBOL.test(c.text) && !Object.keys(ALLOWED).some((key) => c.at.startsWith(key)));
     expect(bare.map((c) => `${c.tag} ${c.at}`)).toEqual([]);
   });
 

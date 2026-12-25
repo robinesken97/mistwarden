@@ -15,6 +15,7 @@ import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AuthLead } from '@/compone
 import { cn } from '@/utils/cn';
 import { signInPath } from '@/utils/returnTo';
 import ServerUnreachablePanel from './ServerUnreachablePanel';
+import { dayText } from '@/utils/format';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -109,7 +110,7 @@ const BANNER_ACTION = cn(AUTH_LINK, '-my-[7px]');
  */
 function AdminMfaBanner({ deadline }: { deadline: string }) {
   const when = new Date(deadline);
-  const date = Number.isNaN(when.getTime()) ? deadline : when.toLocaleDateString();
+  const date = Number.isNaN(when.getTime()) ? deadline : dayText(when);
   return (
     <Banner warn>
       <span>Administrator accounts must use two-factor authentication. Yours has none. Set it up by {date}, or you will be asked to before you can continue.</span>

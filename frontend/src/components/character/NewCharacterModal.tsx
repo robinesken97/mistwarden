@@ -404,7 +404,7 @@ export default function NewCharacterModal({
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" />
-                Creating...
+                Creating.
               </>
             ) : (
               <>

@@ -12,6 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On a map with walls, a spell's area no longer reaches the squares wholly behind a wall, a closed door or a raised wall that nothing passes (Wall of Force), and the map shows it so. Spells that spread around corners still do. The Rules tab's **Walls stop spell areas** switches it off.
 
 ### Fixed (small points in the browser)
+- Dates read the same everywhere ("6 Sep"), texts carry no ellipses or semicolons, several values stand apart by short hairlines instead of dots, Award XP shows the trophy, and a press on a short class line in the character overview no longer opens the sheet.
 - While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
 - The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.
 - Picking another category in the Library starts its list at the top. A creature list sorted by challenge rating says how many there are in all, and "Load more" how many are left.

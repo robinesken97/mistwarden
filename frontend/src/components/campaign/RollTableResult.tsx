@@ -21,6 +21,7 @@ import { usePending } from '@/hooks/usePending';
 import type { Coin, GiveLootRequest, TableRoll } from '@/types/rollTables';
 import { apiErrorMessage } from '@/utils/errors';
 import { randomId } from '@/utils/uuid';
+import { PartsLine } from '@/components/ui/TermParts';
 
 const COINS: readonly Coin[] = ['pp', 'gp', 'ep', 'sp', 'cp'];
 const times = (name: string, count: number) => (count === 1 ? name : `${name} × ${count}`);
@@ -151,7 +152,7 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
               bare: true,
               trailing: (
                 <div className="flex items-center gap-4">
-                  <Value words>{shareOf(c.id).length ? `+${shareOf(c.id).map(([coin, n]) => `${n} ${coin}`).join(', ')}` : `0 ${found[0][0]}`}</Value>
+                  <Value words>{shareOf(c.id).length ? <PartsLine spoken center parts={shareOf(c.id).map(([coin, n]) => `+${n} ${coin}`)} /> : `0 ${found[0][0]}`}</Value>
                   <OnOff label={`${c.name} shares the coins`} checked={sharing.includes(c)} onChange={(on) => setOut(on ? out.filter((id) => id !== c.id) : [...out, c.id])} />
                 </div>
               ),

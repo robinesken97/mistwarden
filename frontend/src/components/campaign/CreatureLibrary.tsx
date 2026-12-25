@@ -451,8 +451,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // The search row's import: an administrator's. The SRD import's label
   // names the system it seeds, whatever the campaign's.
   const imports: MenuAction[] = [
-    ...(srdCount === 0 && canSeed ? [{ kind: 'command' as const, id: 'srd', label: `Import ${SRD_SYSTEM_LABEL} SRD`, icon: BookOpen, run: () => void handleSeedSrd(), busy: { active: isSeeding, label: 'Seeding...' } }] : []),
-    ...(canSeed ? [{ kind: 'command' as const, id: 'pictures', label: 'Match token pictures', icon: Image, run: () => void handleMatchPictures(), busy: { active: isSeeding, label: 'Matching...' } }] : []),
+    ...(srdCount === 0 && canSeed ? [{ kind: 'command' as const, id: 'srd', label: `Import ${SRD_SYSTEM_LABEL} SRD`, icon: BookOpen, run: () => void handleSeedSrd(), busy: { active: isSeeding, label: 'Seeding.' } }] : []),
+    ...(canSeed ? [{ kind: 'command' as const, id: 'pictures', label: 'Match token pictures', icon: Image, run: () => void handleMatchPictures(), busy: { active: isSeeding, label: 'Matching.' } }] : []),
   ];
 
   const rated = creatureModel(campaignSystem) !== 'printed';
