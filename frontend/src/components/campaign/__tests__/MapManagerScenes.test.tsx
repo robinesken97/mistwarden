@@ -109,7 +109,7 @@ describe('Duplicate scene', () => {
     for (const group of ['Tokens', 'Fog', 'Drawings']) {
       expect(within(within(dialog).getByRole('radiogroup', { name: group })).getByRole('radio', { name: 'Copy' })).toBeChecked();
     }
-    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate and open to prepare' })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' })); });
     expect(bodies).toEqual([{ url: '/api/campaigns/campaign-1/maps/crypt/duplicate', body: { name: 'Crypt (copy)', tokens: true, fog: true, drawings: true } }]);
     expect(h.openToPrepare).toHaveBeenCalledWith('copy-1');
     expect(screen.queryByRole('dialog', { name: 'Duplicate scene' })).toBeNull();
@@ -123,7 +123,7 @@ describe('Duplicate scene', () => {
     fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: 'Tokens' })).getByRole('radio', { name: 'Leave out' }));
     fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: 'Fog' })).getByRole('radio', { name: 'Reset' }));
     fireEvent.click(within(within(dialog).getByRole('radiogroup', { name: 'Drawings' })).getByRole('radio', { name: 'Leave out' }));
-    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate and open to prepare' })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' })); });
     expect(bodies[0].body).toEqual({ name: 'Crypt, flooded', tokens: false, fog: false, drawings: false });
   });
 

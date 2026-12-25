@@ -378,7 +378,7 @@ export default function EditMapModal({
               )}
 
               <Block>
-                <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Pictures</BlockHeader>
+                <BlockHeader tone="sub" className="mt-3!">Pictures</BlockHeader>
                 <div className="grid items-start gap-x-3 gap-y-6 sm:grid-cols-3">
               <AssetPicker
                 tile
@@ -635,7 +635,7 @@ export default function EditMapModal({
                       </BlockRow>
                       <BlockRow
                         label="Global light"
-                        hint={<>Everything in line of sight is lit. Off, lights and darkvision matter{lightingEnabled && lightsDecideBy && (
+                        hint={<>Everything in line of sight is lit. Off, lights and darkvision matter.{lightingEnabled && lightsDecideBy && (
                           <span className="mt-1 block">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</span>
                         )}</>}
                         hintId="edit-map-global-light-help"

@@ -374,7 +374,7 @@ export default function CreateMapModal({
                   campaign picture stays with the table if the DM leaves. */}
               {!drawing && (
               <Block>
-                <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Pictures</BlockHeader>
+                <BlockHeader tone="sub" className={start ? 'mt-3!' : '[--sub-above:1.5rem]'}>Pictures</BlockHeader>
                 <div className="grid items-start gap-x-3 gap-y-6 sm:grid-cols-3">
               <AssetPicker
                 tile

@@ -59,6 +59,7 @@ import {
   PinOff,
   Play,
   Plus,
+  FileUp,
   Trash2,
   Undo2,
   Upload,
@@ -863,6 +864,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       <ConfirmDialog
         isOpen={!!uvttToConfirm}
         title={uvttImportTitle(uvttToConfirm?.decision)}
+        icon={uvttToConfirm && !hasOutOfBounds(uvttToConfirm.decision.outOfBounds) ? FileUp : undefined}
+        subtitle={uvttToConfirm?.file.name}
         message={uvttImportMessage(uvttToConfirm?.decision)}
         confirmLabel={
           uvttToConfirm && !hasOutOfBounds(uvttToConfirm.decision.outOfBounds)
@@ -886,7 +889,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                   value={includeObjectWalls ? 'block' : 'through'}
                   onChange={(v) => setIncludeObjectWalls(v === 'block')}
                   options={[['through', 'Sight passes'], ['block', 'Blocks sight']]}
-                  className="mt-3"
+                  className={cn(SCENE_SEG, 'mt-3')}
                 />
               </>
             )}
@@ -896,6 +899,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       <ConfirmDialog
         isOpen={!!mapToDelete}
         title={mapToDelete?.isTemplate ? 'Delete template' : 'Delete scene'}
+        icon={Trash2}
+        subtitle={mapToDelete?.name}
         message={`Delete "${mapToDelete?.name}"? This cannot be undone.`}
         confirmLabel="Delete"
         variant="danger"
@@ -912,6 +917,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             value={deletePicture ? 'delete' : 'keep'}
             onChange={(v) => setDeletePicture(v === 'delete')}
             options={[['keep', 'Keep'], ['delete', 'Delete']]}
+            className={SCENE_SEG}
           />
         )}
       </ConfirmDialog>
