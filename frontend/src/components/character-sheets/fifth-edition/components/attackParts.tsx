@@ -15,7 +15,7 @@ import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import { UNARMED_STRIKE, attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
+import { UNARMED_STRIKE, attackFits, canSneakAttack, srdWeaponByName, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
@@ -94,6 +94,12 @@ export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'ra
   // A feature the sheet lists twice adds its dice once.
   return all.findIndex((x) => baseFeatureName(x.name) === name) === i && (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
 });
+
+/** A typed or stored attack named as an SRD weapon offers riders as that weapon does, by its properties and never by the typed range; any other name offers none. */
+export const typedWeaponAttack = (name: string) => {
+  const weapon = srdWeaponByName(name);
+  return weapon && { name, properties: weapon.properties, range: weapon.ranged ? weapon.range!.normal : 5, ability: 'str' as const, riders: [] };
+};
 
 /** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hunter's Mark) and is not running: the "Cast" row of the weapon's block. */
 export interface CastableExtra { name: string; /** The sheet's own row of it. */ spell: FifthEditionSpell; /** The dice it adds, without the sign. */ dice: string; type: DamageType | null }

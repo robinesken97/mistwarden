@@ -236,6 +236,24 @@ const fight = (economy: Partial<TurnEconomy> = {}) => act(() => useGameStore.set
   combat: { active: true, round: 1, currentTokenId: 't', turnId: 'r1-t', combatants: [{ tokenId: 't', mapId: 'm1', name: 'Aldric', characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0, ...economy } }] } as never,
 }));
 
+describe('riders on a typed attack', () => {
+  const typed = (name: string, more: FifthEditionCharacterData = paladin) => ({ ...more, inventory: [], attacks: [{ name, attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }] }) as FifthEditionCharacterData;
+  const rider = (name: string) => screen.queryByRole('switch', { name });
+
+  it('offers what the SRD weapon of that name allows, never by the typed range', () => {
+    draw({ start: typed('Longsword') });
+    expect(rider('Divine Smite on Longsword')).toBeTruthy();
+    cleanup();
+    draw({ start: typed('Rapier', rogue) });
+    expect(rider('Sneak Attack on Rapier')).toBeTruthy();
+    for (const name of ['Shocking Grasp', 'Longsword of Fire']) {
+      cleanup();
+      draw({ start: typed(name) });
+      expect(rider(`Divine Smite on ${name}`)).toBeNull();
+    }
+  });
+});
+
 describe('Actions', () => {
   it('reads as one line out of a fight', () => {
     draw({ start: fighter, part: Actions });

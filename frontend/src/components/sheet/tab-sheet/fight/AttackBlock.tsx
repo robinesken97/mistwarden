@@ -15,7 +15,7 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { Parts, addableRiders, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { Parts, addableRiders, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms, typedWeaponAttack } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import SlotAdd from '@/components/character-sheets/fifth-edition/components/SlotAdd';
 import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
@@ -142,7 +142,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   const purpose = attackPurpose(attack.name);
   const shown = riders.filter((r) => r.effectId);
   const held = derived?.spellAttack ? [] : heldRiders;
-  const menu = derived && !derived.spellAttack ? addableRiders(derived, sheet) : [];
+  const weapon = derived ?? typedWeaponAttack(attack.name);
+  const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet) : [];
   const added = alwaysPicks(p.added, menu); // Improved Divine Smite is on without a press
   const pickOf = (name: string) => added.find((a) => a.name === name && !a.undone);
   const spentPickOf = (name: string) => added.find((a) => a.name === name && a.undone && sheet?.riderUses?.some((u) => u.id === a.id));
