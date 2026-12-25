@@ -70,8 +70,13 @@ export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored
   // The class a recorded level-up began beside others, on a sheet that listed none before.
   const begun = listed.length > 0 ? undefined : added.find((e) => e?.classLevel === 1 && typeof e.level === 'number' && e.level > 1)?.className;
   const held = typeof begun === 'string' ? classNames(next).filter((n) => !same(n, begun)) : listed;
-  const stats = (stored?.stats ?? {}) as Record<string, { score?: unknown } | undefined>;
-  const score = (ability: MulticlassAbility): number => { const s = stats[ability]?.score; return typeof s === 'number' ? s : 10; };
+  // Several levels brought at once to such a sheet may have raised a score before the class was begun: the higher of before and after counts.
+  const sheets = begun !== undefined && added.length > 1 ? [stored, next] : [stored];
+  const score = (ability: MulticlassAbility): number => {
+    const scores = sheets.map((s) => rec(rec(s?.stats)[ability]).score).filter((n): n is number => typeof n === 'number');
+    // A score the sheet does not say refuses nothing.
+    return scores.length > 0 ? Math.max(...scores) : Infinity;
+  };
   for (const entry of added) {
     const taken = entry?.choices?.hp;
     if (taken !== undefined && !levelUpHpAllowed(rules.levelUpHp, taken)) {
