@@ -130,9 +130,10 @@ export default function OrphanedFilesPanel() {
 
       <ConfirmDialog
         isOpen={confirming}
-        title="Delete Leftover Files"
+        title="Delete leftover files"
+        icon={Trash2}
         message={`Delete the ${plural(listed, 'listed file', 'listed files')} from the server? No asset names them, so nothing in Mistwarden uses them, but a deleted file cannot be brought back without a backup of the uploads folder. Each file is checked again first, and kept if an asset names it by then.`}
-        confirmLabel="Delete Files"
+        confirmLabel="Delete files"
         variant="danger"
         isLoading={deleting}
         onConfirm={remove}

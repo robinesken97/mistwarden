@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { optionIcon } from '@/components/campaign/OptionIcon';
+import { originSymbol } from '@/utils/optionIcons';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
@@ -19,18 +19,15 @@ const head = (data: Record<string, unknown>) => {
 const words = (parts: Element[]) => parts.map((part) => part.textContent!.replace(/\u00a0/g, ' '));
 const symbol = (part: Element) => part.firstElementChild?.firstElementChild ?? null; // inside the wrapper that holds the gap
 
-/** The drawing a line icon renders, to tell two icons apart. */
-const drawing = (name: string) => {
-  const Icon = optionIcon('species', name);
-  return render(<Icon />).container.querySelector('svg')!.innerHTML;
-};
+/** The drawing a species of this name shows. */
+const drawing = (name: string) => originSymbol('species', { name }).src;
 
 describe('the sheet head\'s species and class', () => {
   it('shows one class behind its symbol with its level, the species too', () => {
     const { said, parts } = head({ race: 'Human', class: 'Paladin', level: 5, classes: [{ name: 'Paladin', level: 5 }] });
     expect(said).toBe('Human, Paladin 5');
     expect(words(parts)).toEqual(['Human', 'Paladin 5']);
-    expect(symbol(parts[0])!.innerHTML).toBe(drawing('Human'));
+    expect(symbol(parts[0])).toHaveAttribute('data-symbol', drawing('Human'));
     expect(symbol(parts[1])).not.toBeNull();
   });
 
@@ -45,7 +42,7 @@ describe('the sheet head\'s species and class', () => {
   it('gives a species and a class it does not know the generic symbols', () => {
     const { parts } = head({ race: 'Moss Folk', classes: [{ name: 'Homebrew Smith', level: 3 }] });
     expect(words(parts)).toEqual(['Moss Folk', 'Homebrew Smith 3']);
-    expect(symbol(parts[0])!.innerHTML).toBe(drawing('Moss Folk'));
+    expect(symbol(parts[0])).toHaveAttribute('data-symbol', drawing('Moss Folk'));
     expect(drawing('Moss Folk')).not.toBe(drawing('Human'));
     expect(symbol(parts[1])).not.toBeNull();
   });

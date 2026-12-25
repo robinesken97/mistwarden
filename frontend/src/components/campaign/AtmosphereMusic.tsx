@@ -646,6 +646,7 @@ function usePlaylistEditing(campaignId: string | null, userId: string | undefine
       <ConfirmDialog
         isOpen={deleting !== null}
         title="Delete playlist"
+        icon={Trash2}
         message={campaignId
           ? `Delete “${deleting?.name ?? ''}”? Its tracks stay in your audio. If it is playing, the music stops.`
           : `Delete “${deleting?.name ?? ''}” from every campaign? Its tracks stay in your audio. Where it is playing, the music stops.`}

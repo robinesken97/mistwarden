@@ -23,7 +23,7 @@ import {
   Ellipsis,
   UserPlus,
   PawPrint,
-  Castle,
+  Castle, CircleX
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
 import HitPointsForm, { HitResultLine, useHitResult, useTokenHp } from './tokenCard/HitPointsForm';
@@ -1230,6 +1230,7 @@ export default function InitiativeTracker() {
       <ConfirmDialog
         isOpen={showNextRoundConfirm}
         title="Next round"
+        icon={SkipForward}
         message={`Pass the ${turnsLeft} ${turnsLeft === 1 ? 'turn' : 'turns'} left and start round ${combatState.round + 1}?`}
         confirmLabel="Next round"
         variant="warning"
@@ -1241,6 +1242,7 @@ export default function InitiativeTracker() {
       <ConfirmDialog
         isOpen={skipCardsFor !== null}
         title="Reactions open"
+        icon={SkipForward}
         message="Reaction cards are still open. If you pass, they count as Skip: nobody reacts and the attacks and spells waiting on them go on."
         confirmLabel="Skip and pass"
         variant="warning"
@@ -1252,6 +1254,7 @@ export default function InitiativeTracker() {
       <ConfirmDialog
         isOpen={showEndConfirm}
         title="End combat"
+        icon={CircleX}
         message="End combat and clear initiative order?"
         confirmLabel="End combat"
         variant="danger"

@@ -2,7 +2,7 @@
 /** The stat block: one row with "..." (Edit, View, Remove), the viewer or the editor under it; "Add stat block" without one. */
 
 import { useEffect, useState, type FocusEvent, type ReactNode, useRef } from 'react';
-import { Ellipsis, ScrollText } from 'lucide-react';
+import { Ellipsis, ScrollText, Trash2 } from 'lucide-react';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -71,6 +71,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
       <ConfirmDialog
         isOpen={removing}
         title="Remove stat block"
+        icon={Trash2}
         message="Remove the stat block from this token? This cannot be undone."
         confirmLabel="Remove"
         onConfirm={() => { setRemoving(false); onRemove(); }}

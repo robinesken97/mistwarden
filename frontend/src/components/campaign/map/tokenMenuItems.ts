@@ -12,7 +12,7 @@
 // (utils/tokenCharacter, MapCanvas's move rule) and handed in.
 // ============================================
 
-import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Wind, Zap } from 'lucide-react';
+import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Wind, Zap } from 'lucide-react';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import { submenuRows, type MenuAction, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
@@ -56,6 +56,8 @@ export interface TokenMenuActions {
   remove: (token: Token) => void;
   /** Opens the Teleport card for the token (p08). */
   teleport?: (token: Token) => void;
+  /** Opens the window that places what this caster summoned or raised (map/SummonWindow.tsx). */
+  placeCreatures?: (token: Token) => void;
   /** Opens Push or pull for the token: forced movement (D2, map/PushDialog.tsx). */
   push?: (token: Token) => void;
   /** The GM rolls initiative for these tokens, identical creatures together. */
@@ -116,6 +118,8 @@ export interface TokenMenuView {
   mayTeleport?: boolean;
   /** The viewer may push or pull the token: the GM, or a player with a creature of theirs to push it from (D2); off by default. */
   mayPush?: boolean;
+  /** The token is a character of a 5E campaign, so may have cast a summoning spell; read for the GM alone. */
+  mayPlaceCreatures?: boolean;
   /** What applies of the GM's rare actions on a creature (map/creatureMenu.ts); read for the GM alone. */
   creature?: CreatureMenuView;
   /** The viewer is the token's player and may move it, so sets its height; the GM does in Edit Token. Off by default. */
@@ -187,6 +191,10 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   if (isGM && act.applyEffect) {
     const applyEffect = act.applyEffect;
     play.push(command('apply-effect', 'Apply effect', Sparkles, () => applyEffect(token)));
+  }
+  if (isGM && ctx.mayPlaceCreatures && act.placeCreatures) {
+    const placeCreatures = act.placeCreatures;
+    play.push(command('place-creatures', 'Place creatures', PawPrint, () => placeCreatures(token)));
   }
   // A character's temporary hit points by whoever may grant them; a creature's own only the GM changes.
   if ((token.characterId || isGM) && ctx.mayGrantTemporaryHp) play.push(command('temporary-hp', 'Temporary HP', HeartPlus, () => act.grantTemporaryHp(token)));

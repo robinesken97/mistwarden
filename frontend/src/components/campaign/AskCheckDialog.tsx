@@ -20,12 +20,14 @@ import Field from '@/components/ui/Field';
 import { Input, Select } from '@/components/ui/Input';
 import Modal, { OVER_FOOTER } from '@/components/ui/Modal';
 import { ListScroll } from '@/components/common/ChangeList';
-import { CAP, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { CAP } from '@/components/ui/SettingsBlocks';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { ABILITY_KEYS, ABILITY_LABELS, FIFTH_EDITION_SKILLS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { CHIP } from './EffectTargets';
+import { EditorSwitch } from './EditorWindow';
+import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 
 /** The server's limits (validators/rollRequests.ts, effects.ts). */
 const TARGETS_MAX = 20;
@@ -139,29 +141,27 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
             <>
               <Field label="Skill">
                 {(control) => (
-                  <Select {...control} value={skill} onChange={(e) => { setSkill(e.target.value); setWithAbility(''); }}>
+                  <Select {...control} className={SELECT_BOX} value={skill} onChange={(e) => { setSkill(e.target.value); setWithAbility(''); }}>
                     {FIFTH_EDITION_SKILLS.map((s) => <option key={s.key} value={s.key} data-hint={s.ability.toUpperCase()}>{s.label}</option>)}
                   </Select>
                 )}
               </Field>
               <Field label="With">
                 {(control) => (
-                  <Select {...control} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)}>{abilities}</Select>
+                  <Select {...control} className={SELECT_BOX} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)}>{abilities}</Select>
                 )}
               </Field>
             </>
           ) : (
             <Field label="Ability">
-              {(control) => <Select {...control} value={ability} onChange={(e) => setAbility(e.target.value as AbilityKey)}>{abilities}</Select>}
+              {(control) => <Select {...control} className={SELECT_BOX} value={ability} onChange={(e) => setAbility(e.target.value as AbilityKey)}>{abilities}</Select>}
             </Field>
           )}
           <Field label="DC" error={badDc ? `A whole number from 1 to ${DC_MAX}.` : null}
             hint={kind === 'save' ? 'Left empty, you judge the rolls.' : 'Left empty, you judge the rolls. With one, a group succeeds when at least half of it does.'}>
-            {(control) => <Input {...control} inputMode="numeric" className="min-h-11 text-base" value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />}
+            {(control) => <Input {...control} inputMode="numeric" className={`${NUMBER_BOX} w-18!`} value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />}
           </Field>
-          <SettingsRow label="Show the DC" hint={hasDc ? 'The players asked see it, and whether they made it.' : 'Needs a DC.'} bare>
-            <OnOff label="Show the DC" checked={hasDc && showDc} disabled={!hasDc} onChange={setShowDc} hit44 />
-          </SettingsRow>
+          <EditorSwitch label="Show the DC" hint={hasDc ? 'The players asked see it, and whether they made it.' : 'Needs a DC.'} checked={hasDc && showDc} disabled={!hasDc} onChange={setShowDc} />
         </BlockStack>
       </ListScroll>
       {error && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{error}</p>}

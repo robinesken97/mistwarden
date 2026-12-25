@@ -61,6 +61,8 @@ export interface CharacterOptionRow<T> {
   gameSystem: string | null;
   campaignId: string | null;
   data: T;
+  /** A species' or feat's symbol an administrator picked (utils/optionIcons). */
+  icon?: string | null;
   /** Null for a reader without the right to an imported book's texts. */
   description: string | null;
   featureTexts: Record<string, string> | null;

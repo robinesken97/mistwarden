@@ -5,7 +5,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { Check, Eye, FileText, Images, Library, Loader2, Pencil, Search, type LucideIcon } from 'lucide-react';
+import { Check, Eye, FileText, Images, Library, Loader2, Pencil, Search, type LucideIcon, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { documentFormat, FORMAT_LABEL } from '@/components/documents/DocumentReader';
 import { Hint } from '@/components/ui/Block';
@@ -98,6 +98,7 @@ export function HandoutDialogs({ dialog, h, onClose }: { dialog: HandoutDialog |
       title={title}
       message={message}
       confirmLabel={takenOut ? 'Remove' : 'Delete'}
+      icon={Trash2}
       cancelLabel="Cancel"
       variant={takenOut ? 'warning' : 'danger'}
       onConfirm={() => { onClose(); void h.remove(row); }}

@@ -142,6 +142,7 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
       <ConfirmDialog
         isOpen={!!doomed}
         title="Delete saved roll"
+        icon={Trash2}
         message={`Delete "${doomed?.name ?? 'this roll'}"? It leaves the Saved menu. Nothing you have already rolled is affected.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"

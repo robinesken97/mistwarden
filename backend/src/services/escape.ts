@@ -1,0 +1,178 @@
+// Added for Mistwarden on 2026-12-26.
+// ============================================
+// Breaking free (`effect.escape`): the creature an effect holds spends its
+// action on the check that ends it.
+//
+// - An effect with an `escape` is a check against its DC: of the ability it
+//   names (a net, a web), else a grapple's by a stat block (SRD 5.1, "escape
+//   DC 14"): Strength (Athletics) or Dexterity (Acrobatics), the higher.
+// - A grapple won in a contest (services/turnEconomy.ts) is a contest again:
+//   the higher of the two against the grappler's Athletics. A tie changes
+//   nothing, so the creature stays held (contestWinner).
+//
+// Who may: whoever may act for the token (canControlToken). A player hears the
+// same "Effect not found" of an effect that is not there, not on that token,
+// hidden from them, or on a creature that is not theirs. Only the DM can try one
+// that is hidden: both rolls are then the DMs' alone, and count what only they
+// know of, as a turn hook's save does (services/effectClock.ts). In a fight it takes
+// the action by the rule of the other standard actions (useStandardAction).
+// The server reads both bonuses and rolls. A success ends the effect as its
+// end by the DM does (services/effects.ts endEffect).
+// ============================================
+
+import type { Server } from 'socket.io';
+import type { ActiveEffect } from '@prisma/client';
+import { prisma } from '../config/database';
+import { readTokens } from '../utils/prisma-json';
+import { readEffects, type AbilityKey, type Effect } from '../utils/rules/effects/model';
+import { spendRefusal } from '../utils/featureSpend';
+import { ABILITY_LABELS, formatModifier } from '../utils/rules/fifthEdition';
+import type { EffectEscape } from '../validators/effects';
+import type { Token } from '../websocket/shared';
+import { getState } from '../websocket/initiativeState';
+import { gmRoller, rollForMember, type DiceRoller } from './dice';
+import { playerController, skillCheck } from './effectClock';
+import { endEffect, inForce } from './effects';
+import { memberSent, playersSeeing, sightAudience } from './forcedMove';
+import { resendInitiativeState } from './initiative';
+import { playersSeeNumbers } from './mapAreas';
+import { canControlToken } from './permissions';
+import { checkBonus } from './rollRequests';
+import { campaignSettings, changeEconomy, contestWinner, incapacitatedRefusal, modeOf, spendsSlot, surpriseRefusal, tokenSheet, type EconomyActor, type Outcome } from './turnEconomy';
+
+const refuse = (error: string) => ({ ok: false as const, error });
+const NOT_FOUND = 'Effect not found';
+const BY_HAND = 'The server cannot roll this one: the DM decides whether the creature gets free';
+
+/** What the creature's check is made with: an ability alone, or the skill of a grapple. */
+interface EscapeCheck { ability: AbilityKey; skill?: 'athletics' | 'acrobatics' }
+const ATHLETICS: EscapeCheck = { ability: 'str', skill: 'athletics' };
+const ACROBATICS: EscapeCheck = { ability: 'dex', skill: 'acrobatics' };
+const checkName = ({ ability, skill }: EscapeCheck) => (skill === 'athletics' ? 'Athletics' : skill === 'acrobatics' ? 'Acrobatics' : ABILITY_LABELS[ability]);
+
+export interface Escaped {
+  free: boolean;
+  total: number;
+  /** The DC, for a check against one: who is asked for knows it of their own creature (services/effects.ts projectEffects). */
+  dc?: number;
+  warning?: string;
+}
+
+/** A grapple from a contest, which names no DC. */
+export const isContestGrapple = (effect: Pick<Effect, 'source' | 'modifiers' | 'escape'>): boolean =>
+  !effect.escape && effect.source.kind === 'condition' && effect.source.name.trim().toLowerCase() === 'grapple'
+  && effect.modifiers.some((m) => m.kind === 'condition' && m.condition === 'grappled');
+
+type Placed = { token: Token; mapId: string };
+
+// ── One try per request ──
+
+const answers = new Map<string, Promise<Outcome<Escaped>>>();
+const ANSWER_TTL_MS = 10 * 60 * 1000;
+const ANSWERS_MAX = 5000;
+
+/** Try to get free. Sent again with its `requestId`, the first answer stands: one roll, one action. */
+export async function escapeEffect(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped>> {
+  const key = JSON.stringify([actor.campaignId, actor.userId, data.requestId]);
+  const before = answers.get(key);
+  if (before) return before;
+  if (answers.size >= ANSWERS_MAX) answers.delete(answers.keys().next().value!);
+  const answer = tryEscape(io, actor, data);
+  answers.set(key, answer);
+  const forget = () => { if (answers.get(key) === answer) answers.delete(key); };
+  void answer.then((a) => (a.ok ? void setTimeout(forget, ANSWER_TTL_MS).unref() : forget()), forget);
+  return answer;
+}
+
+/** The tokens of the campaign's maps, the map shown first. */
+async function placedTokens(campaignId: string): Promise<Placed[]> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, maps: { select: { id: true, tokens: true } } } });
+  return (campaign?.maps ?? []).sort((a, b) => Number(b.id === campaign!.currentMapId) - Number(a.id === campaign!.currentMapId))
+    .flatMap((m) => readTokens(m.tokens).map((token) => ({ token, mapId: m.id })));
+}
+
+/** The best of `checks` for this creature by its bonus, the first where they tie; null where nothing gives one. `hiddenToo`: what only the DM knows of counts, in a roll the DMs alone read. */
+async function bestCheck(campaignId: string, token: Token, checks: readonly EscapeCheck[], hiddenToo: boolean): Promise<{ check: EscapeCheck; bonus: number } | null> {
+  const sheet = await tokenSheet(campaignId, token);
+  const row = sheet ? { targetCharacterId: token.characterId!, targetTokenId: null } : { targetCharacterId: null, targetTokenId: token.id };
+  let best: { check: EscapeCheck; bonus: number } | null = null;
+  for (const check of checks) {
+    const bonus = await checkBonus(campaignId, sheet, token, row, { kind: check.skill ? 'skill' : 'ability', ...check }, hiddenToo);
+    if (bonus !== null && (!best || bonus > best.bonus)) best = { check, bonus };
+  }
+  return best;
+}
+
+/** One check, made and logged as a contest's is: it names its creature to those who are sent it, and to nobody else. `dmOnly`: for the DMs alone. */
+async function roll(io: Server, campaignId: string, roller: DiceRoller, { token, mapId }: Placed, { check, bonus }: { check: EscapeCheck; bonus: number }, words: { purpose: string; label?: string }, dmOnly: boolean): Promise<Outcome<{ total: number }>> {
+  const sight = dmOnly || token.visible === false ? null : await playersSeeing(campaignId, token.id);
+  const kept = !!sight && !sight.every;
+  const { expression, floor } = await skillCheck(campaignId, token, check.skill ?? '', check.ability, `1d20${formatModifier(bonus)}`, dmOnly);
+  // Its reroll rules (Lucky), where the roller may use them.
+  const ownRules = !!token.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules'));
+  const rolled = await rollForMember(io, roller, {
+    expression, characterName: token.name, purpose: words.purpose, kind: 'check', tokenId: token.id, mapId,
+    ...(words.label && { label: words.label }),
+    ...(ownRules && { characterId: token.characterId }),
+    ...((kept || dmOnly) && { secret: true }),
+  }, undefined, undefined, undefined, kept ? sightAudience(sight) : undefined, floor);
+  return rolled.ok ? { ok: true, total: rolled.roll.result } : refuse(rolled.error);
+}
+
+async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped>> {
+  const { campaignId } = actor;
+  const gm = actor.role === 'GM';
+  const placed = await placedTokens(campaignId);
+  const own = placed.find((p) => p.token.id === data.tokenId);
+  const row = await prisma.activeEffect.findFirst({ where: { ...inForce(campaignId), id: data.effectId } });
+  const effect = row && readEffects([row.effect])?.[0];
+  if (!own || !row || !effect || !holds(row, own.token)) return refuse(NOT_FOUND);
+  if (!canControlToken(actor.role, own.token.controlledBy, actor.userId) || (!gm && (row.hidden || !(await memberSent(campaignId, actor, own.token.id))))) return refuse(NOT_FOUND);
+  const contest = isContestGrapple(effect);
+  if (!effect.escape && !contest) return refuse('Nothing says how to get free of that');
+
+  const { automation, rules } = await campaignSettings(campaignId);
+  const state = getState(campaignId);
+  const combatant = state.active ? state.combatants.find((c) => c.tokenId === own.token.id) : undefined;
+  const surprised = surpriseRefusal(combatant, rules, 'act');
+  if (surprised) return refuse(surprised);
+  const { refusal, warning } = await incapacitatedRefusal(campaignId, actor.role, own.token);
+  if (refusal) return refuse(refusal);
+
+  // Both sides' numbers before anything is spent.
+  const ability = effect.escape?.ability;
+  const mine = await bestCheck(campaignId, own.token, ability ? [{ ability }] : [ATHLETICS, ACROBATICS], row.hidden);
+  const grappler = contest ? placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId)) : undefined;
+  const theirs = grappler && await bestCheck(campaignId, grappler.token, [ATHLETICS], row.hidden);
+  const holder = theirs && grappler && ((row.hidden || grappler.token.visible === false ? null : await playerController(campaignId, grappler.token.controlledBy ?? null)) ?? await gmRoller(campaignId));
+  if (!mine || (contest && !holder)) return refuse(BY_HAND);
+
+  const spend = !!combatant && spendsSlot(modeOf(automation, 'standardActions'), undefined);
+  if (combatant) {
+    const changed = changeEconomy(campaignId, own.token.id, (e) => (!spend ? null : e.action ? 'The action is used this turn.' : { ...e, action: true }));
+    if (!changed.ok) return changed;
+    if (spend) await resendInitiativeState(io, campaignId);
+  }
+  // The dice did not fall, one side's or the other's: the action is free again.
+  const unspent = async (failed: Outcome<Escaped>): Promise<Outcome<Escaped>> => {
+    if (spend && changeEconomy(campaignId, own.token.id, (e) => ({ ...e, action: false })).ok) await resendInitiativeState(io, campaignId);
+    return failed;
+  };
+
+  const dc = effect.escape?.dc;
+  // The label goes to whoever the roll goes to: the DC only where the campaign shows its players the target numbers.
+  const label = `Escape${dc !== undefined && await playersSeeNumbers(prisma, campaignId) ? ` · DC ${dc}` : ''}`;
+  const tried = await roll(io, campaignId, actor, own, mine, { purpose: `Escape (${checkName(mine.check)})`, label }, row.hidden);
+  if (!tried.ok) return unspent(tried);
+  const against = contest ? await roll(io, campaignId, holder!, grappler!, theirs!, { purpose: 'Athletics (Grapple)' }, row.hidden) : null;
+  if (against && !against.ok) return unspent(against);
+
+  const free = against ? contestWinner(tried.total, against.total) === 'attacker' : tried.total >= dc!;
+  // Over by itself while the dice fell (the area, the spell's end): free all the same. By the rules' own hand, as the DM's: a player may not end a hold themselves.
+  if (free) await endEffect(io, { campaignId, userId: actor.userId, role: 'GM' }, row.id);
+  return { ok: true, free, total: tried.total, ...(dc !== undefined && { dc }), ...(warning && { warning: `${warning}.` }) };
+}
+
+/** Whether the row is on this token, or on the character it is bound to. */
+const holds = (row: Pick<ActiveEffect, 'targetTokenId' | 'targetCharacterId'>, token: Token): boolean =>
+  row.targetTokenId === token.id || (!!row.targetCharacterId && row.targetCharacterId === token.characterId);

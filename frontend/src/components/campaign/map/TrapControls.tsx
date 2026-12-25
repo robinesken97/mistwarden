@@ -22,7 +22,8 @@ import { RowGroup } from '@/components/ui/Row';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { DC_BOX, GHOST_IN_ROW } from './SpellAreaCard';
+import { DC_BOX } from './SpellAreaCard';
+import { GHOST_IN_ROW } from './cardParts';
 import { playersHave, TrapDc, trapName, TrapNoticeCard } from './TrapNotices';
 
 export interface TrapControlsProps {
