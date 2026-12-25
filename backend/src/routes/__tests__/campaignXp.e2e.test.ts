@@ -54,7 +54,7 @@ describe('experience points for the party', () => {
   const preview = (body: Record<string, unknown>, agent: request.Agent = gm) => agent.post(`/api/campaigns/${campaignId}/xp/preview`).send(body);
 
   beforeAll(async () => {
-    const [dm, p, s, x] = await Promise.all(['DM', 'Player', 'Spectator', 'Stranger'].map((n) => createTestUser({ displayName: `XP ${n}` })));
+    const [dm, p, s, x] = await Promise.all(['Owner', 'Player', 'Spectator', 'Stranger'].map((n) => createTestUser({ displayName: `XP ${n}` })));
     users.push(dm.id, p.id, s.id, x.id);
     gmId = dm.id;
     playerId = p.id;
