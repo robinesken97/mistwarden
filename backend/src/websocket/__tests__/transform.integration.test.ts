@@ -161,6 +161,15 @@ describe('Wild Shape', () => {
     expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(2);
   });
 
+  it('at druid 20 without Archdruid, replaced by an optional feature, needs a use left', async () => {
+    await reset(20, 2);
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: druid } });
+    const sheet = data as { featuresAndTraits: unknown[] };
+    const other = { name: 'Test Other', replaces: 'Archdruid', origin: { kind: 'class', owner: 'Druid' } };
+    await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, featuresAndTraits: [...sheet.featuresAndTraits, other] }) } });
+    expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/No uses of Wild Shape left/) });
+  });
+
   it('refuses a creature of a library source the campaign does not list, as one that is not there', async () => {
     const tag = `custom:hidden-${runId}`;
     await prisma.librarySource.create({ data: { tag, edition: '2014' } });

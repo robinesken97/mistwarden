@@ -124,6 +124,8 @@ describe('reach', () => {
     ];
     // From x 3 (next to x 2, 15 ft from x 0) to x 4.
     expect(reachesLeft(hero, { x: 3, y: 0 }, foes, GRID).map((t) => t.id)).toEqual(['near']);
+    // Nor one on the other plane.
+    expect(reachesLeft(hero, { x: 3, y: 0 }, [token('ghost', 2, { layer: 'spirit' }), token('near', 2)], GRID).map((t) => t.id)).toEqual(['near']);
     // From x 1 (inside every reach) to x 4: the reach-10 foe too.
     expect(reachesLeft(hero, { x: 1, y: 0 }, foes, GRID).map((t) => t.id)).toEqual(['near', 'far']);
     expect(sideOf(token('x', 0, { disposition: 'neutral' }))).toBeNull();

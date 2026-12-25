@@ -483,7 +483,7 @@ describe('an incapacitated creature acts no more', () => {
 
   it('the DM acts all the same and is told', async () => {
     expect(await call(gm, 'economy.use', { tokenId: 'mira', action: 'dodge' })).toMatchObject({ ok: true, warning: 'Stunned: no actions', economy: { action: true } });
-    expect(await call(gm, 'combat.request', { ...attack, mapId })).toMatchObject({ ok: true, warning: 'Stunned: no actions' });
+    expect(await call(gm, 'combat.request', { ...attack, mapId })).toMatchObject({ ok: true, warning: 'Stunned: no actions. The action is used this turn' });
     clearContests();
     fight();
     expect(await call(gm, 'contest.start', { tokenId: 'mira', targetTokenId: 'ogre', mapId, kind: 'shove', shove: 'prone' })).toMatchObject({ ok: true, warning: 'Stunned: no actions.' });

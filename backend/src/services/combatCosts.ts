@@ -1,0 +1,359 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What a combat request (services/combatEvents.ts) takes of its actor's turn, and what of it is against the rules: read
+ * here from the sheet, the stat block, the spell's library row and the effects on the actor; services/turnCosts.ts counts.
+ *
+ * - In a fight only, and only on the actor's own turn, a reaction spell aside. An attack asked for as a reaction, a stat
+ *   block's reaction or legendary action, a save with nothing named behind it, and healing with no spell take nothing.
+ * - `automation.standardActions` rules it: `auto` marks and refuses what is over, `suggest` marks and warns in the answer,
+ *   `manual` does neither. The DM is warned, never refused.
+ * - How many attacks the Attack action gives: the sheet's `attackCount` modifiers (Extra Attack), a stat block's
+ *   Multiattack, in a form the form's (Wild Shape keeps the class's Extra Attack, the higher of the two counts).
+ * - A spell that is not prepared is told the same way, outside a fight too: only a levelled spell the sheet lists, for a
+ *   class that prepares; not one cast as a ritual, from an item or a scroll, or that a feature gives.
+ *   shortcut: a spell the sheet does not list at all is let through: nothing there says whether an item gives it.
+ * - `goesOn`: the attack or damage of a spell cast earlier is no cast. While the spell runs on the caster it takes the slot
+ *   its text names (runningSpells.ts) and asks for nothing else; where it does not run, that is told and it counts as a cast.
+ * - A DM's secret request marks nothing (services/combatEvents.ts), nor does a save that is part of a stat block's hit.
+ * - `castFrom` 'item', 'scroll' and 'feature' are the client's word, as `cover` is: a scroll is off the sheet once read.
+ */
+
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import { baseEntryName, entriesOf, multiattackOf } from '../utils/creatureActions';
+import { heldEffectsOn } from '../utils/sheetConditions';
+import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
+import { collectModifiers } from '../utils/rules/effects/evaluate';
+import { attacksPerActionOf, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
+import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
+import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
+import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
+import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
+import { sheetTotalLevel } from '../utils/rules/effects/formula';
+import { sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
+import { getState, type CombatState } from '../websocket/initiativeState';
+import type { Token } from '../websocket/shared';
+import type { CastFrom, TurnFields } from '../validators/combatEvent';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
+import { playerController } from './effectClock';
+import { RUNNING_SPELLS } from './runningSpells';
+import { formCreatureOf, formOf, formSheetModifiers } from './transform';
+import { giveBack, giveRayBack, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
+
+/** What of a spell's library row a cost is read from. */
+export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
+
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+const lower = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+
+/** The effects in force on a creature that its player may know of, whoever acts with it: one the DM keeps hidden would show by the attack it gives. All of them on the DM's own. */
+export async function effectsKnownOn(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'controlledBy'>): Promise<Effect[]> {
+  const player = await playerController(campaignId, token.controlledBy ?? null);
+  return (await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }))
+    .filter((h) => !h.effect.off && !(player && h.hidden)).map((h) => h.effect);
+}
+
+// ── How many attacks ──
+
+/** The attacks a stat block's Multiattack gives (utils/creatureActions.ts multiattackOf); one without it, null where its text does not say how many. */
+export function multiattackCount(statBlock: unknown): number | null {
+  const multi = multiattackOf(statBlock);
+  if (!multi) return 1;
+  // Read only in part ("If it has a shortsword drawn, it can also ..."): there may be more, so nothing is over.
+  if (!multi.complete) return null;
+  return multi.steps.reduce((sum, s) => sum + (s.kind === 'attack' ? s.count : 0), 0) || null;
+}
+
+/** The attacks of the Attack action itself: Extra Attack's, in a form only where it keeps its mind; one for a creature without a sheet. */
+export async function attackActionCount(sheet: unknown, held: readonly Effect[]): Promise<number> {
+  if (!sheet) return 1;
+  const form = formOf(sheet);
+  return attacksPerActionOf(form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held }), sheet)?.count ?? 1;
+}
+
+/** The weapon attacks a creature makes with its action, and whether a Multiattack gives them (`multi`); null where its stat block does not say how many. */
+export async function attackCountOf(block: unknown, sheet: unknown, held: readonly Effect[]): Promise<{ count: number | null; multi?: true }> {
+  const own = await attackActionCount(sheet, held);
+  const count = block ? multiattackCount(block) : 1;
+  return count === null || count > own ? { count, multi: true } : { count: own };
+}
+
+// ── A weapon attack ──
+
+const OFF_HAND_NAME = new RegExp(`\\s*\\(${OFF_HAND}\\)\\s*$`, 'i');
+
+/** What the attack is made with, as the bonus attacks' rules ask: the request's properties, else the SRD's by its name. */
+function weaponFacts(request: CombatAttackRequest): { unarmed: boolean; light: boolean; monk: boolean; melee: boolean } {
+  const name = (request.weapon?.name ?? '').replace(OFF_HAND_NAME, '');
+  const srd = srdWeaponByName(name);
+  const properties = (request.weaponAttack?.properties ?? srd?.properties ?? []).map(lower);
+  const has = (word: string) => properties.some((p) => p.startsWith(word));
+  const ranged = has('ammunition') || srd?.ranged === true;
+  const unarmed = lower(name) === lower(UNARMED_STRIKE);
+  return {
+    unarmed, light: has('light') && !ranged,
+    // SRD 5.1, Monk: "shortswords and any simple melee weapons that don't have the two-handed or heavy property".
+    monk: unarmed || (!!srd && !ranged && (/\bshortsword\b/i.test(name) || (srd.category === 'simple' && !has('two-handed') && !has('heavy')))),
+    melee: !ranged && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
+  };
+}
+
+const berserker = (sheet: unknown): boolean =>
+  hasFeature(sheet, 'Frenzy') || (sheetClassLevel(sheet, 'barbarian') >= 3 && list(rec(sheet).classes).some((c) => /\bberserker\b/.test(lower(rec(c).subclass))));
+
+const raging = (sheet: unknown, held: readonly Effect[]): boolean => statesOn({ sheet, applied: held }).has(RAGE_STATE);
+
+/** What a bonus attack asks of the character itself (what it asks of the turn is turnCosts.ts bonusNeeds). A creature without a sheet has the DM's word. */
+function bonusProblem(by: BonusAttack, facts: ReturnType<typeof weaponFacts>, sheet: unknown, held: readonly Effect[]): string | null {
+  if (!sheet) return null;
+  const monk = sheetClassLevel(sheet, 'monk');
+  if (by === 'martialArts' || by === 'flurry') {
+    if (by === 'martialArts' && monk < 1 && !hasFeature(sheet, 'Martial Arts')) return 'This character does not have Martial Arts';
+    if (by === 'flurry' && monk < 2 && !hasFeature(sheet, 'Flurry of Blows')) return 'This character does not have Flurry of Blows';
+    return facts.unarmed ? null : 'That bonus attack is an unarmed strike';
+  }
+  if (by !== 'frenzy') return null;
+  if (!berserker(sheet)) return 'This character does not have Frenzy';
+  if (!raging(sheet, held)) return 'Frenzy needs a rage';
+  return facts.melee ? null : 'Frenzy\'s bonus attack is made with a melee weapon';
+}
+
+/** Haste itself, not the lethargy after it: on the table, or on the sheet's own list. */
+const isHasted = (sheet: unknown, held: readonly Effect[]): boolean =>
+  held.some((e) => lower(e.name) === 'haste') || list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === 'haste');
+
+/** Which list of the stat block the entry a request names stands in; undefined for none. */
+function entryList(statBlock: unknown, name: string | undefined): 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'traits' | undefined {
+  const key = name && lower(baseEntryName(name));
+  if (!key) return undefined;
+  return (['actions', 'bonusActions', 'reactions', 'legendaryActions', 'traits'] as const).find((l) => entriesOf(statBlock, l).some((e) => lower(baseEntryName(e.name)) === key));
+}
+
+// ── A cast ──
+
+/** Why this spell may not be cast because it is not prepared, or null. */
+export function preparedProblem(sheet: unknown, spell: { id?: string; name: string }, row: Pick<CostRow, 'level' | 'classes' | 'ritual'> | null, castFrom: CastFrom | undefined, edition?: string): string | null {
+  if (castFrom && castFrom !== 'ritual') return null;
+  if (row?.level === 0 || !fifthEditionPreparedMax(sheet, edition).prepares) return null;
+  // A cantrip kept by name, a spell a feature gives and one the sheet does not list have no level here: none of them is prepared.
+  const rows = sheetSpellsNamed(sheet, spell).map((s) => s as typeof s & { level?: unknown; prepared?: boolean; alwaysPrepared?: boolean; ritual?: boolean });
+  if (rows.some((r) => typeof r.level !== 'number' || r.level < 1 || isPrepared(r) || !spellIsToPrepare(sheet, spellClass(sheet, r, row?.classes) ?? r.class, row?.classes, edition))) return null;
+  if (castFrom === 'ritual' && rows.some((r) => ritualCastable(sheet, { ...r, ritual: r.ritual === true || row?.ritual === true }))) return null;
+  return `${spell.name} is not prepared`;
+}
+
+/** The slot a casting time names; a minute or longer takes the action each turn (SRD 5.1, Longer Casting Times); null where none is known. */
+function castSlot(castingTime: string | null | undefined, quickened: boolean): 'action' | 'bonus' | 'reaction' | null {
+  if (quickened) return 'bonus';
+  const kind = spellCostKind(castingTime);
+  if (kind !== 'other') return kind;
+  return /\b(?:minutes?|hours?)\b/i.test(castingTime ?? '') ? 'action' : null;
+}
+
+/**
+ * The attacks one cast makes: the library's count with its step per slot level, else one, and one more for Twinned Spell.
+ * Eldritch Blast's text counts its beams by the character's level (SRD 5.1: two at 5th, three at 11th, four at 17th), which no
+ * row holds; undefined for a caster without a sheet, whose level is not known.
+ */
+function raysOf(row: CostRow, spell: { slotLevel?: number }, sheet: unknown, twinned: boolean): number | undefined {
+  if (lower(row.name) === 'eldritch blast' && !row.projectiles) {
+    const level = sheetTotalLevel(sheet);
+    return sheet ? 1 + [5, 11, 17].filter((from) => level >= from).length : undefined;
+  }
+  return (row.projectiles ? row.projectiles + (row.projectilesPerSlot ?? 0) * Math.max(0, (spell.slotLevel ?? row.level) - row.level) : 1) + (twinned ? 1 : 0);
+}
+
+function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, row: CostRow | null, group: string | null): TurnCost {
+  const own = sheet ? sheetSpellsNamed(sheet, spell).map(rec) : [];
+  const castingTime = row?.castingTime ?? own.map((s) => s.castingTime).find((t): t is string => typeof t === 'string');
+  const cantrip = row ? row.level === 0 : list(rec(rec(sheet).spellcasting).cantrips).some((name) => lower(name) === lower(spell.name));
+  const rays = request.kind === 'attack' && row ? raysOf(row, spell, sheet, request.casting?.metamagic?.includes('Twinned Spell') === true) : undefined;
+  return {
+    kind: 'cast', slot: castSlot(castingTime, request.casting?.metamagic?.includes('Quickened Spell') === true), cantrip,
+    ...(group && { group }), ...(rays !== undefined && { rays }),
+  };
+}
+
+/**
+ * Whether a spell of its own runs on its caster: concentrated on (the sheet's, or a row it holds), or an effect of it on the
+ * caster (Spiritual Weapon) that no other creature put there. An effect the player keeps on the sheet names no caster: it counts for a
+ * spell the sheet lists.
+ */
+async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
+  const name = lower(spell.name);
+  const held = rec(rec(sheet).concentration);
+  if (lower(held.spell) === name || (!!spell.id && held.librarySpellId === spell.id)) return true;
+  const casting = rec(rec(sheet).spellcasting);
+  const known = [...list(casting.spells).map((s) => rec(s).name), ...list(casting.cantrips)].some((n) => lower(n) === name);
+  if (known && list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === name)) return true;
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), OR: [{ concentrationOf: caster.characterId ?? caster.id }, caster.characterId ? { targetCharacterId: caster.characterId } : { targetTokenId: caster.id }] },
+    select: { effect: true, concentrationOf: true, sourceCharacterId: true, sourceTokenId: true },
+  });
+  const own = (row: (typeof rows)[number]) => {
+    if (row.concentrationOf) return row.concentrationOf === (caster.characterId ?? caster.id);
+    if (row.sourceCharacterId) return row.sourceCharacterId === caster.characterId;
+    return !row.sourceTokenId || row.sourceTokenId === caster.id;
+  };
+  return rows.some((row) => own(row) && readEffects([row.effect])?.some((e) => !e.off && e.source.kind === 'spell' && lower(e.source.name) === name));
+}
+
+// ── The claim ──
+
+/** What a request asks of the turn, worked out before anything is rolled. */
+export interface TurnClaim {
+  cost: TurnCost | null;
+  /** What is against the rules whatever is left of the turn. */
+  problems: string[];
+  mode: AutomationMode;
+  spend: boolean;
+  /** A player in auto is refused; else the asker is told. */
+  strict: boolean;
+  /** A Frenzy attack in a rage: the character is in a frenzy from here on (startFrenzy). */
+  frenzy: boolean;
+}
+
+const inFight = (state: CombatState, tokenId: string) => state.active && state.combatants.some((c) => c.tokenId === tokenId);
+
+/** What `request` by `actor` asks of its turn. `rayOfThisTurn`: a later attack of a cast begun this turn. Null where the campaign counts nothing (manual, or no 5E). */
+export async function turnClaim(
+  { campaignId, role, gameSystem }: { campaignId: string; role: string | undefined; gameSystem: string | null },
+  request: CombatRequest & TurnFields,
+  actor: Token,
+  { sheet, spellRow, groupId, rayOfThisTurn, settings }: { sheet: unknown; spellRow: () => Promise<CostRow | null>; groupId: string | null; rayOfThisTurn: boolean; settings: CampaignSettings },
+): Promise<TurnClaim | null> {
+  const mode = modeOf(settings.automation, 'standardActions');
+  if (mode === 'manual' || (gameSystem && gameSystem !== 'FIFTH_EDITION')) return null;
+  const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', frenzy: false };
+  const problem = (text: string | null) => { if (text) claim.problems.push(text); };
+
+  if (request.spell) {
+    if (rayOfThisTurn) return { ...claim, cost: { kind: 'ray', group: groupId! } };
+    const row = await spellRow();
+    if (request.goesOn) {
+      // The library's row decides which spell is meant: the request's name is only its label.
+      if (await spellRuns(campaignId, actor, sheet, row ?? request.spell)) {
+        const slot = RUNNING_SPELLS[lower(row?.name ?? request.spell.name)] ?? request.goesOn.slot;
+        // Damage that comes by itself is asked for as a save and takes nothing; anything done with the spell takes something.
+        if (!slot && request.kind !== 'save' && request.kind !== 'cast') problem(`Name what going on with ${request.spell.name} takes: an action or a bonus action`);
+        return { ...claim, cost: slot ? { kind: 'slot', slot, ...(groupId && { group: groupId }) } : null };
+      }
+      problem(`${request.spell.name} does not run on this creature`);
+    }
+    if (sheet) problem(preparedProblem(sheet, request.spell, row, request.castFrom));
+    if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) claim.cost = castCost(request, request.spell, sheet, row, groupId);
+    return claim;
+  }
+  if (!inFight(getState(campaignId), actor.id)) return claim;
+
+  const block = sheet ? (await formCreatureOf(sheet))?.statBlock : actor.statBlock;
+  if (request.kind === 'save') {
+    const from = entryList(block, request.action?.name);
+    if (from === 'bonusActions') claim.cost = { kind: 'slot', slot: 'bonus' };
+    else if (from === 'actions') {
+      const named = lower(baseEntryName(request.action!.name));
+      // The save a hit asks for (a poisonous bite) is part of the attack, which took its own.
+      if (entriesOf(block, 'actions').some((e) => lower(baseEntryName(e.name)) === named && /\bto hit\b/i.test(e.description))) return claim;
+      const part = multiattackOf(block)?.steps.some((s) => s.kind === 'use' && !!s.action && lower(baseEntryName(s.action)) === named);
+      claim.cost = part ? { kind: 'multiattackUse', count: multiattackCount(block), multi: true } : { kind: 'slot', slot: 'action' };
+    }
+    return claim;
+  }
+  if (request.kind !== 'attack' || request.reaction) return claim;
+
+  const from = entryList(block, request.weapon?.name);
+  if (from === 'legendaryActions' || from === 'reactions') return claim;
+  const facts = weaponFacts(request);
+  const held = await effectsKnownOn(campaignId, actor);
+  const by = request.bonus ?? (OFF_HAND_NAME.test(request.weapon?.name ?? '') ? 'offHand' as const : from === 'bonusActions' ? 'feature' as const : undefined);
+  if (by) {
+    const missing = bonusProblem(by, facts, sheet, held);
+    problem(missing);
+    claim.cost = { kind: 'bonusAttack', by, light: facts.light };
+    claim.frenzy = by === 'frenzy' && !missing && !!sheet;
+    return claim;
+  }
+  claim.cost = {
+    kind: 'attack', ...await attackCountOf(block, sheet, held), light: facts.light, monk: facts.monk,
+    hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
+  };
+  return claim;
+}
+
+/** What a feature used on the turn asks of it (services/featureHeal.ts): its action or bonus action. Null as turnClaim's. */
+export function slotClaim(role: string | undefined, gameSystem: string | null, settings: CampaignSettings, slot: 'action' | 'bonus', spend: boolean | undefined): TurnClaim | null {
+  const mode = modeOf(settings.automation, 'standardActions');
+  if (mode === 'manual' || (gameSystem && gameSystem !== 'FIFTH_EDITION')) return null;
+  return { cost: { kind: 'slot', slot }, problems: [], mode, spend: spendsSlot(mode, spend), strict: mode === 'auto' && role !== 'GM', frenzy: false };
+}
+
+/**
+ * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
+ * `undo` gives the payment back (null where nothing was counted).
+ */
+export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null } | { ok: false; error: string } {
+  if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
+  const { cost } = claim;
+  const state = getState(campaignId);
+  const ownTurn = state.currentTokenId === tokenId;
+  const counts = !!cost && inFight(state, tokenId) && (ownTurn || (cost.kind === 'cast' && cost.slot === 'reaction'));
+  if (!counts) return { ok: true, warnings: claim.problems, undo: null };
+  const warnings = [...claim.problems];
+  const counted = changeEconomy(campaignId, tokenId, (e) => {
+    const { economy, problems } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
+    if (claim.strict && problems.length > 0) return problems[0];
+    warnings.push(...problems);
+    return economy;
+  });
+  if (!counted.ok) return counted;
+  // A ray refused nothing and counted nothing where the cast is over its rays: nothing to give back then.
+  const back = cost.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof counted.economy) => giveRayBack(e, cost.group)) : (e: typeof counted.economy) => giveBack(e, eventId);
+  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok) };
+}
+
+// ── Help and Frenzy ──
+
+/** The effects of Help on `target` that name this ally. */
+async function helpRows(campaignId: string, ally: Pick<Token, 'id'>, target: Pick<Token, 'id' | 'characterId'>): Promise<string[]> {
+  if (modeOf((await campaignSettings(campaignId)).automation, 'standardActions') === 'manual') return [];
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }) }, select: { id: true, effect: true },
+  });
+  return rows.filter((row) => readEffects([row.effect])?.some((e) => e.name === HELPED_AGAINST && e.source.name === 'Help' && e.source.id === ally.id)).map((r) => r.id);
+}
+
+/** After a DM's secret attack, whose end of Help the table would see: what the DM is told to do, or null where there is none. */
+export const helpStands = async (campaignId: string, ally: Pick<Token, 'id'>, target: Pick<Token, 'id' | 'characterId'>): Promise<string | null> =>
+  ((await helpRows(campaignId, ally, target)).length > 0 ? 'The Help for this attack still stands, as the attack is secret: end it by hand' : null);
+
+/**
+ * SRD 5.1, Help: "the first attack roll is made with advantage", so the effect is over once the ally it names has attacked
+ * its target, whoever the attack hits or misses. Not where the campaign keeps standard actions by hand.
+ */
+export async function endHelp(io: Server, campaignId: string, ally: Pick<Token, 'id'>, target: Pick<Token, 'id' | 'characterId'>): Promise<void> {
+  const over = await helpRows(campaignId, ally, target);
+  if (over.length === 0) return;
+  const ended: EndedRow[] = [];
+  await endRows(prisma, { campaignId, id: { in: over } }, ended);
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
+}
+
+/** The effect a character in a frenzy carries until its rage ends (services/frenzy.ts gives it its exhaustion then). */
+export const FRENZY = 'Frenzy';
+
+/** The first Frenzy attack of a rage: the character is in a frenzy, on the table for its owner and the DM to see. The attack (`eventId`) keeps the effect's id, so taking it back takes both. */
+export async function startFrenzy(io: Server, member: { campaignId: string; userId: string }, actor: Token, eventId: string): Promise<void> {
+  if ((await effectsKnownOn(member.campaignId, actor)).some((e) => baseFeatureName(e.name) === baseFeatureName(FRENZY))) return;
+  const put = await applyEffect(io, { ...member, role: 'GM' }, {
+    targets: [{ tokenId: actor.id }], sourceTokenId: actor.id,
+    effect: { name: FRENZY, source: { kind: 'feature', name: FRENZY }, modifiers: [], duration: { until: 'manual' } },
+  });
+  const frenzy = put.ok ? put.created[0] : undefined;
+  if (frenzy) changeEconomy(member.campaignId, actor.id, (e) => ({ ...e, ...(e.counted && { counted: e.counted.map((act) => (act.id === eventId ? { ...act, frenzy } : act)) }) }));
+}
+

@@ -417,6 +417,7 @@ model Campaign {
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
   tables              CampaignTable[]
+  itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
   triggerCards        TriggerCard[]
@@ -700,6 +701,7 @@ model Character {
 
   deathSaveProposals DeathSaveProposal[]
   activeEffects      ActiveEffect[]
+  itemSecrets        ItemSecret[]
 
   // Metadata
   createdAt DateTime @default(now())
@@ -1893,4 +1895,30 @@ model CampaignTable {
   updatedAt DateTime @updatedAt
 
   @@index([campaignId])
+}
+
+// Mistwarden, 2026-12-26: what an item on a 5E sheet truly is while its player
+// does not know (services/itemSecrets.ts). The sheet's own row holds only what
+// the player may know; no player path reads this table. It outlives the
+// character's leaving the campaign, and fits again when it returns there.
+model ItemSecret {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  /// 'unidentified'
+  kind        String
+  /// The name the sheet's row was given; a row is found by it
+  visibleName String
+  /// The true inventory row, as Identify writes it onto the sheet
+  trueRow     Json
+
+  createdAt DateTime @default(now())
+
+  @@index([campaignId, characterId])
+  @@index([characterId])
 }

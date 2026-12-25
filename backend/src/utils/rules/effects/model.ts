@@ -189,6 +189,8 @@ export type Modifier =
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
   | { kind: 'spellMod'; mod: SpellMod }
+  /** Hit points the feature gives when its holder uses it (heal.ts; the server heals, services/featureHeal.ts). */
+  | ({ kind: 'heal' } & FeatureHeal)
   /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). */
   | { kind: 'critRange'; min: number; when?: StateTag[] }
   /**
@@ -267,7 +269,7 @@ export interface AuraGrants {
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
 }
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction', 'noReactions', 'defensePierce'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction', 'noReactions', 'defensePierce'];
 
 /**
  * A spell modifier, by what it does:
@@ -285,6 +287,32 @@ export type SpellMod =
   | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
   | { do: 'maximize'; on: 'healing' }
   | { do: 'saveHalf'; cantrip: true };
+
+/** Whom a feature heals: its holder, one creature, or several the points are shared out among. */
+export const HEAL_TARGETS = ['self', 'one', 'several'] as const;
+/** The creature types a feature's healing may do nothing for. */
+export const HEAL_NOT_ON = ['undead', 'construct'] as const;
+/**
+ * A feature's healing. How much: `dice` and `amount` added up (Second Wind: 1d10 + the fighter level), or `points` its user
+ * chooses from: `'pool'` the feature's own pool (Lay on Hands), a formula what one use shares out (Preserve Life: 5 x the
+ * cleric level). `feet` is its range, 5 for a touch; `atMostHalf`: no creature above half of its hit point maximum; `notOn`:
+ * no effect on these. `temp`: temporary hit points instead. `action`: what it takes of the turn. A use costs `cost` where
+ * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
+ * points end one disease or one poison instead.
+ */
+export interface FeatureHeal {
+  dice?: DiceFormula;
+  amount?: Formula;
+  points?: 'pool' | Formula;
+  to: (typeof HEAL_TARGETS)[number];
+  feet?: number;
+  atMostHalf?: true;
+  notOn?: Array<(typeof HEAL_NOT_ON)[number]>;
+  temp?: true;
+  action: 'action' | 'bonus';
+  cost?: FeatureCost;
+  cure?: number;
+}
 
 /**
  * A rest hook, by what it does:
