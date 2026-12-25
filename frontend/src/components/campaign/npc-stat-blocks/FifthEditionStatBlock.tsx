@@ -251,7 +251,7 @@ function ActionSection({ title, items, kind, onRoll }: {
         {items.map((item, i) => (
           <div key={i} className="leading-snug">
             <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
-            <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown>{item.description}</Markdown></span>
+            <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown terms>{item.description}</Markdown></span>
             <RollButtons rolls={onRoll && kind && item.name ? rollsOf(item) : []} onRoll={(expression, purpose) => onRoll?.(expression, purpose)} />
           </div>
         ))}
@@ -285,7 +285,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     <div className="flex flex-col gap-4">
       {items.map((item) => (
         <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
-          <span className="font-bold text-ink">{item.name}.</span> <Markdown>{item.description}</Markdown>
+          <span className="font-bold text-ink">{item.name}.</span> <Markdown terms>{item.description}</Markdown>
         </div>
       ))}
     </div>

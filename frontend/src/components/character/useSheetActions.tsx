@@ -492,7 +492,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const options = [...metamagic, ...(request.overchannel ? [OVERCHANNEL] : [])];
     const change = (sheet: FifthEditionCharacterData) => {
       // An innate spell spends its own use, not a slot.
-      const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
+      const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true, request.slotPool) : sheet;
       const charged = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
       if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, charged.overchannelUsed ?? 0);
       // Read again on the sheet as stored: gone meanwhile (cast from a second page), it refuses the cast as a slot that is gone does.

@@ -31,7 +31,7 @@ import { playedGameSystem } from '@/constants/game-systems';
 import type { TokenTemplate, NpcStatBlock, Campaign } from '@/types';
 import { TokenType, AssetType, AssetScope, CampaignRole } from '@/types';
 import type { TokenDisplayMode } from '@/types';
-import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
+import StatBlockEditor, { type StatSection } from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
@@ -512,6 +512,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
     (editingTemplate?.statBlock as NpcStatBlock | null) ?? null
   );
   const [showStatBlock, setShowStatBlock] = useState(false);
+  const statSection = useState<StatSection>('stats');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -679,7 +680,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
           </Button>
           {showStatBlock && statBlock && (
             <div className="pt-3">
-              <StatBlockEditor statBlock={statBlock} onChange={setStatBlock} gameSystem={playedGameSystem(campaign?.gameSystem)} />
+              <StatBlockEditor statBlock={statBlock} onChange={setStatBlock} gameSystem={playedGameSystem(campaign?.gameSystem)} sectionState={statSection} />
               <Button type="button" variant="soft" className="mt-2 w-full text-danger-ink!" onClick={() => { setStatBlock(null); setShowStatBlock(false); }}>
                 <Trash2 aria-hidden="true" className="size-4" /> Clear stat block
               </Button>

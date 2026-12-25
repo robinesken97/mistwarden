@@ -5,7 +5,7 @@
  * spell whose text the server keeps from a player.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { SpellSummary, SpellTemplate } from '@/types/spells';
@@ -101,6 +101,7 @@ describe('the spells a spellbook prints', () => {
     expect(cut.text.length).toBeLessThanOrEqual(CARD_TEXT_MAX + 1);
     expect(cut.text.endsWith('word…')).toBe(true);
     expect(cardText('Short.')).toEqual({ text: 'Short.', cut: false });
+    expect(cardText('One.\n\nTwo.')).toEqual({ text: 'One.\nTwo.', cut: false });
   });
 });
 
@@ -121,7 +122,7 @@ describe('the print view', () => {
 
   it('prints the spellbook as cards, nine to a page, a new page for the spellbook', async () => {
     const { container } = renderPage('?show=both&layout=cards');
-    await waitFor(() => expect(screen.getByRole('button', { name: /print \/ save as pdf/i })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
     const spellbook = container.querySelector('section[data-print-part="spells"]')!;
     expect(spellbook.classList.contains('print-page')).toBe(true);
     expect(spellbook.querySelectorAll('.print-card-page').length).toBe(1);
@@ -163,12 +164,26 @@ describe('the print view', () => {
     expect(await screen.findByText('Brann')).toBeInTheDocument();
     const rows = screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling!.querySelectorAll('tbody tr');
     expect([...rows].map((row) => [...row.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
-      ['Fist', '+5', '1d1+3 bludgeoning', '—'],
-      ['Shortsword' + 'finesse, light', '+5', '1d6+3 piercing', '5 ft'],
-      ['Dagger' + 'finesse, light, thrown 20/60 ft', '+5', '1d4+3 piercing', '5 ft'],
-      ['Dagger (Off-hand)' + 'finesse, light, thrown 20/60 ft, bonus action', '+5', '1d4 piercing', '5 ft'],
-      ['Unarmed Strike', '+5', '4 bludgeoning', '5 ft'],
+      ['Fist', '+5', '1d1 + 3', '—'],
+      ['Shortsword ', '+5', '1d6 + 3', '5 ft'],
+      ['Dagger ', '+5', '1d4 + 3', '20/60 ft'],
+      ['Off-hand ', '+5', '1d4', '20/60 ft'],
+      ['Unarmed Strike', '+5', '4', '5 ft'],
     ]);
+    expect([...rows].map((row) => row.querySelector('.pp-facts')?.getAttribute('aria-label'))).toEqual([undefined, 'Finesse, Light', 'Finesse, Light, Thrown', 'Bonus action', undefined]);
+  });
+
+  it('keeps a damage typed as words as it stands, and lets a long list of conditions break', async () => {
+    const hero = fifthEditionCharacter({
+      characterName: 'Brann', conditions: ['Blinded', 'Charmed', 'Deafened'], inventory: [],
+      attacks: [{ name: 'Oar', attackBonus: 2, damageRoll: '1d8 (1d10 two-handed)', damageType: 'bludgeoning' }],
+    });
+    renderPage('?show=sheet', { ...hero, campaignId: null });
+    expect(await screen.findByText('1d8 (1d10 two-handed) bludgeoning')).toBeInTheDocument();
+    // The space stands between the names, not inside one that keeps its line.
+    const names = [...document.querySelectorAll('.pp-one')].filter((n) => /Blinded|Charmed|Deafened/.test(n.textContent!));
+    expect(names.map((n) => n.textContent)).toEqual(['Blinded,', 'Charmed,', 'Deafened']);
+    expect(names[1].previousSibling?.textContent).toBe(' ');
   });
 
   it('prints a character outside any campaign from the sheet alone', async () => {
@@ -199,7 +214,7 @@ describe('the print view’s Form PDF', () => {
     renderPage('?show=sheet');
     expect(await screen.findByText('Ilsa')).toBeInTheDocument();
     await waitFor(() => expect(api.getServerConfig).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: /form pdf/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
   });
 
   it('fills the server’s form and opens it in the tab opened at the tap', async () => {
@@ -216,9 +231,11 @@ describe('the print view’s Form PDF', () => {
     URL.revokeObjectURL = vi.fn();
 
     renderPage('?show=sheet');
-    (await screen.findByRole('button', { name: /form pdf/i })).click();
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /form pdf/i }));
     expect(open).toHaveBeenCalledWith('', '_blank');
     await waitFor(() => expect(tab.location.href).toBe('blob:filled'));
+    await screen.findByRole('link', { name: 'Download' });
     const back = await PDFDocument.load(await filled!.arrayBuffer());
     expect(back.getForm().getTextField('CharacterName').getText()).toBe('Ilsa');
     expect(screen.getByRole('link', { name: 'Open the filled form' })).toHaveAttribute('href', 'blob:filled');
@@ -231,9 +248,29 @@ describe('the print view’s Form PDF', () => {
     const data = c.data as Record<string, unknown>;
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
-    expect(container).toHaveTextContent('Wizard · Ability Intelligence · Save DC 15 · Attack +7');
-    expect(container).toHaveTextContent('Cleric · Ability Wisdom · Save DC 14 · Attack +6');
+    expect(container).toHaveTextContent('Wizard Ability INT Save DC 15 Attack +7');
+    expect(container).toHaveTextContent('Cleric Ability WIS Save DC 14 Attack +6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
+  });
+
+  it('prints weapon properties as symbols named under the table, a thrown distance as the range', () => {
+    const c = wizard();
+    const row = (name: string, properties: string[], more = {}) => ({ name, attackBonus: 5, damageRoll: '1d6', damageType: 'piercing', range: 5, properties, ...more });
+    const { container } = render(<PrintSheet character={c} derived={[row('Javelin', ['thrown 30/120']), row('Hooked spear', ['versatile', 'barbed'], { notes: 'Light, finesse.' }), row('Old axe', [], { notes: 'Light, chipped.' })] as never} />);
+    const cells = [...container.querySelectorAll('.pp-values tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent!.trim()));
+    const named = (name: string) => [...container.querySelectorAll('.pp-values tbody tr')].find((tr) => tr.textContent!.includes(name))!.querySelector('.pp-facts')?.getAttribute('aria-label');
+    expect([named('Javelin'), named('Hooked spear'), named('Old axe')]).toEqual(['Thrown', 'Versatile, Light, Finesse', undefined]);
+    expect(cells.find((r) => r[0] === 'Javelin')![3]).toBe('30/120 ft');
+    expect(cells.some((r) => r[0]!.includes('Barbed'))).toBe(true);
+    expect(cells.some((r) => r[0]!.includes('Light, chipped.'))).toBe(true);
+    expect([...container.querySelectorAll('.pp-values ~ .pp-marks > span')].map((s) => s.textContent)).toEqual(['Piercing', 'Thrown', 'Versatile', 'Light', 'Finesse']);
+  });
+
+  it('marks a proficient skill with a dot and an expert one with a square, each row bold', () => {
+    const c = wizard();
+    const { container } = render(<PrintSheet character={{ ...c, data: { ...c.data, skills: { arcana: { proficient: true, expertise: true }, history: { proficient: true } } } as never }} />);
+    const row = (name: string) => [...container.querySelectorAll('.pp-checklist li')].find((li) => li.textContent!.startsWith(name))!;
+    expect(['Arcana', 'History', 'Stealth'].map((name) => [row(name).querySelector('.pp-mark i')!.getAttribute('data-on'), row(name).hasAttribute('data-trained')])).toEqual([['expert', true], ['on', true], [null, false]]);
   });
 });

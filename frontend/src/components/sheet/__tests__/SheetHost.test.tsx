@@ -265,6 +265,22 @@ describe('which sheet stands there', () => {
     expect(useOpenSheet.getState().raised).toBe(0);
   });
 
+  it('raises the panel on the first press of a player\'s own token, which selects and asks at once', async () => {
+    table.user = 'ann';
+    setTokens(token('tok-a', { characterId: 'aldric', name: 'Aldric' }), token('tok-m', { characterId: 'maren', name: 'Maren' }));
+    useTableChrome.setState({ sheetShown: false });
+    await mount();
+    await act(async () => { openSheet({ characterId: 'maren', tokenId: 'tok-m', mapId: 'map-table' }); useGameStore.setState({ selectedTokenId: 'tok-m' }); });
+    expect(sheet('Maren')).toBeInTheDocument();
+    expect(useOpenSheet.getState().raised).toBe(1);
+    // Later selections without a press (a drag) still follow, the token pressed before among them.
+    await act(async () => useGameStore.setState({ selectedTokenId: 'tok-a' }));
+    expect(sheet('Aldric')).toBeInTheDocument();
+    await act(async () => useGameStore.setState({ selectedTokenId: 'tok-m' }));
+    expect(sheet('Maren')).toBeInTheDocument();
+    expect(useOpenSheet.getState().raised).toBe(1);
+  });
+
   it('a player without a character is shown how to make one', async () => {
     table.user = 'ben';
     table.characters = [pc('aldric', 'Aldric', 'ann')];

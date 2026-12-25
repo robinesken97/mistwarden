@@ -1,11 +1,12 @@
 // The log's foot (sketch leiste-neu): the dice keys, the calculator key, and "Write a roll" in the place of the message field.
 // Props only; slice C wires them. The message composer comes in as children and stays mounted, so closing the calculator keeps its draft.
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowBigDown, ArrowBigUp, Calculator, ChevronDown, EyeOff, RotateCcw } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Calculator, ChevronDown, EyeOff, List, RotateCcw } from 'lucide-react';
 import type socketClient from '@/services/socket';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import DiceTerm from '@/components/ui/DiceTerm';
 import { DieIcon } from '@/components/ui/DieButton';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import Tooltip from '@/components/ui/Tooltip';
@@ -17,6 +18,8 @@ import { dieForExpression } from '@/utils/rollFormula';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
 import { CampaignRole, CampaignStatus, type Campaign, type DiceMacro, type DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
+import { RollSymbol } from '../parts';
+import { savedRollSymbol } from '../rollEntry';
 import SavedRollsWindow from './SavedRollsWindow';
 import SecretRollWindow from './SecretRollWindow';
 
@@ -183,6 +186,15 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
               disabled={offline || isRolling}
               menuLook={{ align: 'end', tight: true }}
               optionLine={(value) => { const m = saved.macros.find((x) => x.id === value); return m?.purpose || m?.characterName || undefined; }}
+              optionIcon={(value) => {
+                if (value === 'manage') return <List className="size-4.5 shrink-0" strokeWidth={1.6} aria-hidden="true" />;
+                const m = value === 'ability' ? { name: '', purpose: null, expression: ABILITY.expression } : saved.macros.find((x) => x.id === value);
+                return m && <span aria-hidden="true" className="flex w-4.5 shrink-0 justify-center"><RollSymbol symbol={savedRollSymbol(m)} /></span>;
+              }}
+              optionValue={(value) => {
+                const expression = value === 'ability' ? ABILITY.expression : saved.macros.find((x) => x.id === value)?.expression;
+                return expression && <DiceTerm groups={[{ expression }]} tap={false} className={cn('justify-self-end text-sm', CAP)} />;
+              }}
               className={cn(SMALL, 'flex-none px-2.5!')}
               display={(
                 <span className="flex items-center gap-2.5">
@@ -191,8 +203,8 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
                 </span>
               )}
             >
-              <option value="ability" data-hint={ABILITY.expression}>Ability score</option>
-              {saved.macros.map((m, i) => <option key={m.id} value={m.id} data-hint={m.expression} data-rule={i === 0 ? '' : undefined}>{m.name}</option>)}
+              <option value="ability">Ability score</option>
+              {saved.macros.map((m, i) => <option key={m.id} value={m.id} data-rule={i === 0 ? '' : undefined}>{m.name}</option>)}
               <option value="manage" data-action="">Manage rolls</option>
             </Select>
           </div>

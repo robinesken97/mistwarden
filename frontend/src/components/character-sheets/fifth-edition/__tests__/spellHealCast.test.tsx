@@ -131,9 +131,46 @@ describe('casting a healing spell', () => {
     render(<QueryClientProvider client={client}><SpellcastingBlock spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} /></QueryClientProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
     expect(row(2)).toHaveTextContent('2 left');
-    expect(row(3)).toHaveTextContent('1 pact left');
-    pick(3);
+    // With ordinary slots too, the pact slots are a row of their own; the 3rd level has no ordinary ones.
+    expect(document.querySelector('[data-cast-row="3"]')).toBeNull();
+    const pact = document.querySelector('[data-cast-row="pact"]') as HTMLElement;
+    expect(pact).toHaveTextContent('Pact, 3rd level');
+    expect(pact).toHaveTextContent('1 left');
+    fireEvent.click(pact);
     expect(screen.getByText('Spend a 3rd-level pact slot?')).toBeInTheDocument();
+  });
+  describe('ordinary and pact slots at one level', () => {
+    const both = (ordinary: number, pact: number, mode: 'auto' | 'suggest' | 'manual' = 'auto') => {
+      const data = sheet([], [{ name: 'Aid', level: 2, prepared: true }], { 2: { total: 2, expended: 2 - ordinary } }) as { spellcasting: Record<string, unknown> };
+      data.spellcasting.pactSlots = { level: 2, total: 2, expended: 2 - pact };
+      const cast = vi.fn();
+      const live = { cast, slotsOnCast: mode, concentrationMode: 'manual' } as unknown as SheetLive;
+      render(<QueryClientProvider client={new QueryClient()}><SpellcastingBlock spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} /></QueryClientProvider>);
+      fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
+      return cast;
+    };
+    const pactRow = () => document.querySelector('[data-cast-row="pact"]') as HTMLElement;
+    it('are two rows, each spending its own kind', async () => {
+      const cast = both(1, 2);
+      expect(row(2)).toHaveTextContent(/^2nd level.*1 left$/);
+      expect(pactRow()).toHaveTextContent(/^Pact, 2nd level.*2 left$/);
+      expect(pactRow().querySelector('[data-symbol]')).not.toBeNull();
+      expect(row(2).querySelector('[data-symbol]')).toBeNull();
+      pick(2);
+      expect(cast).toHaveBeenLastCalledWith(expect.objectContaining({ slotLevel: 2, slotPool: 2, spend: true }));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
+      fireEvent.click(pactRow());
+      expect(cast).toHaveBeenLastCalledWith(expect.objectContaining({ slotLevel: 2, slotPool: 'pact', spend: true }));
+    });
+    it('casts at once with the kind that is left', () => {
+      expect(both(0, 1)).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 2, slotPool: 'pact' }));
+    });
+    it('names the ordinary slot in the question once it is chosen', () => {
+      both(1, 2, 'suggest');
+      pick(2);
+      expect(screen.getByText('Spend a 2nd-level slot?')).toBeInTheDocument();
+    });
   });
   it('says "same effect" where a higher slot adds nothing, and leaves that row on', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });

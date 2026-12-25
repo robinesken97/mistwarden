@@ -136,6 +136,7 @@ vi.mock('@/services/api', () => {
 import MapCanvas from '../MapCanvas';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { cancelTargets, chooseTargets } from '@/stores/targetStore';
 
 function mapWith(): CampaignMap {
   return {
@@ -362,5 +363,23 @@ describe('Set off on a tapped trigger', () => {
   it('is not on an area that is no trigger', () => {
     tapped('GM', 'me');
     expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+  });
+
+  it('ends when an action asks for its target: the next press moves nothing', async () => {
+    h.set({ userRole: 'GM', currentMap: mapWith(), status: 'ACTIVE', memberships: [], characters: [] });
+    render(<MapCanvas />);
+    act(() => useGameStore.getState().setTokens([{ id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [] }] as never, 'map-a'));
+    fire('areas:state', { mapId: 'map-a', areas: [area('me')] });
+    tapArea();
+    fireEvent.click(await screen.findByRole('button', { name: 'Move' }));
+    act(() => chooseTargets({
+      mapId: 'map-a', actorTokenId: 'pc', secret: false, source: { key: 'sword', name: 'Longsword', symbol: null }, need: { kind: 'one' }, reachFt: null, self: false, without: null,
+      send: async () => ({ ok: true, eventIds: [] }),
+    }));
+    expect(screen.queryByRole('button', { name: 'Move' })).toBeNull();
+    h.sent.length = 0;
+    tapArea({ clientX: 700, clientY: 500 });
+    expect(h.sent.filter(([e]) => e === 'area.move')).toEqual([]);
+    act(cancelTargets);
   });
 });

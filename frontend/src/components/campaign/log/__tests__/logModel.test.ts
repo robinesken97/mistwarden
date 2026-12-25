@@ -14,7 +14,7 @@ import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { eventEntry, type LogViewer } from '../eventEntry';
 import { logBlocks } from '../logBlocks';
 import type { LogBlock, LogGroup, LogRow, LogSaid } from '../model';
-import { rollEntry } from '../rollEntry';
+import { rollEntry, savedRollSymbol } from '../rollEntry';
 
 const token = (id: string) => ({ id }) as Token;
 const DM: LogViewer = { isGm: true, lookup: token, controls: () => false };
@@ -550,6 +550,22 @@ describe('the list', () => {
     const blocks = logBlocks(merged, viewer === 'gm' ? DM : PLAYER);
     expect(groups(blocks).reduce((n, g) => n + g.entries.length, 0)).toBe(merged.length);
     expect(/Skarn/.test(JSON.stringify(blocks))).toBe(viewer === 'gm');
+  });
+});
+
+describe('a saved roll\'s symbol', () => {
+  const symbolOf = (name: string, expression = '1d20+5', purpose: string | null = null) => savedRollSymbol({ name, purpose, expression });
+  it('is the attack\'s, spell\'s, skill\'s or save\'s own, by its purpose and else its name', () => {
+    expect(symbolOf('Longsword')).toEqual({ kind: 'weapon', name: 'Longsword' });
+    expect(symbolOf('Hit it', '1d8+3', 'Longsword Damage')).toEqual({ kind: 'weapon', name: 'Longsword' });
+    expect(symbolOf('Fireball', '8d6')).toEqual({ kind: 'spell', name: 'Fireball' });
+    expect(symbolOf('stealth')).toEqual({ kind: 'skill', name: 'Stealth' });
+    expect(symbolOf('Sneaking', '1d20', 'Stealth Check')).toEqual({ kind: 'skill', name: 'Stealth' });
+    expect(symbolOf('Dexterity Save').kind).toMatch(/save|ability/);
+  });
+  it('is the die of its term where nothing else is known', () => {
+    expect(symbolOf('Random weather', '1d12')).toEqual({ kind: 'die', faces: 12 });
+    expect(symbolOf('Trap Damage', '4d10')).toEqual({ kind: 'die', faces: 10 });
   });
 });
 

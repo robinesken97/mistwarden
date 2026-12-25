@@ -1,0 +1,357 @@
+// Added for Mistwarden on 2026-12-25.
+/** "First the attack, then the target" on the sheet's Longsword: the press, the choice in the bar, and Divine Smite asked at the hit. */
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { turnSheetKey } from '@/hooks/useSheetOf';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
+import { cancelTargets, chooseTargets, clearTargetResult, pressTarget, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import type { Token } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import type { RiderSpend } from '@/utils/sheetMechanics';
+import { character } from '../../__tests__/fixtures';
+import { sheetCore } from '../../model/core';
+import Attacks from '../../tab-sheet/Attacks';
+import type { TabProps } from '../../types';
+import TargetBar from '../TargetBar';
+import { askAgain } from '../hits';
+
+const socket = vi.hoisted(() => ({
+  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
+}));
+const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 } }));
+const slots = vi.hoisted(() => ({ mode: 'auto' }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
+const judged = vi.hoisted(() => vi.fn<(table: { map: { tokens: readonly { id: string }[] } }, target: string) => void>());
+vi.mock('../reach', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../reach')>();
+  return { ...real, judgeTarget: (...args: Parameters<typeof real.judgeTarget>) => { judged(args[0], args[1]); return real.judgeTarget(...args); } };
+});
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
+
+const paladin = {
+  level: 5, proficiencyBonus: 3, speed: 30, stats: { strength: { score: 16 }, dexterity: { score: 12 } }, attacks: [],
+  classes: [{ name: 'Paladin', level: 5 }], inventory: [{ name: 'Longsword', equipped: true }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
+  spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [] },
+} as unknown as FifthEditionCharacterData;
+const sheet = { now: paladin };
+const token = (id: string, x: number, more: object = {}) => ({ id, name: id === 'orc' ? 'Orc' : 'Aldric', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more }) as unknown as Token;
+const roll = { attack: vi.fn(), damage: vi.fn() };
+const spent: RiderSpend[] = [];
+
+function Sheet() {
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const riderPicks = useState({});
+  const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage };
+  const core = sheetCore(props, useEffectsOfCharacter('c1'));
+  const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; } } as unknown as SheetLive;
+  const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
+  return <>
+    <Attacks data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />
+    <TargetBar props={{ ...props, live }} core={core} />
+  </>;
+}
+const draw = () => {
+  const client = new QueryClient();
+  client.setQueryData(turnSheetKey('c1'), sheet.now);
+  return render(<Sheet />, { wrapper: ({ children }) => <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
+};
+/** The sheet's weapons in place of the Longsword. */
+const armed = (...names: string[]) => { sheet.now = { ...paladin, inventory: names.map((name) => ({ name, equipped: true })) } as unknown as FifthEditionCharacterData; };
+/** What the last press sent. */
+const asked = () => (socket.requestCombat.mock.lastCall as unknown as [Record<string, unknown>])[0];
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+const hit = (more: object = {}): CombatEventSent => ({
+  id: 'e1', kind: 'attack', stage: 'rolled', groupId: null, actor: { tokenId: 'pc', mapId: 'm', name: 'Aldric' }, against: { kind: 'ac' }, round: 1, turn: null, secret: false,
+  createdAt: '2026-12-25T10:00:00.000Z', weapon: { name: 'Longsword' }, roll: { rollId: 'r', total: 24, face: 14, mode: 'normal' },
+  targets: [{ creature: { tokenId: 'orc', mapId: 'm', name: 'Orc' }, outcome: 'hit' }], awaitsDamage: true, damageQuestion: {}, ...more,
+}) as unknown as CombatEventSent;
+const arrives = (event: CombatEventSent) => act(() => useCombatEvents.setState(({ events }) => ({ events: { ...events, [event.id]: event } })));
+const attackOrc = async () => { await userEvent.click(button(/^Roll Longsword: to hit/)); await act(async () => pressTarget('orc')); };
+/** The row opened, and Divine Smite switched on in it. */
+const smiteInRow = async () => {
+  act(() => screen.getByRole('button', { name: 'Longsword' }).focus());
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+  await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+};
+const smiteOn = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' }).getAttribute('aria-checked') === 'true';
+const choose = (need: TargetNeed, more: Partial<TargetChoice> = {}) => act(() => chooseTargets({
+  mapId: 'm', actorTokenId: 'pc', secret: false, source: { key: 'spell', name: 'Bless', symbol: null }, need, reachFt: null, self: true, without: null, send: async () => ({ ok: true, eventIds: ['e9'] }), ...more,
+}));
+
+beforeEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  spent.length = 0;
+  sheet.now = paladin;
+  useGameStore.getState().clearGameState();
+  useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile' }) }, tokenOrder: ['pc', 'orc'] });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, sent: {}, aside: [] });
+  useTableChrome.setState({ targetFootSlot: null });
+  campaign.userRole = 'PLAYER';
+  slots.mode = 'auto';
+  useCombatEvents.setState({ events: {} });
+});
+
+describe('the bar at the sheet\'s foot', () => {
+  it('takes the attack first, sends it at the pressed target, and asks for Divine Smite at the hit', async () => {
+    draw();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    expect(roll.attack).not.toHaveBeenCalled();
+    expect(screen.getByText('Choose a target on the map.')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
+
+    await act(async () => pressTarget('orc'));
+    expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', stopAfterHit: true }), true);
+    expect(spent).toEqual([]);
+
+    arrives(hit());
+    await userEvent.click(button(/^Yes, \+2d8/));
+    expect(socket.answerDamage).not.toHaveBeenCalled();
+    expect(screen.getByText('Is Orc undead or a fiend?')).toBeInTheDocument();
+    await userEvent.click(button(/^Yes, \+1d8/));
+    expect(socket.answerDamage).toHaveBeenCalledWith({
+      eventId: 'e1', additions: [expect.objectContaining({ name: 'Divine Smite', expression: '3d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: true } })],
+    });
+    expect(spent).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 1 })]);
+  });
+
+  it('says a refusal in the server\'s words and casts anyway only when pressed again', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No action left', anyway: true } as never);
+    draw();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await act(async () => pressTarget('orc'));
+    expect(screen.getByText('No action left')).toBeInTheDocument();
+    await userEvent.click(button('Cast anyway'));
+    expect(socket.requestCombat).toHaveBeenLastCalledWith(expect.objectContaining({ anyway: true }), true);
+  });
+
+  it('Without target rolls as before and takes the bar away', async () => {
+    draw();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await userEvent.click(button('Without target'));
+    expect(roll.attack).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Choose a target on the map.')).toBeNull();
+  });
+
+  it('Shift+Enter on the name opens the details, Enter starts the attack', async () => {
+    draw();
+    const name = screen.getByRole('button', { name: 'Longsword' });
+    act(() => name.focus());
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(screen.getByRole('button', { name: 'Longsword' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Longsword' })).toHaveFocus();
+    expect(useTargets.getState().choice).toBeNull();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}{Enter}');
+    expect(useTargets.getState().choice).not.toBeNull();
+  });
+
+  it('a selection made elsewhere sends nothing', async () => {
+    draw();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await act(async () => useGameStore.getState().selectToken('orc'));
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(useTargets.getState().choice).not.toBeNull();
+  });
+
+  it('an off-hand weapon goes as the bonus action, the main one as the action\'s', async () => {
+    armed('Shortsword', 'Scimitar');
+    draw();
+    await userEvent.click(button(/^Roll Scimitar \(Off-hand\): to hit/));
+    await act(async () => pressTarget('orc'));
+    expect(asked().bonus).toBe('offHand');
+    arrives(hit());
+    await userEvent.click(button(/^Roll Shortsword: to hit/));
+    await act(async () => pressTarget('orc'));
+    expect(asked().bonus).toBeUndefined();
+  });
+
+  it('only the pressed target is judged, among the creatures drawn for the viewer', async () => {
+    useGameStore.setState(({ tokens }) => ({ tokens: { ...tokens, lurker: token('lurker', 1, { disposition: 'hostile' }) }, tokenOrder: ['pc', 'orc', 'lurker'] }));
+    useTargets.setState({ drawn: new Set(['pc', 'orc']) });
+    draw();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await act(async () => pressTarget('lurker'));
+    expect(judged).not.toHaveBeenCalled();
+    await act(async () => pressTarget('orc'));
+    expect(judged).toHaveBeenCalled();
+    for (const [table, target] of judged.mock.calls) expect([target, table.map.tokens.map((t) => t.id)]).toEqual(['orc', ['pc', 'orc']]);
+  });
+
+  it('several: the primary button counts them and is off at none', async () => {
+    draw();
+    const send = vi.fn(async () => ({ ok: true as const, eventIds: ['e9'] }));
+    choose({ kind: 'several', max: 3 }, { send });
+    expect(screen.getByText('Choose up to 3 targets on the map.')).toBeInTheDocument();
+    expect(button('Cast on 0')).toBeDisabled();
+    expect(screen.queryByRole('radio')).toBeNull();
+    act(() => { pressTarget('orc'); pressTarget('pc'); });
+    await userEvent.click(button('Cast on 2'));
+    expect(send).toHaveBeenCalledWith(['orc', 'pc'], undefined, {});
+  });
+
+  it('rays: named one by one, taken back in the bar, sent once all are', async () => {
+    draw();
+    const send = vi.fn(async () => ({ ok: true as const, eventIds: ['e9'] }));
+    choose({ kind: 'rays', count: 3 }, { send });
+    act(() => { pressTarget('orc'); pressTarget('orc'); });
+    expect(button('Cast 2 of 3')).toBeDisabled();
+    await userEvent.click(button('Take back a ray from Orc'));
+    expect(button('Cast 1 of 3')).toBeDisabled();
+    act(() => { pressTarget('orc'); pressTarget('pc'); });
+    await userEvent.click(button('Cast 3 of 3'));
+    expect(send).toHaveBeenCalledWith(['orc', 'orc', 'pc'], undefined, {});
+  });
+
+  it('an area says so and has no button to send', () => {
+    draw();
+    choose({ kind: 'area', area: { shape: 'sphere', sizeFt: 20 } } as TargetNeed, { without: () => undefined });
+    expect(screen.getByText('Place the area on the map.')).toBeInTheDocument();
+    expect(button('Without target')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cast/ })).toBeNull();
+  });
+
+  it('stands in the table\'s place for it while the sheet is folded, and only there', async () => {
+    const slot = document.body.appendChild(document.createElement('div'));
+    draw();
+    act(() => useTableChrome.setState({ targetFootSlot: slot }));
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    expect(document.querySelectorAll('[data-target-bar]')).toHaveLength(1);
+    expect(slot.querySelector('[data-target-bar]')).not.toBeNull();
+    act(() => useTableChrome.setState({ targetFootSlot: null }));
+    expect(document.querySelectorAll('[data-target-bar]')).toHaveLength(1);
+    expect(slot).toBeEmptyDOMElement();
+    slot.remove();
+  });
+});
+
+describe('what a hit may use, and only a hit', () => {
+  it('a smite switched on in the row costs nothing before the d20 or on a miss, and stays on', async () => {
+    draw();
+    await smiteInRow();
+    await attackOrc();
+    expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ stopAfterHit: true }), true);
+    expect(socket.requestCombat).not.toHaveBeenCalledWith(expect.objectContaining({ additions: expect.arrayContaining([expect.objectContaining({ name: 'Divine Smite' })]) }), true);
+    arrives(hit({ stage: 'resolved', awaitsDamage: undefined, damageQuestion: undefined, targets: [{ creature: { tokenId: 'orc', mapId: 'm', name: 'Orc' }, outcome: 'miss' }] }));
+    expect(spent).toEqual([]);
+    expect(smiteOn()).toBe(true);
+  });
+
+  it('a refusal costs nothing', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Total cover' } as never);
+    draw();
+    await smiteInRow();
+    await attackOrc();
+    expect(spent).toEqual([]);
+    expect(smiteOn()).toBe(true);
+  });
+
+  it.each([
+    ['No', /^No$/, 0],
+    ['Yes', /^Yes, \+2d8/, 1],
+  ])('a smite of the row goes off once the damage is rolled: %s', async (_, answer, slotsTaken) => {
+    draw();
+    await smiteInRow();
+    await attackOrc();
+    arrives(hit({ damageQuestion: { targetType: 'humanoid' } }));
+    await userEvent.click(button(answer));
+    expect(socket.answerDamage).toHaveBeenCalledTimes(1);
+    expect(spent).toHaveLength(slotsTaken);
+    expect(smiteOn()).toBe(false);
+  });
+
+  it('an answer that is refused keeps the question and the switch', async () => {
+    socket.answerDamage.mockResolvedValueOnce({ ok: false, error: 'Too late' } as never);
+    draw();
+    await smiteInRow();
+    await attackOrc();
+    arrives(hit({ damageQuestion: { targetType: 'humanoid' } }));
+    await userEvent.click(button(/^Yes, \+2d8/));
+    expect(spent).toEqual([]);
+    expect(smiteOn()).toBe(true);
+    expect(button('No')).toBeEnabled();
+  });
+
+  it('with slots by hand the smite is rolled and no slot taken', async () => {
+    slots.mode = 'manual';
+    draw();
+    await attackOrc();
+    arrives(hit({ damageQuestion: { targetType: 'humanoid' } }));
+    expect(screen.getByText('1st level slot, taken off by hand')).toBeInTheDocument();
+    await userEvent.click(button(/^Yes, \+2d8/));
+    expect(socket.answerDamage).toHaveBeenCalledWith(expect.objectContaining({ additions: [expect.objectContaining({ name: 'Divine Smite' })] }));
+    expect(spent).toEqual([]);
+  });
+
+  it('a hit put away comes back when the bar opens next, and with it its question', async () => {
+    draw();
+    await attackOrc();
+    arrives(hit());
+    await userEvent.click(button('Close'));
+    expect(document.querySelector('[data-target-bar]')).toBeNull();
+
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    expect(screen.getByText('Longsword: damage not rolled yet.')).toBeInTheDocument();
+    act(() => cancelTargets());
+    expect(button(/^Yes, \+2d8/)).toBeInTheDocument();
+  });
+
+  it('neither the end of the turn nor a new sheet loses an open hit', async () => {
+    const first = draw();
+    await attackOrc();
+    arrives(hit());
+    act(() => clearTargetResult());
+    expect(button('No')).toBeInTheDocument();
+    first.unmount();
+    expect(useTargets.getState().result).toBeNull();
+    draw();
+    expect(button('No')).toBeInTheDocument();
+  });
+
+  it('a hit of another character is not asked for on this sheet, so none of its slots go', () => {
+    draw();
+    const other = hit({ actor: { tokenId: 'pc2', mapId: 'm', name: 'Brannoc' } });
+    arrives(other);
+    act(() => askAgain(other, 'c2'));
+    expect(useTargets.getState().result?.source.sheet).toBe('c2');
+    expect(screen.queryByRole('button', { name: /^Yes|^No$|Roll damage/ })).toBeNull();
+    expect(spent).toEqual([]);
+  });
+
+  it('after a reload a player is asked for their own token\'s hit, the DM is not', () => {
+    arrives(hit());
+    draw();
+    expect(button('No')).toBeInTheDocument();
+    cleanup();
+    useTargets.setState({ sent: {} });
+    campaign.userRole = 'GM';
+    draw();
+    expect(screen.queryByRole('button', { name: 'No' })).toBeNull();
+  });
+
+  it('a second press while the first is on its way sends nothing more, and the first result is not lost', async () => {
+    let answer = (_: { ok: true; eventId: string }) => undefined as void;
+    socket.requestCombat.mockReturnValueOnce(new Promise((r) => { answer = r; }) as never);
+    draw();
+    await attackOrc();
+    await act(async () => pressTarget('orc'));
+    expect(socket.requestCombat).toHaveBeenCalledTimes(1);
+    // Another action while it is on its way.
+    choose({ kind: 'several', max: 3 });
+    await act(async () => answer({ ok: true, eventId: 'e1' }));
+    arrives(hit());
+    expect(screen.getByText('Longsword: damage not rolled yet.')).toBeInTheDocument();
+    await userEvent.click(button('Damage'));
+    expect(button('No')).toBeInTheDocument();
+  });
+});

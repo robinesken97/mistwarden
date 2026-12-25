@@ -14,7 +14,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CircleStar, Clock, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { BookOpen, CircleStar, Clock, Gem, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import SheetRow, { type SheetDetails } from '@/components/sheet/SheetRow';
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
@@ -342,8 +342,8 @@ export function SpellText({ campaignId, spell }: { campaignId: string | null; sp
   return (
     <>
       {full.isLoading && <p>Loading description.</p>}
-      {description && <div className={prose} data-spell-description=""><Markdown>{higher ? withoutHigherLevels(description) : description}</Markdown></div>}
-      {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></>}
+      {description && <div className={prose} data-spell-description=""><Markdown terms>{higher ? withoutHigherLevels(description) : description}</Markdown></div>}
+      {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown terms>{higher}</Markdown></div></>}
       {full.data && description === null && <p>{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
     </>
   );
@@ -428,7 +428,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
       {full.isLoading && <p className="text-ink-muted">Loading description...</p>}
-      {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown>{leavesOut(withoutHigherLevelText, full.data.description) ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
+      {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown terms>{leavesOut(withoutHigherLevelText, full.data.description) ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
     </div>
@@ -456,13 +456,13 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
   const nameFocus = useAutofocusMark();
   const id = useId();
   const set = <K extends keyof SpellDraft>(key: K, value: SpellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string) => (
-    <EditorField label={label} htmlFor={`${id}-${key}`}>
+  const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string, Icon: LucideIcon) => (
+    <EditorField label={label} icon={<Icon />} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
     </EditorField>
   );
   const feet = (key: 'sizeFt' | 'widthFt', label: string, min: number, max: number) => (
-    <EditorField label={label} htmlFor={`${id}-${key}`}>
+    <EditorField label={label} icon={<Ruler />} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} type="number" inputMode="numeric" min={min} max={max} step={5} value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
     </EditorField>
   );
@@ -513,9 +513,9 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
           </Select>
         </EditorField>
       </div>
-      <div className="field-row grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time')}{text('range', 'Range')}</div>
-      <div className="field-row grid grid-cols-2 gap-x-2">{text('components', 'Components')}{text('duration', 'Duration')}</div>
-      <EditorField label="Material" htmlFor={`${id}-material`} hint="With its price where it has one, as “a pearl worth 100 gp”." hintId={`${id}-material-hint`}>
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time', Clock)}{text('range', 'Range', Ruler)}</div>
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('components', 'Components', Hand)}{text('duration', 'Duration', Hourglass)}</div>
+      <EditorField label="Material" icon={<Gem />} htmlFor={`${id}-material`} hint="With its price where it has one, as “a pearl worth 100 gp”." hintId={`${id}-material-hint`}>
         <input id={`${id}-material`} type="text" value={draft.material} onChange={(e) => set('material', e.target.value)} aria-describedby={`${id}-material-hint`} className={cn(FIELD_BOX, 'w-full')} />
       </EditorField>
       <div className="flex flex-wrap justify-center gap-2">

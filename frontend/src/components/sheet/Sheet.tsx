@@ -27,6 +27,7 @@ import ActionIcon from '@/components/ui/ActionIcon';
 import { cn } from '@/utils/cn';
 import type { HeadModel, HeadStat, RollSpec } from './model/head';
 import FootStrips from './states/FootStrips';
+import TargetBar from './target/TargetBar';
 import FormSwitch from './states/FormSwitch';
 import HeadDown from './states/HeadDown';
 import HitPointPanel from './HitPointPanel';
@@ -135,7 +136,11 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
       {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
     </div>
   );
-  const foot = <FootStrips props={props} core={core} roll={sheetRoll} />;
+  // One sticky foot for both: two of their own would lie on each other.
+  const foot = <div className="sticky bottom-0 z-10 shrink-0 empty:hidden">
+    <FootStrips props={props} core={core} roll={sheetRoll} />
+    <TargetBar props={props} core={core} />
+  </div>;
   const bodyOf = (tabId: SheetTabId) => {
     const Body = content?.[tabId] ?? TABS[tabId];
     return (

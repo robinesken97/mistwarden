@@ -6,6 +6,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { OpenHitButton } from '@/components/sheet/target/hits';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
@@ -33,7 +34,7 @@ export default function LogPanel() {
   const [flood, setFlood] = useState(false);
   const reroll = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
   const summon = useLogSummon({ blocks: stream.blocks, campaign, role: userRole });
-  const under = useCallback((key: string) => reroll(key) ?? summon(key), [reroll, summon]);
+  const under = useCallback((key: string) => <>{reroll(key) ?? summon(key)}<OpenHitButton entryKey={key} /></>, [reroll, summon]);
   const panelHeader = useTableChrome((st) => st.panelHeader);
   const head = panelHeader?.tab === 'log' ? panelHeader.el : null;
   const compact = useCompactLayout();
