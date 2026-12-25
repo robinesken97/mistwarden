@@ -5,12 +5,16 @@
  * Escape pressed inside it closes it (not one pressed in a window or menu it opened, which close themselves).
  */
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { ABOVE_PHONE_TABS_CLASS, TABLE_CARD } from '@/constants/layout';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
 
 export default function EditorShell({ name, head, onClose, children }: { name: string; head: ReactNode; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null);
+  // The map's tools take one column or two, and the open side panel takes the left (tableChromeStore).
+  const tools = useTableChrome((s) => s.rail);
+  const covered = useTableChrome((s) => s.mapCover.left);
   useEffect(() => {
     const from = document.activeElement as HTMLElement | null;
     panel.current?.focus({ preventScroll: true });
@@ -23,6 +27,7 @@ export default function EditorShell({ name, head, onClose, children }: { name: s
       aria-label={name}
       tabIndex={-1}
       data-token-editor=""
+      style={{ '--ed-left': `${covered}px`, '--ed-right': `calc(max(0.5rem, env(safe-area-inset-right)) + ${tools ? `${tools}px + 0.5rem` : '0px'})` } as CSSProperties}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || !panel.current?.contains(e.target as Node)) return;
         e.preventDefault();
@@ -37,7 +42,7 @@ export default function EditorShell({ name, head, onClose, children }: { name: s
         'left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] max-h-[calc(100dvh-8.875rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
         ABOVE_PHONE_TABS_CLASS,
         'sm:left-auto sm:w-90 sm:max-h-none sm:top-[calc(env(safe-area-inset-top)+4.25rem)]',
-        'sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)] lg:bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:right-[calc(max(0.5rem,env(safe-area-inset-right))+3.875rem)]',
+        'sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)] lg:bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:right-(--ed-right) sm:max-w-[calc(100vw-var(--ed-left)-var(--ed-right)-0.5rem)]',
       )}
     >
       <span aria-hidden="true" className="flex h-4 shrink-0 items-center justify-center sm:hidden"><span className="h-1 w-9 rounded-full bg-ink/30" /></span>
