@@ -7,7 +7,6 @@
 
 import { createElement, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
-import { useGameStore } from '@/stores/gameStore';
 import { useTargets } from '@/stores/targetStore';
 import type { Aim, AimedRow } from '../../target/useWeaponAim';
 import { ChevronDown } from 'lucide-react';
@@ -221,15 +220,14 @@ export default function AttackBlock(p: AttackBlockProps) {
   };
   // A roll that uses something waits for the save and the roll: a second press meanwhile does nothing.
   const saving = useRef(false);
-  // A smite's extra die (Undead or Fiend) nobody has answered for, at a target of unknown kind: asked before the roll
-  // (`line`), or, without one, before the target is chosen.
-  const [kindAsk, setKindAsk] = useState<{ line?: DamageLine; option: (typeof menu)[number] } | null>(null);
+  // A smite's extra die (Undead or Fiend) nobody has answered for, at a target of unknown kind: asked before the roll.
+  const [kindAsk, setKindAsk] = useState<{ line: DamageLine; option: (typeof menu)[number]; level?: number } | null>(null);
   const unanswered = (a: (typeof addedDamage)[number]) => !!a.option.rider.versus && a.pick.versus === undefined && !a.pick.versusShown;
   const damageColumn = useRef<HTMLDivElement>(null);
   const rollDamage = async (line: DamageLine, kind?: boolean) => {
     const adds = kind === undefined ? addedDamage : addedFor(targetType, kind);
     const open = kind === undefined && !creatureTypeWord(targetType) && adds.find(unanswered);
-    if (open) return void setKindAsk({ line, option: open.option });
+    if (open) return void setKindAsk({ line, option: open.option, level: open.pick.level });
     const rolled = rolledLine(line, adds);
     const uses = riderSpends(adds, turnKey);
     if (!uses.length || !live?.recordRiders) return void sendDamage(rolled, line.label);
@@ -261,14 +259,18 @@ export default function AttackBlock(p: AttackBlockProps) {
   const firstLine = firstRollable(lines);
   // What a slot adds at the hit (Divine Smite) is asked there.
   const atHit = menu.find((o) => o.rider.slot && o.slotLevels.length > 0 && !o.usedThisTurn && !usedUp(o.name, o.rider.oncePer) && !notNow(o.name));
-  const atHitPick = atHit && pickOf(atHit.name);
+  // A smite that is on with no slot left to list (taken off by hand): the hit asks its kind alone, the answer for that hit only.
+  const noSlot = atHit ? undefined : addedDamage.find((a) => a.option.rider.slot && !a.option.slotLevels.length && !a.pick.spend && unanswered(a))?.option;
+  const asked = atHit ?? noSlot;
+  const askedPick = asked && pickOf(asked.name);
   const bonus = bonusOf(derived);
   /** The row as it goes to a target, read when the request is sent. */
   const aimed = (targetId: string | null): AimedRow => {
     const there = targetId === null || !p.against ? { targetType, riders } : p.against(targetId);
     const effective = there.riders.filter((r) => r.effectId);
     // What takes a slot is asked at the hit, picked in the row or not: a miss costs none.
-    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && !a.pick.spend);
+    const asksKind = targetId !== null && !creatureTypeWord(there.targetType) ? noSlot : undefined;
+    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && !a.pick.spend);
     const line = firstLine;
     return {
       attack: {
@@ -280,7 +282,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       options: {
         item: p.item, options: onOffers, on: Object.fromEntries(effective.map((r) => [r.name, isOn(r)])),
         added: extra.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })),
-        stopAfterHit: !!atHit,
+        stopAfterHit: !!atHit || !!asksKind,
       },
       ...(bonus && { turn: { bonus } }),
       once: riderSpends(extra, turnKey),
@@ -294,23 +296,14 @@ export default function AttackBlock(p: AttackBlockProps) {
   const rowNow = useRef(aimed);
   rowNow.current = aimed;
   const aim = locked || !onRollAttack ? null : p.aim;
-  const rollToHit = () => void onRollAttack?.(expression, purpose);
-  const choose = () => aim!(
+  const startAim = (today: () => void) => aim!(
     {
       key: p.rowKey, name: itemDisplayName(attack.name), symbol: <SymbolGlyph src={p.glyph} />,
-      ...(atHit && { ask: { option: atHit, answered: () => setAdded((now) => now.filter((a) => a.name !== atHit.name)), ...(atHitPick && { picked: { id: atHitPick.id, level: atHitPick.level ?? atHit.slotLevel!, spend: atHitPick.spend } }) } }),
+      ...(asked && { ask: { option: asked, answered: () => setAdded((now) => now.filter((a) => a.name !== asked.name)), ...(askedPick && { picked: { id: askedPick.id, level: askedPick.level ?? asked.slotLevel!, spend: askedPick.spend } }) } }),
     },
-    reachAndRange, (targetId) => rowNow.current(targetId), rollToHit,
+    reachAndRange, (targetId) => rowNow.current(targetId), today,
   );
-  /** A creature that may be aimed at shows this viewer no kind; a character is taken to be none of a smite's. */
-  const unseenKind = () => Object.values(useGameStore.getState().tokens).some((t) => !t.characterId && t.type !== 'object'
-    && (t.layer ?? 'token') === 'token' && !creatureTypeWord(p.against?.(t.id).targetType));
-  const startAim = () => {
-    // A pick the hit will not ask about (the last slot gone since the switch) goes with the attack: its kind is asked first.
-    const unasked = addedFor(undefined).find((a) => a.name !== atHit?.name && !a.pick.spend && unanswered(a));
-    if (unasked && unseenKind()) return void setKindAsk({ option: unasked.option });
-    choose();
-  };
+  const rollToHit = () => void onRollAttack?.(expression, purpose);
   // The row whose attack is under way is marked; the rest is as before.
   const aiming = useTargets((t) => t.choice?.source.key === p.rowKey);
   // With a target to choose, the name starts the attack; holding it or a right click opens the row instead.
@@ -332,7 +325,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   ];
   const toHitBlock = (
     <RollBlock key="hit" first still={p.realDice} lit={open || aiming} expression={expression} groups={toHitGroups} label={`${attack.name}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
-      onRoll={onRollAttack ? (aim ? startAim : rollToHit) : undefined}
+      onRoll={onRollAttack ? () => (aim ? startAim(rollToHit) : rollToHit()) : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
       attrs={onRollAttack ? { className: 'select-none [-webkit-touch-callout:none]', ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
   );
@@ -392,7 +385,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>
       <SheetRow symbol={<SymbolGlyph src={p.glyph} />} title={itemDisplayName(attack.name)} parts={parts} dim={dim} mark={attack.properties?.includes('bonus action') ? 'bonus' : undefined}
         openHint={aim ? `Shift+Enter or a right click ${open ? 'closes' : 'opens'} the details.` : undefined}
-        details={details} open={open} onToggle={aim && !open ? startAim : toggle}>
+        details={details} open={open} onToggle={aim && !open ? () => startAim(rollToHit) : toggle}>
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}
       {/* The hairline sits in the 17 px before the damage column: where the column wraps, it falls outside the clip and no line starts a row. */}
       <div className="flex flex-wrap items-start gap-x-[1.0625rem] gap-y-2 [clip-path:inset(-0.25rem)]">
@@ -404,13 +397,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       {kindAsk && (
         <KindAsk anchor={damageColumn} option={kindAsk.option} onClose={() => setKindAsk(null)}
           extra={`+${kindAsk.option.rider.versus!.dice}d${kindAsk.option.rider.dice?.sides}`}
-          onAnswer={(kind) => {
-            setKindAsk(null);
-            if (kindAsk.line) return void rollDamage(kindAsk.line, kind);
-            // Kept on the pick: after "No" a type known later still counts.
-            setAdded((now) => now.map((a) => (a.name === kindAsk.option.name && !a.undone ? { ...a, ...(kind ? { versus: true } : { versusShown: true }) } : a)));
-            choose();
-          }} />
+          onAnswer={(kind) => { setKindAsk(null); void rollDamage(kindAsk.line, kind); }} />
       )}
       {critNotes.map((line) => <p key={line} className="mt-2 text-sm text-ink-muted">{line}</p>)}
       {hit && firstLine && onRollDamage && (
@@ -431,7 +418,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       {!quiet && menu.map((o) => (
         <Addable key={o.name} quiet={quiet} dim={dim} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
           atOnce={byHand} said={spentSaid(o.name)} onVersus={(kind) => answerKind(o.name, kind)}
-          aimed={!!aim && atHit?.name === o.name} pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
+          aimed={!!aim} pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
           used={usedUp(o.name, o.rider.oncePer) ? (turnKey === null ? 'Used' : 'Used this turn') : notNow(o.name) ? 'Not your turn' : null}
           onReset={() => { setAdded(added.filter((a) => a.name !== o.name)); if (usedUp(o.name, o.rider.oncePer)) live?.resetRider?.(o.name, turnKey); else setAllowed({ ...allowed, [o.name]: turnKey }); }}
           onAdd={(slot) => addPick(o, slot)}
@@ -476,7 +463,7 @@ export default function AttackBlock(p: AttackBlockProps) {
 
 const kindsOf = (types: readonly string[]) => types.join(' or ').replace(/^./, (c) => c.toUpperCase());
 
-/** Where no hit will ask: is the target one of the kinds the smite's extra die is for. Closed, nothing is rolled or chosen. */
+/** At the damage roll where no target was chosen: is it one of the kinds the smite's extra die is for. Closed, nothing is rolled. */
 function KindAsk({ anchor, option, extra, onAnswer, onClose }: { anchor: RefObject<HTMLElement | null>; option: ReturnType<typeof addableRiders>[number]; extra: string; onAnswer: (kind: boolean) => void; onClose: () => void }) {
   const kinds = kindsOf(option.rider.versus!.types);
   return (
