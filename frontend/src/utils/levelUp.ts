@@ -39,7 +39,7 @@ import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
-import { equal, isObject, sheetChanges } from '@/utils/rules/sheetChanges';
+import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/sheetChanges';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
@@ -825,6 +825,36 @@ function withoutUsed(value: unknown): unknown {
   return out;
 }
 
+/**
+ * A list with the row `from` made `to`, wherever it stands now: the row as written, else the one of its name. Uses spent
+ * meanwhile stay spent on it. Only the fields that differ are written; `clean` is false where one was changed by hand since
+ * and is left. Null where the row is gone.
+ */
+function withRow(list: unknown, index: number, from: unknown, to: unknown): { list: unknown[]; row: unknown; clean: boolean } | null {
+  if (!Array.isArray(list)) return null;
+  const same = (v: unknown) => equal(withoutUsed(v), withoutUsed(from));
+  const as = (test: (v: unknown) => boolean) => (test(list[index]) ? index : list.findIndex(test));
+  const written = as(same);
+  const at = written >= 0 ? written : as((v) => rowKey(v) === rowKey(from));
+  if (at < 0) return null;
+  let row: unknown = to;
+  let clean = true;
+  const now: unknown = list[at];
+  if (isObject(now) && isObject(from) && isObject(to)) {
+    const next: Record<string, unknown> = { ...now };
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+      if (equal(from[key], to[key])) continue;
+      if (!equal(withoutUsed({ [key]: now[key] }), withoutUsed({ [key]: from[key] }))) { clean = false; continue; }
+      const [value, held] = [to[key], now[key]];
+      if (value === undefined) delete next[key];
+      else next[key] = isObject(value) && isObject(held) && typeof held.used === 'number'
+        ? { ...value, used: typeof value.max === 'number' ? Math.min(held.used, value.max) : held.used } : value;
+    }
+    row = next;
+  } else if (written < 0) return null;
+  return { list: list.map((v: unknown, i) => (i === at ? row : v)), row, clean };
+}
+
 /** A sheet the level-up no longer fits: a field it writes changed since it was prepared. */
 export class StaleLevelUpError extends Error {
   constructor(readonly path: string) {
@@ -850,6 +880,15 @@ export function applyLevelUp(sheet: FifthEditionCharacterData, pending: PendingL
   for (const change of pending.changes) {
     const current = getPath(out, change.path);
     let applied: LevelUpChange;
+    const row = ROW_PATH.exec(change.path);
+    if (row && !change.added && !change.removed) {
+      const made = withRow(getPath(out, row[1]), Number(row[2]), change.before, change.after);
+      const next = made?.clean ? setPath(out, row[1], made.list) : null;
+      if (!made || !next) throw new StaleLevelUpError(change.path);
+      out = next;
+      written.push({ ...change, after: made.row });
+      continue;
+    }
     if (change.removed) {
       if (!Array.isArray(current)) throw new StaleLevelUpError(change.path);
       const left = [...current];
@@ -904,7 +943,12 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
   // Last change first, so a list's entries go before anything after them is put back.
   for (const change of [...entry.changes].reverse()) {
     const current = getPath(out, change.path);
-    if (change.removed) {
+    const row = ROW_PATH.exec(change.path);
+    if (row && !change.added && !change.removed) {
+      const made = withRow(getPath(out, row[1]), Number(row[2]), change.after, change.before);
+      if (made) out = setPath(out, row[1], made.list) ?? out;
+      if (!made?.clean) kept.push(change.path);
+    } else if (change.removed) {
       // Back in the places they had, as far as the list still reaches.
       const list = Array.isArray(current) ? [...current] : [];
       for (const { index, item } of change.removed) list.splice(index, 0, item);

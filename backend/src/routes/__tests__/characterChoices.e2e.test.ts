@@ -343,6 +343,15 @@ describe('choices saved with a level-up or a new character (`choiceChanges`)', (
     expect(await stored()).toEqual(warlockSheet());
   });
 
+  it('never writes them into the entry of the level before', async () => {
+    // A level more without an entry of its own, on a sheet that has one already.
+    await prisma.character.update({ where: { id: warlockId }, data: { data: levelUp() } });
+    const sixth = { ...levelUp(), classes: [{ name: 'Warlock', level: 6 }], level: 6 };
+    const res = await save(owner, [pick('Beast Speech')], sixth);
+    expect([res.status, res.body.message]).toEqual([400, 'Choices are saved with a level-up, or through the choices route.']);
+    expect(await stored()).toEqual(levelUp());
+  });
+
   it("makes a new character's picks, or refuses the character", async () => {
     const create = (option: string) => owner.agent.post('/api/characters').send({ name: 'New Mora', gameSystem: 'FIFTH_EDITION', data: warlockSheet(), choiceChanges: [pick(option)] });
     expect((await create('Mire the Mind')).status).toBe(400);

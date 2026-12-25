@@ -93,14 +93,19 @@ function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
   return Math.max(level, sum);
 }
 
+const levelUpsOf = (data: unknown): number => {
+  const ups = readJsonObject(data as Prisma.JsonValue)?.levelUps;
+  return Array.isArray(ups) ? ups.length : 0;
+};
+/** Whether the incoming sheet has a level-up entry more than the stored one. */
+const addsLevelUp = (stored: unknown, next: unknown): boolean => levelUpsOf(next) > levelUpsOf(stored);
+
 /** How many levels the incoming sheet adds over the stored one (a new levelUps entry counts as 1). */
 function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
   const prev = readJsonObject(storedData);
   const next = readJsonObject(nextData as Prisma.JsonValue);
-  const prevUps = Array.isArray(prev?.levelUps) ? prev.levelUps.length : 0;
-  const nextUps = Array.isArray(next?.levelUps) ? next.levelUps.length : 0;
   const gained = totalLevel(next) - totalLevel(prev);
-  return gained > 0 ? gained : nextUps > prevUps ? 1 : 0;
+  return gained > 0 ? gained : addsLevelUp(storedData, nextData) ? 1 : 0;
 }
 
 function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
@@ -875,7 +880,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     }
     // The picks a level-up brings (a Fighting Style, invocations), made as the sheet's picker makes them and kept in its entry.
     if (choiceChanges) {
-      if (!isLevelUp) return res.status(400).json({ error: 'Validation Error', message: 'Choices are saved with a level-up, or through the choices route.' });
+      // Written into the level's own entry: without a new one they would go to the level before, and Undo take back the wrong one.
+      if (!isLevelUp || !addsLevelUp(character.data, sheetData)) return res.status(400).json({ error: 'Validation Error', message: 'Choices are saved with a level-up, or through the choices route.' });
       const made = await choicesOnSave(character.campaignId, sheetData, choiceChanges, true);
       if (!made.ok) return res.status(made.status).json({ error: 'Validation Error', message: made.error });
       sheetData = made.sheet;

@@ -138,6 +138,9 @@ export async function choicesOnSave(campaignId: string | null, data: unknown, ch
   const entries = [...(levelUps as Array<{ changes: unknown[] }>)];
   const last = entries[entries.length - 1];
   entries[entries.length - 1] = { ...last, changes: [...last.changes, ...sheetChanges(was, now)] };
+  // The schema's own limit on what an entry holds, before a sheet is stored that no later save would take.
+  const checked = fifthEditionCharacterDataSchema.pick({ levelUps: true }).safeParse({ levelUps: entries });
+  if (!checked.success) return { ok: false, status: 400, error: checked.error.issues[0]?.message ?? 'The level-up does not check' } as const;
   return { ...made, sheet: { ...made.sheet, levelUps: entries } };
 }
 
