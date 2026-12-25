@@ -193,7 +193,7 @@ export default function CharacterTemplateEditorModal({
 
   return (
     <>
-    <Modal mid
+    <Modal
       open
       onClose={confirmClose || staleSave.asking ? () => {} : requestClose}
       title="Edit Template"
@@ -202,6 +202,8 @@ export default function CharacterTemplateEditorModal({
       closeDisabled={savingDetails}
     >
       <div className="space-y-6">
+        {/* The template's own two fields stand in the middle; the sheet under them keeps its own look (Modal mid would reach it). */}
+        <div className="fields-mid">
         <BlockStack>
           <Field label="Template name" required error={error}>
             {(props) => (
@@ -232,6 +234,7 @@ export default function CharacterTemplateEditorModal({
             </Button>
           </div>
         </BlockStack>
+        </div>
 
         <div className="border-t border-hairline pt-4">
           <h3 className="text-sm font-semibold text-brand-ink mb-3">Sheet</h3>
