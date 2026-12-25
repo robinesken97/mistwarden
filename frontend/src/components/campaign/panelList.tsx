@@ -3,7 +3,7 @@
 // row's "..." and the menu by right click, long press or the context menu key.
 
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Ellipsis, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Ellipsis, Search, X, type LucideIcon } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import Tooltip from '@/components/ui/Tooltip';
@@ -117,7 +117,7 @@ export function RowMore({ name, menuKey, open, onPress }: { name: string; menuKe
 }
 
 /** A folder's group head: it folds; with a `menuKey` its menu opens by right click or long press. */
-export function FolderHead({ title, count, unit, open, menuKey, menuOpen, onToggle }: { title: string; count: number; unit: string; open: boolean; menuKey?: string; menuOpen?: boolean; onToggle: () => void }) {
+export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, onToggle }: { title: string; icon?: LucideIcon; count: number; unit: string; open: boolean; menuKey?: string; menuOpen?: boolean; onToggle: () => void }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   const head = (
     <button
@@ -143,7 +143,7 @@ export function FolderHead({ title, count, unit, open, menuKey, menuOpen, onTogg
     </button>
   );
   return (
-    <BlockHeader as="h3" tone="sub" size={16} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
+    <BlockHeader as="h3" tone="sub" size={16} icon={icon} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
       {menuKey ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
     </BlockHeader>
   );

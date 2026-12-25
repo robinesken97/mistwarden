@@ -1410,6 +1410,11 @@ class SocketClient {
     this.addListener('combat.event', callback);
   }
 
+  /** An attack or a spell ended the hiding this member rolled for this token (backend services/stealth.ts endHiding). */
+  onStealthEnded(callback: EventCallback<{ tokenId: string }>) {
+    this.addListener('stealth.ended', callback);
+  }
+
   /** A save this member answers (their creature's; every one for a GM); sent again with `reactions.request_state`. */
   onCombatSavePrompt(callback: EventCallback<CombatSavePrompt>) {
     this.addListener('combat.save.prompt', callback);

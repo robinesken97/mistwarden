@@ -309,3 +309,55 @@ describe("a picker's whole draft in one request (`changes`)", () => {
     expect((await all(gm, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }])).status).toBe(200);
   });
 });
+
+describe('choices saved with a level-up or a new character (`choiceChanges`)', () => {
+  /** Warlock 4 to 5 as the assistant sends it: the sheet with its entry, the picks apart. */
+  const levelUp = () => ({
+    ...warlockSheet(),
+    classes: [{ name: 'Warlock', level: 5 }],
+    level: 5,
+    levelUps: [{ at: '2026-01-01T00:00:00.000Z', className: 'Warlock', classLevel: 5, level: 5, hpGain: 0, changes: [{ path: 'level', before: 4, after: 5 }, { path: 'classes.0.level', before: 4, after: 5 }] }],
+  });
+  const save = (who: Who, choiceChanges: object[], data: object = levelUp()) => who.agent.put(`/api/characters/${warlockId}`).send({ data, choiceChanges });
+  const pick = (option: string) => ({ action: 'pick', feature: INVOCATIONS, option });
+
+  it('writes them with the level-up, held to its level, and into its entry so that Undo takes them back', async () => {
+    // Mire the Mind needs level 5: the new one.
+    const res = await save(owner, [pick('Mire the Mind')]);
+    expect([res.status, res.body.message]).toEqual([200, expect.anything()]);
+    const data = await stored() as { choices: unknown; levelUps: Array<{ changes: Array<{ path: string }> }> };
+    expect(data.choices).toEqual([{ feature: INVOCATIONS, option: 'mire the mind', level: 5 }]);
+    expect(data.levelUps[0].changes.map((c) => c.path)).toEqual(expect.arrayContaining(['level', 'choices', 'featuresAndTraits']));
+  });
+
+  it('one refused pick refuses the whole save', async () => {
+    const res = await save(owner, [pick('Beast Speech'), pick('Chains of Carceri')]);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/^Chains of Carceri needs/);
+    expect(await stored()).toEqual(warlockSheet());
+  });
+
+  it('is refused without a level-up, and for a spectator', async () => {
+    expect((await save(owner, [pick('Beast Speech')], warlockSheet())).status).toBe(400);
+    expect((await save(spectator, [pick('Beast Speech')])).status).toBe(403);
+    expect(await stored()).toEqual(warlockSheet());
+  });
+
+  it('never writes them into the entry of the level before', async () => {
+    // A level more without an entry of its own, on a sheet that has one already.
+    await prisma.character.update({ where: { id: warlockId }, data: { data: levelUp() } });
+    const sixth = { ...levelUp(), classes: [{ name: 'Warlock', level: 6 }], level: 6 };
+    const res = await save(owner, [pick('Beast Speech')], sixth);
+    expect([res.status, res.body.message]).toEqual([400, 'Choices are saved with a level-up, or through the choices route.']);
+    expect(await stored()).toEqual(levelUp());
+  });
+
+  it("makes a new character's picks, or refuses the character", async () => {
+    const create = (option: string) => owner.agent.post('/api/characters').send({ name: 'New Mora', gameSystem: 'FIFTH_EDITION', data: warlockSheet(), choiceChanges: [pick(option)] });
+    expect((await create('Mire the Mind')).status).toBe(400);
+    const res = await create('Beast Speech');
+    expect(res.status).toBe(201);
+    expect(res.body.character.data.choices).toEqual([{ feature: INVOCATIONS, option: 'beast speech', level: 4 }]);
+    await prisma.character.delete({ where: { id: res.body.character.id } });
+  });
+});

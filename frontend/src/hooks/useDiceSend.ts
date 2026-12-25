@@ -66,7 +66,7 @@ export function useDiceSend({ socket, connected, spectator, paused, user, addLoc
   /** True once the server has accepted the roll, which is when a secret switch is spent: a refused roll leaves it on. */
   const send = async (expr: string, { characterName, purpose, secret }: RollFields): Promise<boolean> => {
     if (spectator) {
-      setError('Spectators watch the dice; they cannot roll.');
+      setError('Spectators watch the dice. They cannot roll.');
       return false;
     }
     // When session is paused, roll entirely client-side — no server, no DB, no GM visibility

@@ -478,6 +478,15 @@ describe('what a player may not know', () => {
     }
   });
 
+  it('so does a creature that is hidden', () => {
+    seat('PLAYER');
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    act(() => useGameStore.getState().selectToken('wolf'));
+    show(actor, { ...wolf, visible: false } as Token);
+    expect(useGameStore.getState().selectedTokenId).toBeNull();
+  });
+
   it('an area with an unseen creature in it is sent and told as an empty one', async () => {
     const sent = async (...more: Token[]) => {
       send.mockClear();

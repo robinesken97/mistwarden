@@ -62,6 +62,10 @@ const counted = (k: Kind, n: number) => (k === 'tables' ? `${n} ${n === 1 ? 'tab
 const bookLine = (s: LibrarySource) => facts(tagLabel(s.tag), s.edition, s.builtIn ? 'Built in' : `Imported ${importedDay(s.importedAt)}`);
 
 const bookRing = <RingSymbol><BookOpen aria-hidden="true" /></RingSymbol>;
+const kindRing = (k: Kind) => {
+  const Icon = kindIcon(k);
+  return <RingSymbol><Icon aria-hidden="true" /></RingSymbol>;
+};
 
 /** What deleting a book does (services/librarySources.ts deleteLibrarySource), as the groups of its question. */
 function BookLoses({ counts, kinds }: { counts: LibrarySource['counts']; kinds: Kind[] }) {
@@ -254,6 +258,7 @@ export default function AdminLibraryTab() {
           {(allDuplicates ? duplicates : duplicates.slice(0, DUPLICATES_SHOWN)).map((d) => (
             <Row
               key={`${d.kind}|${d.className}|${d.name}`}
+              lead={kindRing(d.kind)}
               title={d.name}
               line={facts(countOf(d.kind, 1).slice(2).replace(/^./, (c) => c.toUpperCase()), d.className, `In ${d.sources.map(tagLabel).join(' and ')}`)}
               trailing={<span className="text-sm text-ink-muted">{d.shown.map(tagLabel).join(', ')}</span>}

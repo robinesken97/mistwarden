@@ -9,6 +9,8 @@
  *   `manual` does neither. The DM is warned, never refused.
  * - How many attacks the Attack action gives: the sheet's `attackCount` modifiers (Extra Attack), a stat block's
  *   Multiattack, in a form the form's (Wild Shape keeps the class's Extra Attack, the higher of the two counts).
+ * - A weapon with the loading property shoots once an action, Haste's and Action Surge's each their own; a bonus action and a
+ *   reaction give one attack anyway. No modifier sets it aside so far (model.ts ATTACK_IGNORES has none for it).
  * - A spell that is not prepared is told the same way, outside a fight too: only a levelled spell the sheet lists, for a
  *   class that prepares; not one cast as a ritual, from an item or a scroll, or that a feature gives.
  *   shortcut: a spell the sheet does not list at all is let through: nothing there says whether an item gives it.
@@ -113,6 +115,10 @@ function weaponFacts(request: CombatAttackRequest): AttackFacts & { light: boole
     melee: !ranged && !request.weaponAttack?.thrown && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
   };
 }
+
+/** How many weapons of this name the sheet carries, at least one. */
+const carriedCount = (sheet: unknown, name: string): number =>
+  Math.max(1, list(rec(sheet).inventory).map(rec).filter((row) => lower(row.name) === lower(name)).reduce((sum, row) => sum + (typeof row.quantity === 'number' ? row.quantity : 1), 0));
 
 /** The modifiers a creature acts by: its sheet's and the effects on it, in a form the form's. */
 const modifiersOf = (sheet: unknown, held: readonly Effect[]): SourcedModifier[] => {
@@ -322,6 +328,8 @@ export async function turnClaim(
   claim.cost = {
     kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk, ...(isNet(facts.name) && { net: true }),
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
+    // A stat block's Multiattack says itself how often its weapon shoots.
+    ...(!!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) && { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } }),
   };
   return claim;
 }

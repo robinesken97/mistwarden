@@ -183,10 +183,11 @@ function spellFields(spell: SpellSummary) {
 /**
  * The spells with the library spell added, unprepared; a spell already linked is not added twice. It is the spell of
  * the character's one class (`sheet`) that has it on its list, or else on what a feature adds to it; several, or none, name no class.
+ * `forClass`, where the picker asked for which class, stands.
  */
-export function withLibrarySpell(spells: readonly FifthEditionSpell[], spell: SpellSummary, sheet?: unknown): FifthEditionSpell[] {
+export function withLibrarySpell(spells: readonly FifthEditionSpell[], spell: SpellSummary & { forClass?: string }, sheet?: unknown): FifthEditionSpell[] {
   if (spells.some((row) => row.librarySpellId === spell.id)) return [...spells];
-  const own = listedClass(sheet, sheetClassLevels(sheet).map((c) => c.name), spell);
+  const own = spell.forClass ?? listedClass(sheet, sheetClassLevels(sheet).map((c) => c.name), spell);
   return [...spells, { ...spellFields(spell), prepared: false, ...(own && { class: own }) }];
 }
 

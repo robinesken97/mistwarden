@@ -25,13 +25,20 @@ export function itemKindOf(name: string): ItemKindSymbol {
   return (word as ItemKindSymbol | undefined) ?? 'wondrous';
 }
 
+/** The class of each SRD 5.1 subclass, by its name in the feature tables. */
+const SUBCLASS_OF: Readonly<Record<string, string>> = {
+  'path of the berserker': 'barbarian', 'college of lore': 'bard', 'life domain': 'cleric', 'circle of the land': 'druid', champion: 'fighter', 'way of the open hand': 'monk',
+  'oath of devotion': 'paladin', hunter: 'ranger', thief: 'rogue', 'draconic bloodline': 'sorcerer', fiend: 'warlock', 'the fiend': 'warlock', /** The tables' key for a patron under any name: the Fiend's two. */ '*': 'warlock', 'school of evocation': 'wizard',
+};
+
 /**
- * A feature's symbol source: `class:<name>` for a class feature (its class's symbol), the kind alone (`species`, `background`, `feat`,
- * `subclass`) for the others, undefined for a name the SRD tables do not know (it then stands as words, and is on the exceptions list).
+ * A feature's symbol source: `class:<name>` for a class's or its subclass's feature (the class's symbol), the kind alone (`species`, `background`, `feat`)
+ * for the others, undefined for a name the SRD tables do not know (it then stands as words, and is on the exceptions list).
  */
 export function featureSourceOf(name: string): string | undefined {
   const found = srdMappingByName(name, ['class', 'subclass', 'species', 'background', 'feat']);
   if (!found) return undefined;
   const { kind, owner } = mappingKeyParts(found.key);
-  return kind === 'class' ? `class:${owner}` : kind;
+  const cls = kind === 'class' ? owner : kind === 'subclass' ? SUBCLASS_OF[owner] : undefined;
+  return cls ? `class:${cls}` : kind;
 }

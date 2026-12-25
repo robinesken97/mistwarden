@@ -8,6 +8,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { nameOption } from '@/components/ui/nameSymbol';
 import type { HandEffectUntil } from '@/utils/sheetMechanics';
 import { conditionKey, FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 
@@ -32,7 +33,7 @@ export function AddCondition({ held, onToggle, keep }: { held: readonly string[]
   return (
     <div data-row-item="" data-add="">
       <div>
-        <Select row multiple aria-label="Add condition" className="[&>svg]:hidden" value={value} display={<AddLine>Add condition</AddLine>}
+        <Select row multiple aria-label="Add condition" className="[&>svg]:hidden" value={value} display={<AddLine>Add condition</AddLine>} optionIcon={nameOption()}
           onChange={(e) => {
             const chosen = new Set(Array.from(e.target.selectedOptions, (o) => o.value));
             for (const name of ADDABLE) if (chosen.has(name) !== has.has(conditionKey(name))) onToggle(name);

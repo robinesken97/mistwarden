@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * Hide as a kept Stealth roll: the server rolls it and keeps the total, this page keeps what it was answered.
- * shortcut: the server tells nobody that a total is gone or still kept, so a reload or a second device shows Hide again
+ * shortcut: the server says only that an attack or a spell ended it (`stealth.ended`), so a reload or a second device shows Hide again
  * while it stands, and one the DM cleared reads on here until Stop hiding. Read it from an event once there is one.
  */
 import { useRef } from 'react';
@@ -16,7 +16,8 @@ export const useHidden = create<Record<string, { mapId: string; total: number }>
 // The server forgets every total as a fight ends, whether or not a sheet is open here.
 useGameStore.subscribe((now, before) => { if (before.combat.active && !now.combat.active) useHidden.setState({}, true); });
 
-const forget = (tokenId: string) => {
+/** Also as the server says that an attack or a spell ended it (`stealth.ended`, hooks/useCombatEventsSync). */
+export const forget = (tokenId: string) => {
   const { [tokenId]: _gone, ...rest } = useHidden.getState();
   useHidden.setState(rest, true);
 };

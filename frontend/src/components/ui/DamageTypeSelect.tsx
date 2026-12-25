@@ -20,7 +20,7 @@ export interface DamageTypeSelectProps extends Omit<SelectProps, 'value' | 'onCh
   onChange: (type: DamageType) => void;
 }
 
-const icon = (value: string) => <DamageTypeIcon type={value as DamageType} />;
+const icon = (value: string, closed?: boolean) => <DamageTypeIcon type={value as DamageType} size={closed ? 14 : 16} />;
 
 export const DamageTypeSelect = forwardRef<HTMLSelectElement, DamageTypeSelectProps>(function DamageTypeSelect({ value, onChange, ...rest }, ref) {
   return (

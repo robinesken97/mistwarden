@@ -50,9 +50,9 @@ describe('Jack of All Trades (Bard 2) and Remarkable Athlete', () => {
     const champion = base({ class: 'Fighter', classes: [{ name: 'Fighter', level: 7 }], level: 7, featuresAndTraits: [{ name: 'Remarkable Athlete' }] });
     expect(labelled(fifthEditionSkillBreakdown(champion, 'athletics'), 'Remarkable Athlete')).toBe(2);
     expect(labelled(fifthEditionSkillBreakdown(champion, 'perception'), 'Remarkable Athlete')).toBeUndefined();
-    expect(fifthEditionInitiativeBreakdown(champion).terms[1]).toEqual({ label: 'Remarkable Athlete', amount: 2, kind: 'feature', key: 'subclass' });
+    expect(fifthEditionInitiativeBreakdown(champion).terms[1]).toEqual({ label: 'Remarkable Athlete', amount: 2, kind: 'feature', key: 'class:fighter' });
     const both = base({ featuresAndTraits: [{ name: 'Remarkable Athlete' }] });
-    expect(fifthEditionSkillBreakdown(both, 'athletics').terms.filter((t) => ['Jack of All Trades', 'Remarkable Athlete'].includes(t.label))).toEqual([{ label: 'Remarkable Athlete', amount: 2, kind: 'feature', key: 'subclass' }]);
+    expect(fifthEditionSkillBreakdown(both, 'athletics').terms.filter((t) => ['Jack of All Trades', 'Remarkable Athlete'].includes(t.label))).toEqual([{ label: 'Remarkable Athlete', amount: 2, kind: 'feature', key: 'class:fighter' }]);
   });
 
   it('leaves the stored initiative out: a stored total with effects would be read back as other bonus', () => {

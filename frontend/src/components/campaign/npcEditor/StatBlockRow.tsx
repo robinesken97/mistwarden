@@ -15,7 +15,7 @@ interface StatBlockRowProps {
   /** Whether the token has one. */
   has: boolean;
   /** The linked creature's name and the challenge rating, what is known of them. */
-  parts: string[];
+  parts: ReactNode[];
   open: StatBlockOpen;
   onOpen: (open: StatBlockOpen) => void;
   onAdd: () => void;
@@ -49,7 +49,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
         <Row
           lead={<span className={ring}><ScrollText className="size-5" aria-hidden="true" /></span>}
           title="Stat block"
-          line={parts.length > 0 ? <span className="library-row-parts">{parts.map((p) => <span key={p}>{p}</span>)}</span> : undefined}
+          line={parts.length > 0 ? <span className="library-row-parts">{parts.map((p, i) => <span key={i}>{p}</span>)}</span> : undefined}
           trailing={
             <ScenesMenu
               label="More for the stat block"

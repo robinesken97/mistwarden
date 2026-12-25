@@ -172,6 +172,6 @@ describe('the stat block row', () => {
     getCreature.mockResolvedValue({ id: 'creature-1', name: 'Goblin Boss', statBlock });
     render(<NpcQuickEditor token={{ ...goblin, creatureTemplateId: 'creature-1', statBlock: { ...statBlock, challengeRating: '1' } }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
     expect(await screen.findByText('Goblin Boss')).toBeInTheDocument();
-    expect(screen.getByText('CR 1')).toBeInTheDocument();
+    expect(screen.getByText('Goblin Boss').closest('.library-row-parts')).toHaveTextContent('CR 1');
   });
 });

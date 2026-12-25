@@ -20,6 +20,7 @@ import { RingSymbol } from '@/components/common/ChangeList';
 import OpenRow from '@/components/common/OpenRow';
 
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
+import { dayText } from '@/utils/format';
 /** A detail row's value, centred in its column at the row's end. */
 const VALUE = 'block w-24 text-center text-sm break-words text-ink';
 
@@ -113,7 +114,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
             still runs the game, naming them twice is noise. */}
         {showOwner && detail(KeyRound, 'Owner', ownerName)}
         {detail(Users, 'Members', memberCount)}
-        {campaign.lastPlayedAt && detail(Calendar, 'Last played', new Date(campaign.lastPlayedAt).toLocaleDateString())}
+        {campaign.lastPlayedAt && detail(Calendar, 'Last played', dayText(campaign.lastPlayedAt))}
         {userRole && detail(User, 'Your role', userRole === CampaignRole.GM ? CAMPAIGN_ROLE_SHORT[userRole] : CAMPAIGN_ROLE_LABEL[userRole], CAMPAIGN_ROLE_LABEL[userRole])}
         {/* The credits for the game rules the sheets and creatures here use. */}
         <OpenRow lead={<RingSymbol><Info aria-hidden="true" /></RingSymbol>} title="About Mistwarden" label="About Mistwarden" trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} onOpen={() => setAboutOpen(true)} />

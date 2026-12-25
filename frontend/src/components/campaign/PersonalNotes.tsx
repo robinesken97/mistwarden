@@ -81,6 +81,7 @@ import { handoutDate, timeGroups } from '@/utils/handouts';
 import { groupThousands } from '@/utils/itemCost';
 import { cn } from '@/utils/cn';
 import type { PersonalNoteSummary } from '@/types';
+import { dayText } from '@/utils/format';
 import '@/styles/note-markdown.css';
 
 /** Matches the server's cap; the counter turns amber as it is approached. */
@@ -99,11 +100,9 @@ const DM_TABS: HeadTab<Tab>[] = [...TABS, { id: 'drafts', label: 'Drafts', icon:
 /** What a new session note starts with. */
 export const SESSION_TEMPLATE = '## Recap\n\n## Happened\n\n## Loose ends\n';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /** "Session 3, 11 Dec 2026", for the third session note, on the day's local date. */
 export const sessionTitle = (existing: number, now = new Date()): string =>
-  `Session ${existing + 1}, ${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+  `Session ${existing + 1}, ${dayText(now, now, true)}`;
 
 /** The filter is kept per campaign under the key of the old tabs: their 'session' still opens the session notes. */
 const filterKey = (campaignId: string) => `mistwarden.notes.kind.${campaignId}`;

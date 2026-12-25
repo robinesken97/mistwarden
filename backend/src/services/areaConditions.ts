@@ -165,7 +165,7 @@ export async function giveAreaCondition(
   // A trap's own check frees from the condition no save prevents, else from the save's: the effect carries it (`escape`), and its DC goes to
   // who controls the creature it holds (services/effects.ts projectEffects). A spell's area only says so: its DC is the caster's.
   const escape = trapEscape(area, condition) ? `${ABILITY_LABELS[area.escapeAbility as AbilityKey]} check to get free`
-    : spellEscape && `${spellEscape} against the spell save DC; on a success you are free`;
+    : spellEscape && `${spellEscape} against the spell save DC. On a success you are free`;
   const rounds = area.conditionLasts === 'rounds' || area.conditionLasts === 'save' ? area.conditionRounds : null;
   const hooks: TurnHook[] = [
     ...(escape ? [{ at: 'turnStart' as const, of: 'target' as const, action: { prompt: `${name}: you may use your action for a ${escape}` } }] : []),

@@ -14,7 +14,7 @@
  */
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
 import {
   Swords,
   Play,
@@ -85,6 +85,7 @@ import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharac
 import { typedTotal } from '@/utils/typedTotal';
 import { playedGameSystem } from '@/constants/game-systems';
 import CombatantPicture, { combatantDown, tokenPictureEntry } from './CombatantPicture';
+import { PartsLine } from '@/components/ui/TermParts';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -550,7 +551,7 @@ function LairRow({ names, current }: { names: string[]; current: boolean }) {
         aria-current={current ? 'true' : undefined}
         lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Castle className="size-5" /></span>}
         title="Lair actions"
-        line={names.join(', ')}
+        line={<PartsLine spoken parts={names} />}
         trailing={<span className={cn('w-11 text-center text-xl font-bold text-ink', TRIM)}>20</span>}
       />
     </div>
@@ -834,9 +835,12 @@ export default function InitiativeTracker({ realDice = false }: { realDice?: boo
     return !!c.surprised || (!!suggested?.ok && suggested.surprised.includes(c.tokenId));
   };
   /** What the server said of a combatant, under its name. */
-  const surpriseReason = (c: CombatantEntry): string | undefined => {
+  const surpriseReason = (c: CombatantEntry): ReactNode => {
     if (!suggested?.ok) return undefined;
-    if (suggested.surprised.includes(c.tokenId)) return `Notices no opponent.${suggested.reasons?.length ? ` Counted: ${suggested.reasons.join(', ')}.` : ''}`;
+    if (suggested.surprised.includes(c.tokenId)) {
+      const [first, ...more] = suggested.reasons ?? [];
+      return first ? <PartsLine spoken parts={['Notices no opponent.', `Counted: ${first}`, ...more]} /> : 'Notices no opponent.';
+    }
     if (suggested.unknown.includes(c.tokenId)) return 'No passive Perception to judge by.';
     if (suggested.byHearingOnly?.includes(c.tokenId)) return 'Hears an opponent but sees none.';
     return undefined;

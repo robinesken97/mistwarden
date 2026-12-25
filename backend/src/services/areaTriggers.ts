@@ -56,7 +56,7 @@ import type { Server } from 'socket.io';
 import type { MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
-import { areaHitFor, areaHitsToken, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaOutline, type CreatureHit, type Pt } from '../utils/areaGeometry';
+import { areaHitFor, areaHitsToken, areaPath, pointReached, tokensInArea, type AreaFrame, type AreaOutline, type CreatureHit, type Pt } from '../utils/areaGeometry';
 import { cellAt, cellCentre, isHexGrid, tokenCentre } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
 import { creatureTypeWord } from '../utils/rules/fifthEdition';
@@ -208,8 +208,8 @@ export function movedInto(
   const centreAt = (position: { x: number; y: number }) => tokenCentre({ ...token, position }, frame);
   if (hit === 'footprint') {
     const start = centreAt(from);
-    let inside = pointInArea(outline, start);
-    if (teleport) return !inside && pointInArea(outline, centreAt(to));
+    let inside = pointReached(outline, frame, start);
+    if (teleport) return !inside && pointReached(outline, frame, centreAt(to));
     // shortcut: the straight line between the two centres stands in for the path walked where the move names none (a drag,
     // token.move.end, sends none; only a push does); read the drag's path once it sends one.
     const corners = [start, ...(path ?? []).map(centreAt), centreAt(to)];
@@ -218,7 +218,7 @@ export function movedInto(
       const steps = Math.max(1, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / frame.gridSize) * 4));
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
-        const now = pointInArea(outline, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        const now = pointReached(outline, frame, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
         if (now && !inside) return true;
         inside = now;
       }

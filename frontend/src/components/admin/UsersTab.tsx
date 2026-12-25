@@ -635,7 +635,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
         isOpen={!!mfaUser}
         title="Reset MFA"
         icon={Shield}
-        message={`Reset MFA for ${mfaUser?.displayName ?? ''}? This clears their authenticator app enrollment. They sign in with their password alone until they set it up again; an administrator is asked to set it up within 7 days.`}
+        message={`Reset MFA for ${mfaUser?.displayName ?? ''}? This clears their authenticator app enrollment. They sign in with their password alone until they set it up again. An administrator is asked to set it up within 7 days.`}
         confirmLabel="Reset MFA"
         variant="danger"
         isLoading={isResettingMfa}

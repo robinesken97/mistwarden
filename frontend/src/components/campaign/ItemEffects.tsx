@@ -6,6 +6,8 @@
 // ============================================
 
 import { useId, useState, type ReactNode } from 'react';
+import { dieOption } from '@/components/ui/DieButton';
+import { nameOption, withSymbol } from '@/components/ui/nameSymbol';
 import { ChevronRight, Dices, Eye, Footprints, Heart, Plus, Shield, ShieldCheck, Sparkles, Swords, Trash2, Zap } from 'lucide-react';
 import { RingSymbol } from '@/components/common/ChangeList';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -89,7 +91,7 @@ function Pick({ label, hint, list, value, other, onChange }: { label: string; hi
   const options = list.some(([v]) => v === value) || !other ? list : [...list, [value, other(value)] as Option];
   return (
     <EditorField label={label} hint={hint} hintId={hintId}>
-      <Select aria-label={label} aria-describedby={hint ? hintId : undefined} value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_BOX}>
+      <Select aria-label={label} aria-describedby={hint ? hintId : undefined} value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_BOX} optionIcon={(v, closed) => nameOption()(options.find(([known]) => known === v)![1].replace(/ (save|score|checks)$/, ''), closed)}>
         {options.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
       </Select>
     </EditorField>
@@ -142,7 +144,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
               </EditorField>
               <EditorField label="Die">
                 {/* A die chosen with no number yet is one of them, as in the item's damage. */}
-                <Select aria-label="Die" value={draft.die} onChange={(e) => set(e.target.value ? { die: e.target.value, dice: draft.dice || '1' } : { die: '', dice: '' })} className={SELECT_BOX}>
+                <Select aria-label="Die" optionIcon={dieOption} value={draft.die} onChange={(e) => set(e.target.value ? { die: e.target.value, dice: draft.dice || '1' } : { die: '', dice: '' })} className={SELECT_BOX}>
                   <option value="">None</option>
                   {DICE.map((d) => <option key={d} value={d}>{d}</option>)}
                 </Select>
@@ -158,7 +160,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
         <EditorSwitch label="Only if higher" hint="Nothing changes where the number is higher already." checked={draft.ifHigher} onChange={(ifHigher) => set({ ifHigher })} />
       </>)}
       {draft.what === 'roll' && (<>
-        <ChoiceSegments label="Roll" value={draft.mode} onChange={(mode) => set({ mode })} className={SCENE_SEG} options={[['adv', 'Advantage'], ['dis', 'Disadvantage']]} />
+        <ChoiceSegments label="Roll" value={draft.mode} onChange={(mode) => set({ mode })} className={SCENE_SEG} options={[['adv', withSymbol('Advantage', 'Advantage')], ['dis', withSymbol('Disadvantage', 'Disadvantage')]]} />
         <Pick label="To" list={ROLL_TARGETS} value={draft.roll} onChange={(roll) => set({ roll })} />
       </>)}
       {draft.what === 'resist' && (<>
@@ -168,7 +170,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
       </>)}
       {draft.what === 'conditionImmunity' && (
         <EditorField label="Conditions">
-          <Select multiple menuColumns={2} aria-label="Conditions" value={draft.conditions} display={draft.conditions.map(capital).join(', ') || 'None'} className={SELECT_BOX}
+          <Select multiple menuColumns={2} optionIcon={nameOption()} aria-label="Conditions" value={draft.conditions} display={draft.conditions.map(capital).join(', ') || 'None'} className={SELECT_BOX}
             onChange={(e) => set({ conditions: Array.from(e.target.selectedOptions, (o) => o.value) })}>
             {EFFECT_CONDITIONS.map((c) => <option key={c} value={c}>{capital(c)}</option>)}
           </Select>
