@@ -2922,6 +2922,135 @@ describe('the Stealth of a hidden creature near the players', () => {
 });
 
 /**
+ * The DM asks for a check (services/rollRequests.ts): the same requests of Aldra and Brannoc three times, the
+ * hidden creature and the orc among those asked the second time, missing the DC, and the third, reaching it; Aldra always
+ * reaches it and Brannoc misses. Each member is sent the same messages every time, of their own creature alone, the DC only
+ * with showDc and the verdict never.
+ */
+describe('a check the DM asks for, a hidden creature among those asked', () => {
+  type Heard = Array<[string, unknown]>;
+  const CHECK_DC = 15;
+  const CHECK_DC_FORMS: Forms = { 'json dc': new RegExp(`"dc":${CHECK_DC}\\b`) };
+  const rounds: Array<Record<Who, Heard>> = [];
+  const again: Array<Record<Who, Heard>> = [];
+  const PROMPT = ['characterId', 'check.ability', 'check.kind', 'check.skill', 'creatureId', 'label', 'name', 'requestId', 'tokenId'];
+  const CHECKS: Record<string, string[]> = {
+    'check.prompt': [...PROMPT, 'dc'], 'check.answered': ['creatureId', 'requestId', 'success', 'total'], 'check.over': ['requestId', 'withdrawn'],
+  };
+  const checks = (list: Heard) => list.filter(([e]) => e.startsWith('check.'));
+  /** What was sent with the ids and the dice left out, which differ from one request to the next. */
+  const shape = (list: Heard) => checks(list).map(([e, p]) => {
+    const { requestId: _id, total, ...rest } = p as Record<string, unknown>;
+    return [e, { ...rest, ...(total !== undefined && { total: typeof total }) }];
+  });
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const pcs = [{ characterId: wizardId }, { characterId: bobPcId }];
+    const check = { kind: 'skill', skill: 'intimidation', ability: 'str' };
+    const hiddenToo = [{ tokenId: HIDDEN_TOKEN }, { tokenId: 'orc' }];
+    /** The DM rolls for a creature, the d20 showing this. */
+    const roll = async (requestId: string, creatureId: string, face: number) => {
+      const random = jest.spyOn(Math, 'random').mockReturnValue((face - 0.5) / 20);
+      try { expect(await ask('gm', 'check.answer', { requestId, creatureId })).toMatchObject({ ok: true }); } finally { random.mockRestore(); }
+    };
+    for (const [others, face] of [[[], 1], [hiddenToo, 1], [hiddenToo, 20]] as const) {
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      const request = async (extra: object) => {
+        const reply = await ask('gm', 'check.request', { targets: [...others, ...pcs], check, dc: CHECK_DC, ...extra }) as Reply & { request: { requestId: string } };
+        expect(reply).toMatchObject({ ok: true });
+        return reply.request.requestId;
+      };
+      for (const showDc of [false, true]) {
+        // One rolled out by all, the DM rolling for the others; one closed with Alice's roll in; one withdrawn.
+        const all = await request({ showDc });
+        for (const creatureId of others.length ? [hiddenSheetId, 'orc'] : []) await roll(all, creatureId, face);
+        await roll(all, wizardId, 20);
+        await roll(all, bobPcId, 1);
+        const closed = await request({ showDc });
+        await roll(closed, wizardId, 20);
+        expect(await ask('gm', 'check.close', { requestId: closed })).toMatchObject({ ok: true });
+        expect(await ask('gm', 'check.close', { requestId: await request({ showDc }), withdraw: true })).toMatchObject({ ok: true });
+      }
+      await barrier();
+      rounds.push(Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Heard>);
+      // One left open while every page loads again.
+      const open = await request({});
+      await barrier();
+      for (const who of WHO) { heard[who] = []; sockets[who].emit('reactions.request_state'); }
+      await until(() => (['gm', 'alice', 'bob'] as const).every((who) => checks(heard[who]).length > 0), 'the open request again');
+      await barrier();
+      again.push(Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Heard>);
+      expect(await ask('gm', 'check.close', { requestId: open, withdraw: true })).toMatchObject({ ok: true });
+    }
+    await barrier();
+  });
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    const text = JSON.stringify(rounds[1].gm);
+    // A creature with a sheet goes by the sheet's name.
+    expect(found(text, HIDDEN_FORMS)).toEqual(['sheet name', 'token id']);
+    expect(found(text, CHECK_DC_FORMS)).toEqual(every(CHECK_DC_FORMS));
+    const verdicts = rounds.map((round) => round.gm.filter(([e, p]) => e === 'check.state' && (p as { status: string }).status === 'done').map(([, p]) => (p as { verdict: string }).verdict));
+    expect(verdicts).toEqual([['success', 'success'], ['failure', 'failure'], ['success', 'success']]);
+  });
+
+  /** The part without showDc, and the part with it. */
+  const halves = (list: Heard): [Heard, Heard] => {
+    const events = checks(list);
+    const at = events.findIndex(([e, p]) => e === 'check.prompt' && 'dc' in (p as object));
+    return at < 0 ? [events, []] : [events.slice(0, at), events.slice(at)];
+  };
+
+  it.each(MEMBERS)('%s is sent the same whether the hidden creature was asked too or not, and however it did', (who) => {
+    for (const round of rounds.slice(1)) expect(shape(round[who])).toEqual(shape(rounds[0][who]));
+    expect(shape(again[1][who])).toEqual(shape(again[0][who]));
+    const rolls = (list: Heard) => list.filter(([e]) => e.startsWith('dice.rolled')).map(([e, p]) => [e, (p as { characterName: string }).characterName, (p as { purpose: string }).purpose]);
+    expect(rolls(rounds[1][who])).toEqual(rolls(rounds[0][who]));
+    for (const list of [rounds[1][who], rounds[2][who], again[1][who]]) {
+      expect(found(JSON.stringify(list), { ...HIDDEN_FORMS, sheet: new RegExp(hiddenSheetId) })).toEqual([]);
+      // The orc's turn is on every public roll of this fight, so it is looked for in these messages alone.
+      expect(JSON.stringify(checks(list))).not.toMatch(/"orc"/i);
+      expect(outsideAllowlist(checks(list), merged(CHECKS))).toEqual([]);
+    }
+  });
+
+  it.each(MEMBERS)('%s hears of their own creature alone, and of the DC only with showDc, of the verdict never', (who) => {
+    const own = who === 'alice' ? wizardId : who === 'bob' ? bobPcId : null;
+    const events = checks(rounds[1][who]);
+    if (!own) { expect([...events, ...checks(again[1][who])]).toEqual([]); return; }
+    expect(new Set(events.flatMap(([, p]) => (p as { creatureId?: string }).creatureId ?? []))).toEqual(new Set([own]));
+    for (const round of rounds) {
+      const [kept, shown] = halves(round[who]);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(found(JSON.stringify(kept), CHECK_DC_FORMS)).toEqual([]);
+      expect(kept.filter(([, p]) => 'success' in (p as object))).toEqual([]);
+      expect(JSON.stringify([...kept, ...shown])).not.toContain('verdict');
+      expect(shown.filter(([e]) => e === 'check.answered').every(([, p]) => (p as { success: boolean }).success === (who === 'alice'))).toBe(true);
+    }
+    // Over with their own answer: the message after it.
+    const events1 = checks(rounds[1][who]);
+    expect(events1.flatMap(([e], n) => (e === 'check.answered' ? [events1[n + 1]?.[0]] : [])).every((e) => e === 'check.over')).toBe(true);
+    expect(checks(again[1][who]).map(([e, p]) => [e, paths(p).sort()])).toEqual([['check.prompt', PROMPT]]);
+  });
+
+  it.each(MEMBERS)('%s answering for it is refused in the same words whether it was asked or not', async (who) => {
+    const { request } = await ask('gm', 'check.request', { targets: [{ tokenId: HIDDEN_TOKEN }, { characterId: wizardId }], check: { kind: 'ability', ability: 'str' } }) as Reply & { request: { requestId: string } };
+    const there = await ask(who, 'check.answer', { requestId: request.requestId, creatureId: hiddenSheetId });
+    expect(there.ok).toBe(false);
+    expect(await ask(who, 'check.answer', { requestId: request.requestId, creatureId: `nobody-${runId}` })).toEqual(there);
+    expect(await ask(who, 'check.answer', { requestId: `nothing-${runId}`, creatureId: hiddenSheetId })).toEqual(there);
+    // A second answer too, with the hidden creature still to roll.
+    if (who === 'alice') {
+      expect(await ask(who, 'check.answer', { requestId: request.requestId, creatureId: wizardId })).toMatchObject({ ok: true });
+      expect(await ask(who, 'check.answer', { requestId: request.requestId, creatureId: wizardId })).toEqual(there);
+    }
+    await ask('gm', 'check.close', { requestId: request.requestId, withdraw: true });
+  });
+});
+
+/**
  * Alice's Perception check that looks at a creature (services/stealth.ts rollCheck), on a dim map: she is told of the light only where
  * she is sent the creature and makes out its square. One hidden, one behind a wall and none at all get the same answer, and nobody
  * else is told what was looked at or why the roll had disadvantage.

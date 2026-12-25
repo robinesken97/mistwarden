@@ -34,6 +34,7 @@ import { registerEffectHandlers } from './handlers/effects';
 import { registerAfflictionHandlers } from './handlers/afflictions';
 import { registerEconomyHandlers } from './handlers/economy';
 import { registerStealthHandlers } from './handlers/stealth';
+import { registerRollRequestHandlers } from './handlers/rollRequests';
 import { registerCheckHandlers } from './handlers/checks';
 import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerReactionHooks } from '../services/reactions';
@@ -381,6 +382,7 @@ export function registerEventHandlers(io: Server): void {
     registerAfflictionHandlers(io, socket);
     registerEconomyHandlers(io, socket);
     registerStealthHandlers(io, socket);
+    registerRollRequestHandlers(io, socket);
     registerCheckHandlers(io, socket);
     registerItemUseHandlers(io, socket);
     registerDamageHandlers(io, socket);

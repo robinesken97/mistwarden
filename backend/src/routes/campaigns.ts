@@ -17,6 +17,7 @@ import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../serv
 import type { LeftForm } from '../services/transform';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
+import { clearRollRequests } from '../services/rollRequests';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
@@ -1295,6 +1296,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     }
     clearCombatState(campaignId);
     clearStealth(campaignId);
+    clearRollRequests(campaignId);
 
     return res.status(200).json({
       message: 'Campaign deleted successfully',

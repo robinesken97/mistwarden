@@ -21,6 +21,7 @@ import { equipItem, setEconomy, startContest, rollContest, useStandardAction, ty
 import { fireReady, openFor, resolveReaction, skipEventCardsOf } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
+import { openRollRequests } from '../../services/rollRequests';
 import { openTurnCards } from '../../services/turnUndead';
 import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
 import { asSentence, forceMove } from '../../services/forcedMove';
@@ -91,7 +92,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere 30 ft as a bonus action, rams; Moonbeam 60 ft as an action, passes over creatures) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped, whom it rammed and `reach` (`feet`, `cost`). In a fight a player moves it only on its caster's combatant's turn (the concentrating character's token, else a token of its author's); with neither in the fight, only the GM. Every refusal ends with a period. */
   socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d), true));
 
-  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, the DM's Turn Undead cards, save prompts and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
+  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, the DM's Turn Undead cards, save prompts, roll requests (services/rollRequests.ts) and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
   socket.on('reactions.request_state', async () => {
     try {
       const { campaignId, role, userId } = socket;
@@ -105,6 +106,10 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
       const prompts = await openSavePrompts(campaignId, role, userId);
       if (socket.campaignId !== campaignId) return;
       for (const prompt of prompts) socket.emit('combat.save.prompt', prompt);
+      const asked = await openRollRequests(campaignId, role, userId);
+      if (socket.campaignId !== campaignId) return;
+      for (const state of asked.states) socket.emit('check.state', state);
+      for (const prompt of asked.prompts) socket.emit('check.prompt', prompt);
       const events = await openCombatEvents(campaignId, role, userId);
       if (socket.campaignId !== campaignId) return;
       for (const event of events) socket.emit('combat.event', event);

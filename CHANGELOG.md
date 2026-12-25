@@ -53,6 +53,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (Stealth and surprise, on the server)
 - The server rolls a creature's Stealth in secret and, for the DM alone, compares it with everyone's passive Perception and names who would be surprised when the fight starts. It only answers: the DM decides. No screen uses it yet.
 
+### Added (the DM asks for a check, on the server)
+- The DM can ask several creatures at once for an ability check, a skill check (also with another ability, such as Strength (Intimidation)) or a saving throw. Each player answers with one roll, and with a DC the server says whether the group succeeded. There is no screen for it yet.
+
 ### Added (diseases, poisons and madness)
 - The DM can put the SRD's sample diseases, sample poisons and madness on a creature and step a disease or poison on (server events `affliction.apply` and `affliction.advance`; no screen yet).
 
