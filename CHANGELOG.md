@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (areas and traps that give a condition)
 - An area with a saving throw can give a condition, with or without damage: Entangle restrains, Web restrains, Grease and Sleet Storm knock prone, Black Tentacles restrain and deal their damage, and a trap can poison. It follows the campaign's effects setting (a trap's: attack and damage), and the DM can end it when a creature breaks free. The trap editor's fields for it come later.
 
+### Added (days and downtime)
+- The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
 
