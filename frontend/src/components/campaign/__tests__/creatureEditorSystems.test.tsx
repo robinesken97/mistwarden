@@ -34,6 +34,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
+import { waitForDialogFocus } from '@/test/dialogFocus';
 import CreatureLibrary from '../CreatureLibrary';
 import StatBlockEditor from '../npc-stat-blocks/StatBlockEditor';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
@@ -292,6 +293,8 @@ describe('a typed score', () => {
     campaign.gameSystem = system;
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
+    // The window takes focus a frame after it opens: a space typed before that presses its X.
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
     await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
   }

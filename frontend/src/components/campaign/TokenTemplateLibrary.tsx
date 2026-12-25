@@ -596,7 +596,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         <input id={`${id}-name`} type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className={cn(FIELD_BOX, 'w-full')} />
       </EditorField>
       <EditorField label="Image">
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-4">
           {imageUrl ? (
             <FramedPicture src={api.storedAssetSrc(imageUrl, 'tokens')} alt="Token" className="size-24 shrink-0 rounded-full object-cover border border-ink/20" />
           ) : (
@@ -646,7 +646,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         </EditorField>
       </div>
       <Block>
-        <ChoiceSegments label="Disposition" value={disposition} onChange={setDisposition} className={SCENE_SEG}
+        <ChoiceSegments label="Disposition" value={disposition} onChange={setDisposition} className={cn(SCENE_SEG, '[&_[role=radio]]:px-1 max-[389px]:[&_[role=radiogroup]]:auto-cols-auto pointer-coarse:[&_[role=radiogroup]]:auto-cols-auto')}
           options={[['', 'None'], ['friendly', 'Friendly'], ['neutral', DISPOSITION_WORDS.neutral], ['hostile', 'Hostile']]} />
       </Block>
       <Block>

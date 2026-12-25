@@ -1025,7 +1025,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
         ))}
       </Block>
 
-      <FoldHead title="Advanced stats" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
+      <FoldHead title="Advanced stats" className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
         {/* Saves & skills: in 5E derived from the ability scores and CR
             above, elsewhere typed as printed. */}
         <Block className="min-w-0">
