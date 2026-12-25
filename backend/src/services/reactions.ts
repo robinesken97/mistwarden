@@ -13,6 +13,11 @@
  *   is offered one, and only where it notices the mover (noticesMover). The
  *   reach is that of the character's equipped melee weapons, or of the stat
  *   block (its form's in a form); height counts in the distance.
+ * - A feature written as data changes that for its holder (rules/effects/model.ts OpportunityRule): Disengage does not protect
+ *   from its attacks, one is offered too where a creature comes into the reach of a weapon it names, a spell may take the
+ *   attack's place (the card then lists `options`: the attack, a spell), and none comes from a creature it attacked in melee this
+ *   turn. A card used is remembered until the turn passes (opportunityOf), so that services/combatEvents.ts knows the attack
+ *   or the spell that follows for one.
  * - A mover with Flyby on its stat block, sheet or form provokes none while it
  *   flies (SRD 5.1). The server does not tell walking from flying: a move
  *   counts as flight unless the creature is prone.
@@ -58,7 +63,9 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { INCAPACITATING } from '../utils/creatureState';
 import { tokenPublicName } from '../utils/tokenDisplayName';
-import { readEffects } from '../utils/rules/effects/model';
+import { readEffects, type OpportunityRule } from '../utils/rules/effects/model';
+import { wieldedWith } from '../utils/rules/effects/reactions';
+import { attackerModifiers } from './hitFollowUps';
 import { rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
 import { canControlToken } from './permissions';
@@ -92,7 +99,7 @@ export interface ReactionOffer {
   mode: AutomationMode;
   /** When it counts as Skip (ms since the epoch), or null for no limit. */
   expiresAt: number | null;
-  /** An event card's: the combat event it answers, and the reactions the creature can take. */
+  /** An event card's: the combat event it answers, and the reactions the creature can take. An opportunity attack lists `options` only where a feature gives it another. */
   eventId?: string;
   options?: ReactionChoice[];
 }
@@ -165,12 +172,31 @@ export async function offerReaction(io: Server, campaignId: string, controlledBy
   return full;
 }
 
+/** An opportunity attack whose card was used and whose attack or spell has not come yet: against whom, in which turn, and whether a spell was chosen. In memory, as the cards are. */
+interface Opportunity { moverId: string; turnId?: string; spell: boolean }
+const opportunities = new Map<string, Opportunity>();
+const opportunityKey = (campaignId: string, tokenId: string) => JSON.stringify([campaignId, tokenId]);
+/** The opportunity attack this creature still has to make in the turn now, or null. */
+export function opportunityOf(campaignId: string, tokenId: string): Opportunity | null {
+  const key = opportunityKey(campaignId, tokenId);
+  const held = opportunities.get(key);
+  if (held && (!getState(campaignId).active || held.turnId !== getState(campaignId).turnId)) opportunities.delete(key);
+  return opportunities.get(key) ?? null;
+}
+export const endOpportunity = (campaignId: string, tokenId: string): boolean => opportunities.delete(opportunityKey(campaignId, tokenId));
+
+/** What an opportunity attack's card lists where its holder may cast instead. */
+const ATTACK_OPTION = 'attack';
+const SPELL_OPTION = 'spell';
+
 /** Close an offer: `use` spends the reaction (and a readied action), then everyone it was offered to is told. */
 async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: ReactionResolved['by'], answer: ReactionAnswer = {}, actor?: EconomyActor): Promise<Outcome> {
   const over = () => offers.get(held.offer.id) !== held;
   if (over()) return { ok: false, error: 'That reaction is over' };
   if (held.close) return held.close(io, held.offer, choice, by, answer, actor);
   if (choice === 'use') {
+    const picked = answer.option ?? ATTACK_OPTION;
+    if (held.offer.options && !held.offer.options.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of the reactions offered' };
     const { rules } = await campaignSettings(held.campaignId);
     const reactor = (await mapTokens(held.campaignId, held.offer.mapId))?.tokens.find((t) => t.id === held.offer.reactorTokenId);
     const barred = reactor ? (await reactionsBarred(held.campaignId, [reactor])).get(reactor.id) : undefined;
@@ -187,6 +213,9 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     });
     if (!changed.ok) return changed;
     drop(held);
+    if (held.offer.kind === 'opportunityAttack' && held.offer.triggerTokenId) {
+      opportunities.set(opportunityKey(held.campaignId, held.offer.reactorTokenId), { moverId: held.offer.triggerTokenId, turnId: getState(held.campaignId).turnId, spell: !!held.offer.options && picked === SPELL_OPTION });
+    }
     void skipEventCardsOf(held.campaignId, held.offer.reactorTokenId, { late: false });
     await resendInitiativeState(io, held.campaignId);
   }
@@ -275,6 +304,7 @@ export function openFor(campaignId: string, role: string | undefined, userId: st
 
 /** Forget every open card (tests). */
 export function clearOffers(): void {
+  opportunities.clear();
   for (const held of [...offers.values()]) drop(held);
 }
 
@@ -432,6 +462,28 @@ export function reachesLeft(mover: Token, from: { x: number; y: number; elevatio
   });
 }
 
+// ── What a feature changes ──
+
+/** The rules on opportunity attacks a creature's features and effects give (model.ts OpportunityRule). */
+export const opportunityRules = async (campaignId: string, token: Token): Promise<OpportunityRule[]> =>
+  (await attackerModifiers(campaignId, token)).flatMap(({ modifier: m }) => (m.kind === 'opportunity' ? [m.rule] : []));
+
+/** The foes that this move brought the mover into the reach of, with a melee weapon their `onEnter` names in use, and those weapons; each notices it where it stopped. None for one in a form, whose weapons are not in hand. */
+async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Token, foes: readonly Token[], map: ReachMap, rulesOf: ReadonlyMap<string, OpportunityRule[]>): Promise<Array<{ foe: Token; weapons: string[] }>> {
+  const side = sideOf(mover);
+  const met: Array<{ foe: Token; weapons: string[] }> = [];
+  for (const foe of foes) {
+    const wanted = (rulesOf.get(foe.id) ?? []).flatMap((r) => (r.do === 'onEnter' ? [r.wields] : []));
+    if (wanted.length === 0 || !side || !sideOf(foe) || sideOf(foe) === side || !canReact(foe) || foe.mountedOn === mover.id || mover.mountedOn === foe.id) continue;
+    const sheet = await tokenSheet(event.campaignId, foe);
+    if (!sheet || formOf(sheet)) continue;
+    const weapons = wanted.flatMap((property) => wieldedWith(sheet, property)).filter((w) => w.reachFt !== null && !withinReach(foe, before, w.reachFt, map) && withinReach(foe, mover, w.reachFt, map));
+    if (weapons.length > 0) met.push({ foe, weapons: [...new Set(weapons.map((w) => w.name))] });
+  }
+  const noticing = met.length > 0 ? await whoNotices(event.campaignId, event.mapId, met.map((m) => m.foe), mover) : new Set<string>();
+  return met.filter((m) => noticing.has(m.foe.id));
+}
+
 // ── Flyby ──
 
 /**
@@ -458,7 +510,7 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   // The DM putting its height right by hand is no movement of the creature's.
   if (event.kind === 'put' && event.from.x === event.to.x && event.from.y === event.to.y) return 0;
   const moverEntry = state.combatants.find((c) => c.tokenId === event.tokenId);
-  if (moverEntry && economyOf(moverEntry).disengaged) return 0;
+  const disengaged = !!moverEntry && economyOf(moverEntry).disengaged === true;
   const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && !economyOf(c).reaction);
   if (reactorsHere.length === 0) return 0;
   const { automation, rules } = await campaignSettings(event.campaignId);
@@ -480,13 +532,21 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   // What moved with it too: a rider's torch, the fog on its mount.
   const before = map.tokens.map((t) => { const was = event.groupFrom?.get(t.id); return t.id === mover.id ? stood : was ? { ...t, position: { x: was.x, y: was.y } } : t; });
   const seeing = near.length ? await whoSees(event.campaignId, event.mapId, before, near, stood) : null;
-  const foes = reachesLeft(mover, from, near, map, bodies, seeing);
-  const barred = await reactionsBarred(event.campaignId, foes);
+  const rulesOf = new Map(await Promise.all(reactors.map(async (t) => [t.id, await opportunityRules(event.campaignId, t)] as const)));
+  const does = (id: string, what: OpportunityRule['do']) => rulesOf.get(id)?.some((r) => r.do === what) === true;
+  const left = reachesLeft(mover, from, near, map, bodies, seeing).map((foe) => ({ foe, weapons: null as string[] | null }));
+  const entered = await reachesEntered(event, mover, { ...stood, elevation: from.elevation ?? mover.elevation }, reactors.filter((r) => !left.some((l) => l.foe.id === r.id)), map, rulesOf);
+  let foes = [...left, ...entered].filter(({ foe }) => !disengaged || does(foe.id, 'ignoreDisengage'));
+  const struck = foes.length > 0 && moverEntry ? economyOf(moverEntry).struck ?? [] : [];
+  if (struck.length > 0 && (await opportunityRules(event.campaignId, mover)).some((r) => r.do === 'notFromAttacked')) foes = foes.filter(({ foe }) => !struck.includes(foe.id));
+  const barred = await reactionsBarred(event.campaignId, foes.map((f) => f.foe));
   let offered = 0;
-  for (const foe of foes.filter((f) => !barred.has(f.id))) {
+  for (const { foe, weapons } of foes.filter((f) => !barred.has(f.foe.id))) {
+    const attack = weapons ? `Attack with ${weapons.join(' or ')}` : 'Attack';
+    const options = does(foe.id, 'spell') ? [{ key: ATTACK_OPTION, name: attack }, { key: SPELL_OPTION, name: 'Cast a spell of 1 action at it alone' }] : weapons && [{ key: ATTACK_OPTION, name: attack }];
     const offer = await offerReaction(io, event.campaignId, foe.controlledBy ?? null, {
       kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
-      triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} leaves your reach.`, mode,
+      triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} ${weapons ? 'enters' : 'leaves'} your reach.`, mode, ...(options && { options }),
     }, reactionTimeoutMs(automation));
     if (offer) offered += 1;
   }

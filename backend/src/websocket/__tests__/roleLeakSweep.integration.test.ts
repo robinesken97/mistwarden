@@ -4923,6 +4923,117 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
 });
 
 /**
+ * A feature written as data that may roll one more d20 against an attack on Alice, answer a spell cast beside her and take no
+ * damage on a save (rules/effects/model.ts ReactionHook): a hidden creature attacks her with a secret roll and casts beside
+ * her, and no card, number or name of it reaches a member. Then the orc attacks and casts in sight: she chooses before anything is rolled.
+ */
+describe('reactions of a feature written as data, against a hidden creature and one in sight', () => {
+  const FEATURE = `Test ward ${runId}`;
+  const HUSHED = `Hushed bolt ${runId}`;
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made7 = { hiddenAttack: '', hiddenCast: '', shownAttack: '', shownSave: '' };
+  let from = new Date();
+  let before7: unknown;
+  const cardOf = (who: Who, eventId: string) => (of(who, 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId);
+  const ALLOWED_DATA: Record<string, string[]> = {
+    'combat.event': ['actor.masked', ...['name', 'by.mapId', 'by.name', 'by.tokenId', 'by.characterId', 'd20', 'damage', 'rollId'].map((f) => `targets[].reactions[].${f}`)],
+    'ack:reaction.resolve': ['ok'],
+  };
+
+  beforeAll(async () => {
+    before7 = getState(campaignId);
+    const effects = [{ name: FEATURE, source: { kind: 'feature', name: FEATURE }, modifiers: [{ on: 'attacked', do: 'd20' }, { on: 'castSpell', do: 'attack', feet: 5 }, { on: 'saved', do: 'evade' }].map((reaction) => ({ kind: 'reaction', reaction })) }];
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet('Aldra', { featuresAndTraits: [{ name: FEATURE, uses: { max: 3, used: 0, recharge: 'long' }, effects }] })) } });
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, position: { x: 2, y: 2 } } : t.id === 'orc' ? { ...t, position: { x: 1, y: 3 } } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    const fight = () => { clearState(campaignId); setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [entry('orc', 'npc'), entry('pc', 'player'), entry('bob', 'player'), entry(HIDDEN_TOKEN, 'npc')] }); };
+    fight();
+    clearOffers();
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    const save = (actorTokenId: string, name: string, extra: object = {}) => ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId, targetTokenIds: ['pc'], ability: 'dex', dc: 1, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] }, spell: { name, slotLevel: 3 }, ...extra });
+    const over = (id: string) => until(() => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? ''), 'the event over');
+    const hiddenAttack = await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'pc', 2, { secret: true, roll: { expression: '1d20+3' } }));
+    expect(hiddenAttack).toMatchObject({ ok: true });
+    await over(made7.hiddenAttack = hiddenAttack.eventId!);
+    const hiddenCast = await save(HIDDEN_TOKEN, HUSHED, { secret: true });
+    expect(hiddenCast).toMatchObject({ ok: true });
+    await over(made7.hiddenCast = hiddenCast.eventId!);
+    const shownAttack = await ask('gm', 'combat.request', attack('orc', 'pc', 2, { secret: false, roll: { expression: '1d20-3' } }));
+    made7.shownAttack = shownAttack.eventId!;
+    await until(() => !!cardOf('alice', made7.shownAttack), 'the card of the attack');
+    expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice', made7.shownAttack)!.id, choice: 'use', option: `feature:${FEATURE.toLowerCase()}:lower` })).toMatchObject({ ok: true });
+    await over(made7.shownAttack);
+    fight();
+    const shownSave = await save('orc', 'Fireball', { secret: false });
+    made7.shownSave = shownSave.eventId!;
+    await until(() => of('alice', 'combat.save.prompt').length > 0, 'the save');
+    expect(await ask('alice', 'combat.save', { eventId: made7.shownSave, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => !!cardOf('alice', made7.shownSave), 'the card of the save');
+    await barrier();
+    // While it waits the others read an event that is not over, and nothing of a card.
+    for (const who of ['bob', 'carl', 'spec'] as const) {
+      expect(last(who, made7.shownSave)?.stage).toBe('rolled');
+      expect(of(who, 'reaction.offer')).toEqual([]);
+    }
+    expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice', made7.shownSave)!.id, choice: 'use' })).toMatchObject({ ok: true });
+    await over(made7.shownSave);
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before7 as Parameters<typeof setState>[1]);
+    // Sent again on a later stretch's reload otherwise.
+    await prisma.combatEvent.deleteMany({ where: { id: { in: Object.values(made7) } } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  });
+
+  it('opens no card for the hidden creature, not even the GM\'s, and tells the GM both of its events', () => {
+    for (const id of [made7.hiddenAttack, made7.hiddenCast]) {
+      expect(last('gm', id)).toBeDefined();
+      for (const who of WHO) expect(cardOf(who, id)).toBeUndefined();
+    }
+  });
+
+  it.each(MEMBERS)('%s reads nothing of the hidden creature, its attack or its spell: live, in the history, the re-send, the AI summary', async (who) => {
+    expect([made7.hiddenAttack, made7.hiddenCast].flatMap((id) => combatEvents(acted[who], id))).toEqual([]);
+    const secretRoll = last('gm', made7.hiddenAttack)!.roll!.rollId!;
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    for (const text of [JSON.stringify(acted[who]), await historyText(agent), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who])), await visibleLog(campaignId, ids[who], false, from, new Date())]) {
+      expect(found(text, HIDDEN_FORMS)).toEqual([]);
+      expect(text).not.toContain(HUSHED);
+      expect(text).not.toContain(secretRoll);
+      expect(text).not.toMatch(/struck|"opportunity":|announced/);
+    }
+  });
+
+  it('gives Alice a card with no number of the attack, before any copy of the event', () => {
+    const at = acted.alice.findIndex(([e, p]) => e === 'reaction.offer' && (p as ReactionOffer).eventId === made7.shownAttack);
+    const first = acted.alice.findIndex(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === made7.shownAttack);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(first).toBeGreaterThan(at);
+    expect(cardOf('alice', made7.shownAttack)!.text).toBe('Orc attacks you.');
+  });
+
+  it.each(MEMBERS)('%s receives no event and no field outside their allowlist', (who) => {
+    const allowed = ALLOWED(false)[who];
+    for (const [event, list] of Object.entries(ALLOWED_DATA)) allowed[event] = new Set([...(allowed[event] ?? []), ...list]);
+    const own = Object.values(made7);
+    // The use Alice's feature spent, on a sheet every member reads.
+    for (const [, p] of acted[who].filter(([e]) => e === 'character.updated')) expect((p as { characterId?: string }).characterId).toBe(wizardId);
+    expect(outsideAllowlist(acted[who].filter(([e, p]) => e !== 'character.updated' && (e !== 'combat.event' || own.includes((p as CombatEventSent).id))), allowed)).toEqual([]);
+  });
+});
+
+/**
  * A hit that waits for its damage (`awaitsDamage`, services/combatEventView.ts): Alice's open one on the orc, answered
  * with her word on the orc's type, and the GM's secret one on Bob. Every member sent the event reads that the damage is
  * still to come; what is still asked is the actor's controller's and the GM's; the stored request, the word given and

@@ -154,8 +154,8 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
 export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
 
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack. */
-export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false): PlannedFollowUp[] {
-  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false): PlannedFollowUp[] {
+  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = { name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }) };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
     if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction');

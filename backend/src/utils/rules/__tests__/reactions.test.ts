@@ -5,7 +5,7 @@
  * Protection fighting style, Deflect Missiles (monk 3rd level) and a stat block's Parry.
  */
 
-import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, slotLevelsLeft } from '../effects/reactions';
+import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, slotLevelsLeft, wieldedWith } from '../effects/reactions';
 import { modifierSchema } from '../../../validators/effects';
 
 const slots = (by: Record<number, [number, number]>) => Object.fromEntries(Object.entries(by).map(([level, [total, expended]]) => [level, { total, expended }]));
@@ -153,5 +153,45 @@ describe('the other moments', () => {
     expect(ok({ on: 'hit', do: 'reduce' })).toBe(false);
     expect(ok({ on: 'hit', do: 'counter', level: 3 })).toBe(false);
     expect(ok({ on: 'hit', do: 'halve', attack: 'thrown' })).toBe(false);
+  });
+});
+
+describe('what a feature written as data asks for', () => {
+  const holder = (reaction: object, more: object = {}, entry: object = {}) => ({
+    classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [{ name: 'Test Ward', effects: [{ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'reaction', reaction }] }], ...entry }], ...more,
+  });
+  const inUse = (name: string, equipped = true) => ({ inventory: [{ name, equipped }] });
+
+  it('reads the weapons in use by their property, with their reach; a ranged one has none', () => {
+    expect(wieldedWith(inUse('Glaive'), 'reach')).toEqual([{ name: 'Glaive', reachFt: 10 }]);
+    expect(wieldedWith(inUse('Rapier'), 'finesse')).toEqual([{ name: 'Rapier', reachFt: 5 }]);
+    expect(wieldedWith(inUse('Longbow'), 'heavy')).toEqual([{ name: 'Longbow', reachFt: null }]);
+    for (const sheet of [inUse('Glaive', false), inUse('Longsword'), {}]) expect(wieldedWith(sheet, 'reach')).toEqual([]);
+  });
+
+  it('offers one that needs a finesse weapon only with one in use', () => {
+    const hook = { on: 'hit', do: 'ac', amount: { proficiency: true }, wields: 'finesse' };
+    expect(reactionOptions(holder(hook, inUse('Rapier')), 'hit').map((o) => o.key)).toEqual(['feature:test ward']);
+    expect(reactionOptions(holder(hook, inUse('Greatsword')), 'hit')).toEqual([]);
+  });
+
+  it('offers one more d20 as two choices, while the feature has a use left', () => {
+    const uses = (used: number) => ({ uses: { max: 3, used, recharge: 'long' } });
+    expect(reactionOptions(holder({ on: 'attacked', do: 'd20' }, {}, uses(2)), 'attacked').map((o) => [o.key, o.pick])).toEqual([['feature:test ward:higher', 'higher'], ['feature:test ward:lower', 'lower']]);
+    expect(reactionOptions(holder({ on: 'attacked', do: 'd20' }, {}, uses(3)), 'attacked')).toEqual([]);
+    expect(reactionOptions(holder({ on: 'attacked', do: 'd20' }), 'attacked')).toEqual([]);
+  });
+
+  it('is accepted as data, and refused with a word it does not know or at a moment it is not for', () => {
+    const ok = (modifier: unknown) => modifierSchema.safeParse(modifier).success;
+    const hook = (reaction: unknown) => ok({ kind: 'reaction', reaction });
+    const rule = (r: unknown) => ok({ kind: 'opportunity', rule: r });
+    expect(hook({ on: 'allyAttacked', do: 'attack', feet: 5, unlessShared: true })).toBe(true);
+    expect(hook({ on: 'castSpell', do: 'attack', feet: 5 })).toBe(true);
+    expect(hook({ on: 'attacked', do: 'd20' })).toBe(true);
+    expect(hook({ on: 'saved', do: 'evade', shield: true })).toBe(true);
+    for (const r of [{ do: 'ignoreDisengage' }, { do: 'onEnter', wields: 'reach' }, { do: 'spell' }, { do: 'notFromAttacked' }]) expect(rule(r)).toBe(true);
+    for (const bad of [{ on: 'hit', do: 'attack' }, { on: 'hit', do: 'd20' }, { on: 'damaged', do: 'evade' }, { on: 'hit', do: 'halve', wields: 'sharp' }]) expect(hook(bad)).toBe(false);
+    for (const bad of [{ do: 'onEnter' }, { do: 'onEnter', wields: 'sharp' }, { do: 'spell', extra: 1 }, { do: 'always' }]) expect(rule(bad)).toBe(false);
   });
 });

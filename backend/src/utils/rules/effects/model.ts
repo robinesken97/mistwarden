@@ -28,7 +28,7 @@
  */
 
 import type { FeatureAttack } from './attacks';
-import type { BonusActionMove, BonusAttackHook } from './bonusAttacks';
+import type { BonusActionMove, BonusAttackHook, WeaponProperty } from './bonusAttacks';
 import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
 
 export type { AbilityKey };
@@ -185,6 +185,8 @@ export type Modifier =
   | { kind: 'kill'; hook: KillHook }
   /** A reaction the holder may take in a combat event's reaction window (reactions.ts; the server offers it, services/combatEvents.ts). */
   | { kind: 'reaction'; reaction: ReactionHook }
+  /** What the holder's opportunity attacks can do more, or what keeps others' off it (OpportunityRule). */
+  | { kind: 'opportunity'; rule: OpportunityRule }
   /** The holder can't take reactions while it lasts (Confusion, Slow): no card is offered, none is used (services/reactions.ts reactionsBarred). */
   | { kind: 'noReactions' }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
@@ -277,7 +279,7 @@ export interface AuraGrants {
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
 }
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'kill', 'reaction', 'noReactions', 'defensePierce'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce'];
 
 /**
  * A spell modifier, by what it does:
@@ -416,15 +418,16 @@ export type FeatureTurnHook =
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
-export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'hit', 'damaged'] as const;
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'saved', 'damaged'] as const;
 export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
 
 /**
  * What must hold for a reaction to be offered, each only where it is given:
- * - `feet`: how near the creature that set it off is; for `allyAttacked`, how near the creature attacked is;
+ * - `feet`: how near the creature that set it off is; for `disadvantage`, how near the creature attacked is;
  * - `sees`: the holder sees the creature that set it off;
  * - `attack`: only a melee or only a ranged attack, `weapon`: only a weapon's (a spell attack is none);
- * - `shield`: the holder has a shield in use.
+ * - `shield`: the holder has a shield in use; `wields`: a weapon with this property;
+ * - `unlessShared`: the creature attacked has no reaction of this name itself.
  */
 export interface ReactionNeeds {
   feet?: number;
@@ -432,6 +435,8 @@ export interface ReactionNeeds {
   attack?: (typeof REACTION_ATTACKS)[number];
   weapon?: true;
   shield?: true;
+  wields?: WeaponProperty;
+  unlessShared?: true;
 }
 export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
 
@@ -445,6 +450,11 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
  *   is no higher than `level` or the slot used, else on an ability check of the holder's (Counterspell: 3);
  * - `allyAttacked`, a creature near the holder is attacked, before the roll: `disadvantage` on that roll (Protection);
+ * - `castSpell` and `allyAttacked` too: `attack`, the holder may make a melee weapon attack against who set it off, rolled as an
+ *   opportunity attack is, and what set it off goes on;
+ * - `attacked`, the holder itself is, before the roll: `d20`, one more d20 is rolled for that attack and the higher or the lower
+ *   of the two counts, as the holder says beforehand. It costs one of the feature's uses besides the reaction;
+ * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
  * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
  *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke).
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
@@ -455,8 +465,20 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'hit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked'; do: 'disadvantage' }
+  | { on: 'castSpell' | 'allyAttacked'; do: 'attack' }
+  | { on: 'attacked'; do: 'd20' }
+  | { on: 'saved'; do: 'evade' }
   | { on: 'damaged'; do: 'save'; ability: AbilityKey; dice: DiceFormula; type: DamageType; perSlot?: number; half?: true }
 );
+
+/**
+ * What a feature changes of opportunity attacks (services/reactions.ts opportunityAttacksAfterMove).
+ * Of the holder's own: `ignoreDisengage`, Disengage does not protect from them; `onEnter`, one also where a creature comes into
+ * the reach of a melee weapon with this property in use; `spell`, in place of the attack a spell with a casting time of 1 action
+ * that targets that creature alone. Of others' against the holder: `notFromAttacked`, none from a creature it made a melee attack
+ * against this turn. What a hit of one does is a `trigger` with `opportunity`.
+ */
+export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty } | { do: 'spell' } | { do: 'notFromAttacked' };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
@@ -482,7 +504,7 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * dealt to it: with the attack's own, or after `save`. `prompt` is said to the DM; so is every action that names nobody it is
  * for (a heal), and one that takes a reaction. `when`: the states the holder must be in (states.ts).
  * `save`: the creature hit makes it first, and nothing follows a success but half the damage (`half`). Its `dc`, and one of
- * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit.
+ * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit. `opportunity`: only an opportunity attack's.
  * `cost`: what another feature pays for it (Stunning Strike: 1 of Ki). Such a trigger is offered to the attacker after the hit,
  * where that feature has enough left, and happens and costs only on a yes.
  */
@@ -495,6 +517,7 @@ export interface Trigger {
   duration?: EffectDuration;
   hooks?: TurnHook[];
   melee?: true;
+  opportunity?: true;
   cost?: FeatureCost;
 }
 
