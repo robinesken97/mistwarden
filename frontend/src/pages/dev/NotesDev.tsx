@@ -11,7 +11,7 @@
 //   ?empty      no notes     ?long  60 notes in 3 folders, long names
 //   ?sessions   the Sessions segment     ?folded  the folders folded
 //   ?search=pier    the search typed
-//   ?open       the first note opened (rendered)    &edit  in the editor
+//   ?open       the first note opened (rendered)    &edit  in the editor, the formatting bar under the field
 //   &delete     the delete dialog    &move  the Move to folder dialog
 //   ?error      the list fails to load
 //   ?drafts     the GM's Drafts segment: 4 drafts; &empty none, &long 30,
@@ -103,7 +103,7 @@ function Notes() {
       return;
     }
     if (!has('open')) return;
-    const first = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('li button')].find((b) => b.textContent?.includes(has('sessions') ? 'Session 1' : 'Smugglers')));
+    const first = await waitFor(() => document.querySelector<HTMLButtonElement>(`button[aria-label^="Open ${has('sessions') ? 'Session 1' : 'Smugglers'}"]`));
     first?.click();
     await wait(400);
     if (has('edit')) await press('Edit');

@@ -333,6 +333,7 @@ export const SOCKET_CEILINGS = {
   'initiative.reorder': initiative,
   'initiative.start': initiative,
   'initiative.next': initiative,
+  'initiative.previous': initiative,
   'initiative.nextRound': initiative,
   'initiative.end': initiative,
   'initiative.lair.set': initiative,

@@ -61,6 +61,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui';
+import FormatBar from '@/components/common/FormatBar';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Row, RowGroup } from '@/components/ui/Row';
 import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
@@ -414,6 +415,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
   // at its cursor, through the draft, so the autosave carries it; a note it
   // saves joins the list.
   // Where the GM last put the cursor in this note; none yet, and the text goes at its end.
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   const cursorRef = useRef<{ start: number; end: number } | null>(null);
   useEffect(() => { cursorRef.current = null; }, [selectedId]);
   useEffect(() => {
@@ -771,6 +773,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
             <label className={fieldLabel}>
               <span className={CAP}>Note</span>
               <Textarea
+                ref={fieldRef}
                 onSelect={(e) => { cursorRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -782,6 +785,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
                 className="h-80 rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6 font-normal"
               />
             </label>
+            <FormatBar field={fieldRef} className="mt-2" />
           </>
         ) : (
           <>

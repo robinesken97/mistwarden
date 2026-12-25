@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (small things at the table)
+- **Previous turn** in the initiative panel's "..." menu moves the marker one combatant back. It undoes nothing, and Next turn then starts and ends no turn a second time.
+- A note, and a Markdown document, has a formatting bar under its text field: heading, bold, italic, list, quote and link.
+- A character with ordinary and pact slots sees the pact slots as a row of their own where a spell or Divine Smite asks for the slot, and the kind chosen is the one spent.
+
+### Changed (small things at the table)
+- Damage of three or more types shows its sum with "total" under it, in the log and in the DM's result card. The types stand in the opened row and in the card's second line.
+- The menu of saved rolls shows each roll's symbol and its dice, and the window that assigns a character to a campaign looks like the import window.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.

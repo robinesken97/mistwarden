@@ -8,18 +8,20 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowBigDown, ArrowBigUp, Dices, Heart, ShieldCheck, Sparkles, Sword, Zap } from 'lucide-react';
 import { SlotGem } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
-import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, SymbolGlyph, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import { DieIcon } from '@/components/ui/DieButton';
 import StateIcon from '@/components/ui/StateIcon';
 import type { Ability } from '@/utils/levelUp';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { AbilityKey } from '@/utils/rules/effects/model';
+import type { DieFace } from '@/utils/rollFormula';
 import { cn } from '@/utils/cn';
 import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
 import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
-import type { LogRing as LogRingSpec } from './model';
+import type { LogRing as LogRingSpec, LogSymbol } from './model';
 
 /** Text whose box is its capitals: gaps between such boxes are gaps between ink. */
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -132,6 +134,18 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
       </SymbolDisc>
     </span>
   );
+}
+
+/** What a roll is, as a bare 18 px symbol before its name in a menu: the drawings of LogRing without their ring. A die is its own drawing. */
+export function RollSymbol({ symbol }: { symbol: LogSymbol }) {
+  if (symbol.kind === 'spell') return <SymbolGlyph src={spellSymbol({ name: symbol.name }).src!} className="size-4.5" />;
+  if (symbol.kind === 'weapon') return <SymbolGlyph src={creatureGlyph(symbol.name) ?? itemSymbol('weapon', { name: symbol.name }).src} className="size-4.5" />;
+  if (symbol.kind === 'damage' && symbol.type) return <DamageTypeIcon type={symbol.type} size={18} />;
+  const ability = symbol.kind === 'ability' ? symbol.ability : symbol.kind === 'skill' ? FIFTH_EDITION_SKILLS.find((skill) => skill.label === symbol.name)?.ability : undefined;
+  if (ability) return <AbilityIcon ability={fullAbility(ability)} size={18} />;
+  if (symbol.kind === 'die' && symbol.faces !== null) return <DieIcon face={symbol.faces as DieFace} size={18} className="text-ink-secondary!" />;
+  const Icon = symbol.kind === 'ability' || symbol.kind === 'skill' ? Dices : GLYPH[symbol.kind];
+  return <Icon aria-hidden="true" strokeWidth={1.6} className="size-4.5 shrink-0" />;
 }
 
 // 18 px with a 1 px ring, over the line box so the words keep their place.

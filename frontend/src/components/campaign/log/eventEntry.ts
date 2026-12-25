@@ -55,7 +55,7 @@ function stateOf(event: CombatEventSent, c: CombatConsequence): LogState {
 }
 
 /** The types of what a target took: the DM's copy says how much of each; else what was rolled, with its shares only where all of it was taken. */
-function takenTypes(event: CombatEventSent, target: CombatTargetSent, row: CombatTargetRow) {
+export function takenTypes(event: CombatEventSent, target: CombatTargetSent, row: CombatTargetRow) {
   const { amount, marks } = row.damage!;
   const told: readonly HitPart[] | undefined = target.damage?.parts;
   if (told?.length && told.reduce((sum, p) => sum + p.amount, 0) === amount) return figureTypes(told, true);

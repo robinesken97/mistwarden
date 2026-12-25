@@ -131,6 +131,13 @@ export async function tellCountPassed(io: Server, campaignId: string, before: nu
   });
 }
 
+/** The DM's Previous turn while the turn is held: it goes on as before the stop, whose count 20 has passed. Told to the DMs alone, as the stop was. */
+export async function liftStop(io: Server, campaignId: string): Promise<void> {
+  delete getState(campaignId).lairStop;
+  storeQuietly(campaignId);
+  await sendToGms(io, campaignId);
+}
+
 /** The turn is held at count 20, stored already: the DMs are sent the order with the stop, the lairs, and who has legendary actions left. */
 export async function tellHeld(io: Server, campaignId: string, notice: LairNotice): Promise<void> {
   await sendToGms(io, campaignId);

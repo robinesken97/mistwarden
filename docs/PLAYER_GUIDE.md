@@ -465,7 +465,7 @@ The **Notes** tab is yours alone. Keep up to 1,000 notes for a campaign — a pl
 
 **Nobody else can read them.** Not the other players, and not your DM. That's enforced by the server, not just hidden from view.
 
-**Write in Markdown.** A `#` makes a heading, `**bold**` makes bold, a `-` starts a list, and `[text](https://…)` makes a link. The eye button switches to a preview so you can see it laid out; the pencil switches back to editing.
+**Write in Markdown.** A `#` makes a heading, `**bold**` makes bold, a `-` starts a list, and `[text](https://…)` makes a link. The buttons under the text do the same for what you have selected: heading, bold, italic, list, quote and link. The eye button switches to a preview so you can see it laid out; the pencil switches back to editing.
 
 Notes save themselves a moment after you stop typing — there's no Save button to forget. Pick between them with the dropdown at the top, and the **+** button starts a new one.
 

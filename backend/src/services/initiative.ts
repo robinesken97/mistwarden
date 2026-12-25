@@ -59,6 +59,8 @@ import {
   markPlayerRolled,
   freshEconomy,
   startTurn,
+  stepBack,
+  turnChange,
   storeQuietly,
   turnIdNow,
   type CombatantEntry,
@@ -80,7 +82,7 @@ import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 // Cycles (both import this file), used at call time only.
-import { lairNotice, lairRoundDue, lairTokens, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
+import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { turnPassRefusal } from './combatEvents';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -397,13 +399,13 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
 
   // The turn passes on, and an emptied order ends the fight, as when a
   // combatant's token is deleted (withoutCombatants).
-  const { currentTokenId: before, round: roundBefore, lairRound } = getCombatState(actor.campaignId);
+  const before = { ...getCombatState(actor.campaignId) };
   const next = withoutCombatants(getCombatState(actor.campaignId), (c) => c.tokenId === tokenId);
   if (next) setCombatState(actor.campaignId, next);
   await broadcastInitiativeState(io, actor.campaignId);
-  if (next && next.currentTokenId !== before) {
-    await tellCountPassed(io, actor.campaignId, lairRound);
-    await onTurnChange(io, actor.campaignId, { prev: before, next: next.currentTokenId, roundWrapped: next.round > roundBefore });
+  if (next && next.currentTokenId !== before.currentTokenId) {
+    await tellCountPassed(io, actor.campaignId, before.lairRound);
+    await onTurnChange(io, actor.campaignId, turnChange(before, next));
     await promptDeathSave(io, actor.campaignId);
   }
   return { ok: true, removed: next !== null };
@@ -901,6 +903,9 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   state.active = true;
   state.round = 1;
   state.currentTokenId = state.combatants[0].tokenId;
+  // No turn of a fight before is one of this fight.
+  delete state.turns;
+  delete state.turnId;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
   clearDeathSaves(actor.campaignId);
@@ -949,6 +954,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
   if (pass.turnId !== undefined && pass.turnId !== turnIdNow(state)) return { ok: true, advanced: false };
 
+  const before = { ...state };
   const { currentTokenId: prev, round: roundBefore } = state;
   const leavesStop = !!state.lairStop;
   const due = leavesStop ? null : lairRoundDue(state);
@@ -977,18 +983,21 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   const quiet = pass.overRound === true && state.round === roundBefore;
 
   setCombatState(actor.campaignId, startTurn(state));
+  const change = turnChange(before, state);
+  // The DM went back over this turn (previousTurn): it goes on, and nothing of its start comes a second time.
+  const goesOn = change.next === null;
   // Its own turn asks for its death save: one owed from a turn passed over earlier lapses.
-  dropDeathSaveOwed(actor.campaignId, state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId);
+  if (!goesOn) dropDeathSaveOwed(actor.campaignId, state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId);
   // The turn that ended was the surprised combatant's first: its surprise is over (services/surprise.ts).
   clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
-  await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
-  if (!quiet && !leavesStop) await tellLegendary(io, actor.campaignId, prev);
+  await onTurnChange(io, actor.campaignId, change);
+  if (!quiet && !leavesStop && change.prev !== null) await tellLegendary(io, actor.campaignId, prev);
   // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.
-  if (!quiet) await promptSurprise(io, actor.campaignId);
+  if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
   // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
-  await promptDeathSave(io, actor.campaignId, quiet);
+  if (!goesOn) await promptDeathSave(io, actor.campaignId, quiet);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1011,6 +1020,31 @@ export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnI
   const open = await cardsRefusal(actor, data.turnId, data.skipCards);
   if (open) return refuse(409, open);
   return passTurn(io, actor, { turnId: data.turnId });
+}
+
+/**
+ * The GM's Previous turn: the marker goes one combatant back, over the start of a round into the round before, never before
+ * the fight's first turn. It undoes nothing: no effect, use, recharge or save is taken back or rolled, and no start or end
+ * of a turn comes of it (initiativeState.ts stepBack). Next then goes on in the turns that had begun already, without
+ * their start or end a second time. Guarded and refused as Next is. While the turn is held at count 20 the stop is one
+ * step: it is lifted, the turn goes on, and only the DMs are told, as of the stop.
+ */
+export async function previousTurn(io: Server, actor: InitiativeActor, data: { turnId?: string; skipCards?: boolean } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  const open = await cardsRefusal(actor, data.turnId, data.skipCards);
+  if (open) return refuse(409, open);
+  const state = getCombatState(actor.campaignId);
+  if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
+  if (data.turnId !== undefined && data.turnId !== turnIdNow(state)) return { ok: true, advanced: false };
+  if (state.lairStop) {
+    await liftStop(io, actor.campaignId);
+    return { ok: true, advanced: true };
+  }
+  if (!stepBack(state)) return refuse(409, 'This is the first turn of the fight');
+  setCombatState(actor.campaignId, state);
+  await broadcastInitiativeState(io, actor.campaignId);
+  await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
+  logger.debug('initiative.previous', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
+  return { ok: true, advanced: true };
 }
 
 /**

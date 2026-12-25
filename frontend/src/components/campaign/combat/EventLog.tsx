@@ -37,6 +37,8 @@ import { combatColumns, combatEventRows, eventDamageDice, eventWord, notSetOn, t
 import type { Ability } from '@/utils/levelUp';
 import { displayExpression, rollMode } from '@/utils/rollKinds';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
+import DamageShares, { summed, type DamageShare } from '@/components/campaign/log/DamageShares';
+import { takenTypes } from '@/components/campaign/log/eventEntry';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey, DamageType, EffectCondition } from '@/utils/rules/effects/model';
 
@@ -111,7 +113,7 @@ const Marks = ({ marks }: { marks: readonly MarkKind[] }) => <span className="fl
  * the slot left of the list's one amount box, the marks of what changed it (half, a defense) centred under it. No struck sum: the total in the
  * head stands for it, and the rolled sum is the amount's tooltip (a tap on touch). A target the viewer is sent no amount for gets nothing.
  */
-export function DamageOnLine({ damage, type, bold, middle = false }: { damage: RowDamage; /** Null: a roll of several types, or of none read: no symbol. */ type: DamageType | null; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; /** EventEntryProps.amountMiddle. */ middle?: boolean;  }) {
+export function DamageOnLine({ damage, type, types = [], bold, middle = false }: { damage: RowDamage; /** In a card: the types it took, two under the amount, more only as "total" (their row names them). */ types?: readonly DamageShare[]; /** Null: a roll of several types, or of none read: no symbol. */ type: DamageType | null; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; /** EventEntryProps.amountMiddle. */ middle?: boolean;  }) {
   if (damage.amount === null) return null;
   const figure = <span className={cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums', bold ?? damage.applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={bold ?? damage.applied ? '' : undefined}>{damage.amount}</span>;
   return (
@@ -121,6 +123,7 @@ export function DamageOnLine({ damage, type, bold, middle = false }: { damage: R
         {/* Below the amount: above it the bubble left the entry, which clips the group's line (ENTRY), at the wide form's top row. */}
         {damage.changed ? <Tooltip content={`${damage.rolled} rolled.`} side="bottom" tap>{figure}</Tooltip> : figure}
       </OnLine>
+      {types.length > 1 && <DamageShares types={types} />}
       {/* Robin 19.12.: the amount stands on the row's middle by what is there: alone where it has no marks, with them as one group. */}
       {damage.marks.length > 0 ? <Marks marks={damage.marks} /> : middle && <span aria-hidden="true" className="h-4" />}
     </span>
@@ -380,10 +383,10 @@ function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'att
   return { mode: rollMode(roll?.breakdown) ?? d20?.mode ?? null, dice };
 }
 
-interface TargetProps { /** The attack's d20 stands in the head (EventEntryProps.attackInHead): this row keeps the damage. */ inHead: boolean; /** In a card: the amount bold before Apply (it is the proposal). */ proposal?: boolean; /** In a card, whose own head says who saves with what: no line to a head's ring, and no second line that repeats the card's one ability. */ loose?: boolean; /** In a card: the last slot, a 44 px control; an empty one keeps its column. */ action?: ReactNode; row: CombatTargetRow; head: CombatEventHead; rolls: readonly DiceRolledEvent[]; columns: CombatColumns; form: LogForm; amountMiddle: boolean }
+interface TargetProps { /** The attack's d20 stands in the head (EventEntryProps.attackInHead): this row keeps the damage. */ inHead: boolean; /** In a card: the amount bold before Apply (it is the proposal). */ proposal?: boolean; /** In a card, whose own head says who saves with what: no line to a head's ring, and no second line that repeats the card's one ability. */ loose?: boolean; /** In a card: the damage types it took. */ types?: readonly DamageShare[]; /** In a card: the last slot, a 44 px control; an empty one keeps its column. */ action?: ReactNode; row: CombatTargetRow; head: CombatEventHead; rolls: readonly DiceRolledEvent[]; columns: CombatColumns; form: LogForm; amountMiddle: boolean }
 
 /** One target, indented under the head, on its line (Z1): its save, or the attack's d20 against it. */
-function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, proposal, loose = false, action }: TargetProps) {
+function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, proposal, loose = false, types = [], action }: TargetProps) {
   const attack = head.against?.kind === 'ac';
   // An attack's d20 is the event's; a save's is its target's. With the attack in the head the row has none.
   const d20 = inHead ? null : attack ? head.roll : row.roll;
@@ -433,12 +436,18 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
       <div className="row-text ml-1.5">
         {name}
         {what}
+        {/* Three types or more: the damage column holds their sum, so they stand here. */}
+        {amount && summed(types) && (
+          <div className="row-line text-sm text-ink-secondary" data-damage-types="">
+            <Parts parts={types.map((t) => <span className="inline-flex items-center gap-1 whitespace-nowrap">{t.amount}<DamageTypeIcon type={t.type} size={14} named /></span>)} />
+          </div>
+        )}
         {dice && <div className={NEXT_LINE}>{dice}</div>}
         {/* A condition on a line of its own, so every entry breaks the same way (Robin 18.12., 06e); the damage has its column. */}
         {conditions.length > 0 && <div className={cn(NEXT_LINE, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>{conditions.map((c) => <Fragment key={c.name}><Condition condition={c.name} />{c.notSet && NOT_SET}</Fragment>)}</div>}
       </div>
       {/* The damage column: one fixed width per list (--dmg-col), its whole content centred on the row (Robin 18.12., 06b). */}
-      {amount ? <div className="flex w-(--dmg-col) flex-col items-center justify-center self-stretch" data-damage-column=""><DamageOnLine damage={amount} type={type} bold={proposal} /></div> : EMPTY}
+      {amount ? <div className="flex w-(--dmg-col) flex-col items-center justify-center self-stretch" data-damage-column=""><DamageOnLine damage={amount} type={type} types={types} bold={proposal} /></div> : EMPTY}
       {/* The total over the outcome word, both on the result column's own line (the damage column leaves no room beside it). */}
       {!inHead && <span className="row-trail"><span className={RESULT_COLUMN}>{d20 && <TotalOnLine centre bare={loose}>{d20.total}</TotalOnLine>}<Outcome row={row} /></span></span>}
       {/* The 44 px hit area overhangs the column on both sides. */}
@@ -461,10 +470,13 @@ const NO_ROLLS: readonly DiceRolledEvent[] = [];
 export function EventTargets({ event, actionOf, className }: { event: CombatEventSent; actionOf?: (row: CombatTargetRow) => ReactNode; className?: string }) {
   const { head, rows } = combatEventRows(event, { viewerIsGm: true });
   const columns = combatColumns([event]);
+  const types = rows.map((row, i) => (row.damage?.amount != null ? takenTypes(event, event.targets[i], row) : []));
+  // Two figures with their symbols side by side need the damage column's wider form.
+  const two = types.some((t) => t.length === 2);
   return (
-    <div className={cn('row-list @container', LOG_AIR, className)} style={{ ...narrowWidths(columns), ...widestTotal(columns.totals) } as CSSProperties}>
-      {rows.map((row) => (
-        <TargetRow key={row.key} row={row} head={head} rolls={NO_ROLLS} columns={columns} form="narrow" amountMiddle={false} inHead={false}
+    <div className={cn('row-list @container', LOG_AIR, className)} style={{ ...narrowWidths(columns), ...(two && { '--dmg-col': '4.75rem' }), ...widestTotal(columns.totals) } as CSSProperties}>
+      {rows.map((row, i) => (
+        <TargetRow key={row.key} row={row} types={types[i]} head={head} rolls={NO_ROLLS} columns={columns} form="narrow" amountMiddle={false} inHead={false}
           proposal={head.stage === 'resolved' || undefined} loose action={actionOf && (actionOf(row) ?? null)} />
       ))}
     </div>

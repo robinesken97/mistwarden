@@ -369,7 +369,7 @@ function Switch({ name, symbol, line, quiet, dim, children }: { name: string; sy
 /** A class feature that can come on top of the damage (Sneak Attack, Divine Smite): a switch, for a smite with its slot level. */
 function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, onReset, onAdd, onUndo, onRestore }: {
   quiet: boolean; dim: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
-  pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: { level?: number; spend?: boolean }) => void; onUndo: () => void; onRestore: () => void;
+  pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool'>) => void; onUndo: () => void; onRestore: () => void;
 }) {
   const { slot } = option.rider;
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
@@ -383,8 +383,10 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
     if (!on) return onUndo();
     if (spentPick) return onRestore();
     if (!slot) return onAdd();
-    if (levels && (levels.length > 1 || mode === 'ask')) return setAsking(true);
-    onAdd({ level: state.level, spend: !!levels && mode === 'spend' });
+    // An empty kind of slot is a row of the menu, but no choice.
+    const open = levels?.filter((l) => mode === 'leave' || l.left > 0);
+    if (open && (open.length > 1 || mode === 'ask')) return setAsking(true);
+    onAdd({ level: state.level, spend: !!levels && mode === 'spend', ...(open?.[0]?.pool !== undefined && { pool: open[0].pool }) });
   };
   const warning = state.warning;
   return (
