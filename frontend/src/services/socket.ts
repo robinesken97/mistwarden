@@ -94,7 +94,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -696,11 +696,11 @@ class SocketClient {
   /**
    * askFor, for a request that was fire-and-forget: a refusal still reaches the
    * `error` listeners (TableRefusals' message), as the server's `error` event did
-   * before the request waited for its answer.
+   * before the request waited for its answer. `quiet`: the caller says it where it was asked.
    */
-  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown): Promise<T | { ok: false; error: string }> {
+  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown, quiet = false): Promise<T | { ok: false; error: string }> {
     return this.askFor<T>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.').then((answer) => {
-      if (!answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
+      if (!quiet && !answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
       return answer;
     });
   }
@@ -1180,12 +1180,12 @@ class SocketClient {
 
   // ============================================
   // Combat events (utils/rules/effects/combatEvent.ts; the server's services/combatEvents.ts)
-  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again.
+  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again, unless it asked for quiet.
   // ============================================
 
-  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. */
-  requestCombat(request: CombatRequest & CombatTurnFields): Promise<CombatRequestAck> {
-    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request);
+  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. `quiet`: a refusal is only answered, for a caller that says it itself. */
+  requestCombat(request: CombatRequest & CombatTurnFields, quiet = false): Promise<CombatRequestAck> {
+    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet);
   }
 
   /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 rolled at the table, or let it fail. */
