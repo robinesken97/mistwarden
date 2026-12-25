@@ -3,7 +3,7 @@
 // dialogs that ask through ConfirmDialog's `list`.
 import type { ComponentProps, ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { SCROLL_TO_EDGE } from '@/components/ui/Modal';
+import { OVER_FOOTER, SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import { Row, RowGroup, type RowProps } from '@/components/ui/Row';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import SheetRow from '@/components/sheet/SheetRow';
@@ -21,29 +21,46 @@ export function Change({ from, to, words }: { from: ReactNode; to: ReactNode; wo
   );
 }
 
-/** One figure or word at a row's end, in its column. */
-export function Value({ children }: { children: ReactNode }) {
-  return <span className="min-w-7 text-center text-base leading-5 font-bold text-ink tabular-nums lining-nums [text-box:trim-both_cap_alphabetic]">{children}</span>;
+/** One figure or word at a row's end, in its column. `words` for a column of words, wide enough that "Fallback" and a figure share a centre. */
+export function Value({ children, words }: { children: ReactNode; words?: boolean }) {
+  return <span className={cn('text-center text-base leading-5 font-bold text-ink tabular-nums lining-nums [text-box:trim-both_cap_alphabetic]', words ? 'min-w-18' : 'min-w-7')}>{children}</span>;
 }
 
 export type ListRow = { id: string } & ComponentProps<typeof SheetRow>;
 
+interface GroupProps {
+  name: string;
+  count?: number;
+  /** A line on the whole group, under its head. */
+  note?: ReactNode;
+  /** How many more there are than the rows list: said in a last row, in the text column. */
+  more?: number;
+}
+
+function MoreRow({ more }: { more?: number }) {
+  if (!more || more < 0) return null;
+  return <li data-row-item=""><Row lead={<span aria-hidden="true" className="size-10" />} title={<span className="font-normal text-ink-muted">and {more.toLocaleString()} more</span>} /></li>;
+}
+
 /** A group head and its rows; nothing for an empty list. */
-export function ListGroup({ name, count, rows }: { name: string; count?: number; rows: readonly ListRow[] }) {
+export function ListGroup({ name, count, note, more, rows }: GroupProps & { rows: readonly ListRow[] }) {
   if (!rows.length) return null;
   return (
-    <RowGroup title={name} count={count}>
-      <ul>{rows.map(({ id, ...row }) => <li key={id} data-row-item=""><SheetRow {...row} /></li>)}</ul>
+    <RowGroup title={name} count={count} note={note}>
+      <ul aria-label={name}>
+        {rows.map(({ id, ...row }) => <li key={id} data-row-item=""><SheetRow {...row} /></li>)}
+        <MoreRow more={more} />
+      </ul>
     </RowGroup>
   );
 }
 
 /** The same, for rows whose ring is a picture: a token, a scene, a member. */
-export function PictureGroup({ name, count, rows }: { name: string; count?: number; rows: readonly ({ id: string } & RowProps)[] }) {
+export function PictureGroup({ name, count, note, rows }: GroupProps & { rows: readonly ({ id: string } & RowProps)[] }) {
   if (!rows.length) return null;
   return (
-    <RowGroup title={name} count={count}>
-      <ul>{rows.map(({ id, ...row }) => <li key={id} data-row-item=""><Row {...row} /></li>)}</ul>
+    <RowGroup title={name} count={count} note={note}>
+      <ul aria-label={name}>{rows.map(({ id, ...row }) => <li key={id} data-row-item=""><Row {...row} /></li>)}</ul>
     </RowGroup>
   );
 }
@@ -53,13 +70,22 @@ export function RingSymbol({ children }: { children: ReactNode }) {
   return <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary [&>svg]:size-5">{children}</span>;
 }
 
-/** The lead line and what it lists, scrolling above the dialog's buttons (the Modal takes `fitContent`). */
-export function ListBody({ lead, children }: { lead: ReactNode; children?: ReactNode }) {
-  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
+/** What scrolls between a dialog's head and its buttons, fading where there is more (the Modal takes `fitContent`). */
+export function ListScroll({ children }: { children: ReactNode }) {
+  // A last row's 12 px of air may be hidden: a fade there would only dim a row that is all there.
+  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12);
+  return <div ref={ref} className={cn('-mt-1 min-h-0 overflow-y-auto pt-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>{children}</div>;
+}
+
+/** The lead line and what it lists, and under them a refusal, which stands over the buttons whatever the list's length. */
+export function ListBody({ lead, problem, children }: { lead: ReactNode; problem?: ReactNode; children?: ReactNode }) {
   return (
-    <div ref={ref} className={cn('-mt-1 min-h-0 overflow-y-auto pt-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
-      <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]">{lead}</p>
-      {children}
-    </div>
+    <>
+      <ListScroll>
+        <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]">{lead}</p>
+        {children}
+      </ListScroll>
+      {problem && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{problem}</p>}
+    </>
   );
 }

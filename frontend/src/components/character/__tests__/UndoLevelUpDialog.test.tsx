@@ -32,6 +32,39 @@ describe('UndoLevelUpDialog', () => {
     expect(dialog).not.toHaveTextContent('50 to');
   });
 
+  it('lists hit points, lost proficiencies and the subclass, and names the spell slots', () => {
+    const rogue = {
+      level: 3, hp: { current: 28, maximum: 30 }, classes: [{ name: 'Rogue', level: 3, subclass: 'Thief' }],
+      skills: { stealth: { proficient: true, expertise: true, modifier: 7 }, arcana: { proficient: true, expertise: false, modifier: 3 } },
+      spellcasting: { slots: {} },
+      levelUps: [{
+        at: '', level: 3, className: 'Rogue', classLevel: 3, hpGain: 8,
+        changes: [
+          { path: 'level', before: 2, after: 3 },
+          { path: 'hp.current', before: 20, after: 28 },
+          { path: 'classes', before: [{ name: 'Rogue', level: 2 }], after: [{ name: 'Rogue', level: 3, subclass: 'Thief' }] },
+          { path: 'skills.stealth', before: { proficient: true, expertise: false, modifier: 5 }, after: { proficient: true, expertise: true, modifier: 7 } },
+          { path: 'skills.arcana', before: { proficient: false, expertise: false, modifier: 1 }, after: { proficient: true, expertise: false, modifier: 3 } },
+          // Typed over since, so it stays.
+          { path: 'spellcasting.slots', before: {}, after: { first: 2 } },
+        ],
+      }],
+    } as unknown as FifthEditionCharacterData;
+    show(rogue);
+    const list = (name: string) => screen.getByRole('list', { name });
+    expect(list('Goes back')).toHaveTextContent('Hit points28 to 20');
+    for (const row of ['ThiefSubclass', 'StealthExpertise', 'ArcanaSkill proficiency']) expect(list('Removed')).toHaveTextContent(row);
+    expect(list('Changed since, stays')).toHaveTextContent('Spell slots');
+  });
+
+  it('keeps a refusal outside what scrolls, over the buttons', () => {
+    render(<UndoLevelUpDialog data={sheet} problem="The sheet could not be saved." busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The sheet could not be saved.');
+    expect(alert.parentElement).toContainElement(screen.getByRole('list', { name: 'Removed' }));
+    expect(alert.closest('.overflow-y-auto')).toBeNull();
+  });
+
   it('says so where there is nothing to undo', () => {
     show({ level: 4 } as FifthEditionCharacterData);
     expect(screen.getByRole('dialog')).toHaveTextContent('This character has no level-up to undo.');

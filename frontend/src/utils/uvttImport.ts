@@ -78,24 +78,24 @@ export function uvttImportTitle(decision?: UvttImportDecision): string {
   return "Some walls sit outside this map's picture";
 }
 
-/** What the GM reads before deciding; the dialog lists the counts under it. */
+const FURNITURE_WALLS = 'Furniture, pillars and crates have walls of their own.';
+
+/** The dialog's lead line: the picture's problem if it has one, else the furniture's. */
 export function uvttImportMessage(decision?: UvttImportDecision): string {
   if (!decision) {
     return 'Some of this file\'s walls sit outside its map picture. Import it anyway?';
   }
+  return hasOutOfBounds(decision.outOfBounds) ? 'The exporting tool probably cropped the picture but kept every wall.' : FURNITURE_WALLS;
+}
 
-  const parts: string[] = [];
-
-  if (hasOutOfBounds(decision.outOfBounds)) {
-    parts.push(
-      'The exporting tool probably cropped the picture but kept every wall. What lies outside has nothing ' +
-        'underneath and cannot block sight. Everything inside imports normally.'
-    );
-  }
-
-  if (decision.objectWalls > 0) {
-    parts.push('Furniture, pillars and crates have walls of their own. Leave them out and only the architecture blocks sight.');
-  }
-
-  return parts.join(' ');
+/** The note under each group of counts; a group's note is missing when it has nothing to say. */
+export function uvttImportNotes({ outOfBounds, objectWalls }: UvttImportDecision): { outside?: string; furniture?: string } {
+  const cropped = hasOutOfBounds(outOfBounds);
+  return {
+    outside: cropped ? 'What lies outside has nothing underneath and cannot block sight. Everything inside imports normally.' : undefined,
+    // The lead has named the furniture already when the picture is fine.
+    furniture: objectWalls > 0
+      ? `${cropped ? `${FURNITURE_WALLS} ` : ''}They block sight the same way. Leave them out and only the architecture blocks sight.`
+      : undefined,
+  };
 }

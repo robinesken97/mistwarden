@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   uvttImportDecision,
-  uvttImportMessage,
+  uvttImportMessage, uvttImportNotes,
   uvttImportTitle,
   hasOutOfBounds,
 } from '../uvttImport';
@@ -65,7 +65,8 @@ describe('what the dialog asks', () => {
 
   it('leads with the picture problem when there is one', () => {
     expect(uvttImportTitle(outOfBoundsOnly)).toMatch(/outside this map's picture/);
-    expect(uvttImportMessage(outOfBoundsOnly)).toContain('imports normally');
+    expect(uvttImportMessage(outOfBoundsOnly)).toContain('cropped the picture');
+    expect(uvttImportNotes(outOfBoundsOnly)).toEqual({ outside: expect.stringContaining('imports normally') });
   });
 
   it('asks only about the furniture when the picture is fine', () => {
@@ -74,12 +75,15 @@ describe('what the dialog asks', () => {
     expect(message).toContain('walls of their own');
     // Nothing about cropping, because nothing was cropped.
     expect(message).not.toMatch(/cropped the picture/);
+    // The lead names the furniture, so the note does not say it again.
+    expect(uvttImportNotes(furnitureOnly).furniture).toMatch(/^They block sight the same way\./);
+    expect(uvttImportNotes(furnitureOnly).outside).toBeUndefined();
   });
 
   it('covers both when both apply', () => {
     const message = uvttImportMessage(both);
     expect(message).toContain('cropped the picture');
-    expect(message).toContain('walls of their own');
+    expect(uvttImportNotes(both).furniture).toMatch(/walls of their own\. They block sight the same way\./);
   });
 
   it('says whether the picture is the problem', () => {

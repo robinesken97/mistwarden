@@ -41,7 +41,7 @@ export default function AssetInUseDialog({
     <ConfirmDialog
       isOpen={isOpen}
       title="Asset is in use"
-      message={`"${assetName}" is still in use. If you delete it anyway, the file is removed for good and each place listed below is left without it.`}
+      message={`"${assetName}" is still in use. Deleting it is for good, and the places below lose it.`}
       confirmLabel="Delete anyway"
       variant="danger"
       isLoading={isLoading}
@@ -52,13 +52,13 @@ export default function AssetInUseDialog({
       <ListGroup
         name="Used in"
         count={usage.length + omitted}
+        more={omitted}
         rows={usage.map((use, index) => {
           const { title, parts, count } = assetUseRow(use);
           const Icon = SYMBOL[use.kind];
           return { id: String(index), symbol: <Icon aria-hidden="true" />, title, parts, trailing: count === null ? undefined : <Value>{count}</Value> };
         })}
       />
-      {omitted > 0 && <p className="mt-3 text-sm text-ink-muted">and {omitted} more</p>}
     </ConfirmDialog>
   );
 }

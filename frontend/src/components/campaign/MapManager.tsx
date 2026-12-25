@@ -102,7 +102,7 @@ import { apiErrorCode, apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import {
   uvttImportDecision,
-  uvttImportMessage,
+  uvttImportMessage, uvttImportNotes,
   uvttImportTitle,
   hasOutOfBounds,
 } from '@/utils/uvttImport';
@@ -1048,10 +1048,10 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       >
         {uvttToConfirm && (
           <>
-            <ListGroup name="Outside the picture" rows={uvttOutsideRows(uvttToConfirm.decision)} />
+            <ListGroup name="Outside the picture" note={uvttImportNotes(uvttToConfirm.decision).outside} rows={uvttOutsideRows(uvttToConfirm.decision)} />
             {uvttToConfirm.decision.objectWalls > 0 && (
               <>
-                <ListGroup name="Furniture" rows={[{ id: 'furniture', symbol: <Armchair aria-hidden="true" />, title: 'Walls', trailing: <Value>{uvttToConfirm.decision.objectWalls}</Value> }]} />
+                <ListGroup name="Furniture" note={uvttImportNotes(uvttToConfirm.decision).furniture} rows={[{ id: 'furniture', symbol: <Armchair aria-hidden="true" />, title: 'Walls', trailing: <Value>{uvttToConfirm.decision.objectWalls}</Value> }]} />
                 <ChoiceSegments
                   label="Furniture"
                   hideLabel

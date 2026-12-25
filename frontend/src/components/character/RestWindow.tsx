@@ -79,7 +79,7 @@ export default function RestWindow({ kind, lead, rows, notes, sheet, problem, bu
         </>
       }
     >
-      <ListBody lead={lead}>
+      <ListBody lead={lead} problem={problem}>
         <ListGroup name="Comes back" rows={listed(rows.back)} />
         <ListGroup name="Ends" rows={listed(rows.ends)} />
         {!!notes.length && (
@@ -87,7 +87,6 @@ export default function RestWindow({ kind, lead, rows, notes, sheet, problem, bu
             {notes.map((note) => <li key={note}>{note}</li>)}
           </ul>
         )}
-        {problem && <p role="alert" className="mt-4 text-sm text-danger-ink">{problem}</p>}
       </ListBody>
     </Modal>
   );

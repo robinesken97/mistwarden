@@ -4,17 +4,17 @@
  * it was changed by hand since. Read from the sheet and from undoLastLevelUp, the same call the undo makes.
  */
 import type { ReactNode } from 'react';
-import { CircleArrowUp, CircleCheckBig, Crosshair, Feather, Heart, PenLine, ShieldCheck, Sparkles } from 'lucide-react';
+import { CheckCheck, CircleArrowUp, CircleCheckBig, Crosshair, Feather, Heart, HeartPulse, PenLine, ShieldCheck, Sparkles } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Change, ListGroup, type ListRow } from '@/components/common/ChangeList';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { DieIcon } from '@/components/ui/DieButton';
-import { DiscContent } from '@/components/campaign/TokenSymbol';
-import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { DiscContent, SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import type { FifthEditionCharacterData, FifthEditionSkills } from '@/types/game-systems/fifthEdition';
 import { ORDINAL } from '@/utils/featureUses';
 import { undoLastLevelUp } from '@/utils/levelUp';
-import { spellSymbol } from '@/utils/libraryRowContent';
-import { FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
+import { classSymbol, spellSymbol } from '@/utils/libraryRowContent';
+import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { DieFace } from '@/utils/rollFormula';
 
 /** Every figure a level-up may move that the list names, by the sheet as given. */
@@ -24,6 +24,7 @@ function figures(sheet: FifthEditionCharacterData): { id: string; label: string;
   return [
     { id: 'level', label: 'Level', value: sheet.level, symbol: <CircleArrowUp aria-hidden="true" /> },
     { id: 'hp', label: 'Hit point maximum', value: sheet.hp?.maximum, symbol: <Heart aria-hidden="true" /> },
+    { id: 'current', label: 'Hit points', value: sheet.hp?.current, symbol: <HeartPulse aria-hidden="true" /> },
     { id: 'proficiency', label: 'Proficiency bonus', value: sheet.proficiencyBonus, symbol: <CircleCheckBig aria-hidden="true" /> },
     ...FIFTH_EDITION_ABILITY_NAMES.map((ability) => ({
       id: ability, label: ability.slice(0, 3).toUpperCase(), value: sheet.stats?.[ability]?.score, symbol: <AbilityIcon ability={ability} />,
@@ -53,13 +54,16 @@ function fieldName(path: string): string {
   if (head === 'hitDice') return 'Hit Dice';
   if (head === 'featuresAndTraits') return 'Features';
   if (head === 'spellcasting') {
-    if (second === 'slots') return `${ORDINAL[Number(third) - 1] ?? ''}-level slots`;
+    if (second === 'slots') return third ? `${ORDINAL[Number(third) - 1] ?? ''}-level slots` : 'Spell slots';
     if (second === 'pactSlots') return 'Pact slots';
     if (second === 'cantrips') return 'Cantrips';
     if (second === 'spells') return 'Spells';
     if (second === 'spellSaveDC') return 'Spell save DC';
     if (second === 'spellAttackBonus') return 'Spell attack';
   }
+  if (head === 'skills') return `${FIFTH_EDITION_SKILLS.find((s) => s.key === second)?.label ?? 'Skill'} proficiency`;
+  if (head === 'savingThrows') return 'Saving throws';
+  if (head === 'proficiencies' || head === 'proficienciesAndLanguages') return 'Proficiencies';
   return path;
 }
 
@@ -75,6 +79,27 @@ function gone(before: readonly (string | { name: string })[] = [], after: readon
   });
 }
 
+/** Skill and saving throw proficiencies, expertise, other proficiencies and a subclass `now` holds that `then` no longer does. */
+function lostGrants(now: FifthEditionCharacterData, then: FifthEditionCharacterData): ListRow[] {
+  const skills = FIFTH_EDITION_SKILLS.flatMap(({ key, label }): ListRow[] => {
+    const had = now.skills?.[key as keyof FifthEditionSkills], has = then.skills?.[key as keyof FifthEditionSkills];
+    if (had?.expertise && !has?.expertise) return [{ id: `expertise-${key}`, symbol: <CheckCheck aria-hidden="true" />, title: label, parts: ['Expertise'] }];
+    if (had?.proficient && !has?.proficient) return [{ id: `skill-${key}`, symbol: <CircleCheckBig aria-hidden="true" />, title: label, parts: ['Skill proficiency'] }];
+    return [];
+  });
+  const saves = Object.entries(now.savingThrows ?? {}).flatMap(([ability, save]): ListRow[] =>
+    save.proficient && !then.savingThrows?.[ability as keyof typeof then.savingThrows]?.proficient
+      ? [{ id: `save-${ability}`, symbol: <ShieldCheck aria-hidden="true" />, title: `${ability.slice(0, 3).toUpperCase()} saving throw`, parts: ['Proficiency'] }]
+      : []);
+  const boxes = gone(now.proficienciesAndLanguages, then.proficienciesAndLanguages)
+    .map((name, i): ListRow => ({ id: `proficiency-${i}`, symbol: <CircleCheckBig aria-hidden="true" />, title: name, parts: ['Proficiency'] }));
+  const subclasses = (now.classes ?? []).flatMap((c): ListRow[] => (
+    c.subclass && !then.classes?.find((t) => t.name === c.name)?.subclass
+      ? [{ id: `subclass-${c.name}`, symbol: <SymbolGlyph src={classSymbol({ name: c.name }).src} />, title: c.subclass, parts: ['Subclass'] }]
+      : []));
+  return [...subclasses, ...skills, ...saves, ...boxes];
+}
+
 function groups(data: FifthEditionCharacterData, undone: { sheet: FifthEditionCharacterData; kept: string[] }) {
   const then = new Map(figures(undone.sheet).map((figure) => [figure.id, figure.value]));
   const back: ListRow[] = figures(data).flatMap(({ id, label, value, symbol }) => {
@@ -87,6 +112,7 @@ function groups(data: FifthEditionCharacterData, undone: { sheet: FifthEditionCh
     ...gone(data.spellcasting?.spells, undone.sheet.spellcasting?.spells),
   ];
   const removed: ListRow[] = [
+    ...lostGrants(data, undone.sheet),
     ...gone(data.featuresAndTraits, undone.sheet.featuresAndTraits).map((name, i) => ({ id: `feature-${i}`, symbol: <Feather aria-hidden="true" />, title: name })),
     ...spells.map((name, i) => ({ id: `spell-${i}`, symbol: <DiscContent {...spellSymbol({ name })} />, title: name })),
   ];
@@ -119,6 +145,7 @@ export default function UndoLevelUpDialog({ data, problem, busy, onCancel, onCon
       isLoading={busy}
       onCancel={onCancel}
       onConfirm={onConfirm}
+      problem={problem}
     >
       {list && (
         <>
@@ -127,7 +154,6 @@ export default function UndoLevelUpDialog({ data, problem, busy, onCancel, onCon
           <ListGroup name="Changed since, stays" rows={list.kept} />
         </>
       )}
-      {problem && <p role="alert" className="mt-4 text-sm text-danger-ink">{problem}</p>}
     </ConfirmDialog>
   );
 }

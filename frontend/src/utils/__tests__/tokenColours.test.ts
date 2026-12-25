@@ -35,7 +35,7 @@ describe('which colour a token is', () => {
     expect(tokenKind('player', 'hostile')).toBe('player');
     expect(tokenKind('npc', 'hostile')).toBe('hostile');
     expect(tokenKind('npc', 'friendly')).toBe('friendly');
-    expect(tokenKind('object', 'neutral')).toBe('neutral');
+    expect(tokenKind('object', 'neutral')).toBe('object');
     expect(tokenKind('npc', null)).toBe('object');
     expect(tokenKind('object', undefined)).toBe('object');
   });

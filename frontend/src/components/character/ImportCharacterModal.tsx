@@ -7,7 +7,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { Upload, AlertCircle, CheckCircle, Dices } from 'lucide-react';
+import { Upload, AlertCircle, Dices } from 'lucide-react';
 import { readJSONFile, validateImportedCharacter } from '@/utils/character-export';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
@@ -16,7 +16,7 @@ import { ModalLead } from '@/components/ui/Modal';
 import { BlockStack } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { RingSymbol } from '@/components/common/ChangeList';
+import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -171,6 +171,8 @@ export default function ImportCharacterModal({
       icon={Upload}
       size="lg"
       closeDisabled={isLoading}
+      fitContent
+      phoneSheet
       footer={previewData && (
         <>
           <Button onClick={onClose} disabled={isLoading} variant="secondary">
@@ -196,6 +198,7 @@ export default function ImportCharacterModal({
         </>
       )}
     >
+      <ListScroll>
         {isTemplate && !previewData && (
           <ModalLead>
             Any character JSON works here, including one exported from another Mistwarden
@@ -264,20 +267,15 @@ export default function ImportCharacterModal({
         {previewData && (
           <div>
             <div className="space-y-4">
-            <div className="bg-moss-green/10 border border-moss-green/30 rounded-lg p-4">
-              <div className="flex items-start gap-3">
-                <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-semibold text-brand-ink mb-1">
-                    {isTemplate ? 'Sheet Loaded Successfully' : 'Character Loaded Successfully'}
-                  </h4>
-                  <p className="text-sm text-ink">
-                    {isTemplate
-                      ? 'Review the details below, then publish it as a template.'
-                      : 'Review the character details below before importing.'}
-                  </p>
-                </div>
-              </div>
+            <div>
+              <h4 className="font-body text-base font-semibold text-ink [text-box:trim-both_cap_alphabetic]">
+                {isTemplate ? 'Sheet Loaded Successfully' : 'Character Loaded Successfully'}
+              </h4>
+              <p className="mt-3 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">
+                {isTemplate
+                  ? 'Review the details below, then publish it as a template.'
+                  : 'Review the character details below before importing.'}
+              </p>
             </div>
 
             {/* Name Conflict Warning */}
@@ -368,6 +366,7 @@ export default function ImportCharacterModal({
             Selected file: <span className="font-medium text-ink">{file.name}</span>
           </div>
         )}
+      </ListScroll>
     </Modal>
   );
 }

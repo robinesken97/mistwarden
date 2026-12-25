@@ -16,7 +16,6 @@ import {
   Stamp,
   Music,
   Loader2,
-  CheckCircle2,
   AlertCircle,
   CircleUser,
   File as FileIcon,
@@ -28,9 +27,8 @@ import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
 import Modal, { SCROLL_TO_EDGE } from '@/components/ui/Modal';
-import { Block, BlockStack, FactTile, FactTiles, Hint } from '@/components/ui/Block';
-import { Row, RowGroup } from '@/components/ui/Row';
-import { RingSymbol } from '@/components/common/ChangeList';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
+import { ListGroup, PictureGroup, RingSymbol, Value, type ListRow } from '@/components/common/ChangeList';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
@@ -59,12 +57,12 @@ const TOO_LARGE_FOR_SERVER =
 
 /** Each kind of thing an import can leave out, as the done screen names it. */
 const SKIPPED_KIND: Record<CampaignImportSkipped['kind'], string> = {
-  map: 'map',
-  token: 'token',
-  creature: 'creature',
-  tokenTemplate: 'token template',
-  spell: 'spell',
-  asset: 'file',
+  map: 'Map',
+  token: 'Token',
+  creature: 'Creature',
+  tokenTemplate: 'Token template',
+  spell: 'Spell',
+  asset: 'File',
 };
 
 const SKIPPED_SYMBOL: Record<CampaignImportSkipped['kind'], ReactNode> = {
@@ -75,6 +73,14 @@ const SKIPPED_SYMBOL: Record<CampaignImportSkipped['kind'], ReactNode> = {
   spell: <Sparkles />,
   asset: <FileIcon />,
 };
+
+/** A count, or a word, per kind of thing, as rows with their values in one column. */
+function countRows(rows: readonly (readonly [string, ReactNode, number | string, string?])[]): ListRow[] {
+  return rows.map(([title, symbol, value, part]) => ({
+    id: title, symbol, title, parts: part ? [part] : undefined,
+    trailing: <Value words>{typeof value === 'number' ? groupThousands(value) : value}</Value>,
+  }));
+}
 
 /** What to tell the user about a refused preview or import. */
 function refusalMessage(err: unknown, fallback: string): string {
@@ -177,8 +183,8 @@ export default function CampaignImportDialog({
 
   const importing = step === 'importing';
 
-  // The footer's buttons, by step: the main one last. [C] 11.75rem: as wide as "Import Campaign" in every step, so the footer stacks or not alike below sm and Cancel / Close stays where it is.
-  const main = 'min-w-47!';
+  // The footer's buttons, by step: the main one last. [C] 11.75rem from sm on: as wide as "Import Campaign" in every step, so Cancel / Close stays where it is. Below sm the two share the width.
+  const main = 'sm:min-w-47!';
   const footer =
     // The same two buttons while it imports, Cancel off and the main one busy: the footer does not leave when it is pressed.
     (step === 'preview' || step === 'importing') && preview ? (
@@ -230,6 +236,7 @@ export default function CampaignImportDialog({
       closeDisabled={step === 'importing'}
       footer={footer}
       fitContent
+      phoneSheet
     >
       {/* fitContent keeps the buttons in sight while the archive's rows scroll, and the body fades where there is more; the room round it (-m-1 p-1) is for the focus rings the scrolling box would cut, and for the tops of a trimmed first line. */}
       {/* 8 px of room: the last row's switch has a 44 px hit area that reaches 6 px past its words, which would read as more to scroll. */}
@@ -285,23 +292,18 @@ export default function CampaignImportDialog({
         {/* ── PREVIEW STEP ── */}
         {step === 'preview' && preview && (
           <BlockStack>
-            {/* What the archive holds */}
-            <Block>
-              <FactTiles>
-                <FactTile icon={MapIcon} label="Scenes" value={groupThousands(preview.mapCount)} />
-                <FactTile icon={Skull} label="Creatures" value={groupThousands(preview.creatureCount)} />
-                <FactTile icon={Stamp} label="Templates" value={groupThousands(preview.tokenTemplateCount)} />
-                <FactTile icon={Music} label="Audio" value={preview.includesAudio ? 'Yes' : 'No'} />
-              </FactTiles>
-              <div className="row-line mt-0! text-sm">
-                <span className="library-row-parts">
-                  <span>Total tokens: {groupThousands(preview.tokenCount)}</span>
-                  <span>Assets: {groupThousands(preview.assetCount)}</span>
-                  <span>{formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}</span>
-                </span>
-              </div>
-              <Hint>Exported from {preview.exportedFrom} on {new Date(preview.exportedAt).toLocaleDateString()}</Hint>
-            </Block>
+            <ListGroup
+              name="In the archive"
+              note={`Exported from ${preview.exportedFrom} on ${new Date(preview.exportedAt).toLocaleDateString()}.`}
+              rows={countRows([
+                ['Scenes', <MapIcon />, preview.mapCount],
+                ['Tokens', <LIBRARY_ICONS.tokens />, preview.tokenCount],
+                ['Creatures', <Skull />, preview.creatureCount],
+                ['Templates', <Stamp />, preview.tokenTemplateCount],
+                ['Assets', <FileIcon />, preview.assetCount, formatFileSize(preview.totalSizeBytes, { largest: 'MB' })],
+                ['Audio', <Music />, preview.includesAudio ? 'Yes' : 'No'],
+              ])}
+            />
 
             {/* Options */}
             <Block className="block-group">
@@ -333,22 +335,19 @@ export default function CampaignImportDialog({
         {/* ── DONE STEP ── */}
         {step === 'done' && result && (
           <BlockStack>
-            <div className="text-center space-y-4">
-              <CheckCircle2 className="w-12 h-12 text-brand-ink mx-auto" />
-              <div>
-                <p className="text-lg font-bold text-brand-ink mb-1">Import Complete!</p>
-                <p className="text-sm text-stone-gray">
-                  <span className="font-semibold">{result.campaignName}</span> is ready.
-                </p>
-              </div>
-            </div>
+            <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">
+              Import complete. <span className="font-semibold text-ink">{result.campaignName}</span> is ready.
+            </p>
 
-            <FactTiles>
-              <FactTile icon={MapIcon} label="Maps" value={groupThousands(result.mapCount)} />
-              <FactTile icon={LIBRARY_ICONS.tokens} label="Tokens" value={groupThousands(result.tokenCount)} />
-              <FactTile icon={Skull} label="Creatures" value={groupThousands(result.creatureCount)} />
-              <FactTile icon={Stamp} label="Templates" value={groupThousands(result.tokenTemplateCount)} />
-            </FactTiles>
+            <ListGroup
+              name="Imported"
+              rows={countRows([
+                ['Maps', <MapIcon />, result.mapCount],
+                ['Tokens', <LIBRARY_ICONS.tokens />, result.tokenCount],
+                ['Creatures', <Skull />, result.creatureCount],
+                ['Templates', <Stamp />, result.tokenTemplateCount],
+              ])}
+            />
 
             <ImportReport skipped={result.skipped ?? []} warnings={result.warnings ?? []} />
           </BlockStack>
@@ -372,28 +371,19 @@ export default function CampaignImportDialog({
 // ── What the import left out or changed ────────
 function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[]; warnings: string[] }) {
   if (skipped.length === 0 && warnings.length === 0) return null;
-  // Each list stands under its group head. The last one gives back its last row's air (row-list), so the block ends on its ink.
   return (
     <div>
       <Hint>Some of the archive could not be imported as it was.</Hint>
-      {skipped.length > 0 && (
-        <RowGroup as="div" headAs="div" title="Left out">
-          <ul aria-label="Left out" className={warnings.length === 0 ? 'row-list' : undefined}>
-            {skipped.map((item, i) => (
-              <Row key={i} as="li" lead={<RingSymbol>{SKIPPED_SYMBOL[item.kind]}</RingSymbol>} title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
-            ))}
-          </ul>
-        </RowGroup>
-      )}
-      {warnings.length > 0 && (
-        <RowGroup as="div" headAs="div" title="Changed to fit">
-          <ul aria-label="Changed to fit" className="row-list">
-            {warnings.map((warning, i) => (
-              <Row key={i} as="li" lead={<RingSymbol><TriangleAlert /></RingSymbol>} title={warning} />
-            ))}
-          </ul>
-        </RowGroup>
-      )}
+      <ListGroup
+        name="Left out"
+        count={skipped.length}
+        rows={skipped.map((item, i) => ({ id: String(i), symbol: SKIPPED_SYMBOL[item.kind], title: item.name, parts: [SKIPPED_KIND[item.kind], item.reason] }))}
+      />
+      <PictureGroup
+        name="Changed to fit"
+        count={warnings.length}
+        rows={warnings.map((warning, i) => ({ id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: warning }))}
+      />
     </div>
   );
 }

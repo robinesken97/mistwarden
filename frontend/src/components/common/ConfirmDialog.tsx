@@ -37,6 +37,8 @@ interface ConfirmDialogProps {
   children?: React.ReactNode;
   /** The dialog lists what happens: `message` is its lead line, `children` the groups (common/ChangeList), which scroll above the buttons. */
   list?: boolean;
+  /** Why the confirm was refused, over the buttons (a `list` dialog). */
+  problem?: string | null;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -86,6 +88,7 @@ export default function ConfirmDialog({
   isLoading = false,
   children,
   list,
+  problem,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -131,7 +134,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      {list ? <ListBody lead={message}>{children}</ListBody> : (
+      {list ? <ListBody lead={message} problem={problem}>{children}</ListBody> : (
       <div className="space-y-u12">
         {/* First line trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
         {/* The quiet question's is muted and trimmed at both ends, as its sketch has it. */}

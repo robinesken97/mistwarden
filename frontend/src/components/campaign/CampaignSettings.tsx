@@ -31,6 +31,8 @@ import {
   Music,
   NotebookPen,
   Radio,
+  ScrollText,
+  User,
   Users,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -112,8 +114,9 @@ const RESET_STARTS_OVER = [
   resetRow(Music, 'Atmosphere'),
   resetRow(MessageSquare, 'Chat, dice log and initiative', 'The chat\'s messages are deleted'),
   resetRow(BookText, 'Handbook', 'Its text is put back'),
+  resetRow(User, 'Practice Hero', 'The sample character\'s sheet is put back'),
 ];
-const RESET_STAYS = [resetRow(Users, 'Members and their characters'), resetRow(Radio, 'A session still open')];
+const RESET_STAYS = [resetRow(Users, 'Members and their other characters'), resetRow(Radio, 'A session still open')];
 
 export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign' }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
@@ -806,7 +809,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <ConfirmDialog
         isOpen={!!memberToPromote}
         title={`Hand over the ${ROLE_FULL[CampaignRole.GM]} role`}
-        message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the ${ROLE_FULL[CampaignRole.GM]} of "${campaign.name}"? They get the ${ROLE_FULL[CampaignRole.GM]}'s controls. You stay in the campaign, and this does not change who owns it. You can be made ${ROLE_FULL[CampaignRole.GM]} again later.`}
+        message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the ${ROLE_FULL[CampaignRole.GM]} of "${campaign.name}"? They get the ${ROLE_FULL[CampaignRole.GM]}'s controls.`}
         confirmLabel="Make them DM"
         cancelLabel="Cancel"
         onConfirm={handleConfirmMakeGm}
@@ -814,8 +817,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
         list
       >
         {memberToPromote && (
+          <>
           <PictureGroup
             name="Roles"
+            note={`You stay in the campaign and can be made ${ROLE_FULL[CampaignRole.GM]} again later.`}
             rows={[memberToPromote, ...memberships.filter((m) => m.role === CampaignRole.GM)].map((m) => ({
               id: m.userId,
               lead: <span className="size-10"><Avatar name={m.user?.displayName ?? '?'} /></span>,
@@ -823,6 +828,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               trailing: <Change words from={ROLE_SHORT[m.role]} to={ROLE_SHORT[m.userId === memberToPromote.userId ? CampaignRole.GM : CampaignRole.PLAYER]} />,
             }))}
           />
+          {/* The server moves them with the seat (PUT members, role transfer). */}
+          <ListGroup name="Goes with the role" rows={[{ id: 'npcs', symbol: <ScrollText aria-hidden="true" />, title: 'NPC sheets', parts: ['Move to the new DM'] }]} />
+          <ListGroup name="Stays" rows={[{ id: 'owner', symbol: <Crown aria-hidden="true" />, title: 'Campaign ownership', parts: ['Does not change'] }]} />
+          </>
         )}
       </ConfirmDialog>
 

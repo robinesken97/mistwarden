@@ -49,6 +49,7 @@ export function PaintSaveQuestion({ open, mapName, sharing, onSave, onCancel }: 
       <PictureGroup
         name="Also changes"
         count={sharing.length}
+        note={sharing.length > 1 ? 'These scenes use the same picture.' : 'It uses the same picture.'}
         rows={sharing.map((map) => ({ id: map.id, lead: <SceneThumb map={map} className="size-10 rounded-lg" />, title: map.name }))}
       />
     </ConfirmDialog>

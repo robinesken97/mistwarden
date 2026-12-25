@@ -84,19 +84,19 @@ const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hin
 ];
 
 
-/** Strips a leading "The" for sorting. */
 /** What switching the ruleset changes, as its question lists it. */
 function switchRows(to: LibraryEdition): ListRow[] {
   const books = (year: string, value: string, line?: string): ListRow =>
-    ({ id: year, symbol: <BookOpen aria-hidden="true" />, title: `${year} books`, parts: line ? [line] : undefined, trailing: <Value>{value}</Value> });
+    ({ id: year, symbol: <BookOpen aria-hidden="true" />, title: `${year} books`, parts: line ? [line] : undefined, trailing: <Value words>{value}</Value> });
   return [
     ...(to === '2024'
       ? [books('2024', 'Allowed'), books('2014', 'Fallback', 'Where no 2024 book has the name')]
       : [books('2014', 'Allowed'), books('2024', 'Off')]),
-    { id: 'rules', symbol: <SlidersHorizontal aria-hidden="true" />, title: 'Rule parameters', trailing: <Value>{to}</Value> },
+    { id: 'rules', symbol: <SlidersHorizontal aria-hidden="true" />, title: 'Rule parameters', trailing: <Value words>{to}</Value> },
   ];
 }
 
+/** Strips a leading "The" for sorting. */
 const sortName = (s: string) => s.replace(/^the\s+/i, '').toLocaleLowerCase();
 const shownName = (s: CampaignLibrarySource) => s.name ?? sourceName(s.tag);
 
@@ -493,7 +493,7 @@ export default function RulesSettings() {
         onCancel={() => setConfirm((c) => ({ ...c, open: false }))}
         list
       >
-        <ListGroup name="Changes" rows={switchRows(confirm.to)} />
+        <ListGroup name="Changes" note={confirm.to === '2024' ? 'You can turn single 2014 books off, or list 2024 books only.' : undefined} rows={switchRows(confirm.to)} />
         <ListGroup name="Stays" rows={[{ id: 'characters', symbol: <Users aria-hidden="true" />, title: 'Existing characters', parts: ['Keep their choices'] }]} />
       </ConfirmDialog>
     </>
