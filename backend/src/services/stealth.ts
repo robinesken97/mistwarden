@@ -32,7 +32,7 @@ import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, TIME_OF_DAY_SELECT, tokenSightOnLitMap, type PlaceSeen } from '../utils/spirit-layer';
-import { tokenCentre } from '../utils/tokenCentre';
+import { cellAt, tokenCentre } from '../utils/tokenCentre';
 import { sightSquares } from '../utils/visibilityRule';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import {
@@ -549,6 +549,26 @@ async function passivesOf(
       return seen === 'dim' ? scores.get(watcherId)!.dim : seen === 'dark' ? { ...own, byHearingOnly: true } : own;
     },
   };
+}
+
+/**
+ * The passive Perception of these creatures against a place on a map (a trap, services/trapDetection.ts), as passivesOf has it against a
+ * hiding creature: dim light on the place, as each sees it, counts where the campaign counts conditions on rolls. `light` is told either
+ * way; a wall between says nothing of the light, so it reads `clear`.
+ */
+export async function passivesAgainstPlace(campaignId: string, mapId: string, watchers: readonly Token[], place: { x: number; y: number }): Promise<Map<string, Passive & { light: 'clear' | 'dim' | 'dark' }>> {
+  const out = new Map<string, Passive & { light: 'clear' | 'dim' | 'dark' }>();
+  if (!watchers.length) return out;
+  const map = await litMap(campaignId, mapId);
+  const table = await campaignSettings(campaignId);
+  // The place stands in as a token nobody is shown, on its square.
+  const mark = map && { id: `place:${mapId}`, position: cellAt(place, map), size: { width: 1, height: 1 }, visible: false } as unknown as Token;
+  const lit = map && mark && { ...map, tokens: toJson([...readTokens(map.tokens), mark]) as Prisma.JsonValue };
+  for (const c of await creaturesOf(campaignId, watchers, true)) {
+    const seen = lit && mark ? sightForDm(lit, c, new Set([mark.id]))(mark.id) : 'clear';
+    out.set(c.token.id, { ...(await passivePerception(c, table, undefined, seen === 'dim' ? [DIM_LIGHT] : [])), light: seen === 'blocked' ? 'clear' : seen });
+  }
+  return out;
 }
 
 /**

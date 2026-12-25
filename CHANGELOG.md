@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (traps can be found and disarmed, on the server)
+- A trigger can hold a DC to notice it, one to disarm it and, for a magical one, one to dispel it. The server tells the DM who would notice a trap by passive Perception, with the light on it counted, and says so unasked when a character passes within 30 feet. The DM marks a trap found or hidden, records a check to disarm or dispel it, and gets what **Find Traps** senses as a line to read out. No screen uses it yet.
+
+### Changed (what players are sent of a shown trap)
+- Players are sent a trap that is shown to them by its place, shape, label and look only. Its damage, saving throw, condition, whom it waits for and whether it fires once stay the DM's. A glyph a player placed keeps its own values for that player.
+
 ### Added (fog and clouds block sight, on the server)
 - On a map with dynamic lighting, an area that heavily obscures (Fog Cloud, Stinking Cloud, Sleet Storm, Cloudkill, Incendiary Cloud) hides creatures: players are not sent one inside it or on its far side, even in bright light, and a token inside sees nothing outside. Blindsight reaches through; darkvision and truesight do not. Attacks into and out of fog suggest disadvantage and advantage as magical darkness does. The map does not draw the lost view yet.
 - An area only the DM sees no longer sends the players' map again when it is placed or removed, and the answer to a player who moves a token over the API leaves out what darkness, fog or a wall area hides.
