@@ -75,6 +75,7 @@ import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrar
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
+import { useCreatureBar } from '@/components/campaign/map/creature/CreatureBar';
 import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
@@ -435,7 +436,9 @@ export default function DesktopTable({
   // The same for an action's targets (TargetFoot.tsx), whose bar stands in the sheet, in another tab's panel or over the map.
   const targeting = useTargetFold({ open: panel.open, over: layout !== 'wide', fold, unfold: () => panel.choose({ open: true, part: panel.part }) });
   const panelShown = panel.open && library === null;
-  const targetsInPanel = targeting && panelShown && part !== 'sheet';
+  // A creature's bar stands in its block; where that is folded or closed, here, whatever the panel shows.
+  const creatureBar = useCreatureBar();
+  const targetsInPanel = targeting && panelShown && (part !== 'sheet' || !!creatureBar);
   const targetsOnMap = targeting && !panelShown;
   const targetCard = useRef<HTMLDivElement>(null);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
