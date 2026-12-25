@@ -747,12 +747,12 @@ A campaign export carries the tables with all of this, and leaves the library's 
 
 | Route | Body | Answers |
 |-------|------|---------|
-| `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, … }`; the list replaces the source's tables, and `400` stores nothing. Administrators only |
+| `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, warnings, … }`, a warning where the import changes the source's edition; the list replaces the source's tables, and `400` stores nothing. Administrators only |
 | `GET /api/campaigns/:campaignId/library-tables` | | `200 { tables }`, without rows, of the sources the campaign lists |
 | `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
-| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds }`; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift) |
+| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds }`; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
 ### Your own playlists
 

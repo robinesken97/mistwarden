@@ -12,7 +12,7 @@ import { prisma } from '../config/database';
 import { COINS } from '../validators/randomTables';
 import type { GiveLoot } from '../validators/loot';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
-import { addPlanned, changeInventoryIn, characterRefusal, plannedGift, Refused, type Plan } from './itemGive';
+import { addPlanned, changeInventoryIn, characterRefusal, plannedGift, Refused, type Plan, type Refusal } from './itemGive';
 
 interface Answer { status: number; body: Record<string, unknown> }
 type Planned = { planned: Plan; quantity: number } | { free: { name: string; quantity: number; value?: number } };
@@ -21,14 +21,24 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
   // One order for every request, so two at once wait for each other rather than deadlock.
   const gives = [...request.gives].sort((a, b) => (a.characterId < b.characterId ? -1 : 1));
   // Read before the transaction, which then needs no second connection while it holds the sheets.
+  const names = new Map((await prisma.character.findMany({ where: { campaignId, id: { in: gives.map((g) => g.characterId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+  /** A refusal over one character's sheet, which it names where the character is this campaign's. */
+  const over = (characterId: string, { status, body }: Refusal): Answer => {
+    const name = names.get(characterId);
+    return { status, body: { ...body, message: name ? `${name}: ${body.message}` : body.message, characterId } };
+  };
   const plans = new Map<string, Planned[]>();
+  // The same gift to several characters is planned once.
+  const planOf = new Map<string, Awaited<ReturnType<typeof plannedGift>>>();
   for (const { characterId, items = [] } of gives) {
     const refusal = await characterRefusal(campaignId, characterId);
-    if (refusal) return refusal;
+    if (refusal) return over(characterId, refusal);
     const planned: Planned[] = [];
     for (const item of items) {
       if (!('itemId' in item)) { planned.push({ free: item }); continue; }
-      const plan = await plannedGift(campaignId, item);
+      const key = JSON.stringify([item.itemId, item.bonus, item.baseItemId, item.quantity]);
+      const plan = planOf.get(key) ?? await plannedGift(campaignId, item);
+      planOf.set(key, plan);
       if ('status' in plan) return plan;
       planned.push({ planned: plan, quantity: item.quantity });
     }
@@ -36,10 +46,12 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
   }
 
   let updated: Character[];
+  let at = '';
   try {
     updated = await prisma.$transaction(async (tx) => {
       const done: Character[] = [];
       for (const { characterId, coins = {} } of gives) {
+        at = characterId;
         const { character } = await changeInventoryIn(tx, campaignId, characterId, (inventory, _tx, sheet) => {
           for (const item of plans.get(characterId)!) {
             if ('free' in item) {
@@ -61,7 +73,7 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
       return done;
     }, { timeout: 30_000 });
   } catch (error) {
-    if (error instanceof Refused) return error.refusal;
+    if (error instanceof Refused) return over(at, error.refusal);
     throw error;
   }
   for (const character of updated) {

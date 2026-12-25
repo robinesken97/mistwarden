@@ -37,7 +37,7 @@ export const MAX_TABLE_DEPTH = 5;
 /** The most rolls on tables one result takes, and the most different items, and creatures, it holds. */
 export const MAX_TABLE_ROLLS = 100;
 export const MAX_RESULT_ITEMS = 100;
-/** The most the rows of a table that gives something take as JSON, so that a campaign's tables fit its archive. */
+/** The most the rows of a table that gives something or names a library table take as JSON, so that a campaign's tables fit its archive. */
 export const MAX_ROWS_BYTES = 90_000;
 
 /** A roll over one of the limits: refused as a whole. */
@@ -185,7 +185,7 @@ export function prepareRows(die: string, input: readonly TableRowInput[]): Check
     if (refused) return { ok: false, error: refused };
     rows.push({ from, to, text, ...(tableId ? { tableId } : {}), ...(libraryTable ? { libraryTable } : {}), ...(gives ? { gives } : {}) });
   }
-  if (rows.some((row) => row.gives) && Buffer.byteLength(JSON.stringify(rows)) > MAX_ROWS_BYTES) return { ok: false, error: `The rows are too large together: at most ${MAX_ROWS_BYTES.toLocaleString('en-US')} bytes` };
+  if (rows.some((row) => row.gives || row.libraryTable) && Buffer.byteLength(JSON.stringify(rows)) > MAX_ROWS_BYTES) return { ok: false, error: `The rows are too large together: at most ${MAX_ROWS_BYTES.toLocaleString('en-US')} bytes` };
   const error = coverageError(die, min, max, rows);
   return error ? { ok: false, error } : { ok: true, rows: rows.sort((a, b) => a.from - b.from), min, max };
 }

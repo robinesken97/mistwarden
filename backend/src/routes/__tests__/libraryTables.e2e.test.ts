@@ -16,6 +16,7 @@ import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampai
 import { setSocketInstance } from '../../websocket/utils';
 import { GameSystem } from '../../game-systems';
 import { getBlankTemplate } from '../../utils/character-templates';
+import * as itemGive from '../../services/itemGive';
 import { holdCharacter } from '../../utils/memberCharacters';
 import { toJson } from '../../utils/prisma-json';
 
@@ -134,6 +135,13 @@ describe('the administrator\'s import', () => {
     expect(res.body.missing).toEqual([ref('gone')]);
   });
 
+  it('warns where it changes the edition of the source, in a dry run too', async () => {
+    await store([lib('beasts')]);
+    expect((await store([lib('beasts')], { dryRun: true })).body.warnings).toEqual([]);
+    expect((await store([lib('beasts')], { edition: '2024', dryRun: true })).body.warnings).toEqual([`${SOURCE} is stored as a 2014 source: this import makes everything of it 2024`]);
+    expect(await prisma.librarySource.findUnique({ where: { tag: SOURCE } })).toMatchObject({ edition: '2014' });
+  });
+
   it('is the administrator\'s alone', async () => {
     for (const agent of [gm, player]) expect((await store([lib('beasts')], {}, agent)).status).toBe(403);
     expect((await request(app).put('/api/admin/library-tables').send({})).status).toBe(401);
@@ -205,6 +213,16 @@ describe('a DM and the library\'s tables', () => {
     expect(await prisma.message.count({ where: { campaignId } })).toBe(0);
   });
 
+  it('is refused six tables in a chain, none of them called missing, and rolls five', async () => {
+    const chain = ['a', 'b', 'c', 'd', 'e', 'f'];
+    await store(chain.map((key, i) => lib(key, i < 5 ? { libraryTable: ref(chain[i + 1]) } : {})));
+    const res = await gm.post(at('a', '/roll')).send({ share: true });
+    expect([res.status, res.body.message]).toEqual([400, 'The tables lead on to each other more than 5 deep']);
+    expect(await prisma.message.count({ where: { campaignId } })).toBe(0);
+    const five = await gm.post(at('b', '/roll')).send({});
+    expect([five.status, five.body.steps.length, five.body.missing]).toEqual([200, 5, undefined]);
+  });
+
   it('shares the rolled texts alone', async () => {
     await store([lib('beasts', { gives: { coins: [{ dice: 10, coin: 'gp' }], items: [{ name: 'Secret thing' }] } })]);
     expect((await gm.post(at('beasts', '/roll')).send({ share: true })).body).toMatchObject({ shared: true, coins: { gp: 10 } });
@@ -264,12 +282,22 @@ describe('a gift to several characters', () => {
     const stack = { name: `Rope ${run}`, quantity: 10_000, libraryItemId: ropeId };
     await prisma.character.update({ where: { id: ben }, data: { data: toJson(sheet({ inventory: [stack] })) } });
     // Refused inside the transaction, whichever sheet is written first.
-    expect((await give([good, { characterId: ben, items: [{ itemId: ropeId }] }], requestId)).status).toBe(400);
+    const refused = await give([good, { characterId: ben, items: [{ itemId: ropeId }] }], requestId);
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ characterId: ben, message: 'Ben: A row holds at most 10,000 of an item' });
     expect((await give([{ characterId: ben, coins: { gp: 10 } }, { characterId: ann, coins: { gp: 10 }, items: [{ itemId: randomUUID() }] }])).status).toBe(404);
     expect((await give([good, { characterId: foreign, coins: { gp: 10 } }])).status).toBe(404);
     for (const id of [ann, ben, foreign]) expect(await dataOf(id)).not.toHaveProperty('currency');
     expect(emitCharacterUpdated).not.toHaveBeenCalled();
     expect((await give([good], requestId)).status).toBe(200);
+  });
+
+  it('plans the same item once, however many characters get it', async () => {
+    const planned = jest.spyOn(itemGive, 'plannedGift');
+    expect((await give([ann, ben].map((characterId) => ({ characterId, items: [{ itemId: ropeId }, { itemId: ropeId }, { itemId: ropeId, quantity: 2 }] })))).status).toBe(200);
+    expect(planned).toHaveBeenCalledTimes(2);
+    planned.mockRestore();
+    for (const id of [ann, ben]) expect((await dataOf(id)).inventory).toMatchObject([{ quantity: 4 }]);
   });
 
   it('refuses an empty gift, a coin below 0 and a character named twice', async () => {

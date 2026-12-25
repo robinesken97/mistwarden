@@ -66,6 +66,11 @@ export async function importLibraryTables(input: unknown): Promise<ImportOutcome
     tables.push({ key, name: title, die, rows: prepared.rows });
   }
 
+  const stored = await prisma.librarySource.findUnique({ where: { tag: source }, select: { edition: true } });
+  // As every import does, this one sets the source's edition, for all its rows.
+  const warnings = stored && stored.edition !== edition && tables.length > 0
+    ? [`${source} is stored as a ${stored.edition} source: this import makes everything of it ${edition}`] : [];
+
   const counts = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${IMPORT_LOCK_KEY})`;
     const before = new Map((await tx.libraryTable.findMany({ where: { source } })).map((t) => [t.key, t]));
@@ -92,7 +97,7 @@ export async function importLibraryTables(input: unknown): Promise<ImportOutcome
   const named = new Map(tables.flatMap((t) => libraryRefs(t.rows)).filter((ref) => !own.has(refKey(ref))).map((ref) => [refKey(ref), ref]));
   const elsewhere = new Set((await findLibraryTables([...named.values()])).filter((t) => t.source !== source).map(refKey));
   const missing = [...named].filter(([key]) => !elsewhere.has(key)).map(([, ref]) => ref);
-  return { status: 200, body: { sourceTag, source, edition, dryRun, counts, missing } };
+  return { status: 200, body: { sourceTag, source, edition, dryRun, counts, missing, warnings } };
 }
 
 const heading = (t: Pick<LibraryTable, 'source' | 'key' | 'name' | 'die'>) => {
@@ -113,12 +118,12 @@ export async function listLibraryTables(campaignId: string) {
 export const libraryTable = (ref: LibraryRef) => prisma.libraryTable.findUnique({ where: { source_key: refOf(ref) } });
 export const libraryTableView = (t: LibraryTable) => ({ ...heading(t), rows: t.rows });
 
-/** The library tables a roll from `start` can come to, by refKey: read step by step, as deep as a roll goes. */
+/** The library tables a roll from `start` can come to, by refKey: read step by step, one deeper than a roll goes, so that a table past the limit is refused and not said to be missing. */
 async function reachable(start: StoredTable, own: ReadonlyMap<string, StoredTable>): Promise<Map<string, StoredTable>> {
   const library = new Map<string, StoredTable>(start.library ? [[refKey(start.library), start]] : []);
   const seen = new Set<StoredTable>([start]);
   let next = [start];
-  for (let depth = 1; depth < MAX_TABLE_DEPTH && next.length > 0; depth++) {
+  for (let depth = 1; depth <= MAX_TABLE_DEPTH && next.length > 0; depth++) {
     const rows = next.flatMap((t) => t.rows);
     const found = (await findLibraryTables(libraryRefs(rows).filter((ref) => !library.has(refKey(ref))))).map(storedLibrary);
     for (const t of found) library.set(refKey(t.library!), t);

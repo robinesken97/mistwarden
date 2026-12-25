@@ -44,6 +44,9 @@ describe('what a row gives', () => {
     expect(TableSchema.safeParse({ name: 'a', die: 'd10', rows: [{ from: 1, to: 10, gives: { items: [{ name: 'Rope' }] } }] }).success).toBe(false);
     const wide: RowGives = { items: Array.from({ length: 10 }, (_, i) => ({ name: `${i}`.repeat(200) })) };
     expect(prepareRows('d100', Array.from({ length: 100 }, () => ({ weight: 1, text: 'a', gives: wide })))).toMatchObject({ ok: false, error: expect.stringContaining('too large') });
+    // Rows that only name library tables count too.
+    expect(prepareRows('d100', Array.from({ length: 100 }, () => ({ weight: 1, text: 'é'.repeat(300), libraryTable: { source: `custom:${'a'.repeat(32)}`, key: 'k'.repeat(64) } })))).toMatchObject({ ok: true });
+    expect(prepareRows('d100', Array.from({ length: 100 }, () => ({ weight: 1, text: '狼'.repeat(300), libraryTable: { source: `custom:${'a'.repeat(32)}`, key: 'k'.repeat(64) } })))).toMatchObject({ ok: false, error: expect.stringContaining('too large') });
     expect(prepareRows('d10', [{ from: 1, to: 10, text: 'a', tableId: 'x', libraryTable: ref('b') }])).toMatchObject({ ok: false });
   });
 });
