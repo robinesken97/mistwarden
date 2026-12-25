@@ -25,10 +25,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The server works out a day of travel for a group by SRD 5.1: the miles, a Constitution save for each hour beyond eight, food, water and the exhaustion that follows. The DM looks first, then applies it. No screen uses it yet.
 - A long rest no longer takes off exhaustion that came from hunger or thirst until the character has had a day with full food and water. The food count on a sheet is its owner's and the DM's to read.
 
+### Added (features that heal, on the server)
+- Lay on Hands, Preserve Life, Second Wind and Wholeness of Body heal by themselves, through the new event `feature.heal`: the server checks the points or the use, the range and who may, takes the action, rolls, and spends and heals at once, without waiting for the DM, who is told who got what. Lay on Hands ends a disease or a poison for 5 points. No screen uses it yet.
+- **Preserve Life** costs a use of Channel Divinity and shares out 5 x the cleric level each time, to no more than half of a creature's maximum. A sheet that still counts points of its own for it keeps them as a counter; the healing does not read them.
+
 ### Added (attacks and casts take their part of the turn, on the server)
 - In a fight, an attack or a cast sent to the server marks what it takes on the creature's own turn: the first weapon attack marks the action, and Extra Attack or Multiattack counts down; an off-hand attack and the bonus attacks of Martial Arts, Flurry of Blows and Frenzy take the bonus action; Haste gives one attack more, and Action Surge the action again. A cast takes what its casting time says, once for all its rays. **Standard actions** in the campaign's settings decides: automatic refuses what is over, suggest marks and warns, by hand does nothing. The DM is only told.
 - A wizard, cleric, druid or paladin is told, or refused, when a spell is not prepared; rituals, items, scrolls and spells a feature gives are left out.
 - The advantage from Help ends after the first attack of the ally it names, and a rage with Frenzy ends with one level of exhaustion.
+- A homebrew spell that makes several attacks needs their number in its library row (`projectiles`): without it a cast has one.
 
 ### Added (spells that join a class's list, optional class features)
 - A feature can add spells to its class's spell list, as the SRD 5.1 Fiend's expanded spells do for its warlock; a species, a background or a feat adds them to every class the character casts with. A spell picked that way belongs to the class and counts as its others do, and a Spell Scroll of it can be read.
