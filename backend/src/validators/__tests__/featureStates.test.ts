@@ -69,11 +69,14 @@ describe('a state in the schemas', () => {
     ['more attacks', { kind: 'attackCount', count: 2 }],
     ['magical strikes', { kind: 'magicStrikes' }],
     ['pierced defenses', { kind: 'defensePierce', damage: ['fire'], pierce: 'immunityAsResistance' }],
-  ])('%s may wait for a state, and only for a state', (_name, modifier) => {
+  ])('%s may wait for a state, and only for a state', (name, modifier) => {
     const waits = { ...(modifier as object), when: ['state:rage'] };
     expect(modifierSchema.parse(modifier)).toEqual(modifier);
     expect(modifierSchema.parse(waits)).toEqual(waits);
-    expect(messages(modifierSchema.safeParse({ ...waits, when: ['noShield'] }))).toEqual(['This modifier can only wait for a state (state:<key>)']);
+    // A resistance may wait for the sheet too (Rage: no heavy armor), never for what only a roll knows.
+    const sheetToo = name === 'a resistance';
+    expect(messages(modifierSchema.safeParse({ ...waits, when: ['noShield'] }))).toEqual(sheetToo ? [] : ['This modifier can only wait for a state (state:<key>)']);
+    expect(messages(modifierSchema.safeParse({ ...waits, when: ['vsMagic'] }))).toEqual([sheetToo ? 'This modifier can only wait for the sheet or a state (state:<key>)' : 'This modifier can only wait for a state (state:<key>)']);
   });
 
   it('a stat or a roll may wait for a state beside its other conditions', () => {

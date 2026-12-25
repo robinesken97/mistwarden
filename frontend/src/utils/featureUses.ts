@@ -14,7 +14,7 @@ import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type ExhaustionRule, type GrantedDie } from '@/utils/rules/fifthEdition';
 import { effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { currentHpInPlay } from '@/utils/characterHp';
-import { baseFeatureName, classLevelUses, formulaReadsAbility, formulaValue, hpMaxBonus, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie } from '@/utils/rules/effects';
+import { baseFeatureName, classLevelUses, formulaReadsAbility, formulaValue, hpMaxBonus, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie, usesUnlimited } from '@/utils/rules/effects';
 import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
@@ -77,9 +77,10 @@ export { baseFeatureName };
 /** What one tracker stands for: the base name, or the whole name for a feature whose parenthesis names another one ("Mystic Arcanum (7th level)"). */
 const trackerKey = (name: string) => (knownUses(name)?.distinct ? name.trim().toLowerCase() : baseFeatureName(name));
 
-/** The uses a known feature starts with, none spent; undefined for any other or a count the context lacks. */
+/** The uses a known feature starts with, none spent; undefined for any other, a count the context lacks or one that is unlimited (Rage at 20th level). */
 export function knownFeatureUses(name: string, ctx: UsesContext = {}): FeatureUses | undefined {
   const rule = knownUses(name);
+  if (usesUnlimited(rule, contextSheet(ctx))) return undefined;
   const max = rule && (classLevelUses(rule.max, contextSheet(ctx)) ?? namedUsesCount(name) ?? knownMax(rule, ctx));
   return rule && max && max > 0 ? { max, used: 0, recharge: rule.recharge } : undefined;
 }
@@ -92,7 +93,7 @@ type Entry = string | { name: string; description?: string; uses?: FeatureUses }
  * gets no second tracker: the first one's maximum follows it instead. A
  * maximum still at what the rules gave before (`before`) follows the rules
  * now (`after`): Rage and Ki as the class levels, Bardic Inspiration as
- * Charisma rises. One changed by hand is left as it is. A new feature that
+ * Charisma rises, and goes where they count no more (Rage at 20th level). One changed by hand is left as it is. A new feature that
  * brings its own `uses` (a library feat's) is counted by them.
  */
 export function addFeaturesWithUses(
@@ -106,6 +107,11 @@ export function addFeaturesWithUses(
     if (!counted.has(base)) counted.set(base, i);
     const was = knownFeatureUses(entry.name, before)?.max;
     const superseding = added.filter((f) => trackerKey(f.name) === base).map((f) => knownFeatureUses(f.name, after)?.max).filter((n): n is number => !!n);
+    // Counted no more (Rage at 20th level), where the count is still the rules'.
+    if (was !== undefined && uses.max === was && usesUnlimited(knownUses(entry.name), contextSheet(after))) {
+      const { uses: _counted, ...rest } = entry;
+      return rest;
+    }
     const now = superseding.length ? Math.max(...superseding) : knownFeatureUses(entry.name, after)?.max;
     if (was === undefined || now === undefined || uses.max !== was || now === was) return entry;
     return { ...entry, uses: { ...uses, max: now, used: Math.min(uses.used, now) } };

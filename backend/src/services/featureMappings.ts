@@ -21,7 +21,7 @@ import { resyncFeatures, type MappingRow, type OriginLibrary, type ResyncResult 
 import { sheetClassLevels } from '../utils/rules/fifthEdition';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
-import { featureMappingSchema, type FeatureMappingWrite } from '../validators/featureMappings';
+import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '../validators/featureMappings';
 
 // ── Mappings ──
 
@@ -49,7 +49,9 @@ export async function setFeatureMapping(input: FeatureMappingWrite): Promise<{ s
   }
   const data = { source: input.source ?? null, mapping: toJson(input.mapping) };
   const row = await prisma.featureMapping.upsert({ where: { kind_owner_name: key }, create: { ...key, ...data }, update: data });
-  return { status: 200, body: { mapping: { kind: row.kind, owner: row.owner, name: row.name, source: row.source, mapping: row.mapping, updatedAt: row.updatedAt } } };
+  // A spell's rider without a type is the weapon's by its own text (Hunter's Mark).
+  const warnings = input.kind === 'spell' ? [] : riderWarnings(input.mapping);
+  return { status: 200, body: { mapping: { kind: row.kind, owner: row.owner, name: row.name, source: row.source, mapping: row.mapping, updatedAt: row.updatedAt }, ...(warnings.length > 0 && { warnings }) } };
 }
 
 // ── The library a sheet's origins are read from ──
