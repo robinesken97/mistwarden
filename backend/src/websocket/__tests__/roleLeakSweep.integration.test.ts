@@ -42,6 +42,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
+import { DROW, MAGE } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState } from '../initiativeState';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -1446,6 +1447,52 @@ describe('a Spell Scroll read, a wand cast and arrows fired on NPC sheets', () =
     const history = await historyText(agent);
     for (const text of [told[who], history]) {
       for (const sentinel of [NPC_NAME, HIDDEN_SHEET_NAME, SPELL, WAND, 'Spell Scroll · DC 15']) expect(text).not.toContain(sentinel);
+    }
+  });
+});
+
+/**
+ * A plain creature's spellcasting (utils/creatureSpells.ts): what the GM's state counts of it goes to no member, not even
+ * the one who controls the creature, as of a summoned one.
+ */
+describe('a spellcasting creature a player controls', () => {
+  const SENTINELS = ['cone of cold', 'greater invisibility', 'level spellcaster', 'slotsUsed', 'spellsUsed', 'spellsUnread', 'creatureState', 'saveDc'];
+  const told = {} as Record<Who, string>;
+  let before: unknown;
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    const casting = { ...block, traits: [...MAGE.traits, ...DROW.traits] };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.carl, statBlock: casting } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const change of [{ slot: { level: 5, step: 1 } }, { spell: { key: 'darkness', step: 1 } }]) {
+      expect(await ask('gm', 'token.creature.update', { mapId, tokenId: 'orc', ...change })).toMatchObject({ ok: true });
+    }
+    for (const who of MEMBERS) {
+      expect(await ask(who, 'token.creature.get', { mapId, tokenId: 'orc' })).toMatchObject({ ok: false });
+      expect(await ask(who, 'token.creature.update', { mapId, tokenId: 'orc', slot: { level: 1, step: 1 } })).toMatchObject({ ok: false });
+    }
+    sockets.gm.emit('map.change', { mapId });
+    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('the GM is sent the slots and the spells, so their absence is meaningful', () => {
+    for (const sentinel of ['cone of cold', 'saveDc', 'spellsUnread']) expect(told.gm).toContain(sentinel);
+  });
+
+  it.each(MEMBERS)('%s is sent neither the state nor the spells, live or with the map', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const map = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200)).body);
+    for (const text of [told[who], map]) {
+      for (const sentinel of SENTINELS) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
     }
   });
 });
