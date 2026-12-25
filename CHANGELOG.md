@@ -7,6 +7,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (features of your own books)
 - A mapped feature can add spells to a class's list from a class level on, not only all at once.
 - A count of uses equal to the proficiency bonus rises by itself at a level-up, and a feature's die or points can grow with the total level.
+- A companion's Armor Class, hit points, attack bonus, save DC and damage can grow with its owner. Its token follows when the owner gains a level.
+- A feature that heals, or asks one creature for a saving throw, can work once per creature until that creature finishes a rest.
+- A magic weapon can have a drawback on a natural 1: damage or an effect on the one who attacks with it, or a line that is said.
+- Options a character knows can go into items, a limited number at once. The item carries the bonus and the effects until the option moves on. The server can do it; the sheet has no button for it yet.
+- The book import reads these from marked paragraphs in a feature's text, such as `**Uses:** PB per long rest`. What it cannot read stays text and is listed as a warning. The DM guide has the list.
 
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.

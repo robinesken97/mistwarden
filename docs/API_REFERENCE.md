@@ -1356,6 +1356,7 @@ every write — see [Stat block validation](#stat-block-validation).
 |---|---|---|
 | `ac` | number | Required. 0–99 |
 | `armorDescription` | string | Optional, at most 500 characters. What the Armor Class is from, as printed: `"natural armor"` |
+| `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula, and `owner`, a character id. Without `owner` it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
 | `speed` | string | Required |
 | `abilities` | object | Required. `str`/`dex`/`con`/`int`/`wis`/`cha`, each 0–30, or 0–999 when `gameSystem` is `HORROR_D100`. Ability **scores** (5E's model; a Horror d100 creature keeps its characteristics here) |
 | `hpMax`, `hitDice` | number, string | Optional |

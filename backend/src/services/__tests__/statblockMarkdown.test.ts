@@ -653,3 +653,20 @@ describe('a group\'s words on one of its members', () => {
     expect(words['Gilded Gloomwing']).not.toContain('Ashen ones are grey.');
   });
 });
+
+// Added for Mistwarden on 2026-12-25.
+describe('a companion whose numbers grow with its owner', () => {
+  const moth = (trait: string) => creature(DRAKE.replace('### Thrumwing Drake', '### Lamp Moth').replace('**Actions**', `***Grows with Its Owner.*** ${trait}\n\n**Actions**`));
+
+  it('is read from its trait, which stays in the stat block', () => {
+    const block = moth('Armor Class 11 + PB; hit points 5 + five times your ranger level.').creature.statBlock;
+    expect((block as { growth?: unknown }).growth).toEqual({ ac: { sum: [11, { proficiency: true }] }, hpMax: { sum: [5, { class: 'ranger', times: 5 }] } });
+    expect(block.traits).toContainEqual({ name: 'Grows with Its Owner', description: 'Armor Class 11 + PB; hit points 5 + five times your ranger level.' });
+  });
+
+  it('stays a trait and nothing more where it does not read', () => {
+    const read = moth('It learns as you do.');
+    expect(read.creature.statBlock).not.toHaveProperty('growth');
+    expect(read.warnings).toContain('"Grows with Its Owner": "It learns as you do" is no number that grows: kept as text');
+  });
+});

@@ -720,6 +720,24 @@ What the import cleans by itself, and only this: page comments (`<!-- Book p. 12
 
 A class or subclass feature, a species trait and a feat may bring a short line of their own: a first paragraph `**In short:** One sentence.` in its text, of at most 180 characters. The import takes it out of the text and stores it beside it. Players read it only where they may read the text, and a line that is too long or more than one sentence stays in the text as it was written and is listed under **Warnings to check**.
 
+A text can also say what the app is to do with the feature. Write a paragraph of its own that starts with one of these labels in bold; the words stay in the text, and the check lists what was read as rules and what was not:
+
+| Paragraph | What it does |
+|---|---|
+| `**Always prepared:** Bless, Aid; 5th level: Haste` | These spells are always prepared, from the level named |
+| `**Added to the spell list:** Light; 5th level: Fly` | These spells can be learned or prepared with the class's own |
+| `**Uses:** PB per long rest` | A count of uses. A number, `PB`, `level`, `2 x druid level`, `Wisdom modifier`, or a sum with `+` |
+| `**Die:** add d6 to your checks; 5th level: d8` | A die for attacks, checks, saves or damage. `take d6 off another's attacks` lowers a roll |
+| `**Heals:** 2d6 + Wisdom modifier, one creature, 30 feet, bonus action` | Healing with **Use** on the sheet |
+| `**Once per creature:** until a long rest` | The healing in the same text works once on each creature until it rests |
+| `**Choose:** 2; 6th level: 3 of Keen Wick, Warm Plate` | A choice from a list |
+| `**In items at once:** 2; 6th level: 3` | The chosen options go into items, so many at once |
+| `**In an item:** weapon or armor, +1, attunement, resistance to cold` | In the text of such an option: what the item gains |
+
+In the text of a magic weapon, `**On a natural 1:** 1d4 fire damage` hurts the one who attacks with it; any other words are shown when it happens. A companion whose numbers grow with its owner has a trait `**Grows with Its Owner.** Armor Class 11 + PB; hit points 5 + 5 x level; attack bonus PB; save DC 8 + PB; damage PB`. Its token takes the numbers of the character that summoned it, or of the only character of the player who controls it, and follows when that character gains a level.
+
+What you or an administrator set for a feature before is never written over, and rules set by an import stay when the book is deleted. Players' sheets take them with **Update features**.
+
 What is read: a `### Name` heading per creature, its size, type and alignment in italics, fields with bold labels (`**Armor Class** 15 (natural armor)`, or `- **Armor Class:** 15` in a list), the six scores as a `| STR | DEX | CON | INT | WIS | CHA |` table, traits and actions as `**Name.** text`, and sections as a bold line or a `####` heading (**Actions**, **Bonus Actions**, **Reactions**, **Legendary Actions**; **Actions for …** groups actions under its name). Paragraphs after an action, such as numbered options or a spell list, stay with it. A block ends at the next heading, a page marker `<!-- p. 12 -->`, a `---` rule or a lair section. A heading with no Armor Class (a template or a variant) and an older block whose fields are not bold are skipped and listed. Paragraphs after the last action that do not go on with its rules are kept as the creature's description, which only the DM sees; the warnings say how many and where they start. 
 
 Words outside the blocks are given to the creatures they are about, wherever in the file they stand:

@@ -8859,7 +8859,7 @@ paths:
             maximum: 20
       responses:
         '200':
-          description: '`{ choices }`, and `levelUp` with `class` and `level`: each `{ feature, name, className?, classLevel, count, picked, open, over, options, swap? }`, a level-up entry with `gained` and `swapOffered` too.'
+          description: '`{ choices }`, and `levelUp` with `class` and `level`: each `{ feature, name, className?, classLevel, count, picked, open, over, options, swap?, imbue? }` (`imbue`: `{ active, items }`, how many options may be in items at once and those that are), a level-up entry with `gained` and `swapOffered` too.'
         '400':
           description: '`class` without `level` or the other way round, or the sheet is not a 5E one.'
         '404':
@@ -8876,7 +8876,11 @@ paths:
         entry, or the feature's entry named for its picks). `unpick` takes one
         back, refused while another pick needs it. `swap` replaces a known
         option by another, where the choice allows it (Eldritch Invocations),
-        once per class level. Locks the character's row and re-reads it. The
+        once per class level. `imbue`, for a choice whose options go into
+        items, puts a picked option into the inventory row `item` names by its
+        place and name, or without `item` takes it out: it leaves the item it
+        was in, past the number active at once the oldest ends, and a feature
+        that counts uses pays one. Locks the character's row and re-reads it. The
         owner, or the GM of the character's campaign; a spectator and anyone
         else is answered 404. The campaign's members are sent
         `character.updated`.
@@ -8900,7 +8904,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [pick, unpick, swap]
+                  enum: [pick, unpick, swap, imbue]
                 feature:
                   type: string
                   description: The choice's key from the list, e.g. `class:warlock:eldritch invocations`.
@@ -8912,6 +8916,13 @@ paths:
                 detail:
                   type: string
                   description: Text an option asks for (Favored Enemy's humanoid races).
+                item:
+                  type: object
+                  description: For `imbue`, the inventory row.
+                  required: [index, name]
+                  properties:
+                    index: { type: integer, minimum: 0 }
+                    name: { type: string }
       responses:
         '200':
           description: '`{ character, choice }`, and `learn` where the option lets the character learn spells (as the level-up''s spell step reads it).'
@@ -14954,7 +14965,11 @@ paths:
         A feature's text (a feat's description) that begins with a paragraph
         `**In short:** One sentence.` of at most 180 characters has it stored
         in `shorts` by the feature's name and taken out of the text, here and
-        in the Markdown imports. One that does not fit is a warning, and the
+        in the Markdown imports. Paragraphs that begin with a bold label the
+        import knows (`**Uses:** PB per long rest`; services/featureMarks.ts
+        lists them) also become the feature's mapping; a block that mapping
+        has already is kept, and what does not read is a warning. An "In
+        short" line that does not fit is a warning, and the
         text is stored as it was sent; a line that is the whole text stays the
         text too.
         A book's class chapters are converted to this shape outside the
@@ -14991,7 +15006,7 @@ paths:
         player's save that takes one while it is off answers 403
         `OPTIONAL_FEATURES_OFF`. Always-prepared spells and proficiencies a
         replaced feature gave at an earlier level stay on the sheet. A subclass's feature may carry `listSpells`
-        (1 to 60 spell names): spells that join the class's spell list for
+        (1 to 60 spell names, or groups `{ level, spells }`): spells that join the class's spell list for
         the character, chosen and counted as the list's own. Other features
         get theirs from a feature mapping, which is the instance's and does
         not travel in a campaign archive. A class
@@ -18870,7 +18885,8 @@ paths:
         feature table's shape (uses, pool, grant, reroll, rider, effects,
         listSpells: 1 to 60 spells the feature adds to its class's spell
         list, or for a species, background or feat to the list of every
-        class the character casts with).
+        class the character casts with; `{ level, spells }` in the list joins
+        from that class level on).
       operationId: listFeatureMappings
       security:
         - cookieAuth: []
@@ -18894,8 +18910,14 @@ paths:
         `damageType` on `critDice`, a damage reroll and a `damage.*` bonus; an
         `aura` whose `grants` hold `attackedAdvantage`, `saveDisadvantage`
         (`all` or abilities), `initiative`, `speed` (0 or `{ turnStart }`) and
-        `turns` (up to 2 of `{ at, tempHp }` or `{ at, damage, type }`). A
-        spell (kind `spell`, no owner) maps to 1 to 6 effects of distinct
+        `turns` (up to 2 of `{ at, tempHp }` or `{ at, damage, type }`);
+        `heal` and a `saveAttack` on one creature with `oncePerTarget`
+        (`short` or `long`: once per creature until that rest). An effect's
+        `trigger` may be `on: natural1`: what a weapon does to its holder. A
+        level formula's `class` may be `*`, the total level. A `choice` with
+        `imbue: { active }` puts its options into items; an option's own
+        mapping then says what the item gains, `imbue: { into?, bonus?,
+        attunement?, effects? }`. A spell (kind `spell`, no owner) maps to 1 to 6 effects of distinct
         names and nothing else.
       operationId: setFeatureMapping
       security:
