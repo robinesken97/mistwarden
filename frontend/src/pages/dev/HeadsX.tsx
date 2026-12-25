@@ -49,6 +49,7 @@ stub.listMoods = async () => ({ moods: EMPTY ? [] : [mood('m1', 'Dusk harbour', 
 const list = (id: string, name: string, n: number, seconds: number) => ({ id, name, shuffle: false, tracks: Array.from({ length: n }, (_, i) => ({ id: `${id}-${i}`, assetId: `${id}-a${i}`, name: `Track ${i + 1}`, durationSeconds: seconds })) });
 stub.listPlaylists = async () => ({ playlists: EMPTY ? [] : [list('pl1', 'Tavern Evenings', 5, 228), list('pl2', 'Crypt', 4, 210)] });
 stub.listOwnPlaylists = async () => ({ playlists: EMPTY ? [] : [list('pl3', 'Road Songs', 7, 274)] });
+stub.listAssets = async () => ({ assets: EMPTY ? [] : [["Lantern Quay", 220], ["Dripping Vault", 245], ["Low Choir", 192], ["Rain on the Slates", 321], ["Stone Steps", 100]].map(([name, duration], i) => ({ id: `a${i}`, name, originalName: name, duration, type: "AUDIO", scope: "GLOBAL" })) });
 if (!EMPTY && (KIND === 'atmo' || KIND === 'player')) {
   const yt = KIND === 'player' || Q.has('yt');
   useAtmosphereStore.getState().setNowPlaying({
