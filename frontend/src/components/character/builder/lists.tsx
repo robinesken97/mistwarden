@@ -40,10 +40,10 @@ export function ChoiceList({ children }: { children: ReactNode }) {
 export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {
   const half = Math.ceil(items.length / 2);
   return (
-    <div onKeyDown={moveFocus} className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">
-      {/* Stacked, the two read as one list: neither gives its outer row air back where they meet. */}
-      <BlockRows className={cn(AROUND_OPEN, items.length > half && 'max-lg:mb-0!')}>{items.slice(0, half).map(render)}</BlockRows>
-      {items.length > half && <BlockRows className={cn(AROUND_OPEN, 'max-lg:mt-0! max-lg:[&>:first-child>:first-child]:border-t max-lg:[&>:first-child>:first-child]:border-hairline')}>{items.slice(half).map(render)}</BlockRows>}
+    <div onKeyDown={moveFocus} className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 @max-[30rem]:block!">
+      {/* Stacked (a small screen, or a narrow @container), the two read as one list: neither gives its outer row air back where they meet. */}
+      <BlockRows className={cn(AROUND_OPEN, items.length > half && 'max-lg:mb-0! @max-[30rem]:mb-0!')}>{items.slice(0, half).map(render)}</BlockRows>
+      {items.length > half && <BlockRows className={cn(AROUND_OPEN, 'max-lg:mt-0! max-lg:[&>:first-child>:first-child]:border-t max-lg:[&>:first-child>:first-child]:border-hairline @max-[30rem]:mt-0! @max-[30rem]:[&>:first-child>:first-child]:border-t @max-[30rem]:[&>:first-child>:first-child]:border-hairline')}>{items.slice(half).map(render)}</BlockRows>}
     </div>
   );
 }

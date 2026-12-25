@@ -39,7 +39,7 @@ export function GrantPicker({ offer, onPick, className }: { offer: GrantOffer; o
         <Input aria-label={label} className="h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
       ) : offer.from.length > 5 ? (
-        <div role="group" aria-label={label}>
+        <div role="group" aria-label={label} className="@container">
           <TwoUp items={offer.from} render={(name) => <ChoiceRow key={name} bare={grantIcon(offer.what, name)} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />} />
         </div>
       ) : (
@@ -124,7 +124,7 @@ export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSte
   return (
     <RowGroup as="div" headAs="h4" title="Options" count={`${choice.picked.length} of ${choice.count}`} className={className}>
       {inline ? (
-        <div role="group" aria-label={choice.name}>
+        <div role="group" aria-label={choice.name} className="@container">
           <TwoUp items={ids} render={(id) => <ChoiceRow key={id} lead={lead(id)} title={nameOf(id)} line={line(id)} selected={picked.has(id)} onClick={() => toggle(id)} />} />
         </div>
       ) : (
