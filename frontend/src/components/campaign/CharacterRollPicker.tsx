@@ -53,6 +53,7 @@ import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { BottomSheet } from '@/components/campaign/compact/BottomSheet';
+import { CLOSE_BUTTON_IN_ROW, DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -466,17 +467,11 @@ export default function CharacterRollPicker({
           maxHeight:  'min(580px, calc(100dvh - 2rem))',
         }}
       >
-        {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-3 py-2 bg-moss-green/10 border-b border-hairline">
-          <div className="flex items-center gap-2">
-            <Dices className="w-4 h-4 text-brand-ink" />
-            <span className="text-sm font-semibold text-stone-gray truncate">
-              Roll for {characterName}
-            </span>
+        <div className="shrink-0 px-4 pt-4">
+          <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'flex items-center justify-between gap-u8')}>
+            <DialogHeading icon={Dices} title={`Roll for ${characterName}`} />
+            <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_IN_ROW}><X aria-hidden="true" /></button>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-0.5 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 transition-colors">
-            <X className="w-4 h-4 text-warm-gray" aria-hidden="true" />
-          </button>
         </div>
 
         {body}
