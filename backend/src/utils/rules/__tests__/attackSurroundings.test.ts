@@ -1,0 +1,177 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What water and sight give an attack (rules/targetContext.ts attackSituation, AttackSurroundings), the weapon it is made
+ * with (rules/attackAutomation.ts attackerWeapon), and the conditions an effect against its holder waits for. The twins
+ * are compared by src/__tests__/keepInStep.test.ts. SRD 5.1: Underwater Combat, Unseen Attackers and Targets.
+ */
+import { attackReach } from '../effects/attacks';
+import type { Effect, When } from '../effects/model';
+import { OPTIONAL_RULE_DEFAULTS } from '../optionalRules';
+import { TABLE_RULE_DEFAULTS } from '../tableRules';
+import { attackOutcome, attackerWeapon } from '../attackAutomation';
+import { attackSituation, targetContext, targetReasons, type AttackSurroundings, type ContextArea, type ContextEffect, type ContextMap, type ContextToken } from '../targetContext';
+
+const tok = (id: string, x: number, extra: Partial<ContextToken> = {}): ContextToken => ({
+  id, position: { x, y: 10 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', type: 'npc', ...extra,
+});
+const hero = (extra: Partial<ContextToken> = {}) => tok('hero', 2, { controlledBy: 'ana', characterId: 'c', type: 'player', disposition: 'friendly', ...extra });
+const orc = (x = 3, extra: Partial<ContextToken> = {}) => tok('orc', x, { disposition: 'hostile', ...extra });
+const board = (...tokens: ContextToken[]): ContextMap => ({ feetPerSquare: 5, diagonalRule: 'flat', width: 60, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, tokens });
+/** A sphere of `sizeFt` around the centre of square (x, 10). */
+const area = (x: number, sizeFt: number, extra: Partial<ContextArea> = {}): ContextArea => ({
+  shape: 'sphere', anchorX: (x + 0.5) * 50, anchorY: 9.5 * 50, angle: 0, sizeFt, widthFt: null, exact: true, element: 'none', effect: 'none', audience: 'ALL', kind: 'area', spellId: null, followTokenId: null, ...extra,
+});
+const water = (extra: Partial<ContextArea> = {}) => area(2, 10, { element: 'water', ...extra });
+const darkness = (x: number, extra: Partial<ContextArea> = {}) => area(x, 5, { effect: 'magicalDarkness', spellId: 'darkness', ...extra });
+
+const SWORD = attackReach({ range: 5, properties: [] });
+const TRIDENT = attackReach({ range: 5, properties: ['thrown (20/60)'] });
+const LONGBOW = attackReach({ range: 150, properties: ['range 150/600'] });
+const CROSSBOW = attackReach({ range: 80, properties: ['range 80/320'] });
+
+const situation = (attacker: ContextToken, target: ContextToken, attack: Parameters<typeof attackSituation>[3], around: Partial<AttackSurroundings>) =>
+  attackSituation(attacker, target, board(attacker, target), attack, OPTIONAL_RULE_DEFAULTS, { areas: [], weapon: null, ...around });
+const reasons = (...args: Parameters<typeof situation>) => situation(...args).reasons.map((r) => `${r.label}:${r.effect}`);
+
+const effect = (name: string, modifiers: Effect['modifiers'] = []): Effect => ({ name, source: { kind: 'spell', name }, modifiers });
+const on = (target: string, e: Effect, extra: Partial<ContextEffect> = {}): ContextEffect => ({ effect: e, targetTokenId: target, ...extra });
+
+describe('an attack under water', () => {
+  const swims = { moving: 'swim' as const };
+  const weapon = (name: string, swimSpeedFt: number | null = 0) => ({ name, swimSpeedFt });
+
+  it.each([
+    ['a longsword without a swimming speed', SWORD, 3, weapon('Longsword'), ['No swimming speed underwater:dis']],
+    ['a longsword with one', SWORD, 3, weapon('Longsword', 30), []],
+    ['a longsword of a form whose speed is unknown', SWORD, 3, weapon('Longsword', null), []],
+    ['a trident', TRIDENT, 3, weapon('Trident'), []],
+    ['a thrown trident in normal range', TRIDENT, 6, weapon('Trident'), []],
+    ['a thrown trident beyond it', TRIDENT, 10, weapon('Trident'), ['Beyond normal range underwater:fail']],
+    ['a longbow in normal range', LONGBOW, 20, weapon('Longbow'), ['Ranged weapon underwater:dis']],
+    ['a longbow beyond it', LONGBOW, 40, weapon('Longbow', 30), ['Beyond normal range underwater:fail']],
+    ['a light crossbow in normal range', CROSSBOW, 10, weapon('Light Crossbow'), []],
+    ['a spell attack', SWORD, 3, null, []],
+  ])('%s', (_name, attack, x, by, expected) => {
+    expect(reasons(hero(), orc(x), attack, { ...swims, weapon: by })).toEqual(expected);
+  });
+
+  it('says nothing more of a target out of long range', () => {
+    const s = situation(hero(), orc(20), TRIDENT, { ...swims, weapon: weapon('Trident') });
+    expect(s.outOfRange).not.toBeNull();
+    expect(s.reasons).toEqual([]);
+  });
+
+  it('counts swimming and an area of water the table sees, and nothing else', () => {
+    const by = { weapon: weapon('Longsword') };
+    const wet = ['No swimming speed underwater:dis'];
+    expect(reasons(hero(), orc(), SWORD, by)).toEqual([]);
+    expect(reasons(hero(), orc(), SWORD, { ...by, moving: 'climb' })).toEqual([]);
+    expect(reasons(hero(), orc(), SWORD, { ...by, areas: [water()] })).toEqual(wet);
+    // Above it, beside it, a spell's splash, one only the DM knows of, a trigger, another element.
+    expect(reasons(hero({ elevation: 10 }), orc(3, { elevation: 10 }), SWORD, { ...by, areas: [water()] })).toEqual([]);
+    for (const other of [{ anchorX: 1500 }, { spellId: 's' }, { audience: 'GM' }, { hiddenFromPlayers: true }, { kind: 'trigger' }, { element: 'cold' }]) {
+      expect(reasons(hero(), orc(), SWORD, { ...by, areas: [water(other)] })).toEqual([]);
+    }
+  });
+
+  it('is the attacker\'s: a target in the water hinders no one on the shore', () => {
+    expect(reasons(hero(), orc(8), LONGBOW, { weapon: weapon('Longbow'), areas: [water({ anchorX: 8.5 * 50, sizeFt: 5 })] })).toEqual([]);
+  });
+
+  it('does nothing while the table plays without it, and nothing for a caller that says nothing', () => {
+    expect(reasons(hero(), orc(), SWORD, { ...swims, weapon: weapon('Longsword'), rules: { ...TABLE_RULE_DEFAULTS, waterCombat: false } })).toEqual([]);
+    expect(attackSituation(hero(), orc(), board(hero(), orc()), SWORD, OPTIONAL_RULE_DEFAULTS).reasons).toEqual([]);
+  });
+
+  it('logged as 0, hits nothing', () => {
+    expect(attackOutcome(0, null, null)).toBe('miss');
+  });
+});
+
+describe('the weapon of an attack', () => {
+  const sheet = (more: object = {}) => ({ stats: { strength: { score: 14 } }, speed: 30, inventory: [{ name: 'Trident of Fish Command', equipped: true, kind: 'weapon', subtype: 'Martial melee weapon', damage: '1d6 piercing', properties: ['Thrown (range 20/60)'] }], ...more });
+
+  it('is the base weapon of a magic one, worked out or stored under another name', () => {
+    expect(attackerWeapon(sheet(), 'Trident of Fish Command')).toEqual({ name: 'Trident', swimSpeedFt: 0 });
+    expect(attackerWeapon(sheet({ attacks: [{ name: 'My fork', derivedFrom: { inventoryIndex: 0 } }] }), 'My fork')).toEqual({ name: 'Trident', swimSpeedFt: 0 });
+    expect(attackerWeapon(undefined, 'Longsword')).toEqual({ name: 'Longsword', swimSpeedFt: 0 });
+  });
+
+  it('knows a swimming speed magic gives, and that a form\'s is not on the sheet', () => {
+    expect(attackerWeapon(sheet(), 'Longsword', [effect('Alter Self', [{ kind: 'set', target: 'speed.swim', value: 0, asWalk: true }])])?.swimSpeedFt).toBe(30);
+    expect(attackerWeapon(sheet({ hp: { current: 9, maximum: 9, form: { current: 5, maximum: 11 } } }), 'Bite')).toEqual({ name: 'Bite', swimSpeedFt: null });
+  });
+
+  it('is none under Freedom of Movement, from the table or on the sheet', () => {
+    expect(attackerWeapon(sheet(), 'Longsword', [effect('Freedom of Movement')])).toBeNull();
+    expect(attackerWeapon(sheet({ activeEffects: [{ name: 'Freedom of Movement' }] }), 'Longsword')).toBeNull();
+  });
+});
+
+describe('unseen in magical darkness', () => {
+  const unseen = 'Target unseen:dis';
+  const hidden = 'Unseen by the target:adv';
+
+  it.each<[string, Partial<ContextToken>, Partial<ContextToken>, ContextArea[], string[]]>([
+    ['neither in it', {}, {}, [darkness(30)], []],
+    ['the target in it', {}, {}, [darkness(10)], [unseen]],
+    ['the attacker in it', {}, {}, [darkness(2)], [hidden]],
+    ['both in it', {}, {}, [darkness(2), darkness(10)], [unseen, hidden]],
+    ['darkvision does not help', { sightRadius: 24 }, {}, [darkness(10)], [unseen]],
+    ['truesight does', { truesightRadius: 24 }, {}, [darkness(10)], []],
+    ['truesight too short', { truesightRadius: 4 }, {}, [darkness(10)], [unseen]],
+    ['blindsight does', { blindsightRadius: 24 }, {}, [darkness(10)], []],
+    ['sight through magical darkness, in it', { sightRadius: 24, ignoresMagicalDarkness: true }, {}, [darkness(2), darkness(10)], [hidden]],
+    // What a condition says already is not said twice.
+    ['an invisible target', {}, { conditions: ['Invisible'] }, [darkness(10)], []],
+    ['a blinded attacker', { conditions: ['blinded'] }, {}, [darkness(10)], []],
+    ['an invisible attacker', { conditions: ['invisible'] }, {}, [darkness(2)], []],
+    ['a blinded target', {}, { conditions: ['blinded'] }, [darkness(2)], []],
+    // What the players are not sent.
+    ['darkness only the DM knows of', {}, {}, [darkness(10, { audience: 'GM' }), darkness(2, { hiddenFromPlayers: true })], []],
+    ['the DM\'s creature attacking out of it', { controlledBy: null }, {}, [darkness(2)], []],
+    ['the DM\'s creature attacking into it', { controlledBy: null }, {}, [darkness(10)], []],
+  ])('%s', (_name, attacker, target, areas, expected) => {
+    expect(reasons(hero(attacker), orc(10, target), LONGBOW, { areas })).toEqual(expected);
+  });
+
+  it('says the same whether or not this client holds the senses of the DM\'s target', () => {
+    const say = (extra: Partial<ContextToken>) => reasons(hero(), orc(10, extra), LONGBOW, { areas: [darkness(2)] });
+    expect(say({ truesightRadius: 24 })).toEqual(say({}));
+    expect(say({ truesightRadius: 24, controlledBy: 'ben' })).toEqual([]);
+  });
+
+  it('counts the sheet\'s and the table\'s conditions, a spell attack too', () => {
+    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)] })).toEqual([unseen]);
+    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], attackerConditions: ['Blinded'] })).toEqual([]);
+    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], effects: [on('orc', effect('Invisibility', [{ kind: 'condition', condition: 'invisible' }]))] })).toEqual([]);
+  });
+
+  it('gives nothing on a map whose frame is not known', () => {
+    const [a, b] = [hero(), orc(10)];
+    expect(attackSituation(a, b, { feetPerSquare: 5, tokens: [a, b] }, SWORD, OPTIONAL_RULE_DEFAULTS, { areas: [darkness(10), water()], weapon: { name: 'Longsword', swimSpeedFt: 0 } }).reasons).toEqual([]);
+  });
+});
+
+describe('an effect against its holder that waits for something', () => {
+  const against = (when?: When, x = 3) => {
+    const [a, b] = [hero(), orc(x)];
+    const guard = effect('Guarded', [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', ...(when && { when }) }]);
+    return targetContext(a, b, board(a, b), [on('orc', guard)]);
+  };
+
+  it('counts always without one, and by the distance with targetWithin5ft', () => {
+    expect(against().against).toEqual([{ label: 'Target guarded', effect: 'dis' }]);
+    expect(against(['targetWithin5ft']).suggestedMode).toBe('disadvantage');
+    expect(against(['targetWithin5ft'], 9).against).toEqual([]);
+    expect(against(['allyNearTarget']).against).toEqual([]);
+  });
+
+  it('is only told, never counted, where the table cannot know it', () => {
+    const ctx = against(['inDimLight']);
+    expect(ctx.against).toEqual([{ label: 'Target guarded', effect: 'dis', conditional: expect.any(String) }]);
+    expect(ctx.suggestedMode).toBe('normal');
+    expect(targetReasons({ conditions: [], distanceFt: 5, against: ctx.against }).filter((r) => !r.conditional)).toEqual([]);
+    expect(against(['noShield']).suggestedMode).toBe('normal');
+  });
+});

@@ -23,7 +23,13 @@
  * ---------------------------------------------------------------------------
  */
 
-import { autoCritReason, targetContext, type ContextEffect, type ContextMap, type ContextToken } from './targetContext';
+import { readFormHp } from '../characterHp';
+import { deriveAttacks } from './effects/attacks';
+import { collectModifiers } from './effects/evaluate';
+import type { Effect } from './effects/model';
+import { fifthEditionOtherSpeeds } from './fifthEdition';
+import { autoCritReason, targetContext, type AttackerWeapon, type ContextEffect, type ContextMap, type ContextToken } from './targetContext';
+import { baseWeaponName } from './worldRules';
 
 /** A campaign automation rule's mode (the client's types/librarySources.ts AutomationMode). */
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -38,10 +44,10 @@ export const attackDamageMode = (automation: unknown): AutomationMode => {
   return mode === 'auto' || mode === 'manual' || mode === 'suggest' ? mode : 'suggest';
 };
 
-/** Whether an attack roll hit: a natural 20 or 1 (`face`) decides, else the total against `targetAc`; unknown without an AC. */
+/** Whether an attack roll hit: a natural 20 or 1 (`face`) decides, else the total against `targetAc`; unknown without an AC, but for a total of 0 or less, which hits nothing (an attack that misses by itself is logged as 0). */
 export function attackOutcome(total: number, face: 20 | 1 | null, targetAc: number | null): AttackOutcome {
   if (face === 20) return 'hit';
-  if (face === 1) return 'miss';
+  if (face === 1 || total <= 0) return 'miss';
   if (targetAc === null || !Number.isFinite(targetAc)) return 'unknown';
   return total >= targetAc ? 'hit' : 'miss';
 }
@@ -72,4 +78,30 @@ export function tableAutoCrit(table: CritTable, characterId: string, melee: bool
   if (!target || !attacker || target.id === attacker.id || target.characterId === characterId) return null;
   const ctx = targetContext(attacker, target, { ...table.map, tokens: table.tokens }, table.effects);
   return autoCritReason(ctx, melee);
+}
+
+/** SRD 5.1, Freedom of Movement: "being underwater imposes no penalties on the target's movement or attacks". */
+const FREE_UNDER_WATER = 'freedom of movement';
+
+/**
+ * The weapon the attack `name` of this sheet is made with, as water reads it (targetContext.ts AttackSurroundings), or null
+ * for a spell's attack and for a character under Freedom of Movement: water does nothing to either. `applied` are the table's effects on the character: one may give a swimming speed. An attack row
+ * worked out from an inventory row is that row's weapon, else the one its own name holds.
+ */
+export function attackerWeapon(sheet: unknown, name: string, applied: readonly Effect[] = []): AttackerWeapon | null {
+  const named = (as: string) => (row: { name?: unknown }) => typeof row.name === 'string' && row.name.trim().toLowerCase() === as.trim().toLowerCase();
+  const data = (sheet ?? {}) as { attacks?: unknown; inventory?: unknown; activeEffects?: unknown; hp?: { form?: unknown } | null };
+  const rows = (value: unknown) => (Array.isArray(value) ? value : []).filter((r): r is Record<string, unknown> => !!r && typeof r === 'object');
+  if ([...applied, ...rows(data.activeEffects)].some(named(FREE_UNDER_WATER))) return null;
+  const mods = collectModifiers({ sheet, applied });
+  const derived = deriveAttacks(sheet, mods).find(named(name));
+  if (derived?.spellAttack) return null;
+  const from = (derived ?? rows(data.attacks).find(named(name)))?.derivedFrom as { inventoryIndex?: unknown } | undefined;
+  const item = Array.isArray(data.inventory) && typeof from?.inventoryIndex === 'number' ? (data.inventory[from.inventoryIndex] as { name?: unknown } | undefined) : undefined;
+  const swim = fifthEditionOtherSpeeds(sheet, undefined, mods).find((s) => s.kind === 'swim')?.feet ?? 0;
+  return {
+    name: baseWeaponName(typeof item?.name === 'string' ? item.name : name),
+    // A form's speeds are its stat block's, which the sheet does not hold.
+    swimSpeedFt: swim === 0 && readFormHp(data.hp?.form) ? null : swim,
+  };
 }

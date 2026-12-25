@@ -24,25 +24,32 @@
  * ---------------------------------------------------------------------------
  */
 
-import { calcGridDistance, hexDistance, isHexGrid, type GridType } from '../tokenCentre';
+import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
+import { areaHitFor, areaHitsToken, areaPath, darknessOutlines, darknessTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
+import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
+import { rollReasons } from './effects/evaluate';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
 import type { AttackReach } from './effects/attacks';
 import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
 import { COVER_BONUS, coverFrom, coverLabel, oppositeAcross, type CoverLevel, type MapWall, type OptionalRules } from './optionalRules';
+import { TABLE_RULE_DEFAULTS, type TableRules } from './tableRules';
+import { underwaterAttack } from './worldRules';
 
 export type TargetDisposition = 'friendly' | 'neutral' | 'hostile';
 /** SRD 5.1 size categories. */
 export type CreatureSize = 'Tiny' | 'Small' | 'Medium' | 'Large' | 'Huge' | 'Gargantuan';
 
 /** The fields of a token the context reads; a sent `Token` (the client's types/index.ts) will do. */
-export interface ContextToken {
+export interface ContextToken extends SenseFields {
   id: string;
   /** In grid squares, as stored (utils/tokenCentre.ts). */
   position: { x: number; y: number };
   size: { width: number; height: number };
   conditions: string[];
   characterId?: string | null;
+  /** The player who holds it; none for the DM's. */
+  controlledBy?: string | null;
   /** 'friendly' | 'neutral' | 'hostile' (TokenDisposition). */
   disposition?: string | null;
   /** 'player' | 'npc' | 'object' (TokenType). */
@@ -126,26 +133,23 @@ function visibleConditions(token: ContextToken): string[] {
   return lower(token.conditions).filter((c) => !hidden.has(c));
 }
 
-/** The conditions the table's effects give a token (Hold Person: paralyzed); pending and DM-only effects left out. */
-function effectConditions(token: ContextToken, effects: readonly ContextEffect[]): string[] {
-  const out: string[] = [];
-  for (const view of effects) {
-    if (view.pending || view.hidden) continue;
-    const on = view.targetTokenId === token.id || (!!token.characterId && view.targetCharacterId === token.characterId);
-    if (!on) continue;
-    for (const mod of view.effect.modifiers ?? []) if (mod.kind === 'condition') out.push(mod.condition);
-  }
-  return out;
-}
+/** The table's effects on a token that count; pending and DM-only ones left out. */
+export const effectsOn = (token: ContextToken, effects: readonly ContextEffect[]): Effect[] => effects
+  .filter((v) => !v.pending && !v.hidden && (v.targetTokenId === token.id || (!!token.characterId && v.targetCharacterId === token.characterId)))
+  .map((v) => v.effect);
 
-/** The reasons the table's effects on a token give an attack on it (Dodging: disadvantage; Reckless: advantage), named "Target <effect>"; pending and DM-only effects left out. */
-function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[]): RollModeReason[] {
-  return effects.flatMap((view) => {
-    if (view.pending || view.hidden) return [];
-    if (view.targetTokenId !== token.id && !(token.characterId && view.targetCharacterId === token.characterId)) return [];
-    return (view.effect.modifiers ?? []).flatMap((m): RollModeReason[] => (m.kind === 'roll' && m.on.kind === 'attackAgainst' ? [{ label: `Target ${view.effect.name.toLowerCase()}`, effect: m.mode }] : []));
-  });
-}
+/** The conditions the table's effects give a token (Hold Person: paralyzed). */
+const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]): string[] =>
+  effectsOn(token, effects).flatMap((e) => (e.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition] : [])));
+
+/**
+ * The reasons the table's effects on a token give an attack on it (Dodging: disadvantage; Reckless: advantage), named
+ * "Target <effect>". A modifier's `when` counts as on any roll (effects/evaluate.ts rollReasons): a tag `ctx` says does not
+ * hold drops the reason, one it does not know makes it conditional, never counted.
+ */
+const effectsAgainst = (token: ContextToken, effects: readonly ContextEffect[], ctx: Partial<Record<ContextTag, boolean>>): RollModeReason[] =>
+  effectsOn(token, effects).flatMap(({ name, source, modifiers }) => (modifiers ?? []).flatMap((m) => (m.kind === 'roll' && m.on.kind === 'attackAgainst'
+    ? rollReasons(m.on, [{ source, effectName: name, modifier: m }], ctx).map((r) => ({ ...r, label: `Target ${name.toLowerCase()}` })) : [])));
 
 /** The first and last whole cell a token's side covers. */
 function span(start: number, length: number): [number, number] {
@@ -246,8 +250,9 @@ export function targetContext(
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
-  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: tags.includes('allyNearTarget') });
-  const against = [...effectsAgainst(target, effects), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
+  const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
+  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
+  const against = [...effectsAgainst(target, effects, holds), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);
   return {
@@ -308,7 +313,7 @@ function hostileTo(attacker: ContextToken, other: ContextToken): boolean {
 export interface AttackSituation {
   /** Thrown or fired: a ranged attack. A melee weapon with the thrown property is thrown at a target beyond its reach. */
   ranged: boolean;
-  /** Disadvantage at long range, from a hostile beside a ranged attacker; advantage from flanking. Each a reason the roll counts. */
+  /** Disadvantage at long range, from a hostile beside a ranged attacker; advantage from flanking; what water and sight give (AttackSurroundings). Each a reason the roll counts; a `fail` is a miss. */
   reasons: RollModeReason[];
   /** The cover the map gives the target (Cover on, a square grid); null where none is worked out. */
   cover: CoverLevel | null;
@@ -318,6 +323,97 @@ export interface AttackSituation {
   outOfRange: string | null;
   /** What the attack's features set aside here, with the feature ("No long-range disadvantage (Sharpshooter)"); for the menu to say. */
   ignored: string[];
+}
+
+/** An area on the map as the client is sent it (types/areas.ts MapArea). */
+export interface ContextArea extends AreaSpec {
+  element: string;
+  effect: string;
+  audience: string;
+  kind?: string;
+  hiddenFromPlayers?: boolean;
+  /** The spell it was cast from; none for one drawn by hand. */
+  spellId?: string | null;
+  followTokenId?: string | null;
+}
+
+/** The weapon attack as water reads it (attackAutomation.ts attackerWeapon). */
+export interface AttackerWeapon {
+  /** The weapon's own name in the SRD's table where it is one (a Trident of Fish Command: trident). */
+  name: string;
+  /** The attacker's swimming speed, 0 for none; null where it is not known (a form's). */
+  swimSpeedFt: number | null;
+}
+
+/** What is around the two that the tokens do not say. Left out, neither water nor sight counts. */
+export interface AttackSurroundings {
+  areas: readonly ContextArea[];
+  /** The campaign's table rules; absent, their defaults. */
+  rules?: Pick<TableRules, 'waterCombat' | 'areaHit' | 'lineHit'>;
+  /** How the attacker moves this turn (the turn economy's `moving`). */
+  moving?: 'climb' | 'swim' | null;
+  /** Null for an attack water does nothing to: a spell's, or one by a creature it does not hinder. */
+  weapon: AttackerWeapon | null;
+  /** The table's effects. */
+  effects?: readonly ContextEffect[];
+  /** The conditions the attacker's sheet adds to its token's. */
+  attackerConditions?: readonly string[];
+}
+
+/** The map as the areas' geometry reads it; null where the map's frame is not known. */
+function areaFrameOf(map: ContextMap, rules: Pick<TableRules, 'areaHit' | 'lineHit'>): AreaFrame | null {
+  if (!map.gridSize || !map.width || !map.height) return null;
+  return {
+    width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
+    feetPerSquare: map.feetPerSquare > 0 ? map.feetPerSquare : 5, coneRule: 'width-equals-distance', areaHit: rules.areaHit, lineHit: rules.lineHit,
+  };
+}
+
+/** The areas the whole table is sent: a public roll names its reasons, so one the DM keeps to themselves gives none. */
+const shownAreas = (areas: readonly ContextArea[]) => areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers && a.kind !== 'trigger');
+
+/** Whether a creature is under water: it moves by swimming, or stands, not in the air, in an area of water that no spell made. */
+function underWater(token: ContextToken, frame: AreaFrame | null, around: AttackSurroundings): boolean {
+  if (around.moving === 'swim') return true;
+  if (!frame || (token.elevation ?? 0) > 0) return false;
+  return shownAreas(around.areas).some((a) => a.element === 'water' && !a.spellId && areaHitsToken(areaPath(a, frame).outline, frame, token, areaHitFor(a, frame)));
+}
+
+/** What water does to a weapon attack (worldRules.ts underwaterAttack), as a reason; a miss by itself is a `fail`. */
+function waterReason(attacker: ContextToken, frame: AreaFrame | null, attack: AttackReach, at: { ranged: boolean; distance: number }, around: AttackSurroundings): RollModeReason | null {
+  const { weapon, rules = TABLE_RULE_DEFAULTS } = around;
+  if (!weapon || !rules.waterCombat || !underWater(attacker, frame, around)) return null;
+  // Not known whether it swims: nothing is said against it.
+  if (!at.ranged && weapon.swimSpeedFt === null) return null;
+  const { autoMiss, reason } = underwaterAttack({
+    weapon: weapon.name, attack: at.ranged ? 'ranged' : 'melee', swimSpeedFt: weapon.swimSpeedFt, distanceFt: at.distance, normalRangeFt: at.ranged ? attack.range?.normal : null,
+  });
+  return reason && { label: reason, effect: autoMiss ? 'fail' : 'dis' };
+}
+
+/**
+ * What sight gives (SRD 5.1, Unseen Attackers and Targets) where one of the two stands in magical darkness the whole table
+ * is sent: disadvantage on a target the attacker does not see, advantage where the target does not see the attacker. Read
+ * by the map's own rule (visibilityRule.ts). Only for an attacker a player holds: the reason stands in a public roll, and
+ * for the DM's creature it would tell the players what it sees and that it is there. For the same reason a target's senses
+ * count only where a player holds it. What a condition says already (Blinded, Invisible) is not said again.
+ */
+function sightReasons(attacker: ContextToken, target: ContextToken, frame: AreaFrame | null, around: AttackSurroundings): RollModeReason[] {
+  if (!frame || !attacker.controlledBy) return [];
+  const dark = darknessTest(darknessOutlines(shownAreas(around.areas), frame));
+  if (!dark) return [];
+  const sees = (viewer: ContextToken, other: ContextToken) => {
+    const at = tokenCentre(viewer, frame);
+    const senses = sensesOf(viewer.controlledBy ? viewer : {}, frame.gridSize);
+    return isSeen(tokenCentre(other, frame), [{ cx: at.x, cy: at.y, sight: { points: [] }, selfPx: 0, ...senses }], [], true, () => true, dark);
+  };
+  const { effects = [], attackerConditions } = around;
+  const own = new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects), ...lower(attackerConditions)]);
+  const theirs = new Set([...visibleConditions(target), ...effectConditions(target, effects)]);
+  const out: RollModeReason[] = [];
+  if (!own.has('blinded') && !theirs.has('invisible') && !sees(attacker, target)) out.push({ label: 'Target unseen', effect: 'dis' });
+  if (!theirs.has('blinded') && !own.has('invisible') && !sees(target, attacker)) out.push({ label: 'Unseen by the target', effect: 'adv' });
+  return out;
 }
 
 /**
@@ -330,24 +426,31 @@ export interface AttackSituation {
  * - Cover (rules.cover): from walls and creatures between, the attacker's best corner (optionalRules.ts coverFrom).
  * - Flanking (rules.flanking): a melee attack has advantage when the attacker and an ally that can act are both within
  *   5 feet of the target and on opposite sides or corners of its space. Square grids only.
+ * - Water and sight (`around`): waterReason, sightReasons. A miss beyond normal range under water takes the place of the
+ *   long range's disadvantage.
  * The caller counts the cover: its bonus is to the target's AC, not to the roll (coverOnAttack).
  */
-export function attackSituation(attacker: ContextToken, target: ContextToken, map: ContextMap, attack: AttackReach | undefined, rules: OptionalRules): AttackSituation {
+export function attackSituation(attacker: ContextToken, target: ContextToken, map: ContextMap, attack: AttackReach | undefined, rules: OptionalRules, around?: AttackSurroundings): AttackSituation {
   const distance = tokenDistanceFt(attacker, target, map);
   const ignore = new Set(attack?.ignore ?? []);
   const ranged = !!attack?.range && (attack.reach === undefined || distance > attack.reach);
   const reasons: RollModeReason[] = [];
   const ignored: string[] = [];
   let outOfRange: string | null = null;
+  const frame = around ? areaFrameOf(map, around.rules ?? TABLE_RULE_DEFAULTS) : null;
+  const water = around && attack ? waterReason(attacker, frame, attack, { ranged, distance }, around) : null;
   if (ranged && attack?.range) {
     if (distance > attack.range.long) outOfRange = `Out of range: ${distance} ft, long range ${attack.range.long} ft`;
     else if (distance > attack.range.normal) {
       if (ignore.has('longRange')) ignored.push('No long-range disadvantage');
-      else reasons.push({ label: 'Long range', effect: 'dis' });
+      else if (water?.effect !== 'fail') reasons.push({ label: 'Long range', effect: 'dis' });
     }
     const near = map.tokens.some((t) => t.id !== attacker.id && creatureOnMap(t) && hostileTo(attacker, t) && canAct(t) && tokenDistanceFt(attacker, t, map) <= 5);
     if (near) reasons.push({ label: 'Hostile within 5 ft', effect: 'dis' });
   }
+  // Beyond long range the attack cannot be made: nothing more is said of it.
+  if (water && !outOfRange) reasons.push(water);
+  if (around) reasons.push(...sightReasons(attacker, target, frame, around));
   const creatures = map.tokens.filter(creatureOnMap);
   const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
   let flankedWith: ContextToken | null = null;
