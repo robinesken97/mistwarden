@@ -5,6 +5,7 @@
 import React, { Component, ReactNode } from 'react';
 import { AlertCircle } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { DialogHeading } from '@/components/ui/Modal';
 
 interface Props {
   children: ReactNode;
@@ -50,21 +51,14 @@ export class CharacterSheetErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="glass-panel p-6">
-          <div className="flex flex-col items-center justify-center py-8 space-y-4">
-            <div className="p-4 rounded-full bg-danger/15">
-              <AlertCircle className="w-8 h-8 text-danger-ink" />
-            </div>
-            <h3 className="text-lg font-semibold text-warm-gray">
-              Error Loading Character Sheet
-            </h3>
-            <p className="text-sm text-stone-gray text-center max-w-md">
-              {this.state.error?.message || 'An unexpected error occurred while loading the character sheet.'}
-            </p>
-            <Button onClick={() => this.setState({ hasError: false, error: null })}>
-              Try Again
-            </Button>
-          </div>
+        <div className="mx-auto w-full max-w-104 p-4">
+          <DialogHeading icon={AlertCircle} title="Error loading character sheet" />
+          <p className="hint mt-4 text-sm break-words text-ink-muted">
+            {this.state.error?.message || 'An unexpected error occurred while loading the character sheet. Your data is safe. Try again.'}
+          </p>
+          <Button variant="soft-accent" className="mt-4 w-full" onClick={() => this.setState({ hasError: false, error: null })}>
+            Try again
+          </Button>
         </div>
       );
     }

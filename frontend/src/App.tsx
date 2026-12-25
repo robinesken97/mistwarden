@@ -4,7 +4,8 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { Lantern, NightScene } from '@/components/common/MistwardenArt';
+import { NightScene } from '@/components/common/MistwardenArt';
+import AuthPage, { AUTH_BUTTON, AuthLead } from '@/components/common/AuthCard';
 import { api } from '@/services/api';
 import { queryClient } from '@/lib/queryClient';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -350,29 +351,17 @@ function WelcomePage() {
   }
 
   return (
-    <div className="min-h-page flex items-center justify-center p-4">
-      <div className="glass-panel corner-marks max-w-sm w-full p-8 text-center space-y-6">
-        <div className="flex flex-col items-center gap-2">
-          <Lantern />
-          <h1 className="text-[34px] leading-tight font-semibold uppercase tracking-[0.14em] text-ink font-heading">
-            Mistwarden
-          </h1>
-          <p className="text-sm text-warm-gray">
-            The game table for your group
-          </p>
-        </div>
-        <div className="flex flex-col gap-3">
-          <Button className="w-full" onClick={() => navigate('/auth/login')}>
-            Sign In
-          </Button>
-          {registrationAllowed && (
-            <Button variant="secondary" className="w-full" onClick={() => navigate('/auth/register')}>
-              Create Account
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+    <AuthPage>
+      <AuthLead className="mt-0 text-center">The game table for your group.</AuthLead>
+      <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => navigate('/auth/login')}>
+        Sign in
+      </Button>
+      {registrationAllowed && (
+        <Button variant="soft" className="mt-2 w-full" onClick={() => navigate('/auth/register')}>
+          Create account
+        </Button>
+      )}
+    </AuthPage>
   );
 }
 

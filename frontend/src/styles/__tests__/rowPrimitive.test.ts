@@ -46,7 +46,6 @@ const HAND_ROWS: Record<string, [number, string]> = {
   '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 3'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
   '/src/pages/ProfilePage.tsx': [1, 'the profile form footer: Wave 3 (profile and MFA)'],
-  '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
 };
 
 /** Segmented controls and switches outside the shared ones, each with why. */

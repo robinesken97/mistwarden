@@ -89,7 +89,7 @@ describe('while the server does not answer', () => {
     auth.mockReturnValue({ authenticated: false, loading: true, serverUnreachable: true, retryAuthCheck, setupMFA, completeMFASetup });
     renderPage();
     expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the server");
-    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retryAuthCheck).toHaveBeenCalled();
   });
 });

@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (sign-in, setup and error pages in the new look)
+- Sign-in, account, password, two-factor, setup wizard and error pages share one card with its symbol and title, the setup wizard shows its steps as a track that goes back to done steps, and toasts stand top centre on every page.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 
