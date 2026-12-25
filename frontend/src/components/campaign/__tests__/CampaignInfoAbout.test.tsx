@@ -4,7 +4,7 @@
  * profile page and the sign-in page.
  */
 
-import { it, expect, vi } from 'vitest';
+import { it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CampaignRole } from '@/types';

@@ -38,7 +38,6 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 
 /** Hand-built rows that stay for now, each with why (Waves 2 and 3 of the row unification take them). */
 const HAND_ROWS: Record<string, [number, string]> = {
-  '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
@@ -54,7 +53,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/campaign/map/cardParts.tsx': [2, 'Seg (the rail cards\' adapter of the house segment: shared sizes and label) and the ColourGrid swatches'],
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
-  '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
   '/src/components/campaign/ItemEditor.tsx': [2, 'the type tiles and the material rows (a radiogroup of shared rows)'],
   '/src/components/campaign/PaintStrip.tsx': [1, 'the paint colour strip: Wave 3 (audit item 8, PaintControls/PaintStrip)'],
   '/src/components/campaign/RulesetControls.tsx': [1, 'the ruleset cards (a radiogroup of cards)'],

@@ -70,7 +70,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** The playing ring's mark. */
 const EQ = (
   <span className="flex h-3.5 items-end gap-0.5">
-    {[8, 14, 11].map((h) => <i key={h} className="block w-[3px] rounded-[1px] bg-current" style={{ height: h }} />)}
+    {[8, 14, 11].map((h) => <i key={h} className="block w-[0.1875rem] rounded-[1px] bg-current" style={{ height: h }} />)}
   </span>
 );
 

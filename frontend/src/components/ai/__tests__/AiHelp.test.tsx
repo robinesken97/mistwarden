@@ -12,6 +12,7 @@ vi.mock('@/services/api', () => ({ default: api, api }));
 
 import BackstoryHelp from '../BackstoryHelp';
 import SessionSummaryHelp from '../SessionSummaryHelp';
+import { unavailableReason } from '../AiHelp';
 
 const status = (over: object = {}) => ({ serverEnabled: true, allowed: true, limit: 10, used: 3, left: 7, ...over });
 const FACTS = { name: 'Mira Voss', species: 'Hill Dwarf', className: 'Wizard', background: 'Sage', alignment: 'Neutral Good' };
@@ -127,7 +128,7 @@ describe('session summary help', () => {
     expect(notes).toHaveAttribute('aria-checked', 'true');
     expect(log).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('Only what was visible to you, no DM secrets.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Summarize session' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Summarize session' })).toBeInTheDocument();
     fireEvent.click(log);
     fireEvent.click(screen.getByRole('button', { name: 'Write summary' }));
     expect(await screen.findByLabelText('Draft')).toHaveValue('The party crossed the bridge.');
@@ -137,14 +138,18 @@ describe('session summary help', () => {
     expect(onAdd).toHaveBeenCalledWith('The party crossed the bridge.');
   });
 
-  it('brings the trigger back on Cancel', async () => {
+  it('closes its window on the X', async () => {
     summary();
     const trigger = await screen.findByRole('button', { name: 'Summarize session' });
     await waitFor(() => expect(trigger).toBeEnabled());
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(screen.getByRole('button', { name: 'Summarize session' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Write summary' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Write summary' })).toBeNull());
+  });
+
+  it('sends an admin, not the DM, after a server that has no AI', () => {
+    expect(unavailableReason({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 })?.line).toBe('An admin can turn it on.');
   });
 
   it('cannot write with both switches off', async () => {

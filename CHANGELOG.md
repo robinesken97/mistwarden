@@ -5,6 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (creatures' traits that act by themselves)
+- Table panels in the new look: Atmosphere with music, playlists, moods and the sound pill, Campaign info, the table tour with a step track, keyboard shortcuts with their own Mapmaker group, AI writing help and the session summary as a window. With no AI on the server, the notice now sends you to an admin.
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 
 ### Added (the net and suffocating, server only)
