@@ -73,7 +73,7 @@ export default function HeadName({ name, type, identity, pill, rings, buttons, c
         )}
       </div>
       {typed && (
-        <div className={cn('parts-line relative z-20 col-start-1 row-start-2 mt-3 text-sm [--row-l2:.625rem]', creature && '[&_.library-row-parts]:w-[calc(100%+0.4375rem)]!', wide && !creature && 'col-span-2')}>
+        <div className={cn('parts-line col-start-1 row-start-2 mt-3 text-sm [--row-l2:.625rem]', creature && '[&_.library-row-parts]:w-[calc(100%+0.4375rem)]!', wide && !creature && 'col-span-2')}>
           <p className="library-row-parts">
             {parts.map((part, i) => <span key={i}>{part}</span>)}
           </p>

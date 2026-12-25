@@ -4,9 +4,9 @@
 // a `.parts-line > .library-row-parts`, which puts the hairlines between them.
 
 import type { ReactNode } from 'react';
-import { OriginGlyph } from '@/components/campaign/OptionIcon';
-import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { elementSymbol } from '@/components/ui/nameSymbol';
+import type { LucideIcon } from 'lucide-react';
+import { InlineGlyph, OriginGlyph } from '@/components/campaign/OptionIcon';
+import { ELEMENT_SYMBOLS } from '@/components/ui/nameSymbol';
 import Tooltip from '@/components/ui/Tooltip';
 import { useOriginSymbol } from '@/hooks/useOriginSymbol';
 import { optionSymbol } from '@/utils/optionIcons';
@@ -37,6 +37,7 @@ function ManyClasses({ classes }: { classes: Array<{ name: string; level?: numbe
   return (
     <Tooltip
       tap
+      float
       side="bottom"
       className="flex! flex-wrap gap-x-3 gap-y-2.5"
       content={sorted.map((c) => <span key={c.name} className="block py-0.5 leading-5"><ClassMark name={c.name}>{[c.name, c.level].filter(Boolean).join(' ')}</ClassMark></span>)}
@@ -68,18 +69,25 @@ const TYPES: Readonly<Record<string, string>> = {
 // The size word first, or the type alone: a creature's name ("Giant Ape") is no type.
 const SIZED = new RegExp(`^(?:(?:swarm of )?(?:tiny|small|medium|large|huge|gargantuan)\\s+(${Object.keys(TYPES).join('|')})|(${Object.keys(TYPES).join('|')})$)`, 'i');
 
+/** How far each type drawing's ink stands inside its box, left and right, as fractions of its width (measured from the files). */
+const TYPE_INK: Record<string, [number, number]> = {
+  aberrations: [0.039, 0.042], beasts: [0.033, 0.031], celestials: [0.05, 0.033], constructs: [0.038, 0.036], dragons: [0.037, 0.037], elementals: [0.038, 0.032], fey: [0.057, 0.056],
+  fiends: [0.083, 0.076], giants: [0.089, 0.089], monstrosities: [0.048, 0.044], oozes: [0.041, 0.041], plants: [0.066, 0.079], undead: [0.039, 0.044], humanoids: [0.134, 0.134],
+};
+
 /** The drawing of the creature type in "Huge dragon", the Ranger's Favored Enemy ones. */
-export function creatureTypeSymbol(text: string): string | undefined {
+export function creatureTypeSymbol(text: string): { src: string; ink: [number, number] } | undefined {
   const found = SIZED.exec(text.trim());
   const type = (found?.[1] ?? found?.[2])?.toLowerCase();
-  return type ? optionSymbol('favored enemy', TYPES[type]!)?.src : undefined;
+  const src = type ? optionSymbol('favored enemy', TYPES[type]!)?.src : undefined;
+  return src ? { src, ink: TYPE_INK[TYPES[type!]!]! } : undefined;
 }
 
 /** A creature's parts: its type behind the type's symbol, the challenge rating behind the gauge. */
 export function creatureParts(parts: readonly string[]): ReactNode[] {
   return parts.map((part) => {
-    const src = creatureTypeSymbol(part);
-    const mark = src ? <SymbolGlyph src={src} className="inline-block size-4.5 align-[calc(.5cap-.5625rem)]" /> : /^CR /.test(part) ? <span className="inline-block align-[calc(.5cap-.5625rem)]">{elementSymbol('challenge', 18, 'block')}</span> : null;
-    return mark ? <><span className="mr-1.5">{mark}</span>{part}</> : part;
+    const type = creatureTypeSymbol(part);
+    if (type) return <InlineGlyph {...type}>{part}</InlineGlyph>;
+    return /^CR /.test(part) ? <InlineGlyph icon={ELEMENT_SYMBOLS.challenge as LucideIcon}>{part}</InlineGlyph> : part;
   });
 }
