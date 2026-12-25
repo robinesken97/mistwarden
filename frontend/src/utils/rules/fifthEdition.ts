@@ -1211,12 +1211,12 @@ export const OVER_CAPACITY_SPEED = 5;
 export interface SpeedLoad { feet: number; variant?: boolean; over?: boolean }
 
 /** The sheet's load by the table's rules; none where the campaign does not track weight (`tracks`: Campaign.trackEncumbrance). */
-export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, strengthScore: number, mods?: readonly SourcedModifier[]): SpeedLoad {
-  const { inventory } = recOf(data);
+export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbrance'> & Partial<Pick<TableRules, 'coinWeight'>>, tracks: boolean, strengthScore: number, mods?: readonly SourcedModifier[]): SpeedLoad {
+  const { inventory, currency } = recOf(data);
   return {
-    feet: loadSpeedPenalty(rules, tracks, inventory, strengthScore),
+    feet: loadSpeedPenalty(rules, tracks, inventory, strengthScore, currency),
     variant: tracks && rules.encumbrance === 'variant',
-    over: tracks && strengthScore > 0 && carriedWeight(inventory) > fifthEditionCarryingCapacity(data, strengthScore, mods).carry,
+    over: tracks && strengthScore > 0 && carriedWeight(inventory, rules, currency) > fifthEditionCarryingCapacity(data, strengthScore, mods).carry,
   };
 }
 
@@ -2768,7 +2768,8 @@ export interface ApplicableReroll {
  */
 export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false): ApplicableReroll[] {
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
-    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes(kind as RerollRollKind)) return [];
+    // An initiative roll is a Dexterity check (SRD 5.1).
+    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
     if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name }];
     return [{ sides: 20, atMost: reroll.atMost, reason: name }];
   });

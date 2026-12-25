@@ -356,7 +356,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const tableRules = tableRulesOf(rollRules?.rules);
   const strengthScore = typeof data.stats?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : 0;
   // In a form (Wild Shape, Polymorph) the gear merges or falls: no load, on the speed (the server reads none either) or on rolls.
-  const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
+  const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore, data.currency);
   // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
   // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
   const tableEffects = useEffectsOfCharacter(character.id);
@@ -1079,7 +1079,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             </section>
           )}
           <EquipmentPlaces note={onOwnPage ? `Worn and held items are out of use until you revert from ${held.name}.` : undefined} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
-          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
+          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance} coinWeight={tableRules.coinWeight}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollItemAttack : undefined} live={live} restsWhileWorn={onOwnPage} />
         </div>

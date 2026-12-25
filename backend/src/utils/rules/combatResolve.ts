@@ -105,7 +105,7 @@ export type ZeroRule = 'character' | 'monster';
 /**
  * What 0 hit points means for a target that was above it: `down` (unconscious, death saves) for a player's character, a
  * creature the GM marked to make death saves, or one a melee hit knocked out; `killed` for any other creature. Null where
- * it did not drop to 0. No instant death from massive damage (left to the GM).
+ * it did not drop to 0. Instant death (the table's `instantDeath` rule) is known once the damage lands (handlers/characters.ts).
  */
 export function zeroConsequence(before: HitPoints | null, amount: number, rule: ZeroRule, knockOut = false): 'down' | 'killed' | null {
   if (!before || before.current <= 0 || amount <= 0) return null;

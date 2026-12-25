@@ -351,6 +351,8 @@ export interface FifthEditionSpell {
   range?: string;
   duration?: string;
   school?: string;
+  /** Its component line ("V, S, M (a pearl worth 100 gp)"), before the library's at a cast (rules/effects/castMaterials.ts). */
+  components?: string;
   /** The Spell Library row it was added from. */
   librarySpellId?: string;
   /** The choice pick that wrote the row (a Pact of the Tome cantrip): taking the pick back removes this row alone (Mistwarden, 2026-12-19). */

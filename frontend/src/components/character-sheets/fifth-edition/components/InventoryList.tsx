@@ -21,6 +21,7 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { ArrowDownWideNarrow, Backpack, Check, Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
+import { carriedWeight } from '@/utils/rules/tableRules';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { inventoryParts, libraryChanged, noSemicolons } from '@/utils/libraryRows';
 import { carriedSymbol, itemDisplayName, itemKindWord, spellSymbol } from '@/utils/libraryRowContent';
@@ -55,6 +56,8 @@ interface InventoryListProps {
   strengthScore?: number;
   /** The carried weight and what the character can carry; off (a campaign that does not track encumbrance), neither is shown. */
   showWeight?: boolean;
+  /** The coins count in the weight (the campaign's `coinWeight` rule). */
+  coinWeight?: boolean;
   /** The character's campaign, whose Item Library a linked row reads; null for none. */
   campaignId?: string | null;
   /** The sheet's attacks: an equipped item named as one gets an Attack button, which rolls its to-hit. */
@@ -351,10 +354,8 @@ const ItemRow: React.FC<{
 
 const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, restsWhileWorn, carrySizesLarger = 0 }) => {
-  // The schema lets an item go without either: one with no weight weighs
-  // nothing, and one with no quantity is one item.
-  const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, restsWhileWorn, carrySizesLarger = 0, coinWeight }) => {
+  const totalWeight = carriedWeight(rows, { coinWeight }, currency);
   const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore, carrySizesLarger) : null;
   const [kept, setSort] = useInventorySort(characterId);
   const sort = effectiveSort(kept, showWeight);

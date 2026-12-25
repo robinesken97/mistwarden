@@ -470,6 +470,8 @@ const spellSchema = z.object({
   range: shortText.optional(),
   duration: shortText.optional(),
   school: shortText.optional(),
+  // Its component line ("V, S, M (a pearl worth 100 gp)"), before the library's at a cast (rules/effects/castMaterials.ts; Mistwarden, 2026-12-25).
+  components: longText.optional(),
   librarySpellId: libraryId.optional(),
   ...libraryLink,
   // Mistwarden (2026-12-19): the choice pick that wrote the row (a Pact of the Tome cantrip, rules/effects/choices.ts); taking the pick back removes this row alone.

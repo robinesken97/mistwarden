@@ -49,7 +49,7 @@ async function roundTrip(name: string, data: Record<string, unknown>) {
 it('keeps the edition, the rule parameters and the content policy through an export and an import', async () => {
   const set = {
     edition: '2024', contentPolicy: '2024-legacy-fallback',
-    rules: { exhaustion: '2024-stacking', surprise: '2024-disadvantage-initiative', grapple: '2024-save', oneSlotPerTurn: true, heroicInspiration: true, bloodied: false },
+    rules: { exhaustion: '2024-stacking', surprise: '2024-disadvantage-initiative', grapple: '2024-save', oneSlotPerTurn: true, heroicInspiration: true, bloodied: false, instantDeath: true, materialComponents: 'costly', coinWeight: true },
   };
   expect(await roundTrip('Ruleset 2024', set)).toEqual(set);
 });

@@ -74,6 +74,14 @@ describe('the inventory', () => {
     expect(screen.getByRole('combobox', { name: 'Sort inventory' })).toBeInTheDocument();
   });
 
+  it('counts the coins in the weight where the campaign does: fifty weigh a pound', () => {
+    const list = (coinWeight?: boolean) => <InventoryList inventory={[{ name: 'Rope', weight: 5 }]} strengthScore={10} currency={{ cp: 0, sp: 0, ep: 0, gp: 500, pp: 0 }} coinWeight={coinWeight} />;
+    const { rerender } = render(list(true));
+    expect(screen.getByRole('heading', { name: /^Inventory ?15 \/ 150 lb$/, level: 3 })).toBeInTheDocument();
+    rerender(list());
+    expect(screen.getByRole('heading', { name: /^Inventory ?5 \/ 150 lb$/, level: 3 })).toBeInTheDocument();
+  });
+
   it('shows the count in a slot of its own at every width, and no weight for an item without one', () => {
     render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Torch', quantity: 12 }]} />);
     const counts = [...document.querySelectorAll('[data-item-qty]')];

@@ -7,6 +7,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (objects with a substance, on the server)
 - The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.
 
+### Added (three table rules, on the server)
+- A campaign can play **instant death** (damage with the hit point maximum left over kills), ask for **material components** at a cast (costly ones, or all; a consumed one leaves the inventory) and count the **weight of coins** (fifty to a pound). All three are off by default. No switch in the Rules tab yet.
+
+### Fixed (Lucky on the sheet's initiative)
+- A click on Initiative on the sheet rolls a 1 again with Lucky, as the server's own initiative roll does. What the app says of a cast (a second spell in a turn, a missing material) no longer disappears as the cast is saved.
+
 ### Added (creatures' traits that act by themselves)
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 
