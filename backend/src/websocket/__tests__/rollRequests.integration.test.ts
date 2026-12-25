@@ -204,7 +204,7 @@ describe('answering', () => {
     expect((await answer('spec', request, aliceId)).ok).toBe(false);
     expect((await answer('gm', request, aliceId)).ok).toBe(true);
     expect((await told('alice')).slice(-2)).toEqual([
-      ['check.answered', { requestId: request.requestId, creatureId: aliceId, total: expect.any(Number) }], ['check.over', { requestId: request.requestId, verdict: null }],
+      ['check.answered', { requestId: request.requestId, creatureId: aliceId, total: expect.any(Number) }], ['check.over', { requestId: request.requestId }],
     ]);
   });
 
@@ -343,14 +343,15 @@ describe('the group\'s verdict', () => {
     const request = await ask([{ characterId: aliceId }, { characterId: bobId }], STRENGTH, { dc: 15, showDc: true });
     expect(await high('alice', request, aliceId)).toMatchObject({ total: 24, success: true });
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'open', successes: 1, missing: [bobId], verdict: null });
-    expect((await told('alice')).map(([e]) => e)).toEqual(['check.prompt', 'check.answered']);
+    // Her part is over with her answer; the verdict is the DM's.
+    expect((await told('alice')).slice(1)).toEqual([['check.answered', { requestId: request.requestId, creatureId: aliceId, total: 24, success: true }], ['check.over', { requestId: request.requestId }]]);
     expect(await low('bob', request, bobId)).toMatchObject({ total: 5, success: false });
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'done', successes: 1, missing: [], verdict: 'success' });
-    for (const who of ['alice', 'bob'] as const) expect((await told(who)).at(-1)).toEqual(['check.over', { requestId: request.requestId, verdict: 'success' }]);
+    for (const who of ['alice', 'bob'] as const) expect((await told(who)).map(([e]) => e)).toEqual(['check.prompt', 'check.answered', 'check.over']);
     expect((await call('gm', 'check.close', { requestId: request.requestId })).error).toBe('That request is over');
   });
 
-  it('is the DM\'s alone without showDc, and nobody\'s without a DC or for a save', async () => {
+  it('is the DM\'s alone, and nobody\'s without a DC or for a save', async () => {
     const hidden = await ask([{ characterId: aliceId }], STRENGTH, { dc: 15 });
     expect(await high('alice', hidden, aliceId)).not.toHaveProperty('success');
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'done', verdict: 'success' });
@@ -359,7 +360,7 @@ describe('the group\'s verdict', () => {
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'done', successes: null, verdict: null });
     await high('alice', await ask([{ characterId: aliceId }], { kind: 'save', ability: 'dex' }, { dc: 10, showDc: true }), aliceId);
     expect((await told('gm')).at(-1)![1]).toMatchObject({ status: 'done', successes: 1, verdict: null });
-    expect((await told('alice')).filter(([e]) => e === 'check.over').map(([, p]) => p.verdict)).toEqual([null, null, null]);
+    expect(JSON.stringify(await told('alice'))).not.toContain('verdict');
   });
 
   it('comes when the DM closes, who has not rolled being no success', async () => {
@@ -367,25 +368,9 @@ describe('the group\'s verdict', () => {
     await high('alice', request, aliceId);
     expect((await call('gm', 'check.close', { requestId: request.requestId })).request).toMatchObject({ status: 'closed', successes: 1, missing: [bobId, 'orc'], verdict: 'failure' });
     // Bob's prompt was open; Alice's was over with her answer, and she hears nothing.
-    expect((await told('bob')).at(-1)).toEqual(['check.over', { requestId: request.requestId, verdict: null }]);
+    expect((await told('bob')).at(-1)).toEqual(['check.over', { requestId: request.requestId }]);
     expect((await told('alice')).map(([e]) => e)).toEqual(['check.prompt', 'check.answered', 'check.over']);
     expect(await answer('bob', request, bobId)).toEqual({ ok: false, error: NOT_ASKED });
-  });
-
-  it('is told to a player who knows every creature asked, and else to none: over with their own answer', async () => {
-    const ofGroup = async (other: string, face: number) => {
-      heard.alice = [];
-      const request = await ask([{ characterId: aliceId }, { characterId: bobId }, { tokenId: other }], STRENGTH, { dc: 15, showDc: true });
-      await high('alice', request, aliceId);
-      const after = (await told('alice')).map(([e]) => e);
-      await low('bob', request, bobId);
-      await showing(face, () => answer('gm', request, other));
-      return { after, verdict: (await told('gm')).at(-1)![1].verdict, over: (await told('alice')).filter(([e]) => e === 'check.over').map(([, p]) => p.verdict) };
-    };
-    expect(await ofGroup('orc', 20)).toEqual({ after: ['check.prompt', 'check.answered'], verdict: 'success', over: ['success'] });
-    for (const [face, verdict] of [[20, 'success'], [1, 'failure']] as const) {
-      expect(await ofGroup('kept', face)).toEqual({ after: ['check.prompt', 'check.answered', 'check.over'], verdict, over: [null] });
-    }
   });
 
   it('waits for the last of a player\'s own creatures', async () => {
@@ -396,10 +381,43 @@ describe('the group\'s verdict', () => {
     expect((await told('bob')).map(([e]) => e).slice(3)).toEqual(['check.answered', 'check.over']);
   });
 
+  it('ends the prompt of a creature hidden from its player since', async () => {
+    const wolf = async (visible: boolean) => {
+      const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((tokens as Array<{ id: string }>).map((t) => (t.id === 'wolf' ? { ...t, visible } : t))) } });
+    };
+    const both = () => ask([{ characterId: bobId }, { tokenId: 'wolf' }], STRENGTH, { dc: 15, showDc: true });
+    try {
+      // Bob has answered for his character; the DM hides the wolf and rolls for it.
+      const rolled = await both();
+      await answer('bob', rolled, bobId);
+      await wolf(false);
+      expect(await answer('bob', rolled, 'wolf')).toEqual({ ok: false, error: NOT_ASKED });
+      await answer('gm', rolled, 'wolf');
+      expect((await told('bob')).slice(-2)).toEqual([['check.answered', { requestId: rolled.requestId, creatureId: 'wolf' }], ['check.over', { requestId: rolled.requestId }]]);
+      // Rolled before his own: that prompt alone ends.
+      await wolf(true);
+      const first = await both();
+      await wolf(false);
+      await answer('gm', first, 'wolf');
+      expect((await told('bob')).at(-1)).toEqual(['check.answered', { requestId: first.requestId, creatureId: 'wolf' }]);
+      await answer('bob', first, bobId);
+      expect((await told('bob')).at(-1)).toEqual(['check.over', { requestId: first.requestId }]);
+      // Closed instead.
+      await wolf(true);
+      const closed = await both();
+      await answer('bob', closed, bobId);
+      await wolf(false);
+      await call('gm', 'check.close', { requestId: closed.requestId });
+      expect((await told('bob')).at(-1)).toEqual(['check.over', { requestId: closed.requestId }]);
+      expect((await told('alice'))).toEqual([]);
+    } finally { await wolf(true); }
+  });
+
   it('never comes of a request withdrawn', async () => {
     const request = await ask([{ characterId: aliceId }], STRENGTH, { dc: 15, showDc: true });
     expect((await call('gm', 'check.close', { requestId: request.requestId, withdraw: true })).request).toMatchObject({ status: 'withdrawn', verdict: null });
-    expect((await told('alice')).at(-1)).toEqual(['check.over', { requestId: request.requestId, verdict: null, withdrawn: true }]);
+    expect((await told('alice')).at(-1)).toEqual(['check.over', { requestId: request.requestId, withdrawn: true }]);
   });
 });
 

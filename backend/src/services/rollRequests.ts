@@ -11,8 +11,8 @@
  * rolled when the DM closes it is no success. A saving throw is each creature's own and has no verdict.
  *
  * What players are told: of their own creatures alone, one message a creature, so nothing says that others were asked or how
- * many. The DC and their success only with `showDc`, and the group's verdict then only to a player who knows every creature
- * asked (knowersOf): for anyone else the request is over with their own answer. A roll from a character sheet every member reads is
+ * many. The DC and their own success only with `showDc`. The group's verdict is the DM's, to announce: a player's part is over
+ * with their own answers. A roll from a character sheet every member reads is
  * public, any other the GMs' and that creature's players'.
  *
  * Requests are kept in memory, as open contests are (services/turnEconomy.ts): one is gone with a server restart.
@@ -38,7 +38,7 @@ import { rollForMember } from './dice';
 import { effectsOn, saveRoller, skillCheck } from './effectClock';
 import { seenBy, type Seen } from './effects';
 import { playersAmong } from './permissions';
-import { sheetReadByAll, sheetReadRule } from './sheetHp';
+import { sheetReadByAll } from './sheetHp';
 import { fifthBlock, listedSkill, sheetHas } from './stealth';
 import { formOf, formViewOf } from './transform';
 import { campaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
@@ -58,8 +58,8 @@ interface AskedCreature { creatureId: string; characterId: string | null; tokenI
 interface HeldRequest {
   id: string; campaignId: string; check: Required<Pick<AskedCheck, 'kind' | 'ability'>> & { skill?: string }; label: string;
   dc: number | null; showDc: boolean; creatures: AskedCreature[]; startedAt: number;
-  /** The players told the group's verdict, settled as it is asked. */
-  verdictTo: ReadonlySet<string>;
+  /** Who was sent each creature's prompt, by its id: told of its end too where they are no longer its player (its token hidden since). */
+  prompted: Map<string, Set<string>>;
 }
 
 /** The request as the GMs are sent it (`check.state`). */
@@ -189,20 +189,6 @@ async function playersOf(campaignId: string, creatures: readonly AskedCreature[]
   return { of: new Map(creatures.map((c) => [c.creatureId, theirs(c)])), seen };
 }
 
-/** Of these players, those who know every creature asked: they read its sheet, or are sent its token by name. */
-async function knowersOf(campaignId: string, creatures: readonly AskedCreature[], { of, seen }: Players): Promise<Set<string>> {
-  const sheets = await prisma.character.findMany({ where: { campaignId, id: { in: creatures.flatMap((c) => c.characterId ?? []) } }, select: { id: true, userId: true, npc: true } });
-  const asked = [...new Set([...of.values()].flat())];
-  const { whole } = await sheetReadRule(campaignId, sheets, asked.map((userId) => ({ userId, role: 'PLAYER' })), seen);
-  const knows = (userId: string, c: AskedCreature) => {
-    const sheet = sheets.find((s) => s.id === c.characterId);
-    if (sheet && whole({ userId, role: 'PLAYER' }, sheet)) return true;
-    const sent = seen.get(userId);
-    return !!sent && (c.tokenId ? sent.tokenIds.has(c.tokenId) : sent.characterIds.has(c.creatureId));
-  };
-  return new Set(asked.filter((userId) => creatures.every((c) => knows(userId, c))));
-}
-
 const successesOf = (r: HeldRequest) => r.creatures.filter((c) => c.result?.success).length;
 /** The verdict of a request that has ended: a group check's with a DC, else none. */
 const verdictOf = (r: HeldRequest): Verdict | null => (r.dc === null || r.check.kind === 'save' ? null : groupVerdict(r.creatures.length, successesOf(r)));
@@ -214,10 +200,14 @@ const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
 });
 
-/** The prompts a player has still to answer; each names its token only where they are sent it. */
-const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map(({ creatureId, characterId, tokenId, name }) => ({
-  requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: r.check, label: r.label, ...(r.showDc && { dc: r.dc! }),
-}));
+/** The prompts a player has still to answer, kept as sent to them; each names its token only where they are sent it. */
+const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map(({ creatureId, characterId, tokenId, name }) => {
+  r.prompted.set(creatureId, (r.prompted.get(creatureId) ?? new Set()).add(userId));
+  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: r.check, label: r.label, ...(r.showDc && { dc: r.dc! }) };
+});
+
+/** Whether a creature's prompt is this member's to see end: they are its player now, or were sent it. */
+const askedOf = (r: HeldRequest, { of }: Players, creatureId: string, userId: string): boolean => of.get(creatureId)!.includes(userId) || r.prompted.get(creatureId)?.has(userId) === true;
 
 /** A result as the creature's players may read it: whether it was enough tells of the DC. A save a condition decided says so itself. */
 const resultFor = (r: HeldRequest, { total, success, automatic }: CheckResult) => ({ total, ...((r.showDc || automatic) && { success }), ...(automatic && { automatic }) });
@@ -270,10 +260,9 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
   }
   const check = { ...data.check, ability: data.check.ability ?? findSkill((data.check as { skill: string }).skill)!.ability };
   const held: HeldRequest = {
-    id: randomUUID(), campaignId, check, label: checkLabel(check), dc: data.dc ?? null, showDc: data.showDc === true, creatures: [...creatures.values()], startedAt: Date.now(), verdictTo: new Set(),
+    id: randomUUID(), campaignId, check, label: checkLabel(check), dc: data.dc ?? null, showDc: data.showDc === true, creatures: [...creatures.values()], startedAt: Date.now(), prompted: new Map(),
   };
   const players = await playersOf(campaignId, held.creatures);
-  if (held.showDc && check.kind !== 'save') held.verdictTo = await knowersOf(campaignId, held.creatures, players);
   // Nothing is awaited between the count and the request being kept.
   if (campaignRequests(campaignId).length >= OPEN_REQUESTS_MAX) return refuse('Too many requests are open. Close one first.');
   requests.set(held.id, held);
@@ -292,10 +281,10 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   const held = campaignRequests(actor.campaignId).find((r) => r.id === data.requestId);
   // Read for the whole request, or for the ids given where there is none, never by whether the creature named is among
   // those asked: how long a refusal takes says no more than its words.
-  const { of } = await playersOf(actor.campaignId, held?.creatures ?? [{ creatureId: data.creatureId, characterId: data.creatureId, tokenId: data.creatureId, name: '', result: null }]);
+  const all = await playersOf(actor.campaignId, held?.creatures ?? [{ creatureId: data.creatureId, characterId: data.creatureId, tokenId: data.creatureId, name: '', result: null }]);
   const creature = held?.creatures.find((c) => c.creatureId === data.creatureId);
   if (!held || !creature || !requests.has(held.id)) return refuse(gm ? 'That request is over' : NOT_ASKED);
-  const players = of.get(creature.creatureId)!;
+  const players = all.of.get(creature.creatureId)!;
   if (!gm && !players.includes(actor.userId)) return refuse(NOT_ASKED);
   // A player's request is over with their answer where nobody else was asked: the refusal is the same where others were.
   if (creature.result || rolling.has(creature)) return refuse(gm ? 'That check is rolled already' : NOT_ASKED);
@@ -316,13 +305,15 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
 
   const done = held.creatures.every((c) => c.result);
   if (done) requests.delete(held.id);
-  // Over for a player with the last answer of their own creatures, or, told the verdict, with the last of all.
-  const finished = players.filter((userId) => !held.verdictTo.has(userId) && held.creatures.every((c) => c.result || !of.get(c.creatureId)!.includes(userId)));
-  const verdict = done ? verdictOf(held) : null;
-  await send(io, held, done ? 'done' : 'open', (userId) => ({
-    answered: players.includes(userId) && { requestId: held.id, creatureId: creature.creatureId, ...resultFor(held, result) },
-    over: done && held.verdictTo.has(userId) ? { requestId: held.id, verdict } : finished.includes(userId) && { requestId: held.id, verdict: null },
-  }));
+  const { requestId, creatureId } = data;
+  const isAsked = (c: AskedCreature, userId: string) => askedOf(held, all, c.creatureId, userId);
+  // Settled now, not as it is sent: the last of two answers at once ends a player's part, and only that one.
+  const waiting = held.creatures.filter((c) => !c.result);
+  await send(io, held, done ? 'done' : 'open', (userId) => (isAsked(creature, userId) ? {
+    // Who is no longer its player hears that the prompt has ended, not what was rolled.
+    answered: { requestId, creatureId, ...(players.includes(userId) && resultFor(held, result)) },
+    over: !waiting.some((c) => isAsked(c, userId)) && { requestId },
+  } : {}));
   return { ok: true, creatureId: creature.creatureId, ...(actor.role === 'GM' ? result : resultFor(held, result)), ...(rollId && { rollId }) };
 }
 type CheckResultSent = { creatureId: string; total: number | null; success?: boolean | null; automatic?: true; rollId?: string };
@@ -384,13 +375,11 @@ export async function closeCheck(io: Server, actor: EconomyActor, data: CheckClo
   if (!held) return refuse('That request is over');
   requests.delete(held.id);
   const status = data.withdraw ? 'withdrawn' : 'closed';
-  const { of } = await playersOf(actor.campaignId, held.creatures);
+  const all = await playersOf(actor.campaignId, held.creatures);
   // For everyone else it was over with their own answer: another message would tell them that somebody had not rolled.
-  const open = new Set(held.creatures.filter((c) => !c.result).flatMap((c) => of.get(c.creatureId)!));
+  const waiting = held.creatures.filter((c) => !c.result);
   await send(io, held, status, (userId) => ({
-    over: (held.verdictTo.has(userId) || open.has(userId)) && {
-      requestId: held.id, verdict: !data.withdraw && held.verdictTo.has(userId) ? verdictOf(held) : null, ...(data.withdraw && { withdrawn: true }),
-    },
+    over: waiting.some((c) => askedOf(held, all, c.creatureId, userId)) && { requestId: held.id, ...(data.withdraw && { withdrawn: true }) },
   }));
   return { ok: true, request: stateOf(held, status) };
 }
