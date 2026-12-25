@@ -83,7 +83,7 @@ describe('the YouTube player card', () => {
     act(() => useAtmosphereStore.getState().setNowPlaying(video, Date.now()));
     const card = screen.getByRole('complementary', { name: 'YouTube player' });
     expect(card).toHaveTextContent('Night rain');
-    expect(card).toHaveTextContent('YouTube · from the DM');
+    expect(card).toHaveTextContent('From the DM');
     unmount();
   });
 
