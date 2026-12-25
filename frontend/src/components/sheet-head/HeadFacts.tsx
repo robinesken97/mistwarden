@@ -27,7 +27,7 @@ export interface HeadFact {
   mark?: ReactNode;
 }
 
-/** A fact that tells but does nothing: no fill under a mouse, the focus ring of the buttons beside it, and a held finger selects no text. */
+/** A fact that tells but does nothing: no fill under a mouse, a focus ring, and a held finger selects no text. */
 const PARTS = '-mx-1.5 -my-1.5 rounded-lg px-1.5 py-1.5 outline-hidden select-none [-webkit-touch-callout:none] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand';
 
 export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
