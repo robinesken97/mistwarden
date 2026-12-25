@@ -6,15 +6,15 @@
  * player's save; the GM can always level up.
  *
  * A new class is judged whether or not the save records a level-up for it: every
- * class name the incoming sheet adds to the stored ones (an SRD class, so a rename
- * is no new class) must meet the minimums. The hit points way is judged on the
+ * class name the incoming sheet adds to the stored ones (one with minimums, the SRD's or
+ * its library row's, so a rename is no new class) must meet the minimums. The hit points way is judged on the
  * recorded level-up only (a new `levelUps` entry with its `choices`).
  * shortcut: a level raised by hand, or an entry without a recorded hit point choice,
  * is the sheet's own freedom, as the Rules tab's Feats and Multiclassing are. Refuse
  * those too when a table asks for it.
  */
 
-import { MULTICLASS_PREREQUISITES, levelUpHpAllowed, mayMulticlassInto, type MulticlassAbility, type TableRules } from './rules/tableRules';
+import { levelUpHpAllowed, mayMulticlassInto, minimumOf, type ClassMinimums, type MulticlassAbility, type TableRules } from './rules/tableRules';
 
 export interface LevelUpRefusal { error: string; code: string; message: string }
 
@@ -33,7 +33,8 @@ export function addsLevelUpOrClass(stored: Sheet, next: Sheet): boolean {
 
 const refused: LevelUpRefusal = { error: 'Forbidden', code: 'MULTICLASS_MINIMUMS', message: 'This campaign asks for the ability scores of a new class and of the classes held.' };
 
-export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored: Sheet, next: Sheet): LevelUpRefusal | null {
+/** `own`: the minimums the campaign's class rows state (rules/tableRules.ts classMinimums); the SRD table for the others. */
+export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored: Sheet, next: Sheet, own?: ClassMinimums): LevelUpRefusal | null {
   const had = Array.isArray(stored?.levelUps) ? stored.levelUps.length : 0;
   const added = (Array.isArray(next?.levelUps) ? next.levelUps.slice(had) : []) as Entry[];
   const held = classNames(stored);
@@ -46,12 +47,12 @@ export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored
     }
     const name = typeof entry?.className === 'string' ? entry.className : null;
     const isNew = !!name && held.length > 0 && !held.some((h) => same(h, name));
-    if (multiclassing && isNew && !mayMulticlassInto(rules, name, held, score)) return refused;
+    if (multiclassing && isNew && !mayMulticlassInto(rules, name, held, score, own)) return refused;
   }
   // A class added with no level-up entry for it is judged the same way.
   if (multiclassing && held.length > 0) {
     for (const name of classNames(next)) {
-      if (!held.some((h) => same(h, name)) && name.trim().toLowerCase() in MULTICLASS_PREREQUISITES && !mayMulticlassInto(rules, name, held, score)) return refused;
+      if (!held.some((h) => same(h, name)) && minimumOf(name, own) && !mayMulticlassInto(rules, name, held, score, own)) return refused;
     }
   }
   return null;

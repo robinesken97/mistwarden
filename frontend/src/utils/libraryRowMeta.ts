@@ -34,7 +34,7 @@ export function classPrimary(row: { name: string; source: string; progression: {
   return formatAbilities(srd ?? (row.progression.spellcastingAbility ? [row.progression.spellcastingAbility] : []));
 }
 
-export const CASTER_WORDS: Record<CasterKind, string> = { none: 'No spells', half: 'Half caster', full: 'Full caster', third: 'Third caster', pact: 'Pact magic' };
+export const CASTER_WORDS: Record<CasterKind, string> = { none: 'No spells', half: 'Half caster', 'half-up': 'Half caster, rounded up', full: 'Full caster', third: 'Third caster', pact: 'Pact magic' };
 
 /** What a species without a size is shown as. */
 export const DEFAULT_SIZE = 'Medium';

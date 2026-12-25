@@ -716,7 +716,15 @@
     {
       "name": "name 3201",
       "level": 5,
-      "subclass": "subclass 3202"
+      "subclass": "subclass 3202",
+      "casting": {
+        "casterKind": "half-up",
+        "spellcastingAbility": "intelligence",
+        "preparedSpells": {
+          "ability": "wisdom",
+          "level": "half"
+        }
+      }
     }
   ],
   "levelUps": [

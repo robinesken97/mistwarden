@@ -19,6 +19,20 @@ import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSche
 
 const choiceName = z.string().trim().min(1).max(CHOICE_TEXT_MAX);
 
+/** The most proficiency grants of one feature, or of one class's multiclassing (validators/classes.ts). */
+export const PROF_GRANTS_MAX = 6;
+/** Proficiencies or expertise given outright or picked by the player (rules/effects/srdFeatures.ts ProfGrant). */
+export const profGrantSchema = z.object({
+  what: z.enum(GRANT_WHATS),
+  give: z.array(z.string().trim().min(1).max(100)).min(1).max(12).optional(),
+  pick: z.object({
+    count: z.number().int().min(1).max(6),
+    from: z.array(z.string().trim().min(1).max(100)).min(1).max(30).optional(),
+    fromClassList: z.literal(true).optional(),
+  }).strict().optional(),
+  level: z.literal('expertise').optional(),
+}).strict().refine((g) => !!g.give !== !!g.pick, { message: 'A grant gives or lets the player pick' });
+
 /** A choice of N options from a list (rules/effects/choices.ts FeatureChoice): each option a name, its prerequisites as data. */
 export const featureChoiceSchema = z.object({
   name: choiceName,
@@ -62,16 +76,7 @@ export const featureMappingSchema = z.object({
     cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
     ability: z.enum(ABILITY_KEYS).optional(),
   }).strict().optional(),
-  grants: z.array(z.object({
-    what: z.enum(GRANT_WHATS),
-    give: z.array(z.string().trim().min(1).max(100)).min(1).max(12).optional(),
-    pick: z.object({
-      count: z.number().int().min(1).max(6),
-      from: z.array(z.string().trim().min(1).max(100)).min(1).max(30).optional(),
-      fromClassList: z.literal(true).optional(),
-    }).strict().optional(),
-    level: z.literal('expertise').optional(),
-  }).strict().refine((g) => !!g.give !== !!g.pick, { message: 'A grant gives or lets the player pick' })).min(1).max(6).optional(),
+  grants: z.array(profGrantSchema).min(1).max(PROF_GRANTS_MAX).optional(),
   level: z.number().int().min(1).max(20).optional(),
   alwaysSpells: z.array(z.object({
     level: z.number().int().min(1).max(20),

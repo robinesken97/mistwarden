@@ -18,6 +18,8 @@ import type { LeftForm } from '../services/transform';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
 import { clearRollRequests } from '../services/rollRequests';
+import { closeRollProposals } from '../services/deathSaveProposals';
+import { deathSavesMode } from '../utils/rules/hitPoints';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
@@ -880,6 +882,8 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
       }
     }
 
+    // Death saves rolled under "propose" wait for no answer under another rule; the order sent below has their turns' marks given back.
+    if (automation !== undefined && deathSavesMode(automation) !== 'suggest') await closeRollProposals(campaignId, { again: true });
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
     // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
