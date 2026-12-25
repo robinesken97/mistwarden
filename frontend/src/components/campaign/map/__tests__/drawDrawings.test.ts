@@ -157,13 +157,21 @@ describe('each kind of drawing', () => {
 
     const text = named(calls, 'fillText');
     expect(text).toHaveLength(1);
-    expect(text[0].args.slice(0, 3)).toEqual(['Ambush here', 40, 60]);
+    // The letters start at the point; the baseline is the plate's, half the cap under the middle of the line.
+    expect(text[0].args.slice(0, 2)).toEqual(['Ambush here', 40]);
+    expect(text[0].args[2]).toBeCloseTo(77);
     expect(text[0].font).toContain('20px');
     expect(text[0].fillStyle).toBe('#e5d94a');
     // Clipped first, so a label of stacked marks paints no further than its own lines.
     const clip = calls.findIndex((c) => c.method === 'clip');
     expect(clip).toBeGreaterThan(-1);
     expect(clip).toBeLessThan(calls.indexOf(text[0]));
+  });
+
+  it("writes a label too dark for the plate in the plate's own ink", () => {
+    const calls = draw([drawing({ kind: 'text', points: [[0, 0]], width: 5, text: 'Pit', color: '#000000' })]);
+
+    expect(named(calls, 'fillText')[0].fillStyle).not.toBe('#000000');
   });
 
   it('turns a drawing by its rotation about the middle of its points', () => {
@@ -298,13 +306,12 @@ describe('the part of the map on screen', () => {
     const label = drawing({ kind: 'text', points: [[100, 100]], width: 4, text: 'Gate' });
     const cache = createDrawingCache();
 
-    const first = recorder();
-    drawDrawings(first.ctx, { drawings: [label], layer: 'MARKUP', showGmOnly: true, cache }, viewport);
-    const second = recorder();
+    drawDrawings(recorder((text) => text.length * 10).ctx, { drawings: [label], layer: 'MARKUP', showGmOnly: true, cache }, viewport);
+    const second = recorder((text) => text.length * 20);
     drawDrawings(second.ctx, { drawings: [label], layer: 'MARKUP', showGmOnly: true, cache }, { ...viewport, panOffset: { x: 40, y: 0 } });
 
-    expect(named(first.calls, 'measureText')).toHaveLength(1);
-    expect(named(second.calls, 'measureText')).toHaveLength(0);
+    // The clip is the width measured the first time and a letter-height each side: not measured again.
+    expect(named(second.calls, 'rect')[0].args[2]).toBe(40 + 16 * 2);
     expect(named(second.calls, 'fillText')).toHaveLength(1);
   });
 
@@ -327,7 +334,6 @@ describe('the part of the map on screen', () => {
       drawDrawings(inter.ctx, { drawings: [label], layer: 'MARKUP', showGmOnly: true, cache }, viewport);
 
       expect(loaded).toHaveBeenCalledTimes(1);
-      expect(named(inter.calls, 'measureText')).toHaveLength(1);
       // The clip is the measured width and a letter-height each side.
       expect(named(inter.calls, 'rect')[0].args[2]).toBe(80 + 16 * 2);
     } finally {

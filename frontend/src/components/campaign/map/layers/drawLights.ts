@@ -757,21 +757,20 @@ export function drawLightIcons(
 
     // Bright + dim radius circles when in select mode or selected
     if (isSelected || state.lightMode === 'light-select') {
-      const enabledColor = light.enabled;
-      ctx.save();
-      ctx.lineWidth = 1 / viewport.zoom;
-      // Dim radius (outer, dashed)
-      ctx.setLineDash([4 / viewport.zoom, 4 / viewport.zoom]);
-      ctx.beginPath();
-      ctx.arc(light.x, light.y, light.dimRadius * viewport.gridSize, 0, Math.PI * 2);
-      ctx.strokeStyle = enabledColor ? light.color + '33' : 'rgba(100, 100, 100, 0.2)';
-      ctx.stroke();
-      // Bright radius (inner, solid)
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(light.x, light.y, light.brightRadius * viewport.gridSize, 0, Math.PI * 2);
-      ctx.strokeStyle = enabledColor ? light.color + '55' : 'rgba(100, 100, 100, 0.3)';
-      ctx.stroke();
+      // Each radius a light line on a dark hem, so it reads on dark and light maps alike.
+      const ring = (feet: number, colour: string, dash: number[]) => {
+        ctx.setLineDash(dash.map((v) => v / viewport.zoom));
+        ctx.beginPath();
+        ctx.arc(light.x, light.y, feet * viewport.gridSize, 0, Math.PI * 2);
+        for (const [width, style] of [[3.5, 'rgba(0, 0, 0, 0.55)'], [1.5, colour]] as const) {
+          ctx.lineWidth = width / viewport.zoom;
+          ctx.strokeStyle = style;
+          ctx.stroke();
+        }
+      };
+      // Dim radius (outer, dashed), bright radius (inner, solid)
+      ring(light.dimRadius, light.enabled ? light.color + 'aa' : 'rgba(160, 160, 160, 0.6)', [6, 4]);
+      ring(light.brightRadius, light.enabled ? light.color + 'e6' : 'rgba(160, 160, 160, 0.8)', []);
       ctx.restore();
     }
 

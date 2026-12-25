@@ -6242,6 +6242,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           ref={terrainCanvasRef}
           className="absolute inset-0 pointer-events-none"
         />
+        {/* The weather lies on the ground, under the tokens with their names and rings, and under the fog. */}
+        <AtmosphereOverlay effect={activeAtmosphereEffect} />
         <canvas
           ref={tokenCanvasRef}
           className="absolute inset-0 pointer-events-none"
@@ -6295,9 +6297,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           }}
         />
       )}
-
-      {/* Atmosphere particle overlay */}
-      <AtmosphereOverlay effect={activeAtmosphereEffect} />
 
       {/* Spirit Layer CSS overlay — atmospheric effect of the Ethereal Plane */}
       {currentMap?.spiritLayerUrl && spiritLayerImage && (

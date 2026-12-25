@@ -22,6 +22,7 @@
 // ============================================
 
 import type { Viewport } from './types';
+import { drawLabelPlate } from '../namePlates';
 import type { Drawing } from '@/types/drawings';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import {
@@ -249,7 +250,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: DrawingShape, fillColor
   }
 }
 
-/** A colour's brightness, 0 to 1, for a label's outline in the opposite. */
+/** A colour's brightness, 0 to 1. */
 function brightness(color: string): number {
   const hex = /^#([0-9a-f]{6})$/i.exec(color);
   if (!hex) return 0.5;
@@ -258,31 +259,25 @@ function brightness(color: string): number {
 }
 
 /**
- * Write a label from its point, its top-left corner, with an outline in the
- * opposite of its colour so it reads over any map. It is clipped to its own
- * lines, so marks stacked on its letters paint no further.
+ * Write a label from its point, its top-left corner, on the map's label
+ * plate (namePlates.ts), so it reads over any map. A colour too dark for the
+ * plate is written in the plate's own ink. It is clipped to its own lines,
+ * so marks stacked on its letters paint no further.
  */
-function drawLabel(ctx: CanvasRenderingContext2D, d: Drawing, gmOnly: boolean): void {
+function drawLabel(ctx: CanvasRenderingContext2D, d: Drawing, gmOnly: boolean, unit: number): void {
   const [x, y] = d.points[0] ?? [0, 0];
   const size = labelFontSize(d.width);
   const text = d.text ?? '';
-  ctx.font = labelFont(d.width);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
   ctx.globalAlpha = gmOnly ? GM_ONLY_ALPHA : 1;
   ctx.setLineDash([]);
   // As wide as it was measured, once, as it was first drawn.
   const textWidth = labelBox(d).maxX - x;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x - size, y - size * 0.25, textWidth + size * 2, size * 1.75);
+  ctx.rect(x - size, y - size * 0.5, textWidth + size * 2, size * 2);
   ctx.clip();
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(1, size / 6);
-  ctx.strokeStyle = brightness(d.color) > 0.6 ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.85)';
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = d.color;
-  ctx.fillText(text, x, y);
+  // The plate pads its text by three quarters of its size, so the letters start at the label's point.
+  drawLabelPlate(ctx, text, x - size * 0.75, y + size / 2, size, unit, { align: 'left', ink: brightness(d.color) > 0.35 ? d.color : undefined });
   ctx.restore();
   if (gmOnly) {
     ctx.strokeStyle = d.color;
@@ -296,7 +291,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, d: Drawing, gmOnly: boolean): 
  * Draw one layer's drawings, in the order given. Drawings of a kind this
  * release does not know are left out, so nothing is drawn as what it is not.
  */
-export function drawDrawings(ctx: CanvasRenderingContext2D, state: DrawingsDrawState, _viewport: Viewport): void {
+export function drawDrawings(ctx: CanvasRenderingContext2D, state: DrawingsDrawState, viewport: Viewport): void {
   for (const d of state.drawings) {
     if (d.layer !== state.layer || !KNOWN_KINDS.has(d.kind)) continue;
     const gmOnly = d.audience === 'GM';
@@ -311,7 +306,7 @@ export function drawDrawings(ctx: CanvasRenderingContext2D, state: DrawingsDrawS
       ctx.rotate((d.rotation * Math.PI) / 180);
       ctx.translate(-centre.x, -centre.y);
     }
-    if (d.kind === 'text') drawLabel(ctx, d, gmOnly);
+    if (d.kind === 'text') drawLabel(ctx, d, gmOnly, 1 / viewport.zoom);
     else drawShape(ctx, d, d.fillColor, { color: d.color, width: d.width, gmOnly, alpha: 1 }, traced);
     ctx.restore();
   }

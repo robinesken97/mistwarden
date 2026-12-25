@@ -320,6 +320,19 @@ export function drawRuler(
 
   ctx.save();
 
+  // A hem in the opposite shade, so the line reads on any map.
+  const hem = state.color === 'black' ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.55)';
+  ctx.strokeStyle = hem;
+  ctx.lineWidth = 4 / zoom;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+  ctx.fillStyle = hem;
+  ctx.beginPath();
+  ctx.arc(x0, y0, 6 / zoom, 0, Math.PI * 2);
+  ctx.fill();
+
   // Dashed line
   ctx.setLineDash([8 / zoom, 4 / zoom]);
   ctx.strokeStyle = rulerLineColor;

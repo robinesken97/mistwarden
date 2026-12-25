@@ -46,6 +46,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A spell or feature with an area, cast from a sheet or a stat block, shows its shape to everyone who can see its caster: it bursts once, stands as its outline, and leaves the map once its damage is applied or the cast is undone. A template placed by hand stays until it is deleted.
 - For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
 - While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
+- The weather lies on the ground, under the tokens with their names and rings.
+- A drawing's text stands on the map's label plate, the ruler has a dark hem, and the DM's light rings are visible on dark maps.
 
 ### Changed (the spell area tool)
 - **Place area** stands in the "..." menu of a spell or item row (also by right click or long press), no longer beside Cast.
