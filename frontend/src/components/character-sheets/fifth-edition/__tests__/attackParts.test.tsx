@@ -105,10 +105,11 @@ describe('the attack rows on the sheet', () => {
     const save = screen.getByRole('button', { name: /^Dexterity Save/ });
     expect(save).not.toHaveAttribute('title');
     await userEvent.hover(save);
-    const tip = await screen.findByText(/Click to roll\./, undefined, { timeout: 2000 });
-    expect(tip.parentElement!.querySelector('[data-term-amount]')).not.toBeNull();
+    const tip = await screen.findByRole('tooltip', undefined, { timeout: 2000 });
+    expect(tip.textContent).toMatch(/^DEX save /);
+    expect(tip.querySelector('[data-term-amount]')).not.toBeNull();
     await userEvent.unhover(save);
-    expect(screen.queryByText(/Click to roll\./)).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('formats a signed part', () => {

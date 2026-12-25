@@ -14,21 +14,28 @@ import { inspirationCount } from '@/utils/inspiration';
 import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { checkTerms, hpMaxBonus } from '@/utils/rules/effects';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '@/utils/rules/initiative';
-import {
+import { abilityTermOf,
   ABILITY_KEYS,
   FIFTH_EDITION_ABILITY_NAMES,
+  OTHER_SPEED_KINDS,
   breakdown,
+  conditionSpeed,
   conditionsOnRollsMode,
   exhaustionHitPointMaximum,
   fifthEditionArmorClass,
+  fifthEditionOtherSpeeds,
   fifthEditionSaveBreakdown,
   fifthEditionSpeed,
   loadedSpeed,
   formatModifier,
   rollModeFor,
+  speedZeroCondition,
+  type BreakdownTerm,
+  type EffectiveStat,
+  type OtherSpeedKind,
 } from '@/utils/rules/fifthEdition';
 import { breakdownText } from '@/utils/breakdownText';
-import type { RollMode } from '@/utils/rollModes';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { conditionState, type TokenState } from '@/utils/tokenStates';
 import { stateRingKind, type RingKind } from '@/utils/spellKinds';
 import type { RollTest } from '@/components/character-sheets/useSheetRolls';
@@ -58,6 +65,13 @@ export interface HeadStat {
   word: string;
   /** Initiative's roll, a plain d20 with the initiative mode; none where it may not be rolled. */
   roll?: RollSpec & { rollMode: RollMode };
+  /** What a figure that does not roll is made of. */
+  parts?: RollWorkings;
+  /** Said after its name: typed by hand, another speed, advantage. */
+  note?: string;
+  mark?: 'typed' | 'missing' | 'advantage';
+  /** Another speed that beats walking. */
+  faster?: { kind: OtherSpeedKind; feet: number };
 }
 
 export interface HeadScore {
@@ -164,38 +178,99 @@ function hitPoints(core: SheetCore): HeadModel['hp'] {
   return { ...shown, temp: data.hp.temporary ?? 0, ...(word && { word }), ...(note && { note }) };
 }
 
+const parts = (terms: BreakdownTerm[], hints: string[] = [], worked?: BreakdownTerm): RollWorkings => ({ terms, notes: [], hints, ...(worked && { worked }) });
+
+/** The sheet's own AC or Speed: its parts, and the mark of a number typed by hand or of missing armor data, as the old head told it. */
+function statParts({ computed, mode, incomplete }: EffectiveStat, kind: 'ac' | 'speed', typed: BreakdownTerm[]): Pick<HeadStat, 'parts' | 'mark' | 'note'> {
+  if (mode === 'computed' && computed) {
+    if (!incomplete) return { parts: parts(computed.terms) };
+    return { parts: parts(computed.terms, ['Armor in use has no armor data, so the sum leaves it out.']), mark: 'missing', note: 'armor data missing' };
+  }
+  // Nothing to set the typed number against: it just stands.
+  if (!computed) return { parts: parts(typed) };
+  if (incomplete) return { parts: parts(typed, ['Armor data is missing, so it cannot be worked out.']), mark: 'missing', note: 'typed by hand, armor data missing' };
+  return { parts: parts(typed, [], { label: kind === 'ac' ? 'AC' : 'Speed', amount: computed.total, kind, base: true }), mark: 'typed', note: 'typed by hand' };
+}
+
+/** The speeds besides walking, in Speed's parts; the fastest at the figure where it beats walking. A form's climb is a fact of its own. */
+function otherSpeeds({ data, form, formView, mods, exhaustionRule, load }: SheetCore, walk: number, told: Pick<HeadStat, 'parts' | 'note'>): Pick<HeadStat, 'parts' | 'note' | 'faster'> {
+  const given = !form ? fifthEditionOtherSpeeds(data, exhaustionRule, mods.table, load)
+    : OTHER_SPEED_KINDS.filter((kind) => kind !== 'climb').flatMap((kind) => (formView?.speeds[kind] ? [{ kind, feet: formView.speeds[kind] }] : []));
+  const others = given.map(({ kind, feet }) => ({ kind, feet: conditionSpeed(feet, mods.conditions) }));
+  if (!others.length || !told.parts) return told;
+  const fastest = others.reduce((best, next) => (next.feet > best.feet ? next : best));
+  const notes = others.map(({ kind, feet }) => ({ term: { label: kind.charAt(0).toUpperCase() + kind.slice(1), amount: 0, kind: 'speed' as const, key: kind }, text: `${feet} ft` }));
+  const faster = fastest.feet > walk ? fastest : undefined;
+  return {
+    parts: { ...told.parts, notes },
+    ...(faster && { faster }),
+    note: [told.note, faster && `${faster.kind} ${faster.feet} ft`].filter(Boolean).join(', ') || undefined,
+  };
+}
+
 function facts(core: SheetCore, input: HeadInput): HeadStat[] {
   const { data, form, formView, mods, exhaustionRule, load, heavy, locked, notes, workings } = core;
   // A form that climbs has five figures, so its words are the short ones (bogen-zustaende, "Tiergestalt").
   const climb = form ? formView?.speeds.climb : undefined;
+  const stop = speedZeroCondition(mods.conditions);
   const out: HeadStat[] = [];
-  const ac = form ? formView?.ac : fifthEditionArmorClass(data, mods.table).value;
-  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) out.push({ id: 'ac', figure: String(ac), word: 'AC' });
+  const acStat = fifthEditionArmorClass(data, mods.table);
+  const ac = form ? formView?.ac : acStat.value;
+  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) {
+    const note = formView?.printed.armorDescription;
+    // A form without the parts of its AC names the creature.
+    const told = form ? { parts: parts(formView?.acTerms?.length ? formView.acTerms : [{ label: form.name, amount: ac, base: true }], note ? [note] : []) } : statParts(acStat, 'ac', [{ label: 'Set by hand', amount: ac, base: true }]);
+    out.push({ id: 'ac', figure: String(ac), word: 'AC', ...told });
+  }
   const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, load);
   const speed = form ? formView?.speeds.walk
     : worked.value === undefined ? undefined
     : worked.mode === 'manual' ? loadedSpeed(worked.value, load) : worked.value;
-  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) out.push({ id: 'speed', figure: String(speed), word: climb ? 'Walk' : 'Speed' });
-  if (climb) out.push({ id: 'climb', figure: String(climb), word: 'Climb' });
+  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) {
+    // The load takes its feet off a typed speed too.
+    const loaded = load.over ? 'Over the carrying capacity' : load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered';
+    const typed = worked.value ?? speed;
+    const told = form ? { parts: parts([{ label: form.name, amount: speed, base: true }]) }
+      : statParts(worked, 'speed', [{ label: 'Set by hand', amount: typed, base: true }, ...(speed !== typed ? [{ label: loaded, amount: speed - typed }] : [])]);
+    // A typed or a form's speed does not know the conditions, nor does the sum one that only the token carries.
+    const left = conditionSpeed(speed, mods.conditions);
+    if (stop && speed > left && told.parts) told.parts = { ...told.parts, terms: [...told.parts.terms, { label: stop, amount: left - speed, kind: 'condition' }] };
+    out.push({ id: 'speed', figure: String(left), word: climb ? 'Walk' : 'Speed', ...told, ...otherSpeeds(core, left, told) });
+  }
+  if (climb) out.push({ id: 'climb', figure: String(conditionSpeed(climb, mods.conditions)), word: 'Climb' });
   if (data.stats?.dexterity !== undefined) {
-    const advantage = fifthEditionInitiativeAdvantage(data);
+    // The token's conditions cancel it too, as the roll counts them.
+    const advantage = fifthEditionInitiativeAdvantage({ ...data, conditions: mods.conditions });
     const bonus = fifthEditionInitiativeBreakdown(data, mods.rolled);
     const { automation, rules } = input.rollRules ?? {};
     const counted = conditionsOnRollsMode(automation) === 'auto';
     const adv = counted ? advantage !== 'none' : advantage === 'advantage';
     const rollMode: RollMode = adv ? (input.rollMode === 'disadvantage' ? 'normal' : 'advantage') : (input.rollMode ?? 'normal');
+    const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, automation, rules, heavyLoad: heavy };
+    // Where the rules set the mode, the mark says what a click rolls: a heavy load and effects count too.
+    const ruled = counted ? applyRollMode('1d20', 'Initiative', adv ? 'advantage' : 'normal', 'FIFTH_EDITION', test).mode : undefined;
+    const stands = ruled ? ruled === 'advantage' : advantage === 'advantage';
+    const said = stands ? 'With advantage' : advantage !== 'none' ? 'Advantage cancelled' : undefined;
+    const worked = workings(bonus, INITIATIVE_ROLL);
+    const told = said ? { ...worked, hints: [`${said}.`, ...worked.hints] } : worked;
     const roll = !!input.onRoll && !locked ? {
       expression: `1d20${formatModifier(bonus.total)}`,
       purpose: 'Initiative',
-      test: { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, automation, rules, heavyLoad: heavy },
+      test,
       notes: notes(breakdownText(bonus), INITIATIVE_ROLL),
-      workings: workings(bonus, INITIATIVE_ROLL),
+      workings: told,
       rollMode,
     } : undefined;
-    out.push({ id: 'init', figure: shown(bonus.total), word: climb ? 'Init.' : 'Initiative', ...(roll && { roll }) });
+    out.push({
+      id: 'init', figure: shown(bonus.total), word: climb ? 'Init.' : 'Initiative',
+      ...(roll ? { roll } : { parts: told }),
+      ...(said && { note: said.toLowerCase() }),
+      ...(stands && { mark: 'advantage' as const }),
+    });
   }
   out.push({ id: 'prof', figure: shown(data.proficiencyBonus), word: 'Prof.' });
-  return out;
+  // The card's head: the fact's name in full and its figure, a speed's in feet.
+  return out.map((s) => (s.parts ? { ...s, parts: { title: s.id === 'init' ? 'Initiative' : s.word, total: s.id === 'speed' ? `${s.figure} ft` : s.figure, ...s.parts } } : s));
 }
 
 function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, 'abilities' | 'saves'> {
@@ -210,13 +285,14 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)]!;
     const rolls = !!input.onRoll && !(restsOwn(abilityKey) && locked);
     const checkOn = { kind: 'check' as const, ability: abilityKey };
-    const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, mods.rolled)]);
+    const checkWorked = breakdown([abilityTermOf(abilityKey, stat.modifier), ...checkTerms(data, abilityKey, mods.rolled)]);
+    const checkDice = [`check.${abilityKey}`, 'check.all'] as const;
     const check: RollSpec = {
-      expression: `1d20${mods.bonusDice(`check.${abilityKey}`, 'check.all')}${formatModifier(checkWorked.total)}`,
+      expression: `1d20${mods.bonusDice(...checkDice)}${formatModifier(checkWorked.total)}`,
       purpose: `${fullName} Check`,
       test: { kind: 'check', ability: key },
       notes: notes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', checkOn),
-      workings: workings(checkWorked, checkOn),
+      workings: workings(checkWorked, checkOn, undefined, checkDice),
     };
     abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(rolls && { check }) });
 
@@ -224,12 +300,13 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     const save = data.savingThrows?.[key];
     const saveOn = { kind: 'save' as const, ability: abilityKey };
     const worked = fifthEditionSaveBreakdown(data, key, mods.rolled);
+    const saveDice = [`save.${abilityKey}`, 'save.all'] as const;
     const spec: RollSpec = {
-      expression: `1d20${mods.bonusDice(`save.${abilityKey}`, 'save.all')}${formatModifier(worked.total)}`,
+      expression: `1d20${mods.bonusDice(...saveDice)}${formatModifier(worked.total)}`,
       purpose: `${fullName} Save`,
       test: { kind: 'save', ability: key },
       notes: notes(breakdownText(worked), saveOn),
-      workings: workings(worked, saveOn, { label: 'Saving throw', amount: 0, kind: 'save' }),
+      workings: workings(worked, saveOn, { label: 'Saving throw', amount: 0, kind: 'save' }, saveDice),
     };
     saves.push({
       ability: key,

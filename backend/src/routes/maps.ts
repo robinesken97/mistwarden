@@ -81,8 +81,8 @@ import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { DifficultCellsSchema } from '../validators/movement';
 import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
-import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema } from '../validators/maps';
-import { sceneChangeReachesPlayers } from '../utils/sceneConditions';
+import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
+import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -255,6 +255,18 @@ async function tellGmsPinned(campaignId: string, mapId: string, pinnedAt: Date |
   await bestEffort('map:pinned', async () => {
     for (const s of await campaignSockets(getSocketInstance(), campaignId)) {
       if ((s as unknown as AuthenticatedSocket).role === 'GM') s.emit('map:pinned', { mapId, pinnedAt });
+    }
+  });
+}
+
+/**
+ * MAP:SCENE:UPDATED — the conditions of a scene after a save that changed them, whole, to the campaign's GM sockets alone:
+ * every save replaces the list, so another GM page must not keep an older one. Players get the shown ones with the map.
+ */
+async function tellGmsScene(campaignId: string, mapId: string, sceneConditions: Prisma.JsonValue): Promise<void> {
+  await bestEffort('map:scene:updated', async () => {
+    for (const s of await campaignSockets(getSocketInstance(), campaignId)) {
+      if ((s as unknown as AuthenticatedSocket).role === 'GM') s.emit('map:scene:updated', { mapId, sceneConditions });
     }
   });
 }
@@ -1421,11 +1433,12 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       updateData.difficultCells = toJson([...new Map(cells.data.map((c) => [`${c.x},${c.y}`, c])).values()]);
     }
 
-    // Mistwarden, 2026-12-26: the scene's conditions, the whole list.
+    // Mistwarden, 2026-12-26: the scene's conditions, the whole list. The minutes it counts are taken from the stored one, under the lock.
+    let sceneSent: SceneCondition[] | undefined;
     if (sceneConditions !== undefined) {
       const scene = SceneConditionsSchema.safeParse(sceneConditions);
       if (!scene.success) return res.status(400).json({ error: 'Validation Error', message: `sceneConditions: ${scene.error.issues[0]?.message ?? 'invalid'}` });
-      updateData.sceneConditions = toJson(scene.data);
+      sceneSent = scene.data;
     }
 
     if (snapTokens !== undefined) {
@@ -1491,6 +1504,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       fogMoved.explored = [];
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
       Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
+      if (sceneSent) updateData.sceneConditions = toJson(keptMinutes(current.sceneConditions, sceneSent));
       if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
       const size = (field: 'width' | 'height' | 'gridSize') =>
         typeof updateData[field] === 'number' ? (updateData[field] as number) : current[field];
@@ -1598,6 +1612,9 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
       await tellGmsPinned(campaignId, id, updatedMap.pinnedAt);
+    }
+    if (updateData.sceneConditions !== undefined && JSON.stringify(before.sceneConditions) !== JSON.stringify(updatedMap.sceneConditions)) {
+      await tellGmsScene(campaignId, id, updatedMap.sceneConditions);
     }
 
     // Any per-map flag or grid look change reaches every connected client at
@@ -1867,7 +1884,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           globalIllumination: source.globalIllumination,
           explorationEnabled: source.explorationEnabled,
           difficultCells: toJson(source.difficultCells),
-          sceneConditions: toJson(source.sceneConditions),
+          sceneConditions: toJson(fromZero(readSceneConditions(source.sceneConditions))),
           isTemplate,
           // The source's folder, unless the request names one.
           folder: source.folder,

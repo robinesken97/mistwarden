@@ -7,10 +7,17 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (a summoning spell's creatures in one step, server only)
 - The DM can place all creatures of a conjuring spell, Animate Dead or Create Undead at once. The server checks their number, challenge rating and type or form for the slot, and they leave with the spell. No screen uses it yet.
 
+### Fixed (attacks keep their weapon)
+- When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
+
+### Added (more reactions, on the server)
+- In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
+
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
 - Lair actions and regional effects show in the block, in the library's viewer and in the stat block editor. Hovering or long pressing a skill or a save shows its parts. XP of five digits has a point.
+
 ### Fixed (book import keeps choices, penalties and variants)
 - An imported species or background keeps a choice of languages, skills or tools as a choice (a species' listed skills limit the builder's skill step), reads penalties, unbolded background fields, a general ability rule, and subraces or variants that join their species; creature sections headed "Actions (…)" are read, a hit point formula is kept as words, and what has no place is warned about. Already imported rows do not change.
 - A section that holds only subraces is warned about and never replaces a full species of the same name under its tag.
@@ -26,7 +33,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A subspecies' own darkvision ("Superior Darkvision" too) is stored and used, an ability increase written with "the" is read, and where a file has a "Feat Descriptions" heading only the entries under it become feats. Rows already in the library need a re-import; sheets keep what they have.
 
 ### Added (conditions of a scene, on the server)
-- The DM can give a map up to five conditions in their own words, such as rain or a hot day, and say what each does: disadvantage on ranged attacks, disadvantage on Perception by sight, a note on hearing, or the heat a day of travel counts. Rolls name them as a reason. One kept from the players counts in the DM's secret rolls alone. No screen sets them yet.
+- The DM can give a map up to five conditions in their own words, such as rain or a hot day, and say what each does: disadvantage on ranged attacks, disadvantage on Perception by sight, a note on hearing, or the heat a day of travel counts. Rolls name them as a reason. One kept from the players counts in the DM's secret rolls alone, and in who would notice a hider, a trap or a secret door. What a creature's blindsight reaches is not affected in the DM's rolls. No screen sets them yet.
+- A condition can ask for a save every so many minutes. When time passes outside a fight or on a day of travel, the DM is told how many saves are due; nothing rolls by itself.
 
 ### Added (classes and level in the list of your characters, server only)
 - The server's list of your own characters names each 5E character's classes and level. No screen shows them yet.
@@ -43,6 +51,19 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the start page)
 - The page after signing in has the look of the table: one board with campaigns, files and sheets, your characters, your playlists and the campaigns you have left, with rarer actions behind "...". The Quick Stats and the campaign descriptions are gone from it.
 
+### Added (more of a feature can wait for a state, server and rules)
+- A feature written as data can now tie an aura, an attack, a sense, a change to its spells, temporary hit points on a rest, a rage or a turn, and its damage rider block to a state ("while raging", "for 1 minute"), as it already could its bonuses and resistances. An aura that waits for a state begins and ends with it at once for everyone in reach, also when the state runs out, is dispelled, or its bearer falls unconscious. An aura a player proposed starts as soon as the DM accepts it. No stored feature changes.
+- Sight from a sense that waits for a state: a spell's follows the state on the token, a feature's own is on the sheet only and never copied to the token, so none is left there when the state ends.
+- A page still open from before the update does not offer a damage rider that waits for a state, and leaves the rider out of the sheet if the features are edited and saved there: reload it first.
+
+### Fixed (removing an item) and added (the new sheet, not shown yet)
+- Removing an inventory row no longer makes a weapon's attack disappear: attacks made from an item follow the rows that move up, and one made from the removed item stays as a typed attack. The new character sheet, which the app does not show yet, can add, edit and remove items.
+
+### Added (sheet head: how AC, Speed and Initiative add up)
+- On the new sheet's head, hovering, focusing or holding Armor Class, Speed or Initiative shows the parts of the figure with their symbols. A figure typed by hand and missing armor data carry a small mark, Initiative says when it has advantage (or that it was cancelled), and fly, swim, climb and burrow speeds are in Speed's parts; a faster one also stands beside the figure.
+- The card over a roll or a figure is the same everywhere (sheet, stat block): its name and total, then one part a row with its symbol, the values in one column; dice from effects and the other speeds are rows of it. The marks beside a head figure stand level with its capitals.
+- A condition that stops the speed (Grappled, Restrained) stops flying, swimming, climbing and burrowing too. A screen reader hears the parts, Initiative's roll menu keeps its advantage, and the head's buttons show a keyboard focus ring.
+
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.
 - The DM is told when a player lays down an item whose curse they do not know, and when a character attuned to something dies. The sheet's own library list adds nothing to an item that shows a curse, and the DM may take one off on the sheet.
@@ -53,6 +74,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (cursed items, server only) and changed (attunement limit)
 - The DM can put a curse on an item that its player does not know of. It shows itself when the item is attuned or put on, or when the DM says so, and may then keep the item attuned or worn until the DM lifts it (Remove Curse). No screen sets one yet.
 - **A player attunes to three items at most** (more where a feature or an effect says so): the sheet and the server refuse the next one and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. A sheet that holds more already keeps them.
+
+### Added (pits and sample traps, on the server)
+- A trap can drop a creature: falling damage of its own that no save lessens, and prone where it hurts. The SRD 5.1 sample traps that act once, and what it suggests for a trap's numbers by severity and level, are there for the trap editor to come.
 
 ### Added (traps that attack and deal two kinds of damage, on the server)
 - A trap can make attack rolls against Armor Class, at whoever set it off or at random creatures near it, deal a second kind of damage, say what a passed save leaves of each, and give a condition no save prevents with a check to get free. Its attack rolls are the DM's alone. One marked as not magical deals nonmagical damage.

@@ -506,3 +506,47 @@ describe('projectCombatEvent: what the actor acts with, how a target went down a
     expect(masked.targets.map((t) => Object.keys(t).sort())).toEqual([['creature', 'outcome'], ['creature', 'outcome']]);
   });
 });
+
+describe('projectCombatEvent: reactions beyond a hit', () => {
+  const announced = (more = {}): CombatEvent => {
+    const { roll: _roll, ...event } = attack();
+    return { ...event, stage: 'awaitingReaction', attackKind: 'melee', announced: { at: 'allyAttacked', request: { kind: 'attack', secretWord: 'Moonblade' }, by: { userId: 'u1', role: 'PLAYER' }, turnsBegun: 0, ...more } };
+  };
+
+  it('sends an event that waits before its roll to the GM alone, as one not rolled yet and without what it was asked with', () => {
+    const gm = projectCombatEvent(announced(), { ...player(), isGm: true })!;
+    expect(gm).toMatchObject({ id: 'e1', stage: 'rolled' });
+    expect(gm).not.toHaveProperty('announced');
+    for (const viewer of [player(), player({ controlsActor: true }), player({ readByAll: () => true, seen: seen(['pc', 'orc'], ['orc']) })]) expect(projectCombatEvent(announced(), viewer)).toBeNull();
+  });
+
+  it('tells not even the GM of an area that holds nobody', () => {
+    expect(projectCombatEvent(announced({ empty: true }), { ...player(), isGm: true })).toBeNull();
+  });
+
+  it('keeps an open card of a stat block\'s from its own controller too', () => {
+    const waiting: CombatEvent = { ...attack(), stage: 'awaitingReaction', dmWindow: true, attackKind: 'melee' };
+    const controller = player({ seen: seen(['pc', 'orc'], ['orc']) });
+    const sent = projectCombatEvent(waiting, controller)!;
+    expect(sent.stage).toBe('rolled');
+    expect(JSON.stringify(sent)).not.toMatch(/dmWindow|attackKind/);
+  });
+
+  it('sends a stat block\'s reaction and the points a reaction took off to GMs only, a roll to who reads the reactor\'s', () => {
+    const event = attack();
+    event.targets[0].reactions = [{ name: 'Parry', by: creature('orc'), ac: 37, hidden: true }, { name: 'Deflect Missiles', by: creature('bob', 'Brannoc'), damage: 'less', reduced: 13, rollId: 'r7' }];
+    const sent = projectCombatEvent(event, player())!;
+    expect(sent.targets[0].reactions).toEqual([{ name: 'Deflect Missiles', by: creature('bob', 'Brannoc'), damage: 'less' }]);
+    expect(projectCombatEvent(event, player({ readByAll: (id) => id === 'bob' }))!.targets[0].reactions?.[0].rollId).toBe('r7');
+    event.targets[0].reactions = [event.targets[0].reactions[0]];
+    expect(projectCombatEvent(event, player())!.targets[0]).not.toHaveProperty('reactions');
+  });
+
+  it('names no reaction of a creature the viewer is not sent: one that stopped the event stays, nameless, any other is left out', () => {
+    const by = { ...creature('lurker', 'Lurker') };
+    const countered: CombatEvent = { ...plain('cast'), reactions: [{ name: 'Counterspell', by, cancels: true, rollId: 'r8' }] };
+    expect(projectCombatEvent(countered, player())!.reactions).toEqual([{ name: 'Reaction', by: { masked: true, name: 'Unknown creature' }, cancels: true }]);
+    const failed: CombatEvent = { ...plain('cast'), reactions: [{ name: 'Counterspell', by, failed: true, rollId: 'r8' }] };
+    expect(projectCombatEvent(failed, player())).not.toHaveProperty('reactions');
+  });
+});

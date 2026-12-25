@@ -4,6 +4,7 @@ import { effectSchema, modifierSchema } from '../effects';
 import { FeatureMappingWriteSchema } from '../featureMappings';
 import { fifthEditionFeatureEntrySchema } from '../game-systems/featureEntry.schema';
 import { stateEffect } from '../../utils/rules/effects/states';
+import { readDamageRider } from '../../utils/rules/fifthEdition';
 import type { Effect } from '../../utils/rules/effects/model';
 
 const state = { key: 'test-stance', duration: { rounds: 10 }, ends: ['unconscious'] };
@@ -68,6 +69,13 @@ describe('a state in the schemas', () => {
     ['critical hit dice', { kind: 'critDice', count: 1, on: 'melee' }],
     ['more attacks', { kind: 'attackCount', count: 2 }],
     ['magical strikes', { kind: 'magicStrikes' }],
+    ['a damage rider', { kind: 'rider', rider: { dice: { count: 1, sides: 6 } } }],
+    ['an attack', { kind: 'attack', attack: { name: 'Test Claw', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'slashing' } }],
+    ['a sense', { kind: 'sense', sense: 'darkvision', feet: 60 }],
+    ['a spell modifier', { kind: 'spellMod', mod: { do: 'damage', amount: 2 } }],
+    ['temporary hit points on a trigger', { kind: 'tempHp', amount: 5, on: 'turnStart' }],
+    ['an aura', { kind: 'aura', feet: 10, grants: { resist: ['fire'] } }],
+    ['an SRD aura', { kind: 'aura', feet: 10, effect: 'protection' }],
     ['pierced defenses', { kind: 'defensePierce', damage: ['fire'], pierce: 'immunityAsResistance' }],
   ])('%s may wait for a state, and only for a state', (name, modifier) => {
     const waits = { ...(modifier as object), when: ['state:rage'] };
@@ -88,9 +96,25 @@ describe('a state in the schemas', () => {
     expect(messages(modifierSchema.safeParse({ kind: 'bonus', target: 'ac', amount: 1, when: [tag] }))).toEqual(['Not a condition a modifier can wait for']);
   });
 
-  it.each([{ kind: 'sense', sense: 'darkvision', feet: 60 }, { kind: 'tempHp', amount: 5 }, { kind: 'offhandAbility' }])('refuses a state on a kind that would hold without it: %j', (modifier) => {
+  it.each([{ kind: 'offhandAbility' }, { kind: 'reroll', rule: { type: 'extraD20', on: ['attack'] } }])('refuses a state on a kind that would hold without it: %j', (modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(true);
     expect(messages(modifierSchema.safeParse({ ...modifier, when: ['state:rage'] }))).toEqual(['This kind of modifier cannot wait for a state']);
+  });
+
+  it('refuses a state on temporary hit points given when an effect is put on: they are given once', () => {
+    expect(messages(modifierSchema.safeParse({ kind: 'tempHp', amount: 5, when: ['state:rage'] }))).toEqual(['Only temporary hit points given on a rest, a rage or a turn (on) can wait for a state']);
+  });
+
+  it('a rider block takes sheet tags and states, on a sheet and in a mapping, and nothing else', () => {
+    const rider = { bonus: 2, when: ['noHeavyArmor', 'state:test-stance'] };
+    const entry = (r: unknown) => fifthEditionFeatureEntrySchema.safeParse({ name: 'Test Stance', description: '', rider: r });
+    const mapping = (r: unknown) => FeatureMappingWriteSchema.safeParse({ kind: 'feat', owner: '*', name: 'Test Stance', mapping: { rider: r } });
+    expect(entry(rider).data).toMatchObject({ rider });
+    expect(mapping(rider).data!.mapping).toEqual({ rider });
+    expect(readDamageRider(rider)).toEqual(rider);
+    for (const tag of ['state:', 'state:Rage', 'vsMagic', 'state:a\n']) {
+      expect([entry({ ...rider, when: [tag] }).success, mapping({ ...rider, when: [tag] }).success, readDamageRider({ ...rider, when: [tag] })]).toEqual([false, false, undefined]);
+    }
   });
 
   it('takes a state on attack rolls against the holder: their reader asks for it (rules/targetContext.ts effectsAgainst)', () => {

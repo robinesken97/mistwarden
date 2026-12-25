@@ -69,6 +69,35 @@ describe('Inventory tab', () => {
     expect(panel.textContent).toContain('15');
   });
 
+  it('edits and removes a row from its "...", and adds at the end of Carried; who only looks sees none of it', async () => {
+    const removeItem = vi.fn(async () => true), changeItem = vi.fn(async () => true), addItems = vi.fn(async () => true);
+    show({ live: fake({ addItems, changeItem, removeItem }) });
+    open('Javelin');
+    fireEvent.click(button('More for Javelin'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove item' })).getByRole('button', { name: 'Remove' }));
+    expect(removeItem).toHaveBeenCalledWith(5, 'Javelin');
+    open('Greatsword');
+    fireEvent.click(button('More for Greatsword'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Old Greatsword' } });
+    fireEvent.click(button('Save'));
+    expect(changeItem).toHaveBeenCalledWith(2, gear.inventory[2], expect.objectContaining({ name: 'Old Greatsword', weight: 6 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    fireEvent.click(button('Add'));
+    expect(screen.getByText('Name this item.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Chalk' } });
+    fireEvent.click(button('Add'));
+    expect(addItems).toHaveBeenCalled();
+  });
+
+  it('has no "..." and no "Add item" for who only looks', () => {
+    show();
+    open('Javelin');
+    expect(screen.queryByRole('button', { name: 'More for Javelin' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull();
+  });
+
   it('says when there is nothing', () => {
     expect(show({ data: aldric }).textContent).toContain('No items.');
   });

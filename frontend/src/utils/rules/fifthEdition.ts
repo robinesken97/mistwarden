@@ -22,7 +22,7 @@
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
 import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
-import { DAMAGE_TYPES, SHEET_TAGS, type ContextTag, type DamageType, type SheetTag, type StatTarget } from './effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS, STATE_KEY, type ContextTag, type DamageType, type SheetTag, type StateTag, type StatTarget } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 import { carriedWeight, loadSpeedPenalty, type TableRules } from './tableRules';
 
@@ -1913,7 +1913,7 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
   const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
   const left = sum(withExhaustion);
-  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left }] : withExhaustion);
+  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left, kind: 'condition' }] : withExhaustion);
 }
 
 /**
@@ -2925,8 +2925,8 @@ export function creatureTypeWord(text: string | undefined): string | null {
  *   Hunter's Mark: { dice: { count: 1, sides: 6 }, onlyMarked: true }
  *   Divine Favor:  { dice: { count: 1, sides: 4 }, type: 'radiant' }
  *
- * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags that must hold, else the
- * rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
+ * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags and the states
+ * (`state:<key>`, effects/states.ts) that must hold, else the rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
  * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). Read on a feature's
  * `rider` block, not on an effect's rider modifier.
  */
@@ -2940,9 +2940,12 @@ export interface DamageRider {
   type?: DamageType;
   onlyMarked?: true;
   oneHit?: true;
-  when?: SheetTag[];
+  when?: Array<SheetTag | StateTag>;
   always?: true;
 }
+
+/** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */
+export const isStateWhen = (tag: unknown): tag is StateTag => typeof tag === 'string' && tag.startsWith('state:') && STATE_KEY.test(tag.slice('state:'.length));
 
 /** A rider's die as stored: one of RIDER_DIE_SIDES, or a level formula whose `steps` each give one of them. */
 function readRiderSides(raw: unknown): number | LevelFormula | undefined {
@@ -2996,8 +2999,8 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
   if (r.onlyMarked === true) rider.onlyMarked = true;
   if (r.oneHit === true) rider.oneHit = true;
   if (r.when !== undefined) {
-    if (!Array.isArray(r.when) || r.when.length === 0 || !r.when.every((tag) => (SHEET_TAGS as readonly unknown[]).includes(tag))) return undefined;
-    rider.when = [...r.when] as SheetTag[];
+    if (!Array.isArray(r.when) || r.when.length === 0 || !r.when.every((tag) => (SHEET_TAGS as readonly unknown[]).includes(tag) || isStateWhen(tag))) return undefined;
+    rider.when = [...r.when] as Array<SheetTag | StateTag>;
   }
   if (r.always === true) {
     if (rider.slot || rider.oncePer) return undefined;

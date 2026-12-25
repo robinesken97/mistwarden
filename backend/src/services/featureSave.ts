@@ -13,7 +13,8 @@
  * - A player is refused where the rules speak against it: no use left, out of range, a creature that is safe from it. The DM is
  *   told instead, and with nothing left a use of theirs takes nothing.
  * - Whom the feature leaves out (`leftOutBy`) stays in the event as a success without a roll, the reason for the DM alone, and no
- *   answer or warning speaks of it: a creature missing from the card would be known for what it is.
+ *   answer or warning speaks of it: a creature missing from the card would be known for what it is. It is safe from another use as
+ *   one that succeeded is (`immuneRounds`), or that use would tell the same.
  * - `extend` (Intimidating Presence): used again on a creature that has the condition from this user, it asks no save and lasts anew.
  */
 
@@ -116,7 +117,15 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       ...(about ? { anchorX: centre.x, anchorY: centre.y, exact: true } : { anchorX: place!.anchorX, anchorY: place!.anchorY, angle: place!.angle ?? 0 }),
     };
     if (place) {
-      const feet = tokenDistanceFt(actor, { ...actor, position: cellAt({ x: place.anchorX, y: place.anchorY }, frame), size: { width: 1, height: 1 } }, map);
+      const feetTo = (x: number, y: number) => tokenDistanceFt(actor, { ...actor, position: cellAt({ x, y }, frame), size: { width: 1, height: 1 } }, map);
+      let feet = feetTo(place.anchorX, place.anchorY);
+      if (reach.shape !== 'sphere' && feet > 0) {
+        // A point on the edge of the user's space is in it, though its cell may be the next one: taken a hair towards the middle.
+        const [dx, dy] = [centre.x - place.anchorX, centre.y - place.anchorY];
+        const hair = Math.min(1, (frame.gridSize * 0.01) / Math.hypot(dx, dy));
+        const [x, y] = [place.anchorX + dx * hair, place.anchorY + dy * hair];
+        if (feetTo(x, y) === 0) { feet = 0; Object.assign(area, { anchorX: x, anchorY: y }); }
+      }
       const far = reach.shape === 'sphere' ? feet > reach.range! && `${name} is placed within ${reach.range} feet` : feet > 0 && `${name} starts from its user's own space`;
       const refused = far && against(far);
       if (refused) return refused;

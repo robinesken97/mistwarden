@@ -386,17 +386,23 @@ function isBlinded({ token, character, applied }: Creature): boolean {
   return names.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'blinded');
 }
 
+/** Whether a place is within a creature's blindsight, which is not sight: neither light nor what hinders the eyes counts there. For what the DM alone reads. */
+function feltBy(map: LitMap, creature: Creature): (place: { x: number; y: number }) => boolean {
+  const viewer = readTokens(map.tokens).find((t) => t.id === creature.token.id);
+  const reach = viewer ? (withBlockSenses(viewer, map.feetPerSquare).blindsightRadius ?? 0) * map.gridSize : 0;
+  if (!viewer || reach <= 0) return () => false;
+  const eye = tokenCentre(viewer, map);
+  return (place) => Math.hypot(place.x - eye.x, place.y - eye.y) <= reach;
+}
+
 /**
  * How a creature's passive Perception finds places (hiding creatures, traps): placesForDm, but to a blinded one every place is dark that
  * its blindsight does not reach (SRD 5.1, Blinded). With the map's lighting off, that is all that counts.
  */
 function noticingOf(map: LitMap, creature: Creature, judged: ReadonlySet<string>): (place: { x: number; y: number }) => PlaceSeen {
   if (!isBlinded(creature)) return map.lightingEnabled ? placesForDm(map, creature, judged) : () => 'clear';
-  const viewer = readTokens(map.tokens).find((t) => t.id === creature.token.id);
-  if (!viewer) return () => 'dark';
-  const eye = tokenCentre(viewer, map);
-  const reach = (withBlockSenses(viewer, map.feetPerSquare).blindsightRadius ?? 0) * map.gridSize;
-  return (place) => (reach > 0 && Math.hypot(place.x - eye.x, place.y - eye.y) <= reach ? 'clear' : 'dark');
+  const felt = feltBy(map, creature);
+  return (place) => (felt(place) ? 'clear' : 'dark');
 }
 
 /** Whether a creature has another in its line of sight, as the DM knows it: no wall between them, and not in a darkness it cannot see into. Without dynamic lighting the walls count all the same. */
@@ -448,7 +454,7 @@ const sceneOf = async (campaignId: string, mapId: string, effect: SceneEffect) =
 
 /**
  * What the light on the target's square and the scene's conditions give a Perception check that looks at it. In darkness it is no
- * check by sight, and the scene says nothing. A condition the players do not know of counts in a check the GMs alone read
+ * check by sight, and the scene says nothing; nor, in the DM's checks, of a target within the creature's blindsight. A condition the players do not know of counts in a check the GMs alone read
  * (`secret`); in the DM's public one it is a reason that waits, which only the DM's own answer holds, and a player's never has it.
  */
 async function sightReasons(actor: EconomyActor, mapId: string, viewer: Token, targetId: string, secret: boolean): Promise<RollModeReason[]> {
@@ -457,10 +463,17 @@ async function sightReasons(actor: EconomyActor, mapId: string, viewer: Token, t
   const scene = (await sceneOf(actor.campaignId, mapId, 'sightPerceptionDisadvantage')).flatMap((c): RollModeReason[] =>
     c.shown || (actor.role === 'GM' && secret) ? [{ label: c.label, effect: 'dis' }]
       : actor.role === 'GM' ? [{ label: c.label, effect: 'dis', conditional: NOT_COUNTED }] : []);
-  const map = await litMap(actor.campaignId, mapId);
+  const isGm = actor.role === 'GM';
+  // Blindsight counts on an unlit map too.
+  const map = await litMap(actor.campaignId, mapId, { evenUnlit: isGm && scene.length > 0 });
   if (!map) return scene;
-  const [creature] = await creaturesOf(actor.campaignId, [viewer], actor.role === 'GM');
-  const seen = actor.role === 'GM' ? sightForDm(map, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
+  const [creature] = await creaturesOf(actor.campaignId, [viewer], isGm);
+  if (isGm) {
+    const target = readTokens(map.tokens).find((t) => t.id === targetId);
+    if (target && feltBy(map, creature)(tokenCentre(target, map))) return [];
+    if (!map.lightingEnabled) return scene;
+  }
+  const seen = isGm ? sightForDm(map, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
   return seen === 'dim' ? [DIM_LIGHT, ...scene] : seen === 'dark' ? [DARKNESS] : scene;
 }
 
@@ -580,7 +593,7 @@ export async function compareStealth(actor: EconomyActor, data: PerceptionAsk): 
   };
 }
 
-/** The passive Perception of each of these tokens: `plain`, and `against` one of the creatures hiding on the map shown, the light on that one's square and the scene's conditions counted, those only the DM knows of too: the DM alone reads it. `counted`: the labels of the conditions any answer of `against` counted. */
+/** The passive Perception of each of these tokens: `plain`, and `against` one of the creatures hiding on the map shown, the light on that one's square and the scene's conditions counted (not within the watcher's blindsight), those only the DM knows of too: the DM alone reads it. `counted`: the labels of the conditions any answer of `against` counted. */
 async function passivesOf(
   campaignId: string, tokens: readonly Token[], table: CampaignSettings, modes: PerceptionAsk['modes'], shown: { mapId: string; hiding: readonly string[] } | null,
 ): Promise<{ plain: (watcherId: string) => Passive; against: (watcherId: string, hidingId: string) => PassiveAgainst; counted: () => string[] }> {
@@ -603,7 +616,7 @@ async function passivesOf(
     });
   }
   // One line of sight a watcher, however many hide from it.
-  const sights = new Map<string, ReturnType<typeof noticingOf>>();
+  const sights = new Map<string, { sees: ReturnType<typeof noticingOf>; felt: ReturnType<typeof feltBy> }>();
   const plain = (watcherId: string) => scores.get(watcherId)!.plain;
   let counted = false;
   const looking = (passive: PassiveAgainst): PassiveAgainst => { counted ||= !!passive.reasons; return passive; };
@@ -614,35 +627,43 @@ async function passivesOf(
       const own = plain(watcherId);
       if (own.unaware) return own;
       if (!lit) return looking(scores.get(watcherId)!.bright);
-      const sees = sights.get(watcherId) ?? noticingOf(lit, scores.get(watcherId)!.creature, judged);
-      sights.set(watcherId, sees);
+      const { creature } = scores.get(watcherId)!;
+      const { sees, felt } = sights.get(watcherId) ?? { sees: noticingOf(lit, creature, judged), felt: feltBy(lit, creature) };
+      sights.set(watcherId, { sees, felt });
       const at = places.get(hidingId);
+      if (at && felt(tokenCentre(at, lit))) return own;
       const seen = at ? sees(tokenCentre(at, lit)) : 'clear';
       return seen === 'dark' ? { ...own, byHearingOnly: true } : looking(scores.get(watcherId)![seen === 'dim' ? 'dim' : 'bright']);
     },
   };
 }
 
-/** How a creature finds a place on the map: `dark` where it cannot see it. */
-export type PassiveAtPlace = Passive & { light: 'clear' | 'dim' | 'dark' };
+/** How a creature finds a place on the map: `dark` where it cannot see it. `reasons`: the scene's conditions counted, by their labels. */
+export type PassiveAtPlace = PassiveAgainst & { light: 'clear' | 'dim' | 'dark' };
 
 /**
  * The passive Perception of these creatures against places on a map (traps, services/trapDetection.ts), as passivesOf has it against a
- * hiding creature: dim light on the place, as each sees it, counts where the campaign counts conditions on rolls. `light` is told either
+ * hiding creature: dim light on the place, as each sees it, and the scene's conditions count where the campaign counts conditions on rolls. `light` is told either
  * way; a wall between says nothing of the light, so it reads `clear`. A place is judged on its square, one that lies on a line between two
  * squares (a door) on the watcher's side. Everything is read once, however many places. Answers by watcher and place.
  */
 export async function passivesAgainstPlaces(campaignId: string, mapId: string, watchers: readonly Token[], places: ReadonlyArray<{ id: string; x: number; y: number }>): Promise<(watcherId: string, placeId: string) => PassiveAtPlace> {
   const map = watchers.length && places.length ? await litMap(campaignId, mapId, { evenUnlit: true }) : null;
   const table = await campaignSettings(campaignId);
+  const scene = map && conditionsOnRollsMode(table.automation) === 'auto' ? (await sceneOf(campaignId, mapId, 'sightPerceptionDisadvantage')).map((c) => c.label) : [];
+  const inScene = scene.map((label): RollModeReason => ({ label, effect: 'dis' }));
   const out = new Map<string, PassiveAtPlace>();
   for (const c of map ? await creaturesOf(campaignId, watchers, true) : []) {
-    const [plain, dim] = [await passivePerception(c, table), await passivePerception(c, table, undefined, [DIM_LIGHT])];
-    const sees = noticingOf(map!, c, new Set());
+    const plain = await passivePerception(c, table);
+    const named = scene.length > 0 && !plain.unaware && { reasons: scene };
+    const bright: PassiveAgainst = { ...(await passivePerception(c, table, undefined, inScene)), ...named };
+    const dim: PassiveAgainst = { ...(await passivePerception(c, table, undefined, [DIM_LIGHT, ...inScene])), ...named };
+    const [sees, felt] = [noticingOf(map!, c, new Set()), feltBy(map!, c)];
     const eye = tokenCentre(c.token, map!);
     for (const place of places) {
-      const seen = sees(cellCentre(cellAt(shortOf(eye, place), map!), map!));
-      out.set(`${c.token.id}|${place.id}`, { ...(seen === 'dim' ? dim : plain), light: seen === 'blocked' ? 'clear' : seen });
+      const at = cellCentre(cellAt(shortOf(eye, place), map!), map!);
+      const seen = sees(at);
+      out.set(`${c.token.id}|${place.id}`, { ...(seen === 'dark' || felt(at) ? plain : seen === 'dim' ? dim : bright), light: seen === 'blocked' ? 'clear' : seen });
     }
   }
   return (watcherId, placeId) => out.get(`${watcherId}|${placeId}`) ?? { score: null, mode: 'normal', light: 'clear' };

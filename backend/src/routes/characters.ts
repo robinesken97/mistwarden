@@ -1181,9 +1181,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // The senses the sheet gives, its features' among them (Darkvision 60, a
     // feature's blindsight): its own `darkvisionFeet` or a `sense` modifier,
     // the farthest (utils/rules/effects/evaluate.ts sheetSenses). Each token
-    // field follows only the senses this save changed.
+    // field follows only the senses this save changed. One that waits for a
+    // state is left out: nothing would take it off the token as the state ends.
     const sensesOf = (sheet: unknown) => {
-      const senses = sheetSenses(sheet);
+      const senses = sheetSenses(sheet, undefined, true);
       return { sightRadius: senses.darkvision, blindsightRadius: senses.blindsight, truesightRadius: senses.truesight };
     };
     const senseFeet: Partial<Record<'sightRadius' | 'blindsightRadius' | 'truesightRadius', number>> = {};

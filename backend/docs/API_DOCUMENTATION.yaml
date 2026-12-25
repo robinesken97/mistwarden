@@ -11418,7 +11418,7 @@ paths:
                 sceneConditions:
                   type: array
                   maxItems: 5
-                  description: The scene's conditions, the whole list (replaces the stored one), in the DM's own words. One with `shown` false is never sent to a player, and no public roll counts it; the map goes to the table again only when what players are sent of the list changes.
+                  description: The scene's conditions, the whole list (replaces the stored one), in the DM's own words. One with `shown` false is never sent to a player, and no public roll counts it; the map goes to the table again only when what players are sent of the list changes, and the campaign's GM pages get every changed list as `map:scene:updated` (`{ mapId, sceneConditions }`).
                   items:
                     type: object
                     required: [id, label, shown, effects]
@@ -11427,6 +11427,8 @@ paths:
                       label: { type: string, minLength: 1, maxLength: 60 }
                       shown: { type: boolean }
                       effects: { type: array, uniqueItems: true, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
+                      save: { type: object, description: 'A save every so many minutes; the server counts them.', required: [ability, dc, everyMinutes], properties: { ability: { type: string, enum: [str, dex, con, int, wis, cha] }, dc: { type: integer, minimum: 1, maximum: 30 }, everyMinutes: { type: integer, minimum: 1, maximum: 1440 } } }
+                      passedMinutes: { type: integer, description: 'Ignored: the server keeps its own count.' }
                 gridColor:
                   type: string
                   pattern: '^#[0-9a-fA-F]{6}$'
@@ -21860,6 +21862,8 @@ components:
               label: { type: string }
               shown: { type: boolean, description: GM only. }
               effects: { type: array, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
+              save: { type: object, description: 'GM only. `{ ability, dc, everyMinutes }`' }
+              passedMinutes: { type: integer, description: 'GM only. Minutes counted since the last save.' }
         isTemplate:
           type: boolean
           description: A scene template, which the GM makes scenes from. Never the current map (making it current answers 409), so never sent to a player. Set only when the map is made (save-as-template, create-from-template, a copy of a template, an import); default false.

@@ -208,6 +208,14 @@ describe('Breath Weapon', () => {
     expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(0);
   });
 
+  it.each([['left', 250, 325], ['right', 300, 325], ['upper', 275, 300], ['lower', 275, 350], ['corner', 300, 350]])('starts from the %s edge of the user\'s space as from its middle', async (_edge, anchorX, anchorY) => {
+    await place(tok('wolf', 7), tok('behind', 4));
+    const event = await eventOf(await breathe({ place: { anchorX, anchorY, angle: 0 } }));
+    expect(event.targets.map((t) => t.creature.tokenId)).toEqual(['wolf']);
+    await setSheet(dragonborn());
+    expect((await breathe({ place: { anchorX: 310, anchorY: 325, angle: 0 } })).error).toMatch(/own space/);
+  });
+
   it('takes the action of the turn with the use', async () => {
     fight('vex', 'wolf');
     expect((await breathe()).ok).toBe(true);
@@ -349,7 +357,23 @@ describe('Intimidating Presence', () => {
     expect((await eventOf(answer)).targets[0]).toMatchObject({ outcome: 'success', leftOut: 'senses' });
     await barrier();
     expect(shown('player', answer).at(-1)!.targets).toEqual([{ creature: expect.objectContaining({ tokenId: 'wolf' }), outcome: 'success' }]);
-    expect(await rows()).toEqual([]);
+  });
+
+  it.each(['suggest', 'auto', 'manual'])('answers a second use on a creature left out as on one that passed (effects %s)', async (effects) => {
+    await automation({ effects });
+    const answers: Answer[][] = [];
+    for (const wolf of [tok('wolf', 6, 5, saves(PASSES)), tok('wolf', 6, 5, { conditions: ['Blinded', 'Deafened'] })]) {
+      await place(wolf);
+      const first = await frighten();
+      const second = await frighten();
+      expect((await ask('combat.apply', { eventId: first.eventId }, 'gm')).ok).toBe(true);
+      const third = await frighten();
+      answers.push([first, second, third].map(({ eventId, ...a }) => ({ ...a, ...(eventId && { eventId: 'one' }) })));
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.combatEvent.deleteMany({ where: { campaignId } });
+    }
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[0].map((a) => a.ok)).toEqual(effects === 'manual' ? [true, true, true] : [true, false, false]);
   });
 
   it('leaves the condition to the DM where effects are by hand', async () => {

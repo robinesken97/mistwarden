@@ -36,6 +36,7 @@ import { passTime, playerController, rollRowSave } from './effectClock';
 import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
+import { passSceneTime } from './sceneSaves';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
 
 type Mode = Awaited<ReturnType<typeof campaignEffectsMode>>;
@@ -224,6 +225,7 @@ async function afterStore(campaignId: string, request: { passTime?: boolean; ann
   if (!request.passTime || minutes < 1) return false;
   try {
     await passTime(getSocketInstance(), campaignId, { minutes });
+    await passSceneTime(campaignId, minutes);
     await passControlTime(campaignId, minutes);
     return true;
   } catch (error) {

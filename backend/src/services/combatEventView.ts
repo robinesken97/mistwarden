@@ -4,7 +4,12 @@
  * Pure: services/combatEvents.ts reads what the viewer is sent of the map (services/effects.ts seenBy) and whose hit
  * points they may read (sentTokenHp and services/sheetHp.ts, the L2 rule), and passes them in.
  *
- * - A GM gets the event whole.
+ * - A GM gets the event whole, but for what an attack or a cast that waits before its roll was asked with (`announced`): it
+ *   reads `rolled`, without a roll. Nobody else is sent one that waits so, the actor's controller included: nothing says that
+ *   somebody may answer it. An area that holds nobody is told to no GM either: it is gone once nobody counters it.
+ * - A reaction (`reactions`): how many points it took off is the GMs', its roll goes where the reactor's rolls are the viewer's
+ *   to read, and a stat block's own (`hidden`) to GMs only; one by a creature the viewer is told no name of only where it stopped the
+ *   event, without its name; while its card is open no player is told so (`dmWindow`).
  * - A secret event goes to the GMs and the actor's controller only.
  * - What the actor acts with goes where the actor's name goes, not where the actor is masked: `weapon`, `spell`, `feature` (its name alone), `options`,
  *   the damage's `traits`, and a target's `passedBy` and `disadvantage` (the names of the caster's options). Nor does the
@@ -117,9 +122,19 @@ const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCrea
   sees(viewer, creature.tokenId) ? stripReal(viewer, creature) : maskedFor(viewer, creature);
 
 function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReaction | Omit<CombatReaction, 'by'> & { by: CombatCreature | CombatMaskedCreature } {
-  const { ac, ...rest } = reaction;
-  return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }) };
+  const { ac, rollId, reduced: _reduced, hidden: _hidden, ...rest } = reaction;
+  const { tokenId } = reaction.by;
+  const readsRoll = viewer.readByAll(tokenId) || viewer.seen?.controlled.has(tokenId) === true;
+  return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }), ...(rollId && readsRoll && { rollId }) };
 }
+/** What a reaction by a creature the viewer is told no name of goes under: its name would tell what that creature can do. */
+const UNSEEN_REACTION = 'Reaction';
+/** The reactions a player is sent; undefined for none, as nothing says that one is kept from them. */
+const reactionsFor = (viewer: CombatViewer, list: readonly CombatReaction[] | undefined): CombatReaction[] | undefined => {
+  const named = ({ by }: CombatReaction) => sees(viewer, by.tokenId) || maskedFor(viewer, by).name !== UNKNOWN_CREATURE;
+  const told = (list ?? []).filter((r) => !r.hidden && (named(r) || r.cancels)).map((r) => (named(r) ? r : { ...r, name: UNSEEN_REACTION }));
+  return told.length > 0 ? told.map((r) => reactionFor(viewer, r)) as CombatReaction[] : undefined;
+};
 
 /** What followed, as a player is sent it: only what the server put on (`applied`), never what still waits for the GM. */
 function consequencesFor(hp: boolean, down: boolean, list: readonly CombatConsequence[]): CombatConsequence[] {
@@ -186,7 +201,8 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   // Never an empty list: it would say that something waits for the GM (a drop to 0) or is kept from them.
   const followed = consequences ? consequencesFor(hp, applied && viewer.seesDown(id), consequences) : [];
   if (followed.length > 0) sent.consequences = followed;
-  if (reactions) sent.reactions = reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[];
+  const reacted = reactionsFor(viewer, reactions);
+  if (reacted) sent.reactions = reacted;
   return sent;
 }
 
@@ -201,6 +217,11 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
 
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+  if (event.announced) {
+    if (!viewer.isGm || event.announced.empty) return null;
+    const { announced: _announced, ...rest } = event;
+    return { ...rest, stage: 'rolled' };
+  }
   if (viewer.isGm) return event.awaitsDamage ? { ...event, damageQuestion: questionOf(event, viewer) } : event;
   if (event.secret && !viewer.controlsActor) return null;
   const actor = event.actor && (viewer.controlsActor
@@ -214,13 +235,14 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, announced: _announced, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
-  const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
+  const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
+  const reacted = reactionsFor(viewer, reactions);
   return {
     ...rest,
     // Healing stays `heal`: each target they are sent shows it anyway.
@@ -242,7 +264,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: damage.traits }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),
     turn: event.turn && creatureFor(viewer, event.turn),
-    ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
+    ...(reacted && { reactions: reacted }),
     ...(breakdown && viewer.controlsActor && { breakdown }),
   };
 }

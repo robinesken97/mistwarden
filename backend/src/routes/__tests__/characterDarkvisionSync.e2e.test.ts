@@ -181,6 +181,19 @@ describe('the 5E sheet\'s darkvision on the character\'s tokens', () => {
     expect(mockMapResends).toEqual([]);
   });
 
+  it('a sense that waits for a state kept on the sheet never reaches a token, so none is left there as the state ends', async () => {
+    const eyes = { name: 'Test Eyes', description: '', effects: [{ name: 'Test Eyes', source: { kind: 'feature', name: 'Test Eyes' }, modifiers: [
+      { kind: 'sense', sense: 'darkvision', feet: 60, when: ['state:rage'] }, { kind: 'sense', sense: 'blindsight', feet: 10 },
+    ] }] };
+    const res = await gm.put(`/api/characters/${characterId}`).send({ data: sheet({ featuresAndTraits: [eyes], activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }] }) });
+    expect(res.status).toBe(200);
+    // What waits for nothing is copied as before.
+    expect(await tokenOn(fivePerSquare)).toMatchObject({ sightRadius: MANUAL_SIGHT, blindsightRadius: 2 });
+
+    await player.put(`/api/characters/${characterId}`).send({ data: sheet({ featuresAndTraits: [eyes], activeEffects: [] }) });
+    expect((await tokenOn(fivePerSquare)).sightRadius).toBe(MANUAL_SIGHT);
+  });
+
   it('a player\'s new picture still repaints the token when the same save changes darkvision', async () => {
     const res = await player.put(`/api/characters/${characterId}`)
       .send({ data: sheet({ darkvisionFeet: 120 }), tokenImageUrl: NEW_IMAGE });
