@@ -8,14 +8,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ScanSearch, Skull, Trash2 } from 'lucide-react';
-import { Field, Modal, StatusPill, Textarea } from '@/components/ui';
+import { Field, Modal, StatusPill } from '@/components/ui';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
-import { EditorSwitch } from '@/components/campaign/EditorWindow';
-import { AREA_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { CURSE_NEEDS_TEXT, CurseFields, NEW_CURSE } from '@/components/campaign/CurseFields';
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import { api } from '@/services/api';
@@ -185,39 +185,22 @@ export function IdentifyWindow({ entry, row, campaignId, characterId, refetch, o
   );
 }
 
-const CURSE_TEXT_MAX = 5000;
-
 /** Set or change a curse. `shown`: the row shows it already, so what reveals it is no question. */
 export function CurseWindow({ name, target, start, shown, campaignId, characterId, refetch, onClose }: WindowProps & { name: string; target: CurseRef; start: ItemCurse | null; shown: boolean }) {
   const { showToast } = useToast();
   const { busy, change } = useSecretChange(refetch);
-  const [curse, setCurse] = useState<ItemCurse>(start ?? { text: '', bindsAttunement: true, bindsWearing: false, revealOn: 'attune' });
+  const [curse, setCurse] = useState<ItemCurse>(start ?? NEW_CURSE);
   const [problem, setProblem] = useState<string | null>(null);
   const save = () => {
     const text = curse.text.trim();
-    if (!text) { setProblem('Say what the curse does.'); return; }
+    if (!text) { setProblem(CURSE_NEEDS_TEXT); return; }
     void change(() => api.setItemCurse(campaignId, characterId, target, { ...curse, text }), () => { showToast(`The curse of ${name} is set.`, 'success'); onClose(); });
   };
   return (
     <Modal open onClose={onClose} title="Curse" icon={Skull} size="sm" phoneSheet
       footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="soft-accent" loading={busy} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-6">
-        <Field label="What it does" error={problem ?? undefined} hint={shown ? 'The player reads this.' : 'The player reads this once the curse shows itself.'}>
-          {(props) => <Textarea {...props} className={AREA_BOX} rows={4} maxLength={CURSE_TEXT_MAX} value={curse.text} onChange={(e) => { setProblem(null); setCurse({ ...curse, text: e.target.value }); }} />}
-        </Field>
-        <EditorSwitch label="Holds the attunement" hint={`Only the ${DM} can end the attunement.`} checked={curse.bindsAttunement} onChange={(bindsAttunement) => setCurse({ ...curse, bindsAttunement })} />
-        <EditorSwitch label="Cannot be taken off" hint="Once worn or held, it stays on." checked={curse.bindsWearing} onChange={(bindsWearing) => setCurse({ ...curse, bindsWearing })} />
-        {!shown && (
-          <Field label="Shows itself">
-            {(props) => (
-              <Select {...props} className={SELECT_BOX} value={curse.revealOn} onChange={(e) => setCurse({ ...curse, revealOn: e.target.value as ItemCurse['revealOn'] })}>
-                <option value="attune">When attuned</option>
-                <option value="equip">When worn or held</option>
-                <option value="dm">{`When the ${DM} reveals it`}</option>
-              </Select>
-            )}
-          </Field>
-        )}
+        <CurseFields curse={curse} onChange={(next) => { setProblem(null); setCurse(next); }} problem={problem ?? undefined} shown={shown} />
       </div>
     </Modal>
   );

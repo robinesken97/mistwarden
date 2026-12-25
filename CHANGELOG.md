@@ -9,6 +9,25 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Page one of the printed sheet has the class features, feats and traits with what is filled in by hand: empty circles for uses, boxes for point pools and foretold rolls, and the dice and save DCs. Each of them is a row with its short sentence underneath. Where page one has no room for all of them, feats and traits start under the attacks, class features run on under them, and the rest opens page two, and the text of an imported book's feature is read from the library. Hit points, hit dice, death saves, exhaustion, inspiration and spell slots are empty fields. The print page has a choice of A4 or Letter.
 - What follows page one runs on in one flow: each block starts under the one before, a group that runs on says "continued" over its rows on the next page, and printed together with the sheet the spells stand in it under heads by level with their slots.
 
+### Added (first the action, then the target)
+- On a map with the character's token, a feature that asks for a saving throw (Breath Weapon, Intimidating Presence), a flask or an equipped net (also **Throw** on its Inventory row), Lay on Hands, a healer's kit and an antitoxin choose their target or area on the map. The server takes the use once, a flask past its throw is refused before anything is sent, and "Without target" is as before.
+
+### Added (the Library's windows)
+- **Give item** has a fold **Cursed** with the fields of the sheet's Curse window, so an item can be given with a curse its player does not know of, under its own name or an unidentified one.
+- The spell window has a field **Material** for the material component and its price, which the campaign's rule on materials reads at a cast.
+- The check of a book import also counts its creatures' lair actions, regional effects and characters of description.
+
+### Changed (the Library's windows)
+- The item, spell, creature and token template windows open on the name, except on a touch screen, where the keyboard would come up.
+- The creature window says itself that hit points are at least 1, and in the item window a die without a number means one of them.
+
+### Changed (the guides)
+- The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
+
+### Added (one line per feature)
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
+- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
+
 ### Added (first the spell, then the target)
 - On a map with the character's token, **Cast** on the sheet's Spells tab asks for its targets in the bar at the sheet's foot: a spell attack, each ray, a save, healing, an effect such as Bless, or the place of an area. Where a higher slot only takes more creatures, the bar holds the slot level. The slot, the components and the concentration count once, after the server has taken the cast, and a refused cast costs nothing. What the sheet has no slot, sorcery points or material for is not sent. "Without target" casts as before, but not after a cast no answer came for: the same target counts that one once. Healing dice that count at their highest at 0 hit points follow the chosen creatures.
 - The Metamagic options Careful, Empowered, Heightened and Twinned Spell are offered where the cast goes to targets. Careful and Heightened Spell ask first whom they are for, and Twinned Spell takes two targets. The menu shows what an option costs at each slot's level and turns off the levels the sorcery points do not reach, also where slots are asked about.
@@ -26,6 +45,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (one line per feature)
 - Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. The printed sheet shows it under each feature on page one.
 - A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
+- An ability score improvement is chosen on six tiles that are pressed, each with the score before and after, in place of a select. On a phone on its side head and foot are one line high, so the six scores stand whole.
 
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
@@ -2014,7 +2034,7 @@ The restore also takes back everything done since the upgrade. After going back,
 
 - **A Horror d100 roll is named for what it tests.** A click on STR rolls Effort, and the other characteristics roll Stamina, Idea, Luck, Agility, Charm and Knowledge, each at five times the characteristic. SIZ has no roll. See [Rolling from your sheet](docs/PLAYER_GUIDE.md#rolling-from-your-sheet).
 
-- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#party-tab--campaign-roster).
+- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#the-party-tab).
 
 - **Opening and saving a Horror d100 sheet changes only what you edit.** The editor used to work the derived numbers out again each time it opened.
 

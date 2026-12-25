@@ -30,12 +30,16 @@ describe('the builder on a small screen', () => {
     expect(await screen.findByText('Starting level')).toBeInTheDocument();
   });
 
-  it('a low window scrolls the top with the columns', () => {
+  it('a window that turns low (the on-screen keyboard) keeps the field that is typed in', () => {
+    const step = <StepColumns top={<p>Tiles</p>} aside={<p>Aside</p>}><input aria-label="Name" /></StepColumns>;
+    screenOf();
+    const { rerender } = render(step);
+    const field = screen.getByRole('textbox');
     screenOf('(max-height: 700px)');
-    render(<StepColumns top={<p>Tiles</p>} aside={<p>Aside</p>}><p>Body</p></StepColumns>);
-    const column = screen.getByText('Tiles').parentElement!;
-    expect(column).toContainElement(screen.getByText('Body'));
-    expect(column).toContainElement(screen.getByText('Aside'));
-    expect(column).toHaveClass('overflow-y-auto');
+    rerender(<StepColumns top={<p>Tiles</p>} aside={<p>Aside</p>}><input aria-label="Name" /></StepColumns>);
+    expect(screen.getByRole('textbox')).toBe(field);
+    const body = field.closest('[data-step-body]');
+    expect(body).toContainElement(screen.getByText('Tiles'));
+    expect(body).toHaveClass('[@media(max-height:700px)]:overflow-y-auto');
   });
 });

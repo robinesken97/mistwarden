@@ -108,11 +108,14 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           const bonus = totals[a] - state.base[a];
           return (
             <div key={a} title={main.has(a) ? `${capital(a)}, a main ability of your class.` : capital(a)}
-              className={cn('flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-2 pt-4 pb-3', main.has(a) && 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
+              className={cn('flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-2 pt-4 pb-3 short:pt-3', main.has(a) && 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
               <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
               {main.has(a) && <span className="sr-only">Class</span>}
-              <span className={cn(CAP, 'text-[2rem] leading-8 font-bold tabular-nums')}>{totals[a]}</span>
-              <span className={cn(CAP, 'text-sm font-semibold text-ink-secondary')}>{signed(abilityModifier(totals[a]))}</span>
+              {/* Beside each other on a low window, so the six tiles stand whole with their selects. */}
+              <span className="contents short:flex short:items-center short:gap-2">
+                <span className={cn(CAP, 'text-[2rem] leading-8 font-bold tabular-nums short:text-2xl')}>{totals[a]}</span>
+                <span className={cn(CAP, 'text-sm font-semibold text-ink-secondary')}>{signed(abilityModifier(totals[a]))}</span>
+              </span>
               {state.method === 'standard' || state.method === 'roll' ? (
                 <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className={cn(SELECT, 'pr-2! font-bold')}>
                   {[...new Set([...set6, state.base[a]])].sort((x, y) => y - x).map((v) => <option key={v} value={v}>{v}</option>)}

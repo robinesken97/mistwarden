@@ -12,6 +12,8 @@
 //   /dev/item-editor?spell    New spell with the sketch's content (bibliothek, ed-spell)
 //   /dev/item-editor?creature    New creature with the sketch's content (bibliothek, ed-creature)
 //   /dev/item-editor?give        the Give dialog with the sketch's party (bibliothek, dlg-give)
+//   /dev/item-editor?give=curse  the same, the fold Cursed open
+//   /dev/item-editor?give=srd    a cursed SRD item: no fold, a name asked for
 //   /dev/item-editor?template    New token template with the sketch's content (bibliothek, ed-tpl)
 // Item names are SRD 5.1.
 // ============================================
@@ -20,6 +22,7 @@ import { ItemForm } from '@/components/campaign/ItemEditor';
 import { SpellForm, type SpellDraft } from '@/components/campaign/SpellLibrary';
 import { CreatureForm } from '@/components/campaign/CreatureLibrary';
 import { GameSystem } from '@/types';
+import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { GiveDialog } from '@/components/campaign/ItemLibrary';
 import { CampaignContext } from '@/contexts/CampaignContext';
@@ -68,19 +71,26 @@ const query = typeof window !== 'undefined' ? new URLSearchParams(window.locatio
 const STATE = STATES[['cutlass', 'plate', 'cloak', 'shield'].find((k) => query.has(k)) ?? 'trident'];
 
 const SPELL: SpellDraft = {
-  id: null, scope: 'campaign', name: 'Harbour Mist', level: '2', school: 'Conjuration', castingTime: '1 action', range: '60 ft.', components: 'V, S',
+  id: null, scope: 'campaign', name: 'Harbour Mist', level: '2', school: 'Conjuration', castingTime: '1 action', range: '60 ft.', components: 'V, S, M', material: 'a pearl worth 100 gp',
   duration: '1 minute', concentration: true, ritual: false, description: 'A cold grey mist rolls in from the water and fills the area. It is heavily obscured.',
   shape: 'sphere', sizeFt: '20', widthFt: '5', element: 'cold',
 };
 
+const SRD_CURSED = query.get('give') === 'srd';
+
 function Give() {
   const queryClient = useQueryClient();
+  useEffect(() => {
+    if (query.get('give') !== 'curse') return;
+    const timer = setTimeout(() => [...document.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')].find((b) => b.textContent === 'Cursed')?.click(), 100);
+    return () => clearTimeout(timer);
+  }, []);
   queryClient.setQueryData(['campaign-roster', 'dev'], { roster: ['Sam', 'Kim', 'Alex'].map((userName, i) => ({
     userName, characters: [{ id: `c${i}`, name: ['Aldric', 'Mira', 'Odo'][i], tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' }],
   })) });
   return (
     <main className="min-h-page bg-canvas">
-      <GiveDialog campaignId="dev" giving={{ item: { id: 'potion', name: 'Potion of Healing', kind: 'potion' } as never, variant: {} as never }} onClose={() => {}} onGiven={() => {}} />
+      <GiveDialog campaignId="dev" giving={{ item: (SRD_CURSED ? { id: 'axe', name: 'Berserker Axe', kind: 'weapon' } : { id: 'potion', name: 'Potion of Healing', kind: 'potion' }) as never, variant: {} as never }} onClose={() => {}} onGiven={() => {}} />
     </main>
   );
 }
