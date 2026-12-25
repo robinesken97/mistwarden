@@ -1341,6 +1341,41 @@ describe('a condition of the scene, hidden and then shown', () => {
   });
 });
 
+/** Saves of a scene's conditions that come due as time passes (services/sceneSaves.ts): the DM's line alone, of a shown one too. */
+describe('saves of the scene that come due', () => {
+  const save = { ability: 'con', dc: 27, everyMinutes: 60 };
+  const maps = {} as Record<Who, unknown>;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+
+  beforeAll(async () => {
+    const list = [{ id: 's', label: 'Drizzle-Probe', shown: true, effects: [], save }, { id: 'h', label: 'Fumes-Probe', shown: false, effects: [], save }];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]), sceneConditions: toJson(list) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'time.pass', { minutes: 130 })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+    await broadcastMapData(getSocketInstance(), campaignId, await prisma.map.findUniqueOrThrow({ where: { id: mapId } }));
+    await barrier();
+    for (const who of WHO) maps[who] = heard[who].filter(([e]) => e === 'map.changed');
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { sceneConditions: toJson([]) } });
+  });
+
+  it('are told to the GM, so their absence below is meaningful', () => {
+    expect(live.gm.filter(([e]) => e === 'effect.hook').map(([, p]) => (p as { text: string }).text)).toEqual([expect.stringMatching(/^Drizzle-Probe: 2 saves due, DC 27/), expect.stringMatching(/^Fumes-Probe: 2 saves due, DC 27/)]);
+    expect(JSON.stringify(maps.gm)).toContain('"passedMinutes":10');
+  });
+
+  it.each(MEMBERS)('%s is sent no line, no map as the time passes, and of the save nothing at all', (who) => {
+    expect(live[who].map(([e]) => e).filter((e) => e === 'effect.hook' || e.startsWith('map'))).toEqual([]);
+    expect(maps[who]).toHaveLength(1);
+    expect(JSON.stringify(maps[who])).toContain('Drizzle-Probe');
+    expect(JSON.stringify([live[who], maps[who]])).not.toMatch(/Fumes-Probe|"save"|passedMinutes|everyMinutes|DC 27|"dc":27|saves? due/);
+  });
+});
+
 /**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. Only the
