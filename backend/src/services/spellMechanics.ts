@@ -139,8 +139,8 @@ const NOT_ON_CAST = new RegExp([
   String.raw`\byou\s+gain\s+the\s+following\s+benefits\b`,
   String.raw`\bcan\s+take\s+${DICE}\s+[a-z]+\s+damage\s+per\s+round\b`,
   String.raw`\bit\s+bites\b`,
-  // Damage of the turns to come only: the words stand before any amount.
-  String.raw`\bon\s+each\s+of\s+your\s+turns\b`,
+  // Damage of the turns to come only: the words stand before any amount. "... and on each of your turns thereafter" begins with the cast.
+  String.raw`\bon\s+each\s+of\s+your\s+turns\b(?!\s+thereafter)`,
   String.raw`\beach\s+round\s+on\s+your\s+turn\b`,
   String.raw`\bat\s+the\s+start\s+of\s+(?:each\s+of\s+)?(?:your|its|the\s+[a-z]+['’]s)\s+(?:next\s+)?turns?\b`,
   // Healing each time someone enters.

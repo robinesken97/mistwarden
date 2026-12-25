@@ -240,5 +240,6 @@ describe('a spared condition, a chosen second type, damage of later turns', () =
     'The target takes 3d6 fire damage. On each of your turns, you can use your action to deal the damage again.',
     'The target regains 4d8 + 2 hit points, and 1 hit point at the start of each of its turns.',
     'A creature that starts its turn in the cloud takes 3d8 poison damage.',
+    'When you cast it, and as a bonus action on each of your turns thereafter, you throw a test pebble that deals 2d6 fire damage.',
   ])('still rolls with the cast: %s', (text) => expect(parseSpellMechanics(text).noCastDamage).toBeUndefined());
 });
