@@ -5,8 +5,9 @@
  * it rolls, and only for a creature with a feature that fits its weapon; here its outcome follows once it is settled, and
  * once its damage is on. Nothing is written once the turn has passed or the attack was taken back.
  *
- * Its player is told only of what their own copy of the combat event tells them (services/combatEventView.ts): a hit, a
- * critical hit or a kill of a creature they are not sent opens nothing they or a request of theirs could learn it from.
+ * Its player is told only of what their own copy of the combat event tells them (services/combatEventView.ts). Of
+ * a creature they are not sent that is the hit and the critical hit of their own roll, never the kill: what a kill opened is
+ * the DM's alone, and neither they nor a request of theirs learn of it.
  */
 
 import type { Server } from 'socket.io';
@@ -25,11 +26,11 @@ const recordOf = (campaignId: string, event: CombatEvent): TurnEvent | undefined
   return combatants.find((c) => c.tokenId === currentTokenId)?.economy?.events?.find((e) => e.id === event.id);
 };
 
-/** What one copy of the event tells of its target; nothing of a masked one. */
+/** What one copy of the event tells: a hit and a critical hit of a masked target too, as its copy does; that it dropped only of one it names. */
 function happened(copy: CombatEvent | CombatEventSent | null | undefined): BonusEvent[] {
   const target = copy?.targets[0];
-  if (!target || 'masked' in target.creature || target.outcome !== 'hit') return [];
-  const zero = target.consequences?.some((c) => (c.kind === 'down' || c.kind === 'killed') && c.status === 'applied') === true;
+  if (target?.outcome !== 'hit') return [];
+  const zero = !('masked' in target.creature) && target.consequences?.some((c) => (c.kind === 'down' || c.kind === 'killed') && c.status === 'applied') === true;
   return ['hit', ...(target.critical || zero ? ['meleeCritOrZero' as const] : [])];
 }
 

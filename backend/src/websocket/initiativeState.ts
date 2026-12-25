@@ -138,7 +138,7 @@ export interface CountedAct {
   rays?: number;
   /** The effect Frenzy this attack put on (services/combatCosts.ts startFrenzy): taking the attack back takes it off. */
   frenzy?: string;
-  /** The feature that opened this bonus action attack, shove or grapple: once a turn. */
+  /** The feature that opened this bonus action attack, shove or grapple: once a turn. Sent to the DM alone (toldEconomy). */
   unlocked?: string;
 }
 
@@ -163,6 +163,8 @@ function withoutTrigger(economy: TurnEconomy): TurnEconomy {
 /** The economy as the DM (`all`) or the token's controller is sent it: what is open in place of what happened, on its own turn (`acting`) alone. `at`: where its token stands. */
 export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: boolean; acting: boolean; at?: { x: number; y: number } }): TurnEconomy {
   const { events: _events, straight: _straight, ...rest } = economy;
+  // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent.
+  if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, ...act }) => act);
   const open = acting ? openBonuses(economy, all, at) : [];
   return { ...rest, ...(open.length > 0 && { open }) };
 }

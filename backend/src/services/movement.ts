@@ -270,16 +270,16 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     : pathCostFt(token.position, straightPath(token.position, to), { feetPerSquare: map.feetPerSquare || 5, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult: new Set(), costly: new Map(), size: token.size, slowed: false }));
   const walk = (e: TurnEconomy) => straightWalk(e.straight, { from: token.position, to, feet: walkedFt, level: climbedFt === 0 }, map, e.counted?.length ?? 0);
   if (movementRule(map.campaign.automation) === 'manual') {
-    // No feet are counted, but a straight walk is read all the same; it is told only where a Dash opened something.
+    // No feet are counted, but a straight walk is read all the same. The order is sent again as after a counted move: a change of it stops a send still under way.
     let was: StraightWalk | undefined;
-    let told = false;
+    let own = false;
     const kept = changeEconomy(campaignId, token.id, (e) => {
       if (getState(campaignId).currentTokenId !== token.id) return null;
+      own = true;
       was = e.straight;
-      told = e.events?.some((event) => event.on.includes('dash')) === true;
       return withWalk(e, walk(e));
     });
-    return kept.ok && told ? { reserved: { campaignId, tokenId: token.id, feet: 0, turn: turnOf(getState(campaignId)), kind: 'walk', ...(was && { was }) } } : free;
+    return kept.ok && own ? { reserved: { campaignId, tokenId: token.id, feet: 0, turn: turnOf(getState(campaignId)), kind: 'walk', ...(was && { was }) } } : free;
   }
   const speeds = (await speedsOfTokens(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const feetPerSquare = map.feetPerSquare || 5;

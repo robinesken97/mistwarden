@@ -82,7 +82,7 @@ export interface CountedAct {
   group?: string;
   rays?: number;
   frenzy?: string;
-  /** The feature that opened this bonus action attack, shove or grapple. */
+  /** The feature that opened this bonus action attack, shove or grapple; to the DM alone. */
   unlocked?: string;
 }
 

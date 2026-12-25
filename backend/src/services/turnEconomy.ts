@@ -625,6 +625,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const contestId = randomUUID();
   let over: string | null = null;
   let pushFt: 5 | 10 = 5;
+  let ended = false;
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const mode = modeOf(automation, 'standardActions');
     const spend = spendsSlot(mode, data.spend);
@@ -644,12 +645,18 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
       }
       // Off its own turn no attacks are counted: the slot alone, as any standard action's.
       if (getState(actor.campaignId).currentTokenId !== data.tokenId) return spend && e.action ? used(e) : { ...e, ...(spend && { action: true }) };
-      if (mode === 'manual') return null;
+      if (mode === 'manual') {
+        // Nothing is counted, but a shove or grapple ends the straight walk before it, as an attack does.
+        if (!e.straight) return null;
+        const { straight: _straight, ...rest } = e;
+        ended = true;
+        return rest;
+      }
       const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count, contest: true }, spend);
       return problems.length > 0 ? used(economy) : economy;
     });
     if (!changed.ok) return changed;
-    if (spend || data.slot) await resendInitiativeState(io, actor.campaignId);
+    if (spend || data.slot || ended) await resendInitiativeState(io, actor.campaignId);
   }
 
   const held: HeldContest = {

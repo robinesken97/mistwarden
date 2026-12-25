@@ -41,7 +41,7 @@ import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
 import { playerController } from './effectClock';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { giveBack, giveRayBack, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { giveBack, giveRayBack, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
@@ -229,6 +229,8 @@ export interface TurnClaim {
   strict: boolean;
   /** What this attack can open (rules/effects/bonusAttacks.ts): recorded with it, in every mode. */
   hooks: TurnEvent['hooks'];
+  /** By hand: an attack or a cast that nothing counts, which ends the straight walk before it all the same. */
+  endsWalk?: boolean;
   /** A Frenzy attack in a rage: the character is in a frenzy from here on (startFrenzy). */
   frenzy: boolean;
 }
@@ -246,8 +248,9 @@ export async function turnClaim(
   if (gameSystem && gameSystem !== 'FIFTH_EDITION') return null;
   // By hand nothing is counted or asked for, but what an attack opens is told all the same.
   const manual = mode === 'manual';
-  if (manual && (request.kind !== 'attack' || request.spell || (request.bonus && request.bonus !== 'unlocked'))) return null;
   const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', hooks: [], frenzy: false };
+  if (manual) claim.endsWalk = !(request.kind === 'attack' && request.reaction);
+  if (manual && (request.kind !== 'attack' || request.spell || (request.bonus && request.bonus !== 'unlocked'))) return claim;
   const problem = (text: string | null) => { if (text) claim.problems.push(text); };
 
   if (request.spell) {
@@ -293,7 +296,7 @@ export async function turnClaim(
     claim.cost = { kind: 'bonusAttack', by, wants: { do: 'attack', feature: request.feature, attack: facts, all: role === 'GM', at: actor.position } };
     return claim;
   }
-  if (manual && by) return null;
+  if (manual && by) return claim;
   if (by) {
     const missing = bonusProblem(by, facts, sheet, held);
     problem(missing);
@@ -326,12 +329,18 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   const { cost } = claim;
   const state = getState(campaignId);
   const ownTurn = state.currentTokenId === tokenId;
-  const counts = inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 : cost?.kind === 'cast' && cost.slot === 'reaction');
+  // Nothing is open off its own turn (contest.start says the same).
+  if (cost?.kind === 'bonusAttack' && cost.by === 'unlocked' && !ownTurn && inFight(state, tokenId)) {
+    return claim.strict ? { ok: false, error: NOT_OPEN } : { ok: true, warnings: [...claim.problems, NOT_OPEN], undo: null };
+  }
+  const walk = !cost && claim.endsWalk ? state.combatants.find((c) => c.tokenId === tokenId)?.economy?.straight : undefined;
+  const counts = inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
   let open: OpenBonus | undefined;
   const counted = changeEconomy(campaignId, tokenId, (before) => {
     const e: TurnEconomy = claim.hooks.length > 0 ? { ...before, events: [...(before.events ?? []), { id: eventId, on: ['attackAction'], hooks: claim.hooks }] } : before;
+    if (walk) delete e.straight;
     if (!cost) return e;
     const { economy, problems, open: taken } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.length > 0) return problems[0];
@@ -341,7 +350,10 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   });
   if (!counted.ok) return counted;
   // A ray refused nothing and counted nothing where the cast is over its rays: nothing to give back then.
-  const back = cost?.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof counted.economy) => giveRayBack(e, cost.group)) : (e: typeof counted.economy) => giveBack(e, eventId);
+  const back = cost?.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof counted.economy) => giveRayBack(e, cost.group)) : (e: typeof counted.economy) => {
+    const given = giveBack(e, eventId);
+    return walk && !e.straight ? { ...(given ?? e), straight: walk } : given;
+  };
   return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }) };
 }
 

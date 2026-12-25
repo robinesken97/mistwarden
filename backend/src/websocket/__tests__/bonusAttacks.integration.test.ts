@@ -11,7 +11,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, getState, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
+import { clearAllState, clearState, flushCombatStates, getState, loadCombatStates, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 import { clearContests } from '../../services/turnEconomy';
 
 jest.setTimeout(30000);
@@ -211,22 +211,55 @@ describe('what opens a bonus action attack', () => {
     expect(await unlocked({ targetTokenId: 'mira' })).toMatchObject({ ok: true });
   });
 
-  it('of a creature the player is not sent is told to the DM alone, and the player is refused in the same words', async () => {
+  it('of a creature the player is not sent: the critical hit of their own roll is told, as the event tells it', async () => {
     await feat({ on: 'meleeCritOrZero', unlock: { do: 'attack' } });
-    await place({ troll: { visible: false, conditions: ['Paralyzed'], hp: { current: 3, max: 9, temp: 0 } } });
+    await place({ troll: { visible: false, conditions: ['Paralyzed'] } });
+    await swing({ ...HIT, autoCrit: true }, gm);
+    expect(await openTo('player')).toEqual([{ feature: 'Test Feat', do: 'attack' }]);
+    expect(await unlocked({ targetTokenId: 'mira' })).toMatchObject({ ok: true });
+  });
+
+  it('of a creature the player is not sent: a kill is told to the DM alone, and leaves no trace once the DM takes it', async () => {
+    await feat({ on: 'meleeCritOrZero', unlock: { do: 'attack' } });
+    await place({ troll: { visible: false, hp: { current: 3, max: 9, temp: 0 } } });
     orders.player.length = 0;
-    const { eventId } = await swing({ ...HIT, autoCrit: true }, gm);
-    await until(() => economy()!.events?.[0].on, (on) => on?.includes('meleeCritOrZero') === true);
-    const before = orders.player.length;
-    if (eventId) await call(gm, 'combat.apply', { eventId });
+    const secret = /"(open|events|hidden|unlocked)"/;
+    await swing(HIT, gm);
     expect(await openTo('gm')).toEqual([{ feature: 'Test Feat', do: 'attack', hidden: true }]);
+    expect(economy()!.events).toMatchObject([{ on: ['attackAction', 'hit', 'meleeCritOrZero'], hidden: ['meleeCritOrZero'] }]);
     await new Promise((r) => setTimeout(r, 150));
-    for (const order of orders.player) expect(JSON.stringify(order)).not.toMatch(/"(open|events|hidden)"/);
-    expect(orders.player.slice(before).filter((o) => JSON.stringify(o) === JSON.stringify(orders.player[before - 1]))).toHaveLength(0);
+    for (const order of orders.player) expect(JSON.stringify(order)).not.toMatch(secret);
     // Nor in an answer to a request of theirs.
-    expect(JSON.stringify(await call(player, 'economy.equip', { tokenId: 'brann', change: 'weapon' }))).not.toMatch(/"(open|events|hidden)"/);
+    expect(JSON.stringify(await call(player, 'economy.equip', { tokenId: 'brann', change: 'weapon' }))).not.toMatch(secret);
     expect(await unlocked({ targetTokenId: 'mira' })).toEqual({ ok: false, error: NOT_OPEN });
     expect(await unlocked({ targetTokenId: 'mira' }, gm)).toMatchObject({ ok: true });
+    // The bonus attack stood before everyone; by what it was opened is the DM's to know.
+    expect((await until(() => sent('player'), (e) => e?.bonus === true))?.counted).toHaveLength(2);
+    expect((await until(() => sent('gm'), (e) => e?.bonus === true))?.counted?.[1].unlocked).toBe('Test Feat');
+    expect(JSON.stringify(await call(player, 'economy.equip', { tokenId: 'brann', change: 'weapon' }))).not.toMatch(secret);
+    for (const order of orders.player) expect(JSON.stringify(order)).not.toMatch(secret);
+  });
+
+  it('never names to the player what opened one, a visible creature\'s neither, so that its absence says nothing', async () => {
+    await feat({ on: 'attackAction', unlock: { do: 'attack' } });
+    await swing(HIT);
+    await unlocked();
+    expect((await until(() => sent('gm'), (e) => e?.bonus === true))?.counted?.[1].unlocked).toBe('Test Feat');
+    expect((await until(() => sent('player'), (e) => e?.bonus === true))?.counted?.[1]).not.toHaveProperty('unlocked');
+  });
+
+  it('is still open after a restart in the middle of the turn, and one that was taken stays taken', async () => {
+    await feat({ on: 'attackAction', unlock: { do: 'attack' } });
+    const restart = async () => { await flushCombatStates(); clearAllState(); await loadCombatStates(); };
+    await swing(HIT);
+    await restart();
+    orders.player.length = 0;
+    player.emit('initiative.request_state');
+    expect(await openTo('player')).toEqual([{ feature: 'Test Feat', do: 'attack' }]);
+    expect(await unlocked()).toMatchObject({ ok: true });
+    await restart();
+    expect(await unlocked()).toMatchObject({ ok: false });
+    expect(economy()).toMatchObject({ bonus: true, counted: [{ took: 'attack' }, { took: 'bonus', unlocked: 'Test Feat' }] });
   });
 
   it('goes with the attack taken back, leaves none where it was refused or on another\'s turn, and ends with the turn', async () => {
@@ -240,7 +273,8 @@ describe('what opens a bonus action attack', () => {
     fight('mira');
     await swing(HIT);
     expect(economy()?.events).toBeUndefined();
-    expect(await unlocked()).toMatchObject({ ok: true });
+    expect(await unlocked()).toEqual({ ok: false, error: NOT_OPEN });
+    expect(await unlocked({}, gm)).toMatchObject({ ok: true, warning: NOT_OPEN });
     expect(economy()?.bonus ?? false).toBe(false);
     fight();
     await swing(HIT);
@@ -312,6 +346,41 @@ describe('after the Dash action', () => {
     gm.emit('token.move.end', { tokenId: 'brann', mapId, x: 6, y: 5, placeAnyway: true });
     await new Promise((r) => setTimeout(r, 300));
     expect(await lastDamage((await unlocked()).eventId!)).toMatchObject({ total: 5 });
+  });
+
+  it('sends the order again after every move by hand, with no Dash too', async () => {
+    await automation('auto', { movement: 'manual' });
+    fight();
+    for (const list of Object.values(orders)) list.length = 0;
+    await drop(2, 5);
+    for (const who of ['gm', 'player', 'other'] as const) expect((await until(() => orders[who].length, (n) => n > 0))).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['an attack', () => swing(HIT)],
+    ['a bonus attack of another kind', () => swing({ ...HIT, bonus: 'feature' })],
+    ['a cast', () => call(player, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'brann', targetTokenIds: [], spell: { name: 'Test Spell', slotLevel: 1 } })],
+    ['a grapple', () => shove({ kind: 'grapple', shove: undefined, slot: undefined })],
+  ])('by hand %s ends the straight walk before it, and is not counted', async (_name, act) => {
+    await automation('manual', { attackDamage: 'auto', effects: 'auto', movement: 'auto' });
+    fight();
+    await dash();
+    await drop(4, 5);
+    expect((await until(() => sent('player')?.open, (o) => o?.[0].damage === 5))?.[0].damage).toBe(5);
+    expect(await act()).toMatchObject({ ok: true });
+    expect((await until(() => sent('player')?.open, (o) => !o?.[0].damage))?.[0]).toEqual({ feature: 'Test Feat', do: 'attack' });
+    expect(economy()).not.toHaveProperty('counted');
+    expect(await lastDamage((await unlocked()).eventId!)).toMatchObject({ total: 5 });
+  });
+
+  it('a secret attack of the DM\'s in between shows in nothing', async () => {
+    await automation('manual', { attackDamage: 'auto', effects: 'auto', movement: 'auto' });
+    fight();
+    await dash();
+    await drop(4, 5);
+    await until(() => sent('player')?.open, (o) => o?.[0].damage === 5);
+    expect(await swing({ ...HIT, secret: true }, gm)).toMatchObject({ ok: true });
+    expect(economy()).toHaveProperty('straight');
   });
 
   it.each([[true, 10], [false, 5]])('a shove takes the bonus action and pushes further after a straight walk (%s: %i feet)', async (straight, feet) => {

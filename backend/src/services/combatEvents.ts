@@ -898,7 +898,7 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
   });
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
   const unseen = member.role === 'GM' && request.secret === true;
-  if (claim && unseen) { claim.cost = null; claim.hooks = []; claim.frenzy = false; }
+  if (claim && unseen) { claim.cost = null; claim.hooks = []; claim.endsWalk = false; claim.frenzy = false; }
   const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, groupThisTurn);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
