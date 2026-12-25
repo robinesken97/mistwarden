@@ -8,6 +8,9 @@
  */
 
 import { describe, it, expect, afterEach } from 'vitest';
+import { render } from '@testing-library/react';
+import { createElement } from 'react';
+import { ClassRing } from '../../components/character/builder/originSteps';
 import indexCss from '../../index.css?raw';
 import { PRESET_THEMES, applyThemeColors } from '../../themes';
 
@@ -47,5 +50,14 @@ describe('a ring token on a light disc', () => {
     const asItIs = indexCss.indexOf("[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); }");
     expect(darkened).toBeGreaterThan(-1);
     expect(asItIs).toBeGreaterThan(darkened);
+  });
+});
+
+describe('a class ring in its own colour', () => {
+  it('takes the disc rule, so a light theme darkens it', () => {
+    const ring = render(createElement(ClassRing, { name: 'Paladin' })).container.firstElementChild as HTMLElement;
+    expect(ring.classList).toContain('symbol-disc');
+    expect(ring.classList).toContain('border-(--disc-ring)');
+    expect(ring.style.getPropertyValue('--ring')).toBe('#f0d98a');
   });
 });
