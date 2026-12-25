@@ -45,10 +45,10 @@ export function libraryRowForReader<T extends { source: string; description: str
   return !readsText && row.source.startsWith(IMPORT_SOURCE_PREFIX) ? { ...row, description: null } : row;
 }
 
-/** A class or subclass as this reader may read it: an imported one without its texts, its numbers kept. Added for Mistwarden on 2026-12-06. */
-export function classRowForReader<T extends { source: string; description: string; featureTexts: unknown }>(
+/** A class or subclass as this reader may read it: an imported one without its texts and its features' short lines, its numbers kept. Added for Mistwarden on 2026-12-06. */
+export function classRowForReader<T extends { source: string; description: string; featureTexts: unknown; shorts: unknown }>(
   row: T,
   readsText: boolean,
-): T | (Omit<T, 'description' | 'featureTexts'> & { description: null; featureTexts: null }) {
-  return !readsText && row.source.startsWith(IMPORT_SOURCE_PREFIX) ? { ...row, description: null, featureTexts: null } : row;
+): T | (Omit<T, 'description' | 'featureTexts' | 'shorts'> & { description: null; featureTexts: null; shorts: null }) {
+  return !readsText && row.source.startsWith(IMPORT_SOURCE_PREFIX) ? { ...row, description: null, featureTexts: null, shorts: null } : row;
 }

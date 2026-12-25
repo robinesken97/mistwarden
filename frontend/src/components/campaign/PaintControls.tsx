@@ -129,7 +129,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
   const drag = useCardDrag();
   const { tool } = settings;
   const swatches = (label: string, slot: 'colour' | 'second') => (
-    <ColourGrid label={label} columns={6} swatches={PAINT_COLOURS} value={settings[slot]} onChange={(value) => onSettingsChange({ [slot]: value })} />
+    <ColourGrid label={label} swatches={PAINT_COLOURS} value={settings[slot]} onChange={(value) => onSettingsChange({ [slot]: value })} />
   );
 
   return (

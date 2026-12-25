@@ -358,3 +358,22 @@ describe('a carried flask', () => {
     expect([carriedFlask(stored, 'Acid (vial)'), carriedFlask(stored, 'Holy Water'), carriedFlask(stored, 'Longsword')]).toEqual([null, null, null]);
   });
 });
+
+describe('an equipped net', () => {
+  const nets = (row: object, proficient = true) => deriveAttacks({ stats: { dexterity: { score: 14 } }, proficiencyBonus: 3, inventory: [{ name: 'Net', ...row }] }, [], undefined, { proficient: () => proficient }).filter((a) => a.name !== 'Unarmed Strike');
+
+  it('is an attack with no damage, thrown 5/15', () => {
+    expect(nets({ equipped: true }).map((a) => [a.name, a.attackBonus, a.damageRoll, a.damageType, a.range, a.properties])).toEqual([['Net', 5, '', '', 15, ['special', 'thrown', 'range 5/15']]]);
+    expect(nets({ equipped: true }, false)[0]!.attackBonus).toBe(2);
+  });
+
+  it('is one attack for a character with two: its row says no count', () => {
+    const two: SourcedModifier = { source: { kind: 'feature', name: 'Extra Attack' }, effectName: 'Extra Attack', modifier: { kind: 'attackCount', count: 2 } };
+    const rows = deriveAttacks({ stats: { dexterity: { score: 14 } }, proficiencyBonus: 3, inventory: [{ name: 'Net', equipped: true }, { name: 'Longbow', equipped: true }] }, [two]);
+    expect(rows.map((a) => [a.name, a.attacksPerAction?.count])).toEqual(expect.arrayContaining([['Longbow', 2], ['Net', undefined]]));
+  });
+
+  it('is none while it lies in the pack', () => {
+    expect(nets({ equipped: false })).toEqual([]);
+  });
+});

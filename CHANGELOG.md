@@ -4,6 +4,25 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (first the action, then the target)
+- On a map with the character's token, a feature that asks for a saving throw (Breath Weapon, Intimidating Presence), a flask or an equipped net (also **Throw** on its Inventory row), Lay on Hands, a healer's kit and an antitoxin choose their target or area on the map. The server takes the use once, a flask past its throw is refused before anything is sent, and "Without target" is as before.
+
+### Added (the Library's windows)
+- **Give item** has a fold **Cursed** with the fields of the sheet's Curse window, so an item can be given with a curse its player does not know of, under its own name or an unidentified one.
+- The spell window has a field **Material** for the material component and its price, which the campaign's rule on materials reads at a cast.
+- The check of a book import also counts its creatures' lair actions, regional effects and characters of description.
+
+### Changed (the Library's windows)
+- The item, spell, creature and token template windows open on the name, except on a touch screen, where the keyboard would come up.
+- The creature window says itself that hit points are at least 1, and in the item window a die without a number means one of them.
+
+### Changed (the guides)
+- The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
+
+### Added (one line per feature)
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
+- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
+
 ### Added (first the spell, then the target)
 - Level-up opens in the character builder's step frame, with the step rail, the choices in a head line and the footer of the builder, and an ability improvement is picked on the builder's six score tiles. An opened background row in the builder no longer says its skills twice. Every step has the builder's rows: hit points and the summary show what changes as was and new figures, new features open to their text with their choices under them, spells are counted against what the level gives, and an error of saving stands over the footer.
 - On a map with the character's token, **Cast** on the sheet's Spells tab asks for its targets in the bar at the sheet's foot: a spell attack, each ray, a save, healing, an effect such as Bless, or the place of an area. Where a higher slot only takes more creatures, the bar holds the slot level. The slot, the components and the concentration count once, after the server has taken the cast, and a refused cast costs nothing. What the sheet has no slot, sorcery points or material for is not sent. "Without target" casts as before, but not after a cast no answer came for: the same target counts that one once. Healing dice that count at their highest at 0 hit points follow the chosen creatures.
@@ -14,6 +33,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (map tools, Draw and Mapmaker)
 - The cards of DM tools, Draw, Mapmaker, Fit the grid, Display, Spirit Layer and the View menu have the approved look: tools as a grid of symbols, seldom used actions behind "...", Fit the grid as its own window.
+- **Colours** stand in the same six columns on every card. Draw has Brown and Pink, Lights Blood Red, Deep Blue and Rose; Walls no longer lists Yellow, which the wheel still picks.
 
 ### Changed (the character builder)
 - The builder and New character have the look of the rest of the app: a rail of steps with the choices still open, what is chosen in the head, rows instead of cards, and closing with something chosen asks whether to save a draft first.
@@ -2009,7 +2029,7 @@ The restore also takes back everything done since the upgrade. After going back,
 
 - **A Horror d100 roll is named for what it tests.** A click on STR rolls Effort, and the other characteristics roll Stamina, Idea, Luck, Agility, Charm and Knowledge, each at five times the characteristic. SIZ has no roll. See [Rolling from your sheet](docs/PLAYER_GUIDE.md#rolling-from-your-sheet).
 
-- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#party-tab--campaign-roster).
+- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#the-party-tab).
 
 - **Opening and saving a Horror d100 sheet changes only what you edit.** The editor used to work the derived numbers out again each time it opened.
 

@@ -15,13 +15,13 @@ import { usesCombatEvents } from '@/utils/combatCast';
 import type { RiderSpend } from '@/utils/sheetMechanics';
 import type { WeaponAttackInput, WeaponAttackOptions } from '@/utils/combatRequests';
 import { attackerWeapon } from '@/utils/rules/attackAutomation';
-import type { AttackReach } from '@/utils/rules/effects/attacks';
+import { carriedFlask, type AttackReach } from '@/utils/rules/effects/attacks';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import { effectsOn } from '@/utils/rules/targetContext';
 import type { RollMode } from '@/utils/rollModes';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
-import { judgeTarget, reachFtOf } from './reach';
+import { judgeTarget, reachFtOf, reachOfAll } from './reach';
 import { whenHit } from './hits';
 import { decidePress, sendPress, weaponPress, type HitAsk, type NoPress, type Pressed, type PressBuilt, type PressSend } from './request';
 
@@ -77,6 +77,8 @@ export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore)
     return {
       ctx: { mapId, actorTokenId: table.attacker.id, secret: !!secret, gm: role === 'GM' },
       situationOf,
+      /** Past the far end of `reach`, as the map says it. */
+      outOf: (targetId: string, reach: AttackReach) => reachOfAll(drawnTable(table), reach).get(targetId) === 'out',
       decide: (press: Pressed | NoPress) => decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press),
       ask: (request: CombatRequest & CombatTurnFields) => socket.requestCombat(request, true),
     };
@@ -85,6 +87,7 @@ export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore)
 
 export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: ((uses: readonly RiderSpend[]) => Promise<boolean>) | undefined): Aim | null {
   const place = useAimPlace(props, core);
+  const { data } = core;
 
   const aim = useCallback<Aim>((source, reach, rowOf, today) => {
     if (!place) return today();
@@ -96,23 +99,27 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
       if (decision.hint) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
       return today();
     }
+    const send = sendPress({
+      pressed: decision.pressed,
+      turn: rowOf(null).turn,
+      ask: place.ask,
+      after: (built, [eventId]) => {
+        const row = sent;
+        if (row) whenHit(eventId, () => {
+          if (row.once.length && recordRiders) void recordRiders(row.once);
+          row.hit(built);
+        });
+      },
+    });
+    // The server refuses a player's flask past its throw (services/thrownFlasks.ts): said here, with nothing sent.
+    const thrown = !place.ctx.gm && !!carriedFlask(data, source.name);
     chooseTargets({
       ...place.ctx, source: { ...source, sheet: props.character.id }, mode: 'normal',
       need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
-      send: sendPress({
-        pressed: decision.pressed,
-        turn: rowOf(null).turn,
-        ask: place.ask,
-        after: (built, [eventId]) => {
-          const row = sent;
-          if (row) whenHit(eventId, () => {
-            if (row.once.length && recordRiders) void recordRiders(row.once);
-            row.hit(built);
-          });
-        },
-      }),
+      send: (targets, area, how) => (thrown && place.outOf(targets[0], reach)
+        ? Promise.resolve({ ok: false, error: 'Out of reach.', unsent: true }) : send(targets, area, how)),
     });
-  }, [place, recordRiders, props.character.id]);
+  }, [place, data, recordRiders, props.character.id]);
 
   return place ? aim : null;
 }

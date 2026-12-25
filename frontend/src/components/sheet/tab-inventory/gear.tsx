@@ -60,11 +60,11 @@ export function useTableItems(socket: typeof socketClient | undefined, character
     try { await work(); } finally { out.current = false; setBusy(false); }
   };
   /** Sends one use and says what came of it; true where the server took it. */
-  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean }, onWhom: string): Promise<boolean> => {
+  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
     let done = false;
     await once(async () => {
       const answer = await socket!.applyItem({ characterId, itemIndex: index, itemName: name, ...how });
-      if (!answer.ok) { showToast(sentence(answer.error), 'error'); return; }
+      if (!answer.ok) { refused(sentence(answer.error)); return; }
       done = true;
       if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
       if (answer.warning) showToast(sentence(answer.warning), 'warning');

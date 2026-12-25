@@ -841,6 +841,7 @@ erDiagram
         GameSystem gameSystem
         json progression
         json featureTexts
+        json shorts
         string createdById FK
         string campaignId FK
     }
@@ -852,6 +853,7 @@ erDiagram
         string source
         json progression
         json featureTexts
+        json shorts
         string createdById FK
         string campaignId FK
     }
@@ -862,6 +864,7 @@ erDiagram
         string source
         json data
         json featureTexts
+        json shorts
         string createdById FK
         string campaignId FK
     }
@@ -872,6 +875,7 @@ erDiagram
         string source
         json data
         json featureTexts
+        json shorts
         string createdById FK
         string campaignId FK
     }
@@ -882,6 +886,7 @@ erDiagram
         string source
         json data
         json featureTexts
+        json shorts
         string createdById FK
         string campaignId FK
     }

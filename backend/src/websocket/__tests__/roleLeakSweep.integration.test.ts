@@ -1289,6 +1289,61 @@ describe('a library table, its roll and the gift of it', () => {
 });
 
 /**
+ * The short lines a book's class, subclass, species and feat bring (`shorts`, services/shortLine.ts) go with their texts: the DM's
+ * alone, until the campaign lets its players read imported texts.
+ */
+describe('the short line of an imported feature', () => {
+  const SOURCE = `custom:short-${runId}`;
+  const NAME = `Shortbook ${runId}`;
+  const LINE = `Glows for ${runId}.`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  let urls: string[];
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const row = { name: NAME, source: SOURCE, shorts: { Glow: LINE } };
+    const progression = { features: [{ level: 3, name: 'Glow' }], levels: [] };
+    const cls = await prisma.classTemplate.create({ data: { ...row, progression } });
+    await prisma.subclassTemplate.create({ data: { ...row, className: NAME, progression } });
+    await prisma.speciesTemplate.create({ data: { ...row, data: { traits: ['Glow'] } } });
+    await prisma.backgroundTemplate.create({ data: { ...row, data: { feature: 'Glow' } } });
+    await prisma.featTemplate.create({ data: { ...row, data: {} } });
+    await prisma.librarySource.create({ data: { tag: SOURCE, edition: '2014' } });
+    urls = [`/api/campaigns/${campaignId}/classes`, `/api/campaigns/${campaignId}/classes/${cls.id}`, `/api/campaigns/${campaignId}/character-options?all=1`, '/api/character-options?all=1'];
+  });
+  afterAll(async () => {
+    const where = { where: { source: SOURCE } };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: false } });
+    await Promise.all([prisma.classTemplate.deleteMany(where), prisma.subclassTemplate.deleteMany(where), prisma.speciesTemplate.deleteMany(where),
+      prisma.backgroundTemplate.deleteMany(where), prisma.featTemplate.deleteMany(where), prisma.librarySource.deleteMany({ where: { tag: SOURCE } })]);
+  });
+  const read = async (who: Who) => {
+    const all = await Promise.all(urls.map((url) => agents[who].get(url)));
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    return JSON.stringify(all.map((r) => r.body));
+  };
+  const lines = (text: string) => text.split(LINE).length - 1;
+
+  it('reaches the DM for the class, its subclass, the species, the background and the feat', async () => {
+    expect(lines(await read('gm'))).toBe(5);
+  });
+
+  it.each(MEMBERS)('%s is sent the entries without it', async (who) => {
+    const text = await read(who);
+    expect(text).toContain(NAME);
+    expect(lines(text)).toBe(0);
+  });
+
+  it('reaches the players with the texts once the campaign shows them', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: true } });
+    for (const who of MEMBERS) expect(lines(await read(who))).toBe(5);
+  });
+});
+
+/**
  * A condition of the scene the DM keeps to themselves (utils/sceneConditions.ts), then shows: hidden, no member is sent an event,
  * the entry or the word that there is one, and Alice's Perception against a creature rolls as without it.
  */

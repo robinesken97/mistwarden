@@ -55,7 +55,7 @@ it("carries the campaign's own classes and subclasses there and back with their 
   await prisma.campaignMembership.create({ data: { userId, campaignId: source.id, role: 'GM', characterIds: [] } });
   await prisma.classTemplate.createMany({
     data: [
-      { name: `Lamplighter ${run}`, source: 'custom:homebrew', campaignId: source.id, createdById: userId, progression, description: 'Keeps the lamps.', featureTexts: { 'Lantern Sense': 'You see by lamplight.' } },
+      { name: `Lamplighter ${run}`, source: 'custom:homebrew', campaignId: source.id, createdById: userId, progression, description: 'Keeps the lamps.', featureTexts: { 'Lantern Sense': 'You see by lamplight.' }, shorts: { 'Lantern Sense': 'You see in dim light.' } },
       { name: `Server Class ${run}`, source: 'custom', campaignId: null, createdById: userId, progression },
       { name: `SRD Class ${run}`, source: 'srd', campaignId: null, progression },
     ],
@@ -75,7 +75,7 @@ it("carries the campaign's own classes and subclasses there and back with their 
   const classes = await prisma.classTemplate.findMany({ where: { campaignId: result.campaignId } });
   expect(classes).toEqual([expect.objectContaining({
     name: `Lamplighter ${run}`, source: 'custom:homebrew', createdById: userId, description: 'Keeps the lamps.',
-    featureTexts: { 'Lantern Sense': 'You see by lamplight.' }, progression,
+    featureTexts: { 'Lantern Sense': 'You see by lamplight.' }, shorts: { 'Lantern Sense': 'You see in dim light.' }, progression,
   })]);
   const subclasses = await prisma.subclassTemplate.findMany({ where: { campaignId: result.campaignId } });
   expect(subclasses).toEqual([expect.objectContaining({ name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', progression: { features: [{ level: 3, name: 'Bright Wick', listSpells: ['Fireball'] }] } })]);
@@ -114,7 +114,7 @@ it("carries the campaign's own species, backgrounds and feats with their sources
   const source = await createTestCampaign(userId, { name: 'Optionbook' });
   await prisma.campaignMembership.create({ data: { userId, campaignId: source.id, role: 'GM', characterIds: [] } });
   const own = { campaignId: source.id, createdById: userId };
-  await prisma.speciesTemplate.create({ data: { ...own, name: `Lampkin ${run}`, source: 'custom:homebrew', data: { speed: 25, traits: ['Glow'] }, featureTexts: { Glow: 'You shed dim light.' } } });
+  await prisma.speciesTemplate.create({ data: { ...own, name: `Lampkin ${run}`, source: 'custom:homebrew', data: { speed: 25, traits: ['Glow'] }, featureTexts: { Glow: 'You shed dim light.' }, shorts: { Glow: 'You glow.' } } });
   await prisma.speciesTemplate.create({ data: { name: `Server Kin ${run}`, data: {} } });
   await prisma.backgroundTemplate.create({ data: { ...own, name: `Wickmaker ${run}`, data: { skills: ['Arcana'], skillChoices: { count: 2, from: ['History', 'Insight', 'Religion'] }, gold: 10 } } });
   await prisma.featTemplate.create({ data: { ...own, name: `Steady Flame ${run}`, data: { prerequisite: 'None', uses: { max: 2, recharge: 'short' } }, description: 'You keep it lit.' } });
@@ -125,7 +125,7 @@ it("carries the campaign's own species, backgrounds and feats with their sources
   const result = await importCampaign(file, userId);
   expect(result.warnings.filter((w) => /species|background|feat/i.test(w))).toEqual([]);
   expect(await prisma.speciesTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({
-    name: `Lampkin ${run}`, source: 'custom:homebrew', createdById: userId, featureTexts: { Glow: 'You shed dim light.' }, data: expect.objectContaining({ speed: 25 }),
+    name: `Lampkin ${run}`, source: 'custom:homebrew', createdById: userId, featureTexts: { Glow: 'You shed dim light.' }, shorts: { Glow: 'You glow.' }, data: expect.objectContaining({ speed: 25 }),
   })]);
   expect(await prisma.backgroundTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Wickmaker ${run}`, data: expect.objectContaining({ gold: 10, skillChoices: { count: 2, from: ['History', 'Insight', 'Religion'] } }) })]);
   expect(await prisma.featTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Steady Flame ${run}`, description: 'You keep it lit.', data: expect.objectContaining({ uses: { max: 2, recharge: 'short' } }) })]);

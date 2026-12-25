@@ -21,6 +21,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useCompactLayout } from '@/contexts/LayoutContext';
+import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { dialogOpened, nextOpening } from '@/components/campaign/compact/sheetHistory';
 
 const FOCUSABLE_SELECTORS = [
@@ -71,6 +72,11 @@ export interface FocusTrapOptions {
    * answers Back itself does (compact/BottomSheet.tsx).
    */
   closesOnBack?: boolean;
+}
+
+/** Marks the field a window opens on. Not on a touch screen, where the on-screen keyboard would jump up over the window. */
+export function useAutofocusMark(): { 'data-autofocus'?: '' } {
+  return useCoarsePointer() ? {} : { 'data-autofocus': '' };
 }
 
 /**

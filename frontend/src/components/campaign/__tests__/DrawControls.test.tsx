@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import DrawControls, { type DrawControlsProps } from '../DrawControls';
+import DrawControls, { drawSwatches, type DrawControlsProps } from '../DrawControls';
 import { DEFAULT_DRAW_SETTINGS } from '../map/tools/useDrawTool';
 import { choose, pressMore, radio, switchOf, turn } from '@/test/railCards';
 
@@ -156,5 +156,15 @@ describe('a player who may not draw', () => {
     expect(screen.getByText('Drawing is off for now. You can erase only your own.')).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Tool' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clear mine' })).toBeEnabled();
+  });
+});
+
+describe('the colour grids of the cards', () => {
+  it('fill whole rows of six, the wheel included', async () => {
+    const { PAINT_COLOURS } = await import('../map/paint/paintColours');
+    const { GRID_SWATCHES } = await import('../map/mapControlItems');
+    const { WALL_PRESET_COLORS } = await import('../GmWallControls');
+    const { LIGHT_SWATCHES } = await import('../GmLightControls');
+    for (const palette of [drawSwatches('#123456'), PAINT_COLOURS, GRID_SWATCHES, WALL_PRESET_COLORS, LIGHT_SWATCHES]) expect((palette.length + 1) % 6).toBe(0);
   });
 });
