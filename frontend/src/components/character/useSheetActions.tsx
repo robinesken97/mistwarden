@@ -490,7 +490,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
       const charged = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
       if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, charged.overchannelUsed ?? 0);
-      const used = usesUp ? withoutMaterials(charged, readMaterial(charged).takes) : charged;
+      // Read again on the sheet as stored: gone meanwhile (cast from a second page), it refuses the cast as a slot that is gone does.
+      const now = usesUp ? readMaterial(charged) : null;
+      if (now?.missing) throw new Error(`${now.missing}.`);
+      const used = now ? withoutMaterials(charged, now.takes) : charged;
       return concentrates ? startConcentration(used, concentrates).sheet : used;
     };
     // Overchannel: the cast's own damage roll at its most.

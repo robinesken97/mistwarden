@@ -1067,8 +1067,14 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     }
     return { ...done, ...told };
   } finally {
-    // So does the turn: an attack or cast that failed with no die rolled took nothing.
-    if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll) && counted.undo?.()) await resendInitiativeState(io, campaignId);
+    // So do the turn and the material: an attack or cast that failed with no die rolled took nothing.
+    if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll)) {
+      if (counted.undo?.()) await resendInitiativeState(io, campaignId);
+      if (spent) await bestEffort('combat.material', async () => {
+        const back = await materials?.giveBack?.();
+        if (back) await emitCharacterUpdated(campaignId, back, { characterId: back.id, userId: member.userId, tokensChanged: false });
+      });
+    }
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);
   }
@@ -1343,6 +1349,7 @@ async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: 
   const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, await gripReroll(asked.actor, event, hit));
   if (!rolled) return false;
   event.damage = rolled;
+  if (hit.knockOut) target.knockOut = true;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
   await damageTarget(campaignId, event, token, target, rolled.parts, 'half', hit.traits, acts, hit.knockOut === true);
   return true;
@@ -1620,7 +1627,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   if (damage.amount === 0) {
     await prisma.$transaction((tx) => dealt(tx, 0));
   } else if (creature.characterId) {
-    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed }) => dealt(tx, taken, told, keptBy, killed));
+    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed }) => dealt(tx, taken, told, keptBy, killed), target.knockOut === true);
   } else {
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));

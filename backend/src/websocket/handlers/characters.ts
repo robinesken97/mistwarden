@@ -107,6 +107,8 @@ type HpApplied = {
   buffered?: true;
   /** Relentless Endurance: the character stands at 1 hit point and the use is spent (`used`), or its player may choose so (`offered`). `damage` is what got through. */
   endured?: { as: 'used' | 'offered'; damage: number };
+  /** This change killed it outright by the table's rule (Instant Death), and the sheet says so. */
+  killed?: true;
   /** Instant Death by the table's rule, not written: for the GMs to mark. */
   outright?: true;
   /** The form whose hit points the change took to 0: off the sheet, for formEnded to carry through. */
@@ -128,19 +130,26 @@ function withDeathSaves(
   mode: AutomationMode,
   critical = false,
   instantDeath = false,
+  knockOut = false,
 ): HpApplied {
   if (gameSystem !== 'FIFTH_EDITION') return applied;
   const fall = { before: hp.before, after: applied.hp.current, damage: hp.damageThrough, max: applied.hp.max };
   const features = enduresFall(applied.data, fall);
-  const outright = instantDeath && killsOutright(fall) && !sheetIsDead(applied.data);
+  // SRD 5.1, Knocking a Creature Out: the blow that brings it to 0 leaves it unconscious and stable, however hard.
+  const knockedOut = knockOut && fall.before > 0 && fall.after <= 0;
+  const outright = instantDeath && !knockedOut && killsOutright(fall) && !sheetIsDead(applied.data);
   if (outright && mode === 'auto') {
     const proposed: DeathSaves = { successes: 0, failures: 3 };
-    return { ...applied, data: { ...applied.data, deathSaves: proposed }, deathSave: { proposed, reason: critical ? 'critical' : 'damage', applied: true, ...deathSaveStatus(proposed) } };
+    return { ...applied, killed: true, data: { ...applied.data, deathSaves: proposed }, deathSave: { proposed, reason: critical ? 'critical' : 'damage', applied: true, ...deathSaveStatus(proposed) } };
   }
   if (features && mode !== 'auto') return { ...applied, endured: { as: 'offered', damage: hp.damageThrough } };
   if (features) {
     const { features: _templates, ...rest } = applied.data;
     return { ...applied, data: { ...rest, featuresAndTraits: features, hp: { ...applied.data.hp, current: 1 } }, hp: { ...applied.hp, current: 1 }, endured: { as: 'used', damage: hp.damageThrough } };
+  }
+  if (instantDeath && knockedOut && mode === 'auto') {
+    const proposed: DeathSaves = { successes: 3, failures: 0 };
+    return { ...applied, data: { ...applied.data, deathSaves: proposed }, deathSave: { proposed, reason: 'stabilized', applied: true, ...deathSaveStatus(proposed) } };
   }
   // Manual works the outcome out as suggest does, never stores it, and only says it.
   const deathSave = deathSavesAfterHitPoints({ ...hp, after: applied.hp.current }, applied.data.deathSaves, mode === 'manual' ? 'suggest' : mode, critical);
@@ -158,10 +167,6 @@ function withSaveOwed(read: unknown, applied: HpApplied, stoodAt: number | null,
   const more = applied.endured?.as === 'used' && stoodAt !== null ? applied.endured.damage + 1 - stoodAt : 0;
   return withConcentrationSaveAsShown(more ? withCurrentHp(read, stoodAt! + more) : read, applied.data, shown === null ? null : shown + more, byTable);
 }
-
-/** Whether this change killed the character by itself: it was above 0 or alive there, and the sheet is dead now by the table's instant death. */
-const killsOutrightNow = (read: unknown, applied: HpApplied): boolean =>
-  applied.deathSave?.applied === true && applied.deathSave.dead && (hpCurrentOf(read) ?? 1) > 0;
 
 /** What the GMs are told of an instant death the campaign leaves to them. */
 const DIES_OUTRIGHT = 'the damage left over at 0 hit points reaches the hit point maximum: the rules say the character dies';
@@ -196,6 +201,7 @@ function applyHpDelta(
   buffers = false,
   maxBonus = 0,
   instantDeath = false,
+  knockOut = false,
 ): HpApplied | Refusal {
   const charData = stored as CharacterHpData;
   switch (gameSystem) {
@@ -228,13 +234,13 @@ function applyHpDelta(
           hp: { current, max, temp, ...(!met.ended && { form: { current: met.form.current, max: met.form.maximum } }) },
           ...(warded && warded.absorbed > 0 && { buffered: true as const }),
           ...(met.ended && { formEnded: form }),
-        }, { before, damageThrough: met.through }, mode, critical, instantDeath);
+        }, { before, damageThrough: met.through }, mode, critical, instantDeath, knockOut);
       }
       const { current, temp } = applyHitPointChange({ current: before, max, temp: heldTemp }, change);
       const hp = temp !== heldTemp ? { ...charData.hp, current, temporary: temp } : { ...charData.hp, current };
       // The damage neither a buffer pool nor temporary hit points took.
       const damageThrough = change < 0 ? -change - (heldTemp - temp) : 0;
-      return withDeathSaves(gameSystem, { data: { ...sheet, hp }, hp: { current, max, temp, ...formHp(form) }, ...(warded && warded.absorbed > 0 && { buffered: true as const }) }, { before, damageThrough }, mode, critical, instantDeath);
+      return withDeathSaves(gameSystem, { data: { ...sheet, hp }, hp: { current, max, temp, ...formHp(form) }, ...(warded && warded.absorbed > 0 && { buffered: true as const }) }, { before, damageThrough }, mode, critical, instantDeath, knockOut);
     }
     case 'HORROR_D100': {
       if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {
@@ -552,7 +558,7 @@ const killedCharacter = (character: Pick<Character, 'id' | 'name'>): KilledCreat
  * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
  * and the same sends. False when the character has no hit points to change.
  */
-export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null, /** A critical hit: two death save failures at 0 hit points (services/combatEvents.ts). */ critical = false, /** Run last in the transaction that writes the change: a throw takes it back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, change: { taken: number; gained: number; /** `taken` or `gained`, whichever it was, as who is sent the hit points is told it (services/sheetHp.ts hitPointsSent). */ told: number; /** The feature that kept it at 1 hit point, for the DMs (combatEvent.ts `byTraits`). */ keptBy: string | null; /** It died outright (Instant Death). */ killed: boolean }) => Promise<void>): Promise<{ taken: number; /** The hit points healing gave, its own and its form's: a maximum caps it. */ gained: number; defense: HitDefense | null; secret: boolean; /** It is dead, so the healing gave nothing. */ dead?: true } | false> {
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null, /** A critical hit: two death save failures at 0 hit points (services/combatEvents.ts). */ critical = false, /** Run last in the transaction that writes the change: a throw takes it back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, change: { taken: number; gained: number; /** `taken` or `gained`, whichever it was, as who is sent the hit points is told it (services/sheetHp.ts hitPointsSent). */ told: number; /** The feature that kept it at 1 hit point, for the DMs (combatEvent.ts `byTraits`). */ keptBy: string | null; /** It died outright (Instant Death). */ killed: boolean }) => Promise<void>, /** The blow knocks out instead of killing (a combat event's `knockOut`). */ knockOut = false): Promise<{ taken: number; /** The hit points healing gave, its own and its form's: a maximum caps it. */ gained: number; defense: HitDefense | null; secret: boolean; /** It is dead, so the healing gave nothing. */ dead?: true } | false> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const { mode, instantDeath } = await zeroRules(campaignId, character.gameSystem);
@@ -566,7 +572,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     // Healing gives a dead character nothing (sheetIsDead); reviving it is the GM's, by the hit points themselves.
     const dead = delta > 0 && character.gameSystem === 'FIFTH_EDITION' && sheetIsDead(read);
     const change = hitBy ? 0 - hitBy.amount : dead ? 0 : delta;
-    const applied = applyHpDelta(character.gameSystem, read, change, mode, critical, buffers, bonus.all, instantDeath);
+    const applied = applyHpDelta(character.gameSystem, read, change, mode, critical, buffers, bonus.all, instantDeath, knockOut);
     if ('error' in applied) return null;
     const before = hpCurrentOf(read);
     const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, before, before === null ? null : toldHp(read, before, bonus), true) : applied.data;
@@ -578,7 +584,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     const toldChange = toldHp(read, applied.hp.current, bonus) - toldHp(read, stood, bonus);
     // Damage without the hit points lost above the maximum they know. At 0 whole: they see everything gone, as after any blow larger than what was left.
     const unseen = applied.hp.current > 0 ? stood - applied.hp.current + toldChange : 0;
-    await within?.(tx, { taken: -change, gained, told: change < 0 ? Math.max(0, -change - unseen) : Math.max(0, toldChange) + inForm, keptBy: applied.endured?.as === 'used' ? RELENTLESS_ENDURANCE : null, killed: killsOutrightNow(read, applied) });
+    await within?.(tx, { taken: -change, gained, told: change < 0 ? Math.max(0, -change - unseen) : Math.max(0, toldChange) + inForm, keptBy: applied.endured?.as === 'used' ? RELENTLESS_ENDURANCE : null, killed: applied.killed === true });
     return { ...applied, updated, gained, owesSave: data !== applied.data || applied.buffered === true || applied.endured?.as === 'used', taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, stoodSheet: read, dead };
   });
   if (!outcome) return false;

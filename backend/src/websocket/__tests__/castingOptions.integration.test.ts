@@ -14,6 +14,7 @@
 
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import * as dice from '../../services/dice';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser } from '../../__tests__/helpers/db';
@@ -259,6 +260,23 @@ describe('material components at a cast', () => {
     expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
     expect(await left()).toEqual([]);
   });
+
+  it.each([['a healing', { kind: 'heal', targetTokenIds: ['a'], heal: { expression: '1d4' } }], ['an attack', { kind: 'attack', targetTokenId: 'a', roll: { expression: '1d20+5' } }]])(
+    'come back where %s could not be rolled after they were taken', async (_what, over) => {
+      await table('costly', 'auto');
+      const request = { mapId, actorTokenId: 'pc', spell: { name: MEND, slotLevel: 3 }, ...over };
+      for (const quantity of [1, 2]) {
+        await carries([{ ...opal, quantity }, { name: 'Rope' }]);
+        const roll = jest.spyOn(dice, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'no dice' });
+        try {
+          expect(await alice.timeout(10000).emitWithAck('combat.request', request)).toMatchObject({ ok: false, error: expect.stringContaining('could not be rolled') });
+          expect(roll).toHaveBeenCalledTimes(1);
+        } finally {
+          roll.mockRestore();
+        }
+        expect((await left()).sort()).toEqual([['Blue opal', quantity], ['Rope', undefined]]);
+      }
+    });
 
   it('without a price are asked for by "all" alone, and a pouch stands in; not for a cast from an item, a spell gone on with, or by a creature without a sheet', async () => {
     await carries([]);

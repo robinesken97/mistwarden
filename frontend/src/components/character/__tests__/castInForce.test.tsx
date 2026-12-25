@@ -21,18 +21,20 @@ const data = (expended = 0) => ({
   spellcasting: { slots: { '1': { total: 4, expended }, '3': { total: 2, expended: 0 } } },
 }) as unknown as FifthEditionCharacterData;
 
-function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean; gm?: boolean; rules?: Record<string, unknown>; inventory?: unknown[] } = {}) {
+function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean; gm?: boolean; rules?: Record<string, unknown>; inventory?: unknown[]; /** What another page has left of it by now. */ storedInventory?: unknown[] } = {}) {
   /** What happened, in order. */
   const order: string[] = [];
   /** The chat lines, each with whether it went to the DMs only. */
   const lines: [string, boolean][] = [];
   let stored = { id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data: { ...data(opts.expended), ...(opts.inventory && { inventory: opts.inventory }) } } as unknown as Character;
+  const opened = stored;
+  if (opts.storedInventory) stored = { ...stored, data: { ...stored.data, inventory: opts.storedInventory } } as unknown as Character;
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => { order.push('saved'); stored = { ...stored, data: body.data } as unknown as Character; return { character: stored }; });
   const emitEffectApply = vi.fn(async (_request: EffectApplyRequest): Promise<EffectApplyAck> => { order.push('applied'); return opts.answer ?? { ok: true, applied: ['fx'], pending: [] }; });
   const socket = { emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
   const hook = renderHook(() => {
-    const [held, setCharacter] = useState(stored);
+    const [held, setCharacter] = useState(opened);
     return useSheetActions({
       character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation, rules: opts.rules } as never,
       logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; },
@@ -221,5 +223,13 @@ describe('a cast that uses up a material component', () => {
     await lacking.cast(mending);
     expect(lacking.inventory()).toEqual([{ name: 'Rope' }]);
     expect(lacking.problem()).toMatch(/^Missing material component: a blue opal/);
+  });
+
+  it('is refused where another page has used the material up meanwhile: no slot, no dice, no line', async () => {
+    const { cast, order, inventory: now, problem } = setup({ rules: costly, inventory, storedInventory: [{ name: 'Rope' }] });
+    await cast({ ...mending, damage: { expression: '1d4', purpose: 'x' } });
+    expect(order).toEqual([]);
+    expect(now()).toEqual([{ name: 'Rope' }]);
+    expect(problem()).toMatch(/^Missing material component: a blue opal/);
   });
 });

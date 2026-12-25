@@ -253,6 +253,8 @@ export interface CombatTarget {
    * everyone else as any other success (combatEventView.ts): that it was left out would tell what it is.
    */
   leftOut?: (typeof SAVE_LEFT_OUT)[number];
+  /** GMs only: the hit on it was made to knock out (`knockOut` of the request), which a character's hit points read as the damage lands. */
+  knockOut?: true;
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
   traitsNotRolled?: string[];
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */

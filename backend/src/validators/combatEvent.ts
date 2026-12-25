@@ -272,6 +272,7 @@ const target = z.object({
   heal: z.object({ amount, applied: z.boolean(), told: amount.optional(), withheld: z.enum(['undead', 'construct']).optional() }).strict().optional(),
   consequences: consequences.optional(),
   reactions: reactions.optional(),
+  knockOut: z.literal(true).optional(),
   pending: z.literal(true).optional(),
   added: z.literal(true).optional(),
   passedBy: name.optional(),
