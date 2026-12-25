@@ -10,13 +10,14 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Award } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { ListScroll, PictureGroup, Value } from '@/components/common/ChangeList';
 import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import Modal, { ModalLead, OVER_FOOTER } from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { elementSymbol } from '@/components/ui/nameSymbol';
 import { useToast } from '@/contexts/ToastContext';
 import { usePending } from '@/hooks/usePending';
 import api from '@/services/api';
@@ -48,6 +49,7 @@ export function awardId(tokenIds: readonly string[]): string {
 /** Read when it is opened, never from an earlier look: sheets and stat blocks change. */
 const FRESH = { staleTime: 0, gcTime: 0, retry: false } as const;
 const points = (n: number) => `${n.toLocaleString()} XP`;
+const withTrophy = (text: string) => <span className="flex items-center gap-1.5">{elementSymbol('xp')}<span className="[text-box:trim-both_cap_alphabetic]">{text}</span></span>;
 const toggled = (set: ReadonlySet<string>, id: string, on: boolean) => { const next = new Set(set); if (on) next.add(id); else next.delete(id); return next; };
 
 export default function AwardXp({ campaignId, creatures: offered, onClose }: { campaignId: string; creatures: readonly XpCreature[]; onClose: () => void }) {
@@ -110,7 +112,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
   const problem = error ?? (failed && (apiErrorMessage(failed) ?? 'The XP could not be worked out.'));
   return (
     <Modal
-      icon={Award}
+      icon={Trophy}
       open
       onClose={onClose}
       title="Award XP"
@@ -140,7 +142,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
                   id: c.tokenId,
                   lead: token ? <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative /> : undefined,
                   title: c.name,
-                  line: c.points === null ? 'XP unknown, counted as none.' : points(c.points),
+                  line: c.points === null ? 'XP unknown, counted as none.' : withTrophy(points(c.points)),
                   trailing: <OnOff label={`${c.name} counts`} checked={counting.has(c.tokenId)} disabled={busy} onChange={(on) => { setError(null); setCounting((set) => toggled(set, c.tokenId, on)); }} hit44 />,
                 };
               })}
@@ -152,7 +154,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
                 id: c.id,
                 lead: <CombatantPicture entry={{ name: c.name, imageUrl: c.imageUrl ?? '', type: 'player', disposition: null, characterId: c.id }} down={false} slot decorative />,
                 title: c.name,
-                line: why.has(c.id) ? `${why.get(c.id)}.` : left.has(c.id) ? 'Takes no part.' : share && sharing.has(c.id) ? `Gets ${points(share.each)}` : undefined,
+                line: why.has(c.id) ? `${why.get(c.id)}.` : left.has(c.id) ? 'Takes no part.' : share && sharing.has(c.id) ? withTrophy(`Gets ${points(share.each)}`) : undefined,
                 off: why.has(c.id),
                 trailing: <OnOff label={`${c.name} shares`} checked={!why.has(c.id) && !left.has(c.id)} disabled={busy || why.has(c.id)} onChange={(on) => { setError(null); setLeft((set) => toggled(set, c.id, !on)); }} hit44 />,
               }))}
@@ -160,7 +162,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
             {now.data && (
               <RowGroup title="Total">
                 <div role="status">
-                  <Row title="Sum" line={share && share.rest > 0 ? `${points(share.rest)} left over after rounding down.` : undefined} trailing={<Value>{points(now.data.sum)}</Value>} />
+                  <Row title="Sum" line={share && share.rest > 0 ? `${points(share.rest)} left over after rounding down.` : undefined} trailing={<Value>{withTrophy(points(now.data.sum))}</Value>} />
                 </div>
               </RowGroup>
             )}

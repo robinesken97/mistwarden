@@ -259,7 +259,7 @@ export default function PdfViewer({ url, name, onFail }: PdfViewerProps) {
         {!shown && (
           <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-ink-secondary">
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            Loading…
+            Loading.
           </div>
         )}
         {width > 0 &&

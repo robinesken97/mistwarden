@@ -391,6 +391,11 @@ const inventoryItemSchema = z.object({
   // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon; one row each (rules/effects/attacks.ts markedWeapons).
   pactWeapon: z.literal(true).optional(),
   sacredWeapon: z.literal(true).optional(),
+  // Mistwarden (2026-12-25): the option of a feature that is in the item (rules/effects/imbue.ts); set by POST /api/characters/:id/choices.
+  imbued: z.object({
+    feature: shortText.min(1).max(220), option: shortText.min(1).max(CHOICE_TEXT_MAX), name: shortText.min(1).max(CHOICE_TEXT_MAX), order: z.number().int().min(0).max(1_000_000),
+    bonus: z.number().int().min(1).max(3).optional(), attunement: z.literal(true).optional(), effects: featureEffectFields.effects,
+  }).optional(),
   // Mistwarden (2026-12-25): the curse the item has, once it has shown itself.
   curse: rowCurseSchema.optional(),
   itemSpells: z.object({

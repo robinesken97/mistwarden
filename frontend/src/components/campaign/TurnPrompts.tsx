@@ -72,6 +72,7 @@ import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import { withSymbol } from '@/components/ui/nameSymbol';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const GREY_RING = spellSymbol(null).ring;
@@ -322,7 +323,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
         {side === 'target' && (
           <>
             <ChoiceSegments label={`${who.name} rolls`} hideLabel value={skill} onChange={setSkill} className={TRACK_SEG}
-              options={(['athletics', 'acrobatics'] as const).map((k) => { const n = bonus('target', k); return [k, n === null ? skillLabel(k) : `${skillLabel(k)} ${formatModifier(n)}`] as const; })} />
+              options={(['athletics', 'acrobatics'] as const).map((k) => { const n = bonus('target', k); return [k, withSymbol(k, n === null ? skillLabel(k) : `${skillLabel(k)} ${formatModifier(n)}`, 'skill')] as const; })} />
             <Hint>The target chooses which skill answers. Higher total wins, a tie keeps the target free.</Hint>
           </>
         )}

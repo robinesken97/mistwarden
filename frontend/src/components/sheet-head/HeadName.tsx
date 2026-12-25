@@ -9,6 +9,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
+import { creatureParts, identityParts, type Identity } from '@/components/campaign/identityParts';
 import { INK, INK_ROW } from './types';
 
 import HeadPill, { type ModePill } from './HeadPill';
@@ -17,7 +18,9 @@ import { SKETCH_LINE } from './InkIcon';
 interface HeadNameProps {
   name: string;
   /** "Human", "Paladin 5": one part each. */
-  type?: ReactNode[];
+  type?: string[];
+  /** A character's line with its symbols, in place of `type`. */
+  identity?: Identity;
   pill?: string | ModePill;
   /** State rings (and a "+10" pill), then the head's buttons (IconButton ghost size="hit"). */
   rings?: ReactNode;
@@ -28,8 +31,9 @@ interface HeadNameProps {
   leading?: ReactNode;
 }
 
-export default function HeadName({ name, type, pill, rings, buttons, creature, leading }: HeadNameProps) {
+export default function HeadName({ name, type, identity, pill, rings, buttons, creature, leading }: HeadNameProps) {
   const box = useRef<HTMLDivElement>(null);
+  const parts = identity ? identityParts(identity) : creatureParts(type ?? []);
   const [wide, setWide] = useState(false);
 
   useLayoutEffect(() => {
@@ -52,9 +56,9 @@ export default function HeadName({ name, type, pill, rings, buttons, creature, l
     const slot = root.querySelector('[data-head-slot]');
     if (slot) watch.observe(slot);
     return () => watch.disconnect();
-  }, [type, rings, buttons]);
+  }, [type, identity, rings, buttons]);
 
-  const typed = !!type && type.length > 0;
+  const typed = parts.length > 0;
   // Nothing but the name in the whole head: 16 px of ink above and below it, the owner gives 12 of the upper ones.
   const bare = !typed && !rings && !buttons;
   const head = (
@@ -69,9 +73,9 @@ export default function HeadName({ name, type, pill, rings, buttons, creature, l
         )}
       </div>
       {typed && (
-        <div className={cn('parts-line col-start-1 row-start-2 mt-3 text-sm', creature && '[&_.library-row-parts]:w-[calc(100%+0.4375rem)]!', wide && !creature && 'col-span-2')}>
+        <div className={cn('parts-line col-start-1 row-start-2 mt-3 text-sm [--row-l2:.625rem]', creature && '[&_.library-row-parts]:w-[calc(100%+0.4375rem)]!', wide && !creature && 'col-span-2')}>
           <p className="library-row-parts">
-            {type.map((part, i) => <span key={i}>{part}</span>)}
+            {parts.map((part, i) => <span key={i}>{part}</span>)}
           </p>
         </div>
       )}

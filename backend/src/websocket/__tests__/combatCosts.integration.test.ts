@@ -13,7 +13,8 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { toJson } from '../../utils/prisma-json';
 import { emitCharacterUpdated } from '../utils';
 import { clearState, getState, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
-import { HELPED_AGAINST } from '../../services/turnEconomy';
+import { changeEconomy, HELPED_AGAINST } from '../../services/turnEconomy';
+import { giveBack } from '../../services/turnCosts';
 import * as combatCosts from '../../services/combatCosts';
 
 jest.setTimeout(30000);
@@ -157,6 +158,63 @@ describe('a net after another weapon in the same Attack action', () => {
     fight();
     await swing({}, gm);
     expect(await net({}, gm)).toMatchObject({ ok: true, warning: expect.stringContaining(ALONE) });
+  });
+});
+
+describe('a weapon with the loading property', () => {
+  const bolt = (extra: Extra = {}, socket = player) => swing({ weapon: { name: 'Light Crossbow' }, weaponAttack: { range: 80, properties: ['Ammunition', 'Loading', 'Two-handed'] }, ...extra }, socket);
+  const LOADED = 'A weapon with the loading property makes one shot an action, whatever the number of attacks';
+
+  it('shoots once with the Attack action, which keeps its other attacks for another weapon; the DM is told', async () => {
+    expect(await bolt()).toMatchObject({ ok: true });
+    expect(await bolt()).toEqual({ ok: false, error: LOADED });
+    // Refused: nothing taken.
+    expect(economy()).toMatchObject({ attacks: { left: 1, of: 2 }, counted: [expect.anything()] });
+    expect(await swing()).toMatchObject({ ok: true });
+    fight();
+    await bolt({}, gm);
+    expect(await bolt({}, gm)).toMatchObject({ ok: true, warning: expect.stringContaining(LOADED) });
+  });
+
+  it('is warned of in suggest, and not looked at by hand', async () => {
+    await automation('suggest');
+    await bolt();
+    expect(await bolt()).toMatchObject({ ok: true, warning: LOADED });
+    await automation('manual');
+    fight();
+    await bolt();
+    expect((await bolt()).warning).toBeUndefined();
+  });
+
+  it('shoots again with Haste\'s action and with Action Surge\'s, and once with each of two such weapons', async () => {
+    await setSheet({ activeEffects: [{ name: 'Haste' }] });
+    expect((await bolt()).ok).toBe(true);
+    expect((await bolt()).ok).toBe(true);
+    expect(economy()).toMatchObject({ hasteUsed: true, attacks: { left: 1, of: 2 } });
+    expect(await bolt()).toEqual({ ok: false, error: LOADED });
+    await setSheet({});
+    fight();
+    await bolt();
+    setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'brann' ? { ...c, economy: { ...c.economy!, action: false, surged: true } } : c)) });
+    const second = await bolt();
+    // Taken back, the first action's attack is still there, and the shot of the free one.
+    changeEconomy(campaignId, 'brann', (e) => giveBack(e, second.eventId!));
+    expect(economy()).toMatchObject({ action: false, attacks: { left: 1, of: 2 } });
+    expect((await bolt()).ok).toBe(true);
+    expect(await bolt()).toEqual({ ok: false, error: LOADED });
+    // What both actions have left: one attack each.
+    for (let i = 0; i < 2; i++) expect((await swing()).ok).toBe(true);
+    expect((await swing()).ok).toBe(false);
+    await setSheet({ inventory: [{ name: 'Light Crossbow', quantity: 2 }] });
+    fight();
+    for (let i = 0; i < 2; i++) expect((await bolt()).ok).toBe(true);
+  });
+
+  it('does not bind what a stat block\'s Multiattack says', async () => {
+    const actions = [{ name: 'Multiattack', description: 'The scout makes two light crossbow attacks.' }, { name: 'Light Crossbow', description: 'Ranged Weapon Attack: +5 to hit' }];
+    await place({ mira: { statBlock: { ac: 10, actions } } });
+    fight('mira');
+    for (let i = 0; i < 2; i++) expect(await bolt({ actorTokenId: 'mira' }, other)).toMatchObject({ ok: true });
   });
 });
 

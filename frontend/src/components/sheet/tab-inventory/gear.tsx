@@ -8,6 +8,7 @@
 import { useRef, useState } from 'react';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { EditorField } from '@/components/campaign/EditorWindow';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
@@ -19,7 +20,7 @@ import type { socketClient } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
-import { itemDisplayName } from '@/utils/libraryRowContent';
+import { carriedGlyph, itemDisplayName } from '@/utils/libraryRowContent';
 import { rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { basicPoisonEffect, usedGearOf, type UsedGear } from '@/utils/rules/itemUse';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -116,7 +117,8 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
       {choices.length === 0 ? <Hint className="text-center">No slashing or piercing weapon and no ammunition to coat.</Hint> : (
         <EditorField label={label} hint={gear === 'healersKit' && own && !marked ? 'Select the creature on the map first.' : undefined}>
-          <Select aria-label={label} className={SELECT_BOX} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus>
+          <Select aria-label={label} className={SELECT_BOX} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus
+            optionIcon={poison ? (v, closed) => { const weapon = inventory.find((i) => i.name === v); return weapon ? <SymbolGlyph src={carriedGlyph(weapon)} className={closed ? 'size-3.5' : 'size-4'} /> : null; } : undefined}>
             {choices.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
           </Select>
         </EditorField>

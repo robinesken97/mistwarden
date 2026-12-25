@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /** What a phone, or a low window, must still reach in the builder: the level of an own class, and all under the ability tiles. */
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -37,6 +38,18 @@ describe('the builder on a small screen', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: /Background/ }))[0]);
     await userEvent.click(await screen.findByRole('button', { name: /Acolyte/ }));
     expect(screen.getAllByText('Insight')).toHaveLength(1);
+  });
+
+  it('parts two columns by a hairline, none with one column or on a phone', () => {
+    const divider = (node: ReactElement, phone = false) => {
+      screenOf(phone ? '(max-width: 639px)' : '');
+      const { container, unmount } = render(node);
+      const found = container.querySelectorAll('[data-divider]').length;
+      unmount();
+      return found;
+    };
+    const two = <StepColumns aside={<p>Aside</p>}><p>List</p></StepColumns>;
+    expect([divider(two), divider(<StepColumns><p>List</p></StepColumns>), divider(two, true)]).toEqual([1, 0, 0]);
   });
 
   it('a window that turns low (the on-screen keyboard) keeps the field that is typed in', () => {

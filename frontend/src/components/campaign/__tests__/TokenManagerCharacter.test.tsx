@@ -80,7 +80,7 @@ const sent = () => api.addToken.mock.calls[0][2];
 it('links a Player token to the character picked, named after it and controlled by its owner', async () => {
   await choosePlayer();
   chooseOption(screen.getByLabelText('Character'), 'char-aldra');
-  expect(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…')).toHaveValue('Aldra');
+  expect(screen.getByPlaceholderText('e.g. Goblin, Party Wizard')).toHaveValue('Aldra');
   expect(screen.getByLabelText('Controlled by')).toHaveValue('pia');
 
   await userEvent.click(screen.getByRole('button', { name: 'Create' }));
@@ -96,7 +96,7 @@ it('names each character with its owner', async () => {
 
 it('keeps a name already typed, and leaves a DM\'s character with nobody controlling it', async () => {
   await choosePlayer();
-  await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…'), 'Mayor Hollis');
+  await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard'), 'Mayor Hollis');
   chooseOption(screen.getByLabelText('Character'), 'char-mayor');
   await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 

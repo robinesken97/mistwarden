@@ -37,7 +37,7 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
   return (
     <div className="space-y-1 pl-1">
       <p className="text-[9px] text-ink-muted">
-        Enter each skill as the creature&apos;s stat block prints it; nothing is worked out from the scores.
+        Enter each skill as the creature&apos;s stat block prints it. Nothing is worked out from the scores.
       </p>
       {names.length === 0 && <p className="py-1 text-[10px] text-ink-muted">No skills yet.</p>}
       {names.map((name) => (
@@ -75,7 +75,7 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
           value={newSkill}
           maxLength={STAT_BLOCK_LIMITS.maxBonusKeyLength}
           disabled={full}
-          placeholder="Add a skill…"
+          placeholder="Add a skill"
           onChange={(e) => setNewSkill(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {

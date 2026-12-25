@@ -1714,3 +1714,38 @@ describe('the ? key', () => {
     chat.remove();
   });
 });
+
+describe('arrows with a submenu of the token menu open', () => {
+  const openSize = () => {
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 5, 10));
+    select('tok-goblin');
+    theMap().focus();
+    press('Enter');
+    fireEvent.click(screen.getByRole('button', { name: /^Size/ }));
+    return screen.getByRole('group', { name: 'Size' });
+  };
+
+  it('move no token from a choice', () => {
+    const submenu = openSize();
+    const choice = submenu.querySelector('button')!;
+    choice.focus();
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']) pressOn(document.activeElement!, key);
+    expect(sentOf('token.move.end')).toEqual([]);
+  });
+
+  it('move no token where the focus stayed on the map, as after a click that gives a button none', () => {
+    openSize();
+    theMap().focus();
+    for (const key of ['ArrowRight', 'ArrowDown']) pressOn(theMap(), key);
+    expect(sentOf('token.move.end')).toEqual([]);
+  });
+
+  it('move no token from the menu itself', () => {
+    const submenu = openSize();
+    submenu.setAttribute('tabindex', '-1');
+    submenu.focus();
+    for (const key of ['ArrowRight', 'ArrowDown']) pressOn(submenu, key);
+    expect(sentOf('token.move.end')).toEqual([]);
+  });
+});

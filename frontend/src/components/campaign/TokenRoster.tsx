@@ -9,8 +9,6 @@ import { HP_HUES, hpTier, hueColour, tokenKind, type TokenKind } from '@/utils/t
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { useState, useCallback, Fragment } from 'react';
 import {
-  ChevronDown,
-  ChevronRight,
   Copy,
   Trash2,
   Edit2,
@@ -40,7 +38,6 @@ import SceneThumb from './SceneThumb';
 import { FolderHead, NONE, RowMore, useRowMenu, type RowMenuAt } from './panelList';
 import type { MenuItem } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
-import { BlockHeader } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import Modal from '@/components/ui/Modal';
@@ -201,14 +198,14 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
     { kind: 'command', id: 'obscured', label: token.obscured ? 'Reveal identity' : 'Obscure identity', icon: HelpCircle, run: () => void handleToggleObscured() },
     // An object keeps to the material plane, as on the map; one already in the Spirit Realm is offered the way back.
     ...(gmTokenControls(token.type).crossPlanes || spirit
-      ? [{ kind: 'command' as const, id: 'layer', label: spirit ? 'Return to Material Plane' : 'Send to Spirit Realm', icon: Ghost, run: () => void handleToggleLayer(), busy: { active: busy === 'layer', label: 'Moving…' } }]
+      ? [{ kind: 'command' as const, id: 'layer', label: spirit ? 'Return to Material Plane' : 'Send to Spirit Realm', icon: Ghost, run: () => void handleToggleLayer(), busy: { active: busy === 'layer', label: 'Moving.' } }]
       : []),
-    { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(), busy: { active: busy === 'duplicate', label: 'Duplicating…' } },
+    { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(), busy: { active: busy === 'duplicate', label: 'Duplicating.' } },
     ...(otherMaps.length > 0
-      ? [{ kind: 'command' as const, id: 'move', label: 'Move to another map', icon: LogOut, run: () => setMoving(true), busy: { active: busy === 'move', label: 'Moving…' } }]
+      ? [{ kind: 'command' as const, id: 'move', label: 'Move to another map', icon: LogOut, run: () => setMoving(true), busy: { active: busy === 'move', label: 'Moving.' } }]
       : []),
     { kind: 'separator', id: 'sep' },
-    { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: busy === 'remove', label: 'Removing…' } },
+    { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: busy === 'remove', label: 'Removing.' } },
   ];
 
   const down = !!token.hp && token.hp.max > 0 && token.hp.current <= 0;
@@ -351,17 +348,7 @@ export default function TokenRoster({ onEditToken, bare, query = '' }: TokenRost
 
   return (
     <div data-tour="token-roster">
-      {/* The head is the title line; its 44 px button overhangs it (hit-44) and adds no height. The clip on this area and on the first group head's cuts the overlap at the middle between the two titles' ink (the nearest head takes the press). */}
-      <button
-        type="button"
-        onClick={() => setIsCollapsed(!isCollapsed)}
-        aria-expanded={!isCollapsed}
-        className="hit-44 flex w-full items-center justify-between gap-3 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand after:[clip-path:inset(0_0_.25rem_0)]"
-      >
-        <BlockHeader as="div" icon={LIBRARY_ICONS.tokens} size={16} bold count={tokens.length}>Token roster</BlockHeader>
-        {isCollapsed ? <ChevronRight className="-my-1 size-5 shrink-0 text-ink-muted" /> : <ChevronDown className="-my-1 size-5 shrink-0 text-ink-muted" />}
-      </button>
-
+      <FolderHead title="Token roster" icon={LIBRARY_ICONS.tokens} count={tokens.length} unit="token" open={!isCollapsed} onToggle={() => setIsCollapsed(!isCollapsed)} />
       {!isCollapsed && <div className="card-body">{groups}</div>}
     </div>
   );

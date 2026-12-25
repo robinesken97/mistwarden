@@ -39,12 +39,13 @@ import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
+import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/sheetChanges';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
+import { readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
+import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, recountedUses, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -81,7 +82,7 @@ export interface ClassProgression {
 
 export interface SubclassProgression {
   /** `listSpells`: spells the feature adds to the class's spell list. */
-  features: Array<{ level: number; name: string; listSpells?: string[] }>;
+  features: Array<{ level: number; name: string; listSpells?: ListSpell[] }>;
   /** As backend validators/classes.ts SubclassProgressionSchema: a subclass that casts where its class does not. */
   spellcasting?: {
     casterKind: CasterKind;
@@ -403,11 +404,10 @@ export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass
 }
 
 // ---------------------------------------------------------------------------
-// Paths and the diff
+// Paths
 // ---------------------------------------------------------------------------
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export { sheetChanges };
 
 function getPath(root: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>((at, key) => (isObject(at) || Array.isArray(at) ? (at as Record<string, unknown>)[key] : undefined), root);
@@ -427,24 +427,6 @@ function setPath<T>(root: T, path: string, value: unknown): T | null {
   if (child === null) return null;
   copy[key] = child;
   return copy as T;
-}
-
-/** The fields from `before` to `after`, by leaf; a list that only grew is recorded as what was appended. */
-export function sheetChanges(before: unknown, after: unknown, path = ''): LevelUpChange[] {
-  if (equal(before, after)) return [];
-  const at = (k: string | number) => (path ? `${path}.${k}` : String(k));
-  // A spell row as a whole: the list may change meanwhile, and a field alone would then be written, or undone, on another spell's row.
-  const inPlace = (v: unknown, i: number, to: readonly unknown[]): LevelUpChange[] =>
-    (path === 'spellcasting.spells' ? (equal(v, to[i]) ? [] : [{ path: at(i), before: v, after: to[i] }]) : sheetChanges(v, to[i], at(i)));
-  if (Array.isArray(before) && Array.isArray(after)) {
-    if (after.length > before.length && before.every((v, i) => equal(v, after[i]))) return [{ path, added: after.slice(before.length) }];
-    if (after.length === before.length) return before.flatMap((v, i) => inPlace(v, i, after));
-    // Entries changed in place and more added (a feature's count raised beside new features): each change, then the added.
-    if (after.length > before.length) return [...before.flatMap((v, i) => inPlace(v, i, after)), { path, added: after.slice(before.length) }];
-  } else if (isObject(before) && isObject(after)) {
-    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((k) => sheetChanges(before[k], after[k], at(k)));
-  }
-  return [{ path, before, after }];
 }
 
 // ---------------------------------------------------------------------------
@@ -511,10 +493,14 @@ export function offersOf(features: ReadonlyArray<{ name: string; origin: Feature
   });
 }
 
+/** The ability a class's spells are cast with where the SRD table lacks the class: the library's word, kept on each row. */
+export const rowSpellAbility = (className: string, prog: Pick<ClassProgression, 'spellcastingAbility'>): AbilityKey | undefined =>
+  (classSpellAbility(className) ? undefined : sheetSpellAbility({ spellcasting: { ability: prog.spellcastingAbility } }));
+
 /** "Bonus Cantrip: add 1 cantrip, from the Druid list". */
-export function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
+export function offerLine(feature: string, pick: { count: number; level: number; list?: string; withinKnown?: true }): string {
   const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
-  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}${pick.withinKnown ? ', counted in the spells known' : ''}`;
 }
 
 /**
@@ -727,7 +713,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   // The new ones (appended in order) carry where they came from and their mapping's blocks, computed (rules/effects/resync.ts).
   const origins = gained.origins.filter((o) => o.origin.kind === 'feat' || isNew(o.name)).map((o) => o.origin);
   const kept = (sheet.featuresAndTraits ?? []).length;
-  const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
+  const features = counted.map((f, i) => (i < kept ? recountedUses(f, choices.mappings ?? [], out) : typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
   // What the sheet's features add to each level taken (Draconic Resilience, Dwarven Toughness), counting the features just added.
@@ -765,8 +751,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
     .flatMap((o) => (o.cantrips ?? []).map((name) => [name, o.ability] as const)));
   const spells = [...(choices.spells ?? []), ...[...given].filter(([n]) => !knownCantrips.has(n.trim().toLowerCase())).map(([name, ability]) => ({ name, level: 0, ...(ability && { ability }) }))];
   // Always-prepared spells of the class's features up to its new level (Domain Spells): the class's own row where the sheet or the player's choices have one, else a new one.
-  // The ability its spells are cast with, for a class the SRD table lacks: the library's word, kept on each row.
-  const ability = classSpellAbility(levelled.name) ? undefined : sheetSpellAbility({ spellcasting: { ability: prog.spellcastingAbility } });
+  const ability = rowSpellAbility(levelled.name, prog);
   const always = alwaysPreparedSpells(features, { name: levelled.name, subclass: subclassName, level: preview.classLevel, casterKind: prog.casterKind, ability }, choices.mappings ?? [], choices.spellLibrary, choices.edition);
   const swap = choices.replaceSpell;
   const givenUp = swap && replaceableSpells(sheet, levelled.name, choices.classes).find((r) => r.index === swap.index && sameName(r.spell.name, swap.name))?.spell;
@@ -850,6 +835,36 @@ function withoutUsed(value: unknown): unknown {
   return out;
 }
 
+/**
+ * A list with the row `from` made `to`, wherever it stands now: the row as written, else the one of its name. Uses spent
+ * meanwhile stay spent on it. Only the fields that differ are written; `clean` is false where one was changed by hand since
+ * and is left. Null where the row is gone.
+ */
+function withRow(list: unknown, index: number, from: unknown, to: unknown): { list: unknown[]; row: unknown; clean: boolean } | null {
+  if (!Array.isArray(list)) return null;
+  const same = (v: unknown) => equal(withoutUsed(v), withoutUsed(from));
+  const as = (test: (v: unknown) => boolean) => (test(list[index]) ? index : list.findIndex(test));
+  const written = as(same);
+  const at = written >= 0 ? written : as((v) => rowKey(v) === rowKey(from));
+  if (at < 0) return null;
+  let row: unknown = to;
+  let clean = true;
+  const now: unknown = list[at];
+  if (isObject(now) && isObject(from) && isObject(to)) {
+    const next: Record<string, unknown> = { ...now };
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+      if (equal(from[key], to[key])) continue;
+      if (!equal(withoutUsed({ [key]: now[key] }), withoutUsed({ [key]: from[key] }))) { clean = false; continue; }
+      const [value, held] = [to[key], now[key]];
+      if (value === undefined) delete next[key];
+      else next[key] = isObject(value) && isObject(held) && typeof held.used === 'number'
+        ? { ...value, used: typeof value.max === 'number' ? Math.min(held.used, value.max) : held.used } : value;
+    }
+    row = next;
+  } else if (written < 0) return null;
+  return { list: list.map((v: unknown, i) => (i === at ? row : v)), row, clean };
+}
+
 /** A sheet the level-up no longer fits: a field it writes changed since it was prepared. */
 export class StaleLevelUpError extends Error {
   constructor(readonly path: string) {
@@ -875,6 +890,15 @@ export function applyLevelUp(sheet: FifthEditionCharacterData, pending: PendingL
   for (const change of pending.changes) {
     const current = getPath(out, change.path);
     let applied: LevelUpChange;
+    const row = ROW_PATH.exec(change.path);
+    if (row && !change.added && !change.removed) {
+      const made = withRow(getPath(out, row[1]), Number(row[2]), change.before, change.after);
+      const next = made?.clean ? setPath(out, row[1], made.list) : null;
+      if (!made || !next) throw new StaleLevelUpError(change.path);
+      out = next;
+      written.push({ ...change, after: made.row });
+      continue;
+    }
     if (change.removed) {
       if (!Array.isArray(current)) throw new StaleLevelUpError(change.path);
       const left = [...current];
@@ -929,7 +953,12 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
   // Last change first, so a list's entries go before anything after them is put back.
   for (const change of [...entry.changes].reverse()) {
     const current = getPath(out, change.path);
-    if (change.removed) {
+    const row = ROW_PATH.exec(change.path);
+    if (row && !change.added && !change.removed) {
+      const made = withRow(getPath(out, row[1]), Number(row[2]), change.after, change.before);
+      if (made) out = setPath(out, row[1], made.list) ?? out;
+      if (!made?.clean) kept.push(change.path);
+    } else if (change.removed) {
       // Back in the places they had, as far as the list still reaches.
       const list = Array.isArray(current) ? [...current] : [];
       for (const { index, item } of change.removed) list.splice(index, 0, item);

@@ -19,7 +19,7 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { OrphanedFilesDeletion, OrphanedFilesReport } from '@/types';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { facts, formatDate } from './adminShared';
+import { facts, shortDay } from './adminShared';
 
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
@@ -32,7 +32,7 @@ function deletionSummary(result: OrphanedFilesDeletion): string {
   }
   if (result.failed.length > 0) {
     parts.push(
-      `${plural(result.failed.length, 'file', 'files')} could not be deleted; the server log says why.`
+      `${plural(result.failed.length, 'file', 'files')} could not be deleted. The server log says why.`
     );
   }
   return parts.join(' ');
@@ -102,7 +102,7 @@ export default function OrphanedFilesPanel() {
             <Row
               key={f.path}
               title={<span className="break-all">{f.path}</span>}
-              line={facts(formatFileSize(f.size), `Last changed ${formatDate(f.modifiedAt)}`)}
+              line={facts(formatFileSize(f.size), `Last changed ${shortDay(f.modifiedAt)}`)}
             />
           ))}
         </div>
@@ -110,7 +110,7 @@ export default function OrphanedFilesPanel() {
       {report && report.total > 0 && (
         <p className="mt-3 text-sm text-ink-muted">
           {plural(report.total, 'leftover file', 'leftover files')}, {formatFileSize(report.totalBytes)} in all.
-          {report.total > listed && ` The first ${listed.toLocaleString()} are listed; delete them, then check again for the rest.`}
+          {report.total > listed && ` The first ${listed.toLocaleString()} are listed. Delete them, then check again for the rest.`}
         </p>
       )}
       <Button onClick={() => void check()} disabled={checking || deleting} loading={checking} variant="soft" icon={Search} className={cn('h-11 w-full', listed > 0 ? 'mt-3' : 'mt-1')}>

@@ -1242,7 +1242,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         {/* Two equal buttons at every width, as in every editor. */}
         <div className="grid grid-cols-2 gap-u8">
           <Button type="button" variant="soft" onClick={onCancel}>Cancel</Button>
-          <Button type="button" variant="soft-accent" onClick={handleSubmit} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save'}</Button>
+          <Button type="button" variant="soft-accent" onClick={handleSubmit} disabled={isSaving}>{isSaving ? 'Saving' : 'Save'}</Button>
         </div>
       </div>
       {campaignId && <RefreshLibraryLists campaignId={campaignId} />}

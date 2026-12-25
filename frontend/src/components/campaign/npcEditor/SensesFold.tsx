@@ -46,6 +46,8 @@ function RadiusBox({ label, value, onCommit }: { label: string; value: number; o
   );
 }
 
+const inSquares = (n: number) => `${n} ${n === 1 ? 'square' : 'squares'}`;
+
 export default function SensesFold({ token, feetPerSquare, save }: { token: Token; feetPerSquare: number; save: (changes: UpdateTokenRequest) => void }) {
   // A linked character's sheet, for its senses beside the token's.
   const sheet = useLinkedSheet(token.characterId);
@@ -55,7 +57,7 @@ export default function SensesFold({ token, feetPerSquare, save }: { token: Toke
     return { ...s, value, feet, squares: feet ? squaresForFeet(feet, feetPerSquare) : undefined };
   });
   const differing = rows.filter((r) => r.squares !== undefined && Math.abs(r.squares - r.value) > 1e-9);
-  const summary = rows.filter((r) => r.value > 0).map((r) => `${r.label} ${r.value} squares`).join(', ');
+  const summary = rows.filter((r) => r.value > 0).map((r) => `${r.label} ${inSquares(r.value)}`).join(', ');
   return (
     <FoldHead title="Senses" value={summary}>
       <div>
@@ -65,7 +67,7 @@ export default function SensesFold({ token, feetPerSquare, save }: { token: Toke
             <Row
               key={r.sense}
               title={r.label}
-              line={<>{r.note}{r.feet !== undefined && <span className="block">Sheet: {r.squares === undefined ? 'none' : `${r.squares} squares`}</span>}</>}
+              line={<>{r.note}{r.feet !== undefined && <span className="block">Sheet: {r.squares === undefined ? 'none' : inSquares(r.squares)}</span>}</>}
               trailing={<RadiusBox label={r.label} value={r.value} onCommit={(n) => save({ [r.field]: n })} />}
             />
           ))}

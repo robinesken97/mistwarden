@@ -14,6 +14,7 @@ import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { mappingName } from '../utils/rules/effects/resync';
 import { spellKey } from '../utils/rules/effects/srdSpells';
+import { ITEM_KINDS } from './items';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema, listSpellsSchema } from './effects';
 import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
@@ -53,6 +54,8 @@ export const featureChoiceSchema = z.object({
   prefix: z.string().max(40).optional(),
   swap: z.literal('classLevel').optional(),
   extend: z.literal(true).optional(),
+  // Its options go into items, so many at once (rules/effects/imbue.ts).
+  imbue: z.object({ active: formulaSchema }).strict().optional(),
 }).strict();
 
 export const featureMappingSchema = z.object({
@@ -72,7 +75,7 @@ export const featureMappingSchema = z.object({
   effects: featureEffectFields.effects,
   learn: z.object({
     pick: z.object({
-      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(),
+      count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), castable: z.literal(true).optional(), withinKnown: z.literal(true).optional(), list: z.string().trim().min(1).max(60).optional(),
       lists: z.array(z.string().trim().min(1).max(60)).min(1).max(12).optional(),
     }).strict().optional(),
     cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
@@ -89,6 +92,13 @@ export const featureMappingSchema = z.object({
   }).strict()).min(1).max(80).optional(),
   listSpells: listSpellsSchema.optional(),
   choice: featureChoiceSchema.optional(),
+  // What an item gains that the option is put into.
+  imbue: z.object({
+    into: z.array(z.enum(ITEM_KINDS)).min(1).max(ITEM_KINDS.length).optional(),
+    bonus: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    attunement: z.literal(true).optional(),
+    effects: featureEffectFields.effects,
+  }).strict().refine((i) => !!i.bonus || !!i.effects?.length, { message: 'What goes into an item gives it a bonus or an effect' }).optional(),
   // A line for the sheet with its number worked out, `{n}` in its place (srdFeatures.ts).
   note: z.object({ text: z.string().trim().min(1).max(300), amount: formulaSchema.optional() }).strict().optional(),
   // Mistwarden (2026-12-18): a transforming feature's limits by class level (srdFeatures.ts TransformLimits), so an instance's feature can widen them.

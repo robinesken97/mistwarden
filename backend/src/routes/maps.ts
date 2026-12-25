@@ -66,10 +66,11 @@ import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawi
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
-import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
+import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterWalls } from '../services/areaZones';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
+import { grownToken } from '../services/companions';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
@@ -2240,7 +2241,8 @@ async function addTokenLocked(
     ({ conditions, written: sheet } = through);
   }
   await writeSummonClock(tx, campaignId, null, marked.plan);
-  const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) };
+  // A companion's numbers are its owner's (services/companions.ts).
+  const token = await grownToken(tx, campaignId, { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
   return { done: { token, sheet, summoned: marked.plan } };
 }
 
@@ -2807,6 +2809,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         await writeSummonClock(tx, campaignId, current.summon, summoned);
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
+      // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
+      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t) : t)));
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
       return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true } };
@@ -3342,6 +3346,7 @@ router.put('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Resp
     // map; a player whose walls are as they were is told nothing.
     const { before, stored } = outcome.done;
     await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, before, stored));
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     if (wallListChangeReachesPlayers(before, stored)) resendSightAfterChange(getSocketInstance(), campaignId, id);
     await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors(storedWalls(before), stored), null);
     return res.status(200).json({ segments: stored });
@@ -3393,6 +3398,7 @@ router.post('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Res
     await tellMapReadersAs(campaignId, id, 'wall:added', (role) => ({
       event: 'wall:added', data: { mapId: id, segment: wallSentTo(role, segment) },
     }));
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     resendSightAfterChange(getSocketInstance(), campaignId, id);
     return res.status(201).json({ segment, total: outcome.done });
   } catch (error) {
@@ -3476,6 +3482,7 @@ router.post('/:id/walls/batch', campaignGM, async (req: AuthenticatedRequest, re
       // lock, or give the stored list a version a page can compare and refuse
       // an older list by.
       await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, before, after));
+      void zonesAfterWalls(getSocketInstance(), campaignId, id);
       resendSightAfterChange(getSocketInstance(), campaignId, id);
     }
     const answer: WallsAdded = { added, skipped, total: after.length };
@@ -3510,6 +3517,7 @@ router.delete('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, r
     if (!('done' in outcome)) return sendRefusal(res, outcome);
 
     await tellMapReaders(campaignId, id, 'wall:removed', { mapId: id, segmentId: sid });
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     resendSightAfterChange(getSocketInstance(), campaignId, id);
     return res.status(200).json({ message: 'Wall segment deleted' });
   } catch (error) {
@@ -3555,6 +3563,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
     // is, is told nothing, and is not sent the map again.
     const { before, after } = outcome.done;
     await tellMapReadersAs(campaignId, id, 'wall:updated', (role) => wallChangeSentTo(role, id, before, after));
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(getSocketInstance(), campaignId, id);
     await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors([before], [after]), null);
     return res.status(200).json({ segment: after });

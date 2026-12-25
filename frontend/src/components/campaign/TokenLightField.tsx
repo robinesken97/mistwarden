@@ -71,7 +71,7 @@ export default function TokenLightField({ value, onChange, disabled }: TokenLigh
 
   return (
     <div className="mb-3">
-      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it">
+      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it.">
         <OnOff label="Carries a light" checked={lit} disabled={disabled} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
       {lit && (

@@ -107,8 +107,8 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
-import { areaHitFor, areaPath, tokensInArea } from '../utils/areaGeometry';
-import type { GridType } from '../utils/tokenCentre';
+import { areaHitFor, areaHitsToken, areaPath, goesRoundCorners, tokensInArea } from '../utils/areaGeometry';
+import { tokenCentre, type GridType } from '../utils/tokenCentre';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { extractCharacterHp } from '../utils/characterHp';
@@ -127,7 +127,7 @@ import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
 import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
-import { allyNearTarget, autoCritReason, targetContext, tokenDistanceFt } from '../utils/rules/targetContext';
+import { allyNearTarget, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
@@ -155,7 +155,7 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
-import { frameOf } from './areaZones';
+import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
@@ -166,7 +166,8 @@ import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags, skillCheck } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
-import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
+import { tellMarks } from './oncePerTarget';
+import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
@@ -175,7 +176,8 @@ import { againstCharmer, attackInFear } from './bindingSources';
 import { tellGms } from './falls';
 import { endHelp, entryList, helpStands, objectSlot, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
-import { castComponents } from './castComponents';
+import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
+import { endHiding } from './stealth';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, sideOf, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -187,7 +189,7 @@ import { formCreatureOf, formOf, formSheetModifiers, formViewOf, sheetHitAfterDe
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
 import { castingSheet } from './spellAbility';
-import { sheetSpellAbility } from '../utils/rules/spellAbility';
+import { sheetSpellAbility, sheetSpellsNamed } from '../utils/rules/spellAbility';
 import { endSheetConcentration } from './sheetConcentration';
 import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken, healToken } from '../websocket/handlers/damage';
@@ -239,7 +241,7 @@ async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveReque
     select: {
       id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
       level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true, components: true,
-      ritual: true, projectiles: true, projectilesPerSlot: true,
+      ritual: true, projectiles: true, projectilesPerSlot: true, description: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
@@ -372,7 +374,7 @@ export function makesDeathSaves(_token: Token): boolean {
 // ── Reading the table ──
 
 const MAP_SELECT = {
-  id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true,
+  id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, wallSegments: true,
   campaign: { select: { gameSystem: true, currentMapId: true, playersSeeDefenses: true, playersSeeTargetNumbers: true, automation: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 type TableMap = Prisma.MapGetPayload<{ select: typeof MAP_SELECT }>;
@@ -887,11 +889,22 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   }
 
   // The targets: those named, then for a save every creature the area hits (the campaign's rule, utils/areaGeometry.ts areaHitFor).
-  const targets: Array<{ token: Token; added: boolean }> = (ask?.named ?? checked.named).map((token) => ({ token, added: false }));
+  let targets: Array<{ token: Token; added: boolean }> = (ask?.named ?? checked.named).map((token) => ({ token, added: false }));
+  let walled: string | null = null;
   if (request.kind === 'save' && request.area) {
     const a = request.area;
-    const frame = frameOf(table.map, table.map.campaign.gameSystem, table.map.campaign.rules);
-    const { outline } = areaPath({ shape: a.shape, anchorX: a.anchorX, anchorY: a.anchorY, angle: a.angle ?? 0, sizeFt: a.sizeFt, widthFt: a.widthFt ?? null, exact: a.exact ?? false }, frame);
+    // Walls stop it as they stop a placed one, a breath's too; not a spell that spreads around corners.
+    const spell = request.spell ? await spellRowOf(campaignId, request.spell) : null;
+    const { cover, ...plain } = await coveredFrame(prisma, table.map);
+    const frame = { ...plain, ...(cover && !goesRoundCorners(request.spell?.name, spell?.description) && { cover }) };
+    const { outline } = areaPath({ shape: a.shape, anchorX: a.anchorX, anchorY: a.anchorY, angle: a.angle ?? 0, sizeFt: a.sizeFt, widthFt: a.widthFt ?? null, exact: a.exact ?? false, spellId: request.spell?.id ?? 'asked', ...(actor && { from: tokenCentre(actor, frame) }) }, frame);
+    // A creature a player named behind a wall is left out, and the answer says so: it names what they named, and they are sent every wall. The DM's word stands.
+    if (outline.cover && member.role !== 'GM') {
+      const { cover: _cover, ...open } = outline;
+      const behind = targets.filter(({ token }) => areaHitsToken(open, frame, token, 'touch') && !areaHitsToken(outline, frame, token, 'touch'));
+      targets = targets.filter((t) => !behind.includes(t));
+      if (behind.length > 0) walled = `A wall keeps the area from ${behind.map(({ token }) => tokenPublicName(token)).join(', ')}`;
+    }
     const creatures = table.tokens.filter((t) => t.type !== 'object' && (t.layer ?? 'token') === 'token' && t.id !== ask?.notOn);
     for (const token of tokensInArea(creatures, outline, frame, areaHitFor(a, frame))) {
       if (!targets.some((t) => t.token.id === token.id)) targets.push({ token, added: true });
@@ -975,6 +988,11 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   }
   // A new cast: not one gone on with, nor a later attack of it.
   const newCast = !!request.spell && !request.goesOn && !(request.kind === 'attack' && request.groupId);
+  // SRD 5.1, Verbal: spoken aloud, but not with Subtle Spell nor from an item ("requires no components"); a scroll is read out.
+  const verbal = newCast && !!actor && request.castFrom !== 'item' && !request.casting?.metamagic?.includes('Subtle Spell') && !(!actorSheet && castsWithoutComponents(actor.statBlock, request.spell!.name)) && await isSpoken(campaignId, request.spell!, actorSheet?.data);
+  const voice = verbal ? await voiceOf(campaignId, mapId, actor, actorSheet?.data, await coveredFrame(prisma, table.map), member.role === 'GM' ? null : member.userId) : null;
+  const unspoken = voice ? spokenProblem(request.spell!.name, voice, { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }) : {};
+  if (unspoken.refusal) return refuse(unspoken.refusal);
   // The materials of a new cast; one made as a reaction has its card's answer (Shield, Hellish Rebuke: none in SRD 5.1).
   const materials = newCast && !asReaction && actorSheet && request.spell ? castComponents({
     sheet: actorSheet, spell: request.spell, row: await spellRowOf(campaignId, request.spell), rules: settings.rules,
@@ -1009,7 +1027,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     return piece;
   }
   if (counted.undo) await resendInitiativeState(io, campaignId);
-  const warnings = [...[warning, charm.warning, raging, misfit, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
+  const warnings = [...[warning, charm.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
   if (reacting) {
@@ -1031,6 +1049,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         return sheet;
       });
       spent = true;
+      if (ask?.once) {
+        await bestEffort('combat.once', () => tellMarks(io, campaignId));
+        if (ask.once.tellGm) await tellGms(campaignId, ask.name, `${ask.name}: ${ask.once.tellGm}. It was used on this creature before, named another way`);
+      }
       if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
     } catch (error) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);
@@ -1047,6 +1069,13 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }), ...(claim?.frenzy && { frenzy: true as const }), ...(piece?.piece && { piece: piece.piece }),
   };
   const isCast = newCast && !request.casting?.metamagic?.includes('Subtle Spell');
+  /** The cast is made: a voice that was there to be heard gives the position away, countered or not. */
+  const spoken = async (attacked = false) => {
+    if (!actor || !verbal) return;
+    if (unspoken.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name} aloud where it cannot speak, by something its player does not know of.`, actor.id);
+    // `attacked`: an attack made at once ends it by itself (afterAttack).
+    if (!voice!.shown && !voice!.kept && !attacked) await bestEffort('stealth.spell', () => endHiding(campaignId, actor, 'spell'));
+  };
   if (empty) {
     // Told to nobody, and offered as any other cast is: that no window opens would say that nobody was there.
     if (isCast) {
@@ -1055,6 +1084,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       delete event.onSuccess;
       await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
     }
+    await spoken();
     return { ok: true, eventId: event.id, groupId: null, ...told };
   }
   if (asReaction) {
@@ -1095,6 +1125,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     stands = answer.ok;
     if (!answer.ok) return answer;
     const done = { ok: true as const, eventId: event.id, groupId: groupOf };
+    await spoken(!waits && request.kind === 'attack');
     if (!waits && request.kind === 'attack' && actor) {
       const helps = await afterAttack(io, asked, event, targets[0].token, unseen, claim?.frenzy === true);
       if (helps) return { ...done, warning: [...warnings, helps].join('. ') };
@@ -1114,6 +1145,12 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);
     if (made && !stands) giveOpportunityBack(campaignId, actor!.id, chance!);
   }
+}
+
+/** Whether a spell has a verbal component: by the sheet's own line for it, else its library row's (as castMaterials.ts reads materials). */
+async function isSpoken(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown): Promise<boolean> {
+  const own = sheet ? (sheetSpellsNamed(sheet, spell)[0] as { components?: unknown } | undefined)?.components : undefined;
+  return isVerbal(typeof own === 'string' && own.trim() ? own : (await spellRowOf(campaignId, spell))?.components);
 }
 
 /** A melee attack on the creature's own turn, kept where a feature of its asks for it (OpportunityRule `notFromAttacked`). */
@@ -1158,6 +1195,7 @@ async function carryOut(
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The attack could not be rolled');
   }
+  if (request.kind === 'attack') await onNaturalOne(io, campaignId, event, asked.actor);
   if (extendsEffect) await settle(io, campaignId, event);
   else if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast, atOnce);
   return { ok: true };
@@ -1172,10 +1210,11 @@ async function insteadProblem(campaignId: string, moverId: string, request: Comb
   return !area && ids.length === 1 && ids[0] === moverId ? null : 'In place of an opportunity attack a spell targets that creature alone';
 }
 
-/** What an attack ends and starts once it is made: Help for it, a frenzy. A DM's secret one ends no Help: the answer says so. */
+/** What an attack ends and starts once it is made: its actor's hiding, Help for it, a frenzy. A DM's secret one ends no Help: the answer says so. */
 async function afterAttack(io: Server, { member, actor }: Pick<Asked, 'member' | 'actor'>, event: CombatEvent, target: Token, unseen: boolean, frenzy: boolean): Promise<string | null> {
   if (!actor) return null;
   const { campaignId } = member;
+  await bestEffort('stealth.attack', () => endHiding(campaignId, actor, 'attack'));
   if (event.attackKind === 'melee') await bestEffort('combat.struck', () => noteStruck(campaignId, actor, target));
   if (!unseen) await bestEffort('combat.help', () => endHelp(io, campaignId, actor, target));
   if (frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor, event.id));
@@ -1298,13 +1337,14 @@ async function resolveAttack(
   const heavy = hindered !== ruled && (await heavyForSmall(asked, token, request));
   const escapes = hindered !== ruled && event.opportunity === true && !request.roll.settled && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto'
     && (await opportunityRules(campaignId, token)).some((r) => r.do === 'hindered');
+  const close = hindered !== ruled && lanceTooClose(asked, token, request);
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
-  const d20s = heavy || escapes || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const d20s = heavy || escapes || close || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
   const roll = await rollFor(io, asked, event.id, audience.event, {
     expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
-  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : [])];
+  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : [])];
   if (counted.length > 0) target.byTraits = counted;
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
@@ -1422,6 +1462,12 @@ async function heavyForSmall({ actor, table, member }: Asked, target: Token, req
   if (!actor || request.spell || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return false;
   if (!isHeavy(request.weaponAttack?.properties ?? srdWeaponByName(request.weapon?.name ?? '')?.properties)) return false;
   return (await sizeOf(member.campaignId, actor, target, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] })) === 'Small';
+}
+
+/** Whether the attack is made with a lance at a target within 5 feet (SRD 5.1, Special Weapons), where heavyForSmall would count too. */
+function lanceTooClose({ actor, table }: Asked, target: Token, request: CombatAttackRequest): boolean {
+  if (!actor || request.spell || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return false;
+  return isAwkwardLance(request.weapon?.name, tokenDistanceFt(actor, target, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }));
 }
 
 /** Roll a hit's damage, with `riders` after the attack's own in its name, and fill what the target takes of it; false where it could not be rolled. */
@@ -1955,7 +2001,18 @@ async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment,
   const sheet = await sheetOf(campaignId, token);
   const options = sheet ? sheetReactions(sheet.data, on, rows) : blockReactions(token, on);
   if (options.length === 0 || (await reactionsBarred(campaignId, [token])).has(token.id)) return [];
-  return !sheet || (await ableToReact(campaignId, token, sheet)) ? options : [];
+  return !sheet || (await ableToReact(campaignId, token, sheet)) ? sayable(campaignId, entry.mapId, token, sheet, options) : [];
+}
+
+/** `options` without the spells a player's creature cannot speak now, where the campaign's `effects` refuse such a cast (castComponents.ts spokenProblem). */
+async function sayable(campaignId: string, mapId: string, token: Token, sheet: Awaited<ReturnType<typeof sheetOf>>, options: ReactionOption[]): Promise<ReactionOption[]> {
+  if (!options.some((o) => o.source === 'spell') || !(await playerController(campaignId, token.controlledBy ?? null))) return options;
+  const [effects, table] = [await campaignEffectsMode(campaignId), await tableMap(campaignId, mapId)];
+  if (effects !== 'auto' || !table) return options;
+  const voice = await voiceOf(campaignId, mapId, token, sheet?.data, await coveredFrame(prisma, table.map), token.controlledBy ?? null);
+  if (!voice.shown) return options;
+  const silent = await Promise.all(options.map(async (o) => o.source !== 'spell' || !(await isSpoken(campaignId, { name: o.name }, sheet?.data))));
+  return options.filter((_, i) => silent[i]);
 }
 
 /**
@@ -2439,7 +2496,7 @@ async function readyToReact(campaignId: string, card: ReactionOffer, on: Reactio
   const { rules } = await campaignSettings(campaignId);
   const sheet = await sheetOf(campaignId, token);
   const option = (sheet ? sheetReactions(sheet.data, on, await mappingRows()) : blockReactions(token, on)).find((o) => o.key === key);
-  if (!option) return refuse('That reaction cannot be taken now');
+  if (!option || (await sayable(campaignId, card.mapId, token, sheet, [option])).length === 0) return refuse('That reaction cannot be taken now');
   const slotLevel = option.slotLevels ? answer.slotLevel ?? option.slotLevels[0] : undefined;
   if (slotLevel !== undefined && !option.slotLevels!.includes(slotLevel)) return refuse(`No level ${slotLevel} slot left for ${option.name}`);
   const surprised = surpriseRefusal(getCombatState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'react');

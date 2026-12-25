@@ -58,7 +58,7 @@ import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import { apiErrorMessage } from '@/utils/errors';
-import { formatRelativeTime } from '@/utils/format';
+import { formatRelativeTime, dayText } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
@@ -714,7 +714,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         symbol={<Avatar name={invitation.user.displayName} />}
                         name={invitation.user.displayName}
                         parts={[`Invited ${formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}.`]}
-                        title={invitation.expiresAt ? `Until ${new Date(invitation.expiresAt).toLocaleDateString()}` : undefined}
+                        title={invitation.expiresAt ? `Until ${dayText(invitation.expiresAt)}` : undefined}
                         slots={[
                           { width: ROLE_SLOT },
                           {
