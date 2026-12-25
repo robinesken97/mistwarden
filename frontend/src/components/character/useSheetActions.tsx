@@ -31,14 +31,13 @@ import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
-import { applyRollMode } from '@/utils/rollModes';
-import { exhaustionRuleOf, fifthEditionSaveBreakdown, formatModifier, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
+import { exhaustionRuleOf, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterSpend, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
+  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterSpend, slotsOnCastMode, spendHitDie as countHitDie, spendHitDieAndHeal, takeBackRiderUse, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   xpText,
   equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, markWeapon, setItemQuantity, addItems, changeItem, removeItem, seenRow, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
@@ -55,9 +54,9 @@ import { useFeaturePools } from './useFeaturePools';
 import { useDeathActions } from './useDeathActions';
 import { useSheetForm } from './useSheetForm';
 import { heldForm, type SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
-import { useConcentrationSave } from './useConcentrationSave';
+import { concentrationJudged, concentrationSaveRoll, useConcentrationSave } from './useConcentrationSave';
 import { DEAD_NOT_HEALED, deathSavesMode, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
-import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
+import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
 import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules/effects/castingOptions';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
@@ -69,6 +68,9 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useAttackTarget } from '../character-sheets/fifth-edition/components/AttacksList';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
+import { formulaValue } from '@/utils/rules/effects/formula';
+import { featureHealOf, healExpression, healSpent } from '@/utils/rules/effects/heal';
+import { hitDieHealing } from '@/utils/rules/effects/rest';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
 import { equipRulesOf } from '@/utils/rules/equipCosts';
 import { castMaterials, withoutMaterials } from '@/utils/rules/effects/castMaterials';
@@ -589,15 +591,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     socket: askTotal ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: ownsCharacter && visible, mode: askTotal ? 'suggest' : concentrationRule, rollMode, rollContext,
     local: {
       roll: (rollTotal || askTotal) && (async (save) => {
-        const worked = fifthEditionSaveBreakdown(sheetNow, 'constitution');
-        const dice = rollDiceExpression(rollDiceTerms(['save.con', 'save.all'], collectModifiers({ sheet: sheetNow }), sheetNow));
-        const inMode = applyRollMode(`1d20${dice}${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, character.gameSystem);
+        const inMode = concentrationSaveRoll(sheetNow, rollMode, character.gameSystem);
         const total = await needed(inMode.expression, inMode.purpose);
         if (total === null) return null;
         const passed = total >= save.dc;
         const ends = !passed && concentrationRule === 'auto';
         const held = sheetNow.concentration?.spell;
-        const done = await move((sheet) => { const taken = dropConcentrationSave(sheet); return ends ? endConcentration(taken).sheet : taken; }, 'The concentration save could not be saved.');
+        const done = await move((sheet) => concentrationJudged(sheet, ends), 'The concentration save could not be saved.');
         if (done && ends && held) await say(lineText('ends concentration on', held));
         return { total, passed };
       }),
@@ -618,12 +618,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // A healing item is not spent where its healing cannot reach the form.
     if (inForm && row?.heals && !atTable()) return;
     const charges = row?.charges ? row.charges.max - row.charges.used - (spend ? n : 0) : null;
-    void (spend ? move(change, 'The item could not be saved.') : Promise.resolve(true)).then(async (done) => {
+    const expression = row ? chargedUseRoll(row, n) : undefined;
+    const purpose = `${name}${n > 1 ? `, ${n} charges` : ''}${row?.useRollType ? ` (${row.useRollType})` : ''}`;
+    void (async () => {
+      // With real dice only a total the sheet acts on is asked for, and before anything is spent: Cancel leaves the potion.
+      const typed = askTotal && expression && (row!.heals || verb === 'drinks') ? await askTotal(expression, purpose) : undefined;
+      if (typed === null) return;
+      const done = spend ? await move(change, 'The item could not be saved.') : true;
       if (!done || !row) return;
-      const expression = chargedUseRoll(row, n);
-      const purpose = `${name}${n > 1 ? `, ${n} charges` : ''}${row.useRollType ? ` (${row.useRollType})` : ''}`;
-      // With real dice only a total the sheet acts on is asked for.
-      const total = expression && (!askTotal || row.heals || verb === 'drinks') ? await needed(expression, purpose) : null;
+      const total = askTotal ? typed ?? null : expression ? await rolled(expression, purpose) : null;
       // An item marked as healing is the player's own consent: its roll goes straight onto the hit points, capped at the maximum. A potion not marked
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
       let healed: number | null = null;
@@ -634,7 +637,30 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         else if (sent === 'taken') healed = regained;
       } else if (total !== null && verb === 'drinks' && !row.heals) setPendingHeal({ item: name, amount: total });
       await say(lineText(verb, name, healed !== null ? `healed ${healed}` : charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
-    });
+    })();
+  };
+
+  // Real dice: the server throws a heal's dice and takes none typed, so one's own is asked here and written with the sheet.
+  const healByHand = async (index: number) => {
+    const entry = collectSheetFeatures(sheetNow)[index];
+    const heal = entry && featureHealOf(sheetNow, entry);
+    if (!heal?.dice || !askTotal || deadToHealing()) return;
+    if (inForm) return setSheetProblem('A creature in that form does not have its own features.');
+    const flat = heal.amount === undefined ? 0 : formulaValue(heal.amount, sheetNow);
+    const expression = healExpression({ ...heal, amount: undefined }, sheetNow)!;
+    const total = await askTotal(expression, flat ? `${entry.name}, +${flat} added` : entry.name);
+    if (total === null) return;
+    const done = await move((sheet) => {
+      const after = healSpent(collectSheetFeatures(sheet), index, heal, 1, sheet);
+      if ('problem' in after) throw new Error(`${after.problem}.`);
+      const { features: _templates, ...rest } = sheet as FifthEditionCharacterData & { features?: unknown };
+      return { ...rest, featuresAndTraits: after.features } as FifthEditionCharacterData;
+    }, 'The use could not be saved.');
+    if (!done) return;
+    if (combatant && campaign?.automation?.standardActions !== 'manual') void socket?.setEconomy({ tokenId: combatant.tokenId, patch: { [heal.action]: true } }).then((answer) => { if (!answer.ok) setSheetProblem(answer.error); });
+    const { sent, regained } = await regain(total + flat);
+    if (sent === 'refused') setPendingHeal({ item: entry.name, amount: total + flat });
+    else if (sent === 'taken') await say(lineText('uses', entry.name, `healed ${regained}`, rollText(healExpression(heal, sheetNow)!, total + flat)));
   };
 
   const addEffectByHand = (name: string, until: HandEffectUntil) => {
@@ -688,6 +714,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     ...(table.materialComponents !== 'off' && { materials: { asked: table.materialComponents, rule: effectsRule, dm: isGm } }),
     recordRiders: (uses) => move((sheet) => recordRiderUses(sheet, uses), 'The spell slot could not be saved.'),
     resetRider: (name, turn) => void move((sheet) => resetRiderUse(sheet, name, turn), 'The sheet could not be saved.'),
+    healByHand: askTotal ? (index) => void healByHand(index) : undefined,
+    takeBackRider: (id, pool) => void move((sheet) => takeBackRiderUse(sheet, id, pool), 'The spell slot could not be given back.'),
     concentrationMode: concentrationRule,
     effectAsks: (request) => !!socket && effectsRule === 'suggest' && !!effectOf(request),
     endConcentration: () => void stopConcentrating(),
@@ -779,10 +807,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     rollMode,
     onRollModeChange: setRollMode,
     // At a table the server rolls and heals; off it the roll is made here first, and the die is spent only once it is.
-    onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && (rollTotal || askTotal) && !inForm
-      ? (index, roll) => needed(roll.expression, roll.purpose).then(async (total) => {
-        if (total !== null) await move((sheet) => spendHitDieAndHeal(sheet, index, total, exhaustionRule, isGm), 'The hit die could not be saved.');
-      })
+    // In a form the saved sheet would write past it: only with real dice, where the die is counted down by a save and the healing goes to the server.
+    onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && (rollTotal || askTotal) && (!inForm || askTotal)
+      ? async (index, roll) => {
+        if (inForm && (!atTable() || deadToHealing())) return;
+        const total = await needed(roll.expression, roll.purpose);
+        if (total === null) return;
+        if (!inForm) await move((sheet) => spendHitDieAndHeal(sheet, index, total, exhaustionRule, isGm), 'The hit die could not be saved.');
+        else if (await move((sheet) => countHitDie(sheet, index), 'The hit die could not be saved.')) await regain(hitDieHealing(sheetNow, Math.max(0, total)));
+      }
       : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,

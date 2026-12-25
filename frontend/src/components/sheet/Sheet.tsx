@@ -34,6 +34,11 @@ import HitPointPanel from './HitPointPanel';
 import SheetMenu from './SheetMenu';
 import SheetFrame from './SheetFrame';
 import { useSheetView } from './useSheetView';
+import { useAskRoll } from './useAskRoll';
+import { useGameStore } from '@/stores/gameStore';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useToast } from '@/contexts/ToastContext';
 import SheetWindows, { NotesContent, type SheetWindow } from './SheetWindows';
 import EffectsTab from './tab-effects';
 import InventoryTab from './tab-inventory';
@@ -121,6 +126,20 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
     ...(props.onRoll ? [{ label: 'Roll real dice', checked: realDice, run: () => view.set({ realDice: !realDice }) }] : []),
   ];
 
+  // Real dice: initiative is asked for. A player has no way to put a typed one on the tracker (initiative.set is the DM's).
+  const asked = useAskRoll();
+  const { showToast } = useToast();
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
+  const socket = useOptionalWebSocket()?.socket;
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  const initiativeByHand = async (spec: NonNullable<HeadStat['roll']>) => {
+    const inMode = applyRollMode(spec.expression, spec.purpose, spec.rollMode, props.character.gameSystem, spec.test);
+    const total = await asked.total(inMode.expression, inMode.purpose);
+    if (total === null) return;
+    if (isGm && socket && combatant) socket.emitInitiativeSet({ tokenId: combatant.tokenId, mapId: combatant.mapId, value: total });
+    else showToast(`Tell your DM: ${total}.`, 'info');
+  };
+
   const [dialog, setDialog] = useState<SheetWindow | null>(null);
   // Someone who only looks finds Notes and Print there: no handler, no entry.
   const menu = <><SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} switchTo={switchTo} toggles={toggles} />{end}</>;
@@ -155,7 +174,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
         return {
           id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />,
           ...(f.note && { label: `${f.word} ${f.figure}, ${f.note}` }), ...((f.mark || f.faster) && { mark: <FactMarks {...f} /> }),
-          ...(f.parts && { parts: f.parts }), ...(f.roll && !realDice && { buttonProps: initiative(sheetRoll, f.roll, props) }),
+          ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: realDice ? { onClick: () => void initiativeByHand(f.roll!) } : initiative(sheetRoll, f.roll, props) }),
         };
       })} />
       <HeadAbilities quiet={!props.onRoll}
@@ -190,6 +209,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
     <div ref={root} data-sheet="" style={sheetAccentVariables(core.data.themeColor)}
       className={wide ? 'h-full min-h-0' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
       {sheetRoll.menu}
+      {asked.dialog}
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
       <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={bodyOf} onUse={setTab}
         headTabs={<HeadTabs id={id} tabs={headTabs} active={tab} onSelect={column ? jump : setTab} flush={collapsed} />}

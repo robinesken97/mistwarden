@@ -196,14 +196,16 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const said = marked ? [marked] : [...summaryParts(effectSummary(effect)), ...(fromName && !open ? [`from ${fromName}`] : [])];
     // The clock is always in sight; only "until ended" says nothing beside another fact.
     const clock = open ? undefined : marked ? rounds : (left !== effectUntil({ until: 'manual' }) || !said.length) && left;
-    const free = escape?.can(view) ? escape : undefined;
+    // Escape rolls at the server: with real dice it is the turn row's, which shows the term (tab-sheet/Actions.tsx).
+    const free = !props.realDice && escape?.can(view) ? escape : undefined;
     // What frees from it comes first: the DC, with its ability where only that one does.
     const dc = effect.escape && <DcPart key="escape" dc={effect.escape.dc} ability={effect.escape.ability && ABILITY_NAME[effect.escape.ability]} />;
     const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [dc, ...said, clock].filter(Boolean);
     const connected = actions.connected;
     const move = movable(view);
     const step = gm && connected && !view.pending ? afflictionStep(effect.source.id) : null;
-    const canDispel = connected && dispel.can(view);
+    // The server rolls a dispel's check and takes no typed one: with real dice the DM ends the effect.
+    const canDispel = !props.realDice && connected && dispel.can(view);
     const endLabel = view.pending ? 'Decline' : ring === 'harms' ? 'Remove' : 'End';
     const dispelButton = (block: boolean) => (
       <Button type="button" variant="soft" size="sm" className={block ? undefined : cn(slot, 'px-0! text-sm')} disabled={!!dispel.whyNot} loading={actions.pending('dispel', view.id)}
@@ -308,10 +310,12 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
         : trailing(shownCount ? 'Take' : 'Give', 'Inspiration', () => gm(shownCount ? -1 : 1)))
         : props.onUseInspiration ? trailing('Use', 'Inspiration', props.onUseInspiration) : idle} />
   );
-  // shortcut: a held die has no Use of its own, the server adds it only to a roll of the right kind (the roll's die menu).
+  // The server adds a held die only to a roll of the right kind (the roll's die menu), so it has no Use of its own.
+  // With real dice the player rolls it, and says here that it is gone.
+  const drop = props.realDice ? props.onDropDie : undefined;
   const dice = heldGrantedDice(core.stored).map((held) => (
     <SheetRow key={held.index} tone="helps" title={held.featureName} symbol={<SpellGlyph spec={classSymbol({ name: /^bardic/i.test(held.featureName) ? 'Bard' : '' })} />}
-      parts={[<DiceTerm key="die" groups={[{ expression: `1d${held.die}` }]} tap />, `from ${held.from}`]} trailing={idle} />
+      parts={[<DiceTerm key="die" groups={[{ expression: `1d${held.die}` }]} tap />, `from ${held.from}`]} trailing={drop ? trailing('Used', held.featureName, () => drop(held)) : idle} />
   ));
 
   const helpingCount = helping.length + handHelping.length + dice.length + (shownCount > 0 ? 1 : 0);

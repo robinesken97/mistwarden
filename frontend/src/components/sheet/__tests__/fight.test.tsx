@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
-import { recordRiderUses, type RiderSpend } from '@/utils/sheetMechanics';
+import { recordRiderUses, takeBackRiderUse, type RiderSpend } from '@/utils/sheetMechanics';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { recklessEffect } from '@/utils/rules/effects';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
@@ -54,15 +54,15 @@ const paladin = sheetOf({
 });
 
 const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() };
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
-  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules };
+  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => { roll.record(uses); if (refuse) return false; setSheet((now) => recordRiderUses(now, uses)); return true; } } as unknown as SheetLive;
+  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => { roll.record(uses); if (refuse) return false; setSheet((now) => recordRiderUses(now, uses)); return true; }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
   return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
@@ -453,6 +453,52 @@ describe('uses on a damage roll', () => {
     expect(roll.damage.mock.lastCall![3]).toBeUndefined();
     await userEvent.click(button('Roll Longsword: Two-handed 1d10+3'));
     expect(roll.damage.mock.lastCall![3]).toBe(true);
+  });
+});
+
+describe('with real dice', () => {
+  const smite = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' });
+
+  it('spends the slot as the switch goes on, and gives it back within the same turn', async () => {
+    fight();
+    draw({ start: paladin, realDice: true });
+    expect(damageButtons()).toEqual([]);
+    await userEvent.click(smite());
+    expect(roll.record.mock.lastCall![0]).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 1 })]);
+    expect(screen.getByText('1st-level slot spent')).toBeTruthy();
+    await userEvent.click(smite());
+    expect(screen.queryByText('1st-level slot spent')).toBeNull();
+    // The slot is back: switching it on again finds one of four and spends it.
+    await userEvent.click(smite());
+    expect(screen.getByText('1st-level slot spent')).toBeTruthy();
+    expect(roll.record).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the slot spent where the switch is put off out of a fight', async () => {
+    const last = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 } } as never } };
+    draw({ start: last, realDice: true });
+    await userEvent.click(smite());
+    await userEvent.click(smite());
+    expect(smite()).not.toBeChecked();
+    expect(smite()).toBeDisabled();
+  });
+
+  it('says Sneak Attack is used for the turn once its switch is on', async () => {
+    fight();
+    draw({ start: rogue, realDice: true });
+    await userEvent.click(screen.getByRole('switch', { name: 'Sneak Attack on Shortsword' }));
+    expect(roll.record.mock.lastCall![0]).toEqual([expect.objectContaining({ name: 'Sneak Attack', turn: expect.any(String) })]);
+    expect(screen.getAllByText('Used this turn').length).toBeGreaterThan(0);
+  });
+
+  it('only marks the action for a grapple, with the roll beside it', async () => {
+    fight();
+    draw({ start: fighter, part: Actions, realDice: true });
+    await userEvent.click(button('More'));
+    expect(screen.getAllByText(/d20 \+\d+ against Athletics or Acrobatics/)).toHaveLength(2); // Grapple and Shove
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.setEconomy).toHaveBeenCalledWith(expect.objectContaining({ patch: { action: true } }));
+    expect(socket.startContest).not.toHaveBeenCalled();
   });
 });
 

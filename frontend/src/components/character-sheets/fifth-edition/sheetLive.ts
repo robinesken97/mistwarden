@@ -111,6 +111,10 @@ export interface SheetLive {
   recordRiders?: (uses: readonly RiderSpend[]) => Promise<boolean>;
   /** A rider used this turn (null: outside a fight) is free again. */
   resetRider?: (name: string, turn: string | null) => void;
+  /** Takes one use back and gives its slot back (real dice: switched off again in the same turn). */
+  takeBackRider?: (id: string, pool?: SlotPool) => void;
+  /** Real dice only: a feature that heals its user with dice (Second Wind). Asks the total, then spends the use and heals. */
+  healByHand?: (index: number) => void;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;
   /** Whether the player is asked if this cast's effect on the caster starts (the Effects rule on suggest). */

@@ -17,9 +17,12 @@ import { api } from '@/services/api';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useConcentrationSave } from '@/components/character/useConcentrationSave';
-import { concentrationMode, endConcentration } from '@/utils/sheetMechanics';
-import type { Character } from '@/types';
+import { concentrationJudged, concentrationSaveRoll, useConcentrationSave } from '@/components/character/useConcentrationSave';
+import { useSheetView } from '@/components/sheet/useSheetView';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
+import { lineText } from '@/utils/logLine';
+import { concentrationMode, dropConcentrationSave, endConcentration } from '@/utils/sheetMechanics';
+import { MessageType, type Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -219,26 +222,51 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
   const tokenId = useGameStore((s) => Object.values(s.tokens).find((t) => t.characterId === characterId)?.id);
   const mapId = useGameStore((s) => s.tokensMapId);
   const mode = concentrationMode(automation as Parameters<typeof concentrationMode>[0]);
+  // With real dice (useSheetView) the app rolls nothing here either: no save rolls itself, and the number is asked for.
+  const { realDice } = useSheetView(characterId);
+  const asked = useAskRoll();
+  /** The sheet as stored now, changed and saved; false where it could not be. */
+  const change = (next: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
+    api.getCharacter(characterId)
+      .then(({ character: fresh }) => api.updateCharacter(characterId, { data: next(fresh.data as FifthEditionCharacterData), updatedAt: fresh.updatedAt }))
+      .then(() => true, () => false);
   const save = useConcentrationSave({
-    socket, characterId, concentration: data?.concentration, mayRoll: !!shown, ownsCharacter: !!shown && !isGm, mode,
+    socket: realDice ? null : socket, characterId, concentration: data?.concentration, mayRoll: !!shown, ownsCharacter: !!shown && !isGm, mode: realDice ? 'suggest' : mode,
     rollContext: tokenId && mapId ? { tokenId, mapId } : undefined,
+    local: realDice && shown && data ? {
+      roll: async ({ dc }) => {
+        const { expression, purpose } = concentrationSaveRoll(data, 'normal', shown.gameSystem);
+        const total = await asked.total(expression, purpose);
+        if (total === null) return null;
+        const passed = total >= dc;
+        const ends = !passed && mode === 'auto';
+        const held = data.concentration?.spell;
+        if (!await change((sheet) => concentrationJudged(sheet, ends))) return null;
+        if (ends && held) {
+          void socket.sendChatMessage({
+            content: lineText('ends concentration on', held),
+            sheet: { characterId, ...(tokenId && mapId && { tokenId, mapId }) },
+            type: MessageType.PLAYER,
+            clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          });
+        }
+        return { total, passed };
+      },
+      dismiss: () => void change(dropConcentrationSave),
+    } : undefined,
   });
   // A sheet of the character open at the table says it in its own notice bar.
   const onASheet = useDeathSavesOnASheet(shown?.id);
   if (!shown || onASheet) return null;
   // A failed save in suggest or manual: the player ends it here, as on the sheet.
-  const end = () => {
-    void api.getCharacter(characterId).then(({ character: fresh }) =>
-      api.updateCharacter(characterId, { data: endConcentration(fresh.data as FifthEditionCharacterData).sheet, updatedAt: fresh.updatedAt }),
-    ).catch(() => undefined);
-  };
+  const end = () => void change((sheet) => endConcentration(sheet).sheet);
   // An open panel on a phone or a tablet covers the screen: the prompts go in it, above its content, so they hide nothing.
   return (
     <>
       {(deathSaves.due || deathSaves.pending) && (
         <TableNotice themeColor={data?.themeColor} data-death-save-notice>
           <FoldingNotice title="Death save" icon={Heart} danger lead={deathSaves.due ? `${shown.name} is at 0 hit points. Roll a death save.` : deathSaves.pending?.text}>
-            <DeathSaveHint name={shown.name} deathSave={deathSaves} />
+            <DeathSaveHint name={shown.name} deathSave={realDice ? { ...deathSaves, roll: undefined } : deathSaves} />
           </FoldingNotice>
         </TableNotice>
       )}
@@ -248,11 +276,12 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
             lead={save.check.result
               ? `${save.check.result.passed ? 'Held' : 'Broken'} with a Constitution save of ${save.check.result.total}.`
               : `${save.check.damage === undefined ? 'Damage' : `${save.check.damage} damage`} while concentrating on ${save.check.spell}.`}>
-            <ConcentrationHint check={save.check} holding={!!data?.concentration}
+            <ConcentrationHint check={save.check} holding={!!data?.concentration} byHand={realDice}
               live={{ concentrationMode: mode, rollConSave: save.roll, endConcentration: end, dismissConcentrationCheck: save.dismiss }} />
           </FoldingNotice>
         </TableNotice>
       )}
+      {asked.dialog}
     </>
   );
 }

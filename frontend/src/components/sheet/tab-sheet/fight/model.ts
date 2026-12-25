@@ -96,7 +96,7 @@ export function twoHanded(attack: { range?: number | null; properties?: string[]
 // --- Riders that Add puts on the next damage roll (Sneak Attack, Divine Smite) ---
 
 /** A rider on the next roll: `id` names the use, so that a save tried again spends nothing twice; `level` and `spend` the slot a smite takes. */
-export interface Pick_ { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; versus?: boolean; /** Taken back; kept for its id (the slot may be spent already). */ undone?: boolean }
+export interface Pick_ { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; versus?: boolean; /** Taken back; kept for its id (the slot may be spent already). */ undone?: boolean; /** Real dice: the turn its switch spent it in. */ turn?: string | null }
 
 type Live = Pick<SheetLive, 'recordRiders' | 'slotsOnCast'>;
 

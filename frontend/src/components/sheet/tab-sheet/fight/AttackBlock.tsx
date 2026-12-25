@@ -36,7 +36,7 @@ import { alwaysPicks } from '@/utils/featureBlocks';
 import { attackDamageRoll, attackRollDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { attackFits, type HitItem } from '@/utils/rules/effects/attacks';
-import { riderUsed, ownTurnRider, spendsOnCast } from '@/utils/sheetMechanics';
+import { levelName, riderUsed, ownTurnRider, spendsOnCast, spendsPact } from '@/utils/sheetMechanics';
 import { classPicture, itemDisplayName, smiteIcon, spellSymbol } from '@/utils/libraryRowContent';
 import { featureSourceOf } from '@/utils/termElement';
 import { effectState } from '@/utils/tokenStates';
@@ -78,7 +78,7 @@ export interface AttackBlockProps {
   reckless?: { on: boolean; held: boolean; refused: string | null; set: (on: boolean) => void };
   sheet?: FifthEditionCharacterData;
   hints?: string[];
-  live?: Pick<SheetLive, 'recordRiders' | 'resetRider' | 'slotsOnCast'>;
+  live?: Pick<SheetLive, 'recordRiders' | 'resetRider' | 'takeBackRider' | 'slotsOnCast'>;
   turnKey: string | null;
   othersTurn: boolean;
   targetType?: string;
@@ -163,7 +163,9 @@ export default function AttackBlock(p: AttackBlockProps) {
   const held = derived?.spellAttack ? [] : heldRiders;
   const weapon = derived ?? typedWeaponAttack(attack.name);
   const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet) : [];
-  const added = alwaysPicks(p.added, menu); // Improved Divine Smite is on without a press
+  // Real dice: no damage roll spends a pick, so its switch does, and the pick holds for the turn it was made in.
+  const byHand = !!p.realDice && !!live?.recordRiders;
+  const added = alwaysPicks(byHand ? p.added.filter((a) => a.turn === undefined || a.turn === turnKey) : p.added, menu); // Improved Divine Smite is on without a press
   const pickOf = (name: string) => added.find((a) => a.name === name && !a.undone);
   const spentPickOf = (name: string) => added.find((a) => a.name === name && a.undone && sheet?.riderUses?.some((u) => u.id === a.id));
   const usedUp = (name: string, oncePer?: string) => oncePer === 'turn' && !!live?.recordRiders && !!sheet && riderUsed(sheet, name, turnKey)
@@ -365,15 +367,32 @@ export default function AttackBlock(p: AttackBlockProps) {
         </Switch>
       ))}
       {/* Who only looks sees no row for what could be added (a smite). */}
-      {!quiet && menu.map((o) => (
+      {!quiet && menu.map((o) => {
+        // Real dice: the use the switch saved for this pick, as the row says it.
+        const spentAt = byHand && sheet?.riderUses?.some((u) => u.id === pickOf(o.name)?.id) ? pickOf(o.name) : undefined;
+        return (
         <Addable key={o.name} quiet={quiet} dim={dim} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
           pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
           used={usedUp(o.name, o.rider.oncePer) ? (turnKey === null ? 'Used' : 'Used this turn') : notNow(o.name) ? 'Not your turn' : null}
           onReset={() => { setAdded(added.filter((a) => a.name !== o.name)); if (usedUp(o.name, o.rider.oncePer)) live?.resetRider?.(o.name, turnKey); else setAllowed({ ...allowed, [o.name]: turnKey }); }}
-          onAdd={(slot) => setAdded([...added.filter((a) => a.name !== o.name), { name: o.name, id: randomId(), ...slot }])}
-          onUndo={() => setAdded(added.map((a) => (a.name === o.name ? { ...a, undone: true } : a)))}
+          said={spentAt && (spentAt.spend && spentAt.level !== undefined ? `${spentAt.pool === 'pact' ? 'Pact' : levelName(spentAt.level).replace(' ', '-')} slot spent` : turnKey === null ? 'Used' : 'Used this turn')}
+          onAdd={(slot) => {
+            // Real dice: which kind of slot is settled now, so that the same one can be given back.
+            const pool = byHand && slot?.spend && slot.level !== undefined && sheet ? (spendsPact(sheet, { level: slot.level, pool: slot.pool }) ? 'pact' as const : slot.level) : slot?.pool;
+            const pick: Pick_ = { name: o.name, id: randomId(), ...slot, ...(pool !== undefined && { pool }), ...(byHand && { turn: turnKey }) };
+            setAdded([...added.filter((a) => a.name !== o.name), pick]);
+            const uses = byHand ? riderSpends([{ option: o, pick }], turnKey) : [];
+            if (uses.length) void live!.recordRiders!(uses).then((saved) => { if (!saved) setAdded((now) => now.filter((a) => a.id !== pick.id)); });
+          }}
+          onUndo={() => {
+            if (!byHand) return setAdded(added.map((a) => (a.name === o.name ? { ...a, undone: true } : a)));
+            setAdded(added.filter((a) => a.name !== o.name));
+            // Given back within its turn; out of a fight there is no turn, so the switch only goes off.
+            if (spentAt && turnKey !== null) live?.takeBackRider?.(spentAt.id, spentAt.spend ? spentAt.pool : undefined);
+          }}
           onRestore={() => setAdded(added.map((a) => (a.name === o.name ? { ...a, undone: false } : a)))} />
-      ))}
+        );
+      })}
       {[...shown, ...held].map((rider) => {
         const view = riderContext.viewOf(rider.effectId!);
         const isHeld = held.includes(rider);
@@ -437,9 +456,9 @@ function Switch({ name, symbol, line, quiet, dim, children }: { name: string; sy
 }
 
 /** A class feature that can come on top of the damage (Sneak Attack, Divine Smite): a switch, for a smite with its slot level. */
-function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, onReset, onAdd, onUndo, onRestore }: {
+function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, said, onReset, onAdd, onUndo, onRestore }: {
   quiet: boolean; dim: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
-  pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool'>) => void; onUndo: () => void; onRestore: () => void;
+  pick?: Pick_; spentPick?: Pick_; used: string | null; /** What switching it on spent (real dice). */ said?: string; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool'>) => void; onUndo: () => void; onRestore: () => void;
 }) {
   const { slot } = option.rider;
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
@@ -464,7 +483,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
       <Switch name={option.name} quiet={quiet} dim={dim} symbol={<Glyph name={option.name} />}
         line={[
           ...(state.dice && !slot ? [<DiceTerm key="dice" groups={[{ expression: state.dice, type: state.type }]} size={18} tap={false} />] : []),
-          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : !slot && state.fact ? [state.fact] : []),
+          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : said ? [said] : !slot && state.fact ? [state.fact] : []),
         ]}>
         <span className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
           {slot && state.level !== undefined && !used && (

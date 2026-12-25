@@ -162,11 +162,13 @@ export function XpAward({ live, onClose }: { live: SheetLive; onClose: () => voi
  * save only offers to end the concentration, unless the campaign's rule is
  * auto, which has already ended it. Added for Mistwarden on 2026-12-11.
  */
-export function ConcentrationHint({ check, live, holding }: {
+export function ConcentrationHint({ check, live, holding, byHand }: {
   check: ConcentrationCheck;
   live: Pick<SheetLive, 'concentrationMode' | 'rollConSave' | 'endConcentration' | 'dismissConcentrationCheck'>;
   /** The sheet still concentrates (a failed save has not ended it). */
   holding: boolean;
+  /** The player rolls their own dice (useSheetView): a save whose DC is hidden is the DM's to judge. */
+  byHand?: boolean;
 }) {
   const { result, dc, damage } = check;
   return (
@@ -178,7 +180,7 @@ export function ConcentrationHint({ check, live, holding }: {
             <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
-          : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.</span>}
+          : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.{byHand && dc === undefined && ' Tell the DM your total.'}</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
         <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>

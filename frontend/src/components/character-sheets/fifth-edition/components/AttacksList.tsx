@@ -237,7 +237,7 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; held: boolean; attac
 const slotNote = (damage: RiderOption['damage']) => ('label' in damage ? /\(([^)]*slot)\b/.exec(damage.label)?.[1] : undefined);
 
 /** A rider Add put on the next roll: `id` names the use, so that a save tried again spends nothing twice; `level` and `spend` the slot a smite takes. */
-interface RiderPick { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; /** The smite's switch, set by hand (rider.versus). */ versus?: boolean; /** Taken back with Undo; kept for its id (the slot may be spent already). */ undone?: boolean }
+interface RiderPick { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; /** The smite's switch, set by hand (rider.versus). */ versus?: boolean; /** Taken back with Undo; kept for its id (the slot may be spent already). */ undone?: boolean; /** Real dice on the new sheet: the turn its switch spent it in. */ turn?: string | null }
 /** The picks of each attack's next damage roll, as useState holds them: the sheet keeps it across a tab or a form page. */
 export type RiderPicks = [Record<string, RiderPick[]>, React.Dispatch<React.SetStateAction<Record<string, RiderPick[]>>>];
 /** Where a damage roll's uses are saved. */

@@ -475,6 +475,13 @@ export function riderUsed(sheet: Pick<Sheet, 'riderUses'>, name: string, turn: s
   return uses.length > 0 && !uses[uses.length - 1].turn;
 }
 
+/** One use taken back within its turn, and the slot of `pool` it spent given back (real dice: the switch spends, so it gives back). */
+export function takeBackRiderUse(sheet: Sheet, id: string, pool?: SlotPool): Sheet {
+  if (!sheet.riderUses?.some((u) => u.id === id)) return sheet;
+  const out = { ...sheet, riderUses: sheet.riderUses.filter((u) => u.id !== id) };
+  return pool === undefined ? out : markSlot(out, pool, false);
+}
+
 /** The rider's uses of this turn taken back. */
 export const resetRiderUse = (sheet: Sheet, name: string, turn: string | null): Sheet =>
   ({ ...sheet, riderUses: (sheet.riderUses ?? []).filter((u) => u.name !== name || (u.turn ?? null) !== turn) });

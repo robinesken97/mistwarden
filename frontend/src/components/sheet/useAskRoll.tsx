@@ -67,8 +67,9 @@ export function useAskRoll() {
           : <p className="text-base text-ink">{question.count} d20</p>}
         <p className="text-sm text-ink-muted">{question.expression ? 'Roll your dice and type the total.' : 'Roll your dice and type each d20.'}</p>
         <div className="flex justify-center gap-2">
+          {/* Not `autoFocus`: the window's focus trap would take the field for the opener and move the focus to the X a frame later. */}
           {typed.map((text, i) => (
-            <Input key={i} autoFocus={i === 0} aria-label={question.expression ? 'Total rolled' : `d20 number ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3}
+            <Input key={i} data-autofocus={i === 0 || undefined} aria-label={question.expression ? 'Total rolled' : `d20 number ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3}
               className={cn(NUMBER_BOX, 'w-20!')} value={text} onChange={(e) => setTyped((all) => all.map((t, at) => (at === i ? e.target.value.trim() : t)))} />
           ))}
         </div>

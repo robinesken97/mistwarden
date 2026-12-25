@@ -37,6 +37,7 @@ import SheetRow, { SheetRowButton } from '../SheetRow';
 import { useFeatureAim, type FeatureAim } from '../target/useFeatureAim';
 import type { TabProps } from '../types';
 import { channelUses, featureUse, useFeatureTable, type FeatureTable } from './FeatureUse';
+import { featureHealOf } from '@/utils/rules/effects/heal';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
 import '@/styles/note-markdown.css';
 
@@ -66,6 +67,7 @@ interface Shared {
   foretold: TabProps['props']['foretold'];
   onSetUses: TabProps['props']['onSetFeatureUses'];
   poolActions?: FeaturePoolActions;
+  onHealByHand?: ((index: number) => void) | undefined;
   choices?: SheetChoices;
   spellcasting: TabProps['data']['spellcasting'];
   openRow: TabProps['openRow'];
@@ -89,7 +91,7 @@ interface RowProps extends Shared {
   pooledAbove: boolean;
 }
 
-function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, choices, spellcasting, openRow, onChoose, rules, data, table, place, aim }: RowProps) {
+function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, place, aim }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
@@ -116,7 +118,12 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const noShape = shape?.held ? 'In a form' : shape && !shape.unlimited && spentOut ? 'No uses left' : undefined;
   const aimed = onSetUses ? aim(feature, index, glyph) : null;
   let control: { node: ReactNode; part?: string } | undefined;
-  if (points && poolActions && isSorcery(feature.name)) {
+  // Real dice (only then does the sheet give `onHealByHand`): a heal with dice of one's own is typed in, at a table or not.
+  const ownHeal = onHealByHand ? featureHealOf(data, feature) : undefined;
+  if (ownHeal?.dice && ownHeal.to === 'self') {
+    const off = !ownHeal.cost && spentOut;
+    control = { node: <SheetRowButton disabled={off} aria-label={`Use ${feature.name}`} onClick={() => onHealByHand!(index)}>Use</SheetRowButton>, part: off ? 'No uses left' : undefined };
+  } else if (points && poolActions && isSorcery(feature.name)) {
     control = { node: <span className="block w-18"><SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} /></span> };
   } else if (choice) {
     const word = choice.open > 0 ? 'Choose' : 'Change';
@@ -228,7 +235,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const shared: Shared = {
     data, table, place, aim, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
-    foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools,
+    foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools, onHealByHand: live?.healByHand,
     // The sketch's rules lines ("Immune to disease", "2 attacks per action"), from the features' own modifiers.
     rules: (name) => {
       const own = (source: string) => mappingName(source) === mappingName(name);
