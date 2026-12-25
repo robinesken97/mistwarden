@@ -63,7 +63,6 @@ const SKIPPED: Record<string, string> = {
   '/character/CharacterTemplateEditorModal.tsx': '5h',
   '/character/builder/gearSteps.tsx': '5h',
   '/character/CharacterSheetViewerModal.tsx': "5d: the character's name",
-  '/fifth-edition/FifthEditionCharacterView.tsx': "5d: the character's name",
   '/fifth-edition/FifthEditionCharacterEditor.tsx': "5d: the old sheet's section heads",
   '/fifth-edition/print/': 'printing, no card titles',
   '/character-sheets/fantasy-d20/': "another game system's sheet",

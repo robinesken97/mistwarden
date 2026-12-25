@@ -2,7 +2,7 @@
 /**
  * The Inventory tab (5d S3): worn and held, attuned, carried and the purse, as the approved sheet sketches draw them
  * (nacht/skizzen/bogen-offen, "3 inventory"). A row opens to its facts, its place, its actions and its source.
- * What each control does is the old sheet's (InventoryList.tsx, EquipmentPlaces.tsx), through the same `live`.
+ * Every control writes through `live`.
  * "Add item" ends Carried; a row's menu ("..." on the opened row, right click, long press, the context menu key) edits or
  * removes it (ItemWindows.tsx). An opened row shows at most three buttons, the others stand in that menu.
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).

@@ -1,8 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * The sheet's one roll state, above its tabs: useSheetRolls exactly once (one menu), the attack that was critical, that
- * killed or that offers its damage, and what stays put when a tab changes (opened attacks, rider picks). Copied from
- * FifthEditionCharacterView.
+ * killed or that offers its damage, and what stays put when a tab changes (opened attacks, rider picks).
  */
 
 import { useEffect, useRef, useState } from 'react';
