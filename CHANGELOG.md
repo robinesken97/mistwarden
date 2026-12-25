@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the Library panel in the new look)
 
-- The Library has the sheet's tab bar, search and one "+" in a row and the filters as one track. All five tabs have the new search and filters; the Give dialog takes an unidentified name, which the SRD's cursed items need. The Spells tab lists with the sheet's rows: the ring says what a spell does, the opened row has the fact list and the source, edit and delete sit behind "..." and delete asks first.
+- The Library has the sheet's tab bar, search and one "+" in a row and the filters as one track. All five tabs have the new search and filters; the Give dialog takes an unidentified name, which the SRD's cursed items need. Spells, Items, Creatures, Options and Tokens list with the sheet's rows: opened in place with their facts and source, one action on the row and the rest behind "...", which also opens by right click, a long press or the menu key; delete asks first. Creatures are grouped by challenge rating and open with their own stat block.
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 
