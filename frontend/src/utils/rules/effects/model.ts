@@ -22,11 +22,13 @@
  *
  * Only the kinds `bonus`, `set`, `roll`, `minRoll`, `proficiency`, `minusDice`, `acFloor`, `speedScale`, `aura` and `hpMaxKept` are evaluated so far (evaluate.ts),
  * `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts), `noReactions` (services/reactions.ts),
+ * `bonusAttack` and `bonusAction` (bonusAttacks.ts),
  * and `critRange`, `critDice`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
 import type { FeatureAttack } from './attacks';
+import type { BonusActionMove, BonusAttackHook } from './bonusAttacks';
 import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
 
 export type { AbilityKey };
@@ -218,6 +220,10 @@ export type Modifier =
    * three-quarters cover count for nothing (total cover still stops the attack).
    */
   | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] }
+  /** A bonus action attack, shove or grapple that something its holder did this turn opens, once a turn (bonusAttacks.ts; the server counts it, services/turnCosts.ts). */
+  | { kind: 'bonusAttack'; hook: BonusAttackHook }
+  /** Standard actions the holder may take as a bonus action (Dash, Disengage, Hide), at no other cost. */
+  | { kind: 'bonusAction'; does: BonusActionMove[] }
   /**
    * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
    * is ignored, or an `immunity` counts as a resistance.
@@ -267,7 +273,7 @@ export interface AuraGrants {
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
 }
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction', 'noReactions', 'defensePierce'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'kill', 'reaction', 'noReactions', 'defensePierce'];
 
 /**
  * A spell modifier, by what it does:

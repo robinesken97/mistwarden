@@ -3454,6 +3454,58 @@ describe('attacks counted on the turn of a hidden creature, a visible one and Al
 });
 
 /**
+ * What this turn has opened (services/turnCosts.ts openBonuses): the DM and the creature's own player read `open`, nobody else;
+ * the events behind it reach nobody, and one that came of a creature its player is not sent the DM alone.
+ */
+describe('bonus action attacks opened on the turn of a hidden creature, a visible one, Bob\'s and Alice\'s own', () => {
+  type Order = { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> };
+  const KEYS = ['open', 'events', 'straight'];
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: ReturnType<typeof getState>;
+  const hook = (feature: string) => ({ feature, on: 'hit' as const, unlock: { do: 'attack' as const } });
+  const economy = () => ({
+    action: true, bonus: false, reaction: false, movementFt: 0, straight: { step: { x: 1, y: 0 }, feet: 10, at: { x: 1, y: 1 }, acts: 0 },
+    events: [
+      { id: 'seen', on: ['attackAction' as const, 'hit' as const], hooks: [hook('Test Feat')] },
+      { id: 'unseen', on: ['attackAction' as const, 'hit' as const], hidden: ['hit' as const], hooks: [hook('Test Secret')] },
+    ],
+  });
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const ALL = ['pc', 'bob', 'orc', HIDDEN_TOKEN];
+    for (const acting of ALL) {
+      setState(campaignId, { ...before, active: true, round: 8, currentTokenId: acting, combatants: ALL.map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null, economy: economy() })) });
+      expect(await ask('gm', 'economy.set', { tokenId: acting, patch: { reaction: true } })).toMatchObject({ ok: true });
+      if (acting === 'pc') expect(await ask('alice', 'economy.set', { tokenId: 'pc', patch: { reaction: false } })).toMatchObject({ ok: true });
+      await until(() => of('gm', 'initiative.state').some((p) => !!(p as Order).combatants.find((c) => c.tokenId === acting)?.economy.open), `what is open to ${acting}`);
+    }
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(() => { setState(campaignId, before); });
+
+  const told = (who: Who) => [...new Set(live[who].filter(([e]) => e === 'initiative.state')
+    .flatMap(([, p]) => (p as Order).combatants.filter((c) => KEYS.some((k) => k in c.economy)).map((c) => c.tokenId)))].sort();
+
+  it('tells the GM of each, the unseen one too, so its absence below is meaningful', () => {
+    expect(told('gm')).toEqual(['pc', 'bob', 'orc', HIDDEN_TOKEN].sort());
+    expect(JSON.stringify(live.gm)).toContain('Test Secret');
+  });
+
+  it.each(MEMBERS)('%s is told only what their own creature has open, never by what', (who) => {
+    expect(told(who)).toEqual(who === 'alice' ? ['pc'] : who === 'bob' ? ['bob'] : []);
+    const text = JSON.stringify(live[who]);
+    for (const secret of ['Test Secret', '"events"', '"straight"', '"hidden"']) expect(text).not.toContain(secret);
+    expect(text.includes('Test Feat')).toBe(who === 'alice' || who === 'bob');
+    expect(live[who].filter(([e]) => e === 'initiative.state').length).toBeGreaterThan(0);
+  });
+});
+
+/**
  * A hidden creature sneaks up on the players (services/stealth.ts): the GM rolls its Stealth, compares it and asks who is
  * surprised. No member is sent anything of it, live, in an answer, in the history or in the players' AI summary; Alice's own
  * Stealth is hers and the GM's.

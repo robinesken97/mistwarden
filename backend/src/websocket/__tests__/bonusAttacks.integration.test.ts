@@ -1,0 +1,340 @@
+/**
+ * Bonus action attacks, shoves and grapples that something done this turn opens (utils/rules/effects/bonusAttacks.ts,
+ * services/turnCosts.ts, services/turnEvents.ts), over real sockets: what opens one and for whom, what it takes, whom it is
+ * told to, a straight walk after Dash.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { toJson } from '../../utils/prisma-json';
+import { clearState, getState, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
+import { clearContests } from '../../services/turnEconomy';
+
+jest.setTimeout(30000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string, playerId: string, otherId: string, campaignId: string, mapId: string, charId: string;
+let gm: ClientSocket, player: ClientSocket, other: ClientSocket;
+const orders: Record<'gm' | 'player' | 'other', Array<{ combatants: Array<{ tokenId: string; economy: TurnEconomy }> }>> = { gm: [], player: [], other: [] };
+
+type Extra = Record<string, unknown>;
+type Answer = { ok: boolean; error?: string; eventId?: string; groupId?: string | null; warning?: string; economy?: TurnEconomy };
+const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  const answer = await socket.timeout(10000).emitWithAck(event, payload) as Answer;
+  if (!answer.error?.startsWith('Too many')) return answer;
+  await new Promise((r) => setTimeout(r, 1000));
+  return call(socket, event, payload);
+};
+async function until<T>(read: () => Promise<T> | T, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; ; i++) {
+    const value = await read();
+    if (ok(value) || i > 60) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+const classes = (name: string, level: number, extra: Extra = {}) => ({ level, classes: [{ name, level, ...extra }] });
+const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
+const sheet = (extra: Extra = {}) => ({
+  characterName: 'Brann', race: 'Human', proficiencyBonus: 3, hp: { current: 40, maximum: 40, temporary: 0 },
+  stats: { strength: score(16), dexterity: score(14), constitution: score(14), intelligence: score(16), wisdom: score(12), charisma: score(14) },
+  ...classes('Fighter', 5), ...extra,
+});
+const setSheet = (extra: Extra) => prisma.character.update({ where: { id: charId }, data: { data: toJson(sheet(extra)) } });
+const automation = (standardActions: string, more: Extra = {}) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({ standardActions, ...more }) } });
+
+const tok = (id: string, x: number, extra: Extra = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile', hp: { current: 900, max: 900, temp: 0 }, ...extra,
+});
+const place = (changes: Record<string, Extra> = {}) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+  tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId, hp: null, ...changes.brann }),
+  tok('troll', 2, { statBlock: { ac: 10 }, ...changes.troll }),
+  tok('mira', 3, { disposition: 'friendly', controlledBy: otherId, statBlock: { ac: 10 }, ...changes.mira }),
+]) } });
+const combatant = (tokenId: string): CombatantEntry => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: null, characterId: null });
+/** A new fight, or none, with `current` acting. */
+function fight(current = 'brann', active = true): void {
+  setState(campaignId, { active, round: 1, currentTokenId: active ? current : null, combatants: ['brann', 'troll', 'mira'].map(combatant), turnId: randomUUID() });
+}
+const economy = (id = 'brann') => getState(campaignId).combatants.find((c) => c.tokenId === id)?.economy;
+
+const swing = (extra: Extra = {}, socket = player) =>
+  call(socket, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'brann', targetTokenId: 'troll', roll: { expression: '1d20+5' }, weapon: { name: 'Longsword' }, weaponAttack: { range: 5, properties: ['Versatile'] }, ...extra });
+/** The feature under test, with its hooks as a sheet stores them. */
+const feat = (...hooks: unknown[]) => setSheet({ featuresAndTraits: [{ name: 'Test Feat', description: '', effects: [{ name: 'Test Feat', source: { kind: 'feature', name: 'Test Feat' }, modifiers: hooks.map((hook) => ({ kind: 'bonusAttack', hook })) }] }] });
+const HIT = { roll: { expression: '1d1+109' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'slashing' }] } };
+const MISS = { roll: { expression: '1d1' } };
+const unlocked = (extra: Extra = {}, socket = player) => swing({ ...HIT, bonus: 'unlocked', ...extra }, socket);
+const shove = (extra: Extra = {}, socket = player) => call(socket, 'contest.start', { tokenId: 'brann', targetTokenId: 'troll', mapId, kind: 'shove', shove: 'push', slot: 'bonus', ...extra });
+const NOT_OPEN = 'Nothing this turn has opened that bonus action';
+const sent = (who: 'gm' | 'player' | 'other') => orders[who].at(-1)?.combatants.find((c) => c.tokenId === 'brann')?.economy as (TurnEconomy & Extra) | undefined;
+const openTo = async (who: 'gm' | 'player' | 'other', some = true) => (await until(() => sent(who), (e) => !some || !!e?.open))?.open;
+async function drop(x: number, y = 1): Promise<void> {
+  gm.emit('token.move.end', { tokenId: 'brann', mapId, x, y });
+  await until(async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; position: { x: number; y: number } }>).find((t) => t.id === 'brann')!.position, (p) => p.x === x && p.y === y);
+  await new Promise((r) => setTimeout(r, 60));
+}
+const lastDamage = async (eventId: string) => ((await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId } })).data as { damage?: { total: number; rollId: string } }).damage!;
+const expressionOf = async (eventId: string) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id: (await lastDamage(eventId)).rollId } })).expression;
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'p', 'o'].map((name) =>
+    prisma.user.create({ data: { email: `bonus-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Bonus ${name}` } })));
+  [gmId, playerId, otherId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Bonus ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  charId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [charId] },
+    { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] },
+  ] });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Pit', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  const connect = async (who: 'gm' | 'player' | 'other', id: string) => {
+    const socket = await server.connectAndAuth(await server.loginAs(id), campaignId);
+    socket.on('initiative.state', (state) => { orders[who].push(state); });
+    return socket;
+  };
+  gm = await connect('gm', gmId);
+  player = await connect('player', playerId);
+  other = await connect('other', otherId);
+});
+
+beforeEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await automation('auto', { movement: 'auto', attackDamage: 'auto', effects: 'auto' });
+  await setSheet({});
+  await place();
+  clearState(campaignId);
+  fight();
+  for (const list of Object.values(orders)) list.length = 0;
+  clearContests();
+});
+
+afterAll(async () => {
+  for (const s of [gm, player, other]) s?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
+});
+
+describe('what opens a bonus action attack', () => {
+  const POLE = { on: 'attackAction', with: [{ names: ['glaive', 'halberd'] }], unlock: { do: 'attack', with: [{ names: ['glaive', 'halberd'] }], dice: { count: 1, sides: 4 } } };
+  const glaive = { weapon: { name: 'Glaive +1' }, weaponAttack: { range: 10, properties: ['Heavy', 'Reach', 'Two-handed'] } };
+
+  it('the Attack action with a named weapon: told to the holder and the DM alone, taken once with its own dice', async () => {
+    await feat(POLE);
+    expect(await swing(HIT)).toMatchObject({ ok: true });
+    expect(await unlocked(glaive)).toEqual({ ok: false, error: NOT_OPEN });
+    fight();
+    expect(await swing({ ...HIT, ...glaive })).toMatchObject({ ok: true });
+    const offer = [{ feature: 'Test Feat', do: 'attack', with: [{ names: ['glaive', 'halberd'] }], dice: { count: 1, sides: 4 } }];
+    expect(await openTo('player')).toEqual(offer);
+    expect(await openTo('gm')).toEqual(offer);
+    for (const order of orders.other) for (const c of order.combatants) for (const key of ['open', 'events', 'straight']) expect(c.economy).not.toHaveProperty(key);
+    for (const who of ['gm', 'player'] as const) for (const order of orders[who]) for (const c of order.combatants) for (const key of ['events', 'straight']) expect(c.economy).not.toHaveProperty(key);
+    // Another weapon than the one it opens.
+    expect(await unlocked()).toEqual({ ok: false, error: NOT_OPEN });
+    const done = await unlocked({ ...glaive, damage: { expression: '1d10+4', parts: [{ expression: '1d10+4', type: 'slashing' }] } });
+    expect(done).toMatchObject({ ok: true });
+    expect(await expressionOf(done.eventId!)).toBe('1d4+4');
+    // The Extra Attack is still there: the bonus action alone was spent.
+    expect(economy()).toMatchObject({ bonus: true, attacks: { left: 1, of: 2 } });
+    expect((await until(() => sent('player'), (e) => !e?.open))?.open).toBeUndefined();
+    expect(await unlocked(glaive)).toMatchObject({ ok: false });
+  });
+
+  it('counts one sent twice with one id once, and gives one of two clients at once the attack', async () => {
+    await feat(POLE);
+    await swing({ ...HIT, ...glaive });
+    const requestId = randomUUID();
+    const [a, b] = await Promise.all([unlocked({ ...glaive, requestId }), unlocked({ ...glaive, requestId })]);
+    expect(a.ok && a.eventId === b.eventId).toBe(true);
+    expect(economy()!.counted!.filter((c) => c.unlocked)).toHaveLength(1);
+    fight();
+    await swing({ ...HIT, ...glaive });
+    const second = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    const both = await Promise.all([unlocked(glaive), unlocked(glaive, second)]);
+    second.disconnect();
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+  });
+
+  it('a hit with an unarmed strike, not a miss and not a hit with a weapon', async () => {
+    await feat({ on: 'hit', with: [{ kind: 'unarmed' }, { kind: 'improvised' }], unlock: { do: 'grapple' } });
+    const grab = () => shove({ kind: 'grapple', shove: undefined });
+    const fist = { weapon: { name: 'Unarmed Strike' }, weaponAttack: { range: 5, properties: [] } };
+    await swing({ ...MISS, ...fist });
+    expect(await grab()).toEqual({ ok: false, error: `${NOT_OPEN}.` });
+    await swing(HIT);
+    expect(await grab()).toMatchObject({ ok: false });
+    fight();
+    await swing({ ...HIT, ...fist });
+    expect(await openTo('player')).toEqual([{ feature: 'Test Feat', do: 'grapple' }]);
+    // Opened a grapple, no shove.
+    expect(await shove()).toMatchObject({ ok: false });
+    expect(await grab()).toMatchObject({ ok: true });
+    expect(economy()).toMatchObject({ bonus: true, attacks: { left: 1, of: 2 } });
+    expect(await grab()).toMatchObject({ ok: false });
+  });
+
+  it('a critical hit with a melee weapon, and a creature its damage reduced to 0 hit points once that is on', async () => {
+    await feat({ on: 'meleeCritOrZero', unlock: { do: 'attack' } });
+    await place({ troll: { conditions: ['Paralyzed'] } });
+    await swing(HIT);
+    expect(economy()!.events).toMatchObject([{ on: ['attackAction', 'hit'] }]);
+    await swing({ ...HIT, autoCrit: true });
+    expect(await openTo('player')).toEqual([{ feature: 'Test Feat', do: 'attack' }]);
+    expect(await unlocked()).toMatchObject({ ok: true });
+
+    fight();
+    await place({ troll: { hp: { current: 3, max: 9, temp: 0 } } });
+    const { eventId } = await swing(HIT);
+    expect(await unlocked()).toEqual({ ok: false, error: NOT_OPEN });
+    // A player's damage waits for the DM.
+    expect(await call(gm, 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    expect(await unlocked({ targetTokenId: 'mira' })).toMatchObject({ ok: true });
+  });
+
+  it('of a creature the player is not sent is told to the DM alone, and the player is refused in the same words', async () => {
+    await feat({ on: 'meleeCritOrZero', unlock: { do: 'attack' } });
+    await place({ troll: { visible: false, conditions: ['Paralyzed'], hp: { current: 3, max: 9, temp: 0 } } });
+    orders.player.length = 0;
+    const { eventId } = await swing({ ...HIT, autoCrit: true }, gm);
+    await until(() => economy()!.events?.[0].on, (on) => on?.includes('meleeCritOrZero') === true);
+    const before = orders.player.length;
+    if (eventId) await call(gm, 'combat.apply', { eventId });
+    expect(await openTo('gm')).toEqual([{ feature: 'Test Feat', do: 'attack', hidden: true }]);
+    await new Promise((r) => setTimeout(r, 150));
+    for (const order of orders.player) expect(JSON.stringify(order)).not.toMatch(/"(open|events|hidden)"/);
+    expect(orders.player.slice(before).filter((o) => JSON.stringify(o) === JSON.stringify(orders.player[before - 1]))).toHaveLength(0);
+    // Nor in an answer to a request of theirs.
+    expect(JSON.stringify(await call(player, 'economy.equip', { tokenId: 'brann', change: 'weapon' }))).not.toMatch(/"(open|events|hidden)"/);
+    expect(await unlocked({ targetTokenId: 'mira' })).toEqual({ ok: false, error: NOT_OPEN });
+    expect(await unlocked({ targetTokenId: 'mira' }, gm)).toMatchObject({ ok: true });
+  });
+
+  it('goes with the attack taken back, leaves none where it was refused or on another\'s turn, and ends with the turn', async () => {
+    await feat({ on: 'attackAction', unlock: { do: 'attack' } });
+    const { eventId } = await swing(HIT);
+    expect(await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { event: eventId } } })).toMatchObject({ ok: true });
+    expect(economy()!.events).toBeUndefined();
+    expect(await unlocked()).toEqual({ ok: false, error: NOT_OPEN });
+    expect(await swing({ ...HIT, damage: { expression: 'nonsense' } })).toMatchObject({ ok: false });
+    expect(economy()?.events).toBeUndefined();
+    fight('mira');
+    await swing(HIT);
+    expect(economy()?.events).toBeUndefined();
+    expect(await unlocked()).toMatchObject({ ok: true });
+    expect(economy()?.bonus ?? false).toBe(false);
+    fight();
+    await swing(HIT);
+    expect(economy()!.events).toHaveLength(1);
+    gm.emit('initiative.next', { turnId: getState(campaignId).turnId });
+    await until(() => getState(campaignId).currentTokenId, (id) => id !== 'brann');
+    expect(economy()!.events).toBeUndefined();
+  });
+
+  it('is warned about in suggest and to the DM, and by hand told and never refused, with nothing marked', async () => {
+    await feat({ on: 'attackAction', unlock: { do: 'attack' } });
+    expect(await unlocked({}, gm)).toMatchObject({ ok: true, warning: NOT_OPEN });
+    await automation('suggest');
+    fight();
+    expect(await unlocked()).toMatchObject({ ok: true, warning: NOT_OPEN });
+    await automation('manual');
+    fight();
+    expect(await unlocked()).toMatchObject({ ok: true, warning: NOT_OPEN });
+    fight();
+    await swing(HIT);
+    expect(await openTo('player')).toEqual([{ feature: 'Test Feat', do: 'attack' }]);
+    expect(await openTo('gm')).toHaveLength(1);
+    const taken = await unlocked();
+    expect(taken).toMatchObject({ ok: true });
+    expect(taken.warning).toBeUndefined();
+    expect(economy()).toMatchObject({ action: false, bonus: false });
+    expect(await shove()).toMatchObject({ ok: true, warning: `${NOT_OPEN}.` });
+  });
+
+  it('records nothing for a creature without such a feature', async () => {
+    await swing(HIT);
+    expect(economy()).not.toHaveProperty('events');
+    expect(await unlocked()).toEqual({ ok: false, error: NOT_OPEN });
+  });
+});
+
+describe('after the Dash action', () => {
+  const CHARGE = [{ on: 'dash', unlock: { do: 'attack', straight: { damage: 5 } } }, { on: 'dash', unlock: { do: 'shove', straight: { push: 10 } } }];
+  const dash = (extra: Extra = {}) => call(player, 'economy.use', { tokenId: 'brann', action: 'dash', ...extra });
+  beforeEach(async () => {
+    await feat(...CHARGE);
+    await place({ brann: { position: { x: 1, y: 5 } }, troll: { position: { x: 8, y: 5 } } });
+  });
+
+  it('10 feet straight add 5 to the damage, a bent walk nothing', async () => {
+    const answer = await dash();
+    expect(answer).toMatchObject({ ok: true, economy: { open: [{ do: 'attack' }, { do: 'shove' }] } });
+    expect(answer.economy).not.toHaveProperty('events');
+    await drop(2, 5);
+    await drop(3, 5);
+    expect(await until(() => sent('player')?.open, (o) => o?.[0].damage === 5)).toEqual([{ feature: 'Test Feat', do: 'attack', damage: 5 }, { feature: 'Test Feat', do: 'shove', push: 10 }]);
+    const straight = await unlocked();
+    expect(await lastDamage(straight.eventId!)).toMatchObject({ total: 10 });
+    expect(economy()).toMatchObject({ action: true, bonus: true });
+
+    fight();
+    await dash();
+    await drop(4, 5);
+    await drop(4, 6);
+    expect(await lastDamage((await unlocked()).eventId!)).toMatchObject({ total: 5 });
+  });
+
+  it('reads the walk with the movement by hand too, and one the DM places on the map as none', async () => {
+    await automation('auto', { movement: 'manual', attackDamage: 'auto', effects: 'auto' });
+    fight();
+    await dash();
+    await drop(4, 5);
+    expect((await until(() => sent('player')?.open, (o) => o?.[0].damage === 5))?.[0].damage).toBe(5);
+    gm.emit('token.move.end', { tokenId: 'brann', mapId, x: 6, y: 5, placeAnyway: true });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await lastDamage((await unlocked()).eventId!)).toMatchObject({ total: 5 });
+  });
+
+  it.each([[true, 10], [false, 5]])('a shove takes the bonus action and pushes further after a straight walk (%s: %i feet)', async (straight, feet) => {
+    await dash();
+    if (straight) await drop(7, 5);
+    else { await drop(6, 5); await drop(7, 5); await drop(7, 4); }
+    const { ok, contest } = await shove() as Answer & { contest: { id: string } };
+    expect(ok).toBe(true);
+    expect(economy()).toMatchObject({ action: true, bonus: true });
+    await call(player, 'contest.roll', { contestId: contest.id, side: 'attacker', skill: 'athletics', expression: '1d20+60' });
+    const done = await call(gm, 'contest.roll', { contestId: contest.id, side: 'target', skill: 'athletics', expression: '1d20' }) as Answer & { contest: { result: { text: string } } };
+    expect(done.contest.result.text).toContain(`${feet} feet away`);
+  });
+
+  it('is not open for a Dash taken back or taken as a bonus action, and a shove without it takes the Attack action', async () => {
+    await dash();
+    await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action: 'dash', of: 1 } } });
+    expect(await unlocked()).toEqual({ ok: false, error: NOT_OPEN });
+    await dash({ slot: 'bonus' });
+    expect(await unlocked()).toMatchObject({ ok: false });
+    fight();
+    expect(await shove()).toEqual({ ok: false, error: `${NOT_OPEN}.` });
+    expect(await shove({ slot: undefined })).toMatchObject({ ok: true });
+    expect(economy()).toMatchObject({ action: true, bonus: false, attacks: { left: 1, of: 2 } });
+  });
+});

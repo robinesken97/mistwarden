@@ -84,9 +84,9 @@ export type CastFrom = (typeof CAST_FROM)[number];
  * services/runningSpells.ts does not know.
  */
 const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
-/** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `haste`, Haste's extra action pays for it before the action is used up. */
-const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional() };
-export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true }
+/** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `feature`, with `bonus` 'unlocked', the feature that opened it (economy.open) where several did; `haste`, Haste's extra action pays for it before the action is used up. */
+const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional(), feature: name.optional() };
+export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string }
 
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),

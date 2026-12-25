@@ -55,7 +55,7 @@
 
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { hexDistance, isHexGrid, squareOrigin, tokenCentre, type GridFrame } from '../utils/tokenCentre';
+import { hexDistance, isHexGrid, squareOrigin, straightDirection, tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { targetContext } from '../utils/rules/targetContext';
 import type { FogState } from '../types/walls';
 import { GRID_FRAME_SELECT } from '../validators/maps';
@@ -69,7 +69,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { FogTooLargeError, loadFogState, type Token } from '../websocket/shared';
 import { areaDifficultCells, areaMovementCosts } from '../utils/areaGeometry';
 import { frameOf } from './areaZones';
-import { economyOf, getState, type CombatState, type TurnEconomy } from '../websocket/initiativeState';
+import { economyOf, getState, type CombatState, type StraightWalk, type TurnEconomy } from '../websocket/initiativeState';
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
 import { moveKinds, readMovers, speedsOfTokens, turnSpeed } from './creatureSpeeds';
@@ -82,7 +82,24 @@ import { seenBy } from './effects';
 import type { ReachMap } from './reactions';
 
 /** Feet counted for a move that is about to be written; releaseMove gives them back. */
-export interface ReservedMove { campaignId: string; tokenId: string; feet: number; turn: string; /** The speed it was counted by. */ kind: MoveMode }
+export interface ReservedMove { campaignId: string; tokenId: string; feet: number; turn: string; /** The speed it was counted by. */ kind: MoveMode; /** The straight walk before it. */ was?: StraightWalk }
+
+/**
+ * The straight walk after a move (rules/effects/bonusAttacks.ts, "in a straight line"): on from the one before where it goes
+ * the same way from where that one ended, with no attack or cast between; else this move alone. None where the server cannot
+ * read the move as one straight line: it is told where a drop starts and ends, so only along a row, a column, a diagonal
+ * or a hex axis, and with no change of height.
+ */
+export function straightWalk(before: StraightWalk | undefined, move: { from: { x: number; y: number }; to: { x: number; y: number }; feet: number; level: boolean }, frame: GridFrame, acts: number): StraightWalk | undefined {
+  const step = move.level ? straightDirection(move.from, move.to, frame) : null;
+  if (!step) return undefined;
+  const on = !!before && before.acts === acts && before.step.x === step.x && before.step.y === step.y && before.at.x === move.from.x && before.at.y === move.from.y;
+  return { step, feet: move.feet + (on ? before.feet : 0), at: { ...move.to }, acts };
+}
+/** The economy with that walk, or with none. */
+function withWalk({ straight: _before, ...e }: TurnEconomy, walk: StraightWalk | undefined): TurnEconomy {
+  return { ...e, ...(walk && { straight: walk }) };
+}
 
 const turnOf = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
 
@@ -248,7 +265,22 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const rules = map.campaign.rules && typeof map.campaign.rules === 'object' && !Array.isArray(map.campaign.rules) ? map.campaign.rules as Record<string, unknown> : {};
   const surprised = surpriseRefusal(getState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'act');
   if (surprised && getState(campaignId).currentTokenId === token.id) return { refused: surprised };
-  if (movementRule(map.campaign.automation) === 'manual') return free;
+  const walkedFt = Math.round(isHexGrid(map)
+    ? hexDistance(token.position, to, map) * (map.feetPerSquare || 5)
+    : pathCostFt(token.position, straightPath(token.position, to), { feetPerSquare: map.feetPerSquare || 5, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult: new Set(), costly: new Map(), size: token.size, slowed: false }));
+  const walk = (e: TurnEconomy) => straightWalk(e.straight, { from: token.position, to, feet: walkedFt, level: climbedFt === 0 }, map, e.counted?.length ?? 0);
+  if (movementRule(map.campaign.automation) === 'manual') {
+    // No feet are counted, but a straight walk is read all the same; it is told only where a Dash opened something.
+    let was: StraightWalk | undefined;
+    let told = false;
+    const kept = changeEconomy(campaignId, token.id, (e) => {
+      if (getState(campaignId).currentTokenId !== token.id) return null;
+      was = e.straight;
+      told = e.events?.some((event) => event.on.includes('dash')) === true;
+      return withWalk(e, walk(e));
+    });
+    return kept.ok && told ? { reserved: { campaignId, tokenId: token.id, feet: 0, turn: turnOf(getState(campaignId)), kind: 'walk', ...(was && { was }) } } : free;
+  }
   const speeds = (await speedsOfTokens(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const feetPerSquare = map.feetPerSquare || 5;
   const hex = isHexGrid(map);
@@ -300,6 +332,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   let feet = 0;
   let turn = '';
   let kind: MoveMode = 'walk';
+  let was: StraightWalk | undefined;
   // From here on nothing waits: the turn, the feet left and the feet added are one step.
   const counted = changeEconomy(campaignId, token.id, (e) => {
     const state = getState(campaignId);
@@ -319,10 +352,11 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
       const around = feet > cost(used.slowed, new Set(), new Map()) * times ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
       return `That is ${feet} ft, ${used.left} ft left this turn${dragging}${around}`;
     }
-    return { ...e, movementFt: Math.min(10000, e.movementFt + feet) };
+    was = e.straight;
+    return withWalk({ ...e, movementFt: Math.min(10000, e.movementFt + feet) }, walk(e));
   });
   if (!counted.ok) return getState(campaignId).combatants.some((c) => c.tokenId === token.id) ? { refused: counted.error } : free;
-  return done(turn ? { campaignId, tokenId: token.id, feet, turn, kind } : null);
+  return done(turn ? { campaignId, tokenId: token.id, feet, turn, kind, ...(was && { was }) } : null);
 }
 
 /** Tell the GMs what a move that is written now met and its player is not to know (reserveMove's `told`). */
@@ -333,7 +367,7 @@ export async function tellMove(campaignId: string, told: MoveNotice | undefined)
 /** Give back the feet of a move whose write failed, unless its turn is over (the next one starts at nothing). */
 export function releaseMove(move: ReservedMove | null): void {
   if (!move || turnOf(getState(move.campaignId)) !== move.turn) return;
-  changeEconomy(move.campaignId, move.tokenId, (e) => ({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }));
+  changeEconomy(move.campaignId, move.tokenId, (e) => withWalk({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
 }
 
 /** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed. Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */

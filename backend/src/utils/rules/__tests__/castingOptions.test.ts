@@ -155,6 +155,17 @@ describe('rituals', () => {
     expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }], featuresAndTraits: [{ name: 'Ritual Casting', description: '' }] }, spell)).toBe(true);
   });
 
+  it('a replaced Ritual Casting does not come back by the entry another class gave', () => {
+    const cleric = { name: 'Ritual Casting', description: '', origin: { kind: 'class', owner: 'Cleric', level: 1 } };
+    const book = { name: 'Test Book', description: '', origin: { kind: 'class', owner: 'Wizard', level: 1 }, replaces: 'Ritual Casting' };
+    const sheet = { classes: [{ name: 'Wizard', level: 1 }, { name: 'Cleric', level: 3 }], featuresAndTraits: [book, cleric] };
+    expect(ritualCastable(sheet, { ...spell, class: 'Wizard' })).toBe(false);
+    expect(ritualCastable(sheet, { ...spell, class: 'Cleric', prepared: true })).toBe(true);
+    // Its own entry, one typed by hand and a feat named for rituals still give it.
+    expect(ritualCastable({ ...sheet, featuresAndTraits: [book, { name: 'Ritual Casting', description: '' }] }, { ...spell, class: 'Wizard' })).toBe(true);
+    expect(ritualCastable({ ...sheet, featuresAndTraits: [book, cleric, { name: 'Test Ritual Feat', description: '' }] }, { ...spell, class: 'Wizard' })).toBe(true);
+  });
+
   it('a feature that gives rituals adds to the class rule: a feat named for rituals, Book of Ancient Secrets; a cleric\'s own Ritual Casting does not', () => {
     const feat = { name: 'Ritual Adept (homebrew)', description: '' };
     expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }], featuresAndTraits: [feat] }, spell)).toBe(true);

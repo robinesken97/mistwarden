@@ -23,7 +23,8 @@ import { prisma } from '../config/database';
 import { baseEntryName, entriesOf, multiattackOf } from '../utils/creatureActions';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
-import { collectModifiers } from '../utils/rules/effects/evaluate';
+import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { bonusHooks, opensBonus, type AttackFacts } from '../utils/rules/effects/bonusAttacks';
 import { attacksPerActionOf, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
@@ -32,7 +33,7 @@ import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
-import { getState, type CombatState } from '../websocket/initiativeState';
+import { getState, type CombatState, type OpenBonus, type TurnEconomy, type TurnEvent } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import type { CastFrom, TurnFields } from '../validators/combatEvent';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
@@ -86,8 +87,8 @@ export async function attackCountOf(block: unknown, sheet: unknown, held: readon
 
 const OFF_HAND_NAME = new RegExp(`\\s*\\(${OFF_HAND}\\)\\s*$`, 'i');
 
-/** What the attack is made with, as the bonus attacks' rules ask: the request's properties, else the SRD's by its name. */
-function weaponFacts(request: CombatAttackRequest): { unarmed: boolean; light: boolean; monk: boolean; melee: boolean } {
+/** What the attack is made with, as the bonus attacks' rules ask: the request's properties, else the SRD's by its name. An improvised weapon is known by the word in its name. */
+function weaponFacts(request: CombatAttackRequest): AttackFacts & { light: boolean; monk: boolean } {
   const name = (request.weapon?.name ?? '').replace(OFF_HAND_NAME, '');
   const srd = srdWeaponByName(name);
   const properties = (request.weaponAttack?.properties ?? srd?.properties ?? []).map(lower);
@@ -95,11 +96,24 @@ function weaponFacts(request: CombatAttackRequest): { unarmed: boolean; light: b
   const ranged = has('ammunition') || srd?.ranged === true;
   const unarmed = lower(name) === lower(UNARMED_STRIKE);
   return {
-    unarmed, light: has('light') && !ranged,
+    name, properties, unarmed, light: has('light') && !ranged,
+    improvised: !srd && !unarmed && /\bimprovised\b/i.test(name), twoHanded: has('two-handed') || request.weaponAttack?.twoHanded === true,
     // SRD 5.1, Monk: "shortswords and any simple melee weapons that don't have the two-handed or heavy property".
     monk: unarmed || (!!srd && !ranged && (/\bshortsword\b/i.test(name) || (srd.category === 'simple' && !has('two-handed') && !has('heavy')))),
     melee: !ranged && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
   };
+}
+
+/** The modifiers a creature acts by: its sheet's and the effects on it, in a form the form's. */
+const modifiersOf = (sheet: unknown, held: readonly Effect[]): SourcedModifier[] => {
+  const form = sheet ? formOf(sheet) : null;
+  return form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held });
+};
+
+/** What a Dash taken with the action opens for this creature, as the event of its turn; null for nothing. */
+export async function dashEvent(campaignId: string, token: Token, sheet: unknown): Promise<TurnEvent | null> {
+  const hooks = bonusHooks(modifiersOf(sheet, await effectsKnownOn(campaignId, token))).flatMap(({ feature, hook }) => (hook.on === 'dash' ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
+  return hooks.length > 0 ? { id: 'dash', on: ['dash'], hooks } : null;
 }
 
 const berserker = (sheet: unknown): boolean =>
@@ -213,6 +227,8 @@ export interface TurnClaim {
   spend: boolean;
   /** A player in auto is refused; else the asker is told. */
   strict: boolean;
+  /** What this attack can open (rules/effects/bonusAttacks.ts): recorded with it, in every mode. */
+  hooks: TurnEvent['hooks'];
   /** A Frenzy attack in a rage: the character is in a frenzy from here on (startFrenzy). */
   frenzy: boolean;
 }
@@ -227,8 +243,11 @@ export async function turnClaim(
   { sheet, spellRow, groupId, rayOfThisTurn, settings }: { sheet: unknown; spellRow: () => Promise<CostRow | null>; groupId: string | null; rayOfThisTurn: boolean; settings: CampaignSettings },
 ): Promise<TurnClaim | null> {
   const mode = modeOf(settings.automation, 'standardActions');
-  if (mode === 'manual' || (gameSystem && gameSystem !== 'FIFTH_EDITION')) return null;
-  const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', frenzy: false };
+  if (gameSystem && gameSystem !== 'FIFTH_EDITION') return null;
+  // By hand nothing is counted or asked for, but what an attack opens is told all the same.
+  const manual = mode === 'manual';
+  if (manual && (request.kind !== 'attack' || request.spell || (request.bonus && request.bonus !== 'unlocked'))) return null;
+  const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', hooks: [], frenzy: false };
   const problem = (text: string | null) => { if (text) claim.problems.push(text); };
 
   if (request.spell) {
@@ -270,6 +289,11 @@ export async function turnClaim(
   const facts = weaponFacts(request);
   const held = await effectsKnownOn(campaignId, actor);
   const by = request.bonus ?? (OFF_HAND_NAME.test(request.weapon?.name ?? '') ? 'offHand' as const : from === 'bonusActions' ? 'feature' as const : undefined);
+  if (by === 'unlocked') {
+    claim.cost = { kind: 'bonusAttack', by, wants: { do: 'attack', feature: request.feature, attack: facts, all: role === 'GM', at: actor.position } };
+    return claim;
+  }
+  if (manual && by) return null;
   if (by) {
     const missing = bonusProblem(by, facts, sheet, held);
     problem(missing);
@@ -277,6 +301,8 @@ export async function turnClaim(
     claim.frenzy = by === 'frenzy' && !missing && !!sheet;
     return claim;
   }
+  claim.hooks = bonusHooks(modifiersOf(sheet, held)).flatMap(({ feature, hook }) => (opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
+  if (manual) return claim;
   claim.cost = {
     kind: 'attack', ...await attackCountOf(block, sheet, held), light: facts.light, monk: facts.monk,
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
@@ -286,26 +312,30 @@ export async function turnClaim(
 
 /**
  * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
- * `undo` gives the payment back (null where nothing was counted).
+ * `undo` gives the payment back (null where nothing was counted). `open`: the opened bonus attack it is.
  */
-export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null } | { ok: false; error: string } {
+export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus } | { ok: false; error: string } {
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
   const { cost } = claim;
   const state = getState(campaignId);
   const ownTurn = state.currentTokenId === tokenId;
-  const counts = !!cost && inFight(state, tokenId) && (ownTurn || (cost.kind === 'cast' && cost.slot === 'reaction'));
+  const counts = inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 : cost?.kind === 'cast' && cost.slot === 'reaction');
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
-  const counted = changeEconomy(campaignId, tokenId, (e) => {
-    const { economy, problems } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
+  let open: OpenBonus | undefined;
+  const counted = changeEconomy(campaignId, tokenId, (before) => {
+    const e: TurnEconomy = claim.hooks.length > 0 ? { ...before, events: [...(before.events ?? []), { id: eventId, on: ['attackAction'], hooks: claim.hooks }] } : before;
+    if (!cost) return e;
+    const { economy, problems, open: taken } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.length > 0) return problems[0];
     warnings.push(...problems);
+    open = taken;
     return economy;
   });
   if (!counted.ok) return counted;
   // A ray refused nothing and counted nothing where the cast is over its rays: nothing to give back then.
-  const back = cost.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof counted.economy) => giveRayBack(e, cost.group)) : (e: typeof counted.economy) => giveBack(e, eventId);
-  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok) };
+  const back = cost?.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof counted.economy) => giveRayBack(e, cost.group)) : (e: typeof counted.economy) => giveBack(e, eventId);
+  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }) };
 }
 
 // ── Help and Frenzy ──

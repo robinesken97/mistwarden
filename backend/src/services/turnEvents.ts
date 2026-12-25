@@ -1,0 +1,52 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What an attack did, written into the attacker's turn (websocket/initiativeState.ts TurnEvent), so it can open a bonus
+ * action attack, shove or grapple (utils/rules/effects/bonusAttacks.ts). services/combatCosts.ts records the attack before
+ * it rolls, and only for a creature with a feature that fits its weapon; here its outcome follows once it is settled, and
+ * once its damage is on. Nothing is written once the turn has passed or the attack was taken back.
+ *
+ * Its player is told only of what their own copy of the combat event tells them (services/combatEventView.ts): a hit, a
+ * critical hit or a kill of a creature they are not sent opens nothing they or a request of theirs could learn it from.
+ */
+
+import type { Server } from 'socket.io';
+import type { CombatEvent, CombatEventSent } from '../utils/rules/effects/combatEvent';
+import type { BonusEvent } from '../utils/rules/effects/bonusAttacks';
+import { getState, type TurnEvent } from '../websocket/initiativeState';
+import { ChangedOnly } from '../websocket/changedOnly';
+import { bestEffort } from '../websocket/utils';
+import { resendInitiativeState } from './initiative';
+import { changeEconomy, mapTokens } from './turnEconomy';
+
+/** The attack of this turn an event is, with what it can open. */
+const recordOf = (campaignId: string, event: CombatEvent): TurnEvent | undefined => {
+  const { active, currentTokenId, combatants } = getState(campaignId);
+  if (!active || !event.actor || currentTokenId !== event.actor.tokenId) return undefined;
+  return combatants.find((c) => c.tokenId === currentTokenId)?.economy?.events?.find((e) => e.id === event.id);
+};
+
+/** What one copy of the event tells of its target; nothing of a masked one. */
+function happened(copy: CombatEvent | CombatEventSent | null | undefined): BonusEvent[] {
+  const target = copy?.targets[0];
+  if (!target || 'masked' in target.creature || target.outcome !== 'hit') return [];
+  const zero = target.consequences?.some((c) => (c.kind === 'down' || c.kind === 'killed') && c.status === 'applied') === true;
+  return ['hit', ...(target.critical || zero ? ['meleeCritOrZero' as const] : [])];
+}
+
+export async function noteOutcome(io: Server, campaignId: string, event: CombatEvent, copies: ReadonlyMap<string, CombatEventSent | null>): Promise<void> {
+  if ((event.stage !== 'resolved' && event.stage !== 'applied') || !recordOf(campaignId, event)) return;
+  await bestEffort('combat.turnEvents', async () => {
+    const actor = event.actor!;
+    const controller = (await mapTokens(campaignId, actor.mapId))?.tokens.find((t) => t.id === actor.tokenId)?.controlledBy;
+    const did = happened(event);
+    const told = controller ? happened(copies.get(controller)) : did;
+    const hidden = did.filter((on) => !told.includes(on));
+    const before = recordOf(campaignId, event);
+    if (!before || (did.every((on) => before.on.includes(on)) && hidden.length === (before.hidden?.length ?? 0))) return;
+    const noted: TurnEvent = { id: before.id, hooks: before.hooks, on: ['attackAction', ...did], ...(hidden.length > 0 && { hidden }) };
+    // Of what is hidden the players read nothing, not even that the order was sent again.
+    const changed = new ChangedOnly();
+    await changed.prime(() => resendInitiativeState(io, campaignId, changed));
+    if (changeEconomy(campaignId, actor.tokenId, (e) => ({ ...e, events: e.events?.map((o) => (o.id === event.id ? noted : o)) })).ok) await resendInitiativeState(io, campaignId, changed);
+  });
+}

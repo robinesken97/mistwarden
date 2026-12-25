@@ -30,6 +30,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A wizard, cleric, druid or paladin is told, or refused, when a spell is not prepared; rituals, items, scrolls and spells a feature gives are left out.
 - The advantage from Help ends after the first attack of the ally it names, and a rage with Frenzy ends with one level of exhaustion.
 
+### Added (bonus action attacks opened by what happened this turn, on the server)
+- A feature written as data can open a bonus action attack, shove or grapple: after a critical hit or a kill with a melee weapon, the Attack action with a certain weapon, a hit with an unarmed strike or an improvised weapon, or the Dash action. After Dash, 10 feet walked in a straight line can add to the damage or push further. The server counts it once a turn and tells only the DM and the creature's player that it is open. No screen offers it yet.
+- A species or feature written as data can give Dash, Disengage or Hide as a bonus action, and the turn card offers it as it does Cunning Action's.
+- An older server refuses these two kinds of modifier (`bonusAttack`, `bonusAction`).
+
+### Fixed (rituals of a multiclass character)
+- A wizard whose Ritual Casting was replaced no longer casts wizard rituals by a cleric's Ritual Casting on the same sheet.
+
 ### Added (spells that join a class's list, optional class features)
 - A feature can add spells to its class's spell list, as the SRD 5.1 Fiend's expanded spells do for its warlock; a species, a background or a feat adds them to every class the character casts with. A spell picked that way belongs to the class and counts as its others do, and a Spell Scroll of it can be read.
 - An imported class can list optional features, added at a level or taken in the place of another feature. The new optional rule for them is off by default and is checked on the server; undoing the level-up brings a replaced feature back with its uses and your own text. No screen offers either yet.
