@@ -682,7 +682,7 @@ describe('replacing a spell at the level', () => {
     expect(screen.queryByRole('button', { name: 'Add Hex' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Shield' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add Counterspell' }));
-    expect(screen.getByText('Hex → Counterspell')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep Hex' }).closest('[data-row-item]')).toHaveTextContent('Hex → Counterspell');
   });
 
   it('writes in no spell chosen as the replacement, and names the reason when the old one is gone at apply', async () => {

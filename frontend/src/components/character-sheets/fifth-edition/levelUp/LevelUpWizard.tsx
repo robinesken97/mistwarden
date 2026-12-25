@@ -84,6 +84,7 @@ import {
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionClassLevel, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import { EXPERTISE_ICON, PROFICIENCY_ICON } from '../components/skillIcons';
 import { pickerSubtitle, SpellPicker } from '../components/LibraryPicker';
 import ListChoice from '../components/ListChoice';
 import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
@@ -1043,7 +1044,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
       {replaceable.length > 0 && (
         <RowGroup title="Replace a spell" icon={SwapIcon}>
           {swap ? (
-            <Entry title={`${swap.name} → ${swap.spell.name}`} lead={<SymbolDisc {...spellSymbol({ name: swap.spell.name })} className="size-10" />} line="Optional"
+            <Entry title={<>{swap.name} <span className="inline-block">→ {swap.spell.name}</span></>} lead={<SymbolDisc {...spellSymbol({ name: swap.spell.name })} className="size-10" />} line="Optional"
               control={(
                 <button type="button" onClick={() => { onKeep(); setGiving(false); }} aria-label={`Keep ${swap.name}`}
                   className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-secondary hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
@@ -1079,9 +1080,9 @@ const spellName = (name: string) => {
 };
 const parts = (items: ReactNode[]) => <span className="flex flex-wrap items-center gap-x-3 gap-y-4">{items}</span>;
 /** Entries under one another, in two columns where the width allows, so that their symbols stand on one x. */
-const list = (items: ReactNode[], label?: string) => (
-  <span key={label} className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] justify-items-start gap-x-3 gap-y-4 text-ink-secondary">
-    {label && <span className={cn(CAP, 'col-span-full -mb-1 text-ink-muted')}>{label}</span>}{items}
+const list = (items: ReactNode[]) => (
+  <span className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] justify-items-start gap-x-3 gap-y-4 text-ink-secondary">
+    {items}
   </span>
 );
 /** The spell given up and, under it, the one that takes its place, the arrow in its own slot so both symbols stand on one x. */
@@ -1097,11 +1098,12 @@ const BOX_KIND: Record<'armor' | 'weapons' | 'tools' | 'languages', GrantWhat> =
 function proficiencyLines(before: FifthEditionCharacterData, after: FifthEditionCharacterData, offers: GrantOffer[]) {
   const was = readProficiencyGroups(before);
   const now = readProficiencyGroups(after);
-  const kind = (label: string, what: GrantWhat, names: string[]) => (names.length ? [list(names.map((name) => named(lineSymbol(grantIcon(what, name)), name)), label)] : []);
+  const kind = (title: string, what: GrantWhat, names: string[], icon = grantIcon(what, names[0] ?? '')) =>
+    (names.length ? [{ title, line: list(names.map((name) => named(lineSymbol(grantIcon(what, name)), name))), icon }] : []);
   const skills = (expertise: boolean) => offers.filter((o) => o.what === 'skill' && o.expertise === expertise).flatMap((o) => o.chosen);
   return [
-    ...kind('Expertise', 'skill', skills(true)),
-    ...kind('Skills', 'skill', skills(false)),
+    ...kind('Expertise', 'skill', skills(true), EXPERTISE_ICON),
+    ...kind('Skills', 'skill', skills(false), PROFICIENCY_ICON),
     ...(Object.keys(BOX_KIND) as Array<keyof typeof BOX_KIND>).filter((k) => now[k] !== was[k])
       .flatMap((k) => kind(k[0]!.toUpperCase() + k.slice(1), BOX_KIND[k], now[k].slice(was[k].length).replace(/^,\s*/, '').split(/,\s*/))),
   ];
@@ -1149,7 +1151,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
     ...(added.length ? [{ title: 'Features', line: list(added.map((name) => named(<ClassGlyph name={className} className="size-[1.125rem]" />, name))) }] : []),
     ...(chosen.asi ? [{ title: ASI_FEATURE, line: parts(Object.entries(chosen.asi).map(([a, n]) => named(lineSymbol(ABILITY_ICONS[a as Ability]), `${SHORT[a as Ability]} +${n}`))), icon: ChartColumn }] : []),
     ...(chosen.feat ? [{ title: 'Feat', line: chosen.feat, icon: Award }] : []),
-    ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-6">{proficiencies}</span>, icon: CircleCheckBig }] : []),
+    ...proficiencies,
     ...(chosen.spells?.length ? [{ title: 'Spells', line: list(chosen.spells.map(spellName)), icon: Sparkles }] : []),
     ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: replaced(chosen.replacedSpell.from, chosen.replacedSpell.to), icon: ArrowLeftRight }] : []),
     ...(open.length ? [{ title: 'Still open', line: `${open.join(', ')}. Choose it on the sheet.`, icon: ClipboardList }] : []),
@@ -1158,11 +1160,10 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   ];
   return (
     <StepColumns halves aside={(
-      <RowGroup title="New on the sheet" icon={ClipboardList}>
+      <RowGroup title="New on the sheet" icon={ClipboardList} note="Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.">
         <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10" /> : <ClassRing name={className} plain />} title={l.title} line={l.line}
           // A line that ends in entries: their symbols hang 4 px under the last capitals, so the 12 px to the hairline count from there.
           className={typeof l.line === 'string' ? undefined : 'pb-4!'} />)}</BlockRows>
-        <p className={cn(PROSE, 'mt-4')}>Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.</p>
       </RowGroup>
     )}>
       <RowGroup title="What changes" icon={LevelIcon}><Gains rows={rows} /></RowGroup>
