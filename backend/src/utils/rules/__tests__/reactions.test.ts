@@ -191,7 +191,7 @@ describe('what a feature written as data asks for', () => {
     expect(hook({ on: 'attacked', do: 'd20' })).toBe(true);
     expect(hook({ on: 'saved', do: 'evade', shield: true })).toBe(true);
     for (const r of [{ do: 'ignoreDisengage' }, { do: 'onEnter', wields: 'reach' }, { do: 'spell' }, { do: 'notFromAttacked' }]) expect(rule(r)).toBe(true);
-    for (const bad of [{ on: 'hit', do: 'attack' }, { on: 'hit', do: 'd20' }, { on: 'damaged', do: 'evade' }, { on: 'hit', do: 'halve', wields: 'sharp' }]) expect(hook(bad)).toBe(false);
+    for (const bad of [{ on: 'castSpell', do: 'attack', unlessShared: true }, { on: 'hit', do: 'halve', unlessShared: true }, { on: 'attacked', do: 'd20', unlessShared: true }, { on: 'hit', do: 'attack' }, { on: 'hit', do: 'd20' }, { on: 'damaged', do: 'evade' }, { on: 'hit', do: 'halve', wields: 'sharp' }]) expect(hook(bad)).toBe(false);
     for (const bad of [{ do: 'onEnter' }, { do: 'onEnter', wields: 'sharp' }, { do: 'spell', extra: 1 }, { do: 'always' }]) expect(rule(bad)).toBe(false);
   });
 });

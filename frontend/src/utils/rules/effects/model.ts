@@ -433,7 +433,7 @@ export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
  * - `sees`: the holder sees the creature that set it off;
  * - `attack`: only a melee or only a ranged attack, `weapon`: only a weapon's (a spell attack is none);
  * - `shield`: the holder has a shield in use; `wields`: a weapon with this property;
- * - `unlessShared`: the creature attacked has no reaction of this name itself.
+ * - `unlessShared`, at `allyAttacked` alone: the creature attacked has no reaction of this name itself.
  */
 export interface ReactionNeeds {
   feet?: number;

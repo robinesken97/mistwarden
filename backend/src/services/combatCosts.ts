@@ -141,7 +141,7 @@ const isHasted = (sheet: unknown, held: readonly Effect[]): boolean =>
   held.some((e) => lower(e.name) === 'haste') || list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === 'haste');
 
 /** Which list of the stat block the entry a request names stands in; undefined for none. */
-function entryList(statBlock: unknown, name: string | undefined): 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'traits' | undefined {
+export function entryList(statBlock: unknown, name: string | undefined): 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'traits' | undefined {
   const key = name && lower(baseEntryName(name));
   if (!key) return undefined;
   return (['actions', 'bonusActions', 'reactions', 'legendaryActions', 'traits'] as const).find((l) => entriesOf(statBlock, l).some((e) => lower(baseEntryName(e.name)) === key));

@@ -146,7 +146,8 @@ import { CombatEventSchema, CombatRequestSchema, type TurnFields } from '../vali
 import {
   charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
-import { readEffects, type AbilityKey, type Effect, type ReactionMoment } from '../utils/rules/effects/model';
+import { REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type ReactionMoment } from '../utils/rules/effects/model';
+import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
@@ -163,10 +164,10 @@ import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, put
 import { canControlToken, canReadMap } from './permissions';
 import { againstCharmer, attackInFear, withDisadvantage as rolledWithDisadvantage } from './bindingSources';
 import { tellGms } from './falls';
-import { endHelp, helpStands, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, entryList, helpStands, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, sideOf, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, sideOf, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
@@ -874,7 +875,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     // A later ray of one cast: the same actor and spell, and no slot spent again (slots are the cast path's, not wired here).
     const row = await prisma.combatEvent.findFirst({ where: { campaignId, groupId: request.groupId }, orderBy: { createdAt: 'asc' }, select: { data: true } });
     const was = row ? CombatEventSchema.safeParse(row.data) : null;
-    if (!was?.success || was.data.actor?.tokenId !== actor?.id || was.data.spell?.name !== request.spell?.name || isCountered(was.data)) return refuse('That cast is over');
+    if (!was?.success || was.data.actor?.tokenId !== actor?.id || was.data.spell?.name !== request.spell?.name || (isCountered(was.data) && !was.data.announced)) return refuse('That cast is over');
     if (was.data.announced?.at === 'castSpell') first = was.data;
     groupId = request.groupId;
     groupThisTurn = fight.active && was.data.round === fight.round && !!was.data.turn && was.data.turn.tokenId === fight.currentTokenId;
@@ -939,7 +940,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const instead = chance?.spell === true && !!request.spell && !(request.kind === 'attack' && request.groupId);
   const misfit = instead ? await insteadProblem(campaignId, chance!.moverId, request) : null;
   if (misfit && member.role !== 'GM') return refuse(misfit);
-  const onMover = request.kind === 'attack' && chance?.moverId === request.targetTokenId;
+  // A legendary action's attack is its own, whomever it is on.
+  const legendary = !!chance && request.kind === 'attack' && !request.spell && entryList(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor!.statBlock, request.weapon?.name) === 'legendaryActions';
+  const onMover = request.kind === 'attack' && !legendary && chance?.moverId === request.targetTokenId;
   if (request.kind === 'attack' && !request.spell && (request.reaction || onMover)) event.opportunity = true;
   const claim = asReaction ? null : ask ? slotClaim(member.role, table.map.campaign.gameSystem, settings, ask.slot, request.spend) : actor && await turnClaim({ campaignId, role: member.role, gameSystem: table.map.campaign.gameSystem }, request, actor, {
     sheet: actorSheet?.data ?? null, spellRow: () => spellRowOf(campaignId, request.spell!), groupId, rayOfThisTurn, settings,
@@ -982,7 +985,6 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (counted.undo) await resendInitiativeState(io, campaignId);
   const warnings = [...[warning, charm.warning, raging, misfit, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
-  if (actor && (instead || onMover)) endOpportunity(campaignId, actor.id);
   // The use is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
   if (ask) {
@@ -1029,6 +1031,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     const spent = await asReaction.pay();
     if (!spent.ok) return spent;
   }
+  // Taken in the step that makes the event, and given back where nothing could be rolled.
+  const made = !!actor && (instead || onMover) && endOpportunity(campaignId, actor.id);
   const asked: Asked = { member, table, actor, seen: checked.seen, ...alsoNamesOf(event) };
   let stands = false;
   let waits = false;
@@ -1071,6 +1075,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll) && counted.undo?.()) await resendInitiativeState(io, campaignId);
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);
+    if (made && !stands) giveOpportunityBack(campaignId, actor!.id, chance!);
   }
 }
 
@@ -2025,7 +2030,7 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
       const offer = await offerReaction(io, campaignId, token.controlledBy ?? null, {
         kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: actor.mapId, reactorName: reactor.name,
         ...wordsOf(actor.name, target?.creature.name, false), mode, options: choicesOf(options),
-      }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: ask.turnId, turnsBegun: turnsBegun?.[token.id] ?? 0 },
+      }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: ask.turnId, turnsBegun: turnsBegun?.[token.id] ?? 0, ...(options.some((o) => o.hook.do === 'attack') && { attack: true as const }) },
       wordsOf(actor.realName ?? actor.name, target && (target.creature.realName ?? target.creature.name), true));
       if (offer) offered += 1;
     }
@@ -2036,16 +2041,19 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
   return false;
 }
 
-/** A card of an announced event closed: the window stays open while another waits and nothing decided it; then the next window, or the event goes on. */
+/** Whether a reaction has settled what the window now open can change: the spell countered, the disadvantage given. */
+const isDecided = (event: CombatEvent): boolean => isCountered(event) || (event.announced?.at === 'allyAttacked' && event.targets[0]?.reactions?.some((r) => r.disadvantage) === true);
+
+/** A card of an announced event closed: the window stays open while another waits that can still do something; then the next window, or the event goes on. */
 async function afterAnnounced(io: Server, campaignId: string, event: CombatEvent, atOnce = false): Promise<void> {
   const { at, ...ask } = event.announced!;
-  const decided = isCountered(event) || (at === 'allyAttacked' && event.targets[0]?.reactions?.some((r) => r.disadvantage));
-  if (!decided && !atOnce && eventOffers(campaignId, event.id).length > 0) {
+  // Decided, nothing is left to answer but by an attack: a second disadvantage adds nothing, a spell fails once. Those reactions are kept.
+  const decided = isDecided(event);
+  for (const card of eventOffers(campaignId, event.id)) if (atOnce || (decided && !offersAttack(card.id))) await endOffer(io, card.id, 'skip', 'dm');
+  if (eventOffers(campaignId, event.id).length > 0) {
     await storeEvent(campaignId, event);
     return;
   }
-  // Nothing is left to answer: a second disadvantage adds nothing, a spell fails once. Their reactions are kept.
-  for (const card of eventOffers(campaignId, event.id)) await endOffer(io, card.id, 'skip', 'dm');
   const next = ANNOUNCED_MOMENTS[ANNOUNCED_MOMENTS.indexOf(at) + 1];
   if (isCountered(event)) await failCast(io, campaignId, event);
   else if (atOnce || !next || !(await openAnnounced(io, campaignId, event, ask, next))) await goOn(io, campaignId, event, ask, atOnce);
@@ -2150,6 +2158,7 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
       return;
     }
     logger.warn('a waiting attack or cast could not be rolled', { campaignId, eventId: event.id, error: done.error });
+    if (event.opportunity && request.kind === 'attack' && !request.reaction) giveOpportunityBack(campaignId, actor.id, { moverId: request.targetTokenId, turnId: ask.turnId, spell: false });
   }
   if (event.targets.length === 0) {
     event.kind = 'cast';
@@ -2283,8 +2292,9 @@ export async function turnPassRefusal(member: CombatMember, skipCards: boolean):
   if (cards.length === 0) return null;
   if (member.role === 'GM') {
     if (!skipCards) return TURN_CARDS_OPEN;
-    // An event that waited before its roll may open its next window once this one is closed: skipped too, each event has four at most.
-    for (let open = cards, left = 4; open.length > 0 && left > 0; open = cardsOfTurn(member.campaignId, state.turnId), left--) {
+    // An event that waited before its roll may open its next window once this one is closed: skipped too. An event
+    // opens each moment's window once at most, and one for each follow-up its attacker may pay for.
+    for (let open = cards, left = REACTION_MOMENTS.length + FOLLOW_UPS_MAX; open.length > 0 && left > 0; open = cardsOfTurn(member.campaignId, state.turnId), left--) {
       await Promise.all([...new Set(open.map((c) => c.reactorTokenId))].map((reactor) => skipEventCardsOf(member.campaignId, reactor)));
     }
     return null;
@@ -2422,6 +2432,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   if (!ready.ok) return ready;
   const { option, token, sheet, slotLevel } = ready;
   const { hook } = option;
+  if (event.announced && hook.do !== 'attack' && isDecided(event)) return refuse('That is settled already: only the attack is left');
   // Asked before the level is looked at, so that the refusal tells nothing of it.
   const check = hook.do === 'counter' ? await counterBonus(campaignId, sheet?.data, option) : null;
   if (hook.do === 'counter' && !check) return refuse('It has no spellcasting ability');
