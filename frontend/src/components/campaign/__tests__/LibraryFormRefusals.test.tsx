@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
 import type { CreatureTemplate, NpcStatBlock, TokenTemplate } from '@/types';
@@ -98,6 +98,21 @@ describe('the Creature Library', () => {
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Hobgoblin');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
+  });
+
+  it('says itself that hit points are at least 1, and sends nothing', async () => {
+    await openBat();
+    await pickCreature('Edit');
+    const dialog = screen.getByRole('dialog', { name: /Edit creature/ });
+    await waitForDialogFocus(dialog);
+    expect(screen.getByLabelText('Name')).toHaveFocus();
+    const box = within(dialog).getByLabelText('HP max');
+    await userEvent.clear(box);
+    await userEvent.type(box, '0');
+    // Enter: a browser submits through the footer's button, which jsdom does not look for outside the form.
+    fireEvent.submit(dialog.querySelector('form')!);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Hit points are at least 1.');
+    expect(api.updateCreature).not.toHaveBeenCalled();
   });
 
   it('says why a change was refused', async () => {

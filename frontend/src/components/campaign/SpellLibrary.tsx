@@ -14,7 +14,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CircleStar, Clock, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { BookOpen, CircleStar, Clock, Gem, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import SheetRow, { type SheetDetails } from '@/components/sheet/SheetRow';
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
@@ -42,13 +42,14 @@ import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared'
 import { spellSymbol } from '@/utils/libraryRowContent';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
+import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, joinComponents, splitComponents, withoutHigherLevels } from '@/utils/spells';
 import { fromSources, itemSourceTitle, rangeInBrief, sortLibrary } from '@/utils/libraryRowContent';
 import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
+import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
 
@@ -70,7 +71,9 @@ export interface SpellDraft {
   school: string;
   castingTime: string;
   range: string;
+  /** Without the material, which the stored line holds in parentheses (utils/spells.ts splitComponents). */
   components: string;
+  material: string;
   duration: string;
   concentration: boolean;
   ritual: boolean;
@@ -82,7 +85,7 @@ export interface SpellDraft {
 }
 
 const EMPTY_DRAFT: SpellDraft = {
-  id: null, scope: 'campaign', name: '', level: '0', school: '', castingTime: '', range: '', components: '', duration: '',
+  id: null, scope: 'campaign', name: '', level: '0', school: '', castingTime: '', range: '', components: '', material: '', duration: '',
   concentration: false, ritual: false, description: '', shape: '', sizeFt: '20', widthFt: '5', element: 'none',
 };
 
@@ -92,7 +95,7 @@ function draftInput(d: SpellDraft): SpellInput {
     : { shape: d.shape, sizeFt: parseInt(d.sizeFt, 10) || 0, ...(d.shape === 'line' && { widthFt: parseInt(d.widthFt, 10) || 0 }) };
   return {
     name: d.name, level: parseInt(d.level, 10) || 0, school: d.school, castingTime: d.castingTime, range: d.range,
-    components: d.components, duration: d.duration, concentration: d.concentration, ritual: d.ritual,
+    components: joinComponents(d.components, d.material), duration: d.duration, concentration: d.concentration, ritual: d.ritual,
     description: d.description, area, element: d.element,
   };
 }
@@ -218,7 +221,7 @@ function SpellLibraryContent() {
     }
     setEditing({
       id: s.id, scope: spellScope(s) === 'instance' ? 'instance' : 'campaign', name: s.name, level: String(s.level),
-      school: s.school ?? '', castingTime: s.castingTime ?? '', range: s.range ?? '', components: s.components ?? '',
+      school: s.school ?? '', castingTime: s.castingTime ?? '', range: s.range ?? '', ...splitComponents(s.components),
       duration: s.duration ?? '', concentration: s.concentration, ritual: s.ritual, description: full.description ?? '',
       shape: s.area?.shape ?? '', sizeFt: String(s.area?.sizeFt ?? 20), widthFt: String(s.area?.widthFt ?? 5), element: s.element,
     });
@@ -450,6 +453,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const nameFocus = useAutofocusMark();
   const id = useId();
   const set = <K extends keyof SpellDraft>(key: K, value: SpellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string, Icon: LucideIcon) => (
@@ -485,7 +489,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
       values={draft} canSubmit={draft.name.trim() !== ''} busy={saving} onSubmit={() => void submit()} error={error} onClose={onClose}>
       <EditorHead>Basics</EditorHead>
       <EditorField label="Name" htmlFor={`${id}-name`}>
-        <input id={`${id}-name`} type="text" required autoFocus value={draft.name} onChange={(e) => set('name', e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
+        <input id={`${id}-name`} type="text" required {...nameFocus} value={draft.name} onChange={(e) => set('name', e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
       </EditorField>
       {/* Only a new spell may choose: an existing one stays where it is. */}
       {initial.id === null && isAdmin && isGM && (
@@ -511,6 +515,9 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time', Clock)}{text('range', 'Range', Ruler)}</div>
       <div className="field-row grid grid-cols-2 gap-x-2">{text('components', 'Components', Hand)}{text('duration', 'Duration', Hourglass)}</div>
+      <EditorField label="Material" icon={<Gem />} htmlFor={`${id}-material`} hint="With its price where it has one, as “a pearl worth 100 gp”." hintId={`${id}-material-hint`}>
+        <input id={`${id}-material`} type="text" value={draft.material} onChange={(e) => set('material', e.target.value)} aria-describedby={`${id}-material-hint`} className={cn(FIELD_BOX, 'w-full')} />
+      </EditorField>
       <div className="flex flex-wrap justify-center gap-2">
         {pill('concentration', 'Concentration', <StateIcon name="concentrating" size={16} />)}
         {pill('ritual', 'Ritual', <CircleStar aria-hidden="true" className="size-4" strokeWidth={1.8} />)}

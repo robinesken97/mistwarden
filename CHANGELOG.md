@@ -4,6 +4,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the Library's windows)
+- **Give item** has a fold **Cursed** with the fields of the sheet's Curse window, so an item can be given with a curse its player does not know of, under its own name or an unidentified one.
+- The spell window has a field **Material** for the material component and its price, which the campaign's rule on materials reads at a cast.
+- The check of a book import also counts its creatures' lair actions, regional effects and characters of description.
+
+### Changed (the Library's windows)
+- The item, spell, creature and token template windows open on the name, except on a touch screen, where the keyboard would come up.
+- The creature window says itself that hit points are at least 1, and in the item window a die without a number means one of them.
+
+### Changed (the guides)
+- The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
+
 ### Added (one line per feature)
 - Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
 - A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
@@ -2010,7 +2022,7 @@ The restore also takes back everything done since the upgrade. After going back,
 
 - **A Horror d100 roll is named for what it tests.** A click on STR rolls Effort, and the other characteristics roll Stamina, Idea, Luck, Agility, Charm and Knowledge, each at five times the characteristic. SIZ has no roll. See [Rolling from your sheet](docs/PLAYER_GUIDE.md#rolling-from-your-sheet).
 
-- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#party-tab--campaign-roster).
+- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#the-party-tab).
 
 - **Opening and saving a Horror d100 sheet changes only what you edit.** The editor used to work the derived numbers out again each time it opened.
 

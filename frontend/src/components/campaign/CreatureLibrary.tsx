@@ -69,6 +69,7 @@ import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import AssetPicker from '@/components/assets/AssetPicker';
 import { extractAssetId } from '@/utils/assetUrl';
+import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { sizeOnMap } from '@/utils/tokenSize';
@@ -754,6 +755,7 @@ interface CreatureFormProps {
 
 export function CreatureForm({ campaignId, gameSystem, editingCreature, campaignName, onCreated, onEdited, onCancel }: CreatureFormProps) {
   const id = useId();
+  const nameFocus = useAutofocusMark();
   const isEdit = !!editingCreature;
   const sb = editingCreature?.statBlock;
 
@@ -854,6 +856,11 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
       setFormError('Name is required.');
       return;
     }
+    // Sent by Enter the box is not left, so it has not settled on its lowest value yet.
+    if (hpMax < 1) {
+      setFormError('Hit points are at least 1.');
+      return;
+    }
     setIsSubmitting(true);
     setFormError(null);
 
@@ -917,7 +924,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
   const entries = [traits, actions, bonusActions, reactions, legendaryActions].reduce((n, list) => n + list.length, 0);
   const text = (key: string, label: string, value: string, set: (value: string) => void, placeholder: string, maxLength: number, icon?: ReactNode) => (
     <EditorField label={label} icon={icon} htmlFor={`${id}-${key}`}>
-      <input id={`${id}-${key}`} type="text" value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} maxLength={maxLength} className={cn(FIELD_BOX, 'w-full')} />
+      <input id={`${id}-${key}`} type="text" {...(key === 'name' && nameFocus)} value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} maxLength={maxLength} className={cn(FIELD_BOX, 'w-full')} />
     </EditorField>
   );
   const applyProficiencies = (updated: NpcStatBlock) =>
