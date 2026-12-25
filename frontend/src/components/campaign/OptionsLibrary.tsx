@@ -267,7 +267,7 @@ function OptionsLibraryContent() {
       >{onTables && tables.input}</LibrarySearch>
       {onTables && tables.status}
 
-      <LibraryScroll className={LIST_SCROLL}>
+      <LibraryScroll className={LIST_SCROLL} of={picked}>
         {onTables ? tables.list : (<>
         {loading && <p className={NONE}>Loading {noun}.</p>}
         {query?.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(query.error) ?? `Could not load the ${noun}.`}</p>}
