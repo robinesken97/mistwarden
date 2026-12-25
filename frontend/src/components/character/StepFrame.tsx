@@ -73,22 +73,28 @@ function Column({ children }: { children: ReactNode }) {
   );
 }
 
+/** The columns give up their own height and scrolling where the window is too low for them under `top` (a phone on its side, a page zoomed in). */
+const LOW = {
+  body: '[@media(max-height:700px)]:overflow-y-auto',
+  columns: '[@media(max-height:700px)]:flex-none [@media(max-height:700px)]:[&>*]:overflow-visible',
+};
+
 /**
- * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. So has a window too
- * low to hold `top` and a readable piece of the columns (a phone on its side, a page zoomed in).
+ * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. In a low window `top` and the
+ * columns scroll as one, by CSS alone: an on-screen keyboard makes a window low, and a field drawn anew would lose it.
  */
 export function StepColumns({ children, aside, top }: { children: ReactNode; aside?: ReactNode; top?: ReactNode }) {
   const phone = useMediaQuery('(max-width: 639px)');
-  const low = useMediaQuery('(max-height: 700px)');
-  if (phone || (top && low)) return <Column>{top}{children}{aside}</Column>;
+  const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
+  if (phone) return <Column>{top}{children}{aside}</Column>;
   return (
-    <>
+    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? 'grid-cols-[minmax(0,1fr)_300px] gap-x-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8' : '')}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? 'grid-cols-[minmax(0,1fr)_300px] gap-x-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8' : '', top && LOW.columns)}>
         <Column>{children}</Column>
         {aside && <Column>{aside}</Column>}
       </div>
-    </>
+    </div>
   );
 }
 
