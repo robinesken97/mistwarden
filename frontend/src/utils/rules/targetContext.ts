@@ -62,6 +62,8 @@ export interface ContextToken extends SenseFields {
   obscured?: boolean;
   /** Its `creatureType` line is read, and an attacker's traits (creatureTraits.ts), unless it is bound to a sheet. */
   statBlock?: unknown;
+  /** Its sheet's species, where the caller has it and no form is worn: speciesSize sizes it. A player's client has it of no other creature. */
+  species?: unknown;
   /** The stat block of the form it wears (the sheet's `hp.form`), where the caller has it: an attacker's traits are then these. */
   formStatBlock?: unknown;
   hiddenConditions?: string[];
@@ -101,7 +103,7 @@ export interface TargetContext {
   disposition: TargetDisposition | null;
   /** "humanoid", from the stat block where the client has it (the GM's); null otherwise. */
   creatureType: string | null;
-  /** From the stat block's size word, else the token's footprint (a 5 ft footprint reads Medium). */
+  /** From the sheet's species where the caller has it, the stat block's size word, else the token's footprint (a 5 ft footprint reads Medium). */
   size: CreatureSize | null;
   /** Feet between the nearest squares (or hexes) the two stand on, height counted; 0 on the same square. */
   distanceFt: number;
@@ -143,9 +145,9 @@ export const effectsOn = (token: ContextToken, effects: readonly ContextEffect[]
   .filter((v) => !v.pending && !v.hidden && (v.targetTokenId === token.id || (!!token.characterId && v.targetCharacterId === token.characterId)))
   .map((v) => v.effect);
 
-/** The conditions the table's effects give a token (Hold Person: paralyzed). */
+/** The conditions the table's effects give a token (Hold Person: paralyzed). Magical sleep only where the token has the condition: a creature may be immune to it, which no player is told. */
 const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]): string[] =>
-  effectsOn(token, effects).flatMap((e) => (e.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition] : [])));
+  effectsOn(token, effects).flatMap((e) => (e.modifiers ?? []).flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : [])));
 
 /**
  * The reasons the table's effects on a token give an attack on it (Dodging: disadvantage; Reckless: advantage), named
@@ -219,6 +221,9 @@ export function allyNearTarget(attacker: ContextToken, target: ContextToken, map
     && tokenDistanceFt(t, target, map) <= 5);
 }
 
+/** The size a sheet's species gives it: Small for SRD 5.1's halflings and gnomes, whose tokens fill a square as a Medium creature's do; null for any other. A sheet stores no size. */
+export const speciesSize = (species: unknown): CreatureSize | null => (typeof species === 'string' && /\b(halfling|gnome)\b/i.test(species) ? 'Small' : null);
+
 function statBlockType(token: ContextToken): { type: string | null; size: CreatureSize | null } {
   const line = (token.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
   if (typeof line !== 'string' || !line.trim()) return { type: null, size: null };
@@ -267,7 +272,7 @@ export function targetContext(
   return {
     disposition: (target.disposition as TargetDisposition | null | undefined) ?? null,
     creatureType: stat.type,
-    size: stat.size ?? footprintSize(target, map),
+    size: speciesSize(target.species) ?? stat.size ?? footprintSize(target, map),
     distanceFt,
     conditions,
     tags,

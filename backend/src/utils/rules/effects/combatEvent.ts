@@ -244,7 +244,8 @@ export interface CombatTarget {
   automatic?: CombatAutomatic[];
   /**
    * GMs only: the stat block traits (utils/rules/creatureTraits.ts) the server counted for this target: the attacker's in
-   * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude).
+   * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude; a character's
+   * Relentless Endurance), and what else gave the roll disadvantage (HEAVY_FOR_SMALL).
    */
   byTraits?: string[];
   /**
@@ -509,10 +510,10 @@ export interface CombatAttackRequest {
    * A weapon attack's range in feet (its reach for a melee weapon, up to 10 ft is melee), properties and ability
    * (rules/effects/attacks.ts OptionAttack), for the extra weapon dice a critical hit rolls (critDiceOf: Brutal Critical,
    * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `cover` is; without a range, no extra dice. A
-   * thrown melee weapon names its throw's range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
+   * thrown melee weapon names its throw's range and says `thrown`: it is no melee attack, whatever the range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
    * Fighting's rerolls, which touch the weapon's own dice (the first damage part) only, never a rider's (Divine Smite).
    */
-  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean };
+  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean; thrown?: boolean };
   /** The weapon's name, for the log; stored on the event as `weapon`. A stat block's action goes by its entry's name: what follows its hit is read there. */
   weapon?: { name: string };
   /**

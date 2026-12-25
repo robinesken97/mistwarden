@@ -11,7 +11,7 @@
 let mockD20s: number[] | null = null;
 jest.mock('../../utils/dice-parser', () => {
   const actual = jest.requireActual<typeof import('../../utils/dice-parser')>('../../utils/dice-parser');
-  return { ...actual, rollDice: (expression: string, ...rest: [(() => number)?]) => (mockD20s ? actual.rollDice(expression, () => ((mockD20s?.shift() ?? 1) - 0.5) / 20) : actual.rollDice(expression, ...rest)) };
+  return { ...actual, rollDice: (expression: string, ...rest: [(() => number)?, Parameters<typeof actual.rollDice>[2]?]) => (mockD20s ? actual.rollDice(expression, () => ((mockD20s?.shift() ?? 1) - 0.5) / 20, rest[1]) : actual.rollDice(expression, ...rest)) };
 });
 
 import { randomUUID } from 'crypto';
@@ -119,6 +119,52 @@ afterAll(async () => {
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
+});
+
+describe('Lucky on an initiative roll', () => {
+  const maren = (extra: object = {}) => token('maren', { characterId: charId, controlledBy: playerId, type: 'player', ...extra });
+  /** As the sheet keeps the trait: its rule filled in from the SRD mapping. */
+  const LUCKY = { name: 'Lucky', reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } };
+  const features = (list: object[]) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Maren', stats: { dexterity: { score: 14, modifier: 2 } }, featuresAndTraits: list }) } });
+  afterEach(() => prisma.character.update({ where: { id: charId }, data: { npc: null } }).then(() => features([])));
+  type Told = Row & { purpose: string; breakdown: { rolls: Array<{ rerolls?: Array<{ reason: string; from: number; to: number }> }> } };
+  const told = (list: Array<[string, unknown]>) => heard<Told & { kind?: string }>(list, 'dice.rolled').filter((r) => r.kind === 'initiative').map((r) => [r.result, r.purpose, r.breakdown.rolls[0].rerolls?.map((x) => x.reason)]);
+
+  it.each(['initiative.roll', 'initiative.rollGroup'])('rolls a 1 again once by %s, named in the log as on a check', async (event) => {
+    await features([LUCKY]);
+    await scene([maren()], [['maren', null]]);
+    await withDice([1, 14], async () => {
+      // The single roll answers with the order alone.
+      if (event === 'initiative.roll') gm.emit(event, { mapId, tokenId: 'maren' });
+      else await call(gm, event, { mapId, tokenIds: ['maren'] });
+      for (let i = 0; i < 100 && rowsTo(toGm).length === 0; i++) await new Promise((r) => setTimeout(r, 25));
+    });
+    await settle();
+    for (const list of [toGm, toPlayer]) expect(told(list)).toEqual([[16, 'maren Initiative (Lucky: 1 → 14)', ['Lucky']]]);
+  });
+
+  it('lets a 1 stand without the trait, a 2 with it, and the second 1', async () => {
+    const roll = async (list: object[], d20s: number[]) => {
+      await features(list);
+      await scene([maren()]);
+      return (await rollGroup(['maren'], d20s)).rolls![0].value;
+    };
+    expect(await roll([], [1, 14])).toBe(3);
+    expect(await roll([LUCKY], [2, 14])).toBe(4);
+    expect(await roll([LUCKY], [1, 1, 14])).toBe(3);
+  });
+
+  it('does not name the trait where the token may not be named or not everybody reads the sheet', async () => {
+    await features([LUCKY]);
+    for (const npc of [false, true]) {
+      await prisma.character.update({ where: { id: charId }, data: { npc: npc || null } });
+      await scene([maren(npc ? {} : { nameHidden: true })]);
+      await rollGroup(['maren'], [1, 14]);
+      await settle();
+      expect(told(toGm)).toEqual([[16, expect.stringMatching(/Initiative \(Reroll: 1 → 14\)$/), ['Reroll']]]);
+      expect(JSON.stringify([toPlayer, toGm])).not.toContain('Lucky');
+    }
+  });
 });
 
 describe('the rolls', () => {

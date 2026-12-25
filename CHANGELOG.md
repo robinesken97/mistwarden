@@ -10,6 +10,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (more reactions, on the server)
 - In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
 
+### Fixed (five rules of SRD 5.1)
+- Lucky rolls a 1 on an initiative roll again. A melee weapon that is thrown no longer rolls Savage Attacks' or Brutal Critical's die. A Small character or creature has disadvantage with a heavy weapon, where conditions on rolls are automatic. The Sleep spell sets no condition on a creature with Fey Ancestry, and the DM is told. Relentless Endurance leaves 1 hit point in place of 0 once per long rest where death saves are automatic, and is only said otherwise.
+
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
