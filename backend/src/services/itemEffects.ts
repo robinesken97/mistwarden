@@ -51,16 +51,18 @@ export async function withEffectsOnSave<T>(before: unknown, after: T): Promise<T
   if (bare.length === 0 && !sent.some(applied)) return after;
   const isNew = (row: Row) => !had.some((r) => keyOf(r) === keyOf(row));
   const mappings = bare.some(isNew) || sent.some(applied) ? await mappingRows() : [];
-  const same = pairs(had, sent, [alike]);
   // No row came, went or changed its place: then a row's place tells which it was.
   const inPlace = had.length === sent.length && had.every((r, i) => keyOf(r) === keyOf(sent[i]));
   const inventory = sent.map((row, index) => {
     if (applied(row, index)) return withItemEffects(row, mappings);
     if (row.effects !== undefined) return row;
     if (isNew(row)) return withItemEffects(row, mappings);
-    // The row that says the same, else what every row of its name has, else the one at its place.
+    // The rows that say the same, else those of its name. Where they have different effects its place tells which it was; where
+    // rows came, went or moved nothing does, and it stays without effects rather than get another's.
     const named = had.filter((r) => keyOf(r) === keyOf(row));
-    const was = same[index] ?? (named.every((r) => isDeepStrictEqual(r.effects, named[0].effects)) ? named[0] : inPlace ? had[index] : undefined);
+    const equal = named.filter((r) => alike(r, row));
+    const could = equal.length > 0 ? equal : named;
+    const was = could.every((r) => isDeepStrictEqual(r.effects, could[0].effects)) ? could[0] : inPlace && could.includes(had[index]) ? had[index] : undefined;
     return was?.effects === undefined ? row : { ...row, effects: was.effects };
   });
   return inventory.some((row, i) => row !== sent[i]) ? { ...after, inventory } : after;

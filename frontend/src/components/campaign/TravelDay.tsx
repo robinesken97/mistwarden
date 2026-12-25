@@ -66,16 +66,18 @@ const USUAL: TravelDraft = { pace: 'normal', hours: 8, terrain: false, each: { p
 export interface TravelDayState { id: string; draft: TravelDraft; unsure: boolean }
 export const newTravelDay = (draft?: Partial<TravelDraft>): TravelDayState => ({ id: randomId(), draft: { ...USUAL, ...draft }, unsure: false });
 
-const keptUnder = (campaignId: string) => `mistwarden.travelDay.${campaignId}`;
+/** Whose day and of which campaign: the next one to sign in here has none of it. */
+export interface TravelDayOwner { campaignId: string; userId: string }
+const keptUnder = ({ campaignId, userId }: TravelDayOwner) => `mistwarden.travelDay.${campaignId}.${userId}`;
 /** Keep a day that was sent and not answered in this tab, for a reload; forget the one kept with any other. */
-export function keepTravelDay(campaignId: string, day: TravelDayState): void {
-  if (day.unsure) optionalSessionStorage.setItem(keptUnder(campaignId), JSON.stringify(day));
-  else optionalSessionStorage.removeItem(keptUnder(campaignId));
+export function keepTravelDay(owner: TravelDayOwner, day: TravelDayState): void {
+  if (day.unsure) optionalSessionStorage.setItem(keptUnder(owner), JSON.stringify(day));
+  else optionalSessionStorage.removeItem(keptUnder(owner));
 }
 /** The day kept, or null. */
-export function keptTravelDay(campaignId: string): TravelDayState | null {
+export function keptTravelDay(owner: TravelDayOwner): TravelDayState | null {
   try {
-    const kept = JSON.parse(optionalSessionStorage.getItem(keptUnder(campaignId)) ?? 'null') as Partial<TravelDayState> | null;
+    const kept = JSON.parse(optionalSessionStorage.getItem(keptUnder(owner)) ?? 'null') as Partial<TravelDayState> | null;
     return typeof kept?.id === 'string' && kept.draft ? { id: kept.id, draft: { ...USUAL, ...kept.draft }, unsure: true } : null;
   } catch {
     return null;

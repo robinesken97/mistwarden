@@ -37,6 +37,10 @@ describe('withEffectsOnSave', () => {
     expect(await saved([first, second], [bare(second), bare(first)])).toEqual([second, first]);
     // In their places, one changed.
     expect(await saved([first, second], [{ ...bare(first), notes: 'worn' }, bare(second)])).toEqual([{ ...first, notes: 'worn' }, second]);
+    // Two that say the same: their places tell them apart, and once one is gone nothing does. The one left has no effects, not a guess.
+    const twin = { ...first, effects: effect('Frost') };
+    expect(await saved([first, twin], [bare(first), bare(twin)])).toEqual([first, twin]);
+    expect(await saved([first, twin], [bare(twin)])).toEqual([bare(twin)]);
     // One gone and the other changed: nobody can say which it was.
     expect(await saved([first, second], [{ name: 'Ring', notes: 'worn' }])).toEqual([{ name: 'Ring', notes: 'worn' }]);
   });

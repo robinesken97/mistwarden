@@ -557,6 +557,14 @@ export async function drawnFor(member: { campaignId: string; userId: string }, s
   return (tokenId) => !fogged.has(tokenId) || seen?.controlled.has(tokenId) === true || mine.has(seen?.raw.get(tokenId)?.characterId ?? '');
 }
 
+/** Whether a member may name this token of the map shown: the GM any, anyone else one they are sent, as a shape too, and drawn. The same work whatever the id is. */
+export async function mayName(member: EffectMember, tokenId: string): Promise<boolean> {
+  if (member.role === 'GM') return true;
+  const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId);
+  const drawn = await drawnFor(member, seen);
+  return seen?.sent.has(tokenId) === true && drawn(tokenId);
+}
+
 /**
  * The targets as rows will name them: a character where the token is bound
  * to one of this campaign's (an effect on a character shows on every token of

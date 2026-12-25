@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { Clock, Footprints, Moon, Timer } from 'lucide-react';
 import { usePending } from '@/hooks/usePending';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import type { TimePassRequest } from '@/types/effects';
@@ -31,15 +32,17 @@ const MINUTES: readonly Step[] = [
 export default function PassTime({ open, rules, onClose }: { open: boolean; rules?: unknown; onClose: () => void }) {
   const { socket } = useWebSocket();
   const { campaign, userRole } = useCampaign();
+  const { user } = useAuth();
   // The server works a day of travel out in a 5E campaign only, and for its DM.
   const travels = userRole === CampaignRole.GM && campaign?.gameSystem === 'FIFTH_EDITION';
   const [travelling, setTravelling] = useState(false);
   // Held here, as the window goes when it closes: a day whose answer did not come keeps its id and fields for the next opening.
   const [day, setDay] = useState(() => newTravelDay());
-  const openTravel = () => { setDay((was) => (campaign && keptTravelDay(campaign.id)) ?? was); setTravelling(true); };
+  const openTravel = () => { setDay((was) => (campaign && user && keptTravelDay({ campaignId: campaign.id, userId: user.id })) ?? was); setTravelling(true); };
   // A reload of the page keeps it too.
   const campaignId = campaign?.id;
-  useEffect(() => { if (travelling && campaignId) keepTravelDay(campaignId, day); }, [travelling, campaignId, day]);
+  const userId = user?.id;
+  useEffect(() => { if (travelling && campaignId && userId) keepTravelDay({ campaignId, userId }, day); }, [travelling, campaignId, userId, day]);
   const closeTravel = () => { setTravelling(false); setDay((was) => (was.unsure ? was : newTravelDay())); };
   // The rest variant (Rules tab) sets how long a rest takes: the server passes that much time.
   const variant = tableRulesOf(rules).restVariant;

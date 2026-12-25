@@ -9,7 +9,8 @@ import PassTime from '../PassTime';
 import TravelDay, { newTravelDay } from '../TravelDay';
 import type { TravelRequest } from '@/types/travel';
 
-const seat = vi.hoisted(() => ({ role: 'GM' }));
+const seat = vi.hoisted(() => ({ role: 'GM', user: 'u1' }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: seat.user } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: 'FIFTH_EDITION' }, userRole: seat.role }) }));
 const requestCheck = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { requestCheck } }) }));
@@ -58,6 +59,7 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.clearAllMocks();
   seat.role = 'GM';
+  seat.user = 'u1';
   api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Ida', characters: [{ id: 'a', name: 'Maren', gameSystem: 'FIFTH_EDITION' }, { id: 'b', name: 'Tovi', gameSystem: 'FIFTH_EDITION' }, { id: 'x', name: 'Other', gameSystem: 'HORROR_D100' }] }] });
   api.previewTravel.mockImplementation(async (_c: string, r: TravelRequest) => ({ ...journey(r), characters: [ready('a', 'Maren'), ready('b', 'Tovi')].filter((c) => r.characterIds.includes(c.characterId)) }));
   requestCheck.mockResolvedValue({ ok: true });
@@ -173,6 +175,15 @@ describe('TravelDay', () => {
     await pressTravel();
     await screen.findByRole('alert');
     before.unmount();
+
+    // Somebody else signed in on this tab has a day of their own.
+    seat.user = 'u2';
+    const other = page();
+    await openFromTracker();
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
+    expect(screen.queryByText('This day was sent before')).toBeNull();
+    other.unmount();
+    seat.user = 'u1';
 
     const again = page();
     await openFromTracker();

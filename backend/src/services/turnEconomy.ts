@@ -77,7 +77,7 @@ import { againstCharmer } from './bindingSources';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
-import { applyEffect, drawnFor, endRows, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { applyEffect, drawnFor, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
@@ -607,12 +607,11 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const map = await mapTokens(actor.campaignId, data.mapId);
   const attacker = map?.tokens.find((t) => t.id === data.tokenId);
   const target = map?.tokens.find((t) => t.id === data.targetTokenId);
-  if (!attacker || !target) return refuse('Token not found');
+  if (!attacker) return refuse('Token not found');
   if (!canControlToken(actor.role, attacker.controlledBy, actor.userId)) return refuse('You can only act for your own token');
-  if (actor.role !== 'GM') {
-    const seen = (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'SPECTATOR' }])).get(actor.userId);
-    if (target.visible === false || !seen?.sent.has(target.id) || !(await drawnFor(actor, seen))(target.id)) return refuse('Token not found');
-  }
+  // Asked before it is said whether the target is there: neither the words nor the time tell a player of one they cannot name.
+  const nameable = await mayName(actor, data.targetTokenId);
+  if (!target || !nameable) return refuse('Token not found');
   if (campaignContests(actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
 
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), rules, 'act');
