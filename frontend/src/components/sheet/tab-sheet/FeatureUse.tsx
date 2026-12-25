@@ -199,7 +199,7 @@ function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) 
     const answer = await table.socket.chanceByFeature({ requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name });
     kept.answered({ lost: !answer.ok && 'local' in answer && !!answer.local, taken: answer.ok });
     if (!answer.ok) return refused(answer.error);
-    told([`${feature.name}: ${answer.success ? 'success' : 'no success'}${answer.rolled === undefined ? '' : `, ${answer.rolled} on ${answer.atMost} or lower`}`, answer.warning].filter(Boolean).join('. '));
+    told([answer.repeated && EARLIER_COUNTED, `${feature.name}: ${answer.success ? 'success' : 'no success'}${answer.rolled === undefined ? '' : `, ${answer.rolled} on ${answer.atMost} or lower`}`, answer.warning].filter(Boolean).join('. '));
   });
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
 }

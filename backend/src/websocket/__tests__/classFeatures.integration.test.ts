@@ -279,7 +279,7 @@ describe('Divine Intervention', () => {
     jest.restoreAllMocks();
     expect(answer).toEqual({ ok: true, success: true, rolled: 10, atMost: 10 });
     // The same request again: its first answer, no second roll.
-    expect(await pray(player, { requestId: id })).toEqual(answer);
+    expect(await pray(player, { requestId: id })).toEqual({ ...answer, repeated: true });
     expect([await used(), (await rolls()).map((r) => r.purpose)]).toEqual([1, [`${NAME}, 10 or lower: success`]]);
     expect(await rowsOn(heroId)).toMatchObject([{ remainingRounds: 7 * 14400, effect: { name: `${NAME}: used` } }]);
     // A long rest gives the use back, the days go on.
@@ -296,8 +296,10 @@ describe('Divine Intervention', () => {
   it('takes the action in a fight, and spends one use however many ask at once', async () => {
     await store(cleric(10));
     setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', combatants: [{ tokenId: 'hero', mapId, name: 'hero', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: heroId }] });
-    const both = await Promise.all([pray(), pray()]);
-    expect(both.filter((a) => a.ok)).toHaveLength(1);
+    // The first succeeds, which takes longer to write than the others' failure: whoever is refused gives back no action another took.
+    shows(99).mockReturnValueOnce(0.005);
+    const all = await Promise.all(Array.from({ length: 5 }, () => pray()));
+    expect(all.filter((a) => a.ok)).toHaveLength(1);
     expect([await used(), (await rolls()).length, getState(campaignId).combatants[0].economy?.action]).toEqual([1, 1, true]);
   });
 
