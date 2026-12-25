@@ -7,6 +7,7 @@
  */
 
 import request from 'supertest';
+import type { Prisma } from '@prisma/client';
 import { Server } from 'socket.io';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
@@ -145,6 +146,53 @@ describe('the table routes', () => {
     const wood = await make({ name: 'Wood', die: 'd6', rows: [{ from: 1, to: 6, text: 'Beasts', tableId: beasts.id }] });
     expect((await gm.delete(url(`/${beasts.id}`))).status).toBe(204);
     expect((await gm.get(url())).body.tables).toEqual([expect.objectContaining({ id: wood.id, rows: [{ from: 1, to: 6, text: 'Beasts' }] })]);
+  });
+});
+
+describe('two windows writing at once', () => {
+  /** Send `request` while another write holds the campaign row with `change` made and not yet committed, then let both finish. */
+  async function during(request: () => PromiseLike<request.Response>, change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+    let sent: Promise<request.Response> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
+      await change(tx);
+      sent = Promise.resolve(request().then((res) => res));
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }, { timeout: 10_000 });
+    return sent!;
+  }
+  const rows = [{ from: 1, to: 6, text: 'Changed' }];
+
+  it('a change keeps what the other one saved', async () => {
+    const { id } = await make();
+    const res = await during(() => gm.patch(url(`/${id}`)).send({ name: 'Renamed' }), (tx) => tx.campaignTable.update({ where: { id }, data: { rows } }));
+    expect(res.status).toBe(200);
+    expect(await prisma.campaignTable.findUniqueOrThrow({ where: { id } })).toMatchObject({ name: 'Renamed', rows });
+  });
+
+  it('a delete keeps what the other one saved in a table that rolled on the deleted one', async () => {
+    const beasts = await make();
+    const wood = await make({ name: 'Wood', die: 'd6', rows: [{ from: 1, to: 6, text: 'Beasts', tableId: beasts.id }] });
+    const changed = [{ from: 1, to: 6, text: 'Changed', tableId: beasts.id }];
+    const res = await during(() => gm.delete(url(`/${beasts.id}`)), (tx) => tx.campaignTable.update({ where: { id: wood.id }, data: { rows: changed } }));
+    expect(res.status).toBe(204);
+    expect((await prisma.campaignTable.findUniqueOrThrow({ where: { id: wood.id } })).rows).toEqual(rows);
+  });
+
+  it('a new table cannot name one being deleted', async () => {
+    const beasts = await make();
+    const res = await during(
+      () => gm.post(url()).send({ name: 'Wood', die: 'd6', rows: [{ from: 1, to: 6, text: 'Beasts', tableId: beasts.id }] }),
+      (tx) => tx.campaignTable.delete({ where: { id: beasts.id } }),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it(`two new tables cannot pass the limit of ${MAX_TABLES}`, async () => {
+    await prisma.campaignTable.createMany({ data: Array.from({ length: MAX_TABLES - 1 }, () => ({ campaignId, name: 'n', die: 'd6', rows: [] })) });
+    const res = await during(() => gm.post(url()).send(wolves), (tx) => tx.campaignTable.create({ data: { campaignId, name: 'last', die: 'd6', rows: [] } }));
+    expect(res.status).toBe(400);
+    expect(await prisma.campaignTable.count({ where: { campaignId } })).toBe(MAX_TABLES);
   });
 });
 

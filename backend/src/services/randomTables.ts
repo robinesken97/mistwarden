@@ -141,15 +141,20 @@ export interface TextRoll {
   rolls: DiceRoll[];
 }
 
-/** A dice expression inside a sentence: "2d4", "1d6+1", "2d6 + 3". */
-const DICE_IN_TEXT = /(?<![\w])\d*d\d+(?:(?:kh|kl|dl)\d+)?(?: ?[+-] ?(?:\d*d\d+|\d+(?![\w])))*(?![\w])/gi;
+const TEXT_DIE = String.raw`\d*d\d+(?:(?:kh|kl|dl)\d+)?`;
+/**
+ * A dice expression inside a sentence: "2d4", "1d6+1", "2d6 + 3", "2d6 × 10".
+ * A minus counts only with no space beside it: otherwise it is a dash.
+ */
+const DICE_IN_TEXT = new RegExp(String.raw`(?<![\w])${TEXT_DIE}(?:(?: ?[+*×] ?|-)(?:${TEXT_DIE}|\d+(?![\w])))*(?![\w])`, 'gi');
 
-/** A row's text with its dice rolled: "2d4 wolves" becomes "5 wolves". Dice over the roller's limits stay as written. */
+/** A row's text with its dice rolled, never to less than 0: "2d4 wolves" becomes "5 wolves". Dice over the roller's limits stay as written. */
 export function rollTextDice(text: string, random: () => number = Math.random): { text: string; dice: TextRoll[] } {
   const dice: TextRoll[] = [];
   const rolled = text.replace(DICE_IN_TEXT, (expression) => {
     try {
-      const { total, rolls } = rollDice(expression, random);
+      const { total: sum, rolls } = rollDice(expression.replaceAll('×', '*'), random);
+      const total = Math.max(sum, 0);
       dice.push({ expression, total, rolls });
       return String(total);
     } catch (error) {

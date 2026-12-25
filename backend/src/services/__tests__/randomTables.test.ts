@@ -71,6 +71,20 @@ describe('dice in a row\'s text', () => {
     expect(dice.map((d) => [d.expression, d.total])).toEqual([['2d4', 2], ['d6 + 1', 2]]);
   });
 
+  it('never come to less than 0', () => {
+    const { text, dice } = rollTextDice('1d4-2 wolves', at(0));
+    expect(text).toBe('0 wolves');
+    expect(dice.map((d) => d.total)).toEqual([0]);
+  });
+
+  it.each(['2d6*10 gp', '2d6 * 10 gp', '2d6×10 gp', '2d6 × 10 gp'])('are multiplied: %j', (written) => {
+    expect(rollTextDice(written, at(0)).text).toBe('20 gp');
+  });
+
+  it.each([['d6 - 3 of them', '6 - 3 of them'], ['d6 -3', '6 -3'], ['d6- 3', '6- 3'], ['d6-3', '3']])('subtract only where the minus has no spaces: %j', (written, rolled) => {
+    expect(rollTextDice(written, at(0.99)).text).toBe(rolled);
+  });
+
   it.each(['A 3rd door', 'Room d', 'No dice, 4 wolves', '500d6 rats'])('leaves %j as written', (text) => {
     expect(rollTextDice(text, at(0))).toEqual({ text, dice: [] });
   });
