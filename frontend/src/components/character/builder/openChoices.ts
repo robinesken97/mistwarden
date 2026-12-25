@@ -11,10 +11,15 @@ export function openChoices(state: BuilderState, numbers: ReturnType<typeof spec
     + choices.reduce((sum, c) => sum + c.open, 0)
     + left(freeLanguages, state.languages.slice(0, freeLanguages).filter(Boolean).length);
   const row = state.cls ? prog?.levels[state.cls.level - 1] : undefined;
-  const cantrips = state.spells.filter((s) => s.level === 0).length;
-  // Magical Secrets (`withinKnown`) are part of Spells Known; a pick the class list holds already counts once.
-  const taken = new Set(state.spells.map((s) => s.name.trim().toLowerCase()));
-  const within = lessons.filter((l) => l.pick?.withinKnown).flatMap((l) => lessonSpells(l, state)).filter((s) => s.level > 0 && !taken.has(s.name.trim().toLowerCase()));
-  const spells = left(row?.cantripsKnown, cantrips) + left(row?.spellsKnown, state.spells.length - cantrips + within.length);
+  // Magical Secrets (`withinKnown`) are part of Spells Known, cantrips too. Counted by name: once each, and not what
+  // the class list holds or another lesson teaches on top (as `build` skips what is taught already).
+  const low = (s: { name: string }) => s.name.trim().toLowerCase();
+  const names = (within: boolean) => lessons.filter((l) => !!l.pick?.withinKnown === within).flatMap((l) => lessonSpells(l, state)).map(low);
+  const outside = new Set(names(false));
+  const own = state.spells.filter((s) => !outside.has(low(s)));
+  const cantrips = own.filter((s) => s.level === 0).length;
+  const taken = new Set([...own.map(low), ...outside]);
+  const within = new Set(names(true).filter((n) => !taken.has(n))).size;
+  const spells = left(row?.cantripsKnown, cantrips) + left(row?.spellsKnown, own.length - cantrips + within);
   return { skills, spells };
 }
