@@ -109,6 +109,9 @@ import {
 import type { UvttImportDecision } from '@/utils/uvttImport';
 import { lightsDecidingPeriod } from '@/utils/lightsDecide';
 
+// The sketch's row button: as wide as its word, 40 px with a mouse.
+const ROW_BUTTON = 'w-auto! px-3! h-10! pointer-coarse:h-11!';
+
 interface MapManagerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -606,12 +609,13 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); }, busy: false } : undefined)
       : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
     const end = map.isTemplate
-      ? <SheetRowButton aria-label={`Use template ${map.name}`} title="Use template: a fresh copy, opened on your screen only." disabled={openingId === map.id} onClick={() => { void handleUseTemplate(map); }}>Use</SheetRowButton>
-      : pinnedShow && !active && <SheetRowButton aria-label={`Show ${map.name}`} title={`Make ${map.name} the active scene`} disabled={switchingToId === map.id} onClick={() => setActive(map)}>Show</SheetRowButton>;
+      ? <SheetRowButton className={ROW_BUTTON} aria-label={`Use template ${map.name}`} title="Use template: a fresh copy, opened on your screen only." disabled={openingId === map.id} onClick={() => { void handleUseTemplate(map); }}>Use</SheetRowButton>
+      : pinnedShow && !active && <SheetRowButton className={ROW_BUTTON} aria-label={`Show ${map.name}`} title={`Make ${map.name} the active scene`} disabled={switchingToId === map.id} onClick={() => setActive(map)}>Show</SheetRowButton>;
     return (
       <Fragment key={map.id}>
         <Row
           data-menu={map.id}
+          data-scene-row
           lead={<SceneThumb map={map} className="size-10 rounded-lg" />}
           title={map.name}
           // The flat list and a search have no Live or Preparing group, so the row says it.
@@ -626,7 +630,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           )}
           fill={menu?.key === map.id ? 'before:bg-fill' : 'hover:before:bg-ink/[.06]'}
           trailing={(
-            <span className="relative z-10 -my-0.5 -mr-3 flex items-center gap-1">
+            <span className="relative z-10 -my-0.5 flex items-center gap-3">
               {end}
               {openingId === map.id || switchingToId === map.id
                 ? <span className="grid size-11 place-items-center">{spinner}</span>

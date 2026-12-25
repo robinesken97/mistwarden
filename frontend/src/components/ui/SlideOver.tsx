@@ -80,7 +80,7 @@ function HeaderClose({ className, iconClassName }: { className: string; iconClas
   const kind = useContext(PanelCloseContext);
   if (kind && kind !== 'fold') {
     return (
-      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
+      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-11', 'h-11'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
         <ArrowLeft className={iconClassName} aria-hidden="true" />
         <span className="max-w-28 truncate">{kind.back}</span>
       </button>
@@ -282,7 +282,7 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
  * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext,
  * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
  * 21 px over a line about it, the count 10 px beside the title, and the X
- * framed (PanelHeader's tall header). The Scenes and Documents panels draw
+ * a ghost (PanelHeader's tall header). The Scenes and Documents panels draw
  * the same header. Outside the tab, `icon` gives the panel the same tile before
  * its title, the X as before.
  */
@@ -293,8 +293,6 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
     return (
       <CollapsibleHeader>
         <PanelHeader
-          // The tab strip under it carries the head's line.
-          rule={false}
           title={tabbed.title}
           titleId={titleId}
           icon={tabbed.icon}
@@ -302,9 +300,10 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
           count={count}
           countLabel={countLabel}
           actions={
+            // A ghost, as the tab panels' fold button (DesktopTable) and the frame sketch.
             <HeaderClose
-              className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-              iconClassName="w-[18px] h-[18px]"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              iconClassName="size-4"
             />
           }
         />
