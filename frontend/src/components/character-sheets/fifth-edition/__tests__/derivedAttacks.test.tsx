@@ -58,7 +58,7 @@ describe('worked-out attacks on the sheet', () => {
     expect(onRoll.mock.calls[0].slice(0, 2)).toEqual(['1d20+0', 'Oil (flask) Attack']);
     unmount();
     render(<PrintSheet character={data} />);
-    expect(screen.getAllByText('Oil (flask)', { selector: 'td' }).map((cell) => cell.closest('tr')!.textContent)).toContainEqual(expect.stringMatching(/\+0—20 ft$/));
+    expect(screen.getAllByText('Oil (flask)', { selector: 'td *' }).map((cell) => cell.closest('tr')!.textContent)).toContainEqual(expect.stringMatching(/\+0—20 ft$/));
   });
 
   it('shows an equipped weapon in the attack row layout, with a breakdown button that says what it is made of', async () => {
@@ -196,7 +196,8 @@ describe('the unarmed strike and Martial Arts rows', () => {
     const derived = sheetDerivedAttacks(character.data as unknown as FifthEditionCharacterData, []);
     render(<PrintSheet character={character} derived={derived} />);
     const row = within(screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling as HTMLElement).getByText('Unarmed Strike').closest('tr')!;
-    expect([...row.querySelectorAll('td')].slice(1, 4).map((td) => td.textContent)).toEqual(['+5', '4 bludgeoning', '5 ft']);
+    expect([...row.querySelectorAll('td')].slice(1, 4).map((td) => td.textContent)).toEqual(['+5', '4', '5 ft']);
+    expect(within(row).getByRole('img', { name: 'Bludgeoning' })).toBeInTheDocument();
     expect(getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label)).toEqual(['Unarmed Strike (Attack +5)', 'Unarmed Strike (Damage 4)']);
   });
 
@@ -226,7 +227,8 @@ describe('a library weapon with a +1 bonus reads the same on the sheet, the prin
     cleanup();
     render(<PrintSheet character={character} derived={derived} />);
     const row = within(screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling as HTMLElement).getByText('Dueling blade').closest('tr')!;
-    expect([...row.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)).toEqual(['+6', '1d8 + 4 slashing']);
+    expect([...row.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)).toEqual(['+6', '1d8 + 4']);
+    expect(within(row).getByRole('img', { name: 'Slashing' })).toBeInTheDocument();
     const labels = getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label);
     expect(labels).toEqual(['Unarmed Strike (Attack +1)', 'Unarmed Strike (Damage 1)', 'Dueling blade (Attack +6)', 'Dueling blade (Damage 1d8+4)']);
   });

@@ -346,3 +346,26 @@ describe('the GM\'s cards', () => {
     expect(screen.getByRole('region')).toHaveTextContent('Grak is yours to decide: Apply changes nothing there.');
   });
 });
+
+describe('a result of several damage types', () => {
+  const typed = (parts: Array<{ amount: number; type: string }>) => {
+    const amount = parts.reduce((n, p) => n + p.amount, 0);
+    act(() => store().eventArrived(event({
+      stage: 'resolved', damage: { rollId: null, total: amount, parts },
+      targets: [{ creature: creature('imp', 'Imp'), roll: { rollId: null, total: 9, face: 6 }, outcome: 'fail', damage: { amount, applied: false, defenses: [], parts } }],
+    } as unknown as Partial<CombatEventSent>)));
+    gm();
+  };
+  const column = () => document.querySelector('[data-damage-column]')!;
+  it('says the sum with "total" for three, the types in the row\'s second line', () => {
+    typed([{ amount: 12, type: 'slashing' }, { amount: 10, type: 'fire' }, { amount: 7, type: 'radiant' }]);
+    expect(column()).toHaveTextContent(/^29 total damage$/);
+    expect(document.querySelector('[data-damage-types]')!.querySelectorAll('svg')).toHaveLength(3);
+    expect(document.querySelector('[data-damage-types]')).toHaveTextContent('12107');
+  });
+  it('keeps each figure and symbol for two', () => {
+    typed([{ amount: 12, type: 'slashing' }, { amount: 10, type: 'fire' }]);
+    expect(column()).toHaveTextContent(/^22\s*12 Slashing, 10 Fire damage$/);
+    expect(document.querySelector('[data-damage-types]')).toBeNull();
+  });
+});

@@ -278,7 +278,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-base text-ink',
-          look?.captions ? 'w-58 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : tight ? 'w-60 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
+          look?.captions ? 'w-58 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : tight ? cn(items.some((it) => it.icon) ? 'w-72' : 'w-60', 'p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]') : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
           // Clear of the 48 px fade a floating menu draws at an end with more past it.
           inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',
           !inline && scrollFade(more, { axis: 'y' })
@@ -347,9 +347,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
                 {it.icon ? (
                   // A symbol before the words (a Select's optionIcon): the words on their cap band, centred on it.
-                  <span className="flex min-w-0 items-center gap-2">
+                  // With a second line that stands under the words, not under the symbol.
+                  <span className={cn('min-w-0 items-center gap-x-2', it.line ? 'grid grid-cols-[auto_minmax(0,1fr)] gap-y-3 [&>:first-child]:row-span-2' : 'flex')}>
                     {it.icon}
                     <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', CAP)}>{it.label}</span>
+                    {it.line && <span className={cn('col-start-2 text-sm text-ink-muted', CAP)}>{it.line}</span>}
                   </span>
                 ) : it.line ? (
                   <span className="flex min-w-0 flex-col gap-3">
@@ -365,7 +367,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   the top). At the top of the row's track, which is the words' box (content-center, the check no taller than a capital), so it
                   stays on the first line of a title that wraps.
                 */}
-                {hints && it.value ? <span aria-hidden="true" className="flex items-center justify-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]">{it.value}</span> : hints && (
+                {hints && it.value ? <span aria-hidden="true" className={cn('flex items-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]', tight ? 'justify-end' : 'justify-center')}>{it.value}</span> : hints && (
                   // Tight: the hint is smaller than the words, so the two share the middle of their capitals.
                   <span className={cn('justify-self-end whitespace-nowrap', tight ? 'text-sm' : !it.icon && 'self-start', CAP)}>
                     {it.hint && <span aria-hidden="true" className="text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}

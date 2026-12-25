@@ -46,7 +46,7 @@ import { creatureTypeWord, parseChallengeRating } from '../utils/rules/fifthEdit
 import { filterTokensByRole, getSpiritVisibilityBatch } from '../utils/spirit-layer';
 import type { SummonCast, SummonInput, TokenSummon } from '../validators/tokens';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { getState as getCombatState, removeCombatants } from '../websocket/initiativeState';
+import { getState as getCombatState, removeCombatants, turnChange } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
@@ -294,7 +294,8 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   });
   if (!done) return;
   // The order loses them in the same breath: nothing is awaited between the write and this.
-  const { currentTokenId: prev, round, lairRound } = getCombatState(campaignId);
+  const orderBefore = { ...getCombatState(campaignId) };
+  const { currentTokenId: prev, lairRound } = orderBefore;
   const ids = new Set(done.gone.map((t) => t.id));
   const inOrder = ids.size > 0 && removeCombatants(campaignId, (c) => ids.has(c.tokenId));
   const now = getCombatState(campaignId);
@@ -340,7 +341,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   }
   // The acting creature went: the turn passed on, with its hooks, as when it is taken out of the order by hand (initiative.ts removeCombatant).
   if (passed) {
-    await onTurnChange(io, campaignId, { prev, next: now.currentTokenId, roundWrapped: now.round > round });
+    await onTurnChange(io, campaignId, turnChange(orderBefore, now));
     await bestEffort('summon ended: death save', () => promptDeathSave(io, campaignId));
   }
 }

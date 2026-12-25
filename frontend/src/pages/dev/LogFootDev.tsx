@@ -106,7 +106,8 @@ const LONG_NAME = 'Tamsin Underbough-Thistlewood, Keeper of the Third Lantern';
 const WIDTHS = { '384': 'w-96', '390': 'w-[24.375rem]', '360': 'w-[22.5rem]' };
 const macro = (id: string, name: string, expression: string, purpose: string | null, characterName: string | null = null): DiceMacro =>
   ({ id, userId: 'me', campaignId: 'dev', name, expression, purpose, characterName, createdAt: '', updatedAt: '' });
-const SAMPLES = [macro('m1', 'Random weather', '1d20', 'Weather'), macro('m2', 'Healing potion', '2d4 + 2', null, 'Odo')];
+const SAMPLES = [macro('m1', 'Random weather', '1d20', 'Weather'), macro('m2', 'Healing potion', '2d4 + 2', null, 'Odo'), macro('m3', 'Longsword', '1d20+7', 'Longsword Attack', 'Brann'),
+  macro('m4', 'Fireball', '8d6', null), macro('m5', 'Stealth', '2d20kh1+5', null), macro('m6', 'A rather long name for a saved roll', '1d12+1d6+4', null)];
 
 export default function LogFootDev() {
   const query = new URLSearchParams(window.location.search);

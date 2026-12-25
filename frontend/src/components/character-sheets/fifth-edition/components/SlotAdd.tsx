@@ -7,11 +7,11 @@
 
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { useState, type RefObject } from 'react';
-import { levelName, remainingSlots, spendsOnCast } from '@/utils/sheetMechanics';
+import { levelName, remainingSlots, spendsOnCast, spendsPact, type CastSlot, type SlotPool } from '@/utils/sheetMechanics';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { BlockStack, AutomationHint, Button } from '@/components/ui';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
-import CastMenu, { type CastRow } from './castMenu';
+import CastMenu, { slotRow, type CastRow } from './castMenu';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { DiceFigure } from './attackParts';
 import CastPopover from './CastPopover';
@@ -22,28 +22,27 @@ interface SlotAddProps {
   name: string;
   sheet: FifthEditionCharacterData;
   mode: ReturnType<typeof spendsOnCast>;
-  levels: ReadonlyArray<{ level: number; left: number }>;
+  /** The slots to choose from (sheetMechanics.ts castSlots). */
+  levels: readonly CastSlot[];
   /** What the rider adds with a slot of this level. */
   what: (level: number) => CastRow['what'];
   /** The dice a slot of this level puts on the roll, with their damage type. */
   adds: (level: number) => React.ReactNode;
-  onAdd: (slot: { level: number; spend: boolean }) => void;
+  onAdd: (slot: { level: number; spend: boolean; pool?: SlotPool }) => void;
   onClose: () => void;
   versus?: { types: readonly string[]; dice: string; on: boolean; onChange: (on: boolean) => void };
 }
 
 export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds, onAdd, onClose, versus }: SlotAddProps) {
-  const only = levels.length === 1 ? levels[0].level : null;
-  // On suggest one level goes straight to the question; else the menu stands, also with one row (it has the switch).
-  const [level, setLevel] = useState<number | null>(mode === 'ask' ? only : null);
-  // The pact slots free at a level: one of them goes first (sheetAfterCast), so the count and the question name them.
-  const pactLeft = (at: number) => (sheet.spellcasting?.pactSlots?.level === at ? remainingSlots(sheet, 'pact') : 0);
-  const leftAt = (at: number, left: number) => {
-    const pact = pactLeft(at);
-    return !pact ? `${left} left` : pact === left ? `${left} pact left` : `${pact} pact + ${left - pact} left`;
-  };
-  const slotName = level === null ? '' : `${levelName(level).replace(' level', '-level')}${pactLeft(level) ? ' pact' : ''} slot`;
-  const left = level === null ? 0 : pactLeft(level) || (levels.find((l) => l.level === level)?.left ?? 0);
+  const open = levels.filter((l) => mode === 'leave' || l.left > 0);
+  const only = open.length === 1 ? open[0] : null;
+  // On suggest one slot goes straight to the question; else the menu stands, also with one row (it has the switch).
+  const [slot, setSlot] = useState<CastSlot | null>(mode === 'ask' ? only : null);
+  const level = slot?.level ?? null;
+  const pact = !!slot && spendsPact(sheet, slot);
+  const slotName = level === null ? '' : `${levelName(level).replace(' level', '-level')}${pact ? ' pact' : ''} slot`;
+  const left = !slot ? 0 : pact ? remainingSlots(sheet, 'pact') : levels.find((l) => l.level === level && l.pool === slot.pool)?.left ?? 0;
+  const add = ({ level, pool }: CastSlot, spend: boolean) => onAdd({ level, spend, ...(pool !== undefined && { pool }) });
   const against = versus && versus.types.join(' or ').replace(/^./, (c) => c.toUpperCase());
   // One switch for both steps, under what is picked.
   const toggle = versus && <OnOff label={against!} checked={versus.on} onChange={versus.onChange} />;
@@ -70,10 +69,13 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
   );
   return (
     <CastPopover anchor={anchor} title={name} symbol={spellSymbol({ name })} menu={level === null} shows={level === null ? 'menu' : 'slot'} onClose={onClose}>
-      {level === null ? (
+      {!slot || level === null ? (
         <>
-          <CastMenu name={name} verb="Add" rows={levels.map((l) => ({ choice: l.level, label: levelName(l.level), what: what(l.level), left: leftAt(l.level, l.left) }))} foot={menuSwitch}
-            onChoose={(choice) => (mode === 'ask' ? setLevel(choice as number) : onAdd({ level: choice as number, spend: mode === 'spend' }))} />
+          <CastMenu name={name} verb="Add" rows={levels.map((l) => slotRow(l, what(l.level), mode !== 'leave'))} foot={menuSwitch}
+            onChoose={(choice) => {
+              const picked = levels.find((l) => (choice === 'pact' ? l.pool === 'pact' : l.pool !== 'pact' && l.level === choice))!;
+              if (mode === 'ask') setSlot(picked); else add(picked, mode === 'spend');
+            }} />
           {mode === 'spend' && <p className={`mt-u12 mb-u12 px-3 text-sm text-ink-muted ${CAP}`}>The slot is spent with the damage roll.</p>}
         </>
       ) : (
@@ -84,9 +86,9 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
             {switchRow}
           </BlockStack>
           <div className={`mt-1 ${WINDOW_ACTIONS}`}>
-            <Button variant="soft" onClick={only === null ? () => setLevel(null) : onClose}>{only === null ? 'Back' : 'Cancel'}</Button>
-            <Button variant="soft" onClick={() => onAdd({ level, spend: false })}>Keep slot</Button>
-            <Button variant="soft-accent" onClick={() => onAdd({ level, spend: true })}>Spend slot</Button>
+            <Button variant="soft" onClick={only === null ? () => setSlot(null) : onClose}>{only === null ? 'Back' : 'Cancel'}</Button>
+            <Button variant="soft" onClick={() => add(slot, false)}>Keep slot</Button>
+            <Button variant="soft-accent" onClick={() => add(slot, true)}>Spend slot</Button>
           </div>
         </div>
       )}

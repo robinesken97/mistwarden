@@ -5,6 +5,7 @@ import { useId, useState, type FC } from 'react';
 import { RowGroup } from '@/components/ui/Row';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import AutomationHint from '@/components/ui/AutomationHint';
+import RuleText from '@/components/ui/RuleText';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { usePending } from '@/hooks/usePending';
 import { useGameStore } from '@/stores/gameStore';
@@ -125,7 +126,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
         const short = /^multiattack$/i.test(action.name);
         return (
           <SheetRow key={key} symbol={<SymbolGlyph src={attackGlyph(action.name, undefined, [], [])} />} title={action.name}
-            {...(short ? { parts: [action.description] } : { details: { text: action.description }, open: openRow.key === key, onToggle: () => openRow.toggle(key) })} />
+            {...(short ? { parts: [action.description] } : { details: { text: <RuleText text={action.description} /> }, open: openRow.key === key, onToggle: () => openRow.toggle(key) })} />
         );
       })}
     </RowGroup>

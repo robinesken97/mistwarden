@@ -1,0 +1,85 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * The rule terms of a rendered Markdown text (utils/ruleTerms.ts), as a rehype plugin: in the text nodes of its paragraphs, list
+ * entries and table cells, never in a heading, a link or code. A paragraph is cut as a whole, so a term half in bold
+ * ("**fire** damage") is found and a sentence is read to its end. It only wraps text that is there in `rule-term` elements, which
+ * components/common/Markdown.tsx draws: no HTML, no address and no attribute comes from the text.
+ */
+
+import { cutRuleTerms, type RuleTextPart } from '@/utils/ruleTerms';
+
+/** What this reads of a hast node. */
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+  /** On a `rule-term`: the part it draws. */
+  part?: RuleTextPart;
+}
+
+export const RULE_TERM_TAG = 'rule-term';
+
+const INLINE = new Set(['strong', 'em', 'del', 'span', 'sup', 'sub']);
+const PLAIN_BLOCK = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th', 'pre']);
+/** Stands for a link, code or picture inside a paragraph: no term runs across it. */
+const BARRIER = '\ufffc';
+
+interface Run { text: string; nodes: Array<{ parent: HastNode; node: HastNode; start: number }> }
+
+/** The terms of one paragraph, put into its text nodes. A term over two nodes has its symbol in the first. */
+function wrap({ text, nodes }: Run): void {
+  const terms: Array<Required<RuleTextPart> & { start: number }> = [];
+  let at = 0;
+  for (const { text: words, term } of cutRuleTerms(text)) {
+    if (term) terms.push({ text: words, term, start: at });
+    at += words.length;
+  }
+  for (const { parent, node, start } of nodes) {
+    const value = node.value!;
+    const end = start + value.length;
+    const inside = terms.filter((t) => t.start >= start && t.start < end);
+    if (inside.length === 0) continue;
+    const pieces: HastNode[] = [];
+    let done = 0;
+    for (const { start: from, text: words, term } of inside) {
+      if (from - start > done) pieces.push({ type: 'text', value: value.slice(done, from - start) });
+      done = Math.min(from - start + words.length, value.length);
+      const piece = value.slice(from - start, done);
+      pieces.push({ type: 'element', tagName: RULE_TERM_TAG, properties: {}, children: [{ type: 'text', value: piece }], part: { text: piece, term } });
+    }
+    if (done < value.length) pieces.push({ type: 'text', value: value.slice(done) });
+    parent.children!.splice(parent.children!.indexOf(node), 1, ...pieces);
+  }
+}
+
+export default function rehypeRuleTerms() {
+  return (tree: unknown): void => {
+    const runs: Run[] = [];
+    let run: Run = { text: '', nodes: [] };
+    const flush = () => {
+      if (run.nodes.length > 0) runs.push(run);
+      run = { text: '', nodes: [] };
+    };
+    const read = (parent: HastNode) => {
+      for (const node of parent.children ?? []) {
+        if (node.type === 'text') {
+          run.nodes.push({ parent, node, start: run.text.length });
+          run.text += node.value ?? '';
+        } else if (node.type !== 'element') continue;
+        else if (INLINE.has(node.tagName!)) read(node);
+        else if (node.tagName === 'br') run.text += '\n';
+        else if (node.tagName === 'a' || node.tagName === 'code' || node.tagName === 'img' || node.tagName === 'input') run.text += BARRIER;
+        else {
+          flush();
+          if (!PLAIN_BLOCK.has(node.tagName!)) read(node);
+          flush();
+        }
+      }
+    };
+    read(tree as HastNode);
+    flush();
+    runs.forEach(wrap);
+  };
+}
