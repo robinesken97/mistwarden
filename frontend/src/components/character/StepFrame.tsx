@@ -137,7 +137,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
                 <button type="button" onClick={() => { setStepsOpen(false); onStep(i); }} aria-current={i === index ? 'step' : undefined}
                   aria-label={`${s.label}${marks[i] ? ` (${marks[i]})` : ''}`}
                   className={cn('flex w-full items-center rounded-xl text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-                    'sm:h-14 sm:flex-col sm:justify-center sm:gap-1.5 max-sm:h-11 max-sm:gap-4 max-sm:px-3 max-sm:text-base',
+                    'sm:h-14 sm:short:h-[2.625rem] sm:flex-col sm:justify-center sm:gap-1.5 max-sm:h-11 max-sm:gap-4 max-sm:px-3 max-sm:text-base',
                     i === index ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:bg-fill hover:text-ink')}>
                   <span aria-hidden="true" className="relative flex h-[1.0625rem] w-5 shrink-0 items-center justify-center [&>svg]:size-[1.0625rem]">
                     {s.icon}
@@ -151,10 +151,11 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         </nav>
 
         <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
-          <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2">
-            <TitleTile icon={icon} className="rounded-lg max-sm:hidden" />
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5')}>{title}</h1>
+          <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5">
+            <TitleTile icon={icon} className="rounded-lg max-sm:hidden short:hidden" />
+            {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
+            <div className="flex min-w-0 flex-1 flex-col gap-3 short:flex-row short:items-center short:gap-4">
+              <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0')}>{title}</h1>
               <p data-facts className="flex min-w-0 items-center overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
                 {facts.map((fact, i) => (
                   <span key={i} className={cn(CAP, 'overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2', i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
@@ -185,7 +186,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <h2 ref={heading} tabIndex={-1} data-autofocus className="sr-only">{step.title}</h2>
           <main className="flex min-h-0 flex-1 flex-col px-4">{children}</main>
 
-          <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 max-sm:pt-2 max-sm:pb-3">
+          <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 max-sm:pt-2 max-sm:pb-3 sm:short:py-1.5">
             <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={!previous || busy}
               aria-label={previous ? `Back: ${previous.label}` : 'Back'} onClick={() => onStep(index - 1)}>
               <ArrowLeft className="size-[18px]" aria-hidden="true" />
