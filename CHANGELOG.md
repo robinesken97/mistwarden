@@ -13,6 +13,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The item, spell, creature and token template windows open on the name, except on a touch screen, where the keyboard would come up.
 - The creature window says itself that hit points are at least 1, and in the item window a die without a number means one of them.
 
+### Changed (the guides)
+- The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
+
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
 
@@ -1996,7 +1999,7 @@ The restore also takes back everything done since the upgrade. After going back,
 
 - **A Horror d100 roll is named for what it tests.** A click on STR rolls Effort, and the other characteristics roll Stamina, Idea, Luck, Agility, Charm and Knowledge, each at five times the characteristic. SIZ has no roll. See [Rolling from your sheet](docs/PLAYER_GUIDE.md#rolling-from-your-sheet).
 
-- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#party-tab--campaign-roster).
+- **A Horror d100 character's hit points can go below 0.** The **−** and **−5** buttons on the roster card stopped at 0. The open rules keep count below it, so the card now shows a negative number. See [Party](docs/PLAYER_GUIDE.md#the-party-tab).
 
 - **Opening and saving a Horror d100 sheet changes only what you edit.** The editor used to work the derived numbers out again each time it opened.
 
