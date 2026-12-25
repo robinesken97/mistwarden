@@ -69,6 +69,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/characters/:characterId/inventory',
   'POST /api/campaigns/:campaignId/xp/preview',
   'POST /api/campaigns/:campaignId/xp/award',
+  'POST /api/campaigns/:campaignId/encounter/rate',
   'GET /api/campaigns/:campaignId/token-templates',
   'GET /api/campaigns/:campaignId/token-templates/:id',
   'POST /api/campaigns/:campaignId/token-templates',

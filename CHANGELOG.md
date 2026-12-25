@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (how hard an encounter is)
+- The server can rate a planned fight for the DM of a 5E campaign: the creatures' XP, the factor for their number and the party's size, the step it reaches and its share of the day. It reads a table the admin stores; Mistwarden ships none, and without one nothing is rated. No screen uses it yet.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.

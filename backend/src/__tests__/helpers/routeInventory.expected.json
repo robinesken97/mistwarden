@@ -392,6 +392,27 @@
     },
     {
       "method": "GET",
+      "path": "/api/admin/encounter-table",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/encounter-table",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/encounter-table",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/admin/activity",
       "handlers": [
         "<anonymous>"
@@ -1112,6 +1133,17 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/encounter/rate",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -2974,6 +3006,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/xp",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/encounter",
       "route": false
     },
     {

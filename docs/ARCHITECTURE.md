@@ -870,6 +870,12 @@ erDiagram
         datetime updatedAt
     }
 
+    EncounterTable {
+        string id PK
+        json table
+        datetime updatedAt
+    }
+
     LibrarySource {
         string tag PK
         string name

@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 45 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 46 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -37,6 +37,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 45 models grouped by dom
 - `LibrarySource`, `CampaignSource` — the library's sources (Mistwarden): one per imported book and the SRD (`tag`, the rows' `source`), with its `edition` (`2014` or `2024`), an optional title and when it was imported; a campaign's choice for a source where it differs from the default, which is its edition's sources (`services/librarySources.ts`)
 - `ItemTemplate` — the Item Library: the server's items (`campaignId` null; imported from Markdown as `custom:<tag>`, or an administrator's `custom`) and a campaign's own. `kind` is what it is made as, `rarity` set makes it magic (`varies` for several); `costCp` is copper. A campaign row with `baseItemId` overrides that instance row in its campaign (set null when the base is deleted, one per base and campaign); a `hidden` campaign row is shown to players only once a character of theirs links to it (`services/itemLinks.ts`). No unique index on the name, for the reason given for spells: the import finds an item by tag and name under a lock
 - `FeatureMapping` — what a library feature or item does on this instance (Mistwarden): book data in the SRD table's shape (`utils/rules/effects/srdFeatures.ts`), keyed by `kind`, `owner` and `name` (lower case, `*` for any owner) rather than by a template row, so it outlasts a book's delete-by-tag, its re-import and an SRD re-seed. Read before the SRD table by a character's feature re-sync (`services/featureMappings.ts`), written by an administrator
+- `EncounterTable` — the numbers an encounter is rated by (Mistwarden), stored by an administrator (`validators/encounter.ts`). One row or none: the app ships no table, and a check on `id` keeps it to one
 - `TokenTemplate` — reusable token configurations copyable across campaigns
 - `CharacterTemplate` — shareable starter sheets any signed-in user can copy
 - `PersonalNote` — a player's own Markdown notes for one campaign. **Private to
@@ -151,6 +152,7 @@ Several models use Prisma's `Json` type for flexibility:
 | `SpellTemplate.area` | `{ shape, sizeFt, widthFt? }` as a map area takes it, or null for a spell with none |
 | `CharacterTemplate.data` | A published template's sheet, validated as a character's is |
 | `SystemSettings.customThemeColors` | The instance's custom theme colours |
+| `EncounterTable.table` | The steps' names, the thresholds by level, the ladder of factors, the creature counts and party sizes that choose a rung, optionally a day's budget by level |
 
 ## Commands
 
