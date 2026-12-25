@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (features that ask others for a saving throw, server only)
+- The server resolves **Breath Weapon** (Dragonborn), **Intimidating Presence** (Path of the Berserker) and **Turn the Unholy** (Oath of Devotion) from the character sheet: the area or the creature, the save and its DC, the damage or the condition, and the use it costs. A feature of your own can hold the same. No button uses them yet.
+
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.
 - The DM is told when a player lays down an item whose curse they do not know, and when a character attuned to something dies. The sheet's own library list adds nothing to an item that shows a curse, and the DM may take one off on the sheet.
