@@ -63,7 +63,7 @@ const LONG = [
 const CAMPAIGNS = STATE === 'new' ? [] : STATE === 'one' ? SKETCH.slice(0, 1) : STATE === 'long' ? LONG
   : STATE === 'many' ? Array.from({ length: 14 }, (_, i) => ({ ...SKETCH[i % 4], id: `c${i}`, name: `${SKETCH[i % 4].name} ${i + 1}` })) : SKETCH;
 
-const character = (name: string, i: number) => ({ id: `ch${i}`, userId: 'dev', campaignId: null, gameSystem: i === 3 ? null : 'FIFTH_EDITION', name, data: {}, tokenImageUrl: null, createdAt: ago(9), updatedAt: ago(i) });
+const character = (name: string, i: number) => ({ id: `ch${i}`, userId: 'dev', campaignId: null, gameSystem: i === 1 ? null : 'FIFTH_EDITION', name, data: {}, tokenImageUrl: null, createdAt: ago(9), updatedAt: ago(i) });
 const CHARACTERS = STATE === 'new' || STATE === 'one' ? []
   : ['Aldric Vane', 'Odalys Thornbury of the Lower Glassworks', 'Brannoc', 'Sister Ysolde', 'Pim Halloran', 'Quill'].map(character);
 

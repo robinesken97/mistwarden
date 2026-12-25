@@ -15,7 +15,7 @@ import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Trash2, Upload, UserRound, Users } from 'lucide-react';
+import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Upload, UserRound, Users } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useCampaignsQuery, useCharactersQuery, usePendingInvitationsQuery, queryKeys } from '@/hooks/queries';
 import CreateCampaignModal from '@/components/CreateCampaignModal';
@@ -377,10 +377,9 @@ export default function DashboardPage() {
       <ConfirmDialog
         isOpen={toDelete !== null}
         title="Delete campaign"
-        icon={Trash2}
         message={`Are you absolutely sure you want to permanently delete “${toDelete?.name ?? ''}”? This cannot be undone.`}
         confirmLabel="Delete forever"
-        variant="danger"
+        variant="quiet"
         isLoading={deleting}
         onConfirm={deleteCampaign}
         onCancel={() => setToDelete(null)}
