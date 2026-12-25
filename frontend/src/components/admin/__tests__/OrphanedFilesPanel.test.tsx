@@ -61,6 +61,7 @@ describe('OrphanedFilesPanel', () => {
     deleteOrphanedFiles.mockResolvedValue({ deleted: ['documents/global/a.md'], skipped: ['maps/global/thumb_b.png'], failed: [] });
     render(<OrphanedFilesPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Check for leftover files' }));
+    expect(await screen.findByRole('button', { name: 'Check again' })).toBeEnabled();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 files' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete Leftover Files' });
