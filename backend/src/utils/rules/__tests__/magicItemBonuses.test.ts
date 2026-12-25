@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-12.
 /** Magic items' flat bonuses: "+N" in a name or the library's bonus, on attacks and Armor Class, and the SRD items with fixed bonuses. */
-import { collectModifiers, deriveAttacks, magicNameBonus, type LibraryWeapon } from '../effects';
+import { collectModifiers, collectTriggers, hpMaxBonus, deriveAttacks, magicNameBonus, type LibraryWeapon } from '../effects';
 import { CreateItemSchema } from '../../../validators/items';
-import { armorOf, sheetAbilityModifier, sheetProficiencyBonus, fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown } from '../fifthEdition';
+import { armorOf, sheetAbilityModifier, sheetAbilityScore, sheetProficiencyBonus, fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown } from '../fifthEdition';
 
 const scores = { strength: { score: 16 }, dexterity: { score: 14 }, constitution: { score: 10 }, intelligence: { score: 10 }, wisdom: { score: 12 }, charisma: { score: 10 } };
 /** Level 5 (+3 proficiency), Strength +3, Dexterity +2. */
@@ -114,6 +114,75 @@ describe('SRD magic items with fixed bonuses', () => {
     expect(fifthEditionSaveBreakdown(sheet(inv), 'dexterity').terms).toContainEqual(expect.objectContaining({ label: 'Stone of Good Luck', amount: 1 }));
     expect(fifthEditionSkillBreakdown(sheet(inv), 'perception').terms).toContainEqual(expect.objectContaining({ label: 'Stone of Good Luck', amount: 1 }));
     expect(ac(inv).total).toBe(12);
+  });
+});
+
+describe('items that set a score', () => {
+  const on = (name: string, more: Record<string, unknown> = {}) => worn(name, { requiresAttunement: true, attuned: true, ...more });
+  const at = (ability: string, score: number, inventory: unknown[]) => sheetAbilityScore({ ...sheet(inventory), stats: { ...scores, [ability]: { score } } }, ability, score);
+
+  it.each([
+    ['Gauntlets of Ogre Power', 'strength', 19], ['Headband of Intellect', 'intelligence', 19], ['Amulet of Health', 'constitution', 19],
+    ['Belt of Hill Giant Strength', 'strength', 21], ['Belt of Stone Giant Strength', 'strength', 23], ['Belt of Frost Giant Strength', 'strength', 23],
+    ['Belt of Giant Strength (Fire)', 'strength', 25], ['Belt of Giant Strength (cloud giant)', 'strength', 27], ['belt of storm giant strength', 'strength', 29],
+  ])('%s: %s %i, only where it is less', (name, ability, value) => {
+    expect(at(ability, 12, [on(name)])).toBe(value);
+    expect(at(ability, 30, [on(name)])).toBe(30);
+  });
+
+  it('does nothing unequipped, unattuned or switched off, and a belt that names no giant gives none', () => {
+    const name = 'Gauntlets of Ogre Power';
+    for (const row of [on(name, { equipped: false }), on(name, { attuned: false }), on(name, { effectsOff: true }), on('Belt of Giant Strength')]) expect(at('strength', 12, [row])).toBe(12);
+  });
+
+  it('the highest of two counts, and a bonus stands on it up to its own limit', () => {
+    expect(at('strength', 12, [on('Belt of Hill Giant Strength'), on('Gauntlets of Ogre Power')])).toBe(21);
+    expect(at('constitution', 14, [on('Belt of Dwarvenkind')])).toBe(16);
+    expect(at('constitution', 19, [on('Belt of Dwarvenkind')])).toBe(20);
+    expect(at('constitution', 14, [on('Belt of Dwarvenkind'), on('Amulet of Health')])).toBe(20);
+  });
+
+  it('the Amulet of Health counts for the hit points of every level', () => {
+    expect(hpMaxBonus({ ...sheet([on('Amulet of Health')]), hp: { maximum: 30 } })).toBe(4 * 5);
+  });
+});
+
+describe('a row with effects of its own', () => {
+  const effect = (modifiers: unknown[], more: Record<string, unknown> = {}) => ({ name: 'Mist', source: { kind: 'feature', name: 'Mist Gauntlets' }, modifiers, ...more });
+  const strength = (inventory: unknown[]) => sheetAbilityScore(sheet(inventory), 'strength', 16);
+
+  it('does what they say in place of its SRD entry, by the same rule of use', () => {
+    const effects = [effect([{ kind: 'bonus', target: 'score.str', amount: 1 }])];
+    expect(strength([worn('Gauntlets of Ogre Power', { effects })])).toBe(17);
+    expect(strength([worn('Gauntlets of Ogre Power', { effects: [] })])).toBe(19);
+    for (const more of [{ equipped: false }, { requiresAttunement: true }, { effectsOff: true }]) expect(strength([worn('Mist Gauntlets', { effects, ...more })])).toBe(16);
+  });
+
+  it('a plain set stands instead of the score, and one that waits for the sheet only where it holds', () => {
+    expect(strength([worn('Lead Gloves', { effects: [effect([{ kind: 'set', target: 'score.str', value: 8 }])] })])).toBe(8);
+    const bare = [effect([{ kind: 'set', target: 'score.str', value: 20, ifHigher: true, when: ['noBodyArmor'] }])];
+    expect(strength([worn('Bare Belt', { effects: bare })])).toBe(20);
+    expect(strength([worn('Bare Belt', { effects: bare }), worn('Chain Mail', { armor: chain })])).toBe(16);
+  });
+
+  it('is an item\'s, whatever its source says: a form of its own uses none', () => {
+    const data = sheet([worn('Mist Gauntlets', { effects: [effect([{ kind: 'bonus', target: 'ac', amount: 1 }])] })]);
+    expect(collectModifiers({ sheet: data })).toEqual([expect.objectContaining({ source: { kind: 'item', name: 'Mist Gauntlets' } })]);
+    expect(collectModifiers({ sheet: data, mind: 'own' })).toEqual([]);
+  });
+
+  it('adds no Armor Class beside a typed bonus', () => {
+    const effects = [effect([{ kind: 'bonus', target: 'ac', amount: 2 }])];
+    expect(ac([worn('Mist Cloak', { effects })]).total).toBe(14);
+    expect(ac([worn('Mist Cloak', { effects, acBonus: 1 })]).total).toBe(13);
+  });
+
+  it('its triggers are read before the SRD\'s, and with effectsOff neither', () => {
+    const effects = [effect([], { name: 'Sting', trigger: { on: 'hit', action: { prompt: 'It stings' } } })];
+    const names = (row: unknown) => collectTriggers({ sheet: sheet([row]) }, 'hit').map((t) => [t.effectName, t.weapon]);
+    expect(names(worn('Net'))).toEqual([['Net', 'Net']]);
+    expect(names(worn('Net', { effects }))).toEqual([['Sting', 'Net']]);
+    expect(names(worn('Net', { effects, effectsOff: true }))).toEqual([]);
   });
 });
 

@@ -11,7 +11,7 @@ import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
-import type { DamageType, EffectCondition, Modifier } from '@/utils/rules/effects/model';
+import type { DamageType, Effect, EffectCondition, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
 import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
@@ -253,7 +253,9 @@ export interface FifthEditionInventoryItem {
   armor?: FifthEditionItemArmor;
   /** A flat bonus to Armor Class outside an armor row (a ring, a cloak); counted while equipped, and attuned where the item asks (Mistwarden, 2026-12-12). */
   acBonus?: number;
-  /** Switches off what the item's SRD mapping does (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
+  /** What the item does while in use, instead of its SRD mapping (utils/rules/effects/evaluate.ts); the server stores an instance's mapping here (Mistwarden, 2026-12-25). */
+  effects?: Effect[];
+  /** Switches off what the item's effects or its SRD mapping do (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
   effectsOff?: true;
   /** The Item Library row's own data, copied when it is given or added (Mistwarden, 2026-12-14): the rules read these, not the name. */
   kind?: (typeof ITEM_KINDS)[number];

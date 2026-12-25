@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (effects on an item, on the server)
+- **Any item can carry effects**, as a feature does: they count while it is equipped (and attuned, where it asks), and an instance's mapping for an item reaches it when it is given or added, or with a feature re-sync. An unidentified item has none until it is identified. **Gauntlets of Ogre Power, Headband of Intellect, Amulet of Health, the Belts of Giant Strength** (named with their giant) and the **Belt of Dwarvenkind** change their score; reading one of the six **Manuals and Tomes** raises its score by 2 and uses it up. No screen offers the reading yet.
+
 ### Added (objects with a substance, on the server)
 - The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.
 

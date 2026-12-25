@@ -55,7 +55,7 @@ export const ScrollReadSchema = z.object({
 export type ScrollRead = z.infer<typeof ScrollReadSchema>;
 
 /**
- * `item.use`: use the healer's kit, the antitoxin or the basic poison at `itemIndex`, on the creature of `targetTokenId` (the character
+ * `item.use`: use the healer's kit, the antitoxin, the basic poison or the Manual or Tome at `itemIndex`, on the creature of `targetTokenId` (the character
  * itself where unset); `spend: false` keeps the piece in suggest mode. Basic poison names the `weapon` or the ammunition of the
  * same inventory it coats, by its name.
  */
