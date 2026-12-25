@@ -380,3 +380,63 @@ describe('riding', () => {
     expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toEqual(['Rotate Left', 'Rotate Right']);
   });
 });
+
+describe('the rare actions on a creature', () => {
+  const all = { groupIds: ['tok-1', 'tok-2'], inLair: false, mayRunOutOfBreath: true, weaknesses: ['sunlight', 'runningWater', 'stake'] as const, mayAfflict: true };
+  const creature = { ...all, weaknesses: [...all.weaknesses] };
+
+  it('stand after Add to Initiative, each asking for its own', () => {
+    const goblin = token();
+    const ctx = context({ creature });
+    const items = tokenMenuItems(goblin, ctx);
+    const at = labels(items).indexOf('Add to Initiative');
+    expect(labels(items).slice(at, at + 7)).toEqual(['Add to Initiative', 'Roll initiative as group', 'Mark as in Lair', 'Out of breath', 'Weakness', 'Affliction', 'Duplicate Token']);
+    for (const id of ['roll-group', 'lair', 'breath', 'affliction']) commandOf(items, id).run?.();
+    expect(ctx.actions.rollGroup).toHaveBeenCalledWith(['tok-1', 'tok-2']);
+    expect(ctx.actions.setInLair).toHaveBeenCalledWith(goblin, true);
+    expect(ctx.actions.outOfBreath).toHaveBeenCalledWith(goblin);
+    expect(ctx.actions.afflict).toHaveBeenCalledWith(goblin);
+    const choices = commandOf(items, 'weakness').children!;
+    expect(choices.map((c) => c.label)).toEqual(['Sunlight', 'Running water', 'Stake to the heart']);
+    choices[1].run();
+    expect(ctx.actions.weakness).toHaveBeenCalledWith(goblin, 'runningWater');
+  });
+
+  it('take the mark of a lair off again', () => {
+    const ctx = context({ creature: { inLair: true } });
+    const items = tokenMenuItems(token(), ctx);
+    expect(commandOf(items, 'lair').label).toBe('Unmark as in Lair');
+    commandOf(items, 'lair').run?.();
+    expect(ctx.actions.setInLair).toHaveBeenCalledWith(expect.anything(), false);
+  });
+
+  it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('are never there for %s, whatever the view says', (role) => {
+    expect(tokenMenuItems(token(), context({ role, mayRotate: false, creature }))).toEqual([]);
+  });
+
+  it('leave the menu as it was where none applies', () => {
+    expect(labels(tokenMenuItems(token(), context({ creature: { weaknesses: [], mayRunOutOfBreath: false } })))).toEqual(labels(tokenMenuItems(token(), context())));
+  });
+});
+
+describe("a player's Height", () => {
+  const height = (items: MenuItem[]) => items.find((i) => i.id === 'height');
+
+  it('offers the heights, with one set elsewhere in its place, and asks only for another', () => {
+    const own = token({ elevation: 35 });
+    const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayRaise: true });
+    const item = height(tokenMenuItems(own, ctx));
+    if (item?.kind !== 'select') throw new Error('no Height');
+    expect(item.value).toBe('35');
+    expect(item.options.map((o) => o.label).slice(0, 9)).toEqual(['On the ground', '5 ft', '10 ft', '15 ft', '20 ft', '25 ft', '30 ft', '35 ft', '40 ft']);
+    item.onChange('35');
+    expect(ctx.actions.setHeight).not.toHaveBeenCalled();
+    item.onChange('0');
+    expect(ctx.actions.setHeight).toHaveBeenCalledWith(own, 0);
+  });
+
+  it("is not there on another's token, nor for the DM or a spectator", () => {
+    expect(height(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toBeUndefined();
+    for (const role of [CampaignRole.GM, CampaignRole.SPECTATOR]) expect(height(tokenMenuItems(token(), context({ role, mayRaise: true })))).toBeUndefined();
+  });
+});

@@ -102,7 +102,6 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
           // A zone or aura (p04, mock 14): whom it follows and what it does; it ends when the token leaves, so it has no End.
           const zone = view.effect.source.kind === 'area';
           const step = gmView && interactive && !view.pending ? afflictionStep(view.effect.source.id) : null;
-          const pill = view.hidden && <StatusPill size="md" tone="warn">Hidden</StatusPill>;
           return (
             <EffectRow
               key={view.id}
@@ -113,9 +112,8 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
                 : [view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
-              chips={step
-                ? <>{pill}<AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} /></>
-                : pill || undefined}
+              chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
+              under={step && <AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} />}
               actions={actionsOf(view)}
               slotWidth={widths}
             />

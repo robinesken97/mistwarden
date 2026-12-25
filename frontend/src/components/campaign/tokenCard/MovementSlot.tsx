@@ -107,13 +107,14 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
     onUse: () => void takeDash(), onUndo: () => void undoDash(),
   };
   const setMoving = (mode: CardMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
-  const speedRow = (mode: SpeedMode) => (
+  const modeRow = (mode: CardMode) => (
     <Row
       key={mode}
       lead={<ActionDisc name={mode} />}
       title={MOVE_LABEL[mode]}
-      line={<Parts parts={[`Uses the ${MOVE_SPEED[mode]} speed`]} />}
-      trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={busy} onChange={(on) => void setMoving(mode, on)} />}
+      line={<Parts parts={mode === 'fly' || mode === 'burrow' ? [`Uses the ${MOVE_SPEED[mode]} speed`]
+        : formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
+      trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
     />
   );
   const standRow = prone && (
@@ -172,18 +173,10 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
         ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
         : <DashRow {...dash} />}
       {standRow}
-      {(['climb', 'swim'] as const).map((mode) => (
-        <Row
-          key={mode}
-          lead={<ActionDisc name={mode} />}
-          title={MOVE_LABEL[mode]}
-          line={<Parts parts={formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
-          trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
-        />
-      ))}
+      {(['climb', 'swim'] as const).map(modeRow)}
       {canDash && (token.characterId && !formSpeeds
-        ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={speedRow} />
-        : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={speedRow} />)}
+        ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
+        : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
       {surprisedRow}
       </BlockRows>
       <div className={AFTER_ROWS}>
