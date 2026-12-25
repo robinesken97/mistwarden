@@ -343,9 +343,11 @@ function species(lines: string[], h: Heading, t: Heading, stop: number, headings
 function featBonus(text: string): { value: number; from: string[] } | undefined {
   for (const m of text.matchAll(/\bIncrease (?:your |the )?([^.\n]+?)(?: scores?)? by 1\b/gi)) {
     const what = m[1].toLowerCase();
-    if (/^(?:(?:one|an?) )?(?:chosen )?ability(?: score)?(?: of your choice| you (?:chose|choose))?$/.test(what)) return { value: 1, from: [...ABILITIES] };
-    const words = what.split(/,\s*(?:or )?|\s+or\s+/).filter(Boolean);
+    // "Choose Strength or Dexterity. Increase the chosen score by 1": the two are named a sentence before.
+    const before = /^chosen(?: ability)?$/.test(what) ? /\bchoose (?:either )?([^.]+?)\.[^.]*$/i.exec(text.slice(0, m.index))?.[1] : undefined;
+    const words = (before?.toLowerCase() ?? what).split(/,\s*(?:or )?|\s+or\s+/).filter(Boolean);
     if (words.length && words.every((w) => (ABILITIES as readonly string[]).includes(w))) return { value: 1, from: ABILITIES.filter((a) => words.includes(a)) };
+    if (/^(?:(?:one|an?) )?(?:chosen )?ability(?: score)?(?: of your choice| you (?:chose|choose))?$/.test(what)) return { value: 1, from: [...ABILITIES] };
   }
   return undefined;
 }

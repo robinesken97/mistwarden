@@ -212,6 +212,13 @@ describe('feats', () => {
     expect(CreateFeatSchema.parse(feat.entry).data.abilityBonus?.value).toBe(1);
   });
 
+  it('offers only the two named a sentence before "the chosen score"', () => {
+    const read = (line: string) => CreateFeatSchema.parse(entries(readOptionMarkdown('feat', `## Lantern Ward\n${line}`))[0].entry).data.abilityBonus?.from;
+    expect(read('Choose Strength or Dexterity. Increase the chosen score by 1, to a maximum of 20.')).toEqual(['strength', 'dexterity']);
+    expect(read('Choose Strength or Dexterity. Increase the chosen ability score by 1.')).toEqual(['strength', 'dexterity']);
+    expect(read('Choose one ability score. Increase the chosen ability score by 1.')).toHaveLength(6);
+  });
+
   it('takes only the entries under a "Feat Descriptions" heading, where there is one', () => {
     const file = [
       '## Feats by Name',

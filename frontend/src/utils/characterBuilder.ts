@@ -429,8 +429,14 @@ export function previewBuild(state: BuilderState, ctx: BuildContext): { sheet?: 
   try { return build(PREVIEW_STARTER, state, ctx); } catch { return { offers: [], lessons: [] }; }
 }
 
-/** A spell lesson of the species or a feat (`key`: owner and feature). */
+/** A spell lesson of the species or a feat (`key`: owner and feature, numbered from the second time on). */
 export type Lesson = LearnOffer & { key: string; owner: string; from: 'species' | 'feat' };
+
+/** What a lesson teaches: the cantrips it gives outright and, up to its count, the spells picked for it. */
+export function lessonSpells(lesson: Lesson, state: BuilderState): BuilderState['spells'] {
+  const picked = lesson.pick ? (state.lessons?.[lesson.key]?.spells ?? []).slice(0, lesson.pick.count) : [];
+  return [...(lesson.cantrips ?? []).map((name) => ({ name, level: 0 })), ...picked];
+}
 
 function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): { sheet: FifthEditionCharacterData; offers: GrantOffer[]; lessons: Lesson[] } {
   const numbers = speciesNumbers(ctx.species, state.species?.subspecies);
@@ -546,16 +552,28 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   if (!(ctx.cls && state.cls) && state.spells.length) sheet.spellcasting = addSpells(sheet.spellcasting, state.spells);
 
   // What the species and the feats teach: the cantrips given outright and the spells picked, with the lesson's ability.
+  const times: Record<string, number> = {};
   const lessons: Lesson[] = teachers.flatMap((t) => offersOf([t], ctx.mappings ?? []).map((o) => {
-    const key = `${t.origin.owner}:${t.name}`;
+    // A feat taken twice teaches twice: the second lesson has a key of its own.
+    const name = `${t.origin.owner}:${t.name}`;
+    const n = (times[name] = (times[name] ?? 0) + 1);
+    const key = n > 1 ? `${name}:${n}` : name;
     return { ...offerFromList(o, state.lessons?.[key]?.list, true), key, owner: t.origin.owner!, from: t.origin.kind as Lesson['from'] };
   }));
+  // A lesson's spell replaces the class's row of the same name (chosen or given), with the lesson's ability; a second lesson, and a spell always prepared, keep theirs.
+  const low = (n: string) => n.trim().toLowerCase();
+  const taught = new Set((sheet.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => low(s.name)));
   for (const lesson of lessons) {
-    const known = new Set([...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).map((s) => s.name)].map((n) => n.trim().toLowerCase()));
-    const picked = lesson.pick ? (state.lessons?.[lesson.key]?.spells ?? []).slice(0, lesson.pick.count) : [];
-    const spells = [...(lesson.cantrips ?? []).map((name) => ({ name, level: 0 })), ...picked]
-      .filter((s) => !known.has(s.name.trim().toLowerCase())).map((s) => ({ ...s, ...(lesson.ability && { ability: lesson.ability }) }));
-    if (spells.length) sheet.spellcasting = addSpells(sheet.spellcasting, spells);
+    const spells = lessonSpells(lesson, state).filter((s) => !taught.has(low(s.name))).map((s) => ({ ...s, ...(lesson.ability && { ability: lesson.ability }) }));
+    if (!spells.length) continue;
+    for (const s of spells) taught.add(low(s.name));
+    const names = new Set(spells.map((s) => low(s.name)));
+    const held = sheet.spellcasting;
+    sheet.spellcasting = addSpells(held && {
+      ...held,
+      ...(held.cantrips && { cantrips: held.cantrips.filter((n) => !names.has(low(n))) }),
+      ...(held.spells && { spells: held.spells.filter((s) => !names.has(low(s.name))) }),
+    }, spells);
   }
 
   // Proficiencies and every total that follows from them, written once.
