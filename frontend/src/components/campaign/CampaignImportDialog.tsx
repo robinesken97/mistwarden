@@ -292,9 +292,10 @@ export default function CampaignImportDialog({
         {/* ── PREVIEW STEP ── */}
         {step === 'preview' && preview && (
           <BlockStack>
+            <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Exported from {preview.exportedFrom} on {new Date(preview.exportedAt).toLocaleDateString()}.</p>
+
             <ListGroup
               name="In the archive"
-              note={`Exported from ${preview.exportedFrom} on ${new Date(preview.exportedAt).toLocaleDateString()}.`}
               rows={countRows([
                 ['Scenes', <MapIcon />, preview.mapCount],
                 ['Tokens', <LIBRARY_ICONS.tokens />, preview.tokenCount],
