@@ -28,11 +28,12 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { currentHpInPlay } from '../utils/characterHp';
 import { INCAPACITATING } from '../utils/creatureState';
 import { readTokens } from '../utils/prisma-json';
-import { sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
+import { makesDeathSave, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { sheetConditions } from '../utils/sheetConditions';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
+import { closeRollProposals } from './deathSaveProposals';
 import { sheetReadByAll } from './sheetHp';
 // Cycles (each reaches effectConditions.ts, which imports this file), used at call time only.
 import { tell } from './effectClock';
@@ -95,6 +96,9 @@ export async function settleHitPoints(campaignId: string, characterId: string, b
     const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true, updatedAt: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return;
     const sheet = sheetAsRead(character.gameSystem, character.data);
+    const { hp, deathSaves, exhaustionLevel } = (sheet ?? {}) as SheetState;
+    // Healed, stable or dead: a death save still waiting for its answer has nothing left to change.
+    if (!makesDeathSave(hp, deathSaves, exhaustionLevel)) await closeRollProposals(campaignId, { characterId });
     if (!sheetAtZero(sheet)) await wake(campaignId, characterId);
     else if (before !== undefined && (before === null || before > 0) && !sheetIsDead(sheet)) await fall(campaignId, character);
     if (sheetAtZero(sheet) || unconscious(sheetConditions('FIFTH_EDITION', sheet))) {

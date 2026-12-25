@@ -61,7 +61,7 @@ describe('classPrimary', () => {
   });
 
   it('words the caster kinds', () => {
-    expect(CASTER_WORDS).toEqual({ none: 'No spells', half: 'Half caster', full: 'Full caster', third: 'Third caster', pact: 'Pact magic' });
+    expect(CASTER_WORDS).toEqual({ none: 'No spells', half: 'Half caster', 'half-up': 'Half caster, rounded up', full: 'Full caster', third: 'Third caster', pact: 'Pact magic' });
   });
 });
 

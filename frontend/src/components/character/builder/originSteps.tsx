@@ -295,7 +295,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   const own = subclasses.filter((s) => row && sameName(s.className, row.name));
   const choose = (c: ClassListRow) => set({ cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
   const features = prog?.levels[0]?.features ?? [];
-  const caster = prog ? { full: 'Full spellcaster', half: 'Half spellcaster', third: 'Third spellcaster', pact: 'Pact spellcaster', none: 'No spellcasting' }[prog.casterKind] : '';
+  const caster = prog ? { full: 'Full spellcaster', half: 'Half spellcaster', 'half-up': 'Half spellcaster', third: 'Third spellcaster', pact: 'Pact spellcaster', none: 'No spellcasting' }[prog.casterKind] : '';
   const skills = prog?.skillChoices;
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">

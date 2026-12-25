@@ -184,7 +184,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
   /** What a higher slot adds: the box's last line, under a hairline. */ upcast: string | null;
   spell: Spell; linked: SpellSummary | null; /** The level an innate spell goes at where it is not its own. */ castLevel?: number; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler;
 }) {
-  const damage = modifiedDamage(spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, spellLevel: spell.level, slotLevel: castLevel, characterLevel }), spell, linked, castLevel ?? spell.level, sheet, mods);
+  const damage = modifiedDamage(spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, scaledDamage: linked?.scaledDamage, spellLevel: spell.level, slotLevel: castLevel, characterLevel }), spell, linked, castLevel ?? spell.level, sheet, mods);
   if (!linked?.attackType && !linked?.saveAbility && damage.length === 0 && !upcast) return null;
   const bonus = `${attackBonus >= 0 ? '+' : ''}${attackBonus}`;
   const rolls = !!linked?.attackType || damage.length > 0;
@@ -249,7 +249,9 @@ function higherLevelLine(spell: Spell, higherLevel: string | null | undefined): 
   if (!text) return null;
   const step = readHigherLevel(text);
   if (!step) return `At higher levels: ${text}`;
-  if (step.kind === 'cantrip') return spell.level === 0 ? `Damage grows by ${step.dice} at levels 5, 11 and 17` : null;
+  if (step.kind === 'cantrip') return spell.level === 0 ? `Damage grows by ${step.dice === 'die' ? 'one die' : step.dice} at levels 5, 11 and 17` : null;
+  // Uneven steps: the spell's own paragraph says them.
+  if (step.kind === 'steps') return null;
   return spell.level > 0 ? `At higher levels: +${step.dice} per ${step.every === 2 ? 'two slot levels' : 'slot level'} above ${levelName(spell.level).replace(' level', '')}` : null;
 }
 
@@ -296,7 +298,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   const cast = preview(innate?.level ?? null);
   const effect = cast.heal || cast.damage.length > 0 || /^\d+ [a-z]+$/i.test(linked?.damage ?? '');
   // Entries that are no sum stand as parts of their own, a hairline between two.
-  const apart = !cast.heal && cast.damage.length > 1 && !damageAddsUp(spell.name);
+  const apart = !cast.heal && cast.damage.length > 1 && !damageAddsUp(spell.name, linked?.damageAddsUp);
   const facts: Array<{ key: string; node: React.ReactNode; whole?: boolean }> = [
     { key: 'time', node: cost && (durationInBrief(cost) ?? cost) },
     { key: 'range', node: range ? rangeInBrief(range) : null },

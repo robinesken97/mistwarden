@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (fog and clouds block sight, on the server)
 - On a map with dynamic lighting, an area that heavily obscures (Fog Cloud, Stinking Cloud, Sleet Storm, Cloudkill, Incendiary Cloud) hides creatures: players are not sent one inside it or on its far side, even in bright light, and a token inside sees nothing outside. Blindsight reaches through; darkvision and truesight do not. Attacks into and out of fog suggest disadvantage and advantage as magical darkness does. The map does not draw the lost view yet.
 - An area only the DM sees no longer sends the players' map again when it is placed or removed, and the answer to a player who moves a token over the API leaves out what darkness, fog or a wall area hides.
+### Added (a class that casts by its own numbers)
+- An imported class can be a half caster that rounds up (`half-up`: two 1st-level slots at class level 1, half its levels rounded up beside another caster), and can say how many spells it prepares, which ability scores multiclassing asks for and which proficiencies it gives. The builder, the level-up and the sheet follow it, and the server refuses a player's new class below its minimums. A class without these fields works as before, and a character made before a class had them takes them over at its next level-up.
+- An older server drops these fields of a class (`preparedSpells`, `multiclass`) without a word and refuses the kind `half-up`: update the server before importing such a class or a campaign archive that holds one.
 
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
@@ -18,6 +21,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A character attunes to one copy of an item only: the sheet and the server refuse a second and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. Two attuned before stay.
 
 ### Fixed (hit points, exhaustion, armor and rest follow SRD 5.1)
+- Where the DM confirms death saves, a character rolls the next one only once the last is answered, also from two devices at once, and a save made in a round stays made when the DM steps back to that turn.
 - Healing, Hit Dice, a level-up and a long rest no longer bring a dead character back; the DM may. Exhaustion 4 halves the hit point maximum everywhere, a Constitution item changes it for every level, and a long rest needs 1 hit point at its start.
 - Unarmored Defense from a second class does not count, a cleric's Channel Divinity grows at 6th and 18th level, the encumbrance variant ignores the armor's Strength column, weight over the carrying capacity leaves 5 feet of speed, and an item with quantity 0 weighs nothing. New 2014 campaigns use inspiration as advantage.
 - A Constitution item whose hit points were typed into the maximum by hand now counts twice: set the maximum once without them.
@@ -31,6 +35,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the token editor)
 - **Edit Token** is a panel beside the map, in one order: hit points, initiative and flying height, disposition, stat block, conditions, what players see, then the folded groups Senses, Light and facing and Token, DM notes and Remove from map. Damage asks for type and weapon, so the creature's defenses act; Half damage, Temporary hit points and Set hit points are behind **⋯**. Conditions are picked in a window with Cancel and Done. It closes when the map changes or its token is removed, and on a phone by Back or a bottom tab.
+
+### Changed (spell and feat import reads more)
+- Imported and stored spells are read for more wordings (cantrip growth, uneven slot steps, damage without a named type, healing), and a spell's entry now says whether casting rolls its damage, whether several damages add up and which of them a higher slot grows. An import warns where it could not read what a passed save does. A feat file that is mostly something else is warned about, and a prerequisite keeps its closing bracket. For spells already stored, run `backfillSpellMechanics` once (and seed the SRD spells again): it only fills empty fields.
 
 ### Added (water and unseen creatures in an attack)
 - The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
