@@ -12,7 +12,7 @@ import { groupFeatures, type FeatureGroup } from './featureGroups';
 import { sheetPools } from './featureBlocks';
 import { spentByAmount } from '@/components/character-sheets/fifth-edition/components/FeatureGroups';
 import { crText, limitsAtLevel } from './rules/transform';
-import { grantDieSides, riderDamage, sheetAbilityModifier, srdRider } from './rules/fifthEdition';
+import { grantDieSides, hasSpellcasting, riderDamage, sheetAbilityModifier, srdRider } from './rules/fifthEdition';
 import { collectModifiers, featureAuras, holds, sheetTags } from './rules/effects/evaluate';
 import { reactionDice } from './rules/effects/reactions';
 import { restHooks } from './rules/effects/rest';
@@ -51,7 +51,11 @@ export interface PrintFeature {
 export const hasField = (f: PrintFeature): boolean => [f.choice, f.save, f.dc, f.levels, f.value, f.circles, f.of, f.rolled, f.die, f.per].some((v) => v !== undefined);
 
 /** Only counted numbers on the sheet: ability scores and proficiencies, and what a species' head says. */
-const COUNTED = /^(ability score (improvement|increase)|age|size|speed|alignment|languages?|extra language|(superior )?darkvision|.*proficienc(y|ies).*|.*(weapon|armor|combat) training|keen senses|menacing|expertise|skill versatility)$/i;
+const COUNTED = /^(ability score (improvement|increase)|age|size|speed|alignment|languages?|extra language|(superior )?darkvision|.*proficienc(y|ies).*|.*(weapon|armor|combat) training|keen senses|menacing|skill versatility)$/i;
+
+/** The Spellcasting block says this itself where it prints, so no row and no text repeats it. */
+export const toldBySpellcasting = (data: FifthEditionCharacterData, name: string): boolean =>
+  hasSpellcasting(data) && /^(spellcasting|pact magic)$/i.test(baseFeatureName(name));
 
 /** A name that carries its choice ("Fighting Style: Defense"; with `suffixed`, "Favored Enemy (Undead)"). */
 function nameAndChoice(name: string, suffixed: boolean): [string, string | undefined] {
@@ -172,7 +176,7 @@ export function printFeatures(data: FifthEditionCharacterData, found: ReadonlyAr
 
   // What is played with first: the rows with a field, then those with a sentence, then bare names.
   const weight = (r: PrintFeature) => (hasField(r) ? 0 : r.line ? 1 : 2);
-  const rows = features.flatMap((entry, index) => (COUNTED.test(entry.name.trim()) ? [] : [row(entry, index)]));
+  const rows = features.flatMap((entry, index) => (COUNTED.test(entry.name.trim()) || toldBySpellcasting(data, entry.name) ? [] : [row(entry, index)]));
   const kind = (r: PrintFeature) => r.group?.kind ?? 'Other';
   const RIGHT = ['Feat', 'Species', 'Other', 'Background'];
   const own = rows.filter((r) => !RIGHT.includes(kind(r)));
@@ -180,22 +184,4 @@ export function printFeatures(data: FifthEditionCharacterData, found: ReadonlyAr
   const order = [...groupOf.values()];
   own.sort((a, b) => weight(a) - weight(b) || order.indexOf(a.group!) - order.indexOf(b.group!) || a.index - b.index);
   return { own, other: rows.filter((r) => RIGHT.includes(kind(r))).sort((a, b) => weight(a) - weight(b) || RIGHT.indexOf(kind(a)) - RIGHT.indexOf(kind(b)) || a.index - b.index) };
-}
-
-/**
- * Page one where not everything fits side by side: how many class rows stand under the left column (`own`), how many
- * feat and trait rows under the right one (`other`), and how many more class rows under those (`over`, only once all
- * of `other` stands there). All are heights; `head` is a group head's, which a list with no row does without.
- */
-export function flowRows(free: { left: number; right: number }, head: number, own: readonly number[], ownRight: readonly number[], other: readonly number[]): { left: number; other: number; over: number } {
-  // A head stands with at least two rows.
-  const fit = (room: number, heights: readonly number[]) => {
-    let count = 0;
-    let used = head;
-    while (count < heights.length && used + heights[count]! <= room) used += heights[count++]!;
-    return count < Math.min(2, heights.length) ? { count: 0, used: 0 } : { count, used: count ? used : 0 };
-  };
-  const left = fit(free.left, own).count;
-  const feats = fit(free.right, other);
-  return { left, other: feats.count, over: feats.count === other.length ? fit(free.right - feats.used, ownRight.slice(left)).count : 0 };
 }

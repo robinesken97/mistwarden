@@ -26,6 +26,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - What follows page one runs on in one flow: each block starts under the one before, a group that runs on says "continued" over its rows on the next page, and printed together with the sheet the spells stand in it under heads by level with their slots.
 - Spells print as cards with all facts and the whole text, under "Spellcasting" and a head per level with its slots. Prepared is a circle to tick by hand. Spells a feature gives without a slot print too, and with more than one source of spells every card says what it is cast with. The list layout of the print page is gone.
 - Equipment prints grouped (worn and held, potions and scrolls, gear, treasure) with coins and load, personality in four boxes, the backstory framed. A long card text stands in two level columns, and a sheet of many classes keeps its head line, hit dice and Spellcasting in order.
+- On page one Class features and Feats and traits run across the whole width in two columns that end level, and Proficiencies and languages stand under Attacks where there is room. Classes are parted by a line, the player's name stands beside the character's, and a single item no longer says x 1.
+- Common gear, packs, tools and instruments have a symbol of their own on the printed sheet, in the Inventory and in the Item Library.
 
 ### Fixed (asked once, told only what changed)
 - A use sent again after a lost answer says that the earlier one counted ("Your earlier use counted: 9 left."), and the next press is a new use.

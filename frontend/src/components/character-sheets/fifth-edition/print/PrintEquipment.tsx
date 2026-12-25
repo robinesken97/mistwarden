@@ -39,7 +39,7 @@ const ATTUNED = <span role="img" aria-label="Attuned"><Ico><FlameKindling /></Ic
 function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boolean }) {
   return (
     <div className="pp-item" data-weighs={weighs || undefined}>
-      <span className="pp-item-qty">x {item.quantity ?? 1}</span>
+      <span className="pp-item-qty">{(item.quantity ?? 1) !== 1 && `x ${item.quantity}`}</span>
       <span>
         <PrintPicture src={carriedGlyph(item, linked)} />
         {itemDisplayName(item.name)}
@@ -76,11 +76,17 @@ export function equipmentSection(character: Character, linked: ReadonlyArray<Ite
     const own = entries.filter((e) => groupOf(e) === name);
     const rows: ReactNode[] = [];
     for (let i = 0; i < own.length; i += 2) rows.push(<div key={`${name}-${i}`} className="pp-item-row print-keep">{own.slice(i, i + 2).map((entry, n) => <Item key={n} entry={entry} weighs={weighs} />)}</div>);
-    if (name === 'Treasure' && treasure) rows.push(<div key="treasure" className="print-keep">{treasure.split(/\n{2,}/).map((part, i) => <p key={i} className="pp-text">{part}</p>)}</div>);
+    // One line stands centred as Appearance does, more stands in frames as the stories do.
+    if (name === 'Treasure' && treasure) {
+      if (treasure.length <= 90 && !treasure.includes('\n')) rows.push(<p key="treasure" className="print-keep pp-center">{treasure}</p>);
+      else treasure.split(/\n{2,}/).forEach((part, i) => rows.push(<div key={`treasure-${i}`} className="pp-box print-keep"><p className="pp-text">{part}</p></div>));
+    }
     // A group's line never stands without its first row.
     return rows.map((row, i) => (i > 0 ? row : <div key={name} className="print-keep pp-flowroot"><h3 className="pp-sub print-heading">{name}</h3>{row}</div>));
   });
   const legend = entries.some((e) => e.item.equipped) && <p key="legend" className="pp-marks" aria-hidden="true"><span>{EQUIPPED}Equipped</span></p>;
   const rows = entries.length > 0 || treasure ? [money, ...groups, legend] : [<p key="none" className="pp-muted">None recorded</p>, money];
-  return section('equipment', load ? <span>Equipment <span className="pp-muted pp-small">{load}</span></span> : 'Equipment', rows);
+  // A short list is never cut: a page break would leave one row of it alone on the next page.
+  const whole = entries.length <= 8 && (treasure?.length ?? 0) < 300;
+  return section('equipment', load ? <span>Equipment <span className="pp-muted pp-small">{load}</span></span> : 'Equipment', rows, undefined, whole ? rows.length : undefined);
 }

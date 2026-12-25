@@ -14,8 +14,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import WideSheet from '@/test/wideSheet';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
-import { collectPrintSpells, deckRows, levelCut, defaultPaper, packPages } from '@/utils/printSpells';
-import { flowRows } from '@/utils/printFeatures';
+import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages } from '@/utils/printSpells';
 import { section } from '../print/PrintPages';
 import { evenSymbols } from '../print/PrintSymbol';
 import { contrastRatio } from '@/utils/color';
@@ -236,6 +235,16 @@ describe('the print view', () => {
     pages.forEach((page) => expect(page.getAttribute('data-print-part')).toBe('sheet'));
     expect(container.querySelectorAll('.print-heading').length).toBeGreaterThan(4);
     expect(container.querySelector('[data-print-hide]')).not.toBeNull();
+  });
+
+  it('says nothing of Spellcasting twice and repeats no bare name under Features & Traits', async () => {
+    const base = wizard();
+    renderPage('?show=sheet', { ...base, campaignId: 'c1', data: { ...(base.data as object), featuresAndTraits: [{ name: 'Spellcasting', description: 'A long rules text on casting.' }, { name: 'Bare thing' }] } });
+    expect(await screen.findByText('Bare thing')).toBeInTheDocument();
+    expect(screen.queryByText('Bare thing.')).toBeNull();
+    expect(screen.queryByText('Spellcasting.')).toBeNull();
+    expect(document.body.textContent).not.toContain('A long rules text on casting.');
+    expect(screen.queryByText('Features & Traits')).toBeNull();
   });
 
   const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
@@ -570,15 +579,16 @@ describe('page one of the printed sheet', () => {
     });
     expect(container.querySelector('[aria-label="7 hit dice"]')!.parentElement).toHaveTextContent(/d10.*Paladin/);
     expect(container.querySelector('[aria-label="5 hit dice"]')!.parentElement).toHaveTextContent(/d6.*Sorcerer/);
-    // The head line: each class its own symbol.
-    const classes = [...container.querySelectorAll('.pp-subtitle .pp-parts > span')].find((part) => part.textContent!.includes('Sorcerer'))!;
-    expect(classes).toHaveTextContent('Paladin 7 / Sorcerer 5');
-    expect(classes.querySelectorAll('img, svg')).toHaveLength(2);
+    // The head line: each class a part of its own, with its symbol; a class without one gets the general one.
+    const parts = [...container.querySelectorAll('.pp-subtitle .pp-parts > span')].filter((part) => /Paladin|Sorcerer/.test(part.textContent!));
+    expect(parts.map((part) => part.textContent!.trim())).toEqual(['Paladin 7', 'Sorcerer 5']);
+    expect(parts.map((part) => part.querySelectorAll('img, svg').length)).toEqual([1, 1]);
   });
 
   it('puts race, class and the rest on one line and leaves fields to write into', () => {
     const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
-    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5', 'Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500', 'Player Sam']);
+    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5', 'Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500']);
+    expect(container.querySelector('.pp-title .pp-player')).toHaveTextContent(/^Sam$/);
     expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].slice(1, 4).map((part) => part.querySelectorAll('img, svg').length)).toEqual([1, 1, 1]);
     const tiles = [...container.querySelectorAll('.pp-tile')];
     expect(tiles.find((t) => t.textContent!.startsWith('Hit Points'))).toHaveTextContent(/^Hit Pointsof 44Temp$/);
@@ -602,6 +612,13 @@ describe('the printed equipment', () => {
     const order = ['Attuned 1 / 3', 'Worn and held', 'Longsword', 'Ring of Jumping', 'Potions and scrolls', 'x 6', 'Gear', 'Rope', 'Treasure', 'Gold bar', 'A silver locket.'];
     expect([...order].sort((a, b) => text.indexOf(a) - text.indexOf(b))).toEqual(order);
     expect(order.filter((part) => !text.includes(part))).toEqual([]);
+    expect(text).not.toContain('x 1');
+  });
+
+  it('centres a treasure of one line and frames a longer one', () => {
+    const printed = (treasure: string) => render(<>{equipmentSection({ ...wizard(), data: { treasure } } as unknown as Character, undefined).blocks}</>).container;
+    expect(printed('A silver locket.').querySelector('p.pp-center')).toHaveTextContent('A silver locket.');
+    expect(printed(`A locket.\n\nA map.`).querySelectorAll('.pp-box')).toHaveLength(2);
   });
 });
 
@@ -643,9 +660,19 @@ describe('a group on the printed pages', () => {
     expect(section('none', 'Equipment', []).blocks).toEqual([]);
   });
 
-  it('flows page one’s features into the columns, a head never alone with one row', () => {
-    // Room for the head and one row at the left: nothing goes there. All feats fit at the right, two class rows under them.
-    expect(flowRows({ left: 25, right: 100 }, 10, [12, 12, 12], [12, 12, 12], [20, 20])).toEqual({ left: 0, other: 2, over: 3 });
-    expect(flowRows({ left: 40, right: 45 }, 10, [12, 12, 12, 12], [12, 12, 12, 12], [20, 20, 20])).toEqual({ left: 2, other: 0, over: 0 });
+  it('sets page one’s class features and feats in two level columns, cut only where the page is full', () => {
+    const list = (...heights: number[]) => ({ heights, head: 10, again: 10 });
+    const room = { used: 0, room: 100, tail: 0, firstPage: true };
+    expect(balanced([20, 20, 30, 10])).toEqual({ cut: 2, height: 40 });
+    // The left column is the longer one.
+    expect(balanced([10, 10, 10])).toEqual({ cut: 2, height: 20 });
+    expect(balanced([])).toEqual({ cut: 0, height: 0 });
+    // Both fit: one chunk each, class features first.
+    expect(columnLists([list(20, 20), list(20, 20)], room).map((c) => [c.list, c.from, c.to, c.breaks])).toEqual([[0, 0, 2, false], [1, 0, 2, false]]);
+    // The feats would leave page one behind the long class list: they come first.
+    expect(columnLists([list(20, 20, 20, 20, 20, 20, 20, 20, 20, 20), list(20, 20)], room).map((c) => [c.list, c.from, c.to, c.breaks])).toEqual([[1, 0, 2, false], [0, 0, 6, false], [0, 6, 10, true]]);
+    // Not two entries behind what stands on the page: the list starts the next one, never one entry alone behind a break.
+    expect(columnLists([list(30, 30, 30, 30, 30)], { ...room, used: 80, firstPage: false }).map((c) => [c.from, c.to, c.breaks])).toEqual([[0, 5, true]]);
+    expect(columnLists([list(40, 40, 40, 40, 40)], room).map((c) => [c.from, c.to])).toEqual([[0, 3], [3, 5]]);
   });
 });

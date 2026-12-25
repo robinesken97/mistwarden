@@ -8,12 +8,12 @@
  */
 
 import { Fragment, createElement, type CSSProperties } from 'react';
-import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Smile, Star, X, Zap } from 'lucide-react';
+import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Smile, Star, Trophy, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
-import { FeatureSymbol, usePageOne } from './PrintFeatures';
+import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
 import { joinSections, PrintPages, section } from './PrintPages';
 import { equipmentSection } from './PrintEquipment';
@@ -31,7 +31,7 @@ import { conditionState } from '@/utils/tokenStates';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { groupFeatures } from '@/utils/featureGroups';
 import { hitDieSize } from '@/utils/hitDice';
-import { classPicture, itemSymbol } from '@/utils/libraryRowContent';
+import { classPicture, classSymbol, itemSymbol } from '@/utils/libraryRowContent';
 import { readDamageType } from '@/utils/rules/effects/res';
 import type { ItemSummary } from '@/types/items';
 import type { Character } from '@/types';
@@ -53,7 +53,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { printFeatures, standingModifiers } from '@/utils/printFeatures';
+import { printFeatures, standingModifiers, toldBySpellcasting } from '@/utils/printFeatures';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -177,10 +177,18 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const speeds = fifthEditionOtherSpeeds(data, undefined, mods).map(({ kind, feet }) => `${kind} ${feet}`).join(', ');
   const feats = printFeatures(data, texts);
   const said = (value: string) => !/^(none)?$/i.test(value.trim());
-  // Armor, weapons and tools in one line; the languages stand on page one only.
-  const trained = ([['Armor', 'shield', proficiencies.armor], ['Weapons', 'weapon', proficiencies.weapons], ['Tools', 'tool', proficiencies.tools]] as const).filter(([, , value]) => said(value));
-  const trainedLine = trained.length > 0 ? (
-    <div className="pp-center"><Parts parts={trained.map(([label, kind, value]) => <><PrintPicture src={itemSymbol(kind).src} /><strong>{label} </strong>{value}</>)} /></div>
+  // Armor, weapons, tools and languages in one line, on page one only.
+  const trained = [
+    ...([['Armor', 'shield', proficiencies.armor], ['Weapons', 'weapon', proficiencies.weapons], ['Tools', 'tool', proficiencies.tools]] as const)
+      .filter(([, , value]) => said(value))
+      .map(([label, kind, value]) => <><PrintPicture src={itemSymbol(kind).src} /><strong>{label} </strong>{value}</>),
+    ...(said(proficiencies.languages) ? [<><Ico><ElementIcon name="languages" /></Ico><strong>Languages </strong>{proficiencies.languages}</>] : []),
+  ];
+  const trainedBlock = trained.length > 0 ? (
+    <>
+      <h2 className="pp-h print-heading">{said(proficiencies.languages) ? 'Proficiencies and languages' : 'Proficiencies'}</h2>
+      <div className="pp-center"><Parts parts={trained} /></div>
+    </>
   ) : null;
 
   // [label, symbol, value, note]; no value: the field is written in by hand.
@@ -197,20 +205,24 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     <>Level {data.level}</>,
     data.race && <><PrintPicture src={originSymbol('species', { name: data.race }).src} />{data.race}</>,
     ...(!data.class ? [] : classNames.length > 1
-      // Up to two classes stand as one part, from three on each is its own: a line breaks between parts only.
-      ? (classNames.length < 3
-        ? [sheetClassLevels(data).map((c, i) => <Fragment key={c.name}>{i > 0 && ' / '}<PrintPicture src={classPicture({ name: c.name })} />{c.name} {c.level}</Fragment>)]
-        : sheetClassLevels(data).map((c) => <><PrintPicture src={classPicture({ name: c.name })} />{c.name} {c.level}</>))
-      : [<><PrintPicture src={classPicture({ name: classNames[0]! })} />{data.class}</>]),
+      // Each class is a part of its own: a line breaks between parts only.
+      ? sheetClassLevels(data).map((c) => <><PrintPicture src={classSymbol({ name: c.name }).src} />{c.name} {c.level}</>)
+      : [<><PrintPicture src={classSymbol({ name: classNames[0]! }).src} />{data.class}</>]),
     data.background && <><Ico>{createElement(optionIcon('background', data.background))}</Ico>{data.background}</>,
     data.alignment,
-    data.experiencePoints !== undefined && `XP ${xpText(data.experiencePoints)}`,
-    data.playerName && `Player ${data.playerName}`,
+    data.experiencePoints !== undefined && <><Ico><Trophy /></Ico>XP {xpText(data.experiencePoints)}</>,
   ];
+  // The player stands beside the name and wraps with its last word only.
+  const name = data.characterName || character.name || 'Unnamed Character';
+  const lastWord = name.lastIndexOf(' ') + 1;
 
   const headBlock = (
         <header key="head" className="print-keep pp-head">
-          <div className="pp-title">{data.characterName || character.name || 'Unnamed Character'}</div>
+          <div className="pp-title">
+            {data.playerName?.trim() ? (
+              <>{name.slice(0, lastWord)}<span className="pp-last"><span>{name.slice(lastWord)}</span><span className="pp-player"><span>{data.playerName}</span></span></span></>
+            ) : name}
+          </div>
           <div className="pp-subtitle"><Parts parts={identity} /></div>
           {/* The hit points' tile holds two fields and takes the room of almost two; the longest label a little more than one. */}
           <div className="pp-tiles" data-tight={tiles.length >= 6 || undefined} style={{ '--pp-cols': tiles.map(([label]) => (label === 'Hit Points' ? '1.6fr' : label === 'Passive Perc.' ? '1.2fr' : label === 'Darkvision' ? '1.12fr' : '1fr')).join(' ') } as CSSProperties}>
@@ -285,7 +297,6 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
               ))}
             </ul>
             <p className="pp-marks" aria-hidden="true"><span><Mark on />Proficient</span><span><Mark on expert />Expertise</span></p>
-            {said(proficiencies.languages) && <p className="pp-line-mid"><Ico><ElementIcon name="languages" /></Ico><strong>Languages </strong>{proficiencies.languages}</p>}
     </>
   );
   const combatColumn = (
@@ -345,26 +356,31 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
             )}
     </>
   );
-  const trainedBlock = trainedLine && <><h2 className="pp-h print-heading">Proficiencies</h2>{trainedLine}</>;
-  const pageOne = usePageOne({ lists: feats, fallback: classNames.length === 1 ? classNames[0] : undefined, lead: [headBlock, abilitiesBlock], skills: skillsColumn, combat: combatColumn, extra: trainedBlock });
+  const { probe, beside } = useBeside({ skills: skillsColumn, combat: combatColumn, extra: trainedBlock });
   const first = [
         headBlock,
         abilitiesBlock,
-        <Fragment key="columns">{pageOne.columns}</Fragment>,
+        <div key="columns" className="pp-columns pp-fight">
+          <div>{skillsColumn}</div>
+          <div><div className="pp-flowroot">{combatColumn}</div>{beside && trainedBlock && <div className="pp-flowroot">{trainedBlock}</div>}</div>
+        </div>,
+        !beside && trainedBlock && <Fragment key="trained">{trainedBlock}</Fragment>,
+        featureLists(feats, classNames.length === 1 ? classNames[0] : undefined),
   ];
-  // One block per feature, so that a long list runs on a next page between two of them.
+  // One block per feature, so that a long list runs on a next page between two of them. A bare name says nothing a
+  // second time: it has its row on page one or is counted in a number there.
   const onPageOne = new Map([...feats.own, ...feats.other].map((f) => [f.index, f]));
   const toldOnPageOne = (idx: number, text: string) => {
     const row = onPageOne.get(idx);
     // A short line that only writes the feet short says it all.
     const bare = (words: string) => words.toLowerCase().replace(/\b(feet|foot)\b/g, 'ft').replace(/[^a-z0-9]+/g, ' ').trim();
-    return !!row && (!text.trim() || bare(text) === bare(row.line ?? ''));
+    return !!row && bare(text) === bare(row.line ?? '');
   };
   const featureText = features.flatMap((feature, idx) => {
     const text = paperText(texts[idx], feature.description ?? '');
-    return toldOnPageOne(idx, text) ? [] : [
+    return !text.trim() || toldBySpellcasting(data, feature.name) || toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
-        <Flow text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}{text ? '.' : ''}</em></strong>{' '}</>} />
+        <Flow text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />
       </div>,
     ];
   });
@@ -373,8 +389,6 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   // A long backstory in pieces of whole paragraphs, so that each holds on a page.
   const framed = (story: string) => chunks(story).map((chunk, i) => <div key={i} className="pp-box print-keep pp-md"><Flow text={chunk} always={story.length >= 600} /></div>);
   const later = joinSections([
-    pageOne,
-    section('proficiencies', 'Proficiencies', pageOne.extraOnPage ? [] : [trainedLine]),
     section('features', 'Features & Traits', featureText),
     equipmentSection(character, linked),
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
@@ -392,5 +406,5 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   ]);
 
   // One flow: every block right under the one before, a new page only where the old one is full.
-  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={pageOne.probe} offFirst={casting.blocks[0]} />;
+  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={probe} offFirst={casting.blocks[0]} />;
 }

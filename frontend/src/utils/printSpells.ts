@@ -116,6 +116,67 @@ export function packPages(heights: readonly number[], starts: readonly boolean[]
   return pages;
 }
 
+/** A list in two columns, read down the left and then the right: how many entries go left for the lowest end, and that height. */
+export function balanced(heights: readonly number[]): { cut: number; height: number } {
+  const total = heights.reduce((sum, h) => sum + h, 0);
+  let [left, cut, height] = [0, 0, total];
+  heights.forEach((h, i) => {
+    left += h;
+    // At equal height the left column is the longer one.
+    if (Math.max(left, total - left) <= height) [cut, height] = [i + 1, Math.max(left, total - left)];
+  });
+  return { cut, height };
+}
+
+/** Entries `from` to `to` of list `list`, those before `cut` in the left column; `breaks`: it opens a new page. */
+export interface ColumnChunk { list: number; from: number; cut: number; to: number; height: number; breaks: boolean }
+
+/**
+ * Lists that stand one under the other, each over the full width in two columns (page one's class features, then
+ * feats and traits). A list is cut only where the page is full; `head` and `again` (continued) stand over its chunks,
+ * with two entries at least, `tail` under the last one. On the first page the second list may come first: where only
+ * so it stands whole on that page, or where that leaves less of the page empty.
+ */
+export function columnLists(lists: ReadonlyArray<{ heights: readonly number[]; head: number; again: number }>, { used, room, tail, firstPage }: { used: number; room: number; tail: number; firstPage: boolean }): ColumnChunk[] {
+  const plan = (order: number[]) => {
+    const chunks: ColumnChunk[] = [];
+    const whole = lists.map(() => true);
+    let filled = used;
+    let broke = false;
+    let breaks = false;
+    let empty = room - used;
+    order.forEach((list, at) => {
+      const { heights, head, again } = lists[list]!;
+      let from = 0;
+      while (from < heights.length) {
+        const size = (to: number) => (from ? again : head) + balanced(heights.slice(from, to)).height + (at === order.length - 1 && to === heights.length ? tail : 0);
+        let to = heights.length;
+        while (to > from && room && filled + size(to) > room) to -= 1;
+        const least = Math.min(2, heights.length - from);
+        if (to - from < least) {
+          if (filled > 0) { [filled, broke, breaks] = [0, true, true]; continue; }
+          to = from + least;
+        }
+        // One entry alone behind a page break reads as a leftover.
+        if (heights.length - to === 1 && to - from > 2) to -= 1;
+        chunks.push({ list, from, cut: from + balanced(heights.slice(from, to)).cut, to, height: size(to), breaks });
+        filled += size(to);
+        breaks = false;
+        if (broke) whole[list] = false;
+        else empty = room - filled;
+        from = to;
+        if (from < heights.length) { [filled, broke, breaks] = [0, true, true]; whole[list] = false; }
+      }
+    });
+    return { chunks, whole, empty };
+  };
+  const first = plan(lists.map((_, i) => i));
+  if (!firstPage || lists.length !== 2) return first.chunks;
+  const other = plan([1, 0]);
+  const better = other.whole[1] !== first.whole[1] ? other.whole[1] : other.empty < first.empty - 1;
+  return better ? other.chunks : first.chunks;
+}
+
 /** A spell card's width in sixths of the page: a third, a half, two thirds, the whole. */
 export type CardWidth = 2 | 3 | 4 | 6;
 export const CARD_WIDTHS: readonly CardWidth[] = [2, 3, 4, 6];

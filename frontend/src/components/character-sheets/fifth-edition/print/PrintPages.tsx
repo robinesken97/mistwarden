@@ -10,19 +10,23 @@
  */
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CARD_WIDTHS, deckRows, packPages, type CardWidth, type PaperSize } from '@/utils/printSpells';
+import { CARD_WIDTHS, columnLists, deckRows, packPages, type CardWidth, type PaperSize } from '@/utils/printSpells';
 import { PrintArt } from './PrintArt';
 import { evenSymbols } from './PrintSymbol';
 
 /** Cards that stand in rows: `head` over the first row, `again` over the rows a next page takes, a card drawn at a width. */
 export type Deck = { head: ReactNode; again: ReactNode; cards: ReadonlyArray<(width: CardWidth) => ReactNode> };
+/** Lists under each other, each in two columns over the full width (utils/printSpells columnLists); `tail` under the last row of all. */
+export type ColumnsBlock = { lists: ReadonlyArray<{ head: ReactNode; again: ReactNode; items: readonly ReactNode[] }>; tail: ReactNode };
 /** A head alone, which never opens a page. */
 export type Bare = { bare: ReactNode };
-export type PrintBlock = ReactNode | Deck | Bare;
+export type PrintBlock = ReactNode | Deck | Bare | ColumnsBlock;
 export type Section<B = PrintBlock> = { blocks: B[]; heads: Map<B, ReactNode> };
 
 const isDeck = (block: PrintBlock): block is Deck => !!block && typeof block === 'object' && 'cards' in block;
 const isBare = (block: PrintBlock): block is Bare => !!block && typeof block === 'object' && 'bare' in block;
+const isColumns = (block: PrintBlock): block is ColumnsBlock => !!block && typeof block === 'object' && 'lists' in block;
+const half = (left: readonly ReactNode[], right: readonly ReactNode[]) => <div className="pp-columns"><ul className="pp-feats">{left}</ul><ul className="pp-feats">{right}</ul></div>;
 /** The space under a row of cards (styles/print.css .pp-card-row), in px, rounded up. */
 const ROW_GAP = 12;
 
@@ -56,7 +60,7 @@ export const joinSections = <B,>(sections: ReadonlyArray<Section<B>>): Section<B
  * `offFirst`: a block that never stands on the first page (the spells' part); `part` names the pages.
  * `groups`: each starts a new page; its blocks are never split. False and empty blocks are left out.
  * `heads`: what stands over a block when the page before is full and it opens the next (`section` makes them).
- * `probe`: laid out unseen at a page's width, for a caller that measures (PrintFeatures usePageOne).
+ * `probe`: laid out unseen at a page's width, for a caller that measures (PrintFeatures useBeside).
  */
 export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 'sheet' }: { groups: PrintBlock[][]; art: boolean; paper: PaperSize; heads?: ReadonlyMap<PrintBlock, ReactNode>; probe?: ReactNode; offFirst?: PrintBlock; part?: 'sheet' | 'spells' }) {
   const root = useRef<HTMLDivElement>(null);
@@ -82,13 +86,37 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
   const pack = () => packPages(pieces.map((p) => p.height), pieces.map((p) => p.starts), room, pieces.map((p) => p.lead), pieces.map((p) => p.offFirst), pieces.map((p) => p.bare));
   blocks.forEach(({ node, starts, head }, at) => {
     const off = !!offFirst && node === offFirst;
+    // What the last page so far holds.
+    const soFar = () => {
+      const pages = pack();
+      const used = (pages[pages.length - 1]?.blocks ?? []).reduce((sum, i, n) => sum + pieces[i]!.height + (n === 0 && !pieces[i]!.starts ? pieces[i]!.lead : 0), 0);
+      return { pages: pages.length, used };
+    };
+    if (isColumns(node)) {
+      const lists = node.lists.map((list, l) => ({ heights: list.items.map((_, i) => size(`item-${at}-${l}-${i}`)), head: size(`head-${at}-${l}`), again: size(`again-${at}-${l}`) }));
+      const before = soFar();
+      const chunks = columnLists(lists, { used: before.used, room, tail: size(`tail-${at}`), firstPage: before.pages <= 1 });
+      chunks.forEach((c, n) => {
+        const list = node.lists[c.list]!;
+        pieces.push({
+          at: `list-${at}-${n}`, height: c.height, starts: (starts && n === 0) || c.breaks, lead: 0, offFirst: false, bare: false, again: undefined,
+          node: (
+            <div className="print-keep pp-flowroot">
+              {c.from ? list.again : list.head}
+              {half(list.items.slice(c.from, c.cut), list.items.slice(c.cut, c.to))}
+              {n === chunks.length - 1 && node.tail}
+            </div>
+          ),
+        });
+      });
+      return;
+    }
     if (!isDeck(node)) {
       pieces.push({ at: `block-${at}`, node: isBare(node) ? node.bare : node, height: size(`block-${at}`), starts, lead: size(`lead-${at}`), offFirst: off, bare: isBare(node), again: head });
       return;
     }
-    const pages = pack();
-    const last = pages[pages.length - 1];
-    const used = off && pages.length === 1 ? room : (last?.blocks ?? []).reduce((sum, i, n) => sum + pieces[i]!.height + (n === 0 && !pieces[i]!.starts ? pieces[i]!.lead : 0), 0);
+    const before = soFar();
+    const used = off && before.pages === 1 ? room : before.used;
     const cards = node.cards.map((_, c) => Object.fromEntries(CARD_WIDTHS.map((w) => [w, size(`card-${at}-${c}-${w}`)])));
     const headHeight = size(`head-${at}`);
     deckRows(cards, { used, room, head: headHeight, again: size(`again-${at}`), gap: ROW_GAP }).forEach((row, r) => {
@@ -113,14 +141,25 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
     <div ref={root} className="pp-pages">
       <div className="pp-room" aria-hidden="true" />
       <div className="pp-framed pp-lead-room" aria-hidden="true">
-        {room > 0 && blocks.map(({ node, head }, at) => (isDeck(node) ? (
+        {room > 0 && blocks.map(({ node, head }, at) => (isColumns(node) ? (
+          <Fragment key={at}>
+            {node.lists.map((list, l) => (
+              <Fragment key={l}>
+                {measured(`head-${at}-${l}`, list.head)}
+                {measured(`again-${at}-${l}`, list.again)}
+                {list.items.map((item, i) => measured(`item-${at}-${l}-${i}`, half([item], [])))}
+              </Fragment>
+            ))}
+            {measured(`tail-${at}`, node.tail)}
+          </Fragment>
+        ) : isDeck(node) ? (
           <Fragment key={at}>
             {measured(`head-${at}`, node.head)}
             {measured(`again-${at}`, node.again)}
             {node.cards.flatMap((card, c) => CARD_WIDTHS.map((w) => measured(`card-${at}-${c}-${w}`, card(w), 'pp-card-row pp-card-probe')))}
           </Fragment>
         ) : head && measured(`lead-${at}`, head)))}
-        {probe}
+        {room > 0 && probe}
       </div>
       {pages.map((page, i) => (
         <section key={i} className="print-page print-paper" data-print-part={part}>

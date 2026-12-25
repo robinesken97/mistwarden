@@ -237,6 +237,26 @@
   margin-top: 0.75mm;
   color: var(--pp-muted);
 }
+/* The player beside the name, after a hairline as tall as the name's capitals; trimmed to their capitals, both share the middle. */
+.pp-last {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.pp-last span {
+  text-box: trim-both cap alphabetic;
+}
+.pp-player {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  margin-left: 3mm;
+  padding-left: 3mm;
+  border-left: 0.75pt solid var(--pp-rule);
+  font-size: 10pt;
+  font-weight: 400;
+  color: var(--pp-muted);
+}
 .pp-label {
   font-size: 7pt;
   letter-spacing: 0.05em;
@@ -265,9 +285,6 @@
 }
 .pp-h:has(+ .pp-abilities) {
   margin-bottom: 2mm;
-}
-.pp-columns.print-heading .pp-h {
-  margin-bottom: 0.7mm;
 }
 .pp-h::before,
 .pp-h::after {
@@ -384,13 +401,15 @@
   border-left: 0.75pt solid var(--pp-rule);
 }
 
-/* Page one's features: one row each, symbol and name at the left, the field at the right, its sentence under both. A row pair is a block of its own, on one grid. */
+/* Page one's features: one row each, symbol and name at the left, the field at the right, its sentence under both, in two columns under one head. */
 .pp-feats {
   list-style: none;
   margin: 0;
   padding: 0;
   font-size: 9pt;
   display: grid;
+  /* The shorter of two columns keeps its rows' heights. */
+  align-content: start;
 }
 .pp-feats li {
   display: grid;
@@ -421,16 +440,8 @@
 .pp-field .pp-write {
   vertical-align: middle;
 }
-.pp-columns[data-single] {
-  grid-template-columns: 1fr;
-}
-.pp-flowroot,
-.pp-list {
+.pp-flowroot {
   display: flow-root;
-}
-/* A head under a column's own content stands 28 px of ink clear of it. */
-.pp-list > .pp-h {
-  margin: 5mm 0 0.7mm;
 }
 p.pp-marks.pp-marks-left {
   justify-content: flex-start;
@@ -448,11 +459,6 @@ p.pp-marks.pp-marks-left {
   margin: 0 0 1mm;
   padding-left: 5mm;
   list-style: revert;
-}
-p.pp-line-mid {
-  margin: 1.5mm 0 0;
-  text-align: center;
-  font-size: 9pt;
 }
 /* The fight's column holds the hit dice line and the attacks: a little wider than the skills'. */
 .pp-columns.pp-fight {

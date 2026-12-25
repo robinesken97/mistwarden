@@ -141,6 +141,16 @@ CHARACTERS.everyone = classSample('everyone', 'Ode the Many', 'Human', EVERY, [
     spells: ([['Bard', 'Healing Word'], ['Cleric', 'Guidance'], ['Cleric', 'Bless'], ['Druid', 'Cure Wounds'], ['Paladin', 'Divine Favor'], ['Ranger', 'Detect Magic'], ['Sorcerer', 'Fire Bolt'], ['Sorcerer', 'Magic Missile'], ['Warlock', 'Expeditious Retreat'], ['Wizard', 'Mage Hand'], ['Wizard', 'Shield']] as const)
       .map(([cls, name]) => srdRow(name, { class: cls })),
   },
+  inventory: [...['Longsword', 'Javelin', 'Chain Mail', 'Shield'].map((name) => item(name, { kind: KINDS[name], equippable: true, equipped: true })),
+    ...['Holy symbol', 'Backpack', 'Bedroll', 'Blanket', 'Mess kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Grappling hook', 'Crowbar', 'Lantern, hooded', "Thieves' tools", "Healer's kit", 'Spellbook', 'Ink pen', 'Lute', 'Dice set', 'Component pouch']
+      .map((name, i) => item(name, { kind: 'gear', quantity: name === 'Torch' || name === 'Rations' ? 10 : i === 13 ? 2 : 1 })),
+    item('Potion of Healing', { kind: 'potion', quantity: 2 }), item('Ring of Jumping', { kind: 'ring', requiresAttunement: true, attuned: true })],
+  currency: { pp: 2, gp: 145, ep: 0, sp: 30, cp: 12 },
+  appearance: { age: 34, height: '5 ft 10', weight: '160 lb', eyes: 'grey', skin: 'tan', hair: 'black' },
+  personality: { traits: 'I quote old river sayings in every situation.', ideals: 'Nobody is left behind.', bonds: 'I owe my life to the priest who took me in.', flaws: 'I judge others harshly, and myself even more.' },
+  backstory: 'Ode was raised by the lantern keepers of a river town and learned to read the water before the letters.\n\nEvery teacher who passed through left something behind, a prayer, a chord, a way to hold a blade, until nobody could say what Ode was.\n\nWhen the river took the lower streets, Ode set out to find the people it carried off.\n\nThe road has taught the rest, and most of it the hard way.',
+  alliesAndOrganizations: { name: 'The Lantern Keepers', description: LONG },
+  treasure: 'A silver lantern that never needs oil.',
 });
 CHARACTERS.everyone = { ...CHARACTERS.everyone!, campaignId: 'dev-print' };
 
