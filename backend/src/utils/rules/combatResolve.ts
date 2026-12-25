@@ -7,7 +7,7 @@
  * "Dropping to 0 Hit Points", "Knocking a Creature Out", "Monsters and Death").
  */
 
-import type { CombatOutcome } from './effects/combatEvent';
+import type { CombatOutcome, CombatReaction } from './effects/combatEvent';
 import type { DefenseLevel, HitPart, PartDefense } from './effects/res';
 import { applyHitPointChange, type HitPoints } from './hitPoints';
 
@@ -50,6 +50,27 @@ export function halveParts(parts: readonly HitPart[]): HitPart[] {
     left -= give;
   }
   return halved;
+}
+
+/** A hit's damage less `by` points (Deflect Missiles), taken from its typed parts in their order, never below 0: before the defenses, as every other change. */
+export function reduceParts(parts: readonly HitPart[], by: number): HitPart[] {
+  let left = Math.max(0, by);
+  return parts.map((p) => {
+    const taken = Math.min(p.amount, left);
+    left -= taken;
+    return { ...p, amount: p.amount - taken };
+  });
+}
+
+/** A hit's damage after the reactions taken to it (rules/effects/combatEvent.ts CombatReaction `damage`). */
+export const partsAfterReactions = (parts: readonly HitPart[], reactions: readonly CombatReaction[] | undefined): HitPart[] =>
+  (reactions ?? []).reduce<HitPart[]>((left, r) => (r.damage === 'half' ? halveParts(left) : r.damage === 'less' ? reduceParts(left, r.reduced ?? 0) : left), [...parts]);
+
+/** An attack's d20 with disadvantage put on it after everything else (Protection): advantage and disadvantage cancel (SRD 5.1), and a `cancelled` d20, one that had both, stays plain. */
+export function withDisadvantage(expression: string, cancelled: boolean): string {
+  const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(expression) ?? [];
+  if (!d20 || /kl/i.test(d20) || (cancelled && !/kh/i.test(d20))) return expression;
+  return `${/kh/i.test(d20) ? '1d20' : '2d20kl1'}${rest}`;
 }
 
 /**

@@ -14,7 +14,7 @@ import type { Ability, FormView } from '@/utils/rules/transform';
 import { FIFTH_EDITION_SKILLS, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
 import { formInitiativeSheet } from '@/utils/rules/initiative';
 
-export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'speeds' | 'saves' | 'skills'> {
+export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'speeds' | 'saves' | 'skills'>, Partial<Pick<FormView, 'acTerms'>> {
   /** The creature's stat block as printed: what it has beside the values worked out (armor, speed, senses, traits, actions). */
   printed: NpcStatBlock;
   /** The form's attacks (its actions that roll to hit), as sheet rows. */

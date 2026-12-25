@@ -30,7 +30,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaInWords } from '@/utils/rollFormula';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
-  RIDER_OFF_NO_TARGET, sheetModifiers, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
+  RIDER_OFF_NO_TARGET, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
@@ -331,11 +331,11 @@ const AddRow: React.FC<{
  * A spell that adds dice to this weapon's damage while it runs, not running yet: its symbol, name, damage type, dice, and the Spells tab's own
  * Cast button, which opens its cast flow under this row (useSpellCast). Once the spell runs the row is a switch (RiderRow).
  */
-interface CastRowProps { extra: CastableExtra; context: RiderContext; sheet: FifthEditionCharacterData; casting: RowCasting }
-const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({ extra, context, sheet, casting, linked }) => {
+interface CastRowProps { extra: CastableExtra; context: RiderContext; sheet: FifthEditionCharacterData; casting: RowCasting; mods: readonly SourcedModifier[] }
+const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({ extra, context, sheet, casting, mods, linked }) => {
   const id = React.useId();
   const { button, panel, focusHeld } = useSpellCast({
-    spell: extra.spell, linked, spellcasting: sheet.spellcasting ?? {}, sheet, live: casting.live, held: sheet.concentration ?? null, mods: sheetModifiers(sheet),
+    spell: extra.spell, linked, spellcasting: sheet.spellcasting ?? {}, sheet, live: casting.live, held: sheet.concentration ?? null, mods,
     castBlock: casting.block, characterLevel: sheet.level ?? 1, campaignId: casting.campaignId, onRollDamage: casting.onRollDamage,
     single: { mine: casting.owner === id, claim: () => casting.claim(id) },
   });
@@ -682,7 +682,7 @@ const AttackEntry: React.FC<{
                 spentPick={pickOf(o) ? undefined : spentPickOf(o)} onRestore={() => setAdded(added.map((a) => (a.name === o.name ? { ...a, undone: false } : a)))} />
             ))}
             {spellRows.map((row) => ('extra' in row
-              ? <CastRow key={row.name} extra={row.extra} context={riderContext} sheet={sheet as FifthEditionCharacterData} casting={casting!} />
+              ? <CastRow key={row.name} extra={row.extra} context={riderContext} sheet={sheet as FifthEditionCharacterData} casting={casting!} mods={mods} />
               : <RiderRow key={row.name} rider={row.rider} held={held.includes(row.rider)} on={!held.includes(row.rider) && isOn(row.rider)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [row.rider.effectId!]: { on: next, against: against(row.rider) } })} />
             ))}
           </ul>

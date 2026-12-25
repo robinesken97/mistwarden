@@ -92,6 +92,8 @@ export interface SheetRollPopupProps {
   breakdown?: string;
   /** The same numbers as parts with their symbols (RollWorkings): drawn in place of the sentence, which stays the accessible text. */
   workings?: RollWorkings;
+  /** The mode a click rolls in before the conditions, where it is not Normal (Initiative's advantage). */
+  mode?: RollMode;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
   /** The rules on the roll (Mistwarden, 2026-12-14): the mode the app sets, Situation, an attack's Target. Absent: the modes only. */
@@ -223,7 +225,7 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, workings, gameSystem, onRoll, rules, table, surroundings, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
+export function RollPanel({ expression, purpose, breakdown, workings, mode: base = 'normal', gameSystem, onRoll, rules, table, surroundings, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
   const ownId = useId();
   const breakdownId = givenId ?? ownId;
   const reasonId = useId();
@@ -280,8 +282,8 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
       ...(placed?.reasons.length && { situation: placed.reasons }),
     }
     : undefined;
-  const ruled = rules ? rules.roll('normal', situation, attackTarget) : null;
-  const appMode: RollMode = (counting && ruled?.mode) || 'normal';
+  const ruled = rules ? rules.roll(base, situation, attackTarget) : null;
+  const appMode: RollMode = (counting && ruled?.mode) || base;
   // A tap on any segment overrules a miss by itself (under water), Normal too.
   const missOverruled = attack && !!ruled?.autoFail && picked !== null;
   const mode: RollMode = inspired ? 'advantage' : picked ?? appMode;

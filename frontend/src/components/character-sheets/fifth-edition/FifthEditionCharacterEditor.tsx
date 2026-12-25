@@ -59,7 +59,6 @@ import {
   fifthEditionPreparedMax,
   ABILITY_LABELS,
   fifthEditionSpeed,
-  takenOffRow,
 } from '@/utils/rules/fifthEdition';
 import {
   fifthEditionInitiativeModifier,
@@ -87,11 +86,12 @@ import CheckChip from '@/components/ui/CheckChip';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } from './sheetStyle';
 import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
-import { LinkedItem, LinkedSpell } from './components/LibraryLink';
+import { LinkedSpell } from './components/LibraryLink';
+import ItemFields, { NEW_ITEM } from './components/ItemFields';
 import { WorkedOutAttacks } from './components/AttacksList';
 import AttackEditor from './components/AttackEditor';
-import { settleDerivedStats } from '@/utils/sheetMechanics';
-import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
+import { settleDerivedStats, withoutItem } from '@/utils/sheetMechanics';
+import { appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { inspirationCount } from '@/utils/inspiration';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -143,7 +143,6 @@ function tabOfError(key: string): TabId | null {
  * which Save opens.
  */
 /** What a new armor row starts from, by kind: the SRD's leather, scale mail, chain mail and shield. */
-const ARMOR_BASE_DEFAULT = { light: 11, medium: 14, heavy: 16, shield: 2 } as const;
 
 const NOT_IN_SUMMARY = new Set(['submit', 'tokenImage', 'portrait', 'themeColor']);
 
@@ -2712,16 +2711,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
               onClick={() => {
                 const newInventory = [
                   ...(formData.inventory || []),
-                  newRow({
-                    name: '',
-                    quantity: 1,
-                    weight: 0,
-                    notes: '',
-                    equipped: false,
-                    requiresAttunement: false,
-                    attuned: false,
-                    value: 0,
-                  }),
+                  newRow({ ...NEW_ITEM }),
                 ];
                 updateField('inventory', newInventory);
               }}
@@ -2748,8 +2738,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 />
                 <button
                   onClick={() => {
-                    const newInventory = formData.inventory!.filter((_, i) => i !== index);
-                    updateField('inventory', newInventory);
+                    clearErrorsAt('inventory');
+                    setFormData((prev) => withoutItem(prev, index));
                   }}
                   aria-label={`Remove ${item.name || 'item'}`}
                   className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 text-danger-ink hover:bg-danger/10 font-bold"
@@ -2758,152 +2748,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 </button>
               </div>
               {fieldError(`inventory.${index}.name`)}
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label htmlFor={`item-${index}-quantity`} className="block text-xs font-semibold text-ink-secondary mb-1">Quantity</label>
-                  <NumberField
-                    id={`item-${index}-quantity`}
-                    min={0}
-                    value={item.quantity}
-                    onChange={(v: number) => updateField(`inventory.${index}.quantity`, v)}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  fallback={1}
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`item-${index}-weight`} className="block text-xs font-semibold text-ink-secondary mb-1">Weight (lb)</label>
-                  <NumberField
-                    id={`item-${index}-weight`}
-                    min={0}
-                    step="0.1"
-                    // The one genuinely fractional field on the sheet: half a
-                    // pound of rations is a real weight.
-                    integer={false}
-                    value={item.weight}
-                    onChange={(v: number) => updateField(`inventory.${index}.weight`, v)}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  fallback={0}
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`item-${index}-value`} className="block text-xs font-semibold text-ink-secondary mb-1">Value (gp)</label>
-                  <NumberField
-                    id={`item-${index}-value`}
-                    min={0}
-                    step="0.01"
-                    // Prices run to silver and copper: 5 sp is 0.5 gp.
-                    integer={false}
-                    value={item.value}
-                    onChange={(v: number) => updateField(`inventory.${index}.value`, v)}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  fallback={0}
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor={`item-${index}-notes`} className="block text-xs font-semibold text-ink-secondary mb-1">Notes</label>
-                <input
-                  id={`item-${index}-notes`}
-                  type="text"
-                  value={item.notes || ''}
-                  onChange={(e) => updateField(`inventory.${index}.notes`, e.target.value)}
-                  placeholder="Item description or notes"
-                  className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
-                />
-              </div>
-              {/* What the sheet works out Armor Class and speed from: the weight class, what it gives, a magic bonus, the Strength it asks for. */}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div>
-                  <label htmlFor={`item-${index}-armor-kind`} className="block text-xs font-semibold text-ink-secondary mb-1">Armor</label>
-                  <Select
-                    id={`item-${index}-armor-kind`}
-                    value={item.armor?.kind ?? ''}
-                    onChange={(e) => {
-                      const kind = e.target.value as NonNullable<typeof item.armor>['kind'] | '';
-                      updateField(`inventory.${index}.armor`, kind ? { ...item.armor, kind, base: item.armor?.base ?? ARMOR_BASE_DEFAULT[kind] } : undefined);
-                      // The row is worn or carried; nothing else about it changes.
-                      if (kind) {
-                        updateField(`inventory.${index}.equippable`, true);
-                        // An armor row has its own magic bonus: a flat AC bonus on top would count twice.
-                        updateField(`inventory.${index}.acBonus`, undefined);
-                      }
-                    }}
-                    className="w-full"
-                  >
-                    <option value="">None</option>
-                    <option value="light">Light</option>
-                    <option value="medium">Medium</option>
-                    <option value="heavy">Heavy</option>
-                    <option value="shield">Shield</option>
-                  </Select>
-                </div>
-                {/* A flat Armor Class bonus from a row that is not armor (a ring, a cloak): counted while equipped, and attuned where it asks. */}
-                {!item.armor && (
-                  <div>
-                    <label htmlFor={`item-${index}-ac-bonus`} className="block text-xs font-semibold text-ink-secondary mb-1">AC bonus</label>
-                    <NumberField id={`item-${index}-ac-bonus`} min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} value={item.acBonus ?? 0}
-                      onChange={(v: number) => {
-                        updateField(`inventory.${index}.acBonus`, v === 0 ? undefined : v);
-                        if (v !== 0) updateField(`inventory.${index}.equippable`, true);
-                      }}
-                      className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
-                  </div>
-                )}
-                {item.armor && (
-                  <>
-                    <div>
-                      <label htmlFor={`item-${index}-armor-base`} className="block text-xs font-semibold text-ink-secondary mb-1">{item.armor.kind === 'shield' ? 'Adds' : 'Base AC'}</label>
-                      <NumberField id={`item-${index}-armor-base`} min={0} max={30} value={item.armor.base}
-                        onChange={(v: number) => updateField(`inventory.${index}.armor.base`, v)}
-                        className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
-                    </div>
-                    <div>
-                      <label htmlFor={`item-${index}-armor-bonus`} className="block text-xs font-semibold text-ink-secondary mb-1">Magic bonus</label>
-                      <NumberField id={`item-${index}-armor-bonus`} min={-5} max={10} value={item.armor.bonus ?? 0}
-                        onChange={(v: number) => updateField(`inventory.${index}.armor.bonus`, v === 0 ? undefined : v)}
-                        className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
-                    </div>
-                    {item.armor.kind !== 'shield' && (
-                      <div>
-                        <label htmlFor={`item-${index}-armor-str`} className="block text-xs font-semibold text-ink-secondary mb-1">Strength needed</label>
-                        <NumberField id={`item-${index}-armor-str`} min={0} max={30} value={item.armor.strengthReq ?? 0}
-                          onChange={(v: number) => updateField(`inventory.${index}.armor.strengthReq`, v === 0 ? undefined : v)}
-                          className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap">
-                <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}`, { ...takenOffRow(item), equipped: e.target.checked })}>
-                  Equipped
-                </CheckChip>
-                <CheckChip
-                  tone="spirit"
-                  checked={item.requiresAttunement || false}
-                  onChange={(e) => {
-                    updateField(`inventory.${index}.requiresAttunement`, e.target.checked);
-                    // An item that needs no attunement is not attuned, and
-                    // would otherwise go on taking one of the three slots.
-                    if (!e.target.checked) updateField(`inventory.${index}.attuned`, false);
-                  }}
-                >
-                  Requires Attunement
-                </CheckChip>
-                {/* Also on an item stored attuned without requiring it, so
-                    that can be cleared. */}
-                {(item.requiresAttunement || item.attuned) && (
-                  <CheckChip tone="spirit" checked={item.attuned || false} onChange={(e) => updateField(`inventory.${index}.attuned`, e.target.checked)}>
-                    Attuned
-                  </CheckChip>
-                )}
-                <CheckChip checked={item.heals || false} onChange={(e) => updateField(`inventory.${index}.heals`, e.target.checked)}>
-                  Heals when used
-                </CheckChip>
-              </div>
-              {campaignId && item.libraryItemId && (
-                <LinkedItem campaignId={campaignId} row={item} onApply={(lib) => updateField(`inventory.${index}`, appliedItem(item, lib))} />
-              )}
+              <ItemFields item={item} id={`item-${index}`} campaignId={campaignId}
+                set={(path, v) => updateField(path ? `inventory.${index}.${path}` : `inventory.${index}`, v)} />
             </div>
           ))}
           {(!formData.inventory || formData.inventory.length === 0) && (

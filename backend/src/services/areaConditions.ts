@@ -177,13 +177,14 @@ export async function giveAreaCondition(
   };
   const id = randomUUID();
   const made = await withMapsLocked([area.mapId], async (tx) => {
-    const { held, waiting, stale } = await conditionHeld(tx, campaignId, area, row, token, name);
+    // The creature as it is now: what the same hit gave a moment ago is on it. A token deleted meanwhile takes nothing.
+    const map = await tx.map.findUnique({ where: { id: area.mapId }, select: { tokens: true } });
+    const live = readTokens(map?.tokens).find((t) => t.id === token.id);
+    if (!live) return false;
+    const { held, waiting, stale } = await conditionHeld(tx, campaignId, area, row, live, name);
     if (held || (pending && waiting.length > 0)) return false;
     const replaced = [...stale, ...waiting];
     if (replaced.length) await tx.activeEffect.deleteMany({ where: { id: { in: replaced } } });
-    // A token deleted meanwhile takes nothing.
-    const map = await tx.map.findUnique({ where: { id: area.mapId }, select: { tokens: true } });
-    if (!readTokens(map?.tokens).some((t) => t.id === token.id)) return false;
     await tx.activeEffect.create({
       data: {
         id, campaignId, ...onTarget(row), sourceTokenId: area.followTokenId, appliedById: (pending ? gm?.userId : area.authorId) ?? null,

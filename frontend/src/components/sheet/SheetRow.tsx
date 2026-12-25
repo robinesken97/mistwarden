@@ -64,6 +64,8 @@ export interface SheetRowProps {
   onToggle?: () => void;
   /** A chevron at the row's end, pointing down while it is open; it opens the row like the rest of it (no `trailing` beside it). */
   chevron?: boolean;
+  /** The key of its list's menu (useRowMenu): right click, long press and the context menu key on the row open it. */
+  menuKey?: string;
 }
 
 const TONE: Record<RingKind, string> = {
@@ -90,7 +92,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children }: SheetRowProps) {
+export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -101,6 +103,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
     <div
       data-row-item=""
       data-open={shown || undefined}
+      data-menu={menuKey}
       className={cn(
         PLUS,
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).

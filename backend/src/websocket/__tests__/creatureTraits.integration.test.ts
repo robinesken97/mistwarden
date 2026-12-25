@@ -177,6 +177,30 @@ describe('Pack Tactics', () => {
     expect((await bite()).d20).toBe('1d20');
   });
 
+  it('gives none against a creature whose guard waits for a state, only while the state is on; hidden, it counts for the DM\'s attack', async () => {
+    const put = (effect: object, hidden = false) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'prey', appliedById: gmId, hidden, effect: toJson({ source: { kind: 'manual', name: 'Test' }, modifiers: [], ...effect }) } });
+    await put({ name: 'Test Guard', modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'noAdv', when: ['state:test-guard'] }] });
+    expect((await bite()).d20).toBe('2d20kh1');
+    const shown = await put({ name: 'Test Stance', inState: { key: 'test-guard' } });
+    expect((await bite()).d20).toBe('1d20');
+    await prisma.activeEffect.delete({ where: { id: shown.id } });
+    await put({ name: 'Test Stance', inState: { key: 'test-guard' } }, true);
+    expect((await bite()).d20).toBe('1d20');
+  });
+
+  it('a hidden state changes nothing in a player\'s own attack, and a shown one does', async () => {
+    const wolf = { controlledBy: aliceId };
+    await place({ wolf, packmate: { controlledBy: aliceId } });
+    const put = (effect: object, hidden = false) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'prey', appliedById: gmId, hidden, effect: toJson({ source: { kind: 'manual', name: 'Test' }, modifiers: [], ...effect }) } });
+    await put({ name: 'Test Guard', modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'noAdv', when: ['state:test-guard'] }] });
+    const off = (await bite(undefined, { who: alice })).d20;
+    expect(off).toBe('2d20kh1');
+    const row = await put({ name: 'Test Stance', inState: { key: 'test-guard' } }, true);
+    expect((await bite(undefined, { who: alice })).d20).toBe(off);
+    await prisma.activeEffect.update({ where: { id: row.id }, data: { hidden: false } });
+    expect((await bite(undefined, { who: alice })).d20).toBe('1d20');
+  });
+
   describe('on a player\'s creature, by the DM', () => {
     const lit = (globalIllumination: boolean) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination } });
     afterEach(() => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, globalIllumination: false } }));
