@@ -36,6 +36,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { HORROR_D100_CONDITION_LABELS } from '../validators/game-systems/horrorD100Sheet.schema';
 import { characterInCampaign } from './characterCampaign';
 import { withMapsLocked } from './mapTokens';
+import { withinExhaustion } from './travelFields';
 import { readJsonObject, readTokens, toJson } from './prisma-json';
 import { collectModifiers, strongestSense } from './rules/effects/evaluate';
 import { readEffects, type Effect } from './rules/effects/model';
@@ -127,6 +128,7 @@ export function sheetWithConditions(gameSystem: string | null, data: unknown, kn
     const level = typeof sheet.exhaustionLevel === 'number' ? sheet.exhaustionLevel : 0;
     if (wanted.has(EXHAUSTED) && !(level > 0)) sheet.exhaustionLevel = 1;
     if (!wanted.has(EXHAUSTED) && level > 0) sheet.exhaustionLevel = 0;
+    return withinExhaustion(sheet);
   } else if (gameSystem === 'HORROR_D100') {
     const ticked = { ...(readJsonObject(sheet.conditions as Prisma.JsonValue) ?? {}) };
     for (const { key, label } of HORROR_D100_CONDITION_LABELS) ticked[key] = wanted.has(keyOf(label));

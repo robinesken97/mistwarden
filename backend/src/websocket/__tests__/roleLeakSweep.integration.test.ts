@@ -2948,6 +2948,76 @@ describe('experience points awarded to several sheets at once', () => {
   });
 });
 
+/**
+ * A day of travel (services/travelDay.ts) of Alice's wizard, an NPC sheet and a hidden creature's, every save failed: a save
+ * is its player's and the DM's, the food count its owner's and the DM's, a DC nobody else's, the DM's own (17) included.
+ */
+describe('a day of travel, a hidden creature among the travellers', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const refused = {} as Record<Member, { status: number; body: unknown }[]>;
+  const answers: Array<{ status: number; body: Record<string, unknown> }> = [];
+  const before = new Map<string, Prisma.JsonValue>();
+  let automation: Prisma.JsonValue;
+  const DAY_DCS: Forms = { 'json dc': /"dc":(11|15|17)\b/, 'label DC': /DC (11|15|17)\b/ };
+  const FOOD = /daysWithoutFood|needsExhaustion|lastTravelDay/;
+  const isSave = ([e, p]: [string, unknown]) => e.startsWith('dice.rolled') && (p as { kind?: string }).kind === 'save';
+
+  beforeAll(async () => {
+    const travellers = [wizardId, npcId, hiddenSheetId];
+    automation = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    for (const id of travellers) before.set(id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data);
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const url = (route: string) => `/api/campaigns/${campaignId}/travel/${route}`;
+    const day = { characterIds: travellers, pace: 'normal', hours: 9, perCharacter: { pounds: 0.5, gallons: 0.5 }, check: { purpose: 'navigate', dc: 17 } };
+    answers.push(await agents.gm.post(url('preview')).send(day));
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0);
+    try { answers.push(await agents.gm.post(url('apply')).send({ ...day, dayId: `day-${runId}`, announce: true })); } finally { random.mockRestore(); }
+    for (const who of MEMBERS) {
+      refused[who] = [];
+      for (const route of ['preview', 'apply', 'confirm']) refused[who].push(await agents[who].post(url(route)).send({ ...day, dayId: `day-${runId}` }));
+    }
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
+    for (const [id, data] of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    expect((answers[1].body.characters as Array<{ status: string }>).map((c) => c.status)).toEqual(['applied', 'applied', 'applied']);
+    expect(answers[1].body.check).toMatchObject({ request: { dc: 17 } });
+    expect(live.gm.filter(isSave)).toHaveLength(6);
+    const text = JSON.stringify(live.gm);
+    expect(text).toMatch(FOOD);
+    expect(text).toMatch(/DC 11\b/);
+    expect(text).toContain(HIDDEN_SHEET_NAME);
+  });
+
+  it.each(MEMBERS)('%s is refused every route, and hears of their own saves and food alone, and of no DC', (who) => {
+    expect(refused[who].map((r) => r.status)).toEqual([403, 403, 403]);
+    const text = JSON.stringify([live[who], refused[who].map((r) => r.body)]);
+    expect(found(text, DAY_DCS)).toEqual([]);
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    expect(text).not.toContain(npcId);
+    expect(text).not.toContain(NPC_NAME);
+    expect(live[who].filter(isSave).map(([, p]) => (p as { characterName: string }).characterName)).toEqual(who === 'alice' ? ['Aldra', 'Aldra'] : []);
+    if (who !== 'alice') expect(text).not.toMatch(FOOD);
+    // The wizard's sheet, which every member reads, the tokens' badges, and the miles.
+    expect([...new Set(live[who].map(([e]) => e))].filter((e) => !['character.updated', 'map.changed', 'initiative.state', 'dice.rolled', 'dice.rolled.secret', 'chat.system'].includes(e))).toEqual([]);
+    expect(live[who].filter(([e]) => e === 'chat.system').map(([, p]) => (p as { content: string }).content)).toEqual(['The group travels 27 miles at a normal pace.']);
+  });
+});
+
 /** That a companion is dying or was hit is told to nobody who may not read its sheet: its saves stay with their roller and the GM, unlike a Hit Die its player chooses to spend. */
 describe('a death save and a concentration save rolled from a player\'s companion', () => {
   type Roll = { characterName: string | null; purpose: string | null; label: string | null; secret: boolean };
