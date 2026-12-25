@@ -47,6 +47,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLongPress } from '@/hooks/useLongPress';
+import { usePending } from '@/hooks/usePending';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
@@ -54,6 +55,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { Hint } from '@/components/ui/Block';
 import StatusPill from '@/components/ui/StatusPill';
 import { RowText, RowGroup, Row } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
@@ -64,9 +66,15 @@ import type { FlatMenuItem, MenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import PassTime from '@/components/campaign/PassTime';
+import AskCheckDialog from '@/components/campaign/AskCheckDialog';
+import AwardXp, { type XpCreature } from '@/components/campaign/AwardXp';
+import EncounterLine from '@/components/campaign/EncounterLine';
+import StealthWindow from '@/components/campaign/StealthWindow';
+import TurnLine from '@/components/campaign/TurnLine';
 import { openSheet } from '@/stores/openSheetStore';
 
 import type { CombatantEntry, Token, TokenHpChange } from '@/types';
+import type { SurpriseSuggestAck } from '@/types/initiativeTools';
 import { CampaignRole, TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
@@ -82,6 +90,9 @@ import CombatantPicture, { combatantDown, tokenPictureEntry } from './CombatantP
 // ---------------------------------------------------------------------------
 // AddCombatantModal — GM picks a map token to add to initiative
 // ---------------------------------------------------------------------------
+
+/** The most tokens one group roll takes (backend validators/initiative.ts). */
+const GROUP_ROLL_MAX = 100;
 
 /** What each kind of token is called where a list names it. */
 const TOKEN_TYPE_NAMES: Record<TokenType, string> = {
@@ -535,16 +546,6 @@ function LairRow({ names, current }: { names: string[]; current: boolean }) {
   );
 }
 
-/** Over the foot's button: who acts, the ring and the words large (Robin 25.12.). */
-function TurnLine({ ring, children }: { ring: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div data-turn-line="" className="mb-4 flex items-center justify-center gap-3 text-xl font-bold text-warning-ink">
-      <span aria-hidden="true" className="shrink-0 rounded-full p-1 [--turn-gap:var(--color-surface)]">{ring}</span>
-      <span className={cn('min-w-0 break-words', TRIM)}>{children}</span>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Main InitiativeTracker component
 // ---------------------------------------------------------------------------
@@ -570,8 +571,20 @@ export default function InitiativeTracker() {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [typeValueFor, setTypeValueFor] = useState<string | null>(null);
   const valueTyped = useCallback(() => setTypeValueFor(null), []);
-  // Start combat (5E 2014 surprise): the dialog's surprised combatants, null while it is closed.
-  const [surprisePick, setSurprisePick] = useState<Set<string> | null>(null);
+  const [showAskCheck, setShowAskCheck] = useState(false);
+  const [showStealth, setShowStealth] = useState(false);
+  // The Award XP window's creatures, null while it is closed.
+  const [xpFor, setXpFor] = useState<XpCreature[] | null>(null);
+  // The creatures of the fight this page has asked to end: once it is over, their XP is offered, here and once.
+  const [endedFight, setEndedFight] = useState<XpCreature[] | null>(null);
+  const { showToast } = useToast();
+  const rollingGroups = usePending();
+  // Start combat (5E 2014 surprise): the dialog, what the server suggests, and what the GM switched by hand, which no later
+  // suggestion changes: `mark` is the combatant's mark as it was then, so one set on the token card since counts again.
+  const [startOpen, setStartOpen] = useState(false);
+  const [suggested, setSuggested] = useState<SurpriseSuggestAck | null>(null);
+  const [surpriseByHand, setSurpriseByHand] = useState<Record<string, { on: boolean; mark: boolean }>>({});
+  const surpriseAsked = useRef(0);
   // The turn this page has asked to end: the button waits for the next turn, so a second tap sends nothing. A refusal,
   // or no answer in time, gives the button back.
   const [endingTurnId, setEndingTurnId] = useState<string | null>(null);
@@ -771,20 +784,65 @@ export default function InitiativeTracker() {
   // who is surprised as the fight starts; the 2024 one skips nothing, and the fight starts at once.
   const surpriseSkipsTurn = campaign?.rules?.surprise !== '2024-disadvantage-initiative';
 
-  const handleStart = useCallback(() => {
-    if (!socket) return;
-    if (surpriseSkipsTurn) {
-      setSurprisePick(new Set(combatState.combatants.filter((c) => c.surprised).map((c) => c.tokenId)));
-      return;
-    }
-    socket.emitInitiativeStart();
-  }, [socket, surpriseSkipsTurn, combatState.combatants]);
+  // Checks, Stealth, XP and the fight's difficulty are 5E's on the server.
+  const is5e = campaign?.gameSystem === 'FIFTH_EDITION';
 
-  const handleStartConfirmed = useCallback(() => {
-    if (!socket || !surprisePick) return;
-    socket.emitInitiativeStart({ surprised: [...surprisePick] });
-    setSurprisePick(null);
-  }, [socket, surprisePick]);
+  const handleStart = () => {
+    if (!socket) return;
+    if (!surpriseSkipsTurn) { socket.emitInitiativeStart(); return; }
+    setStartOpen(true);
+    setSuggested(null);
+    if (!is5e) return;
+    const mine = ++surpriseAsked.current;
+    void socket.suggestSurprise().then((answer) => { if (mine === surpriseAsked.current) setSuggested(answer); });
+  };
+
+  /** Whether the dialog has a combatant surprised: as the GM switched it, else marked before or suggested. */
+  const isSurprised = (c: CombatantEntry): boolean => {
+    const byHand = surpriseByHand[c.tokenId];
+    if (byHand && byHand.mark === !!c.surprised) return byHand.on;
+    return !!c.surprised || (!!suggested?.ok && suggested.surprised.includes(c.tokenId));
+  };
+  /** What the server said of a combatant, under its name. */
+  const surpriseReason = (c: CombatantEntry): string | undefined => {
+    if (!suggested?.ok) return undefined;
+    if (suggested.surprised.includes(c.tokenId)) return `Notices no opponent.${suggested.reasons?.length ? ` Counted: ${suggested.reasons.join(', ')}.` : ''}`;
+    if (suggested.unknown.includes(c.tokenId)) return 'No passive Perception to judge by.';
+    if (suggested.byHearingOnly?.includes(c.tokenId)) return 'Hears an opponent but sees none.';
+    return undefined;
+  };
+
+  const handleStartConfirmed = () => {
+    if (!socket) return;
+    socket.emitInitiativeStart({ surprised: combatState.combatants.filter(isSurprised).map((c) => c.tokenId) });
+    setStartOpen(false);
+    setSurpriseByHand({});
+  };
+
+  /** One roll for identical creatures, for everyone still without a value: a value rolled or typed stays. One request a map. */
+  const unrolled = combatState.combatants.filter((c) => c.initiative === null);
+  const handleRollGroups = () => void rollingGroups.run('', async () => {
+    const byMap = new Map<string, string[]>();
+    for (const c of unrolled) byMap.set(c.mapId, [...(byMap.get(c.mapId) ?? []), c.tokenId]);
+    for (const [onMap, tokenIds] of byMap) {
+      for (let at = 0; at < tokenIds.length; at += GROUP_ROLL_MAX) {
+        const answer = await socket.rollInitiativeGroup({ mapId: onMap, tokenIds: tokenIds.slice(at, at + GROUP_ROLL_MAX) });
+        if (!answer.ok) { showToast(answer.error, 'error'); return; }
+      }
+    }
+  });
+
+  /** The creatures XP is awarded for: the fight's, the hostile ones on; without a fight the map's, those at 0 hit points on. */
+  const givesXp = is5e && campaign?.advancement === 'xp';
+  const xpCreatures = (): XpCreature[] => {
+    const fighting = combatState.combatants.filter((c) => c.type === 'npc' && !c.characterId);
+    if (fighting.length > 0) return fighting.map((c) => ({ tokenId: c.tokenId, on: c.disposition === 'hostile' }));
+    return tokens.filter((t) => t.type === TokenType.NPC && !t.characterId).map((t) => ({ tokenId: t.id, on: !!t.hp && t.hp.current <= 0 }));
+  };
+  if (endedFight && !combatState.active) {
+    setEndedFight(null);
+    if (isGM && endedFight.length > 0) setXpFor(endedFight);
+  }
 
   /** Ask the GM to skip the turn's open reaction cards where the server refused the pass for them. */
   const askToSkipCards = useCallback((pass: 'next' | 'nextRound', turnId: string | undefined) => (answer: TurnPassAnswer | undefined) => {
@@ -825,11 +883,12 @@ export default function InitiativeTracker() {
     setShowEndConfirm(true);
   }, [socket]);
 
-  const handleEndConfirmed = useCallback(() => {
+  const handleEndConfirmed = () => {
     setShowEndConfirm(false);
     if (!socket) return;
+    if (givesXp && combatState.active) setEndedFight(xpCreatures().filter((c) => combatantOf(c.tokenId)));
     socket.emitInitiativeEnd();
-  }, [socket]);
+  };
 
   const handleDragStart = useCallback((_e: React.DragEvent, tokenId: string) => {
     dragTokenId.current = tokenId;
@@ -985,7 +1044,14 @@ export default function InitiativeTracker() {
 
   const fightItems: MenuItem[] = [
     ...(combatState.active ? [{ kind: 'command', id: 'next-round', label: 'Next round', run: handleNextRound } as const] : []),
-    { kind: 'command', id: 'pass-time', label: 'Pass time', run: () => setShowPassTime(true) },
+    ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', label: 'Roll for all as groups', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
+    ...(is5e ? [
+      { kind: 'command', id: 'ask-check', label: 'Ask for a check', run: () => setShowAskCheck(true) } as const,
+      { kind: 'command', id: 'stealth', label: 'Compare Stealth', run: () => setShowStealth(true) } as const,
+    ] : []),
+    ...(givesXp ? [{ kind: 'command', id: 'award-xp', label: 'Award XP', run: () => setXpFor(xpCreatures()) } as const] : []),
+    // With nobody in the order it is the foot's own button.
+    ...(hasCombatants ? [{ kind: 'command', id: 'pass-time', label: 'Pass time', run: () => setShowPassTime(true) } as const] : []),
     ...(combatState.active ? [
       { kind: 'separator', id: 'end-sep' } as const,
       { kind: 'command', id: 'end', label: 'End combat', tone: 'danger', run: handleEnd } as const,
@@ -1002,20 +1068,21 @@ export default function InitiativeTracker() {
   const primary = isGM
     ? (combatState.active
       ? <Button variant="soft-accent" className="min-w-0" onClick={handleNext}>Next turn</Button>
-      : hasCombatants && <Button variant="soft-accent" icon={Play} className="min-w-0" onClick={handleStart}>Start combat</Button>)
+      : hasCombatants && <Button variant="soft-accent" icon={Play} className="min-w-0" onClick={handleStart}>Start combat</Button>) || <Button variant="soft" className="min-w-0" onClick={() => setShowPassTime(true)}>Pass time</Button>
     : ownTurn && <Button variant="soft-accent" icon={SkipForward} className="w-full" disabled={endingTurnId === combatState.turnId} onClick={handleEndTurn}>End turn</Button>;
   const foot = isGM
     ? (
       <>
         {turnLine}
-        {primary ? (
+        {is5e && campaign && !combatState.active && hasCombatants && <EncounterLine campaignId={campaign.id} tokenIds={combatState.combatants.map((c) => c.tokenId)} />}
+        {fightItems.length > 0 ? (
           <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2">
             {primary}
             <ScenesMenu label="More for the fight" title="More for the fight." buttonClassName={cn(MORE_DOTS, 'bg-fill [&]:text-ink')} asPanel items={fightItems}>
               <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
             </ScenesMenu>
           </div>
-        ) : <Button variant="soft" className="w-full" onClick={() => setShowPassTime(true)}>Pass time</Button>}
+        ) : <div className="grid">{primary}</div>}
       </>
     )
     : (turnLine || primary) && <>{turnLine}{primary}</>;
@@ -1049,6 +1116,9 @@ export default function InitiativeTracker() {
       {foot && <div data-initiative-foot="" className="shrink-0 border-t border-hairline p-4">{foot}</div>}
 
       {isGM && <PassTime open={showPassTime} rules={campaign?.rules} onClose={() => setShowPassTime(false)} />}
+      {isGM && showAskCheck && <AskCheckDialog onClose={() => setShowAskCheck(false)} />}
+      {isGM && showStealth && <StealthWindow onClose={() => setShowStealth(false)} />}
+      {isGM && xpFor && campaign && <AwardXp campaignId={campaign.id} creatures={xpFor} onClose={() => setXpFor(null)} />}
 
       {/* Add combatant modal */}
       <AddCombatantModal
@@ -1107,19 +1177,21 @@ export default function InitiativeTracker() {
 
       {/* Start combat: who is surprised (SRD 5.1, Surprise; the campaign's 2014 surprise rule) */}
       <Modal
-        open={surprisePick !== null}
-        onClose={() => setSurprisePick(null)}
+        open={startOpen}
+        onClose={() => setStartOpen(false)}
         title="Start combat"
         icon={Swords}
         size="sm"
         footer={(
           <>
-            <Button variant="soft" onClick={() => setSurprisePick(null)}>Cancel</Button>
+            <Button variant="soft" onClick={() => setStartOpen(false)}>Cancel</Button>
             <Button variant="soft-accent" icon={Play} onClick={handleStartConfirmed}>Start combat</Button>
           </>
         )}
       >
         <ModalLead>A surprised creature cannot move or act on its first turn, and cannot take reactions until that turn ends.</ModalLead>
+        {is5e && !suggested && <Hint role="status" className="mt-4">Comparing Stealth and passive Perception.</Hint>}
+        {suggested && !suggested.ok && <Hint role="alert" className="mt-4">{suggested.error}</Hint>}
         {/* Party first, then Friendly, Indifferent and Hostile with their counts (one group alone has no head); the GM's dialog, so the dispositions are theirs to see. */}
         {(() => {
           const groups = groupCreatures(combatState.combatants, (c) => ({ type: c.type, disposition: c.disposition, name: tokenDisplayName(c) }));
@@ -1133,16 +1205,12 @@ export default function InitiativeTracker() {
                   // "Down" behind the name, as in the list: the dimmed picture says why.
                   title={combatantDown(c) ? <span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<span className="text-sm font-semibold text-danger-ink">Down</span></span> : tokenDisplayName(c)}
                   pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
+                  line={surpriseReason(c)}
                   trailing={(
                     <OnOff
                       label={`${tokenDisplayName(c)} surprised`}
-                      checked={surprisePick?.has(c.tokenId) ?? false}
-                      onChange={(on) => setSurprisePick((pick) => {
-                        const next = new Set(pick);
-                        if (on) next.add(c.tokenId);
-                        else next.delete(c.tokenId);
-                        return next;
-                      })}
+                      checked={isSurprised(c)}
+                      onChange={(on) => setSurpriseByHand((marks) => ({ ...marks, [c.tokenId]: { on, mark: !!c.surprised } }))}
                     />
                   )}
                 />

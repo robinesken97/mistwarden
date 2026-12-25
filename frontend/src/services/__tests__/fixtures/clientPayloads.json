@@ -333,5 +333,15 @@
       },
       "preview": true
     }
-  ]
+  ],
+  "check.request": [
+    { "targets": [{ "tokenId": "aria" }, { "characterId": "char-borin" }], "check": { "kind": "skill", "skill": "perception" } },
+    { "targets": [{ "tokenId": "aria" }], "check": { "kind": "skill", "skill": "intimidation", "ability": "str" }, "dc": 15, "showDc": true },
+    { "targets": [{ "tokenId": "ogre" }], "check": { "kind": "save", "ability": "dex" }, "dc": 12 },
+    { "targets": [{ "tokenId": "ogre" }], "check": { "kind": "ability", "ability": "con" } }
+  ],
+  "stealth.compare": [{}],
+  "stealth.clear": [{ "tokenId": "ilse" }, {}],
+  "surprise.suggest": [{}],
+  "initiative.rollGroup": [{ "mapId": "map-1", "tokenIds": ["goblin-1", "goblin-2"] }]
 }

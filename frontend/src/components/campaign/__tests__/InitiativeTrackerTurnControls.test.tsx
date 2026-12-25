@@ -194,7 +194,7 @@ describe('starting combat', () => {
     expect(hero).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(hero);
     fireEvent.click(within(dialog).getByRole('button', { name: /Start combat/ }));
-    expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['g', 'h'] });
+    expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['h', 'g'] });
   });
 
   it("gives each row the combat list's picture in its leading slot, the lead text the shared lead class", () => {

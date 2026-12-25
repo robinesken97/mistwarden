@@ -19,6 +19,8 @@ const seat = vi.hoisted(() => ({ viewedMapId: 'map-prepared' }));
 const emitInitiativeAdd = vi.fn();
 const rollDice = vi.fn();
 
+// It reads the server (EncounterLine.test.tsx).
+vi.mock('../EncounterLine', () => ({ default: () => null }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     userRole: 'GM',

@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the DM's tools in the initiative panel)
+- The **...** menu of the Initiative tab has **Ask for a check**, **Compare Stealth**, **Award XP** (in a campaign that levels by XP, and offered once as a fight ends) and **Roll for all as groups**, one roll for identical creatures. The Start combat window comes with the surprised creatures switched on and says why. With an encounter budget stored, a line over Start combat says how hard the fight is.
+- **Make DM** stands in a member's menu in the Party tab too.
+
 ### Added (tables and rules of your own books, table rules and house rules)
 - **Administration, Library, Tables and rules** imports three JSON files: the encounter budget a DM rates encounters by, which can be removed again, every roll table of one book, checked before it is stored, and what features of your own books do on a sheet, with a download of what is stored. What the server refuses or warns of is listed.
 - The Rules tab has switches for **Instant death**, **Coins have weight** and **Optional class features**, and a choice for **Material components**: Off, Costly or All. All start as before, off.
