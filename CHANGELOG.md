@@ -87,7 +87,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (one line per feature)
 - **An opened spell says its numbers in its description**: behind "your spellcasting ability modifier", "ranged spell attack" and the saving throw stand the sheet's own numbers ("WIS +3 | Disciple of Life +3", "DC 14"). A healing spell has its die in the opened row. A subclass's feature carries its class's symbol.
 
-- **The printed sheet's running text is justified with hyphenation**: features, stories, traits and spell cards alike. The app's text stays flush left.
+- **The printed sheet's running text is justified with hyphenation**: features, stories, traits and spell cards alike. Spells and features carry the app's symbols and the sheet's own numbers in their text. The app's text stays flush left.
 - Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
 - A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
 

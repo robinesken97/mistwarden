@@ -32,9 +32,9 @@ export interface RuleFigures {
   modifier?: readonly BreakdownTerm[];
   /** "a ranged spell attack". */
   attack?: readonly BreakdownTerm[];
-  /** "a Dexterity saving throw": "DC 14". */
-  save?: string;
-  /** "8d6 fire damage", where a feature adds to it. */
+  /** "a Dexterity saving throw": "DC 14", never behind another ability's save or "all saving throws". */
+  save?: { ability: string; text: string };
+  /** "8d6 fire damage", where a feature adds to it; never behind "resistance to fire damage". */
   damage?: Partial<Record<DamageType, readonly BreakdownTerm[]>>;
 }
 
@@ -115,12 +115,13 @@ const FIGURE_RULES: typeof RULES = [
 ];
 
 /** The figure behind a term, taken out of `left`: each is said once in a text. */
-function takeFigure({ text, term }: RuleTextPart, left: RuleFigures): RuleTextPart['figure'] {
+function takeFigure({ text, term }: RuleTextPart, left: RuleFigures, afterDice: boolean): RuleTextPart['figure'] {
   const take = <K extends keyof RuleFigures>(key: K): RuleFigures[K] => { const value = left[key]; delete left[key]; return value; };
   if (term?.kind === 'castingModifier') return take('modifier');
   if (term?.kind === 'spellAttack') return take('attack');
-  if ((term?.kind === 'ability' || term?.kind === 'save') && /saving\s+throws?$/i.test(text)) return take('save');
-  if (term?.kind === 'damage' && left.damage?.[term.key]) {
+  const saves = left.save && (term?.kind === 'ability' ? term.key.startsWith(left.save.ability.slice(0, 3).toLowerCase()) && /saving\s+throws?$/i.test(text) : term?.kind === 'save' && /throw$/i.test(text));
+  if (saves) return take('save')?.text;
+  if (afterDice && term?.kind === 'damage' && left.damage?.[term.key]) {
     const { [term.key]: found, ...rest } = left.damage;
     left.damage = rest;
     return found;
@@ -141,8 +142,10 @@ export function cutRuleTerms(text: string, figures?: RuleFigures): RuleTextPart[
     if (start < at) continue;
     if (start > at) parts.push({ text: text.slice(at, start) });
     const part: RuleTextPart = { text: text.slice(start, end), term };
-    const figure = figures && takeFigure(part, figures);
-    parts.push(figure ? { ...part, figure } : part);
+    const [dice, gap] = parts.slice(-2);
+    const afterDice = parts[parts.length - 1]?.term?.kind === 'dice' || (dice?.term?.kind === 'dice' && !gap?.term && /^\s*$/.test(gap!.text));
+    const figure = figures && takeFigure(part, figures, afterDice);
+    parts.push(figure?.length ? { ...part, figure } : part);
     at = end;
   }
   if (at < text.length) parts.push({ text: text.slice(at) });

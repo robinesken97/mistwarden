@@ -77,7 +77,7 @@ export function RulePart({ text, term, figure }: RuleTextPart) {
     return <><DiceTerm groups={[{ expression: dice }]} tap={false} fontSpace />{text.slice(dice.length)}</>;
   }
   const first = /^\S+/.exec(text)?.[0] ?? text;
-  return <><span data-rule-term={term.kind} className="whitespace-nowrap">{symbolOf(term)}{first}</span>{text.slice(first.length)}</>;
+  return <><span data-rule-term={term.kind} data-damage={term.kind === 'damage' ? term.key : undefined} className="whitespace-nowrap">{symbolOf(term)}{first}</span>{text.slice(first.length)}</>;
 }
 
 /** A plain text, cut once for as long as it stands open. Inline: it stands in the caller's paragraph. */

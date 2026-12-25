@@ -15,12 +15,13 @@
  * Styles: styles/print.css.
  */
 
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { ArrowRightFromLine, CircleStar, Clock, Crosshair, Hand, Hourglass, Ruler, ShieldCheck } from 'lucide-react';
 import { api } from '@/services/api';
 import { useLinkedSpells } from '../components/LibraryLink';
 import { innateEntries } from '../components/SpellcastingBlock';
+import { modifiedDamage } from '../components/useSpellCast';
 import { PrintPages, type PrintBlock, type Section } from './PrintPages';
 import { FeatureSymbol } from './PrintFeatures';
 import { Flow } from './PrintFlow';
@@ -30,7 +31,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { ORDINAL } from '@/utils/featureUses';
 import {
   classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier,
-  hasSpellcasting, sheetAbilityModifier, slotChips, spellcastingAbilityKey, spellIsToPrepare,
+  hasSpellcasting, sheetAbilityModifier, slotChips, spellcastingAbilityKey, spellcastingAbilityModifier, spellIsToPrepare,
 } from '@/utils/rules/fifthEdition';
 import { classPicture, spellSymbol } from '@/utils/libraryRowContent';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -39,6 +40,11 @@ import { originSymbol } from '@/utils/optionIcons';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { castingClasses, spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { collectPrintSpells, otherCastingSheets, type CardWidth, type PaperSize, type PrintSpellRow } from '@/utils/printSpells';
+import { sheetModifiers } from '@/utils/rules/effects';
+import { spellDamage } from '@/utils/spellDice';
+import { spellFigures } from '@/utils/spellFigures';
+import { spellHeal } from '@/utils/spellHeal';
+import type { RuleFigures } from '@/utils/ruleTerms';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
@@ -49,6 +55,8 @@ export interface PrintSpell {
   library: SpellSummary | null;
   /** The text; null when there is none to print (typed by hand, kept from this reader, or not read). */
   text: string | null;
+  /** The sheet's numbers behind the text's words, as the Spells tab says them. */
+  figures: RuleFigures;
   /** The server keeps this spell's text from this reader. */
   withheld: boolean;
   /** What stands at the card's corner: a circle to tick where the class prepares its spells, "Always" for one always prepared. */
@@ -118,6 +126,13 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
   // A feature's own spell always says so; else two of classes and feats do.
   const several = innate.length > 0 || new Set([...castingClasses(data).map((c) => c.name), ...sources].filter(Boolean)).size > 1;
   const abilities = new Set(sheets.map((s) => s.spellcasting?.ability)).size > 1;
+  const mods = sheetModifiers(data);
+  const figuresOf = (row: PrintSpellRow, library: SpellSummary | undefined, sheet: FifthEditionCharacterData): RuleFigures => {
+    const at = { higherLevel: library?.higherLevel, spellLevel: row.level, slotLevel: null };
+    const healed = library?.healing && spellHeal({ ...at, healing: library.healing, abilityMod: spellcastingAbilityModifier(sheet), mods, school: library.school, classes: library.classes, data: sheet });
+    const damage = library?.damage ? modifiedDamage(spellDamage({ ...at, damage: library.damage, scaledDamage: library.scaledDamage, characterLevel: data.level ?? 1 }), row, library, row.level, sheet, mods) : [];
+    return spellFigures(sheet, library ?? null, healed ? healed.terms : [], damage);
+  };
   const spells = rows.map((row, i): PrintSpell => {
     const library = resolved[i];
     const full = library ? byId.get(library.id)?.data : undefined;
@@ -128,6 +143,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
       row,
       library: library ?? null,
       text: full?.description ?? row.description ?? null,
+      figures: figuresOf(row, library ?? undefined, sheet),
       withheld: !!full && full.description === null,
       tick: row.level === 0 || row.from ? undefined : row.alwaysPrepared ? 'always' : toPrepare ? 'circle' : undefined,
       cast: several ? {
@@ -210,6 +226,9 @@ function CastLine({ cast }: { cast: NonNullable<PrintSpell['cast']> }) {
 /** `span`: the card's width in sixths of the page. */
 function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
   const facts = stats(spell);
+  // The same object while its numbers stay: a page is drawn many times while it is measured.
+  const figuresKey = JSON.stringify(spell.figures);
+  const figures = useMemo(() => JSON.parse(figuresKey) as RuleFigures, [figuresKey]);
   return (
     <article className="pp-card" data-spell-card data-span={span} data-tick={spell.tick}>
       <div className="pp-card-head">
@@ -229,7 +248,7 @@ function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
       )}
       {spell.cast && <CastLine cast={spell.cast} />}
       <div className="pp-card-text">
-        {spell.text && (span < 3 ? <Markdown>{spell.text}</Markdown> : <Flow text={spell.text} always={span === 6} />)}
+        {spell.text && (span < 3 ? <Markdown terms figures={figures}>{spell.text}</Markdown> : <Flow terms figures={figures} text={spell.text} always={span === 6} />)}
         {spell.withheld && <em className="pp-muted">{TEXT_WITHHELD}</em>}
       </div>
     </article>

@@ -25,6 +25,7 @@ import { RING_TONE } from '@/utils/spellKinds';
 import StateIcon from '@/components/ui/StateIcon';
 import RuleText from '@/components/ui/RuleText';
 import type { RuleFigures } from '@/utils/ruleTerms';
+import { spellFigures } from '@/utils/spellFigures';
 import { useAskTwice } from '@/hooks/useAskTwice';
 import api from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -38,7 +39,7 @@ import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
+import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
 import { spellKind } from '@/utils/spellKinds';
 import { higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { ClassMark } from './ClassHead';
@@ -208,13 +209,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const bonus = fifthEditionSpellAttackBonus(castSheet);
   const d20 = `1d20${bonus >= 0 ? '+' : ''}${bonus}`;
   // The description says "your spellcasting ability modifier": the sheet's own numbers stand behind such words (Robin 25.12.).
-  const attackTerms = fifthEditionSpellAttackBreakdown(castSheet).terms.filter((t) => t.amount !== 0);
-  const figuresKey = JSON.stringify({
-    modifier: [...attackTerms.filter((t) => t.kind === 'ability'), ...(cast.heal?.terms ?? [])],
-    ...(linked?.attackType && { attack: attackTerms }),
-    ...(save && { save: `DC ${dc}` }),
-    damage: Object.fromEntries(cast.damage.flatMap((part) => (part.terms.length ? [[part.type.toLowerCase(), part.terms]] : []))),
-  } satisfies RuleFigures);
+  const figuresKey = JSON.stringify(spellFigures(castSheet, linked, cast.heal?.terms ?? [], cast.damage));
   const figures = useMemo(() => JSON.parse(figuresKey) as RuleFigures, [figuresKey]);
   const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
   // While it runs, the same button ends it (so the focus stays on it), and casting again stands in the opened row.
