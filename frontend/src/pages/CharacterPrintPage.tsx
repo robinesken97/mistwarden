@@ -20,7 +20,7 @@ import { Sep } from '@/components/character/builder/ui';
 import { TABLE_CARD } from '@/constants/layout';
 import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
-import ChoiceSegments, { SEGMENT_ON_LILAC } from '@/components/ui/ChoiceSegments';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -35,7 +35,6 @@ import '@/styles/print.css';
 type Part = 'sheet' | 'spells' | 'both';
 const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both']] as const;
 const LAYOUTS = [['cards', 'Cards'], ['list', 'List']] as const;
-const CHOSEN = { sheet: SEGMENT_ON_LILAC, spells: SEGMENT_ON_LILAC, both: SEGMENT_ON_LILAC, cards: SEGMENT_ON_LILAC, list: SEGMENT_ON_LILAC };
 
 const pick = <T extends string>(value: string | null, options: readonly (readonly [T, string])[], fallback: T): T =>
   (options.find(([v]) => v === value)?.[0] ?? fallback);
@@ -121,7 +120,7 @@ function PrintView({ character }: { character: Character }) {
           />
           <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:items-end">
             <div className="md:w-80">
-              <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} chosenClass={CHOSEN} />
+              <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
             </div>
             <div className="md:w-50">
               <ChoiceSegments
@@ -130,7 +129,6 @@ function PrintView({ character }: { character: Character }) {
                 options={LAYOUTS}
                 onChange={(v) => set('layout', v)}
                 disabled={part === 'sheet'}
-                chosenClass={CHOSEN}
               />
             </div>
             <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className="md:ml-auto">
