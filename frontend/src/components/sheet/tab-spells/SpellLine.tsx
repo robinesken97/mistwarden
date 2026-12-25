@@ -187,6 +187,10 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
     'aria-disabled': undefined, disabled: false, title: undefined, onClick: live.endConcentration, onKeyDown: undefined, children: <span className={TRIM}>End</span>,
   }) : null;
 
+  // At the end of the opened row, with what else is pressed there: beside Cast it squeezes the second line.
+  const dots = !prepare && place ? <RowMore name={spell.name} menuKey={rowKey} open={!!menu} onPress={rows.toggleMenu} /> : null;
+  const removable = !!live?.changeSpells && !innate;
+
   // All of it in the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
   const body = (
     <div className="flex flex-col gap-3">
@@ -214,11 +218,16 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
       {live && spell.concentration && (running
         ? <p className={cn(TRIM, 'text-ink-muted')}>Concentrating on this spell.</p>
         : <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>)}
-      {live?.changeSpells && !innate && (
-        <SheetRowButton className="mt-1 w-auto! self-start px-4! text-danger-ink!" onBlur={remove.reset}
-          onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>
-          {remove.asking ? 'Confirm?' : 'Remove'}
-        </SheetRowButton>
+      {(removable || dots) && (
+        <div className="mt-1 flex items-center gap-2">
+          {removable && (
+            <SheetRowButton className="w-auto! px-4! text-danger-ink!" onBlur={remove.reset}
+              onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>
+              {remove.asking ? 'Confirm?' : 'Remove'}
+            </SheetRowButton>
+          )}
+          {dots}
+        </div>
       )}
     </div>
   );
@@ -231,13 +240,11 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
       </span>
     )
   ) : button ? <span className="contents [&>button]:w-18! [&>button]:px-0! [&>button]:text-sm!">{end ?? button}</span> : undefined;
-  // In the opened row, as an item's: the menu's 44 px hang over the title line.
-  const dots = !prepare && open && place ? <span className="-my-2 -mr-2 flex"><RowMore name={spell.name} menuKey={rowKey} open={!!menu} onPress={rows.toggleMenu} /></span> : null;
 
   return (
     <>
       <SheetRow symbol={<SpellSymbol row={row} />} tone={tone} aiming={aiming} mark={markOf(time)} title={spell.name}
-        parts={parts} trailing={dots ? <>{trailing}{dots}</> : trailing} menuKey={!prepare && place ? rowKey : undefined} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
+        parts={parts} trailing={trailing} menuKey={!prepare && place ? rowKey : undefined} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}
       {menu && place && (

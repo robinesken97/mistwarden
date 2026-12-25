@@ -16,6 +16,7 @@ const h = vi.hoisted(() => {
     userRole: 'GM' as string,
     currentMap: null as unknown,
     status: 'ACTIVE' as string,
+    playersMayDraw: false,
     memberships: [] as Array<{ userId: string; role: string; user: { displayName: string } }>,
     characters: [] as Array<{ id: string; userId: string; name: string }>,
   };
@@ -60,6 +61,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const campaign = {
     id: 'campaign-1', name: 'Test', spiritLayerEnabled: false,
     get status() { return h.state.status; },
+    get playersMayDraw() { return h.state.playersMayDraw; },
     get memberships() { return h.state.memberships; },
     get characters() { return h.state.characters; },
   };
@@ -101,6 +103,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitMapPing: record('map.ping'),
     fireTrigger: (payload: unknown) => h.fireTrigger(payload),
     // Drawings are sent with an acknowledgement, which these give at once.
+    addArea: (payload: unknown) => { h.sent.push(['area:add', payload]); return Promise.resolve({ ok: true }); },
     addDrawing: (payload: unknown) => { h.sent.push(['drawing:add', payload]); return Promise.resolve({ ok: true, id: 'drawing-1' }); },
     onAreasState: (cb: (data: never) => void) => { h.raw.on('areas:state', cb); },
     moveArea: (payload: unknown) => { h.sent.push(['area.move', payload]); return Promise.resolve({ ok: true, moved: false, reach: { feet: 30, cost: 'bonus' }, result: { to: { x: 0, y: 0 }, anchor: { x: 0, y: 0 }, movedFt: 15, rammed: null, stoppedBy: null } }); },
@@ -134,6 +137,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cancelTargets, chooseTargets } from '@/stores/targetStore';
@@ -381,5 +385,20 @@ describe('Set off on a tapped trigger', () => {
     tapArea({ clientX: 700, clientY: 500 });
     expect(h.sent.filter(([e]) => e === 'area.move')).toEqual([]);
     act(cancelTargets);
+  });
+});
+
+describe('the Spell area tool for a player with no token and no sheet here', () => {
+  it('offers From spell, the look and Place for everyone, on at first, and places for the table', async () => {
+    h.set({ userRole: 'PLAYER', currentMap: mapWith(), status: 'ACTIVE', playersMayDraw: true, memberships: [], characters: [] });
+    render(<QueryClientProvider client={new QueryClient()}><MapCanvas /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+
+    expect(screen.getByText('It shows an area on the map and spends nothing.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /From spell/ })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Place for everyone' }).getAttribute('aria-checked')).toBe('true');
+    const pen = contact('pen', 1);
+    await act(async () => { pen.down(surface(), { clientX: 300, clientY: 300 }); pen.up(surface(), { clientX: 300, clientY: 300 }); });
+    expect(h.sent.find(([event]) => event === 'area:add')?.[1]).toMatchObject({ mapId: 'map-a', area: { audience: 'ALL', shape: 'sphere' } });
   });
 });

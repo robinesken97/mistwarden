@@ -38,6 +38,12 @@ const TILES: Array<[string, Paint]> = [
       mark('text', '#ffffff', [[60, 60]], { text: 'Ambush', width: 6 }),
     ], layer: 'MARKUP', showGmOnly: true, cache: createDrawingCache(),
   }, vp)],
+  ['Eigene Fläche', (ctx, vp) => drawAreas(ctx, {
+    areas: [{
+      id: 'own', authorId: 'p1', audience: 'ALL', shape: 'sphere', anchorX: 210, anchorY: 140, angle: 0, sizeFt: 10, widthFt: null, exact: true, element: 'fire',
+      animated: false, label: 'Fireball', kind: 'area', followTokenId: null, createdAt: '2026-01-01T00:00:00.000Z',
+    } as unknown as MapArea], frame: FRAME, showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
+  }, vp)],
   ['Lineal', (ctx, vp) => drawRuler(ctx, { origin: { x: 0, y: 0 }, target: { x: 3, y: 2 }, color: 'amber', feetPerSquare: 5, diagonalRule: 'flat' }, vp)],
   ['Ping', (ctx, vp) => drawPings(ctx, { pings: [{ id: 'p', x: 210, y: 140, name: 'Maren', color: '#a78bfa', startedAt: 0 }], now: 500, reducedMotion: false }, vp)],
   ['Schablone beim Zielen', (ctx, vp) => { aim('cone', { x: 230, y: 100 }, { x: 70, y: 175 })(ctx, vp); aim('line', { x: 390, y: 180 }, { x: 70, y: 245 })(ctx, vp); }],
