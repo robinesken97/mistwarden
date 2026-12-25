@@ -34,13 +34,13 @@ const COPY_KINDS: Record<string, SceneCopyKind> = { duplicate: 'duplicate', temp
 
 /** What a state presses once the panel is drawn. */
 const STEPS: Record<string, Array<{ name: string; row?: string }>> = {
-  templates: [{ name: 'Templates2' }],  // the tab's text is its label and its count
-  duplicate: [{ name: 'More for Crypt', row: 'Duplicate…' }],
-  template: [{ name: 'More for Crypt', row: 'Save as template…' }],
-  create: [{ name: 'New scene' }],
-  edit: [{ name: 'More for Crypt', row: 'Edit…' }],
-  move: [{ name: 'More for Crypt', row: 'Move to folder…' }],
-  delete: [{ name: 'More for Crypt', row: 'Delete…' }],
+  templates: [{ name: 'Templates, 2' }],
+  duplicate: [{ name: 'More for Crypt', row: 'Duplicate' }],
+  template: [{ name: 'More for Crypt', row: 'Save as template' }],
+  create: [{ name: 'New scene', row: 'New scene' }],
+  edit: [{ name: 'More for Crypt', row: 'Edit' }],
+  move: [{ name: 'More for Crypt', row: 'Move to folder' }],
+  delete: [{ name: 'More for Crypt', row: 'Delete' }],
 };
 
 function Manager() {
