@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (sheet: attacks, actions and opened rows)
+- Hooves, horns and tails have their own symbol, also in the log; a carried weapon shows the Inventory's picture; Divine Smite is no longer offered under an Unarmed Strike; a damage type typed behind the dice also reaches a token's attack; at 0 hit points the actions are dimmed like the attacks; an opened row keeps one distance to its group heads and its buttons stand out.
+
 ### Added (adventuring gear)
 - What the SRD 5.1 adventuring gear does is in the code: lights, caltrops, ball bearings, the hunting trap, manacles, rope, the net and the flasks and vials. A **Lamp** placed from the DM's light presets now reaches 45 feet (15 bright, 30 more dim); one placed before keeps its light.
 - The server can use a healer's kit (a dying creature is stable, one of ten uses spent) and antitoxin (advantage on saves against poison for an hour, one vial spent), through the new event `item.use`. No screen uses it yet.

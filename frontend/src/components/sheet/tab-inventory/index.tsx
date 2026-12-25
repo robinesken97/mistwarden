@@ -41,7 +41,7 @@ import { equipProficiency } from '@/utils/equipProficiency';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
-import { carriedSymbol, itemDisplayName, itemSourceTitle, type MetaPart } from '@/utils/libraryRowContent';
+import { carriedSymbol, itemDisplayName, itemSourceTitle, type MetaPart, carriedGlyph } from '@/utils/libraryRowContent';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { statTerms } from '@/utils/rules/effects';
@@ -52,7 +52,6 @@ import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import type { TabProps } from '../types';
 import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponOf, type GroupId, type Spot } from './model';
-import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
 import '@/styles/note-markdown.css';
 
 type Linked = ItemSummary | null | undefined;
@@ -65,8 +64,6 @@ const COINS: Array<{ key: Coin; name: string }> = [
 ];
 const key = (name: string) => name.trim().toLowerCase();
 
-/** The row's symbol: the kind's, but a javelin or spear shows the spear, as the sheet's attacks do. */
-const glyphOf = (row: InventoryItem, linked: Linked) => (/javelin|spear\b/i.test(row.name) ? spear : carriedSymbol(row, linked).src);
 
 /** What "Use" does on a row. `off`: no charge left. `opens`: the opened row holds the choice. */
 interface Press { label: string; verb: 'Drink' | 'Use'; off?: boolean; opens?: boolean; press: () => void }
@@ -436,7 +433,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     return (
       <SheetRow
         key={rowKey}
-        symbol={<SymbolGlyph src={glyphOf(row, link)} />}
+        symbol={<SymbolGlyph src={carriedGlyph(row, link)} />}
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
         warnings={warningsOf(group, index)}
@@ -470,7 +467,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); answered(row.name); setAskingPlace(null); } }}>
         <div className="flex items-center gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary [&>svg]:size-5">
-            <SymbolGlyph src={glyphOf(row, linked[index])} />
+            <SymbolGlyph src={carriedGlyph(row, linked[index])} />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <p role="alert" className={cn(CAP, 'text-base font-semibold text-ink')}>{`${conflict.reason[0].toUpperCase()}${conflict.reason.slice(1)}`}</p>
