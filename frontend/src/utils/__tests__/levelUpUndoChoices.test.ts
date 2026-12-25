@@ -16,6 +16,9 @@ const sheet = (): FifthEditionCharacterData => ({
   choices: [pick('beast speech'), pick("devil's sight")],
 }) as unknown as FifthEditionCharacterData;
 
+/** As the server gives it back: no part of it shared with another. */
+const asStored = <X,>(value: X): X => JSON.parse(JSON.stringify(value)) as X;
+
 /** The level taken with the choice steps, as the save stores it. */
 function levelled(...steps: [ChoiceStep, ...ChoiceStep[]]) {
   const before = sheet();
@@ -27,7 +30,7 @@ function levelled(...steps: [ChoiceStep, ...ChoiceStep[]]) {
 }
 const feature = (data: FifthEditionCharacterData, name: string) => (data.featuresAndTraits as Array<{ name: string; uses?: { used: number } }>).find((f) => f.name === name)!;
 const spend = (data: FifthEditionCharacterData, name: string): FifthEditionCharacterData => {
-  const copy = structuredClone(data);
+  const copy = asStored(data);
   feature(copy, name).uses!.used += 1;
   return copy;
 };
@@ -54,7 +57,7 @@ describe('Undo after an exchange', () => {
 
 describe('a feature row a level-up changed', () => {
   const raised = (): FifthEditionCharacterData => {
-    const data = structuredClone(sheet()) as unknown as { featuresAndTraits: Array<{ uses?: { max: number } }> };
+    const data = asStored(sheet()) as unknown as { featuresAndTraits: Array<{ uses?: { max: number } }> };
     data.featuresAndTraits[1].uses!.max = 3;
     return data as unknown as FifthEditionCharacterData;
   };
@@ -70,10 +73,10 @@ describe('a feature row a level-up changed', () => {
   });
 
   it('loses its raise on Undo though its text was edited, and refuses to apply over a count changed by hand', () => {
-    const applied = structuredClone(applyLevelUp(sheet(), entry)) as unknown as { featuresAndTraits: Array<Record<string, unknown>> };
+    const applied = asStored(applyLevelUp(sheet(), entry)) as unknown as { featuresAndTraits: Array<Record<string, unknown>> };
     applied.featuresAndTraits[1].description = 'From the harbour.';
     expect(undoLastLevelUp(applied as never)).toMatchObject({ kept: [], sheet: { featuresAndTraits: [{}, { description: 'From the harbour.', uses: { max: 2 } }, {}, {}] } });
-    const byHand = structuredClone(sheet()) as unknown as { featuresAndTraits: Array<{ uses: { max: number } }> };
+    const byHand = asStored(sheet()) as unknown as { featuresAndTraits: Array<{ uses: { max: number } }> };
     byHand.featuresAndTraits[1].uses.max = 5;
     expect(() => applyLevelUp(byHand as never, entry)).toThrow(StaleLevelUpError);
   });

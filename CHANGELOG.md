@@ -4,11 +4,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (picks at a level-up and in the Character Builder)
+- A pick that no longer fits is left out with its reason, and every other pick stays. Changing the class drops the exchanges made for the class before.
+- **Undo** after an exchange gives the replaced options back, and uses spent since stay spent on their own features.
+- Changing a Hunter's option leaves Volley, Whirlwind Attack and the ranger's other options alone, and a rogue's own Uncanny Dodge or Evasion is no longer taken for one of them.
+
 ### Added (class features up to 10th level)
 - **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
 - **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
 - **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
-- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells. The Character Builder offers them for a bard built at a higher level.
 - **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
 
 ### Fixed (small server points)

@@ -493,10 +493,14 @@ export function offersOf(features: ReadonlyArray<{ name: string; origin: Feature
   });
 }
 
+/** The ability a class's spells are cast with where the SRD table lacks the class: the library's word, kept on each row. */
+export const rowSpellAbility = (className: string, prog: Pick<ClassProgression, 'spellcastingAbility'>): AbilityKey | undefined =>
+  (classSpellAbility(className) ? undefined : sheetSpellAbility({ spellcasting: { ability: prog.spellcastingAbility } }));
+
 /** "Bonus Cantrip: add 1 cantrip, from the Druid list". */
-export function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
+export function offerLine(feature: string, pick: { count: number; level: number; list?: string; withinKnown?: true }): string {
   const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
-  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}${pick.withinKnown ? ', counted in the spells known' : ''}`;
 }
 
 /**
@@ -747,8 +751,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
     .flatMap((o) => (o.cantrips ?? []).map((name) => [name, o.ability] as const)));
   const spells = [...(choices.spells ?? []), ...[...given].filter(([n]) => !knownCantrips.has(n.trim().toLowerCase())).map(([name, ability]) => ({ name, level: 0, ...(ability && { ability }) }))];
   // Always-prepared spells of the class's features up to its new level (Domain Spells): the class's own row where the sheet or the player's choices have one, else a new one.
-  // The ability its spells are cast with, for a class the SRD table lacks: the library's word, kept on each row.
-  const ability = classSpellAbility(levelled.name) ? undefined : sheetSpellAbility({ spellcasting: { ability: prog.spellcastingAbility } });
+  const ability = rowSpellAbility(levelled.name, prog);
   const always = alwaysPreparedSpells(features, { name: levelled.name, subclass: subclassName, level: preview.classLevel, casterKind: prog.casterKind, ability }, choices.mappings ?? [], choices.spellLibrary, choices.edition);
   const swap = choices.replaceSpell;
   const givenUp = swap && replaceableSpells(sheet, levelled.name, choices.classes).find((r) => r.index === swap.index && sameName(r.spell.name, swap.name))?.spell;

@@ -6,6 +6,7 @@
 //   ?step=class|hp|features|asi|spells|summary  the step to open (default class),
 //          with the choices before it made by pressing the window's own buttons
 //   ?lv=4     Bard 3 to 4: the ability scores step
+//   ?lv=10    Bard 9 to 10: Magical Secrets on the spells step
 //   ?c=multi  Fighter taken as a new class
 //   ?c=split  a sheet that records no levels per class
 //   ?c=pal    Paladin 2 / Sorcerer 1, a Sorcerer level (a spell can be replaced); ?c=third takes Fighter as a third class
@@ -91,7 +92,7 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
     : name === 'Bard'
     ? {
       hitDie, savingThrows: ['dexterity', 'charisma'], casterKind: 'full', spellcastingAbility: 'charisma', subclassTitle: 'Bard College', subclassLevel: 3,
-      levels: levels({ 1: ['Spellcasting', 'Bardic Inspiration'], 2: ['Jack of All Trades', 'Song of Rest'], 3: ['Bard College', 'Expertise'], 4: ['Ability Score Improvement'] })
+      levels: levels({ 1: ['Spellcasting', 'Bardic Inspiration'], 2: ['Jack of All Trades', 'Song of Rest'], 3: ['Bard College', 'Expertise'], 4: ['Ability Score Improvement'], 10: ['Magical Secrets'] })
         .map((l, i) => ({ ...l, cantripsKnown: i < 3 ? 2 : 3, spellsKnown: BARD_KNOWN[i] })),
     }
     : name === 'Fighter'

@@ -30,7 +30,7 @@ import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 import { applyGrants, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { ASI_FEATURE, addSpells, offerFromList, offersOf, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
@@ -441,8 +441,8 @@ export function previewBuild(state: BuilderState, ctx: BuildContext): { sheet?: 
   try { return build(PREVIEW_STARTER, state, ctx); } catch { return { offers: [], lessons: [] }; }
 }
 
-/** A spell lesson of the species or a feat (`key`: owner and feature, numbered from the second time on). */
-export type Lesson = LearnOffer & { key: string; owner: string; from: 'species' | 'feat' };
+/** A spell lesson of the species, a feat or the class with its subclass (`key`: owner and feature, numbered from the second time on). */
+export type Lesson = LearnOffer & { key: string; owner: string; from: 'species' | 'feat' | 'class' };
 
 /** What a lesson teaches: the cantrips it gives outright and, up to its count, the spells picked for it. */
 export function lessonSpells(lesson: Lesson, state: BuilderState): BuilderState['spells'] {
@@ -517,6 +517,9 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   // Whose features may teach a spell: the species' and the feats', those of an improvement added below.
   const teachers = features.map((f, i) => ({ name: f.name, origin: featureOrigins[i] })).filter((t) => t.origin.kind === 'species' || t.origin.kind === 'feat');
 
+  // What the class's and the subclass's own features teach at the level they come (Magical Secrets, Bonus Cantrip), with whose they are.
+  const classLessons: Array<{ offer: LearnOffer; owner: string }> = [];
+
   // The class: each level through the level-up engine, the first at the die's maximum, the rest at its average.
   const level = Math.max(1, Math.min(20, state.cls?.level ?? 1));
   if (ctx.cls && state.cls) {
@@ -536,6 +539,10 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
         ...(ctx.edition ? { edition: ctx.edition } : {}),
         ...(ctx.mappings ? { mappings: ctx.mappings } : {}),
       };
+      for (const offer of learnOffers(sheet, { ...choices, feat: undefined })) {
+        const ofSubclass = ctx.subclass?.progression.features.some((f) => f.name === offer.feature);
+        classLessons.push({ offer, owner: ofSubclass ? ctx.subclass!.name : ctx.cls.name });
+      }
       sheet = levelUp(sheet, choices).sheet;
     }
     // A built character has no level-up to undo.
@@ -566,13 +573,16 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
 
   // What the species and the feats teach: the cantrips given outright and the spells picked, with the lesson's ability.
   const times: Record<string, number> = {};
-  const lessons: Lesson[] = teachers.flatMap((t) => offersOf([t], ctx.mappings ?? []).map((o) => {
-    // A feat taken twice teaches twice: the second lesson has a key of its own.
-    const name = `${t.origin.owner}:${t.name}`;
+  const lessons: Lesson[] = [
+    ...teachers.flatMap((t) => offersOf([t], ctx.mappings ?? []).map((offer) => ({ offer, owner: t.origin.owner!, from: t.origin.kind as Lesson['from'] }))),
+    ...classLessons.map((l) => ({ ...l, from: 'class' as const })),
+  ].map(({ offer, owner, from }) => {
+    // A feat taken twice teaches twice, and Magical Secrets comes at three levels: from the second on a lesson has a key of its own.
+    const name = `${owner}:${offer.feature}`;
     const n = (times[name] = (times[name] ?? 0) + 1);
     const key = n > 1 ? `${name}:${n}` : name;
-    return { ...offerFromList(o, state.lessons?.[key]?.list, true), key, owner: t.origin.owner!, from: t.origin.kind as Lesson['from'] };
-  }));
+    return { ...offerFromList(offer, state.lessons?.[key]?.list, from !== 'class'), key, owner, from };
+  });
   // A lesson's spell replaces the class's row of the same name (chosen or given), with the lesson's ability; a second lesson, and a spell always prepared, keep theirs.
   const low = (n: string) => n.trim().toLowerCase();
   const taught = new Set((sheet.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => low(s.name)));
@@ -586,7 +596,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
       ...held,
       ...(held.cantrips && { cantrips: held.cantrips.filter((n) => !names.has(low(n))) }),
       ...(held.spells && { spells: held.spells.filter((s) => !names.has(low(s.name))) }),
-    }, spells);
+    }, spells, ...(lesson.from === 'class' && ctx.cls ? [ctx.cls.name, rowSpellAbility(ctx.cls.name, ctx.cls.progression)] as const : []));
   }
 
   // Proficiencies and every total that follows from them, written once.

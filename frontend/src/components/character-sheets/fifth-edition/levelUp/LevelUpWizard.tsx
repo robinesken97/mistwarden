@@ -51,6 +51,7 @@ import { cn } from '@/utils/cn';
 import { classListSpells, levelInWords } from '@/utils/spells';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { ORDINAL } from '@/utils/featureUses';
+import { rowKey } from '@/utils/rules/sheetChanges';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
@@ -534,6 +535,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             onPick={() => setSpellsBefore(spells)}
             maxLevel={pickerLevel}
             offers={picks.map((o) => offerLine(o.feature, o.pick!))}
+            counted={picks.every((o) => o.pick!.withinKnown)}
             lists={picks.flatMap((o) => (o.pick!.lists ? [{ feature: o.feature, value: o.pick!.list!, options: o.pick!.lists }] : []))}
             // The spells picked from the old list go with it, and no other lesson's.
             onList={(feature, list) => { setListOf((l) => ({ ...l, [feature]: list })); setSpells((all) => all.filter((s) => s.lesson !== feature)); }}
@@ -572,7 +574,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           subtitle={pickerSubtitle(name, sheet)}
           phoneSheetHandle={false}
           maxLevel={pickerLevel}
-          initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
+          // One level to pick from opens at it; "up to" a higher one (Magical Secrets) opens at all of them.
+          initialLevel={picks.length === 1 && picks[0].pick!.level <= 1 ? picks[0].pick!.level : undefined}
           classLists={spellLists}
           only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name)).map((x) => x.id))}
           onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
@@ -967,7 +970,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   );
 }
 
-function SpellsStep({ campaignId, before, after, className, preview, known, onSheet, spells, onChange, onPick, maxLevel, offers, lists, onList, replaceable, swap, onReplace, onKeep }: {
+function SpellsStep({ campaignId, before, after, className, preview, known, onSheet, spells, onChange, onPick, maxLevel, offers, counted, lists, onList, replaceable, swap, onReplace, onKeep }: {
   campaignId: string | null;
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
@@ -982,6 +985,8 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
   maxLevel: number;
   /** What the new features let the character pick, one line each. */
   offers: string[];
+  /** Every one of them within the class table's own count. */
+  counted: boolean;
   /** The lessons that ask for a class list first. */
   lists: Array<{ feature: string; value: string; options: string[] }>;
   onList: (feature: string, list: string) => void;
@@ -1012,8 +1017,8 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
     ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', icon: BookOpen, was: known.spells, now: preview.spellsKnown }] : []),
     { key: 'max', label: 'New spells up to', icon: Gem, now: maxLevel ? ORDINAL[maxLevel - 1] : 'Cantrips' },
   ];
-  // The class's own count of new ones; a feature's lesson adds to it in its own line, so none is named then.
-  const expected = offers.length ? 0 : Math.max(0, (preview?.spellsKnown ?? 0) - known.spells) + Math.max(0, (preview?.cantripsKnown ?? 0) - known.cantrips);
+  // The class's own count of new ones; a feature's lesson on top of it has its own line, so none is named then.
+  const expected = !counted ? 0 : Math.max(0, (preview?.spellsKnown ?? 0) - known.spells) + Math.max(0, (preview?.cantripsKnown ?? 0) - known.cantrips);
   return (
     <StepColumns halves aside={(
       <RowGroup title={preview ? `At level ${preview.level}` : 'At this level'} icon={LevelIcon}>
@@ -1124,7 +1129,9 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   if (!prepared?.entry || !prepared.after) return <StepColumns><p className={PROSE}>{prepared?.error ?? 'Choose a class first.'}</p></StepColumns>;
   const { entry, after } = prepared;
   const chosen = (entry.choices ?? {}) as { hp?: string; subclass?: string; asi?: Record<string, number>; feat?: string; spells?: string[]; replacedSpell?: { from: string; to: string } };
-  const added = (after.featuresAndTraits ?? []).slice((sheet.featuresAndTraits ?? []).length).map((f) => (typeof f === 'string' ? f : f.name));
+  // By what the sheet had, not by the list's length: an exchange takes one out and brings one.
+  const had = (sheet.featuresAndTraits ?? []).map(rowKey);
+  const added = (after.featuresAndTraits ?? []).filter((f) => { const at = had.indexOf(rowKey(f)); if (at >= 0) had.splice(at, 1); return at < 0; }).map((f) => (typeof f === 'string' ? f : f.name));
   // A pool each, never a sum: a new class's first die stands beside the others, not on top of them.
   const pools = after.hitDice ?? [];
   const hitDice = pools.map((pool, i) => {
