@@ -15,5 +15,5 @@ export function characterRing({ name, tokenImageUrl }: { name: string; tokenImag
 /** Each class with its symbol before the word, to be spread into a second line (facts). Empty where the sheet names none. */
 export const classFacts = (classes: Array<{ name: string; level: number }> | undefined) =>
   (classes ?? []).map((c) => (
-    <span className="font-semibold text-ink"><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>
+    <span className="font-semibold text-ink [&>span:first-child]:text-brand-ink"><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>
   ));
