@@ -48,7 +48,7 @@ import { visibleFrom } from './spellLibrary';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
 import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
-import { withBestSpellAbility } from '../utils/rules/spellAbility';
+import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, gearLeft, healersKitOn, spendGear, usedGearOf,
@@ -203,7 +203,7 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (level === null) return refuse(`The level of ${spellName} is not known: add it to the scroll or the Spell Library`);
 
   // On the reader's class list: the library's lists say; the GM's word wins, and decides where the library says nothing.
-  const listed = library ? onClassList(library.classes, readerClasses(sheet)) : null;
+  const listed = library ? onClassList(spellLists(sheet, { name: spellName, classes: library.classes }), readerClasses(sheet)) : null;
   const gmWord = actor.role === 'GM' ? data.onClassList : undefined;
   const onList = gmWord ?? listed ?? data.onClassList ?? true;
   const warning = gmWord === undefined && listed === null ? { warning: `The library does not say which class lists hold ${spellName}: read as on the reader's` } : {};

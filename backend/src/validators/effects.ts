@@ -37,6 +37,8 @@ import {
   SENSES,
   ATTACK_ONS,
   ATTACK_IGNORES,
+  HEAL_NOT_ON,
+  HEAL_TARGETS,
   SHEET_TAGS,
   STATE_ENDS,
   STATE_KEY,
@@ -55,6 +57,7 @@ import {
 } from '../utils/rules/effects/model';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
+import { LIST_SPELLS_MAX } from '../utils/featureEntries';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 
 /** A value a reader accepts, as the reader returns it; anything else is an issue. */
@@ -173,6 +176,15 @@ const modifierUnion = z.discriminatedUnion('kind', [
       when: z.array(z.enum(SHEET_TAGS)).min(1).max(SHEET_TAGS.length).optional(),
     }),
   }),
+  // A feature that heals when it is used (effects/heal.ts): dice and a number, or points its user chooses.
+  z.object({
+    kind: z.literal('heal'), dice: diceFormula.optional(), amount: formulaSchema.optional(), points: z.union([z.literal('pool'), formulaSchema]).optional(),
+    to: z.enum(HEAL_TARGETS), feet: whole(5, 1000).optional(), atMostHalf: z.literal(true).optional(),
+    notOn: z.array(z.enum(HEAL_NOT_ON)).min(1).max(HEAL_NOT_ON.length).optional(), temp: z.literal(true).optional(), action: z.enum(['action', 'bonus']),
+    cost: fromReader(readFeatureCost, 'cost').optional(), cure: whole(1, 100).optional(),
+  }).strict()
+    .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
+    .refine((m) => m.points !== undefined || (m.to !== 'several' && m.cure === undefined), { message: 'Only chosen points are shared out or end a disease' }),
   // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
   z.object({
     kind: z.literal('rest'),
@@ -340,10 +352,16 @@ export function asOneValue<T>(schema: z.ZodType<T>) {
   });
 }
 
+/** Spells a feature adds to a class's spell list, by name. */
+export const listSpellsSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(LIST_SPELLS_MAX);
+
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
   origin: z.object({ kind: z.enum(FEATURE_KINDS).refine((k) => k !== 'spell', { message: 'A feature does not come from a spell' }), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
+  // Spells the feature adds to its class's spell list, and the class feature an optional one replaced.
+  listSpells: listSpellsSchema.optional(),
+  replaces: shortText.trim().min(1).max(120).optional(),
   blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
 };
 

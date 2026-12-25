@@ -487,6 +487,11 @@ export const SOCKET_CEILINGS = {
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
   'item.identify.ask': gmEvent('questions about items'),
+  // A feature that heals (services/featureHeal.ts): it rolls dice and writes sheets.
+  'feature.heal': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many healings at once. Wait a moment, then try again.',
+  },
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
   // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.

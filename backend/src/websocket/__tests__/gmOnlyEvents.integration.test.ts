@@ -26,6 +26,7 @@ import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } fr
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 import { RateLimiter } from '../shared';
@@ -407,12 +408,19 @@ describe('the DM, sending the same payloads', () => {
 /** Events the server sends to the DMs alone, whoever set them off (services/itemSecrets.ts). */
 describe('what only the DM is sent of an item its player does not know', () => {
   it('a player\'s question and a changed list reach the DM, and neither the player nor a spectator', async () => {
+    // Members of their own: the tests above come close to how often one user may join a campaign in ten seconds.
+    const [dmId, ownerId, watcherId] = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await prisma.user.create({ data: { email: `itemonly-${role}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: role } });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
     const hero = await prisma.character.create({
-      data: { userId: userIds[1], campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: { inventory: [{ name: 'Odd ring' }] } },
+      data: { userId: ownerId, campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: { inventory: [{ name: 'Odd ring' }] } },
     });
-    const gm = await server.connectAndAuth(cookies.GM, campaignId);
-    const player = await server.connectAndAuth(cookies.PLAYER, campaignId);
-    const spectator = await server.connectAndAuth(cookies.SPECTATOR, campaignId);
+    const gm = await server.connectAndAuth(await server.loginAs(dmId), campaignId);
+    const player = await server.connectAndAuth(await server.loginAs(ownerId), campaignId);
+    const spectator = await server.connectAndAuth(await server.loginAs(watcherId), campaignId);
     const heard = [record(player), record(spectator)];
 
     const asked = waitForEvent(gm, 'item.identify.asked');
@@ -421,6 +429,9 @@ describe('what only the DM is sent of an item its player does not know', () => {
     const changed = waitForEvent(gm, 'item.secrets.changed');
     await tellSecretsChanged(campaignId, hero.id);
     expect(await changed).toEqual({ characterId: hero.id });
+    const notice = waitForEvent(gm, 'item.curse.notice');
+    await tellCurses(campaignId, hero, [{ event: 'notice', payload: { name: 'Odd ring', secretId: hero.id, revealOn: 'attune', why: 'unclear' } }]);
+    expect(await notice).toMatchObject({ characterId: hero.id, name: 'Odd ring' });
     await expectNoEvent(player, 'never-sent', 300);
     expect(heard).toEqual([[], []]);
 

@@ -9,7 +9,7 @@ import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
 import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
 import { changeChoice, listChoices } from '../services/characterChoices';
-import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, withOneBodyArmor } from '../utils/rules/fifthEdition';
+import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -28,7 +28,9 @@ import { inspirationCount } from '../validators/game-systems/fifthEdition.schema
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
 import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
-import { dropItemSecretsOfOthers } from '../services/itemSecrets';
+import { effectsOn } from '../services/effectClock';
+import { dropItemSecretsOfOthers, tellSecretsChanged } from '../services/itemSecrets';
+import { cursesOnSave, tellCurses, type CursesOnSave } from '../services/itemCurses';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
 import { endAreas } from '../services/areaZones';
@@ -51,18 +53,18 @@ import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
-import { hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
+import { collectModifiers, hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { isRaging } from '../utils/rules/effects/turn';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
-import { secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
+import { attunementFullReason, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
 import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
-import { addsLevelUpOrClass, levelUpRefusal } from '../utils/levelUpRules';
+import { addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -105,10 +107,14 @@ function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown):
 async function levelUpRuleRefusal(campaignId: string, storedData: Prisma.JsonValue, nextData: unknown) {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, optionalRules: true } });
   const rules = tableRulesOf(campaign?.rules);
-  const multiclassing = optionalRulesOf(campaign?.optionalRules).multiclassing;
-  // The minimums a class of the campaign's library states itself, read from the list the level-up offers.
-  const own = multiclassing && rules.multiclassMinimums ? classMinimums((await listClasses(campaignId)).classes) : undefined;
-  return levelUpRefusal(rules, multiclassing, readJsonObject(storedData), readJsonObject(nextData as Prisma.JsonValue), own);
+  const { multiclassing, optionalFeatures } = optionalRulesOf(campaign?.optionalRules);
+  const stored = readJsonObject(storedData);
+  const next = readJsonObject(nextData as Prisma.JsonValue);
+  const judgesMinimums = multiclassing && rules.multiclassMinimums;
+  // What a class of the campaign's library states itself (its minimums, its optional features), read from the list the level-up offers.
+  const rows = judgesMinimums || !optionalFeatures ? (await listClasses(campaignId)).classes : [];
+  return levelUpRefusal(rules, multiclassing, stored, next, judgesMinimums ? classMinimums(rows) : undefined)
+    ?? (optionalFeatures ? null : optionalFeatureRefusal(stored, next, rows));
 }
 
 /**
@@ -861,6 +867,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const inventoryOf = (sheet: unknown) => (sheet as { inventory?: unknown } | null)?.inventory;
       const copy = secondCopyAttuned(inventoryOf(character.data), inventoryOf(sheetData));
       if (copy !== null) return res.status(403).json({ error: 'Forbidden', code: 'ATTUNED_TO_A_COPY', message: secondCopyReason(copy) });
+      // Nor to more than three items, or what the sheet and the table's effects its player is shown make of it. More stored before stay.
+      if (overAttuned(inventoryOf(character.data), inventoryOf(sheetData), 0)) {
+        const applied = await effectsOn(character.campaignId, { targetCharacterId: id, targetTokenId: null }, false);
+        const max = fifthEditionAttunementMax(sheetData, collectModifiers({ sheet: sheetData, applied }));
+        if (overAttuned(inventoryOf(character.data), inventoryOf(sheetData), max)) {
+          return res.status(403).json({ error: 'Forbidden', code: 'ATTUNEMENT_FULL', message: attunementFullReason(max) });
+        }
+      }
     }
     // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
     // campaign's "Inspiration as points" (or outside a campaign) every write,
@@ -947,6 +961,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         : hpMaxBonus(sheetData);
       sheetData = withConcentrationSaveAsShown(withinMaximum(character.data, bonus), withinMaximum(sheetData, bonus), capped, isGm);
     };
+    // Curses (services/itemCurses.ts), against the sheet stored now, its row locked: a player's save keeps the ones shown and
+    // breaks free of none, and one that attunes or puts on an item may reveal its curse. The name of the item it may not give up.
+    let curses: CursesOnSave | null = null;
+    const holdCurses = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue): Promise<string | null> => {
+      if (!settlesHitPoints) return null;
+      curses = await cursesOnSave(tx, { campaignId: character.campaignId, characterId: id, dm: isGm, owner: character.userId === userId }, storedData, sheetData);
+      if (curses.broken === null && (sheetData as { inventory?: unknown }).inventory !== undefined) sheetData = { ...(sheetData as object), inventory: curses.inventory };
+      return curses.broken;
+    };
+    const cursed = (item: string) => res.status(403).json({ error: 'Forbidden', code: 'ITEM_CURSED', message: curseBrokenReason(item) });
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
@@ -1018,13 +1042,18 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
-      const { count } = await prisma.$transaction(async (tx) => {
+      const { count, held } = await prisma.$transaction(async (tx) => {
         if (settlesHitPoints) {
           await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
+          const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
+          // Another version by now: the 409 below, whatever the save asks.
+          if (fresh.updatedAt.getTime() !== new Date(loadedAt).getTime()) return { count: 0, held: null };
           await holdHitPoints(tx);
+          const held = await holdCurses(tx, fresh.data);
+          if (held !== null) return { count: 0, held };
           updateData.data = toJson(sheetToStore(character.data));
         }
-        return tx.character.updateMany({
+        const { count } = await tx.character.updateMany({
           where: {
             id,
             updatedAt: new Date(loadedAt),
@@ -1032,7 +1061,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           },
           data: updateData,
         });
+        if (count > 0) await curses?.written(tx);
+        return { count, held: null };
       });
+      if (held !== null) return cursed(held);
       if (count === 0) {
         return res.status(409).json({
           error: 'Conflict',
@@ -1053,12 +1085,17 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           return null;
         }
         await holdHitPoints(tx);
-        return tx.character.update({
+        const held = await holdCurses(tx, fresh.data);
+        if (held !== null) return held;
+        const written = await tx.character.update({
           where: { id },
           data: data === undefined ? updateData : { ...updateData, data: toJson(sheetToStore(fresh.data)) },
           include: withCampaign,
         });
+        await curses?.written(tx);
+        return written;
       });
+      if (typeof txResult === 'string') return cursed(txResult);
       if (!txResult) {
         return res.status(403).json({
           error: 'Forbidden',
@@ -1327,6 +1364,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         logger.error('Failed to broadcast character update', { err: error });
         // Don't fail the request if broadcast fails
       }
+    }
+
+    // The save stands by now: whose curse showed itself, or may have.
+    const { told } = (curses as CursesOnSave | null) ?? { told: [] };
+    if (sheetCampaignId && told.length > 0) {
+      await tellCurses(sheetCampaignId, updatedCharacter, told);
+      if (told.some(({ event }) => event === 'revealed')) await tellSecretsChanged(sheetCampaignId, id);
     }
 
     // A campaign whose map holds a token for this character still needs to
