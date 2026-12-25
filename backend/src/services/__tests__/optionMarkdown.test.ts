@@ -236,6 +236,11 @@ describe('feats', () => {
     expect(entries(readOptionMarkdown('feat', file)).map((e) => e.name)).toEqual(['Lantern Ward', 'Quiet Step']);
   });
 
+  it('goes on through the "... Feats" sections beside the "Feat Descriptions" heading', () => {
+    const file = ['## Feat Descriptions', '### Reading an Entry', 'Each has a name.', '## Lantern Feats', '### Lantern Ward', 'You keep a lamp lit.', '## Road Feats', '### Quiet Step', 'You walk softly.', '## Later', '### Other Rules', 'Rest well.'].join('\n');
+    expect(entries(readOptionMarkdown('feat', file)).map((e) => e.name)).toEqual(['Reading an Entry', 'Lantern Ward', 'Quiet Step']);
+  });
+
   it('leaves out comments, joining the sentence one broke, and puts back a word a line wrap split', () => {
     const file = [
       '## Lantern Ward',

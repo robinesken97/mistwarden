@@ -117,7 +117,11 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
     const at = lines.findIndex((l) => plainName(HEADING.exec(l.trim())?.[2] ?? '').toLowerCase() === 'feat descriptions');
     if (at >= 0) {
       const level = HEADING.exec(lines[at].trim())![1].length;
-      const next = lines.findIndex((l, n) => n > at && (HEADING.exec(l.trim())?.[1].length ?? 99) <= level);
+      // A book may put them beside it instead, in sections named "… Feats".
+      const next = lines.findIndex((l, n) => {
+        const h = HEADING.exec(l.trim());
+        return n > at && !!h && h[1].length <= level && !/\bfeats$/i.test(plainName(h[2]));
+      });
       const end = next >= 0 ? next : lines.length;
       // Only where the entries stand under it; a lone title above them says nothing.
       if (lines.slice(at + 1, end).some((l) => HEADING.test(l.trim()) || LIST_FEAT.test(l))) [from, to] = [at, end];
@@ -498,7 +502,7 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
     const listed: Array<{ count: number; from: string[] }> = [];
     // The listed choice is taken out first, so the shared reading takes it neither as a free choice nor as a proficiency.
     const rest = kept(list).map(([n, text]) => [n, text.replace(LISTED_SKILLS, (_, count: string, from: string) => {
-      listed.push({ count: COUNTS[count.toLowerCase()], from: skillItems(from, /,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+/) ?? [] });
+      listed.push({ count: COUNTS[count.toLowerCase()], from: skillItems(from, /,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+/) ? skillsNamed(from) : [] });
       return '';
     })] as [string, string]);
     const languageText = get(list, 'languages', 'language') ?? '';
