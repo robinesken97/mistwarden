@@ -12,7 +12,6 @@
 import { Check, ChevronRight } from 'lucide-react';
 import { commandLook, type MenuAction, type MenuCommand, type MenuItem, type MenuSubmenu, type SubmenuChoice } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
-import { Select } from '@/components/ui/Input';
 import { BlockHeader } from '@/components/ui/Block';
 
 export interface SheetMenuRowsProps {
@@ -23,16 +22,21 @@ export interface SheetMenuRowsProps {
   onOpenSubmenu?: (item: MenuSubmenu) => void;
   /** Draws an arrow after every command, for a list whose rows each open something. */
   chevrons?: boolean;
+  /** A menu of the map (ui rules, menus): rows of 44 px, rules between its groups only. */
+  calm?: boolean;
 }
 
 /** A row's classes: 52 px or more, the width of the sheet, a rule under all but the last. */
 export const SHEET_ROW =
   'flex w-full min-h-13 items-center gap-3 px-4 text-left text-base border-b border-hairline last:border-b-0 transition-colors focus:outline-hidden focus-visible:bg-ink/5 disabled:cursor-not-allowed';
 
-function commandClass(item: MenuCommand): string {
+function commandClass(item: MenuCommand, calm?: boolean): string {
   const { text, hover, dims } = commandLook(item);
-  return cn(SHEET_ROW, item.note && 'py-3', text, hover, dims);
+  return cn(SHEET_ROW, item.note && 'py-3', text, hover, dims, calm && CALM_ROW, calm && item.tone !== 'danger' && 'text-ink');
 }
+
+/** On SHEET_ROW for a map menu: 44 px, no rule of its own. */
+export const CALM_ROW = 'min-h-11 border-b-0 py-2';
 
 /** Runs a pressed action or submenu choice, closing the sheet first unless it keeps the menu open. */
 export function pressRow(item: MenuAction | SubmenuChoice, onClose: () => void): void {
@@ -50,13 +54,13 @@ export function MenuNote({ label, note }: { label: string; note: string }) {
   );
 }
 
-export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons = false }: SheetMenuRowsProps) {
+export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons = false, calm }: SheetMenuRowsProps) {
   return (
     <>
       {items.map((item) => {
         switch (item.kind) {
           case 'separator':
-            return <div key={item.id} role="separator" className="h-2 bg-ink/5" />;
+            return <div key={item.id} role="separator" className={calm ? 'my-1 h-px bg-hairline' : 'h-2 bg-ink/5'} />;
           case 'heading':
             return (
               <BlockHeader key={item.id} as="p" tone="menu" className="px-4 pt-4 pb-3 h-auto! select-none">{item.label}</BlockHeader>
@@ -66,15 +70,6 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
               <p key={item.id} className="px-4 py-3 text-sm italic text-ink-muted select-none">
                 {item.label}
               </p>
-            );
-          case 'select':
-            return (
-              <label key={item.id} className="block px-4 py-3">
-                <span className="mb-1 block text-xs font-medium text-ink-muted">{item.label}</span>
-                <Select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="w-full text-base">
-                  {item.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </Select>
-              </label>
             );
           case 'command': {
             const Icon = item.icon;
@@ -91,12 +86,13 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                   if (item.children) onOpenSubmenu?.(item);
                   else pressRow(item, onClose);
                 }}
-                className={commandClass(item)}
+                className={commandClass(item, calm)}
               >
-                {Icon && <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />}
+                {Icon && <Icon className={cn('h-5 w-5 shrink-0', calm && item.tone !== 'danger' && 'text-ink-muted')} aria-hidden="true" />}
                 {item.note
                   ? <MenuNote label={item.label} note={item.note} />
                   : <span className="min-w-0 flex-1">{!opens && item.busy?.active ? item.busy.label : item.label}</span>}
+                {item.value !== undefined && <span className="shrink-0 text-sm text-ink-muted">{item.value}</span>}
                 {item.checked && <Check className="h-5 w-5 shrink-0 text-brand-ink" aria-hidden="true" />}
                 {(opens || chevrons) && <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />}
               </button>

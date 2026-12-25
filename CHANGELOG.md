@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the menus on the map)
+- The token's and the door's menu look like the app's other menus: a symbol before each entry, hairlines between groups, a check mark on what is on. The token menu is shorter: **Rotate**, **Size**, **Height**, **Move to Map**, **Players see** and **More** open submenus, and it offers **Apply effect**.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 

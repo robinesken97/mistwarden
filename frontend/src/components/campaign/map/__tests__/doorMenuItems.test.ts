@@ -21,9 +21,9 @@ const rows = (items: MenuItem[]) => items.map((i) => {
 
 describe("the DM's door menu", () => {
   it.each([
-    ['door-closed', ['heading: 🚪 Closed Door', 'command: Open Door (brand)', 'command: Lock Door']],
-    ['door-open', ['heading: 🚪 Open Door', 'command: Close Door (brand)', 'command: Lock Door']],
-    ['door-locked', ['heading: 🔒 Locked Door', 'command: Unlock Door (brand)', 'command: Knock (brand)']],
+    ['door-closed', ['heading: Closed Door', 'command: Open Door', 'command: Lock Door']],
+    ['door-open', ['heading: Open Door', 'command: Close Door', 'command: Lock Door']],
+    ['door-locked', ['heading: Locked Door', 'command: Unlock Door', 'command: Knock']],
   ] as const)('on a door that is %s', (type, expected) => {
     expect(rows(doorMenuItems(door(type), { role: CampaignRole.GM, actions: { setType: vi.fn(), knock: vi.fn() } }))).toEqual(expected);
   });
@@ -32,9 +32,9 @@ describe("the DM's door menu", () => {
 describe("anyone else's door menu", () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: opening and closing, and a line at a locked door', (role) => {
     const ctx = { role, actions: { setType: vi.fn(), knock: vi.fn() } };
-    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: 🚪 Closed Door', 'command: Open Door (brand)']);
-    expect(rows(doorMenuItems(door('door-open'), ctx))).toEqual(['heading: 🚪 Open Door', 'command: Close Door (brand)']);
-    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: 🔒 Locked Door', 'text: This door is locked.']);
+    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: Closed Door', 'command: Open Door']);
+    expect(rows(doorMenuItems(door('door-open'), ctx))).toEqual(['heading: Open Door', 'command: Close Door']);
+    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: Locked Door', 'text: This door is locked.']);
   });
 });
 

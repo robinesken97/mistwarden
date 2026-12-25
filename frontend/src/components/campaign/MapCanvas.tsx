@@ -155,6 +155,8 @@ import { characterTokenRequest, readCharacterTokenDrag } from '@/utils/character
 import { controlsToken } from '@/utils/tokenOwnership';
 import { ROTATION_STEP, turned } from '@/utils/tokenRotation';
 import { createTokenTurns } from './map/tokenTurns';
+import { cn } from '@/utils/cn';
+import ApplyEffectDialog from '@/components/campaign/ApplyEffectDialog';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuView } from './map/tokenMenuItems';
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
@@ -216,8 +218,8 @@ import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
 import { useStatBlockCards } from './map/statCardSlots';
 import { resizeUpdate } from './map/tokenResize';
-import MapMenuRows from '@/components/campaign/MapMenuRows';
-import { flipOntoScreen, type MenuAction } from '@/components/ui/menu';
+import MapMenuRows, { MAP_MENU_BOX } from '@/components/campaign/MapMenuRows';
+import { findCommand, flipOntoScreen, moveFocus } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -568,6 +570,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [isMovingTokenLayer, setIsMovingTokenLayer] = useState(false);
   /** The token menu's submenu that is open, by its item's id (Move to Map…). */
   const [tokenMenuSubmenu, setTokenMenuSubmenu] = useState<string | null>(null);
+  /** The token whose Apply effect the menu opened. */
+  const [applyingFrom, setApplyingFrom] = useState<string | null>(null);
   /**
    * Close the token menu. Focus that was in it goes back to the map, so the
    * keys keep working after a choice from the menu; focus a click has taken
@@ -4652,19 +4656,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   /** One command of the token menu (map/tokenMenuItems.ts) for this viewer, if the menu offers it. */
-  const tokenMenuCommand = (token: Token, id: string): MenuAction | undefined => {
-    const item = tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions }).find((i) => i.id === id);
-    return item?.kind === 'command' && item.run ? item : undefined;
-  };
+  const tokenMenuCommand = (token: Token, id: string) =>
+    findCommand(tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions }), id);
 
   /**
    * The menu's Hide from / Reveal to Players for each of `tokens` it would
    * change: hide them all while any is shown to the players, else reveal
    * them all, so a mixed selection ends up one way rather than swapped.
    */
-  const visibilityCommands = (tokens: readonly Token[]): MenuAction[] => {
+  const visibilityCommands = (tokens: readonly Token[]) => {
     const hide = tokens.some((t) => t.visible);
-    return tokens.filter((t) => t.visible === hide).map((t) => tokenMenuCommand(t, 'visibility')).filter((i): i is MenuAction => !!i);
+    return tokens.filter((t) => t.visible === hide).map((t) => tokenMenuCommand(t, 'visibility')).filter((i) => i !== undefined);
   };
 
   /**
@@ -4675,6 +4677,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const items = tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions });
     const out: BarAction[] = [];
     if (isGM && !previewing && token.statBlock && !token.characterId) out.push({ id: 'stat-block', label: 'Stat block', icon: BookOpen, run: () => openStatBlock(token) });
+    // The bar's own words where they differ from the menu's: a button says what it does, the menu's check what is on.
+    const words: Record<string, string> = { edit: 'Edit Token', visibility: token.visible ? 'Hide from Players' : 'Reveal to Players' };
     const icons: Array<[string, LucideIcon, boolean?]> = [
       ['view-sheet', ScrollText], ['roll', Dices], ['roll-creature', Dices], ['edit', Pencil],
       ['visibility', token.visible ? EyeOff : Eye],
@@ -4683,11 +4687,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       ['remove', Trash2, true],
     ];
     for (const [id, icon, danger] of icons) {
-      const item = items.find((i) => i.id === id);
-      if (item?.kind !== 'command' || !item.run) continue;
-      const run = item.run;
-      out.push({ id, label: item.label, icon, danger, run: (at) => { rememberMenuPoint(at.x, at.y); run(); } });
+      const item = findCommand(items, id);
+      if (!item) continue;
+      out.push({ id, label: words[id] ?? item.label, icon, danger, run: (at) => { rememberMenuPoint(at.x, at.y); item.run(); } });
     }
+    // More where the menu holds anything the bar does not: a submenu counts as one.
     const commands = items.filter((i) => i.kind === 'command').length;
     if (commands > out.filter((a) => a.id !== 'stat-block').length) out.push({ id: 'more', label: 'More actions', icon: Ellipsis, run: () => openTokenMenuAt(token) });
     return out;
@@ -4703,11 +4707,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const visibility = visibilityCommands(shown);
     if (visibility.length > 0) {
       const hide = shown.some((t) => t.visible);
-      out.push({ id: 'visibility', label: visibility[0].label, icon: hide ? EyeOff : Eye, run: () => { for (const item of visibility) item.run?.(); } });
+      out.push({ id: 'visibility', label: hide ? 'Hide from Players' : 'Reveal to Players', icon: hide ? EyeOff : Eye, run: () => { for (const item of visibility) item.run(); } });
     }
-    const removals = shown.map((t) => tokenMenuCommand(t, 'remove')).filter((i): i is MenuAction => !!i);
+    const removals = shown.map((t) => tokenMenuCommand(t, 'remove')).filter((i) => i !== undefined);
     if (removals.length > 0) {
-      out.push({ id: 'remove', label: 'Remove from Map', icon: Trash2, danger: true, run: () => { setRemovingTokens([]); for (const item of removals) item.run?.(); } });
+      out.push({ id: 'remove', label: 'Remove from Map', icon: Trash2, danger: true, run: () => { setRemovingTokens([]); for (const item of removals) item.run(); } });
     }
     return out;
   };
@@ -4759,6 +4763,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     ...creatureActions.actions,
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
     push: (token) => setPushTokenId(token.id),
+    applyEffect: (token) => setApplyingFrom(token.id),
     // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
     viewSheet: (token) => {
       if (token.characterId) openSheet({ characterId: token.characterId, tokenId: token.id, mapId: currentMap?.id });
@@ -6523,6 +6528,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           )}
           leading={<TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />}
           items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
+          calm
           onClose={closeTokenMenu}
           onPlaced={(edge) => keepInViewBeside(contextMenu.token, edge)}
         />
@@ -6531,7 +6537,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
-            className="fixed z-50 glass-panel border border-float-edge shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className={cn(MAP_MENU_BOX, 'fixed z-50 w-64 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain')}
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
               top: `${contextMenuPos ? contextMenuPos.y : contextMenu.y}px`,
@@ -6539,9 +6545,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }}
             onClick={(e) => e.stopPropagation()}
             // A held Enter that opened the menu must not press its first item.
-            onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); moveFocus(e); }}
           >
-            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-4 pt-1 pb-2">
+            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-3 pt-2 pb-3">
               <TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />
               <div className="min-w-0 flex-1">
                 <p className={`m-0 break-words text-base leading-6 ${TITLE_FACE}`}>{tokenDisplayName(contextMenu.token)}</p>
@@ -6667,6 +6673,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {creatureActions.dialog}
 
+      {/* Apply effect, from the token menu (the GM's), as from the token card. It goes with the token. */}
+      {isGM && applyingFrom && (() => {
+        const token = tokens.find((t) => t.id === applyingFrom);
+        return token ? <ApplyEffectDialog source={token} onClose={() => setApplyingFrom(null)} /> : null;
+      })()}
+
       {/* Push or pull..., from the token menu (D2). It goes with the token. */}
       {pushTokenId && socket && currentMap?.id && (() => {
         const token = tokens.find((t) => t.id === pushTokenId);
@@ -6728,8 +6740,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return (
           <ActionSheet
             open
+            calm
             title={menu.title}
-            leading={menu.mark ? <span aria-hidden="true" className="text-2xl leading-none">{menu.mark}</span> : undefined}
+            leading={menu.icon ? <menu.icon className="size-6 shrink-0 text-brand-ink" aria-hidden="true" /> : undefined}
             items={menu.items}
             onClose={() => setDoorContextMenu(null)}
           />
@@ -6739,7 +6752,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={doorMenuRef}
-            className="fixed z-50 glass-panel border border-float-edge shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className={cn(MAP_MENU_BOX, 'fixed z-50 w-max min-w-[12.5rem] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain')}
             style={{
               left: `${doorMenuPos ? doorMenuPos.x : doorContextMenu.x}px`,
               top: `${doorMenuPos ? doorMenuPos.y : doorContextMenu.y}px`,

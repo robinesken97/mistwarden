@@ -24,14 +24,14 @@
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import type { MenuItem, MenuSubmenu } from '@/components/ui/menu';
+import { submenuRows, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { SHEET_WIDTH, SheetBackdrop, useSheet, useSheetMotion } from './BottomSheet';
-import SheetMenuRows, { SHEET_ROW, pressRow } from './SheetMenuRows';
+import SheetMenuRows, { CALM_ROW, SHEET_ROW, pressRow } from './SheetMenuRows';
 import { BlockHeader } from '@/components/ui/Block';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -51,6 +51,8 @@ export interface ActionSheetProps {
    * it begins, so the caller can keep what the menu is on in sight beside it.
    */
   onPlaced?: (edge: SheetEdge) => void;
+  /** A menu of the map (the token's, a door's): rows of 44 px, rules between its groups only, a submenu's rows the same. */
+  calm?: boolean;
 }
 
 /**
@@ -62,26 +64,18 @@ export interface SheetEdge {
   at: number;
 }
 
-/** A pictograph and the space after it, at the start of a label (the door menu's 🚪). */
-const LEADING_PICTOGRAPH = /^(\p{Extended_Pictographic}\uFE0F?)\s*/u;
-
 /**
  * A menu whose first row is its heading, such as the door menu's state, as
- * an action sheet takes it: the heading as the sheet's title and the rest as
- * its rows, with a pictograph the heading starts with apart (`mark`), to be
- * shown and not read as part of the sheet's name. A menu with no heading
- * keeps its rows and takes `fallback`.
+ * an action sheet takes it: the heading as the sheet's title, its symbol
+ * apart (`icon`), and the rest as its rows. A menu with no heading keeps its
+ * rows and takes `fallback`.
  */
-export function headedMenu(items: MenuItem[], fallback: string): { title: string; mark?: string; items: MenuItem[] } {
+export function headedMenu(items: MenuItem[], fallback: string): { title: string; icon?: LucideIcon; items: MenuItem[] } {
   const [first, ...rest] = items;
-  if (first?.kind !== 'heading') return { title: fallback, items };
-  const pictograph = LEADING_PICTOGRAPH.exec(first.label);
-  return pictograph
-    ? { title: first.label.slice(pictograph[0].length), mark: pictograph[1], items: rest }
-    : { title: first.label, items: rest };
+  return first?.kind === 'heading' ? { title: first.label, icon: first.icon, items: rest } : { title: fallback, items };
 }
 
-export default function ActionSheet({ open, title, items, onClose, subtitle, leading, onPlaced }: ActionSheetProps) {
+export default function ActionSheet({ open, title, items, onClose, subtitle, leading, onPlaced, calm }: ActionSheetProps) {
   const rootRef = useSheet(open, true, onClose);
   // Its root is laid out where the sheet ends up; only the card inside slides.
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
@@ -148,13 +142,15 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
             <div ref={pageRef} data-action-sheet-page="" className="min-h-0 overflow-y-auto overscroll-contain">
               {submenu ? (
                 <>
-                  <button type="button" onClick={() => turnTo(null)} className={cn(SHEET_ROW, 'font-medium text-ink-secondary hover:bg-ink/5')}>
+                  <button type="button" onClick={() => turnTo(null)} className={cn(SHEET_ROW, calm && CALM_ROW, 'font-medium text-ink-secondary hover:bg-ink/5')}>
                     <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">Back to {title}</span>
                   </button>
-                  <BlockHeader as="p" tone="menu" className="px-4 pt-4 pb-3 h-auto! select-none">{submenu.label}</BlockHeader>
+                  <BlockHeader as="p" tone="menu" className={cn('px-4 pt-4 pb-3 h-auto! select-none', calm && 'sr-only')}>{submenu.label}</BlockHeader>
                   {submenu.busy?.active ? (
                     <p className="px-4 py-3 text-sm text-ink-muted">{submenu.busy.label}</p>
+                  ) : calm ? (
+                    <SheetMenuRows calm items={submenuRows(submenu.children)} onClose={onClose} />
                   ) : (
                     submenu.children.map((choice) => (
                       <button
@@ -169,7 +165,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
                   )}
                 </>
               ) : (
-                <SheetMenuRows items={items} onClose={onClose} onOpenSubmenu={(item) => turnTo(item.id)} />
+                <SheetMenuRows calm={calm} items={items} onClose={onClose} onOpenSubmenu={(item) => turnTo(item.id)} />
               )}
             </div>
           </div>
