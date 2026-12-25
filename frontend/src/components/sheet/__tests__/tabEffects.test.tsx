@@ -4,7 +4,7 @@
  * concentration did, on the new rows. A reader without `live` and without a connection has nothing to press.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameStore } from '@/stores/gameStore';
@@ -16,6 +16,7 @@ import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import Sheet from '../Sheet';
 import { effectSummary } from '../tab-effects/model';
 import { api } from '@/services/api';
+import socketService from '@/services/socket';
 import type { SheetProps } from '../types';
 import { aldric, bear, character } from './fixtures';
 
@@ -47,7 +48,7 @@ function show(data: object = aldric, props: Partial<SheetProps> = {}, over: obje
 /** The whole row (its open details included) that names `title`. */
 const row = (panel: ReturnType<typeof show>, title: string) => panel.getByText(title, { ignore: 'option' }).closest('[data-row-item]') as HTMLElement;
 const press = (panel: ReturnType<typeof show>, title: string, button: string | RegExp) => userEvent.click(within(row(panel, title)).getByRole('button', { name: button }));
-const open = (panel: ReturnType<typeof show>, title: string) => userEvent.click(panel.getByText(title));
+const open = (panel: ReturnType<typeof show>, title: string) => userEvent.click(panel.getByText(title, { ignore: 'option' }));
 
 beforeEach(() => {
   cleanup();
@@ -110,6 +111,41 @@ describe('the table\'s effects', () => {
   it('is not listed for another character', () => {
     useGameStore.setState({ effects: [{ ...shield, targetCharacterId: 'someone-else' }] });
     expect(show().queryByText('Shield of Faith')).toBeNull();
+  });
+});
+
+describe('the DM on a character', () => {
+  const plague = view('Sewer Plague', { effect: { name: 'Sewer Plague', source: { kind: 'condition', name: 'Sewer Plague', id: 'aff:sewer-plague;dc=11' }, modifiers: [] } } as never);
+  const gm = { onAdjustInspiration: vi.fn() };
+  const mage = { id: 'tok-mage', name: 'Mage', type: 'npc', characterId: null, conditions: [] };
+
+  it('takes the next save of a disease, whose answer outlives the row', async () => {
+    useGameStore.setState({ effects: [plague] });
+    const advance = vi.spyOn(socketService, 'advanceAffliction').mockResolvedValue({ ok: true, save: { total: 14, passed: true }, text: ['Sewer Plague ends'] } as never);
+    const panel = show(aldric, gm);
+    await open(panel, 'Sewer Plague');
+    await press(panel, 'Sewer Plague', 'Next save, Sewer Plague');
+    expect(advance).toHaveBeenCalledWith({ id: 'fx-Sewer Plague' });
+    act(() => useGameStore.setState({ effects: [] }));
+    expect((await panel.findByRole('status')).textContent).toBe('Save 14, passed. Sewer Plague ends.');
+  });
+
+  it('says whom Frightened comes from', async () => {
+    const setSource = vi.spyOn(socketService, 'setConditionSource').mockResolvedValue({ ok: true } as never);
+    useGameStore.setState({ tokens: { t: { id: 't', name: 'Aldric', type: 'player', characterId: 'c1', conditions: ['Frightened'] }, 'tok-mage': mage } as never });
+    const panel = show({ ...aldric, conditions: ['Frightened'] }, gm);
+    await open(panel, 'Frightened');
+    await userEvent.click(within(row(panel, 'Frightened')).getByRole('combobox', { name: 'From, frightened' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Mage' }));
+    expect(setSource).toHaveBeenCalledWith({ tokenId: 't', condition: 'frightened', sourceTokenId: 'tok-mage' });
+  });
+
+  it('gives its player neither', async () => {
+    useGameStore.setState({ effects: [plague], tokens: { t: { id: 't', name: 'Aldric', type: 'player', characterId: 'c1', conditions: ['Frightened'] }, 'tok-mage': mage } as never });
+    const panel = show({ ...aldric, conditions: ['Frightened'] });
+    await open(panel, 'Frightened');
+    expect(panel.queryByRole('combobox', { name: 'From, frightened' })).toBeNull();
+    expect(panel.queryByRole('button', { name: /Next save/ })).toBeNull();
   });
 });
 

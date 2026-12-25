@@ -268,7 +268,7 @@ describe('the token menu on the compact layout', () => {
     expect(sheetNamed('Goblin')).toHaveAttribute('aria-modal', 'true');
     expect(openMenu()).toBeNull();
     expect(sheetLabels()).toEqual([
-      'Rotate Left', 'Rotate Right', 'Teleport', 'Push or pull...', 'Size', 'Roll...', 'Edit Token', 'Add to Initiative', 'Affliction', 'Duplicate Token', 'Save as Template',
+      'Rotate Left', 'Rotate Right', 'Teleport', 'Push or pull...', 'Size', 'Roll...', 'Apply effect', 'Edit Token', 'Add to Initiative', 'Affliction', 'Duplicate Token', 'Save as Template',
       'Hide from Players', 'Obscure Identity', 'Hide Name from Players', 'Send to Spirit Realm', '---', 'Move to Map…', '---', 'Remove from Map',
     ]);
   });

@@ -150,34 +150,6 @@ describe("a combatant's right-click menu", () => {
   });
 });
 
-describe('double-clicking a combatant', () => {
-  it("opens a character's sheet", async () => {
-    render(<InitiativeTracker />);
-
-    fireEvent.doubleClick(screen.getByText('Alice'));
-
-    expect(useOpenSheet.getState().asked?.characterId).toBe('char-alice');
-  });
-
-  it('does nothing on a creature', () => {
-    seat.role = 'GM';
-    render(<InitiativeTracker />);
-
-    fireEvent.doubleClick(screen.getByText('Goblin'));
-
-    expect(useOpenSheet.getState().asked).toBeNull();
-  });
-
-  it("leaves the DM's initiative value to its own editing", () => {
-    seat.role = 'GM';
-    render(<InitiativeTracker />);
-
-    fireEvent.doubleClick(screen.getByRole('button', { name: 'Initiative for Alice: 10. Edit' }));
-
-    expect(useOpenSheet.getState().asked).toBeNull();
-  });
-});
-
 describe('the menu from the keyboard', () => {
   it("opens from the combatant's name and takes the cursor", async () => {
     render(<InitiativeTracker />);
@@ -215,22 +187,7 @@ describe('the menu from a click on the name', () => {
   it('says so in its tooltip', () => {
     render(<InitiativeTracker />);
 
-    expect(screen.getByRole('button', { name: 'Alice' })).toHaveAttribute('title', 'Click for the sheet and rolls, or double-click to open the sheet.');
-  });
-
-  it('gives way to a double-click, which closes the menu its first click opened and opens the sheet', async () => {
-    render(<InitiativeTracker />);
-    const name = screen.getByRole('button', { name: 'Alice' });
-
-    fireEvent.mouseDown(name);
-    fireEvent.click(name, { detail: 1 });
-    expect(menuItem('View character sheet')).toBeInTheDocument();
-    fireEvent.mouseDown(name);
-    fireEvent.click(name, { detail: 2 });
-    fireEvent.doubleClick(name);
-
-    expect(useOpenSheet.getState().asked?.characterId).toBe('char-alice');
-    expect(menuItem('View character sheet')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Alice' })).toHaveAttribute('title', 'Click for the sheet and rolls.');
   });
 });
 

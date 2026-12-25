@@ -16,6 +16,9 @@ import { controlsToken } from '@/utils/tokenOwnership';
 import { tokenCentre } from '@/utils/tokenCentre';
 import { viewportFrame, type ViewportGrid } from './layers/types';
 import { tokenSentTo, hiddenByInvisibility } from '@/utils/tokenMask';
+import type { CharacterHpInfo } from '@/utils/characterHp';
+import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import type { EffectView } from '@/types/effects';
 
 /** The plane a previewed viewer is on: what they are sent, and see through. */
 export type PreviewPlane = 'material' | 'spirit';
@@ -237,7 +240,7 @@ export interface PreviewSheets {
  * Which sheets a token may name to the previewed viewer (its `characterId`), as
  * the server's rule has it (services/sheetHp.ts sheetIdsSentTo): a player
  * character's, the previewed player's own, and one a shown token is bound to
- * that they control or whose bar is on. A sheet not among the campaign's names
+ * that they control or whose bar is on, unless its name or its identity is kept. A sheet not among the campaign's names
  * itself to nobody. The campaign payload carries no NPC mark (Character.npc),
  * so a player character here is one a PLAYER member owns, the rule for a sheet
  * not marked yet. Mistwarden, 2026-12-18.
@@ -249,13 +252,36 @@ export function previewSheetNamed(
 ): (characterId: string) => boolean {
   if (!sheets) return () => false;
   const players = new Set(sheets.memberships.filter((m) => m.role === 'PLAYER').map((m) => m.userId));
-  const viaToken = new Set(shown.filter((t) => t.characterId && (viewerControls(t) || t.showHpBar === true)).map((t) => t.characterId as string));
+  const viaToken = new Set(shown.filter((t) => t.characterId && (viewerControls(t) || (t.showHpBar === true && !t.nameHidden && !t.obscured))).map((t) => t.characterId as string));
   const owners = new Map(sheets.characters.map((c) => [c.id, c.userId]));
   return (characterId) => {
     const owner = owners.get(characterId);
     if (owner === undefined) return false;
     return players.has(owner) || owner === sheets.viewerUserId || viaToken.has(characterId);
   };
+}
+
+/**
+ * The sheets' hit points as the previewed viewer is sent them, from the GM's
+ * own: without what an effect hidden from the players gives the maximum, and
+ * current ones no higher (backend services/sheetHp.ts hitPointsSent). Whose
+ * hit points they see at all is the token's `characterId` (previewSheetNamed).
+ *
+ * shortcut: a hidden effect's share counts by itself, so beside an exhaustion
+ * that halves the maximum it is off by half; have the server send the preview
+ * its numbers if that matters.
+ */
+export function previewHp(cache: Record<string, CharacterHpInfo>, effects: readonly EffectView[]): Record<string, CharacterHpInfo> {
+  const out = { ...cache };
+  for (const id of new Set(effects.flatMap((e) => (e.hidden && !e.pending && e.targetCharacterId ? [e.targetCharacterId] : [])))) {
+    const hp = cache[id];
+    if (!hp) continue;
+    const hidden = effects.filter((e) => e.hidden && !e.pending && e.targetCharacterId === id).map((e) => e.effect);
+    const bonus = hpMaxBonus({}, collectModifiers({ applied: hidden }));
+    const max = Math.max(1, hp.max - bonus);
+    out[id] = { ...hp, max, current: bonus > 0 ? Math.min(hp.current, max) : hp.current };
+  }
+  return out;
 }
 
 /**

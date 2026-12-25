@@ -11,6 +11,7 @@
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
+//   ?block=1         the ogre has its stat block, none is open: a press on it opens it
 //   ?video=1         the YouTube player as a member sees it, without YouTube: no script and no video is loaded
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
 //   ?sketch          the Notes, Sessions and time-of-day content of the leiste-neu sketches
@@ -137,7 +138,12 @@ const fogState = () => ({
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
   off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
-  emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => fire('fog:updated', { mapId: 'keep', fogState: fogState() }), 50); },
+  emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => {
+    const state = fogState();
+    // As the server sends it: the DM the whole grid, a player the cells they may see.
+    if (PLAYER) fire('fog:cells', { mapId: 'keep', revealedCells: state.revealed.flatMap((open, i) => (open ? [i] : [])) });
+    else fire('fog:updated', { mapId: 'keep', fogState: state });
+  }, 50); },
   connected: true,
 };
 const SOCKET = new Proxy({}, {
@@ -291,7 +297,7 @@ const seed = () => {
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
-  useGameStore.getState().setTokens(CROWD ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
+  useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   useGameStore.setState({
     selectedTokenId: 'aria', selectedTokenIds: ['aria'],
     combat: {

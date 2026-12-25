@@ -29,7 +29,7 @@ const SENSES: ReadonlyArray<{ sense: TokenSense; label: string; icon: StateIconN
 
 export default function SensesSlot({ token, gmView }: TokenCardSlotProps) {
   const feetPerSquare = useOptionalCampaign()?.viewedMap?.feetPerSquare ?? 5;
-  const views = useEffectsOfToken(token).filter((v) => !v.pending);
+  const views = useEffectsOfToken(token).filter((v) => !v.pending && (gmView || !v.hidden));
   // A viewer the token's senses are not sent to learns none of them from its effects either.
   if (!gmView && SENSES.every(({ field }) => token[field] === undefined)) return null;
   const applied = views.map((v) => v.effect);
