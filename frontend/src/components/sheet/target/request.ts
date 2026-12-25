@@ -11,6 +11,7 @@
 
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { CombatRequestAck } from '@/services/socket';
+import { useGameStore } from '@/stores/gameStore';
 import type { Sent, SendHow, TargetNeed } from '@/stores/targetStore';
 import type { CombatTurnFields } from '@/types/economy';
 import type { SpellArea } from '@/types/spells';
@@ -329,7 +330,9 @@ export function sendPress({ pressed, ask, turn, cast, after }: PressSend) {
   return async (targets: string[], area?: AreaSpec, how: SendHow = {}): Promise<Sent> => {
     const built = pressed.build(targets, area, how.mode);
     if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER } : { ok: false, error: built.reason, plain: true };
-    const what = JSON.stringify([built.requests, how.anyway]);
+    const { active, round, currentTokenId } = useGameStore.getState().combat;
+    // The same press on a later turn is a new attack.
+    const what = JSON.stringify([built.requests, turn, how.anyway, active && [round, currentTokenId]]);
     const id = unanswered?.what === what ? unanswered.id : randomId();
     unanswered = null;
     const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(how.anyway && { anyway: how.anyway }) }));
