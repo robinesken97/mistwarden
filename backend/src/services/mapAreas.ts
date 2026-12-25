@@ -247,10 +247,11 @@ const TRAP_UNSENT = {
  * A trigger as a member is sent it: its place, shape, label and look. What it does stays the GM's, and so does that it has a
  * condition or a DC at all, so those fields are left out. A member's own glyph keeps what they gave it: once only and without a
  * DC, as a player places one, so one who was the GM once is not sent the rules of the traps they placed then.
+ * That it is disabled does not count: its missing values would tell them so.
  */
 function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
   const { detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, ...kept } = area as Partial<AreaSent>;
-  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !_disabled;
+  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null;
   if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
   const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
   return { ...shown, ...TRAP_UNSENT } as unknown as A;

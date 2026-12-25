@@ -299,6 +299,10 @@ describe('found and hidden again', () => {
     await prisma.mapArea.update({ where: { id }, data: { detectDc: null, disableDc: null } });
     expect((await areasFor(mapId, 'PLAYER', playerId))[0]).toMatchObject({ damage: '2d10', spellId: 'fire-trap' });
     expect((await areasFor(mapId, 'PLAYER', gmId))[0]).toMatchObject({ damage: null, spellId: null });
+    // Nor do they learn that the DM disabled it.
+    const [before] = await areasFor(mapId, 'PLAYER', playerId);
+    await prisma.mapArea.update({ where: { id }, data: { disabled: true } });
+    expect((await areasFor(mapId, 'PLAYER', playerId))[0]).toEqual(before);
   });
 
   it('shows one placed for the DM alone to the players too', async () => {
