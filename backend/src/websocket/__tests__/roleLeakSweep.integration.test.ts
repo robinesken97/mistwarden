@@ -1659,6 +1659,42 @@ describe('a spellcasting creature a player controls', () => {
 });
 
 /**
+ * A spell cast by a raging creature (services/combatEvents.ts `warning`, 2026-12-25): the answer says so to the DM and to who owns
+ * the sheet. Carl, who only controls the DM's creature, is answered as for any other cast, and nobody is sent a word of it.
+ */
+describe('a spell cast by a raging creature whose sheet is the DM\'s', () => {
+  const told = {} as Record<Who, string>;
+  const answers = {} as Record<'gm' | 'carl', Reply>;
+
+  beforeAll(async () => {
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { activeEffects: [{ id: 'rage', name: 'Rage' }] })) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'warden' ? { ...t, controlledBy: ids.carl } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of ['gm', 'carl'] as const) answers[who] = await ask(who, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'warden', targetTokenIds: [], spell: { name: 'Mending' } });
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    // Casts only told stay in the history a reload sends, which the describes below read.
+    await prisma.combatEvent.deleteMany({ where: { id: { in: Object.values(answers).map((a) => (a as { eventId?: string }).eventId ?? '') } } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('the DM is told in the answer, so its absence is meaningful', () => {
+    expect(answers.gm).toMatchObject({ ok: true, warning: expect.stringMatching(/^Raging/) });
+  });
+  it('Carl\'s own cast goes through and says nothing of it', () => {
+    expect(answers.carl).toMatchObject({ ok: true });
+    expect(JSON.stringify(answers.carl)).not.toMatch(/rag/i);
+  });
+  it.each(MEMBERS)('%s is sent no word of the rage', (who) => {
+    expect(told[who]).not.toMatch(/raging|"Rage"/i);
+  });
+});
+
+/**
  * Turn Undead by Alice's character (services/turnUndead.ts), first on a card the GM resolves, then at once: a creature of
  * undead kind in plain sight that stands its ground, one that is turned, one destroyed, and a hidden and an obscured one that
  * only hear her. No member learns of the last two, of the one that stood, of a challenge rating, a save, a trait or how many

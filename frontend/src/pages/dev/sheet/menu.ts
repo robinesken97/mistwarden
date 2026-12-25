@@ -6,9 +6,8 @@
 
 import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios';
 import { createElement, type FC } from 'react';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
 import RestWindow from '@/components/character/RestWindow';
-import { undoMessage } from '@/components/character/useSheetActions';
+import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { aldric } from '@/components/sheet/__tests__/fixtures';
 import { api } from '@/services/api';
 import { CampaignRole } from '@/types';
@@ -76,11 +75,28 @@ const rest = (kind: RestKind): FC => () => {
 
 const resting = (kind: RestKind, title: string): DevCase => ({ ...sample(`rest-${kind}`, title, spent, rows), content: { sheet: rest(kind) } });
 
-/** The undo question as useSheetActions asks it, over the sheet. */
-const leveled = { levelUps: [{ level: 5, className: 'Paladin', classLevel: 5, changes: [] }] };
-const undo: FC = () => createElement(ConfirmDialog, {
-  isOpen: true, title: 'Undo level-up?', confirmLabel: 'Undo level-up', variant: 'warning',
-  message: undoMessage({ data: { ...aldric, ...leveled } } as unknown as DevCase['character']), onCancel: () => {}, onConfirm: () => {},
+/** The undo question as useSheetActions asks it, over the sheet: a feature and a spell go, Strength was typed over since. */
+const attack = { name: 'Extra Attack', description: '' };
+const aid = { name: 'Aid', level: 2 };
+const leveled = {
+  featuresAndTraits: [attack],
+  spellcasting: { ...aldric.spellcasting, slots: { '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } }, spells: [...aldric.spellcasting.spells, aid] },
+  levelUps: [{
+    level: 5, className: 'Paladin', classLevel: 5,
+    changes: [
+      { path: 'level', before: 4, after: 5 },
+      { path: 'classes.0.level', before: 4, after: 5 },
+      { path: 'proficiencyBonus', before: 2, after: 3 },
+      { path: 'hp.maximum', before: 36, after: 44 },
+      { path: 'stats.strength.score', before: 16, after: 17 },
+      { path: 'spellcasting.slots.2', after: { total: 2, expended: 0 } },
+      { path: 'spellcasting.spells', added: [aid] },
+      { path: 'featuresAndTraits', added: [attack] },
+    ],
+  }],
+};
+const undo: FC = () => createElement(UndoLevelUpDialog, {
+  data: { ...aldric, ...leveled } as unknown as FifthEditionCharacterData, problem: null, busy: false, onCancel: () => {}, onConfirm: () => {},
 });
 
 const GM = CAMPAIGN_ROLE_SHORT[CampaignRole.GM];

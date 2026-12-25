@@ -37,7 +37,7 @@ export const SPELL_LIST_SELECT = {
   id: true, name: true, source: true, gameSystem: true, campaignId: true, level: true, school: true,
   castingTime: true, range: true, components: true, duration: true, concentration: true, ritual: true,
   area: true, element: true, damage: true, saveAbility: true, attackType: true, higherLevel: true, healing: true,
-  projectiles: true, projectilesPerSlot: true, delayedDamage: true, missEffect: true, hpPool: true, saveEffect: true, castingTimeKind: true, classes: true, updatedAt: true,
+  projectiles: true, projectilesPerSlot: true, delayedDamage: true, missEffect: true, hpPool: true, noCastDamage: true, damageAddsUp: true, scaledDamage: true, saveEffect: true, castingTimeKind: true, classes: true, updatedAt: true,
 } as const satisfies Prisma.SpellTemplateSelect;
 
 /** What a campaign's members are shown: the SRD's and the instance's spells, and the campaign's own; with campaignId null the instance's alone. */
@@ -106,7 +106,8 @@ export async function updateSpell(scope: SpellScope, spellId: string, input: unk
   if (given.name !== undefined && await nameTaken(scope, given.name, spellId)) return nameTakenOutcome(scope);
   // A new description is read again for the mechanics this edit leaves out; castingTimeKind always follows castingTime.
   const castingTime = given.castingTime !== undefined ? given.castingTime : existing.castingTime;
-  const data = given.description !== undefined
+  // The editor sends the description with every save: only a changed one is read, so a value set before is not lost.
+  const data = given.description !== undefined && given.description !== existing.description
     ? withSpellMechanics({ ...given, castingTime })
     : { ...given, castingTimeKind: castingTime ? spellCostKind(castingTime) : null };
   const spell = await prisma.spellTemplate.update({

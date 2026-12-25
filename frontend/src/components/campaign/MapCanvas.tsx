@@ -6565,7 +6565,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <PaintSaveQuestion
         open={paint.on && askingSaveOf !== null && askingSaveOf === currentMap?.id}
         mapName={currentMap?.name ?? 'this map'}
-        sharing={currentMap ? mapsSharingPicture(currentMap.id, currentMap[paint.painted]).map((m) => m.name) : []}
+        sharing={currentMap ? mapsSharingPicture(currentMap.id, currentMap[paint.painted]) : []}
         onSave={() => {
           setAskingSaveOf(null);
           void paint.save();
@@ -6632,7 +6632,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       <RemoveTokenDialog
         token={removingTokens[0] ?? null}
-        count={removingTokens.length}
+        several={removingTokens}
         onCancel={() => setRemovingTokens([])}
         onConfirm={async () => {
           const asked = removingTokens;

@@ -105,6 +105,14 @@ describe('POST /api/spells/import-markdown', () => {
     expect(await imported()).toEqual([]);
   });
 
+  it('warns of a save whose result on the damage it did not read, and of no other', async () => {
+    const asking = (name: string, result: string) => spell(name).replace('takes 3d6 cold damage.', `makes a Constitution saving throw${result}`);
+    const res = await importFile(admin.agent, { dryRun: true, markdown: [
+      asking(`Mute Frost ${run}`, ' and takes 3d6 cold damage.'), asking(`Clear Frost ${run}`, '. On a failed save, it takes 3d6 cold damage.'),
+    ].join('\n\n') });
+    expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings.filter((w) => w.includes('passed save')).length)).toEqual([1, 0]);
+  });
+
   it('reads a name twice in one file once, and lists the second', async () => {
     const res = await admin.agent.post('/api/spells/import-markdown')
       .send({ markdown: `${spell(`Twin Spark ${run}`)}\n${spell(`twin-spark ${run}`)}`, sourceTag: tag, edition: '2014', dryRun: true });

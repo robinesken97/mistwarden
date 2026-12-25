@@ -8,12 +8,15 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { FileArchive } from 'lucide-react';
+import { Copy, FileArchive, FileX } from 'lucide-react';
+import { ListGroup, ListScroll } from '@/components/common/ChangeList';
 import { api } from '@/services/api';
 import campaignService from '@/services/campaign.service';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, Modal, Select } from '@/components/ui';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { OVER_FOOTER } from '@/components/ui/Modal';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { AssetScope, AssetType, PlatformRole, type AssetZipImportJob, type Campaign } from '@/types';
@@ -150,6 +153,14 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
     ? `Importing ${job.processed.toLocaleString()} of ${job.total.toLocaleString()} pictures`
     : `Uploading the archive, ${percent}%`;
   const finished = job && job.status !== 'running';
+  // What a screen reader hears once the import ends; the lists under it are read at will.
+  const summary = finished
+    ? [
+      `${job.imported.length.toLocaleString()} imported`,
+      job.duplicateCount > 0 && `${job.duplicateCount.toLocaleString()} already in the library`,
+      job.skippedCount > 0 && `${job.skippedCount.toLocaleString()} skipped`,
+    ].filter(Boolean).join(', ')
+    : '';
 
   return (
     <Modal
@@ -159,6 +170,8 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
       icon={FileArchive}
       size="lg"
       closeDisabled={uploading}
+      fitContent
+      phoneSheet
       footer={
         finished ? (
           <>
@@ -173,6 +186,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
         )
       }
     >
+      <ListScroll>
       <div className="space-y-5">
         {!job && (
           <>
@@ -274,7 +288,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
         {(uploadPercent !== null || job) && (
           <div>
             <div className="flex justify-between text-sm text-stone-gray mb-1">
-              <span>{finished ? 'Finished' : progressLabel}</span>
+              <span>{finished ? `${job.imported.length.toLocaleString()} imported` : progressLabel}</span>
               <span>{percent}%</span>
             </div>
             <div
@@ -291,39 +305,27 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
         )}
 
         {job && (
-          <div className="space-y-2 text-sm" aria-live="polite">
-            <p className="text-brand-ink font-medium">
-              {job.imported.length.toLocaleString()} imported
-              {job.duplicateCount > 0 && `, ${job.duplicateCount.toLocaleString()} already in the library`}
-              {job.skippedCount > 0 && `, ${job.skippedCount.toLocaleString()} skipped`}
-            </p>
-            {job.message && <p className="alert-danger">{job.message}</p>}
-            {job.duplicates.length > 0 && (
-              <details>
-                <summary className="min-h-11 flex items-center cursor-pointer text-stone-gray">Already in the library (same name and tags)</summary>
-                <ul className="max-h-40 overflow-y-auto pl-4 list-disc text-stone-gray">
-                  {job.duplicates.map((d) => <li key={d} className="break-all">{d}</li>)}
-                </ul>
-              </details>
-            )}
-            {job.skipped.length > 0 && (
-              <details>
-                <summary className="min-h-11 flex items-center cursor-pointer text-stone-gray">Skipped files</summary>
-                <ul className="max-h-48 overflow-y-auto pl-4 list-disc text-stone-gray space-y-1">
-                  {job.skipped.map((s) => (
-                    <li key={s.file} className="break-all"><span className="text-brand-ink">{s.file}</span>: {s.reason}</li>
-                  ))}
-                </ul>
-                {job.skippedCount > job.skipped.length && (
-                  <p className="text-xs text-stone-gray mt-1">and {(job.skippedCount - job.skipped.length).toLocaleString()} more</p>
-                )}
-              </details>
-            )}
+          <div>
+            <p className="sr-only" role="status">{summary}</p>
+            {job.message && <p className="alert-danger" role="alert">{job.message}</p>}
+            <ListGroup
+              name="Already in the library"
+              count={job.duplicateCount}
+              note="They have the same name and tags."
+              more={job.duplicateCount - job.duplicates.length}
+              rows={job.duplicates.map((path) => ({ id: path, symbol: <Copy aria-hidden="true" />, title: path }))}
+            />
+            <ListGroup
+              name="Skipped"
+              count={job.skippedCount}
+              more={job.skippedCount - job.skipped.length}
+              rows={job.skipped.map((skip) => ({ id: skip.file, symbol: <FileX aria-hidden="true" />, title: skip.file, parts: [skip.reason] }))}
+            />
           </div>
         )}
-
-        {error && <p className="alert-danger" role="alert">{error}</p>}
       </div>
+      </ListScroll>
+      {error && <p className={cn(OVER_FOOTER, 'alert-danger mt-3 shrink-0')} role="alert">{error}</p>}
     </Modal>
   );
 }

@@ -33,13 +33,14 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentr
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
-import { sheetKeepingHiddenSaves } from '../utils/concentrationSaves';
+import { sheetKeepingHiddenSaves, withoutConcentration } from '../utils/concentrationSaves';
 import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, hpMaxBonuses, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp, withinMaximum } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
+import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
 import logger from '../utils/logger';
@@ -49,6 +50,7 @@ import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/pris
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
+import { isRaging } from '../utils/rules/effects/turn';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
@@ -56,7 +58,8 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
-import { tableRulesOf } from '../utils/rules/tableRules';
+import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
+import { listClasses } from './campaignClasses';
 import { addsLevelUpOrClass, levelUpRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
@@ -99,7 +102,11 @@ function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown):
 /** The campaign's table rules applied to the level-ups an incoming sheet adds (utils/levelUpRules.ts), for a player. Null if all are within the rules. */
 async function levelUpRuleRefusal(campaignId: string, storedData: Prisma.JsonValue, nextData: unknown) {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, optionalRules: true } });
-  return levelUpRefusal(tableRulesOf(campaign?.rules), optionalRulesOf(campaign?.optionalRules).multiclassing, readJsonObject(storedData), readJsonObject(nextData as Prisma.JsonValue));
+  const rules = tableRulesOf(campaign?.rules);
+  const multiclassing = optionalRulesOf(campaign?.optionalRules).multiclassing;
+  // The minimums a class of the campaign's library states itself, read from the list the level-up offers.
+  const own = multiclassing && rules.multiclassMinimums ? classMinimums((await listClasses(campaignId)).classes) : undefined;
+  return levelUpRefusal(rules, multiclassing, readJsonObject(storedData), readJsonObject(nextData as Prisma.JsonValue), own);
 }
 
 /**
@@ -917,6 +924,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
+    // "You can't ... concentrate on them while raging" (SRD 5.1, Rage): a save that starts a rage ends the concentration it still
+    // holds where the campaign's concentration rule is on Auto; the effects it held end below, as for any dropped one.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && character.campaignId !== null
+      && (sheetData as { concentration?: unknown }).concentration && isRaging(sheetData) && !isRaging(character.data)
+      && (await campaignConcentrationMode(character.campaignId)) === 'auto') sheetData = withoutConcentration(sheetData);
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
     // Run under the row's lock, in the transaction that writes the sheet: an effect that starts or ends meanwhile changes the
