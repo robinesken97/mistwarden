@@ -21,16 +21,24 @@ const UnidentifiedSchema = z.object({
 export type Unidentified = z.infer<typeof UnidentifiedSchema>;
 
 /** A curse as the DM writes it: what it says, whether it holds the attunement or the wearing, and when it shows itself. */
+const revealOn = z.enum(['attune', 'equip', 'dm'], { error: 'revealOn is attune, equip or dm' });
+const curseText = z.string().trim().min(1).max(5_000);
 const CurseSchema = z.object({
-  text: z.string().trim().min(1).max(5_000),
-  bindsAttunement: z.boolean().default(false),
-  bindsWearing: z.boolean().default(false),
-  revealOn: z.enum(['attune', 'equip', 'dm'], { error: 'revealOn is attune, equip or dm' }).default('attune'),
+  text: curseText, bindsAttunement: z.boolean().default(false), bindsWearing: z.boolean().default(false), revealOn: revealOn.default('attune'),
 }, { error: 'curse takes a text, bindsAttunement, bindsWearing and revealOn' }).strict();
 export type Curse = z.infer<typeof CurseSchema>;
 
-/** A gift from the library, given unidentified; with `curse` a cursed one. */
-export const GiveUnidentifiedSchema = GiveItemSchema.extend({ unidentified: UnidentifiedSchema, curse: CurseSchema.optional() }).strict();
+/**
+ * A curse as a gift names it: any part may be left out for a cursed item of SRD 5.1, which fills it (services/srdCurses.ts), and
+ * all of it for that item's own. false: without one.
+ */
+const giftCurse = z.union([
+  // Without the defaults above: what is absent is the item's own to fill.
+  z.object({ text: curseText, bindsAttunement: z.boolean(), bindsWearing: z.boolean(), revealOn }).partial().strict(), z.literal(false),
+], { error: 'curse takes a text, bindsAttunement, bindsWearing and revealOn, or is false for none' }).optional();
+export type GiftCurse = z.infer<typeof giftCurse>;
+/** A gift from the library, given unidentified; its curse stands in `unidentified`, or beside it. */
+export const GiveUnidentifiedSchema = GiveItemSchema.extend({ unidentified: UnidentifiedSchema.extend({ curse: giftCurse }).strict(), curse: giftCurse }).strict();
 /** A gift from the library with a curse its player does not know of. */
 export const GiveCursedSchema = GiveItemSchema.extend({ curse: CurseSchema }).strict();
 
@@ -47,7 +55,7 @@ export type IdentifyWay = (typeof IDENTIFY_WAYS)[number];
 
 const how = z.enum(IDENTIFY_WAYS, { error: `how is one of ${IDENTIFY_WAYS.join(', ')}` });
 
-/** `curseToo`: whether a curse on the item is told too (services/itemSecrets.ts tellsCurse where absent). Identify onto the row at `inventoryIndex`, or, where the sheet has no such row any more, as a new one (`asNewRow`). */
+/** `curseToo`: whether a curse on the item is told too (services/srdCurses.ts identifyTellsCurse where absent). Identify onto the row at `inventoryIndex`, or, where the sheet has no such row any more, as a new one (`asNewRow`). */
 export const IdentifySchema = z.union([
   z.object({ how, inventoryIndex: place, expectedName: storedName, curseToo: z.boolean().optional() }).strict(),
   z.object({ how, asNewRow: z.literal(true), curseToo: z.boolean().optional() }).strict(),

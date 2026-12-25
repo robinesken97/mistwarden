@@ -47,6 +47,8 @@ export const TRIGGER_ON_REFUSAL = `A trigger is set off on one of: ${TRIGGER_ON.
 export const TRIGGER_DOOR_REFUSAL = 'A trigger set off by a door names that door';
 export const TRIGGER_BURST_REFUSAL = `A trigger's burst is a whole number of feet from ${AREA_LIMITS.minSizeFt} to ${AREA_LIMITS.maxSizeFt}`;
 export const TRIGGER_STORED_SPELL_REFUSAL = `The spell a glyph holds has a name of at most ${AREA_LIMITS.maxStoredSpellNameLength} characters and a level from ${AREA_LIMITS.minStoredSpellLevel} to ${AREA_LIMITS.maxStoredSpellLevel}, or up to the glyph's slot level when it is cast with a higher slot (${AREA_LIMITS.minGlyphSlotLevel} to ${AREA_LIMITS.maxGlyphSlotLevel})`;
+export const TRAP_DC_REFUSAL = `A trap's DC is a whole number from ${AREA_LIMITS.minTrapDc} to ${AREA_LIMITS.maxTrapDc}`;
+export const TRAP_DISPEL_REFUSAL = 'Only a magical trap has a DC to dispel it';
 export const TRIGGER_SHAPE_REFUSAL = 'A trigger neither follows a token, nor blocks sight or movement, nor acts as a zone';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
 export const AREA_SHARE_FULL = {
@@ -57,7 +59,14 @@ export const AREA_SHARE_FULL = {
 /** Dice an area deals: up to 99 dice of one kind, and a flat part. */
 export const AREA_DICE = /^[1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?$/;
 
+const trapDc = z.number({ error: TRAP_DC_REFUSAL }).int({ error: TRAP_DC_REFUSAL })
+  .min(AREA_LIMITS.minTrapDc, { error: TRAP_DC_REFUSAL }).max(AREA_LIMITS.maxTrapDc, { error: TRAP_DC_REFUSAL }).nullable().default(null);
+
 const coordinate = z.number({ error: AREA_ANCHOR_REFUSAL }).finite({ error: AREA_ANCHOR_REFUSAL });
+
+/** Whether an area says anything a trap alone has. */
+export const hasTrapFields = (a: { detectDc: number | null; disableDc: number | null; magical: boolean | null; dispelDc: number | null; disabled: boolean }): boolean =>
+  a.detectDc !== null || a.disableDc !== null || a.magical !== null || a.dispelDc !== null || a.disabled;
 
 /** An area as it is placed: everything but its id, author and time, which the server sets. */
 export const NewAreaSchema = z
@@ -134,6 +143,12 @@ export const NewAreaSchema = z
       glyphSlotLevel: z.number({ error: TRIGGER_STORED_SPELL_REFUSAL }).int({ error: TRIGGER_STORED_SPELL_REFUSAL })
         .min(AREA_LIMITS.minGlyphSlotLevel, { error: TRIGGER_STORED_SPELL_REFUSAL }).max(AREA_LIMITS.maxGlyphSlotLevel, { error: TRIGGER_STORED_SPELL_REFUSAL })
         .nullable().default(null),
+      // A trap found and disarmed (services/trapDetection.ts).
+      detectDc: trapDc,
+      disableDc: trapDc,
+      magical: z.boolean().nullable().default(null),
+      dispelDc: trapDc,
+      disabled: z.boolean().default(false),
     },
     { error: 'Invalid area' }
   )
@@ -144,7 +159,8 @@ export const NewAreaSchema = z
     && (a.conditionLasts === 'rounds' ? a.conditionRounds !== null : a.conditionLasts === 'save' || a.conditionRounds === null), { error: AREA_CONDITION_FIELDS_REFUSAL })
   .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
   .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers
-    && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null && a.glyphSlotLevel === null), { error: TRIGGER_FIELDS_REFUSAL })
+    && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null && a.glyphSlotLevel === null && !hasTrapFields(a)), { error: TRIGGER_FIELDS_REFUSAL })
+  .refine((a) => a.dispelDc === null || a.magical === true, { error: TRAP_DISPEL_REFUSAL })
   .refine((a) => (a.triggerOn === 'door') === (a.triggerDoorId !== null), { error: TRIGGER_DOOR_REFUSAL })
   .refine((a) => a.storedSpellName !== null || (a.storedSpellId === null && a.storedSpellLevel === null && a.glyphSlotLevel === null), { error: TRIGGER_STORED_SPELL_REFUSAL })
   // 3rd level or lower, or up to the slot the glyph is cast with.

@@ -319,6 +319,16 @@ export function isPointVisible(point: Point, visibilityPolygon: VisibilityPolygo
   return inside;
 }
 
+/** How far short of a place a look at it ends, in px: a place on a wall's or a door's own line is seen from either side of it. */
+const SHORT_PX = 2;
+
+/** The point just short of `place` as seen from `eye`. */
+export function shortOf(eye: Point, place: Point): Point {
+  const away = Math.hypot(eye.x - place.x, eye.y - place.y);
+  if (away <= SHORT_PX) return { x: eye.x, y: eye.y };
+  return { x: place.x + ((eye.x - place.x) / away) * SHORT_PX, y: place.y + ((eye.y - place.y) / away) * SHORT_PX };
+}
+
 /**
  * Whether a wall that blocks sight crosses the straight line from `a` to `b`,
  * both in map pixels (Mistwarden, 2026-12-14: a teleport's line of sight,
