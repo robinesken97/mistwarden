@@ -7,6 +7,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (a click on a token opens it)
 - A click or tap on a token opens what you need of it: for the DM a creature's stat block or a character's sheet, for a player their own sheet, and for everybody else the token card, which now holds a summoned creature's actions. Dragging opens nothing, the double-clicks and the **Stat block** and **Sheet** buttons are gone, and the token's menu has **Stat block** and **Apply effect**. On a phone a small head shows first. Player Preview counts no hit points an effect hidden from the players gives, and names no sheet by the bar of a token whose name is hidden.
 
+### Added (what the DM does to a creature, in its token menu and card)
+- In the token menu the DM rolls initiative for several selected creatures as a group, marks a creature as in its lair or out of breath, says that sunlight, running water or a stake befalls it, and puts a disease, a poison or a madness on it. Each entry is there only on a token it applies to, and a right-click on one of several selected tokens keeps them selected.
+- On the token card a disease or a poison has its next save or rest on its row, a Charmed or Frightened set by hand says whom it comes from, and Movement has Fly and Burrow for a creature with that speed.
+- A player sets the height of their own token in its menu.
+- The menu behind the feet in the turn line, of a character sheet and of a creature's block, has Climb and Swim, and Fly and Burrow for a creature with that speed. In the Effects tab of a character's sheet the DM finds the next save of a disease or a poison and whom Charmed or Frightened comes from, in the opened row.
+
 ### Changed (the character sheet stands beside the map)
 - In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.
 - **Roll mode** stands in the sheet's "..." menu, and the head says while it is not Normal. A weapon spell is cast in its attack again, another player's sheet offers Print and Notes, and your own page says which numbers count while you are in a form.

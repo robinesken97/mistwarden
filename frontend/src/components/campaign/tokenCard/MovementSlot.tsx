@@ -15,7 +15,8 @@
 // Below Dash, in the same rows (Mistwarden, 2026-12-14, logic only): Stand
 // up while the token is prone (half its walking speed from the movement, prone off;
 // the server's `economy.use` standUp), Climb and Swim (each foot costs one
-// more without that speed; `economy.set` moving), and for the DM Surprised
+// more without that speed; `economy.set` moving), Fly and Burrow only for a
+// creature this viewer knows to have that speed, and for the DM Surprised
 // (no move, action or reaction on its first turn; `economy.set` surprised).
 //
 // With the campaign's movement rule off nothing is counted and nothing says
@@ -23,7 +24,7 @@
 // either there is no block.
 // ============================================
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
@@ -36,7 +37,9 @@ import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/mo
 import { useBonusMoves } from '@/components/character/useBonusMoves';
 import MoveButton from '@/components/character/MoveButton';
 import type { BonusMove } from '@/utils/bonusMoves';
+import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { useGameStore } from '@/stores/gameStore';
+import { ALWAYS_MODES, MOVE_LABEL, MOVE_SPEED, useSheetHasSpeed, useSpeedModes, type CardMode, type SpeedMode } from './moveModes';
 import { ActionDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -61,11 +64,6 @@ export default function MovementSlot(props: TokenCardSlotProps) {
   const moved = useTurnMovement(props.token.id);
   return moved ? <MovementBlock {...props} {...moved} /> : null;
 }
-
-/** The kinds the card has a switch for. */
-type CardMode = 'climb' | 'swim';
-const MOVE_LABEL: Record<CardMode, string> = { climb: 'Climb', swim: 'Swim' };
-const MOVE_SPEED: Record<CardMode, string> = { climb: 'climbing', swim: 'swimming' };
 
 function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
@@ -100,6 +98,16 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
     onUse: () => void takeDash(), onUndo: () => void undoDash(),
   };
   const setMoving = (mode: CardMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
+  const modeRow = (mode: CardMode) => (
+    <Row
+      key={mode}
+      lead={<ActionDisc name={mode} />}
+      title={MOVE_LABEL[mode]}
+      line={<Parts parts={mode === 'fly' || mode === 'burrow' ? [`Uses the ${MOVE_SPEED[mode]} speed`]
+        : formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
+      trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
+    />
+  );
   const standRow = prone && (
     <Row
       lead={<ActionDisc name="standUp" />}
@@ -156,15 +164,10 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
         ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
         : <DashRow {...dash} />}
       {standRow}
-      {(['climb', 'swim'] as const).map((mode) => (
-        <Row
-          key={mode}
-          lead={<ActionDisc name={mode} />}
-          title={MOVE_LABEL[mode]}
-          line={<Parts parts={formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
-          trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
-        />
-      ))}
+      {ALWAYS_MODES.map(modeRow)}
+      {canDash && (token.characterId && !formSpeeds
+        ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
+        : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
       {surprisedRow}
       </BlockRows>
       <div className={AFTER_ROWS}>
@@ -173,6 +176,21 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       </div>
     </Block>
   );
+}
+
+interface SpeedRowsProps {
+  token: TokenCardSlotProps['token'];
+  moving: TurnMovement['moving'];
+  row: (mode: SpeedMode) => ReactNode;
+}
+
+function SpeedRows({ has, token, moving, row }: SpeedRowsProps & { has: (mode: SpeedMode) => boolean }) {
+  return <>{useSpeedModes(token, moving, has).map(row)}</>;
+}
+
+/** A character's, read from its sheet. */
+function SheetSpeedRows({ characterId, ...rows }: SpeedRowsProps & { characterId: string }) {
+  return <SpeedRows {...rows} has={useSheetHasSpeed(characterId)} />;
 }
 
 interface DashRowProps {

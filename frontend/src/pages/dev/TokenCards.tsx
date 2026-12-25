@@ -17,6 +17,7 @@ import ActiveEffectsCard from '@/components/campaign/map/ActiveEffectsCard';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import SensesSample from './SensesSample';
 import NpcEditorSample from './NpcEditorSample';
+import CreatureActionsSample from './CreatureActionsSample';
 
 const token = (id: string, name: string, type: TokenType, disposition: TokenDisposition, conditions: string[] = [], extra: Partial<Token> = {}): Token => ({
   id, name, imageUrl: '', position: { x: 3, y: 4 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
@@ -68,7 +69,11 @@ const senses = query.get('senses');
 /** ?senses=npc&sketch[=state]: the token editor sketch's data and states (NpcEditorSample.tsx). */
 const sketch = senses === 'npc' ? query.get('sketch') : null;
 
+/** ?creature[=menu|height|player|dialog|done]: what the DM does to a creature (CreatureActionsSample.tsx). */
+const creature = query.get('creature');
+
 export default function TokenCardsPage() {
+  if (creature !== null) return <CreatureActionsSample state={creature} query={query} />;
   if (sketch !== null) return <NpcEditorSample state={sketch} press={query.get('press')} />;
   return senses !== null ? <SensesSample variant={senses === 'editor' || senses === 'npc' || senses === 'place' ? senses : 'card'} /> : <TokenCards />;
 }

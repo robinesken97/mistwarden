@@ -27,12 +27,13 @@ const token = (over: Partial<Token> = {}): Token => ({
 } as Token);
 
 const onRoll = vi.fn();
+const setEconomy = vi.fn(async () => ({ ok: true }));
 function open(over: Partial<Token> = {}) {
   useGameStore.getState().setTokens([token(over)]);
   useStatBlockCards.setState({ cards: [], slots: 2 });
   render(
     <QueryClientProvider client={new QueryClient()}><ToastProvider>
-      <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn() }, joinedEpoch: 0 } as never}>
+      <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), setEconomy }, joinedEpoch: 0 } as never}>
         <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
       </WebSocketContext.Provider>
     </ToastProvider></QueryClientProvider>,
@@ -142,6 +143,19 @@ describe('the creature block', () => {
     const card = open({ statBlock: { ...block, speed: '30 ft. (40 ft. in wolf form), fly 40 ft. (hover)' } });
     tab(/Info/);
     expect(card).toHaveTextContent('30 ft. (40 ft. in wolf form), fly 40 ft. (hover)');
+  });
+
+  it('offers the ways to move behind the feet: Climb and Swim always, Fly and Burrow by its speed', () => {
+    const card = open();
+    act(() => useGameStore.setState({ combat: { active: true, combatants: [{ tokenId: 'mage', initiative: 3, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 40, moving: 'climb' } }] } as never }));
+    const feet = () => fireEvent.click(card.querySelectorAll('[data-head-turn] button')[3]);
+    feet();
+    expect(within(document.querySelector('.fixed.z-50.flex') as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['Use 5 ft', 'Stop climbing', 'Swim', 'Fly']);
+    fireEvent.click(screen.getByRole('button', { name: 'Fly' }));
+    expect(setEconomy).toHaveBeenLastCalledWith({ tokenId: 'mage', patch: { moving: 'fly' } });
+    feet();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop climbing' }));
+    expect(setEconomy).toHaveBeenLastCalledWith({ tokenId: 'mage', patch: { moving: null } });
   });
 
   it('has no Speed row for a plain speed', () => {

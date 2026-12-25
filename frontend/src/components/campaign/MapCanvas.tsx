@@ -172,6 +172,7 @@ import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import PushDialog from './map/PushDialog';
+import { useCreatureActions } from './map/useCreatureActions';
 import type { ForcedMoveRequest } from '@/types/movement';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
@@ -4372,6 +4373,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }
   };
 
+  /** The DM's rare actions on a creature and a player's Height (map/useCreatureActions.tsx). */
+  const creatureActions = useCreatureActions({ campaign, mapId: currentMap?.id, isGM, socket, selected: () => selectedShownAll(), say: showToast });
+
   /**
    * This viewer, what they may do with `token`, and the table, as the token
    * menu reads them (map/tokenMenuItems.ts). The GM always has the token
@@ -4398,6 +4402,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // otherwise a spell's push comes as a card (PushPrompts.tsx).
     mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
+    creature: creatureActions.view(token),
+    mayRaise: isOwnToken(token) && canMoveToken(token),
   });
 
   /**
@@ -4763,6 +4769,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * before each runs, but for the turns, which keep it open.
    */
   const tokenMenuActions: TokenMenuActions = {
+    ...creatureActions.actions,
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
     push: (token) => setPushTokenId(token.id),
     // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
@@ -4944,7 +4951,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const token = getTokenAtPosition(gridPoint.x, gridPoint.y);
     if (token && tokenMenuHasItems(token, tokenMenuView(token))) {
       rememberMenuPoint(clientX, clientY);
-      if (drawnIds.has(token.id)) useGameStore.getState().selectToken(token.id);
+      // One of several selected tokens keeps them selected: the menu has an action for them all.
+      if (drawnIds.has(token.id)) {
+        const { selectedTokenIds: held, selectTokens } = useGameStore.getState();
+        selectTokens(held.includes(token.id) ? held : [token.id], token.id);
+      }
       // A new menu opens with its submenu shut, as Enter's does, whatever was open in the last.
       setTokenMenuSubmenu(null);
       setContextMenu({ token, x: clientX, y: clientY });
@@ -6675,6 +6686,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         const source = applyEffectTokenId && tokens.find((t) => t.id === applyEffectTokenId);
         return source && <ApplyEffectDialog source={source} onClose={() => setApplyEffectTokenId(null)} />;
       })()}
+      {creatureActions.dialog}
 
       {/* Push or pull..., from the token menu (D2). It goes with the token. */}
       {pushTokenId && socket && currentMap?.id && (() => {

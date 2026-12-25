@@ -4,7 +4,7 @@
  * bogen-zustaende; what the buttons do is the old view's (F/ActiveEffects, LivePanels), through `live` and the table's socket.
  */
 
-import { type FC, type ReactNode } from 'react';
+import { useState, type FC, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Heart, Hourglass, PawPrint, Star } from 'lucide-react';
 import type { TabProps } from '../types';
@@ -14,6 +14,10 @@ import { concentrationLeft, conditionRows, dispelOptions, effectSummary, exhaust
 import { useEffectActions } from './useEffectActions';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
+import AfflictionSteps, { type AfflictionSaid } from '@/components/campaign/tokenCard/AfflictionSteps';
+import ConditionSource, { sourcedCondition } from '@/components/campaign/tokenCard/ConditionSource';
+import { afflictionStep } from '@/constants/afflictions';
+import { useGameStore } from '@/stores/gameStore';
 import { Select } from '@/components/ui/Select';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Button from '@/components/ui/Button';
@@ -38,6 +42,7 @@ import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { fifthEditionPreparedMax, exhaustionEffects, exhaustionLevel, MAX_EXHAUSTION_LEVEL } from '@/utils/rules/fifthEdition';
 import { effectRingKind, spellKey, SRD_SPELL_KINDS, type RingKind } from '@/utils/spellKinds';
 import { conditionState, effectState } from '@/utils/tokenStates';
+import { cn } from '@/utils/cn';
 import '@/styles/note-markdown.css';
 
 const SOURCE = 'SRD 5.1';
@@ -73,6 +78,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const prepares = fifthEditionPreparedMax(data, props.rollRules?.edition).prepares;
   const dispel = dispelOptions(data.spellcasting, prepares, live?.slotsOnCast, characterId || undefined);
   const actions = useEffectActions(characterId, dispel);
+
+  // The GM's row for Inspiration stands at none too, to give one.
+  const gm = props.onAdjustInspiration;
+  // The table's: whom a condition comes from is kept on the token.
+  const token = useGameStore((s) => (gm ? Object.values(s.tokens).find((t) => t.characterId === characterId) : undefined));
+  // The answer to an affliction's step outlives its row, which the step replaces or ends.
+  const [answer, setAnswer] = useState<(AfflictionSaid & { characterId: string }) | null>(null);
 
   /** What opens a row: the key, and whether it is open. */
   const opening = (key: string, details: SheetDetails | undefined) => ({ details, open: openRow.key === key, onToggle: details ? () => openRow.toggle(key) : undefined });
@@ -150,6 +162,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [...said, clock].filter(Boolean);
     const connected = actions.connected;
     const move = movable(view);
+    const step = gm && connected && !view.pending ? afflictionStep(effect.source.id) : null;
     const canDispel = connected && dispel.can(view);
     const endLabel = view.pending ? 'Decline' : ring === 'harms' ? 'Remove' : 'End';
     const dispelButton = (block: boolean) => (
@@ -183,7 +196,8 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const hasExtra = (view.canAccept && view.canEnd) || move || canDispel || actions.problem?.id === view.id;
     const facts = [{ label: 'Duration', value: left }, ...(fromName ? [{ label: 'From', value: fromName }] : [])].filter((f) => f.value);
     const own = effect.source.kind === 'spell' ? spellDetails(effect.source.name, facts) : undefined;
-    const details = hasExtra ? { ...own, facts: own?.facts ?? facts, actions: <div className="flex flex-col gap-3">{own?.actions}{extra}</div> } : own;
+    const first = step && <div className="flex flex-wrap gap-3"><AfflictionSteps id={view.id} name={effect.name} step={step} say={(said) => setAnswer(said && { ...said, characterId })} /></div>;
+    const details = hasExtra || first ? { ...own, first, facts: own?.facts ?? facts, actions: hasExtra ? <div className="flex flex-col gap-3">{own?.actions}{extra}</div> : own?.actions } : own;
     const action = !connected ? idle
       : view.canAccept ? trailing('Accept', effect.name, () => actions.accept(view), actions.pending('accept', view.id))
         : view.canEnd ? trailing(endLabel, effect.name, () => actions.end(view), actions.pending('end', view.id))
@@ -231,8 +245,6 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const shownCount = points ? count : Math.min(1, count);
   const word = INSPIRATION_WORD[props.inspirationEffect ?? 'advantage'];
   const pointsText = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
-  // The GM's row stands at none too, to give one.
-  const gm = props.onAdjustInspiration;
   const inspiration = (shownCount > 0 || !!gm) && (
     <SheetRow tone={shownCount > 0 ? 'helps' : undefined} title="Inspiration" symbol={<Star aria-hidden="true" />}
       parts={shownCount === 0 ? ['None'] : gm ? [word, 'from you'] : points ? [pointsText(shownCount), word] : [word]}
@@ -315,12 +327,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
               <BlockHeader tone="sub" size={16} count={againstCount}>Against you</BlockHeader>
               {against.map((row) => effectRow(symbolOf, row))}
               {handAgainst.map((row) => handRow(symbolOf, row))}
-              {conditions.map((condition) => (
-                <SheetRow key={condition.name} tone={condition.ring} title={condition.name} symbol={<StateIcon name={conditionState(condition.name).icon} />}
+              {conditions.map((condition) => {
+                const sourced = token && actions.connected ? sourcedCondition(conditionKey(condition.name)) : null;
+                return <SheetRow key={condition.name} tone={condition.ring} title={condition.name} symbol={<StateIcon name={conditionState(condition.name).icon} />}
                   parts={[...condition.facts, !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
                   trailing={live && condition.removable ? trailing('Remove', condition.name, () => live.toggleCondition(condition.name)) : idle}
-                  {...opening(`cond:${condition.name}`, condition.text ? { actions: <div className="prose-notes text-ink-secondary! leading-5!"><Markdown>{condition.text}</Markdown></div>, source: SOURCE } : undefined)} />
-              ))}
+                  {...opening(`cond:${condition.name}`, condition.text ? { first: sourced && <ConditionSource token={token!} condition={sourced} />, actions: <div className="prose-notes text-ink-secondary! leading-5!"><Markdown>{condition.text}</Markdown></div>, source: SOURCE } : undefined)} />;
+              })}
               {showExhaustion && (
                 <SheetRow tone={level > 0 ? 'harms' : undefined} title="Exhaustion" symbol={<StateIcon name={conditionState('Exhaustion').icon} />}
                   parts={[...(level > 0 ? exhaustionFacts(level, core.exhaustionRule) : ['None']), ...(tokenExhausted ? ['From your token'] : [])]}
@@ -338,6 +351,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
               {live && <AddCondition held={data.conditions ?? []} onToggle={live.toggleCondition} />}
             </RowGroup>
           )}
+          {answer?.characterId === characterId && <Hint role={answer.refused ? 'alert' : 'status'} className={cn('mt-3', answer.refused && 'text-danger-ink')}>{answer.text}</Hint>}
         </>
         );
       }}
