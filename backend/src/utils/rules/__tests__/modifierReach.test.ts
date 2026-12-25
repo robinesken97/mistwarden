@@ -5,8 +5,8 @@
  */
 
 import { collectModifiers, damageAfterDefenses, type Effect, type Modifier } from '../effects';
-import { auraGrantEffect } from '../effects/aura';
-import { defendedDamage } from '../effects/evaluate';
+import { auraGrantEffect, auraHolderOf } from '../effects/aura';
+import { defendedDamage, sheetRollReasons, speedFactor, statTerms } from '../effects/evaluate';
 import { defensesAgainst } from '../effects/res';
 import { maximizesHealing, spellHealTerms, spellTermText, withSpellDamageMods } from '../effects/spellMods';
 import { effectSchema, modifierSchema, TokenDamageSchema } from '../../../validators/effects';
@@ -99,5 +99,53 @@ describe('what a feature does to its holder\'s spells', () => {
     const down = { do: 'maximize', on: 'healing', atZeroHp: true };
     expect([named(down), named(down, false), named(down, true)]).toEqual([undefined, undefined, 'Test Ward']);
     expect([named({ do: 'maximize', on: 'healing' }), named({ do: 'maximize', on: 'healing' }, true)]).toEqual(['Test Ward', 'Test Ward']);
+  });
+});
+
+describe('what an aura can do besides', () => {
+  const all = {
+    attackedAdvantage: true as const, saveDisadvantage: ['wis' as const, 'cha' as const], initiative: { ability: 'cha' as const }, speed: 0 as const,
+    turns: [{ at: 'turnStart' as const, damage: { count: { ability: 'wis' as const }, sides: 6 as const }, type: 'fire' as const }, { at: 'turnEnd' as const, tempHp: { proficiency: true as const } }],
+  };
+  const aura = (grants: Extra) => ({ kind: 'aura', feet: 10, reach: 'enemies', grants });
+
+  it('is accepted as data, and refused half written', () => {
+    expect(modifierSchema.parse(aura(all))).toEqual(aura(all));
+    for (const grants of [{ speed: { turnStart: 10 } }, { saveDisadvantage: 'all' }, { turns: [{ at: 'turnEnd', tempHp: { count: 1, sides: 4 } }] }]) expect(accepts(aura(grants))).toBe(true);
+    for (const grants of [
+      { speed: 10 }, { speed: {} }, { saveDisadvantage: [] }, { saveDisadvantage: ['luck'] }, { attackedAdvantage: false }, { turns: [] },
+      { turns: [{ at: 'turnStart', damage: { count: 1, sides: 6 } }] }, { turns: [{ at: 'never', tempHp: 3 }] }, { turns: [{ at: 'turnStart', tempHp: 3, damage: { count: 1, sides: 6 }, type: 'fire' }] },
+    ]) expect(accepts(aura(grants))).toBe(false);
+  });
+
+  it('puts plain numbers of its holder\'s sheet on who is in it, marked as harmful', () => {
+    const given = auraGrantEffect(all, sheet());
+    expect(given).toEqual({
+      harmful: true, holderHooks: [],
+      modifiers: [
+        { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide'] },
+        { kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'dis' }, { kind: 'roll', on: { kind: 'save', ability: 'cha' }, mode: 'dis' },
+        { kind: 'bonus', target: 'initiative', amount: -1 }, { kind: 'speedScale', factor: 0 },
+      ],
+      hooks: [
+        { at: 'turnStart', of: 'target', action: { damage: { count: 4, sides: 6 }, type: 'fire' } },
+        { at: 'turnEnd', of: 'target', action: { tempHp: 3 } },
+      ],
+    });
+    const mods = collectModifiers({ sheet: sheet(), applied: [feature(...given.modifiers)] });
+    expect(sheetRollReasons(sheet(), { kind: 'save', ability: 'wis' }, mods)).toEqual([{ label: 'Test Ward', effect: 'dis' }]);
+    expect(sheetRollReasons(sheet(), { kind: 'save', ability: 'dex' }, mods)).toEqual([]);
+    expect(statTerms(['initiative'], mods, sheet()).map((t) => t.amount)).toEqual([-1]);
+    expect(speedFactor(mods).factor).toBe(0);
+  });
+
+  it('a speed for who starts its turn there is a hook; what helps is no harm, and nothing worked out as nothing is left out', () => {
+    expect(auraGrantEffect({ speed: { turnStart: 10 }, initiative: 2 }, sheet())).toEqual({ modifiers: [{ kind: 'bonus', target: 'initiative', amount: 2 }], hooks: [{ at: 'turnStart', of: 'target', action: { speed: 10 } }], holderHooks: [] });
+    expect(auraGrantEffect({ speed: { turnStart: 0 }, initiative: 0, turns: [{ at: 'turnEnd', tempHp: { ability: 'cha' } }] }, sheet())).toEqual({ modifiers: [], hooks: [], holderHooks: [] });
+  });
+
+  it('names its holder\'s token by its row alone', () => {
+    const source = (kind: 'area' | 'spell', id?: string) => ({ source: { kind, name: 'x', ...(id && { id }) } });
+    expect([auraHolderOf(source('area', 'aura:m1:tok-1:g-ring')), auraHolderOf(source('area', 'a-1')), auraHolderOf(source('spell', 'aura:m1:tok-1:g-ring')), auraHolderOf(source('area'))]).toEqual(['tok-1', undefined, undefined, undefined]);
   });
 });

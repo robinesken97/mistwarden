@@ -84,6 +84,8 @@ export const CONTEXT_TAGS = [
   'vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency', 'inSunlight',
   // A save against a spell, or against being given one of these conditions (a generic aura's `saveAdvantage`, aura.ts).
   'vsSpell', 'vsBlinded', 'vsDeafened', 'vsParalyzed', 'vsPetrified', 'vsPoisoned', 'vsRestrained', 'vsStunned',
+  // The attacker is on the side of the aura's holder (a generic aura's `attackedAdvantage`; targetContext.ts).
+  'fromAuraSide',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -282,6 +284,11 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `weaponDie`: `dice` of `type` more on each weapon hit;
  * - `zeroHpRegain`: a creature at 0 hit points that starts its turn in the aura regains this many;
  * - `hpMaxKept`: its hit point maximum cannot be reduced;
+ * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage;
+ * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities;
+ * - `initiative`: this much more (or less) on its initiative rolls;
+ * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
+ * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
  * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm).
  */
 export interface AuraGrants {
@@ -293,8 +300,15 @@ export interface AuraGrants {
   weaponDie?: { dice: { count: number; sides: (typeof AURA_WEAPON_DIE_SIDES)[number] }; type: DamageType };
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
+  attackedAdvantage?: true;
+  saveDisadvantage?: 'all' | AbilityKey[];
+  initiative?: Formula;
+  speed?: 0 | { turnStart: Formula };
+  turns?: AuraTurnGrant[];
   heard?: true;
 }
+/** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
+export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: DiceFormula; type: DamageType });
 export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce'];
 
 /**
@@ -513,7 +527,9 @@ export type HookAction =
    */
   | { end: true }
   /** The effect is over where the creature and the effect's source are that far apart at that moment (services/effectClock.ts). */
-  | { endApart: Apart };
+  | { endApart: Apart }
+  /** That much more walking speed until the turn ends: a generic aura's alone (`speed.turnStart`), never written by hand. */
+  | { speed: number };
 /** `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
 

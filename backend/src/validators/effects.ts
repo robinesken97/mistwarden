@@ -180,6 +180,14 @@ const auraGrants = z.object({
   }).strict().optional(),
   zeroHpRegain: formulaSchema.optional(),
   hpMaxKept: z.literal(true).optional(),
+  attackedAdvantage: z.literal(true).optional(),
+  saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length)]).optional(),
+  initiative: formulaSchema.optional(),
+  speed: z.union([z.literal(0), z.object({ turnStart: formulaSchema }).strict()]).optional(),
+  turns: z.array(z.union([
+    z.object({ at: z.enum(['turnStart', 'turnEnd']), tempHp: z.union([formulaSchema, diceFormula.strict()]) }).strict(),
+    z.object({ at: z.enum(['turnStart', 'turnEnd']), damage: diceFormula.strict(), type: damageType }).strict(),
+  ])).min(1).max(2).optional(),
   heard: z.literal(true).optional(),
 }).strict().refine((g) => !g.fromSpells || !!g.resist, { path: ['fromSpells'], message: 'Only a resistance is limited to spells' }).refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 

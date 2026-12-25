@@ -110,4 +110,19 @@ describe('what a player is sent of a feature aura\'s row', () => {
     expect(view.effect).toEqual({ name: 'Aura', source: { kind: 'area', name: 'Unknown' }, modifiers: effect.modifiers });
     expect(view.sourceTokenId).toBeUndefined();
   });
+  it('leaves out what a roll against them would say, and an aura that does nothing else, where they are not sent the holder', () => {
+    const dread = (modifiers: Effect['modifiers'], more: object = {}) => ({ ...row, effect: { ...effect, name: 'Test Dread', source: { ...effect.source, name: 'Test Dread' }, tone: 'harmful', modifiers, ...more } }) as unknown as ActiveEffect;
+    const slow: Effect['modifiers'][number] = { kind: 'speedScale', factor: 0 };
+    const rolls: Effect['modifiers'] = [{ kind: 'roll', on: { kind: 'save' }, mode: 'dis' }, { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide'] }];
+    expect(projectEffects([dread([slow, ...rolls])], viewer, seen(['near']), new Map()).map((v) => v.effect)).toEqual([{ name: 'Aura', source: { kind: 'area', name: 'Unknown' }, tone: 'harmful', modifiers: [slow] }]);
+    expect(projectEffects([dread(rolls), dread([])], viewer, seen(['near']), new Map())).toEqual([]);
+    // Sent its holder, or the DM: all of it.
+    expect(projectEffects([dread(rolls)], viewer, seen(['near', 'priest']), new Map())[0].effect).toMatchObject({ name: 'Test Dread', modifiers: rolls });
+    expect(projectEffects([dread(rolls)], { isGm: true, userId: 'gm', role: 'GM' }, null, new Map())[0].effect).toMatchObject({ name: 'Test Dread', modifiers: rolls });
+  });
+  it('is harmful where its grants are, and its source has no name of its own while its holder is hidden', () => {
+    const [area] = featureAuraAreas('m', tokens, new Map(), frame, applied(spell('enemies', { speed: 0 })));
+    expect(zoneEffect(area, 0, area.grant)).toMatchObject({ tone: 'harmful', name: 'Warding Ring', source: { name: 'Warding Ring' } });
+    expect(zoneEffect(area, 0, area.grant, false, true)).toMatchObject({ name: 'Warding Ring', source: { name: 'Aura' } });
+  });
 });
