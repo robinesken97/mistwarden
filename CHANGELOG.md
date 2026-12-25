@@ -47,6 +47,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Sight from a sense that waits for a state: a spell's follows the state on the token, a feature's own is on the sheet only and never copied to the token, so none is left there when the state ends.
 - A page still open from before the update does not offer a damage rider that waits for a state, and leaves the rider out of the sheet if the features are edited and saved there: reload it first.
 
+### Fixed (removing an item) and added (the new sheet, not shown yet)
+- Removing an inventory row no longer makes a weapon's attack disappear: attacks made from an item follow the rows that move up, and one made from the removed item stays as a typed attack. The new character sheet, which the app does not show yet, can add, edit and remove items.
+
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.
 - The DM is told when a player lays down an item whose curse they do not know, and when a character attuned to something dies. The sheet's own library list adds nothing to an item that shows a curse, and the DM may take one off on the sheet.
