@@ -41,7 +41,7 @@ import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { toJson } from '../../utils/prisma-json';
+import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState } from '../initiativeState';
@@ -3375,6 +3375,43 @@ describe('a spell cast by a creature a member is not sent, on one with a DM-only
     }
     // This event's only: an earlier stretch's player character tells its slot.
     expect(JSON.stringify(combatEvents(heard[who], eventId))).not.toMatch(/"slotLevel"|"traits"|"hidden"|"cast"|"from"|"groupId":"/);
+  });
+});
+
+describe('a hidden trap that gives a condition', () => {
+  const TRAP = 'Needle Lock';
+  const after = {} as Record<Who, Array<[string, unknown]>>;
+  let conditions: string[] = [];
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { x, y } = tokenCentre({ position: { x: 3, y: 8 }, size: { width: 1, height: 1 } }, FRAME);
+    expect(await ask('gm', 'area:add', {
+      mapId, area: { shape: 'cube', sizeFt: 5, anchorX: x, anchorY: y, element: 'none', label: TRAP, kind: 'trigger', hiddenFromPlayers: true, damage: '1d4', damageType: 'poison', saveAbility: 'con', saveDc: 29, condition: 'poisoned', conditionLasts: 'rounds', conditionRounds: 600 },
+    })).toMatchObject({ ok: true });
+    // The orc is not sent to every member (a lit map), so only the GM's `token.moved` is waited for.
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 3, y: 8 });
+    await until(() => of('gm', 'trigger.fired').length > 0, 'the trap\'s card');
+    expect(await ask('gm', 'trigger.resolve', { id: (of('gm', 'trigger.fired')[0] as { id: string }).id, choice: 'resolve' })).toMatchObject({ ok: true });
+    await until(() => of('gm', 'effect.hook').length > 0, 'the DM\'s line');
+    const row = await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, effect: { path: ['name'], equals: TRAP } } });
+    expect(await ask('gm', 'effect.accept', { id: row.id })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) after[who] = [...heard[who]];
+    conditions = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'orc')?.conditions ?? [];
+    expect(await ask('gm', 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    await barrier();
+  });
+
+  it('poisons the orc once the DM accepts', () => {
+    expect(conditions).toContain('Poisoned');
+  });
+
+  it.each(MEMBERS)('%s is told its name by no effect, card, roll, line or message', (who) => {
+    expect(JSON.stringify(after[who])).not.toMatch(new RegExp(`${TRAP}|cond:`));
+    expect(after[who].map(([e]) => e).filter((e) => /trigger|area\.damage|effect\.hook/.test(e))).toEqual([]);
   });
 });
 

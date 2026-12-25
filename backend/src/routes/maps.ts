@@ -61,7 +61,7 @@ import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
-import { withAreaWalls } from '../services/areaZones';
+import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -1689,6 +1689,8 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id), undefined, ended));
     await clearEffectConditions(ended);
+    // Its areas went with it: what a creature held only while inside one, or while it lasted, ends.
+    await bestEffort('map deleted: area conditions', () => endOrphanedConditions(getSocketInstance(), campaignId));
 
     // Combatants that stood on it leave the order with it.
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
@@ -2816,6 +2818,8 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     }
     const { moved, updatedSource, updatedTarget } = outcome;
 
+    // What left this map has left its zones (a condition held only while inside).
+    await bestEffort('zones after a token move to another map', async () => { await syncZones(getSocketInstance(), campaignId, sourceId); });
     // A combatant follows its token: the order names the map each entry's
     // token is on, and the tracker looks for it there.
     const state = getCombatState(campaignId);
@@ -2913,6 +2917,8 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
     await clearEffectConditions(ended);
+    // A character's token that leaves takes it out of the zones it stood in (a condition held only while inside).
+    await bestEffort('zones after a token was deleted', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a

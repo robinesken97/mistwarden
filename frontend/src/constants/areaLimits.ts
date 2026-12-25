@@ -48,10 +48,32 @@ export type AreaKind = (typeof AREA_KINDS)[number];
  * - `moved`: for every 5 feet a creature travels inside it, counted along its path (Spike Growth);
  * - `turnEnd`: to a creature that ends its turn within the area's size in feet of its square (the one its anchor lies in: the area
  *   stands in a square, drawn as the square's sphere with its reach round it, utils/areaGeometry.ts turnEndStand), and to one it is
- *   rammed into as it is moved (Flaming Sphere).
+ *   rammed into as it is moved (Flaming Sphere);
+ * - `appear`: only to the creatures inside as it appears (Entangle);
+ * - `appearEnterTurnEnd`: to the creatures inside as it appears, on entering it, and to one that ends its turn inside, never at a turn's
+ *   start (Grease).
  */
-export const AREA_DAMAGE_WHEN = ['enter', 'moved', 'turnEnd'] as const;
+export const AREA_DAMAGE_WHEN = ['enter', 'moved', 'turnEnd', 'appear', 'appearEnterTurnEnd'] as const;
 export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];
+
+/**
+ * How long the condition of a failed save lasts (services/areaConditions.ts):
+ * - `inside`: while the creature is inside the area (Web); also where none is named;
+ * - `area`: until the area ends, wherever the creature is (Entangle);
+ * - `rounds`: a number of rounds (`conditionRounds`);
+ * - `save`: until a save at the end of one of its turns succeeds (`conditionSave`), or `conditionRounds` pass where given;
+ * - `removed`: until it is taken off (Grease: prone, until the creature stands up).
+ */
+export const AREA_CONDITION_LASTS = ['inside', 'area', 'rounds', 'save', 'removed'] as const;
+export type AreaConditionLasts = (typeof AREA_CONDITION_LASTS)[number];
+
+/**
+ * The SRD spells whose area gives a condition on a failed save, with that save: the card sends a typed DC for one though
+ * it deals no dice. What each gives is the server's table (backend services/areaConditions.ts).
+ */
+export const CONDITION_AREA_SAVES: Readonly<Record<string, 'str' | 'dex'>> = {
+  entangle: 'str', web: 'dex', grease: 'dex', 'sleet storm': 'dex', 'black tentacles': 'dex',
+};
 
 /** Whom a trigger fires for: any creature, or one kind (its `triggerCreatureType`). */
 export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
