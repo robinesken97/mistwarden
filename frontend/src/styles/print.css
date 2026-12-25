@@ -836,6 +836,12 @@ p.pp-marks-grid {
   grid-template-columns: 1fr 1fr;
   gap: 2mm;
 }
+.pp-framed .pp-quad .pp-tile {
+  padding-inline: 2mm;
+}
+.pp-quad .pp-text {
+  margin-top: 1mm;
+}
 .pp-box > :last-child {
   margin-bottom: 0;
 }
