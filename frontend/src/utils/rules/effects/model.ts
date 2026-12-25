@@ -598,7 +598,8 @@ export const EFFECT_TONES = ['beneficial', 'harmful', 'neutral'] as const;
 export type EffectTone = (typeof EFFECT_TONES)[number];
 
 /** What ends a state before its time. `unconscious`: its holder has 0 hit points or the condition; `incapacitated`: it cannot act; `silenced`: a Silence is on it. */
-export const STATE_ENDS = ['unconscious', 'incapacitated', 'silenced'] as const;
+/** `speedZero`: a condition that leaves no speed (grappled, restrained). */
+export const STATE_ENDS = ['unconscious', 'incapacitated', 'silenced', 'speedZero'] as const;
 export type StateEnd = (typeof STATE_ENDS)[number];
 /**
  * A state a feature's definition names ("for 1 minute your weapon strikes better"): `key` is what a modifier's `when` asks for

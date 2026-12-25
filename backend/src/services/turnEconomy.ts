@@ -246,9 +246,11 @@ export const DODGING_EFFECT = {
   name: 'Dodging',
   source: { kind: 'feature', name: 'Dodge' },
   modifiers: [
-    { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' },
-    { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' },
+    { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['state:dodge'] },
+    { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv', when: ['state:dodge'] },
   ],
+  // "You lose this benefit if you are incapacitated ... or if your speed drops to 0."
+  inState: { key: 'dodge', ends: ['incapacitated', 'speedZero'] },
   duration: { rounds: 1 },
   tone: 'beneficial',
 } as const satisfies EffectApply['effect'];

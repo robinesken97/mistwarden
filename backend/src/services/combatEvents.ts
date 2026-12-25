@@ -155,6 +155,7 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
+import { immersedNow } from './immersion';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
@@ -463,10 +464,11 @@ export async function zeroRuleOf(campaignId: string, token: Token): Promise<Zero
  */
 export async function defend(campaignId: string, token: Token, parts: HitPart[], traits: HitTraits, acts: boolean, attacker: readonly SourcedModifier[]): Promise<{ amount: number; parts: PartDefense[]; unread: string[]; secret: boolean }> {
   const held = await heldOn(campaignId, token);
+  const water = await immersedNow(campaignId, { tokenId: token.id }, parts.map((p) => p.type));
   const sheet = await sheetOf(campaignId, token);
   const defended = sheet
-    ? await sheetHitAfterDefenses(sheet.data, held.map((h) => h.effect), parts, traits, attacker)
-    : defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...formDefenses(formOfToken(token))], parts, traits, { attacker, conditions: token.conditions });
+    ? await sheetHitAfterDefenses(sheet.data, [...held.map((h) => h.effect), ...water], parts, traits, attacker)
+    : defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...water, ...formDefenses(formOfToken(token))], parts, traits, { attacker, conditions: token.conditions });
   // An object with a substance: its immunities and damage threshold after the rest, for the GM to read alone (as handlers/damage.ts).
   const object = objectOf(token);
   const hit = object ? { ...defended, ...objectHit(defended.parts, object.damageThreshold) } : defended;

@@ -49,6 +49,7 @@ import { getState as getCombatState } from '../initiativeState';
 import type { AuthenticatedFields } from '../auth';
 import type { ChangedOnly } from '../changedOnly';
 import { SHARE_DEALT, claimShare } from '../../services/areaZones';
+import { immersedAgainst } from '../../services/immersion';
 
 /** A hit's weapon from the Item Library, as `reader` may see it in the campaign: its damage type and traits. Null for an item not there for them. */
 export async function hitByItem(campaignId: string, reader: ItemReader, itemId: string): Promise<{ type: DamageType | null; traits: HitTraits; name: string } | null> {
@@ -164,7 +165,8 @@ export async function damageToken(
     const held = await heldEffectsOn(tx, campaignId, { tokenId });
     const form = formOfToken(token);
     const own = hit.sunlight && form?.nonmagicalImmune?.exceptSunlight ? [] : formDefenses(form);
-    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
+    const water = await immersedAgainst(tx, campaignId, { tokenId }, parts.map((p) => p.type));
+    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own, ...water], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
     // An object the DM gave a substance: its immunities and damage threshold, after the resistances. Why nothing came through is the DM's alone.
     const object = objectOf(token);
     const asObject = object ? objectHit(defended.parts, object.damageThreshold) : null;
