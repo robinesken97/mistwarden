@@ -11,6 +11,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A trap's proposed hit is dealt once, also where two DM windows apply it.
 - Cackle Fever's third failed save names the token menu entry, and Affliction with more than 20 creatures selected puts it on all of them.
 - Character templates show their classes and levels with the class symbol, as the character lists do.
+- The DM's attack preview counts a scene condition as soon as it is added, changed or removed, without a change of map.
 
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
