@@ -10,6 +10,7 @@ export * from './attacks';
 export * from './npcStat';
 export * from './resync';
 export * from './rest';
+export * from './saveAttack';
 export * from './dice';
 export * from './spellMods';
 export * from './revival';
