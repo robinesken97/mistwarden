@@ -118,7 +118,7 @@ import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheet
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { defensesAgainst, spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
+import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
 import { critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';

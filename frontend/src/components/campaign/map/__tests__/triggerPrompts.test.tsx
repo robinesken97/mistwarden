@@ -150,6 +150,14 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
   };
   const rows = () => screen.getAllByRole('listitem');
 
+  it('says of a stored spell\'s area that a spell dealt it, so that its defenses are met as a spell\'s', async () => {
+    const goblin = { tokenId: 'goblin', characterId: undefined };
+    resolve({ ...darts, attack: undefined, extra: undefined, spellId: 'spell-1', tokenId: 'goblin', tokenName: 'Goblin', characterId: undefined, dice: '1d6', damageType: 'fire' }, []);
+    send('area.damage', hit([3, 4], goblin));
+    await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+    expect(socket.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'goblin', spell: true }));
+  });
+
   it('has a row per attack roll, the miss with nothing to apply, and deals each hit once', async () => {
     const goblin = { tokenId: 'goblin', characterId: undefined };
     resolve({ ...darts, tokenId: 'goblin', tokenName: 'Goblin', characterId: undefined }, [{ ...roll(12, 'hit'), ...goblin }, { ...roll(2, 'miss'), ...goblin }, { ...roll(20, 'hit'), ...goblin }]);

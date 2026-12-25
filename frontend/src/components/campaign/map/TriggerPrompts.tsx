@@ -168,7 +168,7 @@ function trapRows({ fired, attacks, outcomes }: TriggerCardState): TrapRow[] {
         : take((o) => o.tokenId === attack.tokenId && !!o.critical === (attack.face === 20)) ?? take((o) => o.tokenId === attack.tokenId),
     }))
     : fired.attack ? [] : [{ key: `${fired.id}:d`, name: fired.tokenName, outcome: left[0] }];
-  return rows.map((row) => ({ ...row, share: shareOf(row.outcome, row.key) }));
+  return rows.map((row) => ({ ...row, share: shareOf(row.outcome, row.key, !!fired.spellId) }));
 }
 
 const Amount = ({ amount, type }: { amount: ReactNode; type: DamageType | null }) => (
