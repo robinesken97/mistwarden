@@ -437,7 +437,7 @@ export async function setOffWeakness(io: Server, actor: EconomyActor, { mapId, t
   const done: WeaknessAnswer = {};
   if (harm.damage) {
     const { amount, type } = harm.damage;
-    const hit = await damageToken(io, campaignId, { mapId, tokenId, parts: [{ amount, type }], traits: {} });
+    const hit = await damageToken(io, campaignId, { mapId, tokenId, parts: [{ amount, type }], traits: {}, ...(weakness === 'sunlight' && { sunlight: true as const }) });
     done.damage = 'error' in hit ? { amount, type, byHand: true } : { amount: hit.amount, type };
   }
   if (harm.modifiers) {

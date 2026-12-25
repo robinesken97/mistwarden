@@ -1,8 +1,8 @@
 // ============================================
 // The GM's controls for what the server keeps of a stat block creature
 // (backend services/creatureCombat.ts): Recharge, X/Day, legendary actions,
-// Legendary Resistance and the Multiattack's steps, as buttons in the grids of
-// the card's 5E block (FifthEditionStatBlock). The server reads the stat block;
+// Legendary Resistance, the Multiattack's steps and the forms of its Shapechanger
+// trait, for the card's block (creature/BlockTab). The server reads the stat block;
 // what it does not name gets no control. GM only (StatBlockCards).
 // ============================================
 
@@ -26,12 +26,16 @@ export interface CreatureView {
   legendary: { max: number | null; used: number; left: number | null; actions: Array<{ name: string; key: string; cost: number }> } | null;
   legendaryResistance: Count | null;
   multiattack: { text: string; steps: Array<{ kind: 'use' | 'attack'; count: number; label: string; action: string | null }> } | null;
+  /** `current` null: its true form. `unusable`: the entries it cannot use as it is now. */
+  form: { current: string | null; options: Array<{ name: string; size: string | null }>; noActions: boolean; unusable: Array<{ list: EntryList; name: string }> } | null;
 }
 
 /** What the card's block draws for the GM. */
 export interface CreatureParts {
   /** The buttons of an entry, whether it is used up, and the line under it. */
-  entry: (list: EntryList, item: Entry) => { buttons: RollButton[]; /** A Multiattack's steps. */ steps: string[]; spent: boolean; note?: string; /** Uses of a daily entry or a resistance. */ count?: Count };
+  entry: (list: EntryList, item: Entry) => { buttons: RollButton[]; /** A Multiattack's steps. */ steps: string[]; spent: boolean; note?: string; /** Uses of a daily entry or a resistance. */ count?: Count; /** It belongs to another form than the creature's now. */ otherForm: boolean };
+  /** The forms it can take, the one it is in, and the change to another (null: its true one). */
+  forms: { current: string | null; options: Array<{ name: string; size: string | null }>; change: (form: string | null) => void } | null;
   /** The legendary actions left of those there are. */
   legendary: { left: number; max: number } | null;
   /** The buttons of the legendary actions as a whole, above them. */
@@ -130,13 +134,15 @@ export function useCreatureParts(token: Token, gameSystem: GameSystem | null): C
           ...(recharge ? rechargeButtons(recharge) : []),
           ...(daily ? countButtons(daily.key, daily, (step) => send({ daily: { key: daily.key, step } })) : []),
           ...(resistance ? countButtons('Legendary Resistance', resistance, (step) => send({ resistance: { step } })) : []),
-          ...(action ? [{ label: words, name: `${words}: ${action.key}`, disabled: action.cost > (legendary!.left ?? 0), onClick: () => send({ legendary: { spend: action.key } }) }] : []),
+          ...(action ? [{ label: words, name: `${words}: ${action.key}`, disabled: view.form?.noActions || action.cost > (legendary!.left ?? 0), onClick: () => send({ legendary: { spend: action.key } }) }] : []),
         ],
         spent: recharge?.ready === false || daily?.left === 0 || resistance?.left === 0,
         count: daily ?? resistance ?? undefined,
         note: recharge?.rolled ? `Rolled ${recharge.rolled}, still spent.` : undefined,
+        otherForm: !!view.form?.unusable.some((e) => e.list === list && e.name === item.name),
       };
     },
+    forms: view.form && { current: view.form.current, options: view.form.options, change: (form) => send({ form }) },
     legendary: legendary && { left: legendary.left!, max: legendary.max! },
     legendaryButtons: legendary && legendary.used > 0 ? [{ label: 'Give back', name: 'Give back: legendary action', onClick: () => send({ legendary: { step: -1 } }) }] : [],
     rolled,

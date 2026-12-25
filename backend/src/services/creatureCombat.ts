@@ -18,27 +18,39 @@
  *   day, spell slots and spells a day.
  * - `updateCreature` is the GM's change by hand (`token.creature.update`):
  *   mark an entry used or ready, spend a legendary action at its cost, use a
- *   Legendary Resistance, set a count.
+ *   Legendary Resistance, set a count, or take a form its Shapechanger trait
+ *   names (utils/creatureForms.ts), which sets the token's size too.
+ * - `creatureAtZero` acts as one drops to 0 hit points: a form that its trait
+ *   says ends in death ends (`formEndedAtZero`, with the hit points), and the
+ *   GM is told of Misty Escape.
  *
  * Only a token without a sheet is a stat block creature here: a token bound
  * to a character keeps its hit points and features on the sheet
  * (services/featureTurn.ts). Every change is sent to the GM alone as
  * `token.creature.state`; what a trait does is said to the GM alone as
  * `effect.hook`. Players are never sent the state, not even for a token they
- * see or control (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
+ * see or control (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out). Of a
+ * form they are sent the token's new size and nothing else, and only where they
+ * are sent the token.
  */
 
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { withMapsLocked } from '../utils/mapTokens';
+import { clampTokenPosition, snapStepOf, snapToStep, tokensSnap, withMapsLocked } from '../utils/mapTokens';
+import { moveCoupled } from '../utils/mounts';
+import { cellsForFeet, rescaleTokenSize, SIZE_FEET } from '../utils/tokenSize';
+import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
+import { mistyEscapePrompt } from '../utils/creatureForms';
+import { GRID_FRAME_SELECT } from '../validators/maps';
 import { turnStartHeals, turnStartHealOutcome } from '../utils/creatureActions';
 import {
-  applyCreatureUpdate, creatureView, rechargeDue, restState, startTurnState, storedCreatureState,
-  type CreatureUpdate, type CreatureView,
+  applyCreatureUpdate, creatureView, formOfToken, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState,
+  type CreatureUpdate, type CreatureView, type TokenSquares,
 } from '../utils/creatureState';
 import type { Effect, HookAction } from '../utils/rules/effects/model';
-import type { Token } from '../websocket/shared';
+import { ChangedOnly } from '../websocket/changedOnly';
+import { broadcastMapData, type Token } from '../websocket/shared';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -47,6 +59,53 @@ import { runHook, tell, type HookRow } from './effectClock';
 
 /** A token a stat block drives: one with a stat block and no character. */
 export const isStatBlockCreature = (token: Token | undefined): token is Token => !!token && !token.characterId && !!token.statBlock && typeof token.statBlock === 'object';
+
+// ── The size of a form ──
+
+type SizedMap = GridFrame & { snapTokens: boolean };
+
+/** The list with one token at another size: on its own corner, moved only as far as the grid and the map's edge ask, its mount and riders with it. */
+function withSize(tokens: Token[], tokenId: string, size: TokenSquares, map: SizedMap): Token[] {
+  const token = tokens.find((t) => t.id === tokenId);
+  if (!token) return tokens;
+  const sized = tokens.map((t) => (t.id === tokenId ? { ...t, size: { ...size } } : t));
+  const step = snapStepOf(size);
+  const at = tokensSnap(map) && !isHexGrid(map) ? { x: snapToStep(token.position.x, step), y: snapToStep(token.position.y, step) } : token.position;
+  const to = clampTokenPosition(at, size, map);
+  return to.x === token.position.x && to.y === token.position.y ? sized : moveCoupled(sized, tokenId, to, map).tokens;
+}
+
+/** The list with a creature's form ended: its true size back, the rest of its state kept. As it was where it is in none. */
+function inTrueForm(tokens: Token[], token: Token, map: SizedMap): Token[] {
+  const { form, ...state } = readCreatureState(token.creatureState);
+  if (!form || !isStatBlockCreature(token)) return tokens;
+  return withSize(tokens, token.id, form.size, map).map((t) => (t.id === token.id ? { ...t, creatureState: storedCreatureState(state) } : t));
+}
+
+/** A map's tokens for a copy of it: every creature in its true form (routes/maps.ts). */
+export const allInTrueForm = (tokens: Token[], map: SizedMap): Token[] => tokens.reduce((list, token) => inTrueForm(list, token, map), tokens);
+
+/** A token whose map's feet per square change, its size rescaled by the caller: the true size it goes back to with it. */
+export function rescaledForm(token: Token, from: number, to: number): Token {
+  const state = readCreatureState(token.creatureState);
+  return state.form ? { ...token, creatureState: { ...state, form: { ...state.form, size: rescaleTokenSize(state.form.size, from, to) } } } : token;
+}
+
+/** The list once this creature has dropped to 0 hit points: its true form, where the form's text says it reverts when it dies. Under the map's lock, with the hit points. */
+export function formEndedAtZero(tokens: Token[], tokenId: string, map: SizedMap): { tokens: Token[]; ended: boolean } {
+  const token = tokens.find((t) => t.id === tokenId);
+  return token && formOfToken(token)?.revertsAtDeath ? { tokens: inTrueForm(tokens, token, map), ended: true } : { tokens, ended: false };
+}
+
+/** After that write: the GM's card where a form ended, and what Misty Escape asks of the GM, in every mode. `token` as it is now. */
+export async function creatureAtZero(io: Server, campaignId: string, mapId: string, token: Token, formEnded: boolean): Promise<void> {
+  if (!isStatBlockCreature(token)) return;
+  await bestEffort('creature.zero', async () => {
+    if (formEnded) await sendCreatureState(io, campaignId, mapId, token);
+    const prompt = mistyEscapePrompt(token.statBlock, formOfToken(token)?.name === 'mist');
+    if (prompt) await tell(io, campaignId, traitRow(token.id, 'Misty Escape'), traitEffect('Misty Escape'), `${token.name || 'Creature'}: ${prompt}`, null);
+  });
+}
 
 /** `token.creature.state`, to the GM alone. */
 export async function sendCreatureState(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
@@ -71,22 +130,23 @@ async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId:
  * Write a token's state under the map's lock, read fresh: `change` gets the
  * token as it is and answers the state to store, or null to change nothing.
  */
-async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token) => { state: unknown; out: T } | { error: string } | null): Promise<{ token: Token; out: T } | { error: string } | null> {
+async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null): Promise<{ token: Token; out: T } | { error: string } | null> {
   return withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } });
     if (!map) return { error: 'Map not found' };
-    const tokens = readTokens(map.tokens);
+    let tokens = readTokens(map.tokens);
     const index = tokens.findIndex((t) => t.id === tokenId);
     if (index === -1) return { error: 'Token not found on this map' };
     const token = tokens[index];
     if (!isStatBlockCreature(token)) return { error: 'That token has no stat block of its own' };
-    const changed = change(token);
+    const changed = change(token, map.feetPerSquare);
     if (!changed || 'error' in changed) return changed;
     const next: Token = { ...token, creatureState: storedCreatureState(changed.state as object) };
     if (!next.creatureState) delete next.creatureState;
     tokens[index] = next;
+    if (changed.size) tokens = withSize(tokens, tokenId, changed.size, map);
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return { token: next, out: changed.out };
+    return { token: tokens[index], out: changed.out };
   });
 }
 
@@ -100,21 +160,38 @@ export async function readCreature(campaignId: string, mapId: string, tokenId: s
   return { creature: creatureView(token.statBlock, token.creatureState) };
 }
 
-/** The GM's change by hand, stored and sent to the GM. */
+/** The map the table is on, where it is this one, sent again: a player only where their copy changed. */
+async function sendMapNow(io: Server, campaignId: string, mapId: string, audience: 'everyone' | 'players', changed: ChangedOnly): Promise<void> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  const map = campaign?.currentMapId === mapId ? await prisma.map.findUnique({ where: { id: mapId } }) : null;
+  if (map) await broadcastMapData(io, campaignId, map, audience, changed);
+}
+
+/** The GM's change by hand, stored and sent to the GM. A form changes the token's size, which the table is sent with the map. */
 export async function updateCreature(io: Server, campaignId: string, mapId: string, tokenId: string, update: CreatureUpdate): Promise<{ creature: CreatureView } | { error: string }> {
-  const written = await writeState(campaignId, mapId, tokenId, (token) => {
+  const changed = update.form === undefined ? null : new ChangedOnly();
+  if (changed) await changed.prime(() => sendMapNow(io, campaignId, mapId, 'players', changed));
+  const written = await writeState(campaignId, mapId, tokenId, (token, feetPerSquare) => {
     const combat = getCombatState(campaignId);
     const combatant = combat.active ? combat.combatants.find((c) => c.tokenId === tokenId) : undefined;
     const next = applyCreatureUpdate(token.statBlock, token.creatureState, update, {
       conditions: token.conditions,
       ownTurn: !!combatant && combat.currentTokenId === tokenId,
       surprised: combatant?.surprised === true,
+      size: token.size,
     });
-    return 'error' in next ? next : { state: next.state, out: null };
+    if ('error' in next) return next;
+    const was = readCreatureState(token.creatureState).form;
+    const form = formOfToken({ statBlock: token.statBlock, creatureState: next.state });
+    const side = form?.size ? cellsForFeet(SIZE_FEET[form.size], feetPerSquare) : null;
+    // A form the trait gives no size keeps the creature's own; the same form chosen again changes nothing.
+    const size = was?.name === next.state.form?.name ? undefined : side !== null ? { width: side, height: side } : next.state.form?.size ?? was?.size;
+    return { state: next.state, out: null, size };
   });
   if (!written) return { error: 'Nothing to change' };
   if ('error' in written) return written;
   await sendCreatureState(io, campaignId, mapId, written.token);
+  if (changed) await sendMapNow(io, campaignId, mapId, 'everyone', changed);
   return { creature: creatureView(written.token.statBlock, written.token.creatureState) };
 }
 

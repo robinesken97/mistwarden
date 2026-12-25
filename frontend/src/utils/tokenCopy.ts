@@ -21,8 +21,11 @@ import { gridFrame, type MapGrid } from '@/components/campaign/map/layers/types'
 export function tokenCopyRequest(token: Token, position: Position): CreateTokenRequest {
   // A copy rides nothing: it stands beside the mount, not on it.
   const { id: _id, position: _oldPosition, imageUrl, mountedOn: _mount, ...carried } = token;
+  // A creature in another form is copied in its true one, at its size there (backend utils/creatureState.ts `form`, sent to the GM alone).
+  const trueSize = (token as { creatureState?: { form?: { size: Size } } | null }).creatureState?.form?.size;
   return {
     ...carried,
+    ...(trueSize && !token.characterId && { size: trueSize }),
     // The server stores an asset id and builds the serving path itself, so
     // send what it stores instead of a path it would have to unpick.
     imageUrl: extractAssetId(imageUrl) ?? imageUrl,

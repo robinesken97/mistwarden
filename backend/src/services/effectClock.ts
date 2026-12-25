@@ -46,6 +46,8 @@ import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilitySc
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
+import { formDefenses, formSaveReasons } from '../utils/creatureForms';
+import { formOfToken } from '../utils/creatureState';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller, type NamedTo } from './dice';
 import { firstDieIs } from '../utils/foretold';
@@ -361,7 +363,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
     const given = [...rollReasons(sel, mods, tags), ...more];
-    const byTrait = traitReasons(token.statBlock, sel, tags, given);
+    const byTrait = [...traitReasons(token.statBlock, sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
     // Conditions only the GM knows of stay out of a save a player reads, as skillCheck keeps them out of a check.
     const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
     const conditions = (Array.isArray(token.conditions) ? token.conditions : []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
@@ -594,7 +596,7 @@ async function npcDamageText(campaignId: string, tokenId: string, amount: number
     prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
   ]);
   const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
-  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical, { conditions: token?.conditions });
+  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token))], [{ amount, type }], magical, { conditions: token?.conditions });
   const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
   return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }

@@ -19,6 +19,8 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDeci
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
+import { allInTrueForm, creatureAtZero, formEndedAtZero, rescaledForm } from '../services/creatureCombat';
+import { droppedToZero } from '../services/featureKill';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -1552,7 +1554,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        if (feetChanged) tokens = tokens.map((t) => rescaleTokenAround(t, current.feetPerSquare, feetNow, grid));
+        if (feetChanged) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
       }
@@ -1770,15 +1772,16 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * conditions, visibility, controller, carried light and the rest. A rider
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map,
- * and what a stat block creature spent stays behind too: a copy's are fresh.
+ * and what a stat block creature spent stays behind too: a copy's are fresh,
+ * and in their true form at its size (services/creatureCombat.ts).
  * A summoned creature's copy is a plain token: the spell holds the one on the
  * source map, and its end must not reach into the copy (services/summons.ts).
  * Who an obscured token is revealed to is kept only by a plain copy: a scene
  * template is set up to be used again, and a reveal is a moment of play.
  */
-function copiedTokens(tokens: readonly Token[], keepReveals: boolean): Token[] {
+function copiedTokens(tokens: readonly Token[], keepReveals: boolean, map: Parameters<typeof allInTrueForm>[1]): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
-  return tokens.map(({ creatureState: _spent, summon: _spell, ...t }) => ({
+  return allInTrueForm([...tokens], map).map(({ creatureState: _spent, summon: _spell, ...t }) => ({
     ...t,
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
@@ -1835,7 +1838,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate') : [];
+      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate', source) : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -2667,7 +2670,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null }>> => {
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null; atZero: boolean; formEnded: boolean }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
@@ -2743,6 +2746,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
       else delete tokens[index].hiddenConditions;
       let next = tokens;
+      // A creature's form ends at 0 hit points as it does by damage (services/creatureCombat.ts).
+      const dropped = !current.characterId && droppedToZero(current.hp?.current, tokens[index].hp?.current ?? 1);
+      const atZero = dropped ? formEndedAtZero(next, tokenId, fresh) : null;
+      if (atZero) next = atZero.tokens;
 
       // Coupling, judged on the list as it is here. The rider is this token,
       // whose control was checked above. A player may put it only on a token
@@ -2790,7 +2797,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
@@ -2800,9 +2807,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const door = 'door' in written ? written.door : undefined;
       return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
     }
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore, atZero, formEnded } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
+    if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
     // A combatant's own change follows the token. A layer, visibility or

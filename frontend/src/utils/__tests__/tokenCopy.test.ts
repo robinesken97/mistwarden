@@ -64,6 +64,11 @@ describe('tokenCopyRequest', () => {
     expect(tokenCopyRequest(full, { x: 0, y: 0 })).not.toHaveProperty('mountedOn');
   });
 
+  it('copies a creature in another form at its true size', () => {
+    const bear = { ...full, characterId: null, creatureState: { form: { name: 'bear', size: { width: 1, height: 1 } } } };
+    expect(tokenCopyRequest(bear, { x: 0, y: 0 }).size).toEqual({ width: 1, height: 1 });
+  });
+
   it('never carries the id, so the copy is its own token', () => {
     expect((tokenCopyRequest(full, { x: 0, y: 0 }) as unknown as Record<string, unknown>).id).toBeUndefined();
   });
