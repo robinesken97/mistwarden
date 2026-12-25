@@ -227,7 +227,7 @@ describe('New character', () => {
     expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
     await pickFeat(row, 'Whistler');
     const ability = within(row).getByLabelText('Ability the feat raises');
-    expect(optionLabels(ability)).toEqual(['+1 to an ability', '+1 Dexterity', '+1 Charisma']);
+    expect(optionLabels(ability)).toEqual(['+1 to an ability', '+1 DEX', '+1 CHA']);
     chooseOption(ability, 'charisma');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Details' }));
     expect(within(dialog).getByText('Whistler, +1 Charisma')).toBeInTheDocument();

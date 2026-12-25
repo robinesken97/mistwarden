@@ -23,6 +23,11 @@ describe('inventory model', () => {
     expect(texts(rowParts('carried', inventory, 3, null, { showWeight: true, open: false }))).toContain('10 lb');
   });
 
+  it('says a weapon held once in each hand is in both', () => {
+    const daggers: Item[] = [{ name: 'Dagger', quantity: 2, equipped: true, hand: 'each' }];
+    expect(texts(rowParts('held', daggers, 0, null, { showWeight: false, open: false }))).toContain('Each hand');
+  });
+
   it('keeps a charged item\'s weight on its line when opened, since its facts are its charges', () => {
     const wand: Item[] = [{ name: 'Wand', weight: 1, charges: { max: 7, used: 0, recharge: 'dawn' } }];
     expect(texts(rowParts('carried', wand, 0, null, { showWeight: true, open: true }))).toEqual(['1 lb']);

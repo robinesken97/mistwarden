@@ -84,7 +84,7 @@ export default function HealChipSample() {
       <div className="grid w-full max-w-[85rem] items-start gap-6 md:grid-cols-2">
         {/* The tab draws its own "Spells" title. */}
         <section>
-          {/* The sheet's root carries its accent (FifthEditionCharacterView); here the default one. */}
+          {/* The sheet's root carries its accent; here the default one. */}
           <div style={sheetAccentVariables(undefined)}>
           {ready && <SpellcastingBlock spellcasting={sheet.spellcasting as never} character={sheet} campaignId={CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
           </div>

@@ -150,7 +150,7 @@ function Revival({ name, open, onClose, death }: { name: string; open: boolean; 
   return (
     <Modal open={open} onClose={onClose} title={`Revive ${name}`} icon={Heart} size="sm"
       footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
-      <p className={cn('text-sm text-ink-muted', INK)}>A penalty falls by 1 after each long rest.</p>
+      <p className={cn('text-sm text-ink-muted', INK)}>The penalty counts for attacks, saves and checks. It falls by 1 after each long rest.</p>
       {/* A line over the first row and one under the last, as drawn. */}
       {/* On a phone the text stands 8 px from "Use" instead of 12, so "200 years" stays on its line. */}
       <RowGroup as="div" aria-label="Revival spells" role="group" className="mt-3 border-y border-hairline max-sm:[&_.row-trail]:-ml-1">

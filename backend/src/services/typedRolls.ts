@@ -1,0 +1,20 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * Dice rolled at the table and typed in: when they are taken, and how a typed total goes through the server's own roll, so
+ * that rights, outcome, log and who reads it are those of a roll with that total.
+ */
+
+import type { TypedRoll } from '../validators/typedRoll';
+import { campaignSettings } from './turnEconomy';
+
+export const FACE_REFUSAL = 'This campaign rolls its dice in the app: roll it here';
+
+/** Why a typed die or total is not taken: only a campaign that rolls its dice at the table takes one (automation.dice); null where it is. */
+export const typedRefusal = async (campaignId: string): Promise<string | null> =>
+  ((await campaignSettings(campaignId)).automation.dice === 'table' ? null : FACE_REFUSAL);
+
+/** What is rolled for a typed total: no dice, so no reroll rule finds any. */
+export const typedExpression = ({ total }: TypedRoll): string => String(total);
+
+/** After a roll's purpose, for the log. */
+export const typedWords = ({ natural }: TypedRoll): string => ` (typed${natural ? `, natural ${natural}` : ''})`;

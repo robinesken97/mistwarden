@@ -2,14 +2,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import type { SheetForetold } from '../components/ForetoldRolls';
 
 const foreseer = { name: 'Foreseer', description: 'Rolls ahead.', foretold: { count: 2 } };
 // The feature's row is tapped open, where its foretold d20s are.
 const view = (over: Record<string, unknown> = {}, props: Record<string, unknown> = {}) => {
-  const shown = render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: [foreseer], foretoldRolls: [17, 4], ...over })} {...props} />);
+  const shown = render(<WideSheet character={fifthEditionCharacter({ featuresAndTraits: [foreseer], foretoldRolls: [17, 4], ...over })} {...props} />);
   fireEvent.click(screen.getByRole('button', { name: /^Foreseer/ }));
   return shown;
 };
@@ -71,7 +71,7 @@ describe('the line under the feature', () => {
 });
 
 describe('the roll menu', () => {
-  const open = () => fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), { clientX: 40, clientY: 40 });
+  const open = () => fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), { clientX: 40, clientY: 40 });
 
   it('offers each value on a d20 test, and uses the one tapped as the d20 of the roll as Normal', async () => {
     const a = actions();

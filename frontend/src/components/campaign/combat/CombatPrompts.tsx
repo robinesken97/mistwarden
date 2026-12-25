@@ -46,7 +46,7 @@ function useSaveBonus(token: Token | undefined, characterId: string | null, toke
   };
 }
 
-function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSavePrompt; socket: CombatSocket; atTable: boolean; /** Where nothing listens to the socket's `error` (the play page). */ onRefused?: (error: string) => void }) {
+function SavePrompt({ prompt, socket, atTable, realDice, onRefused }: { prompt: CombatSavePrompt; socket: CombatSocket; atTable: boolean; realDice: boolean; /** Where nothing listens to the socket's `error` (the play page). */ onRefused?: (error: string) => void }) {
   const event = useCombatEvents((s) => s.events[prompt.eventId]) as CombatEventSent | undefined;
   const token = useGameStore((s) => s.tokens[prompt.tokenId]) as Token | undefined;
   const creature = event?.targets.find((t) => targetTokenId(t) === prompt.tokenId)?.creature;
@@ -65,16 +65,16 @@ function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSave
       if (/answered already|not yours to answer/.test(done.error)) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
     }
   };
-  return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={bonusOf} atTable={atTable} busy={busy} onAnswer={(a) => void answer(a)} />;
+  return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={bonusOf} atTable={atTable} realDice={realDice} busy={busy} onAnswer={(a) => void answer(a)} />;
 }
 
 /** The open save prompts of a player. Not for a GM, who is sent every one: theirs are the rows of SavesCard. */
-export function CombatSavePrompts({ socket, automation, onRefused }: Props & { onRefused?: (error: string) => void }) {
+export function CombatSavePrompts({ socket, automation, realDice = false, onRefused }: Props & { /** The sheet's switch for real dice: a save's whole total may be typed. */ realDice?: boolean; onRefused?: (error: string) => void }) {
   // One at a time: with several creatures in one Fireball the next comes up once this one is answered.
   const prompt = Object.values(useCombatEvents((s) => s.prompts))[0];
   if (!prompt) return null;
   return (
-    <TableNotice key={promptKey(prompt.eventId, prompt.tokenId)} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} onRefused={onRefused} /></TableNotice>
+    <TableNotice key={promptKey(prompt.eventId, prompt.tokenId)} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} realDice={realDice} onRefused={onRefused} /></TableNotice>
   );
 }
 

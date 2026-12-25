@@ -23,6 +23,8 @@ import { withMapsLocked, writersWaitingFor } from '../../utils/mapTokens';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { setState, getState, clearState } from '../initiativeState';
 import { sendInitiativeState } from '../handlers/initiative';
+import { sentOrdersKept } from '../../services/initiative';
+import { ChangedOnly } from '../changedOnly';
 
 jest.setTimeout(30000);
 
@@ -141,6 +143,48 @@ it('drops an older send that a send started by a token change overtakes', async 
   await pause(300);
   held.mockRestore();
   expect(seen[seen.length - 1]).toBe(3);
+});
+
+it('brings the later state where two sends of what changed alone overlap, each measured from before its own change', async () => {
+  setState(campaignId, { active: true, round: 1, currentTokenId: null, combatants: [entry(GOBLIN, 'npc')] });
+  const player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  await sendInitiativeState(server.io, campaignId);
+  await pause(100);
+  const seen: number[] = [];
+  player.on('initiative.state', (state: { combatants: Array<{ hp: { current: number } | null }> }) => { seen.push(state.combatants[0].hp!.current); });
+  const hitPoints = async (current: number) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token(GOBLIN, { hp: { current, max: 10, temp: 0 }, showHpBar: true }), token(HERO, { controlledBy: playerId, type: 'player' })]) } });
+  const primed = async () => { const changed = new ChangedOnly(); await changed.prime(() => sendInitiativeState(server.io, campaignId, undefined, changed)); return changed; };
+
+  const one = await primed();
+  await hitPoints(3);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let reading!: () => void;
+  const hasRead = new Promise<void>((resolve) => { reading = resolve; });
+  const findMany = prisma.map.findMany.bind(prisma.map);
+  const held = jest.spyOn(prisma.map, 'findMany').mockImplementationOnce(((args: never) =>
+    findMany(args).then(async (rows) => { reading(); await gate; return rows; })) as never);
+  const first = sendInitiativeState(server.io, campaignId, undefined, one);
+  await hasRead;
+  // The second is measured from after the first one's change, which nobody has been told yet, and changes nothing more.
+  const two = await primed();
+  await sendInitiativeState(server.io, campaignId, undefined, two);
+  release();
+  await first;
+  await pause(200);
+  held.mockRestore();
+  expect(seen).toEqual([3]);
+  player.disconnect();
+});
+
+it('keeps no copy of a socket that is gone', async () => {
+  setState(campaignId, { active: true, round: 1, currentTokenId: null, combatants: [entry(GOBLIN, 'npc')] });
+  const player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  await sendInitiativeState(server.io, campaignId);
+  const both = sentOrdersKept(campaignId);
+  player.disconnect();
+  await pause(200);
+  expect(sentOrdersKept(campaignId)).toBe(both - 1);
 });
 
 it('does not bring back a fight the DM ended while a roll was in progress', async () => {

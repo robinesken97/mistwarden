@@ -1,40 +1,12 @@
 // Added for Mistwarden on 2026-12-22.
-/** Stabilize and Revive under Death Saves: shown only when there is something to do, checked again inside the save. */
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, renderHook, act } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import DeathButtons from '../components/DeathButtons';
-import { revived, stabilized, useDeathActions } from '@/components/character/useDeathActions';
+/** Stabilize and Revive as they are saved: once, checked again inside the save, said in the log. */
+import { describe, it, expect, vi } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import { revived, stabilized, useDeathActions } from '../useDeathActions';
 import { lineText, logParts } from '@/utils/logLine';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
 
 const sheet = (current: number, failures: number, successes = 0, over: object = {}) => ({ hp: { current, maximum: 30, temporary: 0 }, deathSaves: { successes, failures }, ...over }) as unknown as Sheet;
-const actions = { stabilize: vi.fn(), revive: vi.fn() };
-afterEach(() => { cleanup(); actions.stabilize.mockClear(); actions.revive.mockClear(); });
-
-describe('the buttons', () => {
-  it.each([['up', sheet(5, 0)], ['stable', sheet(0, 0, 3)]])('show nothing for a creature that is %s', (_, data) => {
-    const { container } = render(<DeathButtons sheet={data} actions={actions} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('offer Stabilize while dying', async () => {
-    render(<DeathButtons sheet={sheet(0, 2)} actions={actions} />);
-    expect(screen.queryByRole('button', { name: 'Revive' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Stabilize' }));
-    expect(actions.stabilize).toHaveBeenCalled();
-  });
-
-  it('offer Revive when dead, and say what each spell gives back and takes before it is used', async () => {
-    render(<DeathButtons sheet={sheet(0, 3)} actions={actions} />);
-    expect(screen.queryByRole('button', { name: 'Stabilize' })).toBeNull();
-    expect(screen.queryByText('Raise Dead')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Revive' }));
-    expect(screen.getByRole('list', { name: 'Revival spells' })).toHaveTextContent(/Revivify1 hit pointNo penalty.*Raise Dead1 hit point−4 to attacks, saves, checks.*ResurrectionAll hit points−4 to attacks, saves, checks.*True ResurrectionAll hit pointsNo penalty/);
-    await userEvent.click(screen.getByRole('button', { name: 'Revive with Raise Dead' }));
-    expect(actions.revive).toHaveBeenCalledWith('Raise Dead');
-  });
-});
 
 describe('the save', () => {
   it('writes once: a sheet that has nothing to do is refused inside the save', () => {

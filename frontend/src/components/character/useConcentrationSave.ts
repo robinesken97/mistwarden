@@ -19,11 +19,27 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { closeEverywhere, useSharedClose } from '@/hooks/useSharedClose';
+import { dropConcentrationSave, endConcentration } from '@/utils/sheetMechanics';
+import { collectModifiers, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
+import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import type socketClient from '@/services/socket';
 import type { ConcentrationResultEvent } from '@/types';
-import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionCharacterData, FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
 import type { ConcentrationCheck } from '@/components/character-sheets/fifth-edition/sheetLive';
-import type { RollMode } from '@/utils/rollModes';
+
+/** The roll of a save the server does not make (off the table, or the player's own dice): the Constitution save with the dice the effects add. */
+export function concentrationSaveRoll(sheet: FifthEditionCharacterData, rollMode: RollMode, system: string | null) {
+  const worked = fifthEditionSaveBreakdown(sheet, 'constitution');
+  const dice = rollDiceExpression(rollDiceTerms(['save.con', 'save.all'], collectModifiers({ sheet }), sheet));
+  return applyRollMode(`1d20${dice}${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, system);
+}
+
+/** The sheet once such a save is judged: the oldest one owed taken off, and the concentration ended where `ends`. */
+export function concentrationJudged(sheet: FifthEditionCharacterData, ends: boolean): FifthEditionCharacterData {
+  const taken = dropConcentrationSave(sheet);
+  return ends ? endConcentration(taken).sheet : taken;
+}
 
 export interface ConcentrationSave {
   /** The oldest save owed, or the last one rolled with how it went; null for none. */

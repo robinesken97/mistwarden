@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { settle } from '../components/justShown';
@@ -18,8 +18,7 @@ const caster = (spells: Array<Record<string, unknown>> = [fireball], over: Recor
   fifthEditionCharacter({ class: 'Wizard', level: 7, spellcasting: { ability: 'intelligence', spellSaveDC: 13, spellAttackBonus: 5, slots, spells }, ...over });
 
 const open = async (character: ReturnType<typeof caster>, l: SheetLive) => {
-  const view = render(<FifthEditionCharacterView character={character} live={l} />);
-  await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+  const view = render(<WideSheet character={character} live={l} />);
   return view;
 };
 const castButton = (name = 'Fireball') => screen.getByRole('button', { name: `Cast ${name}` });
@@ -144,12 +143,12 @@ describe('cast guards', () => {
     const view = await open(at(0), l);
     await userEvent.click(castButton());
     expect(picker()).not.toBeNull();
-    view.rerender(<FifthEditionCharacterView character={at(1)} live={l} />);
+    view.rerender(<WideSheet character={at(1)} live={l} />);
     await act(async () => {});
     expect(picker()).toBeNull();
     expect(castButton()).toHaveFocus();
     // A rest brings the slot back: nothing opens by itself.
-    view.rerender(<FifthEditionCharacterView character={at(0)} live={l} />);
+    view.rerender(<WideSheet character={at(0)} live={l} />);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

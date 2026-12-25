@@ -57,7 +57,15 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
         <Hint className="mt-3">
           While you are {/^[aeiou]/i.test(held.name) ? 'an' : 'a'} {held.name}, its AC, Speed, Initiative
           {held.mind === 'form' ? ' and all six abilities' : <>, <AbilityWord ability="strength" />, <AbilityWord ability="dexterity" /> and <AbilityWord ability="constitution" /></>} count.
-          {!core.formView && ' Its page and hit points are at the table.'}
+          {!props.form && ' Its page and hit points are at the table.'}
+        </Hint>
+      )}
+      {/* The form's page says the reverse: which scores are the form's and which the character's own (Polymorph leaves none). */}
+      {core.form && (
+        <Hint className="mt-3">
+          {core.form.mind === 'own'
+            ? <><AbilityWord ability="strength" />, <AbilityWord ability="dexterity" /> and <AbilityWord ability="constitution" /> are the {held.name}&apos;s, <AbilityWord ability="intelligence" />, <AbilityWord ability="wisdom" /> and <AbilityWord ability="charisma" /> are {name}&apos;s own.</>
+            : <>All six abilities are the {held.name}&apos;s, none are {name}&apos;s own.</>}
         </Hint>
       )}
     </div>

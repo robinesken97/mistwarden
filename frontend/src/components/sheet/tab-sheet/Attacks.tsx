@@ -5,6 +5,7 @@ import { useId, useState, type FC } from 'react';
 import { RowGroup } from '@/components/ui/Row';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import AutomationHint from '@/components/ui/AutomationHint';
+import { Hint } from '@/components/ui/Block';
 import RuleText from '@/components/ui/RuleText';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { usePending } from '@/hooks/usePending';
@@ -89,7 +90,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const edition = props.rollRules?.edition;
   const castBlock = castBlockOf(data, live, armorNote, core.castOutOfUse?.off ? { id: formNote } : undefined);
   const casting = live && props.onRoll && !(core.onOwnPage && core.locked) && hasSpellcasting(data)
-    ? { live, campaignId: props.character.campaignId ?? null, edition, block: castBlock, onRollDamage: roll.roll, owner: castOwner, claim: setCastOwner } : undefined;
+    ? { live, campaignId: props.character.campaignId ?? null, edition, block: castBlock, onRollDamage: props.realDice ? undefined : roll.roll, owner: castOwner, claim: setCastOwner } : undefined;
   const offersCast = !!casting && [...list, ...derived].length > 0 && castableExtras(data, [...riders, ...heldRiders].flatMap((r) => (r.effectId ? [r.name] : [])), edition).length > 0;
   const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
   const rows = attackOrder([
@@ -98,9 +99,11 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   ], (row) => row.attack.name, list);
   // A form's actions that are no attack (Multiattack) say how its attacks are made, so they stand under them.
   const forms = core.formView?.printed.actions?.filter((a) => !core.formView!.attacks.some((x) => same(x.name, a.name))) ?? [];
+  // Said in every mode; the rule's mark only where the rule turns them off.
+  const formWords = core.onOwnPage ? `Your own attacks are out of use until you revert from ${core.held!.name}.` : undefined;
   return (
     <RowGroup title="Attacks" data-sheet-attacks="">
-      {core.onOwnPage && core.locked && <AutomationHint ruleKey="equipSlots">Your own attacks are out of use until you revert from {core.held!.name}.</AutomationHint>}
+      {formWords && (core.locked ? <AutomationHint ruleKey="equipSlots">{formWords}</AutomationHint> : <Hint>{formWords}</Hint>)}
       {offersCast && core.castOutOfUse && <div id={formNote}>{core.castOutOfUse.note}</div>}
       {offersCast && castBlock && castBlock.id !== formNote && <ArmorNoCasting block={castBlock} />}
       {rows.length === 0 && forms.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
@@ -115,7 +118,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
             targetType={target?.masked ? undefined : target?.creatureType}
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
-            onRollAttack={props.onRoll ? roll.rollAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
+            onRollAttack={props.onRoll && !props.realDice ? roll.rollAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined} realDice={props.realDice}
             aim={worked?.spellAttack ? null : aim} against={against(ringed ?? [])} item={index === undefined ? undefined : linked[index] ?? undefined}
             dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} casting={casting} />
         );

@@ -20,5 +20,5 @@ export interface FeatureHealRequest {
 
 /** `gained` only where the sender reads that creature's hit points. `ask`: nothing was spent; `anyway` goes on. */
 export type FeatureHealAck =
-  | { ok: true; total: number; points?: { spent: number; left: number }; healed: Array<{ tokenId?: string; characterId?: string; gained?: number }>; warning?: string }
+  | { ok: true; total: number; points?: { spent: number; left: number }; healed: Array<{ tokenId?: string; characterId?: string; gained?: number }>; warning?: string; /** Answered from memory: the earlier use counted. */ repeated?: true }
   | { ok: false; error: string; ask?: 'range' | 'cures' };
