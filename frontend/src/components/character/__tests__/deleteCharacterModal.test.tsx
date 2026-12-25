@@ -10,6 +10,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import DeleteCharacterModal from '../DeleteCharacterModal';
 import type { Campaign, CharacterSummary } from '@/types';
 
+const getCharacter = vi.fn().mockResolvedValue({ character: { data: { classes: [{ name: 'Fighter', level: 3 }, { name: 'Rogue', level: 1 }] } } });
+vi.mock('@/services/api', () => ({ api: { getCharacter: (id: string) => getCharacter(id) } }));
+
 const character = {
   id: 'char-1', userId: 'user-1', name: 'Aldra', gameSystem: 'FIFTH_EDITION', campaignId: 'camp-1',
   tokenImageUrl: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
@@ -29,5 +32,21 @@ describe.each(['ACTIVE', 'PAUSED'])('Delete Character in a campaign that is %s',
     fireEvent.click(screen.getByRole('button', { name: /Delete Character/ }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('char-1'));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('Delete Character', () => {
+  it('names the classes of the sheet, each behind its symbol', async () => {
+    render(<DeleteCharacterModal isOpen character={character} onClose={vi.fn()} onConfirm={vi.fn()} />);
+    expect(await screen.findByText('Fighter')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Deleted' }).textContent).toBe('AAldraFighter 3Rogue 1');
+    expect(getCharacter).toHaveBeenCalledWith('char-1');
+  });
+
+  it('says why it was refused, over the buttons', async () => {
+    const onConfirm = vi.fn().mockRejectedValue({ response: { data: { message: 'You cannot delete this character.' } } });
+    render(<DeleteCharacterModal isOpen character={character} onClose={vi.fn()} onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByRole('button', { name: /Delete Character/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You cannot delete this character.');
   });
 });

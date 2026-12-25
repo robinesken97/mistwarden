@@ -318,7 +318,7 @@ const DIM_LIGHT: RollModeReason = { label: 'Dim light', effect: 'dis' };
 const DARKNESS: RollModeReason = { label: 'Darkness', effect: 'fail', conditional: 'for what can only be seen' };
 
 /** The map as light and sight are judged on it, the time of day and its areas counted; null where its lighting is off, or with `evenUnlit` all of it lit, so its walls and magical darkness alone count. */
-async function litMap(campaignId: string, mapId: string, evenUnlit = false) {
+async function litMap(campaignId: string, mapId: string, { evenUnlit = false }: { evenUnlit?: boolean } = {}) {
   const map = await prisma.map.findFirst({
     where: { id: mapId, campaignId },
     select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT, campaign: { select: TIME_OF_DAY_SELECT } },
@@ -371,7 +371,7 @@ function sightForDm(map: LitMap, creature: Creature, judged: ReadonlySet<string>
 
 /** Whether a creature has another in its line of sight, as the DM knows it: no wall between them, and not in a darkness it cannot see into. Without dynamic lighting the walls count all the same. */
 export async function inLineOfSight(campaignId: string, mapId: string, viewerId: string, targetId: string): Promise<boolean> {
-  const map = await litMap(campaignId, mapId, true);
+  const map = await litMap(campaignId, mapId, { evenUnlit: true });
   const viewer = map && readTokens(map.tokens).find((t) => t.id === viewerId);
   if (!viewer) return false;
   const [creature] = await creaturesOf(campaignId, [viewer], true);

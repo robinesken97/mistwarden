@@ -102,6 +102,8 @@ import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { collectModifiers, defendedNpcHit, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
+import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
+import { rageCastingHint } from '../utils/rules/effects/turn';
 import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
@@ -177,10 +179,12 @@ export function formHpOf(sheet: unknown): FormHitPoints | null {
  * What a passed save does to a spell's damage: its row's `saveEffect` (#396). The row is one the campaign's library
  * lists (services/spellLibrary.ts listSpells: its own, the instance's and the SRD's, without the sources it does not
  * list), the row of its id, else by name the way the library picks one (preferBookRows with the campaign's edition,
- * then its own, then the instance's, then the SRD's). Half where the spell has no row or the row no value.
+ * then its own, then the instance's, then the SRD's). Half where the spell has no row or the row no value, and for a
+ * cantrip whose `caster` has Potent Cantrip (its form's mind kept in mind): the damage alone, as a passed save has no other effect.
  */
-export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell']): Promise<CombatOnSuccess> {
+export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell'], caster?: Token | null): Promise<CombatOnSuccess> {
   const row = spell ? await spellRowOf(campaignId, spell) : null;
+  if (row?.saveEffect === 'none' && row.level === 0 && caster && cantripSaveHalf(await attackerModifiers(campaignId, caster), 0)) return { damage: 'half', from: 'spell' };
   if (row?.saveEffect === 'half' || row?.saveEffect === 'none') return { damage: row.saveEffect, from: 'spell' };
   return { damage: 'half', from: 'default' };
 }
@@ -793,7 +797,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   const charm = actor ? await againstCharmer(member, actor, mapId, checked.named.map((t) => t.id), request) : {};
   if (charm.refusal) return refuse(charm.refusal);
   const warnings = [warning, charm.warning].filter(Boolean).join('. ');
-  const told = warnings ? { warning: warnings } : {};
+  let told = warnings ? { warning: warnings } : {};
 
   let groupId: string | null = null;
   // Whether the group began in this turn of the fight (its round and acting creature): what Wild Shape lets go on.
@@ -820,6 +824,11 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
       if (!targets.some((t) => t.token.id === token.id)) targets.push({ token, added: true });
     }
   }
+  const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
+  // A raging caster is told, never refused; whoever does not read the sheet learns no rage from the answer. Before the empty
+  // area's answer, which must read as any other.
+  const raging = request.spell && actorSheet && (member.role === 'GM' || actorSheet.userId === member.userId) ? rageCastingHint(actorSheet.data) : null;
+  if (raging) told = { warning: [warnings, raging].filter(Boolean).join(' ') };
   // The answer must not change with creatures the asker is not sent: an empty area is answered as any other, with nothing to resolve.
   if (targets.length === 0 && request.kind === 'save') return { ok: true, eventId: randomUUID(), groupId: null, ...told };
   // shortcut: an area over more than EFFECT_TARGETS_MAX creatures resolves the first ones only (named first); split the cast if a table ever needs more.
@@ -853,7 +862,6 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     createdAt: new Date().toISOString(),
   };
 
-  const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
   const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, groupThisTurn);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
@@ -870,7 +878,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     // Without a DC nothing could resolve the saves (nor `combat.resolve`): refused rather than left waiting.
     if (dc === null) return refuse(member.role === 'GM' ? 'A save needs a DC: set one, or act with a creature that has a spell save DC' : 'Your creature has no spell save DC');
     event.against = { kind: 'dc', dc, ability: request.ability, ...(request.abilities && { abilities: request.abilities }) };
-    event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(campaignId, request.spell);
+    event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(campaignId, request.spell, actor);
   }
   const damage = damageOf(request);
   const bad = badDice([...(request.kind === 'attack' ? [request.roll.expression] : []), ...(request.kind === 'heal' ? [request.heal.expression] : []), ...(damage ? [damage.expression, ...(damage.parts ?? []).map((p) => p.expression)] : [])]);

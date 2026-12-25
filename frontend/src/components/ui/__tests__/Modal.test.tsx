@@ -177,16 +177,22 @@ describe('Modal title icon', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  // A title that wraps (360 px): the tile stands on the first line's middle, level with the X, not on the middle of both lines.
-  it("puts the title's tile at the top of the head, so a wrapped title keeps it on the first line", () => {
-    render(
+  // A title that wraps (360 px): the tile and the X stand on the middle of both lines, level with the title's middle.
+  it("centres the title's tile on a head of one title, and keeps it on the first line over a subtitle", () => {
+    const head = (name: string) => screen.getByRole('heading', { name }).closest('[data-modal-head]')!;
+    const { unmount } = render(
       <Modal open onClose={vi.fn()} title="A long title that wraps" icon={Sparkles}>
         <p>Body</p>
       </Modal>
     );
-    const head = screen.getByRole('heading', { name: 'A long title that wraps' }).closest('[data-modal-head]')!;
-    expect(head).toHaveClass('items-start');
-    expect(head).not.toHaveClass('items-center');
+    expect(head('A long title that wraps')).toHaveClass('items-center');
+    unmount();
+    render(
+      <Modal open onClose={vi.fn()} title="Give inspiration" subtitle="2 of 3 uses left" icon={Sparkles}>
+        <p>Body</p>
+      </Modal>
+    );
+    expect(head('Give inspiration')).toHaveClass('items-start');
   });
 
   // The title stands between the left padding edge and the X, not on the dialog's middle: the head's first child is the title's own column, with no spacer the X's width before it.

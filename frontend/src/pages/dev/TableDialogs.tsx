@@ -10,6 +10,7 @@
 //   c=rows      CheckRows: chosen, not chosen, and both disabled (nothing in the dialogs is disabled yet)
 //   c=cards     state: (none: two cards) | one | pinned (both pinned); the phone's sheet below 1024 px
 //   c=strip     state: (none: the Mapmaker strip on a phone) | short (a phone on its side is the ?short size, not drawn here)
+//   c=remove | leave | asset | paint | zip | rules | reset | handover | uvtt | campaign-import: ListDialogs.tsx
 // Names are invented or SRD 5.1.
 // ============================================
 
@@ -29,6 +30,7 @@ import PaintStrip from '@/components/campaign/PaintStrip';
 import { DEFAULT_PAINT_SETTINGS } from '@/components/campaign/map/paint/usePaintSurface';
 import { Page, Rail, Table, noop, token, useWide } from './panelHarness';
 import { MapPin } from 'lucide-react';
+import ListDialog, { LIST_DIALOGS } from './ListDialogs';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const WHICH = QUERY.get('c') ?? 'hp';
@@ -217,6 +219,7 @@ export default function TableDialogs() {
         {WHICH === 'rows' && <Rows />}
         {WHICH === 'cards' && <Cards />}
         {WHICH === 'strip' && <Strip />}
+        {LIST_DIALOGS.includes(WHICH) && <ListDialog which={WHICH} />}
         {WHICH === 'index' && (
           <nav aria-label="States" className="text-sm text-ink-muted">
             <ul className="flex flex-col gap-1">{INDEX.map(([name, q]) => <li key={q}><a className="underline" href={`/dev/table-dialogs${q}`}>{name}</a></li>)}</ul>

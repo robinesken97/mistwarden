@@ -134,6 +134,26 @@ export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknow
   }).map((t) => t.id));
 }
 
+type Sheets = ReadonlyMap<string, { hp?: unknown } | null>;
+
+/** The sheets of these tokens' characters, by character id. */
+async function sheetsOf(campaignId: string, tokens: readonly Token[]): Promise<Sheets> {
+  const ids = tokens.flatMap((t) => (t.characterId ? [t.characterId] : []));
+  const characters = await prisma.character.findMany({ where: { campaignId, id: { in: ids } }, select: { id: true, gameSystem: true, data: true } });
+  return new Map(characters.map((c) => [c.id, sheetAsRead(c.gameSystem, c.data) as { hp?: unknown } | null]));
+}
+
+/** The tokens of dead creatures. At 0 hit points a creature dies; a player's own is unconscious until its death saves say so. */
+const deadAmong = (tokens: readonly Token[], sheets: Sheets): Set<string> => new Set(tokens.filter((t) => {
+  const sheet = t.characterId ? sheets.get(t.characterId) : undefined;
+  if (sheet && sheetIsDead(sheet)) return true;
+  const hp = sheet ? currentHpInPlay(sheet.hp) : t.hp && t.hp.max > 0 ? t.hp.current : null;
+  return t.type !== 'player' && hp !== null && hp <= 0;
+}).map((t) => t.id));
+
+/** The bodies among these tokens, which stand in nobody's way (services/drag.ts). */
+export const deadTokens = async (campaignId: string, tokens: readonly Token[]): Promise<ReadonlySet<string>> => deadAmong(tokens, await sheetsOf(campaignId, tokens));
+
 /**
  * Read what a member's move of the acting creature is judged by besides the map: who is sent which creature now, before
  * the move, and which of them are dead. `moving`: the tokens it moves. Null outside a fight and where the acting creature is
@@ -148,25 +168,14 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   const acting = tokens.find((t) => t.id === state.currentTokenId);
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const characterIds = tokens.flatMap((t) => (t.characterId ? [t.characterId] : []));
-  const [seen, characters] = await Promise.all([
-    seenBy(campaignId, members),
-    prisma.character.findMany({ where: { campaignId, id: { in: characterIds } }, select: { id: true, gameSystem: true, data: true } }),
-  ]);
-  const sheets = new Map(characters.map((c) => [c.id, sheetAsRead(c.gameSystem, c.data) as { hp?: unknown } | null]));
+  const [seen, sheets] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens)]);
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
   const fogged = underFog(map, tokens);
   const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, { sent: s.sent, shown: new Set([...s.sent].filter((id) => s.controlled.has(id) || !fogged.has(id))) }]));
   return {
     mover: by.role === 'GM' ? null : shown.get(by.userId ?? '') ?? { sent: new Set(), shown: new Set() },
     players: [...shown.values()],
-    // At 0 hit points a creature dies; a player's own is unconscious until its death saves say so.
-    dead: new Set(tokens.filter((t) => {
-      const sheet = t.characterId ? sheets.get(t.characterId) : undefined;
-      if (sheet && sheetIsDead(sheet)) return true;
-      const hp = sheet ? currentHpInPlay(sheet.hp) : t.hp && t.hp.max > 0 ? t.hp.current : null;
-      return t.type !== 'player' && hp !== null && hp <= 0;
-    }).map((t) => t.id)),
+    dead: deadAmong(tokens, sheets),
     enters: entersSpaces(own ? (await formCreatureOf(own))?.statBlock ?? acting.statBlock : acting.statBlock),
   };
 }
@@ -174,7 +183,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
 const footprint = (t: Pick<Token, 'size'>) => ({ width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
 
 /** Whether two creatures' spaces meet in height: each as tall as it is wide. */
-function sameHeight(a: Token, b: Token, feetPerSquare: number): boolean {
+export function sameHeight(a: Token, b: Token, feetPerSquare: number): boolean {
   const [low, high] = (a.elevation ?? 0) <= (b.elevation ?? 0) ? [a, b] : [b, a];
   return (high.elevation ?? 0) - (low.elevation ?? 0) < Math.max(1, low.size?.width ?? 1, low.size?.height ?? 1) * feetPerSquare;
 }

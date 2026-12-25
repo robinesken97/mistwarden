@@ -167,8 +167,14 @@ export function levelUpHpDie(rule: LevelUpHp, sides: number, rollOne: (sides: nu
 
 export type MulticlassAbility = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 
+/** What a class asks of who multiclasses into or out of it: every ability of `all` and one of `any`, at `score` or higher (13 where absent). */
+export interface MulticlassMinimum { all?: readonly MulticlassAbility[]; any?: readonly MulticlassAbility[]; score?: number }
+
+/** The minimums class rows of the library state, by class name in lower case. A name not in it goes by the SRD table. */
+export type ClassMinimums = ReadonlyMap<string, MulticlassMinimum>;
+
 /** SRD 5.1 "Multiclassing", Prerequisites: every ability listed, 13 or higher; the fighter either of two. */
-export const MULTICLASS_PREREQUISITES: Readonly<Record<string, { all?: readonly MulticlassAbility[]; any?: readonly MulticlassAbility[] }>> = {
+export const MULTICLASS_PREREQUISITES: Readonly<Record<string, MulticlassMinimum>> = {
   barbarian: { all: ['strength'] }, bard: { all: ['charisma'] }, cleric: { all: ['wisdom'] }, druid: { all: ['wisdom'] },
   fighter: { any: ['strength', 'dexterity'] }, monk: { all: ['dexterity', 'wisdom'] }, paladin: { all: ['strength', 'charisma'] },
   ranger: { all: ['dexterity', 'wisdom'] }, rogue: { all: ['dexterity'] }, sorcerer: { all: ['charisma'] },
@@ -176,17 +182,42 @@ export const MULTICLASS_PREREQUISITES: Readonly<Record<string, { all?: readonly 
 };
 export const MULTICLASS_MINIMUM = 13;
 
-/** Whether `score` of each ability meets one class's minimum. A class with no entry (homebrew) asks for nothing. */
-export function meetsMinimum(className: string, score: (ability: MulticlassAbility) => number): boolean {
-  const p = MULTICLASS_PREREQUISITES[className.trim().toLowerCase()];
+/**
+ * The minimums the library's class rows state (`progression.multiclass.minimums`).
+ * shortcut: a sheet names its classes by name only, so of two books' rows of one name the first listed counts, on the server
+ * and the client alike; keep the row's source on the sheet's class if a table ever plays both.
+ */
+export function classMinimums(rows: ReadonlyArray<{ name: string; progression: unknown }>): ClassMinimums {
+  const seen = new Set<string>();
+  const out = new Map<string, MulticlassMinimum>();
+  for (const row of rows) {
+    const key = row.name.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const own = (row.progression as { multiclass?: { minimums?: MulticlassMinimum } } | null | undefined)?.multiclass?.minimums;
+    if (own) out.set(key, own);
+  }
+  return out;
+}
+
+/** What a class asks: its row's own minimums, else the SRD table's; undefined for a class neither knows. */
+export function minimumOf(className: string, own?: ClassMinimums): MulticlassMinimum | undefined {
+  const key = className.trim().toLowerCase();
+  return own?.get(key) ?? MULTICLASS_PREREQUISITES[key];
+}
+
+/** Whether `score` of each ability meets one class's minimum. A class with no entry (homebrew that states none) asks for nothing. */
+export function meetsMinimum(className: string, score: (ability: MulticlassAbility) => number, own?: ClassMinimums): boolean {
+  const p = minimumOf(className, own);
   if (!p) return true;
-  return p.any ? p.any.some((a) => score(a) >= MULTICLASS_MINIMUM) : (p.all ?? []).every((a) => score(a) >= MULTICLASS_MINIMUM);
+  const enough = (a: MulticlassAbility) => score(a) >= (p.score ?? MULTICLASS_MINIMUM);
+  return (p.all ?? []).every(enough) && (!p.any || p.any.some(enough));
 }
 
 /** Whether a new class may be taken: the minimums of the new class and of every class held (SRD 5.1), unless the table ignores them. */
-export function mayMulticlassInto(rules: Pick<TableRules, 'multiclassMinimums'>, newClass: string, held: readonly string[], score: (ability: MulticlassAbility) => number): boolean {
+export function mayMulticlassInto(rules: Pick<TableRules, 'multiclassMinimums'>, newClass: string, held: readonly string[], score: (ability: MulticlassAbility) => number, own?: ClassMinimums): boolean {
   if (!rules.multiclassMinimums) return true;
-  return [newClass, ...held].every((name) => meetsMinimum(name, score));
+  return [newClass, ...held].every((name) => meetsMinimum(name, score, own));
 }
 
 // ---------------------------------------------------------------------------

@@ -99,11 +99,11 @@ async function conditionsOf(campaignId: string, creature: Pick<Token, 'character
 
 const FOG_MAP = { tokens: true, ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } as const;
 
-/** The tokens each of these players is shown whole: sent as more than a shape, and not under the manual fog. */
-async function shownTo(campaignId: string, mapId: string, players: ReadonlyArray<{ userId: string; role: string }>): Promise<Map<string, ReadonlySet<string>>> {
+/** The tokens each of these players is shown whole: sent as more than a shape, and not under the manual fog. `shapes`: those sent as a shape too, for what stands in a place. */
+export async function shownTo(campaignId: string, mapId: string, players: ReadonlyArray<{ userId: string; role: string }>, shapes = false): Promise<Map<string, ReadonlySet<string>>> {
   const [seen, map] = await Promise.all([seenBy(campaignId, players), prisma.map.findFirst({ where: { id: mapId, campaignId }, select: FOG_MAP })]);
   const fogged = map ? underFog(map, readTokens(map.tokens)) : new Set<string>();
-  return new Map([...seen].map(([userId, s]) => [userId, new Set([...s.tokenIds].filter((id) => s.controlled.has(id) || !fogged.has(id)))]));
+  return new Map([...seen].map(([userId, s]) => [userId, new Set([...(shapes ? s.sent : s.tokenIds)].filter((id) => s.controlled.has(id) || !fogged.has(id)))]));
 }
 
 const knownTo = (shown: ReadonlySet<string>) => (s: Source): boolean => !s.secret && !!s.token && shown.has(s.token.id);
@@ -309,6 +309,14 @@ export async function setConditionSource(io: Server, actor: EconomyActor, { toke
   await resendEffects(actor.campaignId, io);
   return { ok: true };
 }
+
+/**
+ * Whether an effect as sent claims a source that is the server's own word: a grapple won in a contest
+ * (services/turnEconomy.ts decide), or the DM's on a condition (sourceRow). A player's `effect.apply` with it is refused:
+ * the rows that say so bind a creature to another.
+ */
+export const claimsServerSource = ({ source }: Pick<Effect, 'source'>): boolean =>
+  source.kind === 'condition' && ['grapple', 'set by the dm'].includes(source.name.trim().toLowerCase());
 
 /** A creature's conditions were written: the DM's word on the source of one it no longer has goes with it. */
 export async function dropLooseSources(campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> {

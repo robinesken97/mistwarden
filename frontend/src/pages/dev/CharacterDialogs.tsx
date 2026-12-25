@@ -61,6 +61,7 @@ stub.listCharacters = async () => ({ characters: STATE === 'empty' ? [] : [CHARA
 const member = (id: string, name: string) => ({ role: 'PLAYER', characters: [{ id, name, gameSystem: 'FIFTH_EDITION', tokenImageUrl: null }] });
 stub.getCampaignCharacters = async () => ({ roster: [member('maren', 'Maren'), member('ysolde', 'Ysolde')] });
 stub.getStarterSheet = async () => ({ data: {} });
+stub.getCharacter = async () => ({ character: { data: { classes: [{ name: 'Wizard', level: 3 }, { name: 'Rogue', level: 1 }] } } });
 stub.createCharacter = async () => { throw new Error('Character name is already taken.'); };
 
 /** Gives the import dialog a file, as a drop would. */

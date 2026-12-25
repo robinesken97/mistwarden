@@ -6,11 +6,14 @@
  * - Asked for with the grappler's own move (`token.move.end` `drag`), never done by itself: a move without it leaves the
  *   creature where it stands, and the grapple ends where that is out of reach (services/reactions.ts grapplesAfterMove).
  * - **Who:** whoever may move the grappler. Each creature named must be grappled by exactly that token. One a player is
- *   not sent is answered as an id that is not there; a grapple only the DM knows of as none.
+ *   not sent is answered as an id that is not there; a grapple only the DM knows of as none, and so is one whose creature
+ *   stands out of the grappler's reach before the move.
  * - **Where to:** the same place beside the grappler, else the nearest free one within its reach. The creature goes there in
  *   a straight line, square by square, as a push does (services/forcedMove.ts): a wall, the map's edge or another creature
  *   on the line stops it. Where no free place is reached it goes as far as the line to its own place is open, and the
  *   grapple ends out of reach.
+ *   What does not occupy a place: a dead creature, one above or below it (services/movement.ts), and for a player's drag
+ *   whatever that player is not shown. The DM is told where the creature ends in the space of one of those.
  *   shortcut: a straight line, as the feet are counted; a grappler that walks round a corner takes it in two moves.
  * - **How:** it is moved, it does not move: `push` in the token-moved hook, so it spends nothing and provokes nothing.
  * - **Cost:** the grappler's speed is halved, so each foot costs it double, difficult terrain and climbing included
@@ -26,6 +29,9 @@ import { clampTokenPosition, roundTokenPosition } from '../utils/mapTokens';
 import type { Token } from '../websocket/shared';
 import { memberSent, overlaps, segmentCrosses, type Segment } from './forcedMove';
 import { grappleRows, heldBy, reachFt, withinReach, type ReachMap } from './reactions';
+// Cycles (each reaches turnEconomy.ts), used at call time only.
+import { shownTo } from './bindingSources';
+import { deadTokens, sameHeight } from './movement';
 import { mapTokens, SIZE_ORDER, sizeOf, type EconomyActor } from './turnEconomy';
 
 type Pt = { x: number; y: number };
@@ -38,8 +44,10 @@ export interface DragPlan {
   walls: readonly Segment[];
   map: ReachMap;
   frame: GridFrame;
-  /** Asked for by a player: a creature hidden meanwhile is not there. */
-  player: boolean;
+  /** What the player who asks is shown, null for the DM: whatever else stands on the map is not there for the drag. */
+  shown: ReadonlySet<string> | null;
+  /** Bodies, in nobody's way. */
+  dead: ReadonlySet<string>;
 }
 
 export const NOT_GRAPPLED = 'That creature is not grappled by the one you move';
@@ -64,37 +72,41 @@ export async function readDrag(actor: EconomyActor, mapId: string, grapplerId: s
     const [own, theirs] = await Promise.all([sizeOf(actor.campaignId, grappler, t, map), sizeOf(actor.campaignId, t, grappler, map)]);
     if (!own || !theirs || SIZE_ORDER.indexOf(own) - SIZE_ORDER.indexOf(theirs) < 2) heavy.add(t.id);
   }
-  return { ids, heavy, walls, map, frame, player };
+  const shown = player ? (await shownTo(actor.campaignId, mapId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }], true)).get(actor.userId) ?? new Set<string>() : null;
+  return { ids, heavy, walls, map, frame, shown, dead: await deadTokens(actor.campaignId, map.tokens) };
 }
 
 const sizeIn = (t: Pick<Token, 'size'>) => ({ width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
 /** At most this many places are tried for one creature, the nearest to its own first. */
 const PLACES_TRIED = 60;
 
-/** `tokens`: the map's with the dragged creatures moved; `dragged`: those that changed place, with the squares each crossed; `left`: those out of the grappler's reach now. */
-export interface Dragged { tokens: Token[]; dragged: Array<{ token: Token; path: Pt[] }>; left: Token[]; halved: boolean }
+/** `tokens`: the map's with the dragged creatures moved; `dragged`: those that changed place, with the squares each crossed; `left`: those out of the grappler's reach now; `over`: those that end in the space of a creature the player is not shown. */
+export interface Dragged { tokens: Token[]; dragged: Array<{ token: Token; path: Pt[] }>; left: Token[]; over: Array<{ token: Token; others: Token[] }>; halved: boolean }
 
 /** Take the creatures along: `before` the map's tokens under its lock, `after` the same with the grappler moved. */
-export function dragAlong({ ids, heavy, walls, map, frame, player }: DragPlan, before: readonly Token[], after: readonly Token[], grapplerId: string): Dragged | { refused: string } {
+export function dragAlong({ ids, heavy, walls, map, frame, shown, dead }: DragPlan, before: readonly Token[], after: readonly Token[], grapplerId: string): Dragged | { refused: string } {
   const from = before.find((t) => t.id === grapplerId);
   const grappler = after.find((t) => t.id === grapplerId);
   const named = ids.map((id) => before.find((t) => t.id === id));
-  if (!from || !grappler || named.some((t) => !t || (player && t.visible === false))) return { refused: NOT_THERE };
+  if (!from || !grappler || named.some((t) => !t || (shown && t.visible === false))) return { refused: NOT_THERE };
+  const reach = reachFt(grappler);
+  if ((named as Token[]).some((t) => !withinReach(from, t, reach, map))) return { refused: NOT_GRAPPLED };
   const hex = isHexGrid(frame);
   const step = { x: grappler.position.x - from.position.x, y: grappler.position.y - from.position.y };
   const group = new Set(coupledIds(after, grapplerId));
   // The one in front goes first, so the next can take the place it leaves.
   const ahead = (t: Token) => t.position.x * step.x + t.position.y * step.y;
   const waiting = (named as Token[]).filter((t) => !group.has(t.id)).sort((a, b) => ahead(b) - ahead(a));
-  const reach = reachFt(grappler);
   const meets = (a: Token, at: Pt, b: Token) => (hex ? hexDistance(at, b.position, frame) === 0 : overlaps(at, sizeIn(a), b.position, sizeIn(b)));
 
   let tokens = [...after];
-  const out: Dragged = { tokens, dragged: [], left: [], halved: false };
+  const out: Dragged = { tokens, dragged: [], left: [], over: [], halved: false };
   while (waiting.length > 0) {
     const self = waiting.shift()!;
     const size = sizeIn(self);
-    const near = tokens.filter((t) => t.id !== self.id && t.type !== 'object' && t.layer === self.layer && t.mountedOn !== self.id);
+    const standing = tokens.filter((t) => t.id !== self.id && t.type !== 'object' && t.layer === self.layer && t.mountedOn !== self.id && !dead.has(t.id) && sameHeight(self, t, map.feetPerSquare || 5));
+    const known = (t: Token) => !shown || group.has(t.id) || ids.includes(t.id) || (t.visible !== false && shown.has(t.id));
+    const near = standing.filter(known);
     // On the way: whoever is not part of this move. At its end: they, the grappler and the others it takes along too.
     const inTheWay = near.filter((t) => !group.has(t.id) && !ids.includes(t.id));
     const onMap = (at: Pt) => { const kept = clampTokenPosition(at, size, frame); return kept.x === at.x && kept.y === at.y; };
@@ -138,6 +150,8 @@ export function dragAlong({ ids, heavy, walls, map, frame, player }: DragPlan, b
       if (heavy.has(self.id)) out.halved = true;
     }
     if (!holds(end)) out.left.push(self);
+    const others = standing.filter((t) => !known(t) && meets(self, end, t));
+    if (path.length > 0 && others.length > 0) out.over.push({ token: self, others });
   }
   return { ...out, tokens };
 }

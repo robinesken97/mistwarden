@@ -636,6 +636,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       for (const d of drops) drags.delete(d.tokenId);
       const campaignId = socket.campaignId;
 
+      // The tokens of the request: those dropped, and those the first would drag along.
+      const asked = [...drops.map((d) => d.tokenId), ...(dragging?.data ?? [])];
+
       /**
        * A refused drop: the mover's screen has already drawn it, and if the
        * drag began here with frames this socket was allowed to send
@@ -649,7 +652,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
        * it somewhere secret. On a lit map a frame may have taken the token
        * from a screen, or given it one that cannot see where it stands; each
        * is put back in step. Every token of the drop goes back, where `now`
-       * has it: the map as read above, or as read since under its lock.
+       * has it, and so does every one it would have dragged along: the map as read above, or as read since under its lock.
        */
       const putBack = async (now: Token[] = tokensArray) => {
         const members = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
@@ -659,8 +662,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
         const sightMap = await withMagicalDarkness(map);
-        const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => drops.some((d) => d.tokenId === t.id)));
-        for (const { tokenId: id } of drops) {
+        const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => asked.includes(t.id)));
+        for (const id of asked) {
           const token = now.find((t) => t.id === id);
           if (!token) continue;
           const sawTheDrag = sawTheDrags.get(id);
@@ -790,14 +793,15 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             return { refused: DOOR_LOCKED, putBack: true, door };
           }
         }
-        const closer = closerToFear(fear, tokens, next);
-        if ('refused' in closer) return { refused: closer.refused, putBack: true };
         const taken = plan && dragAlong(plan, tokens, next, tokenId);
         if (taken && 'refused' in taken) return { refused: taken.refused, putBack: true };
         if (taken) {
           next = taken.tokens;
           moved.push(...taken.dragged.map((d) => d.token));
         }
+        // After the drag, so a source taken along is judged where it ends.
+        const closer = closerToFear(fear, tokens, next);
+        if ('refused' in closer) return { refused: closer.refused, putBack: true };
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
         if (!placeAnyway) {
           const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight, plan && taken ? { ids: plan.ids, halved: taken.halved } : undefined);
@@ -941,6 +945,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       if (spent) await resendInitiativeState(io, campaignId);
       await tellMove(campaignId, told);
       await tellFear(frightened);
+      for (const { token: t, others } of taken?.over ?? []) await tellGms(campaignId, 'Grappled', `${tokenDisplayName(t)} is dragged into the space of ${others.map((o) => tokenDisplayName(o)).join(', ')}, which the player who drags it does not see.`, t.id);
       for (const t of taken?.left ?? []) await tellGms(campaignId, 'Grappled', `${tokenDisplayName(t)} could not be dragged along: it is out of reach, and the grapple ends.`, t.id);
 
       logger.debug('token.move.end', { tokenId, x: written.position.x, y: written.position.y, userId: socket.userId });

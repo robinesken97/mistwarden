@@ -250,6 +250,97 @@ describe('dragging a grappled creature', () => {
     expect(cards.map((c) => [c.reactorTokenId, c.triggerTokenId])).toEqual([['brann', 'ogre']]);
   });
 
+  it('an unseen creature keeps no place from a player\'s drag, and the DM is told; from the DM\'s it does', async () => {
+    const lurker = tok('lurker', 9, 5, { visible: false });
+    await stage([brann(5, 5), goblin(6, 5), lurker]);
+    await grapple('goblin', 'brann');
+    expect(await drop(player, 'brann', { x: 8, y: 5 }, drag)).toBeNull();
+    expect(await at('goblin')).toEqual({ x: 9, y: 5 });
+    expect(notices('gm')).toEqual(['goblin is dragged into the space of lurker, which the player who drags it does not see.']);
+    expect(heard.filter((h) => h.who !== 'gm' && /lurker/.test(JSON.stringify(h.payload)))).toEqual([]);
+    // Nor does it stop the way.
+    await stage([brann(5, 5), goblin(6, 5), tok('lurker', 7, 5, { visible: false })]);
+    expect(await drop(player, 'brann', { x: 8, y: 5 }, drag)).toBeNull();
+    expect([await at('goblin'), await grapples()]).toEqual([{ x: 9, y: 5 }, 1]);
+    // Under the manual fog it is as unseen.
+    await stage([brann(5, 5), goblin(6, 5, { controlledBy: playerId }), tok('lurker', 9, 5)], 'brann', { fogEnabled: true, fogData: toJson({ fogCols: 40, fogRows: 20, cellPx: 50, revealed: new Array(800).fill(false) }) });
+    expect(await drop(player, 'brann', { x: 8, y: 5 }, drag)).toBeNull();
+    expect(await at('goblin')).toEqual({ x: 9, y: 5 });
+    await stage([brann(5, 5), goblin(6, 5), lurker], 'brann', { fogEnabled: false });
+    expect(await drop(gm, 'brann', { x: 8, y: 5 }, drag)).toBeNull();
+    expect(await at('goblin')).not.toEqual({ x: 9, y: 5 });
+  });
+
+  it.each([['a dead creature', { hp: { current: 0, max: 7, temp: 0 } }], ['one high above', { elevation: 20 }]])('%s takes no place and stops nothing', async (_what, extra) => {
+    await stage([brann(5, 5), goblin(6, 5), tok('orc', 7, 5, extra), tok('wolf', 9, 5, extra)]);
+    await grapple('goblin', 'brann');
+    expect(await drop(player, 'brann', { x: 8, y: 5 }, drag)).toBeNull();
+    expect([await at('goblin'), notices('gm')]).toEqual([{ x: 9, y: 5 }, []]);
+  });
+
+  it('one that stands out of reach before the move is not dragged, and a refusal sends its place back too', async () => {
+    await stage([brann(5, 5), goblin(9, 5)]);
+    await grapple('goblin', 'brann');
+    expect(await drop(player, 'brann', { x: 7, y: 5 }, drag)).toBe('That creature is not grappled by the one you move');
+    const back = heard.filter((h) => h.who === 'player' && h.event === 'token.moved').map((h) => h.payload);
+    expect(back).toEqual([{ tokenId: 'brann', mapId, x: 5, y: 5, movedBy: null }, { tokenId: 'goblin', mapId, x: 9, y: 5, movedBy: null }]);
+    expect(await at('goblin')).toEqual({ x: 9, y: 5 });
+  });
+
+  it('a refusal sends no place of a creature the player is not sent', async () => {
+    await stage([brann(5, 5), goblin(6, 5, { visible: false })]);
+    await grapple('goblin', 'brann');
+    expect(await drop(player, 'brann', { x: 7, y: 5 }, drag)).toBe('Token not found');
+    expect(heard.filter((h) => h.who === 'player' && h.event === 'token.moved').map((h) => (h.payload as { tokenId: string }).tokenId)).toEqual(['brann']);
+  });
+
+  it('only a won contest or the DM puts a grapple on a creature by hand', async () => {
+    await automation({ effects: 'auto' });
+    await stage([brann(5, 5), goblin(6, 5)], null);
+    const effect = (name: string, source: string) => ({ name, source: { kind: 'condition', name: source }, modifiers: [], duration: { until: 'manual' } });
+    const apply = (socket: ClientSocket, body: object, extra: object) => call(socket, 'effect.apply', { targets: [{ tokenId: 'goblin' }], effect: body, ...extra });
+    const no = { ok: false, error: 'Only a won contest or the DM can put that on a creature' };
+    expect(await apply(player, effect('Grappled', 'Grapple'), { sourceCharacterId: charId })).toEqual(no);
+    expect(await apply(player, effect('Frightened', 'Set by the DM'), { sourceCharacterId: charId })).toEqual(no);
+    expect(await grapples()).toBe(0);
+    expect(await apply(player, effect('Marked', 'Shove'), { sourceCharacterId: charId })).toMatchObject({ ok: true });
+    expect(await apply(gm, effect('Grappled', 'Grapple'), { sourceTokenId: 'brann' })).toMatchObject({ ok: true });
+    expect(await grapples()).toBe(1);
+  });
+
+  it('a Large creature keeps its place, and finds another its whole size fits in', async () => {
+    const large = { size: { width: 2, height: 2 }, statBlock: { creatureType: 'Large beast' } };
+    await stage([brann(5, 5), goblin(6, 5, large)]);
+    await grapple('goblin', 'brann');
+    expect(await drop(player, 'brann', { x: 7, y: 5 }, drag)).toBeNull();
+    expect([await at('goblin'), moved('brann')]).toEqual([{ x: 8, y: 5 }, 20]);
+    await stage([brann(5, 5), goblin(6, 5, large), tok('orc', 9, 6)]);
+    expect(await drop(player, 'brann', { x: 7, y: 5 }, drag)).toBeNull();
+    const end = await at('goblin');
+    const meets = (x: number, y: number) => x >= end.x && x < end.x + 2 && y >= end.y && y < end.y + 2;
+    expect([meets(9, 6), meets(7, 5), await grapples()]).toEqual([false, false, 1]);
+    // A Large grappler: a Small creature is two sizes smaller, and costs nothing more.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await stage([tok('ogre', 5, 5, large), goblin(7, 6, { statBlock: { creatureType: 'Small humanoid' } })]);
+    await grapple('goblin', 'ogre');
+    expect(await drop(gm, 'ogre', { x: 8, y: 5 }, drag)).toBeNull();
+    expect([await at('goblin'), moved('ogre'), await grapples()]).toEqual([{ x: 10, y: 6 }, 15, 1]);
+  });
+
+  it('on a map without snapping both keep their places between the squares', async () => {
+    await stage([brann(5.25, 5.5), goblin(6.25, 5.5)], 'brann', { snapTokens: false });
+    await grapple('goblin', 'brann');
+    const first = await drop(player, 'brann', { x: 7.75, y: 5.5 }, drag);
+    const kept = await at('goblin');
+    await stage([brann(5.25, 5.5), goblin(6.25, 5.5), tok('orc', 9, 5.5)]);
+    const second = await drop(player, 'brann', { x: 7.75, y: 5.5 }, drag);
+    const end = await at('goblin');
+    await setMap({ snapTokens: true });
+    expect([first, kept, second]).toEqual([null, { x: 8.75, y: 5.5 }, null]);
+    for (const other of [{ x: 9, y: 5.5 }, { x: 7.75, y: 5.5 }]) expect(Math.max(Math.abs(end.x - other.x), Math.abs(end.y - other.y))).toBeGreaterThanOrEqual(1);
+    expect(await grapples()).toBe(1);
+  });
+
   it('keeps its place on a hex map', async () => {
     await stage([brann(5, 5), goblin(6, 5)], 'brann', { gridType: 'hexPointy' });
     await grapple('goblin', 'brann');
@@ -371,6 +462,17 @@ describe('frightened: the source of the fear', () => {
     expect(await at('brann')).toEqual({ x: 7, y: 5 });
     expect(await call(gm, 'token.push', { mapId, tokenId: 'brann', from: { x: 0, y: 725 }, feet: 5, direction: 'away' })).toMatchObject({ ok: true });
     expect(notices('gm').filter((t) => /Frightened/.test(t))).toEqual([]);
+  });
+
+  it('a frightened grappler may drag what frightens it, the source judged where it ends', async () => {
+    await stage([brann(5, 5, { conditions: ['Frightened'] }), goblin(6, 5)], null);
+    await fear();
+    await grapple('goblin', 'brann');
+    expect(await drop(player, 'brann', { x: 9, y: 5 }, { drag: ['goblin'] })).toBeNull();
+    expect([await at('goblin'), notices('gm')]).toEqual([{ x: 10, y: 5 }, []]);
+    // Left behind, it is where it was: away from it is no refusal, back to it is one.
+    expect(await drop(player, 'brann', { x: 5, y: 5 })).toBeNull();
+    expect(await drop(player, 'brann', { x: 7, y: 5 })).toBe(NO);
   });
 
   it('a source the player is not sent refuses nothing and is told to the DM alone', async () => {

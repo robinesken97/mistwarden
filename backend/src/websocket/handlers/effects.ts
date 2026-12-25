@@ -18,7 +18,7 @@ import { dispelEffect } from '../../services/effectDispel';
 import { giveBackControl, passControlTime } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
 import type { EconomyActor } from '../../services/turnEconomy';
-import { setConditionSource } from '../../services/bindingSources';
+import { claimsServerSource, setConditionSource } from '../../services/bindingSources';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 
@@ -39,6 +39,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!withinCeiling(socket, 'effect.apply', ack)) return;
       const parsed = EffectApplySchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
+      if (socket.role !== 'GM' && claimsServerSource(parsed.data.effect)) return refuse('Only a won contest or the DM can put that on a creature');
       const outcome = await applyEffect(io, member(), parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
       await grantEffectTempHp(io, socket.campaignId, outcome.created);

@@ -57,14 +57,23 @@ const FIRST_PAGE = `${OPEN5E_ORIGIN}/v1/spells/?format=json&limit=50&document__s
  * from the seeded text, by name. Every name is one Open5e served
  * (__tests__/spellAreaText.test.ts holds them to its list).
  */
-export const SRD_SPELL_OVERRIDES: Record<string, { area?: SpellArea | null; element?: AreaElement }> = {
+export const SRD_SPELL_OVERRIDES: Record<string, { area?: SpellArea | null; element?: AreaElement; noCastDamage?: boolean; damageAddsUp?: boolean; scaledDamage?: string; saveEffect?: 'none' }> = {
   // "a cylinder that is 10 feet tall with a 60-foot radius ... 100 feet
   // directly above you" is the storm cloud; each bolt strikes within 5 feet of a point.
   'Call Lightning': { area: null },
   // "an area ... that fills a 10-foot cube" is where the elemental comes from.
   'Conjure Elemental': { area: null },
   // Its "2d4 fire damage" is the web burning, not the spell.
-  Web: { element: 'none' },
+  Web: { element: 'none', noCastDamage: true },
+  // The damage on waking is named only in what a failed save brings, a sentence on from "On a failed save".
+  Dream: { noCastDamage: true, saveEffect: 'none' },
+  // Damage that is no part of casting them, and damage entries that are one sum: the names frontend utils/spellDice.ts holds
+  // (NO_DAMAGE_ON_CAST, ADDITIVE_SPELLS), here as the columns every other spell has; keepInStep.test.ts compares them.
+  'Flame Strike': { damageAddsUp: true, scaledDamage: 'fire, radiant' },
+  'Ice Storm': { damageAddsUp: true, scaledDamage: 'bludgeoning' },
+  'Meteor Swarm': { damageAddsUp: true },
+  ...Object.fromEntries(['Bestow Curse', 'Branding Smite', 'Contact Other Plane', 'Delayed Blast Fireball', 'Dimension Door', 'Divine Favor', 'Earthquake',
+    'Faithful Hound', 'Fire Shield', 'Flame Blade', 'Geas', 'Meld into Stone', 'Phantasmal Killer', 'Teleport', 'Wish'].map((name) => [name, { noCastDamage: true }])),
 };
 
 /** An Open5e spell as the library stores it, checked as a GM's spell is. */
@@ -89,6 +98,10 @@ export function transformSpell(s: Open5eSpell) {
     description,
     area,
     element: override.element ?? (area ? spellElementFromText(s.desc) : 'none'),
+    noCastDamage: override.noCastDamage,
+    damageAddsUp: override.damageAddsUp,
+    scaledDamage: override.scaledDamage,
+    saveEffect: override.saveEffect,
     classes: spellClassesFromOpen5e(s.dnd_class),
   });
 }

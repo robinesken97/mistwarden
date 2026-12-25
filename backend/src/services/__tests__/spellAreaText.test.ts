@@ -91,6 +91,6 @@ describe('the seed\'s overrides', () => {
     expect(areaOf('Conjure Elemental')).toEqual({ shape: 'cube', sizeFt: 10 });
     expect(SRD_SPELL_OVERRIDES['Conjure Elemental']).toEqual({ area: null });
     expect(elementOf('Web')).toBe('fire');
-    expect(SRD_SPELL_OVERRIDES.Web).toEqual({ element: 'none' });
+    expect(SRD_SPELL_OVERRIDES.Web).toMatchObject({ element: 'none' });
   });
 });

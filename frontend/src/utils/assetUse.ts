@@ -1,8 +1,8 @@
 // ============================================
-// Where an asset is used, in words
+// Where an asset is used, as rows
 //
 // The server refuses to delete an asset something still names, and lists what
-// does (`ASSET_IN_USE`). One line per entry, shown in the confirmation that
+// does (`ASSET_IN_USE`). One row per entry, shown in the confirmation that
 // asks whether to delete it anyway.
 // ============================================
 
@@ -23,33 +23,25 @@ const UNSEEN: Record<AssetUseKind, [one: string, many: string]> = {
   document: ['document', 'documents'],
 };
 
-/** One use as a line of text, e.g. `3 tokens on the map "Ambush Road" (The Hollow Crown)`. */
-export function describeAssetUse(use: AssetUse): string {
+/** What each kind of use is called under its name. */
+const KIND: Record<AssetUseKind, string> = {
+  map: 'Map',
+  token: 'Tokens on this map',
+  character: 'Character',
+  characterTemplate: 'Character template',
+  creature: 'Creature',
+  tokenTemplate: 'Token template',
+  campaignSetting: 'Ambient sound of the campaign',
+  vibePeriod: 'Sound of this time of day',
+  document: 'Document',
+};
+
+/** One use as a row: its name, the facts under it, and the count where one entry stands for several things. */
+export function assetUseRow(use: AssetUse): { title: string; parts: string[]; count: number | null } {
   if (use.name === null) {
     const [one, many] = UNSEEN[use.kind];
-    return `${use.count} ${plural(use.count, one, many)} you cannot see`;
+    return { title: `${use.count} ${plural(use.count, one, many)} you cannot see`, parts: [], count: null };
   }
-
-  const name = `"${use.name}"`;
-  const where = use.campaignName && use.kind !== 'campaignSetting' ? ` (${use.campaignName})` : '';
-  switch (use.kind) {
-    case 'map':
-      return `Map ${name}${where}`;
-    case 'token':
-      return `${use.count} ${plural(use.count, 'token', 'tokens')} on the map ${name}${where}`;
-    case 'character':
-      return `Character ${name}${where}`;
-    case 'characterTemplate':
-      return `Character template ${name}`;
-    case 'creature':
-      return `Creature ${name}${where}`;
-    case 'tokenTemplate':
-      return `Token template ${name}${where}`;
-    case 'campaignSetting':
-      return `Ambient sound of the campaign ${name}`;
-    case 'vibePeriod':
-      return `Sound of the time of day ${name}${where}`;
-    case 'document':
-      return `Document ${name}${where}`;
-  }
+  const campaign = use.campaignName && use.kind !== 'campaignSetting' && use.kind !== 'characterTemplate' ? [use.campaignName] : [];
+  return { title: use.name, parts: [KIND[use.kind], ...campaign], count: use.kind === 'token' ? use.count : null };
 }

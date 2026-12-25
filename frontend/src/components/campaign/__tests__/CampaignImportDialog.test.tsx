@@ -79,6 +79,9 @@ describe('CampaignImportDialog', () => {
   });
 });
 
+/** A count row's words, its title first. */
+const row = (title: string) => screen.getByText(title).closest('[data-row-item]')?.textContent;
+
 describe('CampaignImportDialog done screen', () => {
   const preview = {
     formatVersion: 1, exportedAt: '2026-10-06T00:00:00.000Z', exportedFrom: 'CozyVTT v1.4.0', campaignName: 'Keep',
@@ -94,7 +97,7 @@ describe('CampaignImportDialog done screen', () => {
     render(<CampaignImportDialog isOpen onClose={() => undefined} />);
     chooseArchive();
     fireEvent.click(await screen.findByRole('button', { name: /Import Campaign/ }));
-    await screen.findByText('Import Complete!');
+    await screen.findByText(/Import complete\./);
   }
 
   it('lists what the import left out, with the reason, and what it changed', async () => {
@@ -105,8 +108,8 @@ describe('CampaignImportDialog done screen', () => {
 
     expect(screen.getByText('Left out')).toBeTruthy();
     const leftOut = screen.getByRole('list', { name: 'Left out' });
-    // The row: the name, its kind as the second line's tag, then the reason.
-    expect(leftOut.textContent).toBe('VastmapMap width must be a whole number from 1 to 500 squares');
+    // The row: the name, then its kind and the reason as the second line's parts.
+    expect(leftOut.textContent).toBe('VastMapMap width must be a whole number from 1 to 500 squares');
     expect(screen.getByRole('list', { name: 'Changed to fit' }).textContent).toBe(
       'Map "Cellar": shortened the notes of 1 token to 5,000 characters.'
     );
@@ -125,10 +128,10 @@ describe('CampaignImportDialog done screen', () => {
       const name = await screen.findByLabelText('Campaign Name');
       const tokens = screen.getByRole('switch', { name: 'Import tokens' });
       const scenes = screen.getByText('Scenes');
-      const totals = screen.getByText('Total tokens: 9');
-      expect(scenes.nextElementSibling?.textContent).toBe('3');
+      expect(row('Scenes')).toBe('Scenes3');
+      expect(row('Tokens')).toBe('Tokens9');
       const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(before(scenes, totals) && before(totals, name) && before(name, tokens)).toBe(true);
+      expect(before(scenes, name) && before(name, tokens)).toBe(true);
     });
 
     it('keeps the same two buttons while it imports, Cancel off and the main one busy: the footer does not jump', async () => {
@@ -169,7 +172,7 @@ describe('CampaignImportDialog done screen', () => {
   it('counts the maps that were made, not the ones the archive held', async () => {
     await importArchive({ warnings: [], skipped: [] });
 
-    expect(screen.getByText('Maps').nextElementSibling?.textContent).toBe('2');
+    expect(row('Maps')).toBe('Maps2');
     expect(screen.queryByText('Left out')).toBeNull();
     expect(screen.queryByText('Changed to fit')).toBeNull();
   });
@@ -269,7 +272,7 @@ describe('CampaignImportDialog while an import is running', () => {
     const finish = await startImport(onClose);
 
     finish({ campaignId: 'c1', campaignName: 'Keep', mapCount: 3, tokenCount: 12, creatureCount: 0, tokenTemplateCount: 0 });
-    await screen.findByText('Import Complete!');
+    await screen.findByText(/Import complete\./);
     await userEvent.keyboard('{Escape}');
 
     expect(onClose).toHaveBeenCalled();
@@ -293,10 +296,10 @@ describe('CampaignImportDialog sends the archive once', () => {
     fireEvent.change(input, { target: { files: [new File([bytes as BlobPart], 'keep.cozyvtt', { type: 'application/zip' })] } });
 
     expect(await screen.findByDisplayValue('The Sunken Keep')).toBeTruthy();
-    expect(screen.getByText('Total tokens: 14')).toBeTruthy();
-    expect(screen.getByText('Assets: 4')).toBeTruthy();
+    expect(row('Tokens')).toBe('Tokens14');
+    expect(row('Assets')).toMatch(/^Assets.*4$/);
     fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
-    await screen.findByText('Import Complete!');
+    await screen.findByText(/Import complete\./);
 
     expect(previewCampaignImport).not.toHaveBeenCalled();
     expect(importCampaign).toHaveBeenCalledTimes(1);

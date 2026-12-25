@@ -60,10 +60,14 @@ export function grantSources(features: readonly unknown[], rows: readonly Mappin
   return out;
 }
 
-/** What a first level in `className`, after another class, gives (the SRD's Multiclassing table, or the instance's row), with the class's skill list for a pick from it. */
-export function multiclassSource(className: string, rows: readonly MappingRow[], classSkills: readonly string[] = []): GrantSource | undefined {
+/**
+ * What a first level in `className`, after another class, gives, with the class's skill list for a pick from it: the instance's mapping,
+ * else what the class's row states (`own`, an empty list for nothing), else the SRD's Multiclassing table.
+ */
+export function multiclassSource(className: string, rows: readonly MappingRow[], classSkills: readonly string[] = [], own?: readonly ProfGrant[]): GrantSource | undefined {
   const origin: FeatureOrigin = { kind: 'class', owner: className };
-  const grants = resolveMapping(origin, 'Multiclass Proficiencies', rows)?.mapping.grants;
+  const mapped = resolveMapping(origin, 'Multiclass Proficiencies', rows);
+  const grants = own && mapped?.from !== 'instance' ? [...own] : mapped?.mapping.grants;
   return grants?.length ? { id: `class:${lower(className)}:multiclass proficiencies#0`, feature: `${className}: multiclass proficiencies`, grants, classList: [...classSkills] } : undefined;
 }
 
