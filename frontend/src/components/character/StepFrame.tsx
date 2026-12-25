@@ -71,10 +71,14 @@ function Column({ children }: { children: ReactNode }) {
   );
 }
 
-/** A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. */
+/**
+ * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. So has a window too
+ * low to hold `top` and a readable piece of the columns (a phone on its side, a page zoomed in).
+ */
 export function StepColumns({ children, aside, top }: { children: ReactNode; aside?: ReactNode; top?: ReactNode }) {
   const phone = useMediaQuery('(max-width: 639px)');
-  if (phone) return <Column>{top}{children}{aside}</Column>;
+  const low = useMediaQuery('(max-height: 700px)');
+  if (phone || (top && low)) return <Column>{top}{children}{aside}</Column>;
   return (
     <>
       {top && <div className="shrink-0 pt-4">{top}</div>}
