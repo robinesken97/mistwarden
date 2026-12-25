@@ -9,7 +9,7 @@
 
 import { TokenType, type CampaignMap, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
-import { targetContext, type ContextMap, type ContextToken, type CreatureSize } from '@/utils/rules/targetContext';
+import { targetContext, tokenDistanceFt, type ContextMap, type ContextToken, type CreatureSize } from '@/utils/rules/targetContext';
 
 /** The most creatures one move takes along (backend validators/movement.ts DragSchema). */
 const DRAGGED_MAX = 8;
@@ -17,14 +17,26 @@ const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large',
 
 export interface Grapple { effectId: string; token: Token }
 
-/** The creatures `grappler` holds: a row a won contest left (backend reactions.ts grappleRows), by the token or its character. */
-export function grapplesOf(grappler: Pick<Token, 'id' | 'characterId'>, tokens: readonly Token[], effects: readonly EffectView[]): Grapple[] {
+/** A stat block's reach in feet, the longest "reach N ft." in it, else 5: what a grapple holds by (backend reactions.ts reachFt). */
+function reachFt(token: Pick<Token, 'statBlock'>): number {
+  const text = token.statBlock ? JSON.stringify({ ...token.statBlock, description: undefined }) : '';
+  return Math.max(5, ...[...text.matchAll(/reach (\d+) ?(?:ft|feet)/gi)].map((m) => Number(m[1])));
+}
+
+/**
+ * The creatures `grappler` holds: a row a won contest left (backend reactions.ts grappleRows), by the token or its character.
+ * A character with several tokens on the map holds with the one it stands beside, so for those `map` sorts by reach.
+ */
+export function grapplesOf(grappler: Pick<Token, 'id' | 'characterId'>, tokens: readonly Token[], effects: readonly EffectView[], map?: CampaignMap | null): Grapple[] {
+  const own = map && grappler.characterId && tokens.filter((t) => t.characterId === grappler.characterId).length > 1
+    ? tokens.find((t) => t.id === grappler.id) : undefined;
+  const inReach = (t: Token) => !own || tokenDistanceFt(own, t, { ...map!, tokens: [], feetPerSquare: map!.feetPerSquare || 5 } as unknown as ContextMap) <= reachFt(own);
   return effects.flatMap((e) => {
     const { name, source } = e.effect;
     if (e.pending || name !== 'Grappled' || source.kind !== 'condition' || source.name !== 'Grapple') return [];
     if (e.sourceTokenId !== grappler.id && !(e.sourceCharacterId && e.sourceCharacterId === grappler.characterId)) return [];
     return tokens
-      .filter((t) => t.id !== grappler.id && t.type !== TokenType.OBJECT && (t.id === e.targetTokenId || (!!e.targetCharacterId && t.characterId === e.targetCharacterId)))
+      .filter((t) => t.id !== grappler.id && t.type !== TokenType.OBJECT && (t.id === e.targetTokenId || (!!e.targetCharacterId && t.characterId === e.targetCharacterId)) && inReach(t))
       .map((token) => ({ effectId: e.id, token }));
   }).slice(0, DRAGGED_MAX);
 }
@@ -47,5 +59,5 @@ export function slowedGrapplers(map: CampaignMap | null, tokens: readonly Token[
   const held = effects.filter((e) => e.effect.name === 'Grappled' && !left.has(e.id));
   if (!map || held.length === 0) return new Set();
   const context = { ...map, tokens, feetPerSquare: map.feetPerSquare || 5 } as unknown as ContextMap;
-  return new Set(tokens.filter((t) => halvesSpeed(t, grapplesOf(t, tokens, held).map((g) => g.token), context)).map((t) => t.id));
+  return new Set(tokens.filter((t) => halvesSpeed(t, grapplesOf(t, tokens, held, map).map((g) => g.token), context)).map((t) => t.id));
 }

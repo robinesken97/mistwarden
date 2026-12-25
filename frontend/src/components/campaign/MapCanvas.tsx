@@ -1342,7 +1342,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Grappled creatures a move takes along (map/grapples.ts), on for each new grapple; `leftBehind` holds the grapples switched off.
   const [leftBehind, setLeftBehind] = useState<ReadonlySet<string>>(new Set());
   const takenAlong = (token: Pick<Token, 'id' | 'characterId'>): Token[] =>
-    grapplesOf(token, tokens, tableEffects).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
+    grapplesOf(token, tokens, tableEffects, currentMap).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
   // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
   const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
   const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag);
@@ -4521,7 +4521,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
     mayRaise: isOwnToken(token) && canMoveToken(token),
-    takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects).length > 0 ? takenAlong(token).length > 0 : undefined,
+    takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects, currentMap).length > 0 ? takenAlong(token).length > 0 : undefined,
   });
 
   /**
@@ -4894,7 +4894,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const tokenMenuActions: TokenMenuActions = {
     ...creatureActions.actions,
     setTakeAlong: (token, on) => {
-      const held = grapplesOf(token, tokens, tableEffects).map((g) => g.effectId);
+      const held = grapplesOf(token, tokens, tableEffects, currentMap).map((g) => g.effectId);
       setLeftBehind((off) => new Set(on ? [...off].filter((id) => !held.includes(id)) : [...off, ...held]));
     },
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
