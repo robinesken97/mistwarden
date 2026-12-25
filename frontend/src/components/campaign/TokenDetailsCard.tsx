@@ -129,10 +129,10 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   // In Player Preview the GM's store still holds the DM-only effects a player is not sent.
   const effects = slot.gmView ? all : all.filter((e) => !e.hidden);
   return (
-    // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card lets them through to the map).
+    // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card, and all of the hover card, lets them through to the map: that one may come up over the token under the pointer).
     // 4 px of room on every side, so the scroller does not clip the discs' rings, the buttons' focus rings or the ink over and under the trimmed lines (an i's dot, a comma).
     // 16 px stand over the stack already (mt-3 and py-1): a first head adds the rest of its 28.
-    <BlockStack className={`mt-3 -ml-1 -mb-1 [&>:first-child>.group-head:first-child]:[--sub-above:1rem] min-h-0 overflow-y-auto overscroll-contain py-1 pl-1 ${SCROLL_TO_EDGE_CARD} pointer-events-auto empty:hidden ${className}`}>
+    <BlockStack className={`mt-3 -ml-1 -mb-1 [&>:first-child>.group-head:first-child]:[--sub-above:1rem] min-h-0 overflow-y-auto overscroll-contain py-1 pl-1 ${SCROLL_TO_EDGE_CARD} empty:hidden ${className}`}>
       <ActionsSlot {...slot} />
       <ConditionsSection {...slot} />
       <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
@@ -163,7 +163,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const dialog = applying && <ApplyEffectDialog source={token} onClose={() => setApplying(false)} />;
   const sections = (className: string) => (
     <Sections
-      className={className}
+      className={`${onClose ? 'pointer-events-auto ' : ''}${className}`}
       slot={{ token, gmView, interactive: !!onClose, docked, mayMove, formSpeeds, onRoll }}
       onEnd={onEndEffect}
       onAccept={onAcceptEffect}
@@ -200,7 +200,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD}${onClose ? ' pointer-events-none' : ''}`}>
+      <div data-token-card={onClose ? '' : undefined} className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
         <div className="flex items-center gap-3">
           {symbol('w-11 h-11')}
           <div className="min-w-0 flex-1">
@@ -242,7 +242,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   return (
     <>
       {above && <div className="self-start">{above}</div>}
-      <div className={`${DOCKED_BOX}${onClose ? ' pointer-events-none' : ''}`}>
+      <div className={`${DOCKED_BOX} pointer-events-none`}>
         <div className="flex items-start gap-3">
           {/* Large enough to actually recognise the art. On the map a token
               is often only a few dozen pixels at play zoom, which is what

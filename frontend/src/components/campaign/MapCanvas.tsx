@@ -6144,7 +6144,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           right={mapCover.right}
           bottom={railBottom}
           // Out of the way of a card or popover beside the rail.
-          hint={railHint.shown && !railCard && !railPopover && !paint.on && !statCardsOpen
+          hint={railHint.shown && !railCard && !railPopover && !paint.on && !statCardsOpen && !(tableLayout === 'phone' && selectionDetails)
             ? <RailHint onDismiss={railHint.dismiss} /> : undefined}
         />}
       {asPlayerSlot && previewOffered && createPortal(viewMenu, asPlayerSlot)}
@@ -6389,7 +6389,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* The map's bottom-left corner, above an open dock: the square under
           the pointer and how far a held token has come, or the token card.
           On a phone not while a strip is up, which leaves little map to draw on. */}
-      <div className="pointer-events-none absolute" style={mapCover}>
+      {/* Left of the rail, which would lie over the card's X on a phone. */}
+      <div className="pointer-events-none absolute" style={{ ...mapCover, right: mapCover.right + railTaken + BAND_GAP }}>
         {cornerPanelShown && !compact && (
           <div className="absolute bottom-2 left-2 glass-panel px-3 py-1.5 flex items-baseline gap-3">
             {cornerPanelText}
