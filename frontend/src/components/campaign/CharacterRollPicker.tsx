@@ -393,7 +393,7 @@ export default function CharacterRollPicker({
               onClick={() => { onRollInitiative(); onClose(); }}
               className={rollRow(compact)}
             >
-              <span aria-hidden="true" className="grid size-4.5 shrink-0 place-items-center text-brand-ink"><Zap className="size-4" strokeWidth={1.6} /></span>
+              <span aria-hidden="true" className="grid size-4.5 shrink-0 place-items-center text-brand-ink"><Zap className="size-4.5" strokeWidth={1.6} /></span>
               {/* The wording follows the system. Horror d100 ranks
                   combatants by Dexterity with no die involved, so offering to
                   "roll" would promise something that does not happen. */}

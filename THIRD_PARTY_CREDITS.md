@@ -204,6 +204,8 @@ In the Library, a spell is drawn with a symbol of its own where it has one (the 
 | `frontend/src/assets/library-icons/item.svg` | swap-bag | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-background.svg` | scroll-unfurled | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-class.svg` | crossed-swords | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/option-meal.svg` | meal | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/option-water-flask.svg` | water-flask | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-condition.svg` | heart-beats | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-feat.svg` | laurel-crown | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-species.svg` | woman-elf-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |

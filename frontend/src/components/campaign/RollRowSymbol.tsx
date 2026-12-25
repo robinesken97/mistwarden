@@ -11,14 +11,15 @@ import type { RollOption } from '@/utils/characterRolls';
 import { dieForExpression } from '@/utils/rollFormula';
 import type { FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 
-const SIZE = 16;
+/** One size for every symbol of the list (rules §5). */
+const SIZE = 18;
 
 function symbolOfRoll(opt: RollOption, inventory: readonly FifthEditionInventoryItem[]) {
   if (opt.hitDiceIndex !== undefined) {
     const face = dieForExpression(opt.expression);
-    return face ? <DieIcon face={face} size={18} /> : null;
+    return face ? <DieIcon face={face} size={SIZE} /> : null;
   }
-  if (opt.attack) return <SymbolGlyph src={attackGlyph(opt.attack, undefined, inventory, undefined)} className="size-4" />;
+  if (opt.attack) return <SymbolGlyph src={attackGlyph(opt.attack, undefined, inventory, undefined)} className="size-4.5" />;
   const rolled = /^(.*?) (Saving Throw|Save|Check)$/.exec(opt.purpose);
   if (!rolled) return null;
   if (rolled[2] !== 'Check') return nameSymbol(rolled[1], { what: 'save', size: SIZE });
@@ -29,7 +30,7 @@ function symbolOfRoll(opt: RollOption, inventory: readonly FifthEditionInventory
 export default function RollRowSymbol({ option, inventory = [] }: { option: RollOption; inventory?: readonly FifthEditionInventoryItem[] }) {
   return (
     <span aria-hidden="true" data-roll-symbol="" className="grid size-4.5 shrink-0 place-items-center text-brand-ink">
-      {symbolOfRoll(option, inventory) ?? <Dices className="size-3" />}
+      {symbolOfRoll(option, inventory) ?? <Dices className="size-4.5" />}
     </span>
   );
 }

@@ -23,8 +23,8 @@ import { cn } from '@/utils/cn';
 export const TOOLTIP_BUBBLE = 'rounded-lg border border-float-edge bg-fill px-3 py-2 text-[13px] font-normal leading-4 text-ink shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in';
 
 export interface TooltipProps {
-  /** Tooltip text. Keep it short — this is a label, not documentation. A line break starts a new line (a list of warnings). */
-  content: string;
+  /** Tooltip text. Keep it short — this is a label, not documentation. A line break starts a new line (a list of warnings). A short list with symbols where words alone would not do. */
+  content: React.ReactNode;
   /** Delay before showing, ms. */
   delay?: number;
   /** Placement relative to the wrapped element. */
