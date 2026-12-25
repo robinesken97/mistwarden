@@ -2159,6 +2159,57 @@ describe('a Hit Die spent from a sheet not every member reads', () => {
   });
 });
 
+describe('experience points awarded to several sheets at once', () => {
+  const got = {} as Record<Who, Array<[string, unknown]>>;
+  const refused = {} as Record<Member, { status: number; body: unknown }[]>;
+  let answer: { awarded: Array<{ characterId: string }>; skipped: Array<{ characterId: string }> };
+  const url = (route: string) => `/api/campaigns/${campaignId}/xp/${route}`;
+
+  beforeAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { advancement: 'xp' } });
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const body = { requestId: `sweep-${runId}`, characterIds: [wizardId, npcId], pointsEach: 450 };
+    const res = await agents.gm.post(url('award')).send(body);
+    expect(res.status).toBe(200);
+    answer = res.body;
+    for (const who of MEMBERS) {
+      refused[who] = [
+        await agents[who].post(url('preview')).send({ tokenIds: ['orc'] }),
+        await agents[who].post(url('award')).send(body),
+      ];
+    }
+    await barrier();
+    for (const who of WHO) got[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { advancement: 'milestone' } });
+  });
+
+  it('awards the PC, skips the NPC sheet and tells the GM, so the absences below are meaningful', () => {
+    expect(answer.awarded.map((a) => a.characterId)).toEqual([wizardId]);
+    expect(answer.skipped.map((a) => a.characterId)).toEqual([npcId]);
+    expect(got.gm.map(([e]) => e)).toContain('character.updated');
+  });
+
+  it.each(MEMBERS)('%s is refused both routes and hears nothing of the NPC sheet or a creature', (who) => {
+    expect(refused[who].map((r) => r.status)).toEqual([403, 403]);
+    const all = JSON.stringify([got[who], refused[who].map((r) => r.body)]);
+    expect(all).not.toContain(npcId);
+    expect(all).not.toContain(NPC_NAME);
+    expect(all).not.toMatch(/"statBlock"|"challengeRating"/);
+    // A PC sheet is every member's to read (services/sheetHp.ts); nothing else is sent.
+    for (const [event, payload] of got[who].filter(([e]) => e === 'character.updated')) {
+      expect({ event, id: (payload as { characterId: string }).characterId }).toEqual({ event, id: wizardId });
+    }
+  });
+});
+
 /** That a companion is dying or was hit is told to nobody who may not read its sheet: its saves stay with their roller and the GM, unlike a Hit Die its player chooses to spend. */
 describe('a death save and a concentration save rolled from a player\'s companion', () => {
   type Roll = { characterName: string | null; purpose: string | null; label: string | null; secret: boolean };

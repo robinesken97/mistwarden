@@ -1096,6 +1096,26 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/xp/preview",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/xp/award",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/:campaignId/documents",
       "handlers": [
@@ -2878,6 +2898,11 @@
     {
       "name": "router",
       "path": "/api/campaigns",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/xp",
       "route": false
     },
     {
