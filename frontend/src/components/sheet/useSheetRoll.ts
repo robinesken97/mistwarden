@@ -30,7 +30,9 @@ const ATTACK: RollTest = { kind: 'attack' };
 const CHECK: RollTest = { kind: 'check' };
 
 export function useSheetRoll(props: SheetProps, core: SheetCore) {
-  const { character, onRoll, onRollForResult, rollMode = 'normal', rollWithDie, onDropDie, foretold, rollRules, inspirationEffect = 'reroll', onUseInspiration } = props;
+  // Real dice (useSheetView): no press on a row rolls, and there is no roll menu.
+  const onRoll = props.realDice ? undefined : props.onRoll;
+  const { character, onRollForResult, rollMode = 'normal', rollWithDie, onDropDie, foretold, rollRules, inspirationEffect = 'reroll', onUseInspiration } = props;
   const { data, mods, heavy, spendsInspiration } = core;
   const [openAttacks, setOpenAttacks] = useState<ReadonlySet<string>>(() => new Set());
   const toggleAttack = (key: string) => setOpenAttacks((keys) => { const next = new Set(keys); if (!next.delete(key)) next.add(key); return next; });

@@ -10,6 +10,7 @@ import FloatingLayer from '@/components/ui/FloatingLayer';
 import IconButton from '@/components/ui/IconButton';
 import { placeByAnchor } from '@/components/ui/anchorPanel';
 import { moveFocus } from '@/components/ui/menu';
+import { SwitchTrack } from '@/components/ui/SettingsBlocks';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import { getModeLabels } from '@/utils/rollModes';
@@ -22,6 +23,8 @@ import { xpText } from '@/utils/sheetMechanics';
 
 interface Entry {
   label: string;
+  /** Set: a switch in the row. */
+  checked?: boolean;
   /** Muted at the row's end. */
   value?: string | number;
   /** A second line, where the row says why it is off. */
@@ -39,6 +42,8 @@ interface Props {
   onWindow: (window: SheetWindow) => void;
   onOpenLarge?: () => void;
   switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
+  /** How the sheet is shown here (useSheetView): switches, the menu stays open. */
+  toggles?: ReadonlyArray<{ label: string; checked: boolean; run: () => void }>;
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -47,7 +52,7 @@ const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-l
   + ' disabled:cursor-default disabled:hover:bg-transparent';
 
 /** The menu's groups; an empty one is left out. */
-function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [] }: Props): Entry[][] {
+function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props): Entry[][] {
   const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
   const { data } = core;
   // In a form only Notes, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
@@ -82,7 +87,7 @@ function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [] }: Pro
     { label: 'Notes', run: () => onWindow('notes') },
     ...(onRollModeChange ? [{ label: 'Roll mode', value: getModeLabels(character.gameSystem)[rollMode], run: () => onWindow('rollMode') }] : []),
   ];
-  return [switchTo.map(({ name, run }) => ({ label: `Switch to ${name}`, run })), always, changes, numbers, sheet].filter((group) => group.length > 0);
+  return [switchTo.map(({ name, run }) => ({ label: `Switch to ${name}`, run })), [...toggles], always, changes, numbers, sheet].filter((group) => group.length > 0);
 }
 
 export default function SheetMenu(props: Props) {
@@ -114,6 +119,14 @@ export default function SheetMenu(props: Props) {
       </>
     );
     const className = cn(ROW, entry.sub ? 'min-h-14 py-2' : 'min-h-8 pointer-coarse:min-h-11');
+    if (entry.checked !== undefined) {
+      return (
+        <button key={entry.label} type="button" role="menuitemcheckbox" aria-checked={entry.checked} onClick={entry.run} className={cn(className, 'group')}>
+          <span className={CAP}>{entry.label}</span>
+          <span className="ml-auto shrink-0"><SwitchTrack /></span>
+        </button>
+      );
+    }
     return entry.href
       ? <a key={entry.label} role="menuitem" href={entry.href} target="_blank" rel="noopener" onClick={close} className={className}>{words}</a>
       : (

@@ -9,6 +9,10 @@ import type { Modifiers, SheetCore } from './model/core';
 import type { SheetRoll } from './useSheetRoll';
 
 export type SheetProps = ComponentProps<typeof FifthEditionCharacterView> & {
+  /** "One column" (useSheetView) where this browser chose neither way. */
+  oneColumnByDefault?: boolean;
+  /** Set by the Sheet for its tabs: everything in one column, and nothing rolls (real dice). */
+  column?: boolean;
   /** The player rolls real dice (the sheet's switch): what a roll came to may be typed. */
   realDice?: boolean;
 

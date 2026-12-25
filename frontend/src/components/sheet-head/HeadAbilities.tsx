@@ -32,6 +32,8 @@ export interface HeadSave {
   /** It fails on its own (stunned, unconscious): says "Fail". */
   fail?: boolean;
   dim?: boolean;
+  /** The player rolls it at the table: the tile stays as it is, a plain element. */
+  still?: boolean;
   buttonProps?: HeadButtonProps;
 }
 
@@ -93,14 +95,15 @@ export default function HeadAbilities({ abilities, saves, creature, quiet }: { a
         <div data-head-saves className={abilities ? 'mt-[0.78125rem]' : 'mt-3.5'}>
           <LinedHead icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}>Saves</LinedHead>
           <div className="mt-2.5 flex justify-between">
-            {saves.map(({ ability, bonus, proficient, fail, dim, buttonProps }) => {
-              const said = `${nameOf(ability)} saving throw ${fail ? 'fails' : bonus}${proficient ? ', proficient' : ''}`;
+            {saves.map(({ ability, bonus, proficient, fail, dim, still, buttonProps }) => {
+              const said = `${still ? `${abilityCode(ability)} save, ${fail ? 'fails' : `d20 ${bonus}`}` : `${nameOf(ability)} saving throw ${fail ? 'fails' : bonus}`}${proficient ? ', proficient' : ''}`;
               const tile = cn(
                 COLUMN, 'relative flex h-10 items-center justify-center rounded-lg text-base',
+
                 proficient && !dim && !fail ? 'font-bold' : 'font-medium',
                 dim || fail ? 'text-ink-muted' : proficient ? 'text-brand-ink' : 'text-ink-secondary',
                 // The fill is what says "press me" (a faded one: not on your own); nothing else to press is a bare figure.
-                !quiet && (buttonProps || fail || dim) && (dim || fail ? 'bg-fill/42' : proficient ? 'bg-brand-ink/22' : 'bg-fill'),
+                !quiet && (buttonProps || still || fail || dim) && (dim || fail ? 'bg-fill/42' : proficient ? 'bg-brand-ink/22' : 'bg-fill'),
               );
               const content = <span className={INK}>{fail ? 'Fail' : bonus}</span>;
               return buttonProps ? (
