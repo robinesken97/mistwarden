@@ -624,12 +624,12 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
       </Block>
 
       <EditorHead>On the map</EditorHead>
-      <div className="field-row flex gap-x-2">
+      <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
         <EditorField label="Width">
-          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className={cn(NUMBER_BOX, 'w-18')} />
+          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         <EditorField label="Height">
-          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className={cn(NUMBER_BOX, 'w-18')} />
+          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         <EditorField label="Max HP" htmlFor="template-hp-max">
           <input
@@ -640,7 +640,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
             onChange={(e) => setHpMaxText(e.target.value)}
             min={1}
             max={MAX_TEMPLATE_HP}
-            className={cn(NUMBER_BOX, 'w-18 placeholder:font-bold')}
+            className={cn(NUMBER_BOX, 'w-full placeholder:font-bold')}
             placeholder="None"
           />
         </EditorField>

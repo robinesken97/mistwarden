@@ -297,8 +297,6 @@ const libraryId = z.string().max(36).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 const libraryLink = {
   libraryAppliedId: libraryId.optional(),
   librarySyncedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'librarySyncedAt is a date and time').optional(),
-  /** The row's `effects` came with the library item: only those are taken off when the item has none any more. */
-  libraryEffects: z.boolean().optional(),
 };
 
 /**
@@ -330,6 +328,8 @@ const inventoryItemSchema = z.object({
   value: z.number().min(0).optional(),
   libraryItemId: libraryId.optional(),
   ...libraryLink,
+  /** The row's `effects` came with the library item: only those are taken off when the item has none any more. */
+  libraryEffects: z.boolean().optional(),
   // Mistwarden (2026-12-14): a magic variant the GM gave from the library
   // (services/itemGive.ts): its bonus on a base item ("+2 Chain Mail", linked
   // to Chain Mail), the base a base-dependent entry stands on (Adamantine
