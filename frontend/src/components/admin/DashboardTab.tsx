@@ -159,7 +159,7 @@ const PART_TEXT: Record<PartState, string> = {
   'polling only': 'Polling only',
   down: 'Down',
   'not known': 'Not known',
-  checking: 'Checking…',
+  checking: 'Checking.',
 };
 
 const PART_COLOUR: Record<PartState, string> = {
@@ -191,10 +191,10 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
     ['WS', live],
   ];
   const status = !health
-    ? failed ? 'Unknown' : 'Checking…'
+    ? failed ? 'Unknown' : 'Checking.'
     : health.status === 'degraded' || live === 'down' || live === 'polling only'
       ? 'Degraded'
-      : live === 'checking' ? 'Checking…' : 'Healthy';
+      : live === 'checking' ? 'Checking.' : 'Healthy';
   const tone = status === 'Healthy' ? 'text-success-ink' : status === 'Degraded' ? 'text-danger-ink' : 'text-ink-muted';
   // The last answer of the WS check, kept while the next one runs, so a
   // screen reader hears it once and not again when a check ends the same.

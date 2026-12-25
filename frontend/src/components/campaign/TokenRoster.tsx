@@ -198,14 +198,14 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
     { kind: 'command', id: 'obscured', label: token.obscured ? 'Reveal identity' : 'Obscure identity', icon: HelpCircle, run: () => void handleToggleObscured() },
     // An object keeps to the material plane, as on the map; one already in the Spirit Realm is offered the way back.
     ...(gmTokenControls(token.type).crossPlanes || spirit
-      ? [{ kind: 'command' as const, id: 'layer', label: spirit ? 'Return to Material Plane' : 'Send to Spirit Realm', icon: Ghost, run: () => void handleToggleLayer(), busy: { active: busy === 'layer', label: 'Moving…' } }]
+      ? [{ kind: 'command' as const, id: 'layer', label: spirit ? 'Return to Material Plane' : 'Send to Spirit Realm', icon: Ghost, run: () => void handleToggleLayer(), busy: { active: busy === 'layer', label: 'Moving.' } }]
       : []),
-    { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(), busy: { active: busy === 'duplicate', label: 'Duplicating…' } },
+    { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(), busy: { active: busy === 'duplicate', label: 'Duplicating.' } },
     ...(otherMaps.length > 0
-      ? [{ kind: 'command' as const, id: 'move', label: 'Move to another map', icon: LogOut, run: () => setMoving(true), busy: { active: busy === 'move', label: 'Moving…' } }]
+      ? [{ kind: 'command' as const, id: 'move', label: 'Move to another map', icon: LogOut, run: () => setMoving(true), busy: { active: busy === 'move', label: 'Moving.' } }]
       : []),
     { kind: 'separator', id: 'sep' },
-    { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: busy === 'remove', label: 'Removing…' } },
+    { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: busy === 'remove', label: 'Removing.' } },
   ];
 
   const down = !!token.hp && token.hp.max > 0 && token.hp.current <= 0;

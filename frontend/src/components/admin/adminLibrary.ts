@@ -7,6 +7,7 @@
 import { Backpack, GraduationCap, ScrollText, Skull, Sparkles, Star, Users, type LucideIcon } from 'lucide-react';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { LibraryDuplicate, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
+import { dayText } from '@/utils/format';
 
 export type LibraryKind = keyof LibrarySourceCounts;
 
@@ -67,5 +68,5 @@ export function afterDuplicates(total: LibrarySourceCounts, duplicates: LibraryD
 
 /** "28 Nov". */
 export function importedDay(importedAt: string): string {
-  return new Date(importedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return dayText(importedAt);
 }

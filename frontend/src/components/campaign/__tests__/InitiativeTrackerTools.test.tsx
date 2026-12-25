@@ -143,7 +143,8 @@ describe('who is surprised', () => {
     render(<InitiativeTracker />);
     await start();
     expect(surprised('Goblin')).toBeChecked();
-    expect(screen.getByText('Notices no opponent. Counted: Heavy rain.')).toBeInTheDocument();
+    expect(screen.getByText('Notices no opponent.')).toBeInTheDocument();
+    expect(screen.getByText('Counted: Heavy rain')).toBeInTheDocument();
     expect(surprised('Ogre')).not.toBeChecked();
     expect(screen.getByText('No passive Perception to judge by.')).toBeInTheDocument();
     confirm();

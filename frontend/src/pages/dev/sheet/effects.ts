@@ -5,6 +5,8 @@ import { createElement } from 'react';
 import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import EffectsTab from '@/components/sheet/tab-effects';
 import type { TabProps } from '@/components/sheet/types';
+import { queryKeys } from '@/hooks/queries';
+import { queryClient } from '@/lib/queryClient';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -47,7 +49,8 @@ const reader = { live: undefined, onRoll: undefined };
 // Someone else's spell in ?only=fx-many opens with the library's text; the page has no server, so it is answered here.
 const SHIELD_OF_FAITH = { id: 'dev-shield-of-faith', name: 'Shield of Faith', source: 'srd', campaignId: null, level: 1, school: 'Abjuration', description: 'A shimmering field appears and surrounds a creature of your choice within range, granting it a +2 bonus to AC for the duration.' };
 Object.assign(api, {
-  listCampaignSpells: async () => [SHIELD_OF_FAITH],
+  // The casters' library (./spells) is primed; its picker reads it again.
+  listCampaignSpells: async (id: string) => queryClient.getQueryData(queryKeys.campaignSpells(id)) ?? [SHIELD_OF_FAITH],
   getCampaignSpell: async () => SHIELD_OF_FAITH,
 });
 const withLibrary = (tab: TabProps) => createElement(InstanceLibraryContext.Provider, { value: true }, createElement(EffectsTab, tab));

@@ -430,7 +430,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     } catch (err: unknown) {
       setNotice(apiErrorCode(err) === 'ASSET_IN_USE'
         ? `${map.name} is deleted. Its picture is used elsewhere, so it stays in the Asset Library.`
-        : `${map.name} is deleted. Its picture could not be deleted; delete it in the Asset Library.`);
+        : `${map.name} is deleted. Its picture could not be deleted. Delete it in the Asset Library.`);
     }
   };
 
@@ -544,10 +544,10 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     if (map.id === viewedMap?.id) shown.push({ kind: 'command', id: 'tokens', label: 'Show tokens', icon: CircleUserRound, run: () => setTab('tokens') });
     if (!active) {
       shown.push(
-        { kind: 'command', id: 'set-active', label: 'Set active', icon: Play, title: 'Set as active scene', run: () => setActive(map), busy: { active: switchingToId === map.id, label: 'Setting active…' } },
+        { kind: 'command', id: 'set-active', label: 'Set active', icon: Play, title: 'Set as active scene', run: () => setActive(map), busy: { active: switchingToId === map.id, label: 'Setting active.' } },
         preparing
           ? { kind: 'command', id: 'back-to-table', label: 'Back to the table', icon: Undo2, title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); } }
-          : { kind: 'command', id: 'prepare', label: 'Open to prepare', icon: Eye, title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: { active: openingId === map.id, label: 'Opening…' } },
+          : { kind: 'command', id: 'prepare', label: 'Open to prepare', icon: Eye, title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: { active: openingId === map.id, label: 'Opening.' } },
       );
     }
     const pin: MenuItem = map.pinnedAt

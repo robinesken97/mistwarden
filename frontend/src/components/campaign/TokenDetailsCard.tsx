@@ -110,10 +110,8 @@ const DOCKED_BOX = `relative ${TABLE_CARD} px-4 py-3 w-full sm:w-88`;
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className="shrink-0 text-xs uppercase tracking-wide text-warm-gray">
-        {label}
-      </span>
-      <span className="min-w-0 text-sm text-brand-ink">{children}</span>
+      <span className="shrink-0 text-sm font-semibold text-ink">{label}</span>
+      <span className="min-w-0 text-sm text-ink">{children}</span>
     </div>
   );
 }

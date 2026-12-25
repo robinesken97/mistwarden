@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (features of your own books)
+- A mapped feature can add spells to a class's list from a class level on, not only all at once.
+- A count of uses equal to the proficiency bonus rises by itself at a level-up, and a feature's die or points can grow with the total level.
+- A companion's Armor Class, hit points, attack bonus, save DC and damage can grow with its owner. Its token follows when the owner gains a level.
+- A feature that heals, or asks one creature for a saving throw, can work once per creature until that creature finishes a rest.
+- A magic weapon can have a drawback on a natural 1: damage or an effect on the one who attacks with it, or a line that is said.
+- Options a character knows can go into items, a limited number at once. The item carries the bonus and the effects until the option moves on. The server can do it; the sheet has no button for it yet.
+- The book import reads these from marked paragraphs in a feature's text, such as `**Uses:** PB per long rest`. What it cannot read stays text and is listed as a warning. The DM guide has the list.
+
 ### Added (rules at the table)
 - An attack, a grapple or a shove, hit or miss, ends hiding, and so does a spell spoken aloud. The DM alone is told. By **Standard actions**: on **Suggest** a spell only reminds the DM, by hand nothing happens.
 - A creature in an area of Silence, or marked as gagged or unable to speak, cannot cast a spell with a verbal component. By **Effects**: refused for players on **Auto**, a warning on **Suggest** and for the DM.
@@ -12,6 +21,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On a map with walls, a spell's area no longer reaches the squares wholly behind a wall, a closed door or a raised wall that nothing passes (Wall of Force), and the map shows it so. Spells that spread around corners still do. The Rules tab's **Walls stop spell areas** switches it off.
 
 ### Fixed (small points in the browser)
+- Dates read the same everywhere ("6 Sep"), texts carry no ellipses or semicolons, several values stand apart by short hairlines instead of dots, Award XP shows the trophy, and a press on a short class line in the character overview no longer opens the sheet.
 - While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
 - The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.
 - Picking another category in the Library starts its list at the top. A creature list sorted by challenge rating says how many there are in all, and "Load more" how many are left.
@@ -20,11 +30,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On touch, "Back" from a submenu returns the focus to the entry it was opened from.
 - With two tokens of one character on a map, a move takes along only what the moved token can reach.
 
+### Fixed (picks at a level-up and in the Character Builder)
+- A pick that no longer fits is left out with its reason, and every other pick stays. Changing the class drops the exchanges made for the class before.
+- **Undo** after an exchange gives the replaced options back, and uses spent since stay spent on their own features.
+- Changing a Hunter's option leaves Volley, Whirlwind Attack and the ranger's other options alone, and a rogue's own Uncanny Dodge or Evasion is no longer taken for one of them.
+
 ### Added (class features up to 10th level)
 - **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
 - **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
 - **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
-- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells. The Character Builder offers them for a bard built at a higher level.
 - **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
 
 ### Fixed (small server points)
@@ -47,6 +62,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
 - While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
 
+### Added (choices are asked where a feature is gained)
+- The level-up and the character builder ask for the choices a new feature brings (Fighting Style, Eldritch Invocations and their one exchange, Metamagic, Pact Boon, dragon ancestor and ancestry, land, favored enemy, favored terrain), with the sheet's picker. The picks are saved with the level-up or the new character, checked by the server as on the sheet, and **Undo last level-up** takes them back. A choice left open is named in the summary. `POST /api/characters` and a level-up's `PUT /api/characters/:id` take them as `choiceChanges`.
+- The Hunter's four lists (Hunter's Prey, Defensive Tactics, Multiattack, Superior Hunter's Defense) can be picked from on the sheet, in the level-up and in the builder.
+- The level-up's new spells: a spell the sheet already holds for the class is not offered, a refused write-in says why, and a replacement is picked anew after a change of subclass.
+- Level-up and builder: a hairline parts the two columns of a step. In the level-up's summary the note stands under the head, Expertise and Skills have their own rows with their own symbols, and a replaced spell breaks before the arrow.
+
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
 
@@ -62,6 +83,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
+
+### Added (Spells tab with several casting classes)
+- A character with more than one casting class sees a row per class (ability, save DC, attack, prepared), the class on every spell, and prepares each class up to its own maximum.
+- The class rows stand under five column heads and show the ability with its modifier. Class symbols sit on the line of their words, a level with pact slots keeps one head line, and the slot picker of a recovery has a group head.
 
 ### Fixed (Divine Smite keeps its die)
 - Divine Smite no longer loses its extra die against Undead and Fiends when the target is picked after the smite, or when slots are taken off by hand and none is left to ask about at the hit.
@@ -109,6 +134,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the guides)
 - The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
+
+### Added (one line per feature)
+- **An opened spell says its numbers in its description**: behind "your spellcasting ability modifier", "ranged spell attack" and the saving throw stand the sheet's own numbers ("WIS +3 | Disciple of Life +3", "DC 14"). A healing spell has its die in the opened row. A subclass's feature carries its class's symbol.
+
+- **The printed sheet's running text is justified with hyphenation**: features, stories, traits and spell cards alike. Spells and features carry the app's symbols and the sheet's own numbers in their text. The app's text stays flush left.
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
+- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
 
 ### Added (first the spell, then the target)
 - A bard, ranger, sorcerer or warlock can replace one spell it knows at each level-up, from the class list and undone with the level. Skills, tools, weapons and armor offered there and in the builder carry their symbols, and a rolled hit die can be typed.

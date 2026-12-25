@@ -552,7 +552,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [toolsShown, setToolsShown] = useState(false);
   // GM tools' tab while no tool of theirs is armed (an armed tool shows its own).
   const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights' | 'terrain'>('fog');
-  // Edit scene, opened at the grid from the grid popover's Grid settings….
+  // Edit scene, opened at the grid from the grid popover's Grid settings.
   const [gridSettingsOpen, setGridSettingsOpen] = useState(false);
   const drawButtonRef = useRef<HTMLButtonElement>(null);
   // The wide layout's rail: which cell's popover is open, its GM tools cell,
@@ -5881,22 +5881,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const gridPopover = (
     <div data-card-body="" className="flex flex-col p-4">
       <GroupHeading>Only on your screen</GroupHeading>
-      <Binary label="Grid" hint="The square lines over the map" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
+      <Binary label="Grid" hint="The square lines over the map." off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
-        <Binary label="Markers" hint="Walls and lights (W)" off="Hidden" on="Shown" value={gmMarkers} onChange={setGmMarkersShown} />
+        <Binary label="Markers" hint="Walls and lights (W)." off="Hidden" on="Shown" value={gmMarkers} onChange={setGmMarkersShown} />
         {currentMap?.lightingEnabled && (<>
-          <Binary label="Lighting preview" hint="The map as its lights fall (V)" value={gmLightPreviewOn} onChange={setGmLightingPreview} />
+          <Binary label="Lighting preview" hint="The map as its lights fall (V)." value={gmLightPreviewOn} onChange={setGmLightingPreview} />
         </>)}
       </>)}
       {placeFreelyOffered && (<>
-        <Binary label="Place freely" hint="Tokens stop between squares" value={placeFreely} onChange={setPlaceFreely} />
+        <Binary label="Place freely" hint="Tokens stop between squares." value={placeFreely} onChange={setPlaceFreely} />
       </>)}
       {isGM && currentMap && gridLook && (<>
         <GroupHeading>For everyone on this scene</GroupHeading>
         <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={gridLook.color} onChange={(gridColor) => setSceneGrid({ gridColor })} hex={false} />
         <Slider label="Opacity" valueText={`${Math.round(gridLook.opacity * 100)} %`} min={10} max={100} step={5} value={Math.round(gridLook.opacity * 100)} onChange={(pct) => setSceneGridOpacity(pct / 100)} />
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
-        <Binary label="Grid lines" hint="Off if the map shows its own" off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
+        <Binary label="Grid lines" hint="Off if the map shows its own." off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
         <Seg label="Snap tokens" options={GRID_OR_OFF} value={currentMap.snapTokens !== false} onChange={(v) => v !== null && setSceneGrid({ snapTokens: v })} />
         <Hint>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Hint>
         <button
@@ -5904,7 +5904,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           onClick={() => { closeRailPopover(); setGridSettingsOpen(true); }}
           className="-mx-4 flex min-h-10 pointer-coarse:min-h-11 items-center justify-between px-4 text-left text-sm text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
-          Grid settings…
+          Grid settings
           <ChevronRight className="size-4 text-ink-muted" aria-hidden="true" />
         </button>
       </>)}
@@ -5937,7 +5937,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {!rulerNeedsToken && (
         <Hint>
           {isGM
-            ? (coarsePointer ? 'Tap the start, then the end; a third tap starts again.' : 'Click the start, then move the pointer to measure.')
+            ? (coarsePointer ? 'Tap the start, then the end. A third tap starts again.' : 'Click the start, then move the pointer to measure.')
             : (coarsePointer ? 'Tap or slide to a square to measure from your token.' : 'Move the pointer to measure from your token.')}
         </Hint>
       )}
@@ -6142,7 +6142,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <MenuSeparator inset />
         {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
         <MenuHeading>Display</MenuHeading>
-        {lookingThrough && <p className="px-4 pb-1 text-xs text-ink-muted">Looking through someone shows what that player sees; choose Nobody to change these.</p>}
+        {lookingThrough && <p className="px-4 pb-1 text-xs text-ink-muted">Looking through someone shows what that player sees. Choose Nobody to change these.</p>}
         {fogEnabled && <MenuChoice toggle label="Fog tint" title="Fog as players see it, as a tint." checked={shownFogTint} onSelect={() => setGmFogTint(!shownFogTint)} disabled={lookingThrough} />}
         {lightingOn && <MenuChoice toggle label="Lighting preview" title="The map as its lights fall (V)" checked={shownLighting} onSelect={() => setGmLightingPreview(!shownLighting)} disabled={lookingThrough} />}
         <MenuChoice toggle label="Hidden tokens" title="Tokens hidden from players" checked={shownHidden} onSelect={() => setGmHiddenTokensShown(!shownHidden)} disabled={lookingThrough} />
@@ -6721,7 +6721,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <p className="text-sm text-brand-ink mb-1">This map has no picture.</p>
             <p className="text-xs text-stone-gray">
               {isGM
-                ? 'Choose one in Edit scene, or draw one with Mapmaker; its walls, tokens and fog are kept.'
+                ? 'Choose one in Edit scene, or draw one with Mapmaker. Its walls, tokens and fog are kept.'
                 : 'The DM has to choose one before the map can be shown.'}
             </p>
           </div>

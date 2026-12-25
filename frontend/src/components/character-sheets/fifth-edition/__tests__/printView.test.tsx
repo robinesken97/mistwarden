@@ -14,7 +14,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import WideSheet from '@/test/wideSheet';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
-import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages } from '@/utils/printSpells';
+import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages, wordStart } from '@/utils/printSpells';
 import { section } from '../print/PrintPages';
 import { evenSymbols } from '../print/PrintSymbol';
 import { contrastRatio } from '@/utils/color';
@@ -92,6 +92,20 @@ beforeEach(() => {
   api.getCampaignSpell.mockImplementation(async (_c: string, id: string): Promise<SpellTemplate> => ({
     ...LIBRARY.find((s) => s.id === id)!, description: TEXT[id], createdById: null, createdAt: '2026-12-01T10:00:00.000Z',
   }));
+});
+
+describe('a cut into two columns', () => {
+  it('takes a term\'s symbol along with its word', () => {
+    const p = document.createElement('p');
+    p.innerHTML = 'It takes <span data-rule-term="damage"><svg></svg>fire</span> damage.';
+    const term = p.querySelector('span')!;
+    expect(wordStart(term.lastChild!, 0, p)).toEqual([p, 1]);
+    expect(wordStart(p.firstChild!, 3, p)).toEqual([p.firstChild, 3]);
+    p.innerHTML = '<span><b><i></i>(</b><svg></svg>WIS</span>';
+    // The bracket stands before it on the line above: nothing of it goes along.
+    const wis = p.firstChild!.lastChild!;
+    expect(wordStart(wis, 0, p)).toEqual([wis, 0]);
+  });
 });
 
 describe('the spells a spellbook prints', () => {
@@ -377,6 +391,15 @@ describe('the print view', () => {
     expect(card('Hellish Rebuke').querySelector('[aria-label="1 uses"]')).not.toBeNull();
     expect(card('Hellish Rebuke').querySelector('.pp-tick')).toBeNull();
     expect(card('Hellish Rebuke').querySelector('.pp-card-cast')!.textContent).toContain('long');
+  });
+
+  it('says the sheet’s numbers in a spell’s text, as the Spells tab does', async () => {
+    TEXT.shield = 'It regains 1d4 plus your spellcasting ability modifier.';
+    renderPage('?show=spells');
+    await ready();
+    const figure = card('Shield').querySelector('[data-rule-figure]')!;
+    expect(figure.textContent!.replace(/\s/g, ' ').trim()).toMatch(/^\(INT \+\d\)$/);
+    expect(card('Shield').querySelector('[data-dice-term]')).toHaveTextContent('1d4');
   });
 
   it('prints a text the server keeps from this reader as a hint, with name and stats, and marks in bold', async () => {

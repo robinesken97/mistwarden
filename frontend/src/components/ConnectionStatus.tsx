@@ -37,7 +37,7 @@ export default function ConnectionStatus() {
           <Loader2 className="w-4 h-4 animate-spin" />
           <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warm-amber animate-pulse" />
         </div>
-        <span className="sr-only sm:not-sr-only">Connecting...</span>
+        <span className="sr-only sm:not-sr-only">Connecting.</span>
       </div>
     );
   }

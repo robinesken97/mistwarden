@@ -7,7 +7,7 @@
 // Markdown texts take the same terms through Markdown's `terms`.
 // ============================================
 
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { CirclePlus, FlameKindling, Heart, Moon, Ruler, Shield, ShieldCheck, Sword, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { cutRuleTerms, type RuleTerm, type RuleTextPart } from '@/utils/ruleTerms';
@@ -19,6 +19,7 @@ import DiceTerm from './DiceTerm';
 import ElementIcon from './ElementIcon';
 import SlotGem from './SlotGem';
 import StateIcon from './StateIcon';
+import { TermPart } from './TermParts';
 
 const SIZE = 18;
 // The 18 px symbol of a row's second line, its middle on the capitals' (AbilityWord ICON_ON_CAPS_18). It hangs 4 px over its place in the
@@ -47,20 +48,36 @@ function symbolOf(term: RuleTerm): ReactNode {
     case 'rest': return lucide(term.key === 'short' ? FlameKindling : Moon);
     case 'spellSlot': return <span aria-hidden="true" className={cn(SYMBOL, '[--sheet-accent:currentColor]')}><SlotGem left /></span>;
     case 'concentration': return <StateIcon name="concentrating" size={SIZE} className={SYMBOL} />;
-    case 'dice': return null;
+    case 'dice': case 'castingModifier': case 'spellAttack': return null;
   }
 }
 
+/** The sheet's own number behind the words that name it: " (WIS +3 | Disciple of Life +3)", set apart from the rule's text by its ink. */
+const Figure = ({ of }: { of: NonNullable<RuleTextPart['figure']> }) => (
+  <span data-rule-figure="" className="text-ink">
+    {' '}
+    {typeof of === 'string' ? <span className="whitespace-nowrap">(<span className="font-semibold">{of}</span>)</span> : of.map((term, i) => (
+      // A bracket never stands alone at a line's end or start: it goes with its part.
+      <Fragment key={term.label}>
+        {i > 0 && <><span className="sr-only">, </span><span aria-hidden="true" className="mx-2 inline-block h-3 w-px bg-hairline align-[-1px]" />{'\u200b'}</>}
+        <span className="whitespace-nowrap">{i === 0 && <span className="mr-0.5">(</span>}<TermPart term={term} />{i === of.length - 1 && ')'}</span>
+      </Fragment>
+    ))}
+  </span>
+);
+
 /** One part of a cut text: plain words, dice, or a term with its symbol, which never stands on another line than the term's first word. */
-export function RulePart({ text, term }: RuleTextPart) {
+export function RulePart({ text, term, figure }: RuleTextPart) {
   if (!term) return <>{text}</>;
+  if (figure) return <><RulePart text={text} term={term} /><Figure of={figure} /></>;
+  if (term.kind === 'castingModifier' || term.kind === 'spellAttack') return <>{text}</>;
   if (term.kind === 'dice') {
     // Where Markdown cuts a term in two ("1d6 **+ 3**"), the space at the cut is the text's.
     const dice = text.trimEnd();
     return <><DiceTerm groups={[{ expression: dice }]} tap={false} fontSpace />{text.slice(dice.length)}</>;
   }
   const first = /^\S+/.exec(text)?.[0] ?? text;
-  return <><span data-rule-term={term.kind} className="whitespace-nowrap">{symbolOf(term)}{first}</span>{text.slice(first.length)}</>;
+  return <><span data-rule-term={term.kind} data-damage={term.kind === 'damage' ? term.key : undefined} className="whitespace-nowrap">{symbolOf(term)}{first}</span>{text.slice(first.length)}</>;
 }
 
 /** A plain text, cut once for as long as it stands open. Inline: it stands in the caller's paragraph. */

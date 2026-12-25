@@ -339,6 +339,10 @@ export type SpellMod =
   | { do: 'maximize'; on: 'healing'; atZeroHp?: true }
   | { do: 'saveHalf'; cantrip: true };
 
+/** "Once per creature until it finishes": a short or long rest, or a long one (services/oncePerTarget.ts keeps the mark on the creature). */
+export const ONCE_PER = ['short', 'long'] as const;
+export type OncePer = (typeof ONCE_PER)[number];
+
 /** Whom a feature heals: its holder, one creature, or several the points are shared out among. */
 export const HEAL_TARGETS = ['self', 'one', 'several'] as const;
 /** The conditions a feature's `cure` can end. */
@@ -353,7 +357,7 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * no effect on these. `temp`: temporary hit points instead. `action`: what it takes of the turn. A use costs `cost` where
  * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
  * points end one disease or one poison instead; a list of conditions: the use ends one effect that gives one of them
- * (Stillness of Mind), and costs nothing but its action where it heals nothing.
+ * (Stillness of Mind), and costs nothing but its action where it heals nothing. `oncePerTarget`: once per creature until it rests.
  */
 export interface FeatureHeal {
   dice?: DiceFormula;
@@ -367,6 +371,7 @@ export interface FeatureHeal {
   action: 'action' | 'bonus';
   cost?: FeatureCost;
   cure?: number | CureCondition[];
+  oncePerTarget?: OncePer;
 }
 
 /**
@@ -412,7 +417,8 @@ export interface Apart { feet?: number; outOfSight?: true }
  * `half` of it on a success, else none. `condition` on a failure. Left out: `allies` the user's side, creatures not of
  * the types in `only` or of those in `notOn`, those without `senses`, those immune to being charmed (`notCharmImmune`).
  * `immuneRounds`: a creature that succeeds is safe from this user's feature that long. `action`: what it takes of the turn. A use
- * costs `cost` where given, else one of the feature's own uses; `atWill`: nothing.
+ * costs `cost` where given, else one of the feature's own uses; `atWill`: nothing. `oncePerTarget`, for an area of one creature:
+ * once per creature until it rests, whatever its save came to.
  */
 export interface FeatureSaveAttack {
   area?: SaveAttackArea;
@@ -432,6 +438,7 @@ export interface FeatureSaveAttack {
   action: 'action' | 'bonus';
   cost?: FeatureCost;
   atWill?: true;
+  oncePerTarget?: OncePer;
 }
 
 /**
@@ -551,8 +558,11 @@ export type HookAction =
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
 
 /**
- * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits
- * (evaluate.ts collectTriggers, services/hitFollowUps.ts); the others are declared so stored data needs no migration later.
+ * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits, and
+ * `on: 'natural1'`, the d20 of its weapon attack comes up 1 (evaluate.ts collectTriggers, services/hitFollowUps.ts); the others
+ * are declared so stored data needs no migration later.
+ *
+ * On a natural 1 all of it falls on the holder: `damage`, `modifiers` and the `save` against them are its own (a weapon's drawback).
  *
  * On a hit, `modifiers` go on the creature hit as an effect of their own (for `duration`, with `hooks`), and `damage` is
  * dealt to it: with the attack's own, or after `save`. `prompt` is said to the DM; so is every action that names nobody it is
@@ -568,7 +578,7 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
  */
 export interface Trigger {
-  on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
+  on: 'hit' | 'natural1' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
   reaction?: boolean;
   /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
   action: HookAction | { modifiers: Modifier[] } | { push: number };

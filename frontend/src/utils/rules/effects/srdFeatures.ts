@@ -25,7 +25,9 @@
 
 import type { AbilityKey, FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
 import { NET } from '../gearRules';
+import type { ListSpell } from '../../featureEntries';
 import type { FeatureChoice } from './choices';
+import type { ImbueSpec } from './imbue';
 import type { Effect, Formula } from './model';
 import { SRD_CHOICE_FEATURES } from './srdFeatures.choices';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
@@ -62,11 +64,12 @@ export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?:
  * most spell `level` (0 for cantrips) from the spell list of class `list`
  * where it names one; `lists`: the player first chooses one of these classes,
  * then from its list. `castable`: of a level the class can cast at its level, `level` at most (Magical Secrets; frontend
- * utils/levelUp.ts learnOffers works it out). `cantrips` are given outright, by name. `ability`: what
+ * utils/levelUp.ts learnOffers works it out). `withinKnown`: the class table's Spells Known counts them already; without
+ * it they come on top. `cantrips` are given outright, by name. `ability`: what
  * the spells are cast with, whatever the character's class (a species' cantrip).
  */
 export interface LearnSpells {
-  pick?: { count: number; level: number; castable?: true; list?: string; lists?: string[] };
+  pick?: { count: number; level: number; castable?: true; withinKnown?: true; list?: string; lists?: string[] };
   cantrips?: string[];
   ability?: AbilityKey;
 }
@@ -108,11 +111,14 @@ export interface FeatureMapping extends FeatureBlocks {
   /**
    * Spells the feature adds to the spell list of its class, by name (the Fiend's expanded spells): a class's or a subclass's
    * to that class, any other's to every class the character casts with (rules/spellAbility.ts joinedSpells). They are offered
-   * beside the list's own and count as those do, where `alwaysSpells` are given on top.
+   * beside the list's own and count as those do, where `alwaysSpells` are given on top. A group `{ level, spells }` joins from that
+   * level of the class on (the total level for a feature of no class).
    */
-  listSpells?: string[];
+  listSpells?: ListSpell[];
   /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
   choice?: FeatureChoice;
+  /** For an option of a choice with `imbue`: what an item gains that the option is put into (imbue.ts). */
+  imbue?: ImbueSpec;
   /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */
   note?: { text: string; amount?: Formula };
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
@@ -221,6 +227,17 @@ export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string
 /** "Channel Divinity (2/rest)" → "channel divinity". */
 export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().replace(/\.+$/, '').trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
 
+/** The prefixes a choice writes before its option ("Hunter's Prey: "), lower case, each with its choice's origin: read off the table, so a new choice needs no second list. */
+const OPTION_PREFIXES = new Map(Object.entries(SRD_FEATURES).flatMap(([key, { choice }]) => (choice?.prefix ? [[baseFeatureName(choice.prefix), mappingKeyParts(key)] as const] : [])));
+
+/** An entry's prefix where a choice writes it, its choice's kind and owner, and the option's base name: "Defensive Tactics: Steel Will" → hunter, "steel will". */
+export function optionNameParts(name: string): { base: string; choice?: { kind: FeatureKind; owner: string } } {
+  const base = baseFeatureName(name);
+  const at = base.indexOf(':') + 1;
+  const choice = at > 0 ? OPTION_PREFIXES.get(base.slice(0, at)) : undefined;
+  return choice ? { base: base.slice(at).trim(), choice } : { base };
+}
+
 /** The table's keys by the name in them, split once: every read of a sheet's modifiers asks for each of its features. */
 const KEYS_BY_NAME = new Map<string, Array<{ key: string; kind: FeatureKind }>>();
 for (const key of Object.keys(SRD_FEATURES)) {
@@ -228,9 +245,9 @@ for (const key of Object.keys(SRD_FEATURES)) {
   KEYS_BY_NAME.set(name, [...(KEYS_BY_NAME.get(name) ?? []), { key, kind }]);
 }
 
-/** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
+/** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack", "Fighting Style: Archery" → "archery"), where exactly one key holds that name. */
 export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {
-  const base = baseFeatureName(name);
+  const { base } = optionNameParts(name);
   const hits = (KEYS_BY_NAME.get(base) ?? []).filter(({ kind }) => kinds.includes(kind)).map(({ key }) => key);
   return hits.length === 1 ? { key: hits[0], mapping: SRD_FEATURES[hits[0]] } : undefined;
 }

@@ -174,7 +174,7 @@ export async function readCreature(campaignId: string, mapId: string, tokenId: s
 }
 
 /** The map the table is on, where it is this one, sent again: a player only where their copy changed. */
-async function sendMapNow(io: Server, campaignId: string, mapId: string, audience: 'everyone' | 'players', changed: ChangedOnly): Promise<void> {
+export async function sendMapNow(io: Server, campaignId: string, mapId: string, audience: 'everyone' | 'players', changed: ChangedOnly): Promise<void> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   const map = campaign?.currentMapId === mapId ? await prisma.map.findUnique({ where: { id: mapId } }) : null;
   if (map) await broadcastMapData(io, campaignId, map, audience, changed);

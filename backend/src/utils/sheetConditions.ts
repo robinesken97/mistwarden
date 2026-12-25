@@ -237,7 +237,8 @@ export function immunityRefusal(immune: readonly ImmuneCondition[], reveal: bool
 export async function heldEffectsOn(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, target: { characterId: string } | { tokenId: string }): Promise<HeldEffect[]> {
   const rows = await tx.activeEffect.findMany({
     where: { campaignId, pending: false, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
-    select: { effect: true, hidden: true },
+    // In the order they were put on: without it the database may answer in any, and the dice of an attack roll follow it.
+    select: { effect: true, hidden: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   return rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden })));
 }

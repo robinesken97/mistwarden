@@ -6,21 +6,13 @@ import { createPortal } from 'react-dom';
 import { RefreshCw } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
-import type { FileSizeOptions } from '@/utils/format';
+import { dayText, type FileSizeOptions } from '@/utils/format';
 
 /** How the Admin page writes a size: "512.0 B", "1.5 KB", up to TB. */
 export const ADMIN_SIZES: FileSizeOptions = { byteDecimals: 1, largest: 'TB' };
 
-export function formatDate(dateStr: string | null): string {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
 /** A day in a row's second line: "3 Sep", and the year too when it is not this one. */
-export function shortDay(dateStr: string, now: Date = new Date()): string {
-  const d = new Date(dateStr);
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
-}
+export const shortDay = (dateStr: string, now: Date = new Date()): string => dayText(dateStr, now);
 
 /** How long ago, by calendar days: "today", "yesterday", "3 days ago", "2 weeks ago", "a month ago". */
 export function daysAgo(dateStr: string, now: Date = new Date()): string {

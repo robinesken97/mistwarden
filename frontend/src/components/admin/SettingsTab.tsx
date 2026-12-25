@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/Input';
 import SheetFormPanel from './SheetFormPanel';
 import SettingsLoadFailed from './SettingsLoadFailed';
 import { ADMIN_SIZES, LoadingRows } from './adminShared';
+import { PartsLine } from '@/components/ui/TermParts';
 
 /**
  * Body size a reverse proxy must accept: the largest upload limit plus a few MB
@@ -141,7 +142,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
               <Row
                 title={smtp.configured ? 'Configured' : 'Not configured'}
                 line={smtp.configured
-                  ? mono(`${smtp.host}:${smtp.port}${smtp.secure ? ' (TLS)' : ' (STARTTLS)'}${smtp.user ? ` · ${smtp.user}` : ''}`)
+                  ? <PartsLine spoken parts={[`${smtp.host}:${smtp.port}${smtp.secure ? ' (TLS)' : ' (STARTTLS)'}`, smtp.user].filter(Boolean).map((part) => mono(part as string))} />
                   : <>Set {mono('SMTP_HOST')}, {mono('SMTP_USER')}, and {mono('SMTP_PASS')} in your {mono('.env')} to enable email delivery.</>}
                 trailing={value(smtp.configured ? 'Yes' : 'No')}
               />
