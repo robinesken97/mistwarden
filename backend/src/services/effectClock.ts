@@ -81,6 +81,7 @@ import { tickControl } from './effectControl';
 import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
+import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
 import { formCreatureOf, formOf, formViewOf } from './transform';
 
@@ -230,11 +231,12 @@ async function atZeroHp(campaignId: string, who: { characterId: string | null; t
 
 type SaveAction = Extract<HookAction, { save: unknown }>;
 
-/** The DC of a save hook: a formula read off the target's sheet, as before, or the source's spell save DC where its sheet gives one; null where nothing does. */
-async function saveDc(campaignId: string, row: HookRow, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
+/** The DC of a save hook: a formula read off the target's sheet, as before, or the source's save DC for the effect's spell where its sheet gives one; null where nothing does. */
+async function saveDc(campaignId: string, row: HookRow, effect: Effect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
   if (dc !== 'sourceSpellDC') return formulaValue(dc, targetSheet);
   const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
-  return source?.gameSystem === 'FIFTH_EDITION' ? fifthEditionSpellSaveDC(sheetAsRead(source.gameSystem, source.data)) : null;
+  if (source?.gameSystem !== 'FIFTH_EDITION') return null;
+  return fifthEditionSpellSaveDC(await castingSheet(campaignId, sheetAsRead(source.gameSystem, source.data), effect.source.kind === 'spell' ? effect.source : undefined));
 }
 
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
@@ -496,7 +498,7 @@ export async function rollRowSave(
  */
 async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Effect, a: SaveAction, targetSheet: unknown, tellBoth: (text: string, ownerText?: string) => Promise<void>): Promise<void> {
   const label = ABILITY_LABELS[a.save.ability];
-  const dc = await saveDc(campaignId, row, a.save.dc, targetSheet);
+  const dc = await saveDc(campaignId, row, effect, a.save.dc, targetSheet);
   const dcText = dc === null ? 'the spell save DC' : `DC ${dc}`;
   const numbers = dc === null || await playersSeeNumbers(prisma, campaignId);
   // Every text below names the DC first of all, so the first match is it.

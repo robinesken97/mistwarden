@@ -39,7 +39,6 @@ import {
 } from '@/utils/rules/effects';
 import Tooltip from '@/components/ui/Tooltip';
 import DiceTerm from '@/components/ui/DiceTerm';
-import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { formatFormula } from '@/utils/rollFormula';
 import { BlockHeader, DieIcon, Hint, RollEntry } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -291,7 +290,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   const higher = spell.level === 0 ? higherLevelLine(spell, linked?.higherLevel) : null;
   const parsedUpcast = upcastParsed(linked);
   const unprepared = spell.level > 0 && prepares && !isPrepared(spell) && spellIsToPrepare(sheet, spell.class, linked?.classes, edition);
-  const { button, panel, preview, upcast, offReason } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage, unprepared });
+  const { button, panel, preview, upcast, offReason, castSheet } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage, unprepared });
   // The row's facts, whole parts with short hairlines between them: time, range, save or attack, damage or healing, then the
   // spell's state. The dice are what a cast at the spell's own level rolls (an innate spell's level where it has one).
   const cast = preview(innate?.level ?? null);
@@ -326,7 +325,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   // The roll, the Concentrate chip, the higher levels and a sheet's own text: between a library spell's facts and its description.
   const middle = (
     <>
-      <SpellChips upcast={upcast} spell={spell} linked={linked} castLevel={innate?.level} attackBonus={innate && sheet ? innateAttack(sheet, innate) : attackBonus} saveDC={innate && sheet ? innateDC(sheet, innate) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+      <SpellChips upcast={upcast} spell={spell} linked={linked} castLevel={innate?.level} attackBonus={castSheet ? fifthEditionSpellAttackBonus(castSheet) : attackBonus} saveDC={castSheet ? fifthEditionSpellSaveDC(castSheet) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
       {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
       {live && spell.concentration && (
         held?.spell === spell.name
@@ -662,7 +661,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
     const own = at >= 0 ? spells[at] : undefined;
     const lib = (at >= 0 ? linked[at] : null) ?? linked[spells.length + k] ?? null;
     return {
-      spell: { ...own, name: own?.name ?? innate.spell!, level: lib?.level ?? own?.level ?? innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id },
+      spell: { ...own, name: own?.name ?? innate.spell!, level: lib?.level ?? own?.level ?? innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id, ability: innate.ability, class: innate.class, fromChoice: undefined },
       linked: lib, index: -1, innate,
     };
   });
