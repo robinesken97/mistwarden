@@ -376,6 +376,37 @@ describe('adventuring gear used (item.use)', () => {
     });
   });
 
+  describe('takes the attacks along with their rows', () => {
+    const attack = (name: string, inventoryIndex?: number) => ({ name, attackBonus: 4, damageRoll: '1d4+1', ...(inventoryIndex !== undefined && { derivedFrom: { inventoryIndex }, mode: 'manual' }) });
+    const CLUB = { name: 'Club', quantity: 1, equipped: true };
+    const DAGGER = { name: 'Dagger', quantity: 1, equipped: true };
+    const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as Record<string, unknown>;
+    const drink = () => use(player, { itemIndex: 0 });
+    const read = () => call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0 });
+
+    it.each([['the last antitoxin', VIAL.name, drink], ['a scroll', 'Spell Scroll (Fireball)', read]])('with %s, and nothing else of the sheet changes', async (_what, name, useIt) => {
+      const [bite, gone] = [attack('Bite'), attack('Thrown vial', 0)];
+      await own([{ name, quantity: 2 }, CLUB, DAGGER, CLUB], { attacks: [bite, gone, attack('Club', 1), attack('Dagger', 2), attack('Club', 3)], notes: 'mine' });
+      const before = await stored();
+      expect(await useIt()).toMatchObject({ ok: true });
+      expect(await stored()).toEqual({ ...before, inventory: [{ name, quantity: 1 }, CLUB, DAGGER, CLUB] });
+
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      const answer = await useIt();
+      expect(answer).toMatchObject({ ok: true });
+      expect(answer).not.toHaveProperty('attacks');
+      expect(answer).not.toHaveProperty('sheet');
+      const { derivedFrom: _link, ...typed } = gone as typeof gone & { derivedFrom?: unknown };
+      expect(await stored()).toEqual({ ...before, inventory: [CLUB, DAGGER, CLUB], attacks: [bite, typed, attack('Club', 0), attack('Dagger', 1), attack('Club', 2)] });
+    });
+
+    it('and writes no attacks on a sheet that has none', async () => {
+      await own([{ ...VIAL, quantity: 1 }, CLUB]);
+      expect(await drink()).toMatchObject({ ok: true, spent: true, left: 0 });
+      expect(await stored()).not.toHaveProperty('attacks');
+    });
+  });
+
   it('gives advantage on a save against poison, and on no other', async () => {
     expect(await use(player, { itemIndex: 1 })).toMatchObject({ ok: true, done: true });
     const row = { targetCharacterId: charId, targetTokenId: null };

@@ -386,6 +386,21 @@ export function useUpOne(inventory: readonly UseRow[], index: number): UseRow[] 
   return left > 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: left } : r)) : inventory.filter((_, i) => i !== index);
 }
 
+/**
+ * A sheet's attacks once the inventory row at `index` is gone. A stored attack names its row by its place
+ * (`derivedFrom.inventoryIndex`): one of a later row moves down with it, and the gone row's own loses its link and keeps its
+ * numbers, as a row typed by hand. Any other attack is the same object. For every step that takes a row out of an inventory.
+ */
+export function attacksWithoutRow<T>(attacks: readonly T[], index: number): T[] {
+  return attacks.map((attack) => {
+    const from = (attack as { derivedFrom?: { inventoryIndex?: unknown } } | null)?.derivedFrom;
+    if (typeof from?.inventoryIndex !== 'number' || from.inventoryIndex < index) return attack;
+    if (from.inventoryIndex > index) return { ...attack, derivedFrom: { ...from, inventoryIndex: from.inventoryIndex - 1 } };
+    const { derivedFrom: _gone, ...typed } = attack as T & { derivedFrom?: unknown };
+    return typed as T;
+  });
+}
+
 /** Whether `spellClasses` (a library spell's lists, "Wizard") names one of the reader's classes; null where the spell names none, so it cannot be told. */
 export function onClassList(spellClasses: readonly string[], readerClasses: readonly string[]): boolean | null {
   if (!spellClasses.length) return null;
