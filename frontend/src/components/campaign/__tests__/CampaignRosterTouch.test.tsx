@@ -1,9 +1,8 @@
 /**
  * The campaign roster on a touch screen.
  *
- * A character's hit points are a field to type them into, between a −1 and a
- * +1 button, each 44 pixels for a finger; on a touch screen the characters
- * lose their indent to leave the row room. jsdom evaluates no media query,
+ * An opened row's hit points are one row, number | Damage | Heal | "...", each
+ * 44 pixels for a finger; the characters have no indent. jsdom evaluates no media query,
  * so the classes are what is checked.
  *
  * A character's menu opened by a right-click only, and the GM's drag of a
@@ -69,41 +68,37 @@ beforeEach(() => {
 
 const classesOf = (el: Element | null) => (el as HTMLElement).className.split(/\s+/);
 
-/** The stepper stands in the opened row: the chevron opens it. */
+/** The hit point row stands in the opened row: the figure opens it. */
 const openHitPoints = () => fireEvent.click(screen.getByTitle('Change hit points'));
-const FIELD = /^Hit points of Ash's hero, out of 10/;
+const FIELD = "Hit points of Ash's hero";
 
 it('makes the hit point buttons and the field big enough for a finger', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
   openHitPoints();
 
-  for (const name of ['−1 HP', '+1 HP']) {
-    expect(classesOf(screen.getByTitle(name))).toContain('touch-target');
+  for (const name of ['Damage', 'Heal']) {
+    expect(classesOf(screen.getByRole('button', { name }))).toContain('h-11');
   }
-  // 16 pixels on a touch screen, so focusing the field does not zoom the page on an iPad.
-  expect(classesOf(screen.getByLabelText(FIELD))).toContain('pointer-coarse:text-base');
+  expect(classesOf(screen.getByRole('button', { name: 'More for the hit points' }))).toContain('size-11');
+  // 16 pixels, so focusing the field does not zoom the page on an iPad.
+  expect(classesOf(screen.getByLabelText(FIELD))).toContain('text-base');
 });
 
-it('sets the hit points typed into the field, clamped to the maximum, and keeps them on Escape', async () => {
+it('sets the hit points typed into the field, clamped to the maximum, and drops them on Escape', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
   openHitPoints();
   const field = screen.getByLabelText(FIELD) as HTMLInputElement;
-  expect(field.value).toBe('7');
 
-  fireEvent.focus(field);
-  expect(field.value).toBe('');
-  expect(field.placeholder).toBe('7');
   fireEvent.change(field, { target: { value: '3' } });
   fireEvent.keyDown(field, { key: 'Escape' });
-  fireEvent.blur(field);
+  expect(field.value).toBe('');
   expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
-  expect(field.value).toBe('7');
 
-  fireEvent.focus(field);
   fireEvent.change(field, { target: { value: '15' } });
-  fireEvent.click(screen.getByRole('button', { name: /^Set 15/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Set hit points' }));
   expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'p1-char', current: 10 });
 });
 
@@ -159,9 +154,9 @@ describe("a character's row, pressed and held by a finger", () => {
   }
 
   it.each([
-    ['the DM, on a player\'s character', 'GM', 'dm', "Ash's hero", ['View Character Sheet', 'Roll...', 'Edit Character Sheet', 'Add to Map', 'Remove from Campaign']],
-    ['a player, on their own character', 'PLAYER', 'p1', "Ash's hero", ['View Character Sheet', 'Roll...', 'Edit Character Sheet', 'Remove from Campaign']],
-    ["a player, on another player's character", 'PLAYER', 'p1', "Bo's hero", ['View Character Sheet']],
+    ['the DM, on a player\'s character', 'GM', 'dm', "Ash's hero", ['View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign']],
+    ['a player, on their own character', 'PLAYER', 'p1', "Ash's hero", ['View character sheet', 'Roll', 'Edit character sheet', 'Remove from campaign']],
+    ["a player, on another player's character", 'PLAYER', 'p1', "Bo's hero", ['View character sheet']],
   ])('opens the menu a right-click opens, item for item, for %s', async (_who, role, userId, name, items) => {
     seat.role = role;
     seat.userId = userId;
@@ -197,7 +192,7 @@ describe("a character's row, pressed and held by a finger", () => {
     fireEvent.click(row, { detail: 1 });
 
     expect(getCharacter).not.toHaveBeenCalled();
-    expect(menuLabels()).toContain('View Character Sheet');
+    expect(menuLabels()).toContain('View character sheet');
   });
 
   it("opens one menu when Android's own long-press comes before the timer", async () => {
@@ -247,9 +242,9 @@ describe("a character's row, pressed and held by a finger", () => {
     const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50');
     expect(menus).toHaveLength(1);
     expect({ left: menus[0]!.style.left, top: menus[0]!.style.top }).toEqual({ left: '120px', top: '200px' });
-    expect(menuLabels()).toEqual(['View Character Sheet', 'Roll...', 'Edit Character Sheet', 'Add to Map', 'Remove from Campaign']);
+    expect(menuLabels()).toEqual(['View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign']);
     vi.useRealTimers();
-    fireEvent.click(screen.getByRole('button', { name: /Remove from Campaign/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Remove from campaign/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(assignCharacterToCampaign).toHaveBeenCalledWith('p2-char', null));
   });

@@ -17,7 +17,9 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { heldEffectsOn } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
-import { storedCreatureState, withDamageTaken } from '../../utils/creatureState';
+import { formOfToken, storedCreatureState, withDamageTaken } from '../../utils/creatureState';
+import { formDefenses } from '../../utils/creatureForms';
+import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { defendedNpcHit, type SourcedModifier } from '../../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
@@ -31,7 +33,11 @@ import { settleIncapacitated } from '../../services/bindingConditions';
 import { controlSavesOnDamage } from '../../services/effectControl';
 // A cycle (effectClock.ts heals through healToken), used at call time only.
 import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
+// The same cycle.
+import { creatureAtZero, formEndedAtZero } from '../../services/creatureCombat';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
+// A cycle (it deals damage through this file), used at call time only.
+import { onTraitDeath } from '../../services/monsterTraits';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
@@ -131,7 +137,7 @@ export async function damageToken(
   io: Server,
   campaignId: string,
   /** `attackerCharacterId`: the character whose hit it is, checked by the caller; a kill is theirs (services/featureKill.ts). */
-  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers: one may ignore a resistance. */ attacker?: readonly SourcedModifier[] },
+  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers: one may ignore a resistance. */ attacker?: readonly SourcedModifier[]; /** At 0 hit points it is knocked out, not dead: what it does as it dies does not come. */ knockOut?: boolean; /** Damage it takes from sunlight, which mist is not immune to (utils/creatureForms.ts). */ sunlight?: true },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
   /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). `keptBy`: the trait that left it at 1 hit point. */
@@ -143,7 +149,7 @@ export async function damageToken(
   const mode = await campaignEffectsMode(campaignId);
   const acts = mode !== 'manual';
   const write = (saved: Awaited<ReturnType<typeof rollFortitude>> | null) => withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
     if (!map) return { error: 'Map not found' } as const;
     const tokens = readTokens(map.tokens);
     const index = tokens.findIndex((t) => t.id === tokenId);
@@ -153,7 +159,9 @@ export async function damageToken(
     const hp = token.hp;
     if (!hp) return { error: 'That token keeps no hit points' } as const;
     const held = await heldEffectsOn(tx, campaignId, { tokenId });
-    const defended = defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits, { attacker: hit.attacker, conditions: token.conditions });
+    const form = formOfToken(token);
+    const own = hit.sunlight && form?.nonmagicalImmune?.exceptSunlight ? [] : formDefenses(form);
+    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
     // An object the DM gave a substance: its immunities and damage threshold, after the resistances. Why nothing came through is the DM's alone.
     const object = objectOf(token);
     const asObject = object ? objectHit(defended.parts, object.damageThreshold) : null;
@@ -171,13 +179,14 @@ export async function damageToken(
     // The types it took, for a trait that stops on them (Regeneration; services/creatureCombat.ts).
     const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
     tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
-    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    const atZero = droppedToZero(hp.current, next.current) ? formEndedAtZero(tokens, tokenId, map) : null;
+    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(atZero?.tokens ?? tokens) } });
     // A DM-only effect among the sources is never told to the table.
     const hidden = secretSources(held, token.hiddenConditions);
     const secret = hitBy.amount !== defended.amount || hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = !object && droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
     await within?.(tx, amount, kept ? UNDEAD_FORTITUDE : null);
-    return { hp: next, amount, dc, kept, token, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
+    return { hp: next, amount, dc, kept, token, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
   });
   let saved: Awaited<ReturnType<typeof rollFortitude>> | null = null;
   let written = await write(null);
@@ -201,10 +210,13 @@ export async function damageToken(
     if (mode === 'suggest') saved = await rollFortitude(io, campaignId, tokenId, written.dc);
     await tellFortitude(io, campaignId, tokenId, written.dc, saved, written.kept);
   }
+  if (written.dropped) await creatureAtZero(io, campaignId, mapId, written.dropped.token, written.dropped.formEnded);
   if (written.hp.current <= 0) await settleIncapacitated(campaignId, { tokenId });
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io, changed);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });
+  // What it does as it dies (Death Burst: services/monsterTraits.ts).
+  if (written.killed && !hit.knockOut) await onTraitDeath(io, campaignId, mapId, written.token);
   return outcome;
 }
 

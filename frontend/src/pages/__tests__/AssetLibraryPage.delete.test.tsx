@@ -87,8 +87,9 @@ function renderPage() {
 
 async function startDeleteFromCard() {
   await userEvent.click(screen.getByRole('button', { name: 'List view' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Delete Imp token' }));
-  const first = await screen.findByRole('dialog', { name: 'Delete Asset' });
+  await userEvent.click(await screen.findByRole('button', { name: 'More for Imp token' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+  const first = await screen.findByRole('dialog', { name: 'Delete asset' });
   await userEvent.click(within(first).getByRole('button', { name: 'Delete' }));
 }
 
@@ -149,10 +150,10 @@ describe('Asset Library delete', () => {
     renderPage();
     await userEvent.click(screen.getByRole('button', { name: 'List view' }));
     await userEvent.click(await screen.findByRole('button', { name: /^View / }));
-    // The panel's own Delete button, not the card's icon.
+    // The panel's own Delete button, not the row's menu.
     const panelDelete = await screen.findByRole('button', { name: 'Delete' });
     await userEvent.click(panelDelete);
-    const first = await screen.findByRole('dialog', { name: 'Delete Asset' });
+    const first = await screen.findByRole('dialog', { name: 'Delete asset' });
     await userEvent.click(within(first).getByRole('button', { name: 'Delete' }));
 
     const warning = await screen.findByRole('dialog', { name: 'Asset is in use' });

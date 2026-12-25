@@ -67,6 +67,8 @@ export interface ModalProps {
    * titleAside even without it.
    */
   titleBelow?: React.ReactNode;
+  /** Buttons before the X of a plain head (HEAD_ACTION). */
+  headActions?: React.ReactNode;
   /** A line under the title of the plain, left-aligned head; several parts are set apart by short hairlines. */
   subtitle?: string | readonly string[];
   /** A title of one or two lines, 20 px apart and on the tile's middle (the log sketch's questions). */
@@ -180,6 +182,8 @@ const CLOSE_BASE = cn(
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
 export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
+/** A head button beside the X (Modal's `headActions`): the X's size, ink and hover. */
+export const HEAD_ACTION = CLOSE_BASE;
 
 /**
  * The same X in a flex row with a control before it (a card's Pin, a tour's Fold): the box is pulled 16 px into the card's padding by a
@@ -244,6 +248,7 @@ export default function Modal({
   panelClassName,
   backdropClassName = 'bg-black/50',
   titleBelow,
+  headActions,
   subtitle,
   titleCentred,
 }: ModalProps) {
@@ -399,16 +404,32 @@ export default function Modal({
                 <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} centred={titleCentred} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
                 {/* 44 px for every pointer, its middle on the title's: with a tile on the tile's middle, as the pixel-checked windows draw it. */}
-                <button
-                  data-modal-x=""
-                  type="button"
-                  onClick={handleClose}
-                  disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
-                  aria-label="Close dialog"
-                >
-                  <X className="size-[1.125rem]" aria-hidden="true" />
-                </button>
+                {headActions != null ? (
+                  <div className={cn('relative left-4 flex shrink-0', Icon && '-my-0.5')}>
+                    {headActions}
+                    <button
+                      data-modal-x=""
+                      type="button"
+                      onClick={handleClose}
+                      disabled={closeDisabled}
+                      className={CLOSE_BASE}
+                      aria-label="Close dialog"
+                    >
+                      <X className="size-[1.125rem]" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    data-modal-x=""
+                    type="button"
+                    onClick={handleClose}
+                    disabled={closeDisabled}
+                    className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
+                    aria-label="Close dialog"
+                  >
+                    <X className="size-[1.125rem]" aria-hidden="true" />
+                  </button>
+                )}
               </div>
               </div>
               )}

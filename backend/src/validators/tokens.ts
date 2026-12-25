@@ -151,6 +151,23 @@ export const SummonSchema = z.strictObject({
 });
 export type SummonInput = z.infer<typeof SummonSchema>;
 
+/** The most creatures one cast brings: eight of the lowest challenge rating, four times as many with the highest slot (SRD 5.1, Conjure Animals). */
+const SUMMONS_MAX = 32;
+
+/**
+ * A summoning or raising spell cast, and the tokens of its creatures (POST .../maps/:id/summons). `option` is the place of the
+ * choice in the spell's list for the slot (utils/rules/effects/summons.ts), 0 the first; a token is a body as POST .../tokens takes it.
+ */
+export const SummonCastSchema = z.strictObject({
+  casterCharacterId: z.uuid({ error: 'casterCharacterId must name a character' }),
+  casterTokenId: z.string().min(1).max(100).nullable().optional(),
+  spell: z.string({ error: 'spell is required' }).trim().min(1, 'spell is required').max(100),
+  slotLevel: z.number({ error: 'slotLevel must be 1 to 9' }).int('slotLevel must be 1 to 9').min(1, 'slotLevel must be 1 to 9').max(9, 'slotLevel must be 1 to 9'),
+  option: z.number({ error: 'option must be the place of a choice in the list' }).int('option must be the place of a choice in the list').min(0, 'option must be the place of a choice in the list').max(9).default(0),
+  tokens: z.array(z.record(z.string(), z.unknown()), { error: 'tokens must be a list' }).min(1, 'Name at least one creature to place').max(SUMMONS_MAX, `A cast brings at most ${SUMMONS_MAX} creatures`),
+});
+export type SummonCast = z.infer<typeof SummonCastSchema>;
+
 /** `summon` as a token stores it. */
 export interface TokenSummon {
   casterCharacterId: string;

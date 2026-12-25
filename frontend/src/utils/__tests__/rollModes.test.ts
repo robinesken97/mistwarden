@@ -85,3 +85,35 @@ describe('applyRollMode', () => {
       .toEqual({ expression: '2d20kh1+5', purpose: 'Stealth Check' });
   });
 });
+
+/** SRD 5.1, Heavy: "Small creatures have disadvantage on attack rolls with heavy weapons." */
+describe('a heavy weapon in a Small character\'s hands', () => {
+  const small = (race: string, extra: object = {}) => ({ race, inventory: [{ name: 'Greataxe', equipped: true }, { name: 'Handaxe', equipped: true }], attacks: [{ name: 'Moonscythe', attackBonus: 4, properties: ['Heavy'] }], ...extra });
+  const roll = (sheet: unknown, name = 'Greataxe', automation: string | undefined = 'auto', extra: object = {}) =>
+    applyRollMode('1d20+5', `${name} Attack`, 'normal', 'FIFTH_EDITION', { kind: 'attack', sheet, automation: { conditionsOnRolls: automation }, ...extra });
+
+  it('is rolled with disadvantage; the menu reads why, the roll\'s text does not', () => {
+    for (const race of ['Halfling', 'Rock Gnome']) for (const name of ['Greataxe', 'Moonscythe']) {
+      expect(roll(small(race), name)).toMatchObject({ expression: '2d20kl1+5', purpose: `${name} Attack (Disadvantage)`, mode: 'disadvantage', reasons: [{ label: 'Heavy weapon for a Small creature', effect: 'dis' }] });
+    }
+  });
+
+  it('changes nothing for a Medium character, a light weapon, a spell attack, a check, in a form', () => {
+    const plain = { expression: '1d20+5', mode: 'normal', reasons: [] };
+    expect(roll(small('Human'))).toMatchObject({ ...plain, purpose: 'Greataxe Attack' });
+    expect(roll(small('Halfling'), 'Handaxe')).toMatchObject(plain);
+    expect(roll(small('Halfling'), 'Greataxe', 'auto', { spellAttack: true })).toMatchObject(plain);
+    expect(roll(small('Halfling'), 'Greataxe', 'auto', { kind: 'check' })).toMatchObject(plain);
+    expect(roll(small('Halfling', { hp: { current: 5, maximum: 9, form: { name: 'Bear', current: 9, maximum: 34 } } }))).toMatchObject(plain);
+  });
+
+  it('says of a cancelled advantage nothing that tells of it, and names the other reasons of a disadvantage', () => {
+    expect(roll(small('Halfling'), 'Greataxe', 'auto', { conditions: ['invisible'] })).toMatchObject({ expression: '1d20+5', purpose: 'Greataxe Attack', mode: 'normal' });
+    expect(roll(small('Halfling'), 'Greataxe', 'auto', { conditions: ['poisoned'] }).purpose).toBe('Greataxe Attack (Disadvantage: Poisoned)');
+  });
+
+  it('is only suggested where the campaign suggests, and left alone by hand', () => {
+    expect(roll(small('Halfling'), 'Greataxe', 'suggest')).toMatchObject({ expression: '1d20+5', ruledMode: 'disadvantage', purpose: 'Greataxe Attack (Normal, the rules say Disadvantage)' });
+    expect(roll(small('Halfling'), 'Greataxe', 'manual')).toEqual({ expression: '1d20+5', purpose: 'Greataxe Attack' });
+  });
+});

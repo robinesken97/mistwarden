@@ -194,6 +194,17 @@ describe('saves', () => {
     expect(await hp('chest')).toBe(80);
   });
 
+  it('takes no condition from the spell it fails against, where an object without a substance does', async () => {
+    // The other two fail their roll whatever it shows.
+    const clumsy = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => ({ ...t, statBlock: { ...statBlock, savingThrows: { dex: -30 } } }));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(clumsy) } });
+    const asked = await call('combat.request', { kind: 'save', actorTokenId: null, targetTokenIds: ['chest', 'crate', 'orc'], ability: 'dex', dc: 30, spell: { name: 'Web', slotLevel: 2 } });
+    const { targets } = await applied(asked);
+    expect(targets.map((t) => t.outcome)).toEqual(['fail', 'fail', 'fail']);
+    expect(targets.map((t) => t.consequences?.map((c) => c.kind))).toEqual([undefined, ['condition'], ['condition']]);
+    expect(await prisma.activeEffect.findMany({ where: { campaignId }, select: { targetTokenId: true }, orderBy: { targetTokenId: 'asc' } })).toEqual([{ targetTokenId: 'crate' }, { targetTokenId: 'orc' }]);
+  });
+
   it('is unaffected by another save, and asked of no player', async () => {
     await setTokens({}, { controlledBy: playerId });
     const [target] = (await save('con')).targets;

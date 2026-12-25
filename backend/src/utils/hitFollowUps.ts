@@ -23,6 +23,8 @@ export interface PlannedFollowUp {
   save?: { ability: AbilityKey; dc: number; half: boolean };
   maxSize?: CreatureRider['maxSize'];
   targetFilter?: CreatureRider['targetFilter'];
+  /** Not for an object or a formless creature (the net). */
+  needsForm?: true;
   /** The condition everything it leaves hangs on: nothing of it for a creature immune to that one (creatureRiders.ts). */
   hangsOn?: CreatureRider['hangsOn'];
   /** What it leaves on the creature. */
@@ -125,7 +127,7 @@ export function actionFollowUps(statBlock: unknown, name: string | undefined, af
       effect, clock: riderClock(rider),
       // A failed save's damage is the request's own.
       damage: after === 'hit' && rider.save ? damage : [], plain: after === 'hit' && !rider.save ? damage : [],
-      notes: [...hpMaxNote(rider), ...(rider.repeatSave?.once && rider.save ? [`The saving throw it repeats once: DC ${rider.save.dc}`] : [])].map(cut),
+      notes: [...(rider.when === 'turnStart' ? ['For a creature that starts its turn there'] : []), ...hpMaxNote(rider), ...(rider.repeatSave?.once && rider.save ? [`The saving throw it repeats once: DC ${rider.save.dc}`] : [])].map(cut),
     };
     return { ...plan, does: wordsOf(plan) };
   });
@@ -154,9 +156,12 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
 export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
 
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack. */
-export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false): PlannedFollowUp[] {
-  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
-    const base = { name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }) };
+export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false): PlannedFollowUp[] {
+  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+    const base = {
+      name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }),
+      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }),
+    };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
     if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction');
     const dc = t.save ? dcOf(t.save.dc, sheet, applied === true) : null;
@@ -178,11 +183,13 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       });
       const effect: Effect = {
         name: followUpEffectName(conditions), source: followUpEffectSource(conditions), modifiers: a.modifiers,
-        duration: t.duration ?? { until: 'manual' }, ...(hooks.length > 0 && { hooks }), tone: 'harmful',
+        duration: t.duration ?? { until: 'manual' }, ...(hooks.length > 0 && { hooks }), tone: 'harmful', ...(t.escape && { escape: t.escape }),
       };
       const plan = { ...base, ...save, effect };
       const lost = (t.hooks?.length ?? 0) - hooks.length;
-      return { ...plan, does: wordsOf(plan), notes: lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand'] : [] };
+      // What is said at its turns is said with the hit too: by hand nothing goes on, and nothing would say it.
+      const said = hooks.flatMap((h) => ('prompt' in h.action ? [cut(h.action.prompt)] : []));
+      return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand'] : [])] };
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
     return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand' : 'Run it by hand'] };

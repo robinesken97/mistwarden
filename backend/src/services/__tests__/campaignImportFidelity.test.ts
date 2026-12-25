@@ -302,6 +302,13 @@ describe('a token over the limits the token routes apply', () => {
     expect((stored.tokens as unknown as Array<{ object?: unknown }>).map((t) => t.object)).toEqual([object, undefined, undefined]);
   });
 
+  it('arrives in its true size where its creature was in another form', async () => {
+    const creatureState = { form: { name: 'bear', size: { width: 1, height: 1 } } };
+    const result = await importCampaign(await archive([map({ tokens: [token({ size: { width: 2, height: 2 }, creatureState }), token({ size: { width: 2, height: 2 } })] })]), userId);
+    const [stored] = await importedMaps(result.campaignId);
+    expect((stored.tokens as unknown as Array<{ size: unknown }>).map((t) => t.size)).toEqual([{ width: 1, height: 1 }, { width: 2, height: 2 }]);
+  });
+
   it('is moved onto a whole square inside the map', async () => {
     const result = await importCampaign(
       await archive([map({ tokens: [token({ position: { x: 2.4, y: 3.6 } }), token({ position: { x: 40, y: -3 }, size: { width: 2, height: 2 } })] })]),

@@ -142,7 +142,7 @@ import { critExpression } from '../utils/rules/effects/attacks';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken } from '../websocket/handlers/damage';
 import { straightPath } from '../utils/movementCost';
-import { playersSeeing, sightAudience } from './forcedMove';
+import { playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
@@ -291,6 +291,19 @@ export function sheetAuras(sheet: unknown, applied: readonly Effect[] = []): Fea
 /** An aura as an area that is never stored: with a generic aura's reach and grants, worked out on its holder's sheet. */
 export type AuraArea = MapArea & { reach?: AuraReach; grant?: AuraGrantEffect };
 
+/** An area about a token that is worked out and never stored: a sphere of `feet` that follows it and does nothing yet (feature auras; a creature's trait, services/monsterTraits.ts). */
+export const unstoredArea = (mapId: string, id: string, token: Pick<Token, 'id'>, centre: Pt, feet: number): MapArea => ({
+  id, mapId, authorId: null, audience: 'ALL', shape: 'sphere',
+  anchorX: centre.x, anchorY: centre.y, angle: 0, sizeFt: feet, widthFt: null, exact: true, element: 'none', animated: false,
+  label: null, spellId: null, followTokenId: token.id, remainingRounds: null, effect: 'none',
+  damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, kind: 'area',
+  triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, difficultTerrain: false, createdAt: new Date(0),
+  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
+  detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
+  attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null, condition: null, conditionLasts: null, conditionRounds: null, conditionSave: null,
+});
+
 /** The effects in force that give an aura, by the character or token they are on (`c:<id>`, `t:<id>`). */
 export type AppliedAuras = ReadonlyMap<string, readonly Effect[]>;
 
@@ -310,15 +323,7 @@ export function featureAuraAreas(mapId: string, tokens: readonly Token[], sheets
     if (auras.length === 0) return [];
     const centre = tokenCentre(token, frame);
     return auras.map((aura): AuraArea => ({
-      id: featureAuraId(mapId, token.id, aura.key), mapId, authorId: null, audience: 'ALL', shape: 'sphere',
-      anchorX: centre.x, anchorY: centre.y, angle: 0, sizeFt: aura.feet, widthFt: null, exact: true, element: 'none', animated: false,
-      label: aura.name, spellId: null, followTokenId: token.id, remainingRounds: null, effect: aura.effect,
-      damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, kind: 'area',
-      triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, difficultTerrain: false, createdAt: new Date(0),
-      triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
-      detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
-      attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null,
-      movementCost: null, damageWhen: 'enter', concentrationOf: null, condition: null, conditionLasts: null, conditionRounds: null, conditionSave: null,
+      ...unstoredArea(mapId, featureAuraId(mapId, token.id, aura.key), token, centre, aura.feet), label: aura.name, effect: aura.effect,
       ...(aura.grants && { grant: auraGrantEffect(aura.grants, sheet), ...(aura.reach && { reach: aura.reach }) }),
     }));
   });
@@ -595,10 +600,10 @@ async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token:
  * An area with a condition meets it too, with dice or without (services/areaConditions.ts).
  * A trap may deal a second kind of damage, say what a passed save leaves of each, and give a condition no save prevents;
  * one with `magical` false deals nonmagical damage. One that drops a creature (`fallFt`) deals falling damage as a part of its
- * own, which no save lessens, and leaves whoever took any of it prone (SRD 5.1, Falling). `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
+ * own, which no save lessens, and leaves whoever took any of it prone (SRD 5.1, Falling). `judged` hears what the save rolled came to. `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
  */
-export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false): Promise<void> {
-  if (objectOf(token) && (area.condition || area.conditionAlways)) return zoneDamage(io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical);
+export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
+  if (objectOf(token) && (area.condition || area.conditionAlways)) return zoneDamage(io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical, judged);
   // An object is unaffected by what asks another save than Strength or Dexterity.
   if (objectOf(token) && area.saveAbility && !objectFailsSave(area.saveAbility)) return;
   const parts = damagePartsOf(area, dice, critical);
@@ -659,8 +664,9 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
     tags: saveTags({ spell: !!area.spellId, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
-    ...(kept && { keptTo: keeper, ...(audience && { audience }) }),
+    ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
   }) : null;
+  if (saved) judged?.(saved.passed);
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   const savedAs = ability && { save: { ability, dc, total: saved?.total ?? null, passed: saved?.passed ?? null } };
   let prone = false;

@@ -179,9 +179,12 @@ const auraGrants = z.object({
   hpMaxKept: z.literal(true).optional(),
 }).strict().refine((g) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
+/** Only where another creature is attacked: there is nobody else to share it. */
+const unlessShared = { unlessShared: z.literal(true).optional() };
 /** What must hold for a reaction to be offered (model.ts ReactionNeeds). */
 const reactionNeeds = {
   feet: whole(5, 1000).optional(), sees: z.literal(true).optional(), attack: z.enum(REACTION_ATTACKS).optional(), weapon: z.literal(true).optional(), shield: z.literal(true).optional(),
+  wields: z.enum(WEAPON_PROPERTIES).optional(),
 };
 
 const modifierUnion = z.discriminatedUnion('kind', [
@@ -205,7 +208,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
   z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), when: sheetOrStateWhen }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
-  z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
+  z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS), sleep: z.literal(true).optional() }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300), normalInDark: z.literal(true).optional(), when: stateWhen }),
   z.object({
@@ -272,16 +275,30 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('kill'),
     hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
   }).strict(),
+  // What a feature changes of opportunity attacks (model.ts OpportunityRule).
+  z.object({
+    kind: z.literal('opportunity'),
+    rule: z.discriminatedUnion('do', [
+      z.object({ do: z.literal('ignoreDisengage') }).strict(),
+      z.object({ do: z.literal('onEnter'), wields: z.enum(WEAPON_PROPERTIES) }).strict(),
+      z.object({ do: z.literal('spell') }).strict(),
+      z.object({ do: z.literal('notFromAttacked') }).strict(),
+    ]),
+  }).strict(),
   // A reaction (effects/reactions.ts, model.ts ReactionHook): what it does at its moment, and what must hold for it to be offered.
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
+      z.object({ on: z.enum(['castSpell', 'allyAttacked']), do: z.literal('attack'), ...reactionNeeds, ...unlessShared }).strict()
+        .refine((r) => !r.unlessShared || r.on === 'allyAttacked', { error: 'unlessShared is for an attack on another creature' }),
+      z.object({ on: z.literal('attacked'), do: z.literal('d20'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('halve'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), ...reactionNeeds }).strict()
         .refine((r) => r.amount !== undefined || r.dice !== undefined, { error: 'A reduction needs dice or an amount' }),
       z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
-      z.object({ on: z.literal('allyAttacked'), do: z.literal('disadvantage'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('allyAttacked'), do: z.literal('disadvantage'), ...reactionNeeds, ...unlessShared }).strict(),
       z.object({ on: z.literal('damaged'), do: z.literal('save'), ability: abilityKey, dice: diceFormula, type: damageType, perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds }).strict(),
     ]),
   }).strict(),
@@ -352,7 +369,11 @@ const trigger = z.object({
   duration: duration.optional(),
   hooks: z.array(turnHook).max(4).optional(),
   melee: z.literal(true).optional(),
+  opportunity: z.literal(true).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
+  maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']).optional(),
+  needsForm: z.literal(true).optional(),
+  escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
 });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */

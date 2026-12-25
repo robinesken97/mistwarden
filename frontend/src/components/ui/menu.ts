@@ -31,6 +31,8 @@ export interface MenuCommandBase {
   note?: string;
   /** Drawn dimmed and cannot be pressed, its label unchanged (Move up on the first row); `busy` swaps the label instead. */
   disabled?: boolean;
+  /** An on/off command: a check at the row's end while it is on (ScenesMenu). */
+  checked?: boolean;
   /**
    * For a command whose work takes a moment. While `active` an action shows
    * `label` in its own label's place and cannot be pressed, and a submenu

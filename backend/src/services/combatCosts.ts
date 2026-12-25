@@ -100,7 +100,7 @@ function weaponFacts(request: CombatAttackRequest): AttackFacts & { light: boole
     improvised: !srd && !unarmed && /\bimprovised\b/i.test(name), twoHanded: has('two-handed') || request.weaponAttack?.twoHanded === true,
     // SRD 5.1, Monk: "shortswords and any simple melee weapons that don't have the two-handed or heavy property".
     monk: unarmed || (!!srd && !ranged && (/\bshortsword\b/i.test(name) || (srd.category === 'simple' && !has('two-handed') && !has('heavy')))),
-    melee: !ranged && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
+    melee: !ranged && !request.weaponAttack?.thrown && (unarmed || typeof request.weaponAttack?.range !== 'number' || request.weaponAttack.range <= 10),
   };
 }
 
@@ -141,7 +141,7 @@ const isHasted = (sheet: unknown, held: readonly Effect[]): boolean =>
   held.some((e) => lower(e.name) === 'haste') || list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === 'haste');
 
 /** Which list of the stat block the entry a request names stands in; undefined for none. */
-function entryList(statBlock: unknown, name: string | undefined): 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'traits' | undefined {
+export function entryList(statBlock: unknown, name: string | undefined): 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'traits' | undefined {
   const key = name && lower(baseEntryName(name));
   if (!key) return undefined;
   return (['actions', 'bonusActions', 'reactions', 'legendaryActions', 'traits'] as const).find((l) => entriesOf(statBlock, l).some((e) => lower(baseEntryName(e.name)) === key));

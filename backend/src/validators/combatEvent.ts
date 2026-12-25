@@ -14,6 +14,7 @@
 
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
+import { D20_PICKS } from '../utils/rules/effects/reactions';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
 import { METAMAGIC } from '../utils/rules/effects/castingOptions';
 import {
@@ -73,7 +74,7 @@ const breakdown = z
 
 /** What an attack's damage roll is made of, as the request sends it and as a hit keeps it (CombatHit). */
 const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict();
-const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional() }).strict();
+const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional(), thrown: z.boolean().optional() }).strict();
 
 /** What a cast is made from besides the sheet's prepared spells: none of these asks for a prepared one. */
 export const CAST_FROM = ['ritual', 'item', 'scroll', 'feature'] as const;
@@ -229,6 +230,7 @@ const reactions = z.array(z.object({
   ac: whole(0, 100).optional(),
   damage: z.enum(['half', 'less', 'none']).optional(),
   reduced: amount.optional(),
+  d20: z.enum(D20_PICKS).optional(),
   disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
   failed: z.literal(true).optional(),
@@ -335,6 +337,7 @@ export const CombatEventSchema = z.object({
   feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
+  opportunity: z.literal(true).optional(),
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),

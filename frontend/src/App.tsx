@@ -68,6 +68,7 @@ const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Se
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 const DashboardDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DashboardDev')) : null;
+const AdminDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AdminDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
@@ -75,6 +76,7 @@ const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Lo
 const LogRowsDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogRowsDev')) : null;
 const LogStreamDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogStreamDev')) : null;
 const LogFootDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogFootDev')) : null;
+const DocumentsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DocumentsDev')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
 const HandoutsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandoutsDev')) : null;
@@ -271,6 +273,7 @@ function App() {
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {DashboardDev && <Route path="/dev/dashboard" element={<DashboardDev />} />}
+          {AdminDev && <Route path="/dev/admin" element={<AdminDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}
@@ -278,6 +281,7 @@ function App() {
           {LogRowsDev && <Route path="/dev/log-rows" element={<LogRowsDev />} />}
           {LogStreamDev && <Route path="/dev/log/stream" element={<LogStreamDev />} />}
           {LogFootDev && <Route path="/dev/log/foot" element={<LogFootDev />} />}
+          {DocumentsDev && <Route path="/dev/documents" element={<DocumentsDev />} />}
           {AssetsDev && <Route path="/dev/assets" element={<AssetsDev />} />}
           {NotesDev && <Route path="/dev/notes" element={<NotesDev />} />}
           {HandoutsDev && <Route path="/dev/handouts" element={<HandoutsDev />} />}
