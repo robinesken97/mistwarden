@@ -804,6 +804,12 @@ describe('readStatBlockMarkdown, shapes that were refused or misread', () => {
       expect(ram.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/no ability scores/), expect.stringMatching(/^Damage Threshold: /)]));
     });
 
+    it('says which words after it are left out, also where a creature stands before', () => {
+      const [goblin, ram] = only(readStatBlockMarkdown(`${GOBLIN}\n${RAM.replace('###', '####')}\n#### Their Habits\n\nRams are old.\n`).rows, 'creature');
+      expect(goblin.warnings).toEqual([]);
+      expect(ram.warnings).toContainEqual(expect.stringMatching(/^Stopped reading at line \d+: the text after it is left out$/));
+    });
+
     it('leaves an older one-line creature skipped', () => {
       expect(readStatBlockMarkdown(OLD.replace('##', '###')).rows).toEqual([expect.objectContaining({ status: 'skipped', reason: SKIPPED_ONE_LINE_FORMAT })]);
     });
@@ -815,4 +821,44 @@ describe('readStatBlockMarkdown, shapes that were refused or misread', () => {
     expect(row.creature.statBlock.hpMax).toBeUndefined();
     expect(row.warnings).toEqual(['No Hit Points line: stored without a number']);
   });
+
+  it.each([
+    ['#### Lair Actions (On Initiative Count 20)', 'lairActions'], ['**Lair Actions (On Initiative Count 20)**', 'lairActions'], ['#### Lair Actions of the Lamp', 'lairActions'],
+    ['#### Regional Effects (Within 1 Mile)', 'regionalEffects'], ["#### The Beast's Legendary Actions", 'legendaryActions'], ["**The Beast's Legendary Actions**", 'legendaryActions'],
+  ] as const)('never reads "%s" as ordinary actions', (heading, list) => {
+    const { statBlock } = after(heading, '**Tremor.** The ground shakes.').creature;
+    expect(names(statBlock.actions)).toEqual(['Scimitar', 'Shortbow']);
+    expect(JSON.stringify(statBlock[list])).toContain('The ground shakes.');
+  });
+
+  it.each([
+    'The fox ends these two effects.', 'The fox ends one of these effects on itself.', 'The fox glows until one of these two effects ends.', 'The fox hums the following two ways.',
+  ])('keeps the bonus actions after one that offers no choice: %s', (text) => {
+    const row = after('**Bonus Actions**', `**Shake.** ${text}`, '**Leap.** It jumps.', '**Fade.** It fades.');
+    expect(names(row.creature.statBlock.bonusActions)).toEqual(['Shake', 'Leap', 'Fade']);
+  });
+
+  describe('a creature with its scores on one line', () => {
+    const SCORES = 'Str 14 (+2) Dex 12 (+1) Con 13 (+1) Int 2 (-4) Wis 10 (+0) Cha 5 (-3)';
+
+    it('is no object, with or without them, and gets no scores nobody wrote', () => {
+      for (const line of [SCORES, 'Str 14 Dex 12 Con 13 Int 2 Wis 10 Cha 5', '']) {
+        const { rows } = readStatBlockMarkdown(`### Lamp Newt\n\n*Small beast, unaligned*\n\nArmor Class: 12 Hit Points: 9 (2d8) Speed: 30 ft.\n\n${line}\n`);
+        expect(rows).toEqual([expect.objectContaining({ status: 'skipped', reason: SKIPPED_ONE_LINE_FORMAT })]);
+      }
+    });
+
+    it('has them read where its fields are bold', () => {
+      const row = creature(GOBLIN.replace(/\| STR[\s\S]*?\n\n/, `${SCORES}\n\n`));
+      expect(row.creature.statBlock.abilities).toEqual({ str: 14, dex: 12, con: 13, int: 2, wis: 10, cha: 5 });
+      expect(row.warnings).toEqual([]);
+    });
+  });
+
+  // A generous limit: it took over 20 seconds.
+  it('stays fast over thousands of objects', () => {
+    const started = Date.now();
+    readStatBlockMarkdown(Array.from({ length: 8_000 }, (_, i) => `#### Lamp ${i}\nArmor Class: 12 Hit Points: 40\nIt burns.\n`).join(''));
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 60_000);
 });

@@ -730,9 +730,9 @@ What a creature's text says in its own way is kept:
 
 Species, backgrounds and feats:
 
-- **A species** is a heading with a `... Traits` heading below it, or with its traits as a list of bold labels right under it. Under a plural or paired heading (`## Moths and Half-Moths`) its name is the traits heading's. A **Size** without a size word is worked out from the height: Small from 2 to 4 feet, Medium from 4 to 8
-- **A subrace** may stand under `... Subraces`, or say that it has "the wisp traits plus the traits below". It joins its species and takes its size, speed and traits
-- **A feat** is a heading, or anywhere a line `**Feat: Lantern Keeper**` with `*Prerequisite: ...*` below it. In a file with such a line no other heading is a feat, unless it has a prerequisite of its own
+- **A species** is a heading with a `... Traits` heading below it, or with its traits as a list of bold labels right under it, where **Size** names one size (or a height) and **Speed** a number of feet; rules on what these mean are no species, nor is a heading that ends in `Template`. Under a plural or paired heading (`## Moths and Half-Moths`) its name is the traits heading's. A **Size** without a size word is worked out from the height: Small from 2 to 4 feet, Medium from 4 to 8
+- **A subrace** may stand under `... Subraces`, or say that it has "the wisp traits plus the traits below". It joins its species and takes its size, speed and traits. The species must be in the same file or in the SRD; else the subrace is refused and the warnings name it
+- **A feat** is a heading, or anywhere a line `**Feat: Lantern Keeper**` with `*Prerequisite: ...*` below it. The other headings of that file are read as feats too where one of them has a prerequisite or an ability increase, or under a heading **Feats**; else none is, and the warnings name them
 - A species' description over 20,000 characters is cut to the text next to its traits
 
 Words outside the blocks are given to the creatures they are about, wherever in the file they stand:

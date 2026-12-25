@@ -576,7 +576,8 @@ describe('shapes that were refused or misread', () => {
         description: 'Increase your Wisdom score by 1.\n\nYou keep a lamp lit.\n\n### Oils\n\nThree oils burn.',
       });
       expect(rows.flatMap((r) => (r.status === 'skipped' ? [[r.name, r.reason]] : []))).toEqual(['The Lamp Road', 'Keepers', 'Inns', 'Weather'].map((n) => [n, SKIPPED_BESIDE_FEAT]));
-      expect(marksItsFeats(lines('## Inns', ...KEEPER))).toBe(true);
+      expect(keeper.warnings).toEqual(['The file marks its feats: 3 headings not read as feats: "Keepers", "Inns", "Weather"']);
+      expect(marksItsFeats(rows)).toBe(true);
     });
 
     it('is read without any heading, beside others, and beside a heading with a prerequisite of its own', () => {
@@ -585,8 +586,21 @@ describe('shapes that were refused or misread', () => {
     });
 
     it('is no mark without a prerequisite below: a background may name its feat so', () => {
-      expect(marksItsFeats(lines('## Ferryhand', '**Feat: Lantern Keeper**', 'You row.'))).toBe(false);
-      expect(entries(feats('## Ferryhand', '**Feat: Lantern Keeper**', 'You row.')).map((e) => e.name)).toEqual(['Ferryhand']);
+      const rows = feats('## Ferryhand', '**Feat: Lantern Keeper**', 'You row.');
+      expect(marksItsFeats(rows)).toBe(false);
+      expect(entries(rows).map((e) => e.name)).toEqual(['Ferryhand']);
+    });
+
+    it('takes none of the other feats of a file of feats from it', () => {
+      const plain = ['## Deep Sleep', 'You sleep.', '## Ember Craft', '*Prerequisite: Dexterity 13 or higher*', 'You fix things.', '## Quiet Step', 'You walk softly.'];
+      const names = (rows: ReturnType<typeof feats>) => entries(rows).map((e) => e.name);
+      expect(names(feats(...plain))).toEqual(['Deep Sleep', 'Ember Craft', 'Quiet Step']);
+      const rows = feats(...plain, ...KEEPER);
+      expect(names(rows)).toEqual(['Deep Sleep', 'Ember Craft', 'Lantern Keeper']);
+      expect(names(feats(...KEEPER, ...plain))).toEqual(['Lantern Keeper', 'Deep Sleep', 'Ember Craft', 'Quiet Step']);
+      expect(names(feats('# Lamp Feats', ...KEEPER, '## Deep Sleep', 'You sleep.', '## Quiet Step', 'You walk softly.'))).toEqual(['Lantern Keeper', 'Deep Sleep', 'Quiet Step']);
+      // Headings without a sign of a feat: not certain, so a file of other things brings none of them.
+      expect(marksItsFeats(rows)).toBe(false);
     });
   });
 
@@ -614,12 +628,26 @@ describe('shapes that were refused or misread', () => {
       expect(all[0].featureTexts.Mistfolk).toBe('Pale folk.\n\nYou have the wisp traits plus the traits below.');
     });
 
-    it('stand under their species\' name where the file does not hold it', () => {
-      const [wisp, ...rest] = species('## Wisp Subraces', 'Two kinds are known.', '### Mistfolk Traits', ...MIST, '### Dawnfolk Traits', '**Dawn Song.** You sing.');
+    it('stand under an SRD species\' name where the file does not hold it: the builder joins the two', () => {
+      const [elf, ...rest] = species('## Elf Subraces', 'Two kinds are known.', '### Mistfolk Traits', ...MIST, '### Dawnfolk Traits', '**Dawn Song.** You sing.');
       expect(rest).toEqual([]);
-      expect(wisp).toMatchObject({ name: 'Wisp', description: 'Two kinds are known.' });
-      expect(wisp.warnings[0]).toBe(SUBRACES_ONLY);
-      expect(wisp.data.subspecies.map((s) => s.name)).toEqual(['Mistfolk', 'Dawnfolk']);
+      expect(elf).toMatchObject({ name: 'Elf', description: 'Two kinds are known.' });
+      expect(elf.warnings[0]).toBe(SUBRACES_ONLY);
+      expect(elf.data.subspecies.map((s) => s.name)).toEqual(['Mistfolk', 'Dawnfolk']);
+    });
+
+    it.each([
+      ['has only lore', ['## Wisp', 'Wisps glow.', '## Wisp Subraces', '### Mistfolk Traits', ...MIST]],
+      ['is named by a sentence alone', ['## Mistfolk', 'You have the wisp traits plus the traits below.', ...MIST]],
+    ])('make no empty species where theirs %s, and are named', (_what, file) => {
+      const rows = readOptionMarkdown('species', lines(...file));
+      expect(entries(rows)).toEqual([]);
+      expect(rows.flatMap((r) => (r.status === 'error' ? [[r.name, r.warnings]] : []))).toEqual([['Mistfolk', [expect.stringMatching(/^Subrace of "Wisp", which has no traits in this file/)]]]);
+    });
+
+    it('are none under "Sidebar: ..."', () => {
+      const [wisp] = species(...WISP, '## Wisp Subraces', '### Mistfolk Traits', ...MIST, '### Sidebar: Wisps at Night', '**Glow.** They glow.', '**Song.** They sing.');
+      expect(wisp.data.subspecies.map((s) => s.name)).toEqual(['Mistfolk']);
     });
 
     it('keep their own words on size and speed as text, and say so', () => {
@@ -657,6 +685,17 @@ describe('shapes that were refused or misread', () => {
       }
     });
 
+    it.each([
+      ['the rules on racial traits', ['## Races', '### Racial Traits', '**Ability Score Increase.** Every race increases one.', '**Size.** Characters are Medium or Small.', '**Speed.** Your speed determines how far you move.']],
+      ['the same with an example', ['## Races', '### Racial Traits', '**Size.** Most are Medium.', '**Speed.** Most walk 30 feet.']],
+      ['a chapter on choosing', ['## Choosing a Race', '**Age.** Races age.', '**Size.** Most are Medium.', '**Speed.** Most walk 30 feet.']],
+      ['a creature template', ['### Gloom Template', '**Alignment.** Any evil.', '**Size.** Large.', '**Speed.** 30 feet.', '**Senses.** Darkvision 60 feet.']],
+      ['a template without the word', ['### Gloomed Beast', '**Alignment.** Any evil.', '**Speed.** The beast gains a flying speed.', '**Senses.** Darkvision 60 feet.']],
+      ['lore on running a creature', ['### Running a Hound', '**Size.** A Large hound fills a door.', '**Speed.** It covers 50 feet in a breath.']],
+    ])('is no species in %s', (_what, file) => {
+      expect(readOptionMarkdown('species', lines(...file)).map((r) => r.status)).toEqual(file.filter((l) => l.startsWith('#')).map(() => 'skipped'));
+    });
+
     it('is not a stat block\'s or a background\'s list', () => {
       expect(species('### Pebble', '- **Armor Class:** 12\n- **Hit Points:** 4\n- **Speed:** 30 ft.\n- **Size:** Small')).toEqual([]);
       expect(species('### Ferryhand', '- **Skill Proficiencies:** Athletics\n- **Languages:** Common\n- **Speed:** 30 feet\n- **Age:** any')).toEqual([]);
@@ -671,6 +710,13 @@ describe('shapes that were refused or misread', () => {
     expect(wisp.data.size).toBe(size);
     expect(wisp.warnings).toEqual([expect.stringMatching(new RegExp(`^Size: none named, worked out as ${size} from ".*"$`))]);
     expect(wisp.warnings[0]).toContain(said.replace('between ', ''));
+  });
+
+  it.each([
+    ['Your wingspan is 6 feet, and you stand 3 feet tall.', 'Small'], ['Your tail is 3 feet long and you are 5 to 6 feet tall.', 'Medium'],
+    ['You leap 10 feet; your height is about 5 feet.', 'Medium'], ['Your wings span 6 feet.', undefined],
+  ])('takes the number that is the height, not the first: %s', (text, size) => {
+    expect(species('## Wisp', '### Wisp Traits', `**Size.** ${text}`, MEDIUM[1])[0].data.size).toBe(size);
   });
 
   it('works no size out where the words name one, or give none', () => {
@@ -692,4 +738,17 @@ describe('shapes that were refused or misread', () => {
     const [one] = species('## Wisp', 'glow '.repeat(5_000), '### Wisp Traits', ...MEDIUM);
     expect(one.description.length).toBeLessThanOrEqual(20_000);
   });
+
+  // A generous limit: each took many times longer, up to a minute, where a line or the headings were gone over again and again.
+  it.each<[string, 'species' | 'feat', string]>([
+    ['a line of commas in bold italics', 'species', `## Wisp\n***${'a,'.repeat(250_000)}`],
+    ['thousands of lists under "Traits"', 'species', Array.from({ length: 5_000 }, (_, i) => `## Kin ${i}\n### Traits\n**Size.** Your size is Small.\n**Speed.** 30 feet.\n`).join('')],
+    ['a size sentence of numbers', 'species', `## Wisp\n### Wisp Traits\n**Size.** ${'5 feet '.repeat(70_000)}`],
+    ['thousands of subraces', 'species', `## Elf Subraces\n${Array.from({ length: 8_000 }, (_, i) => `### Kin${i} Traits\n**Glow.** You glow ${i}.\n`).join('')}`],
+    ['thousands of marked feats', 'feat', Array.from({ length: 8_000 }, (_, i) => `## Heading ${i}\n**Feat: Ward ${i}**\n*Prerequisite: Wisdom 13*\nText.\n`).join('')],
+  ])('stays fast over %s', (_what, kind, file) => {
+    const started = Date.now();
+    readOptionMarkdown(kind, file);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 60_000);
 });

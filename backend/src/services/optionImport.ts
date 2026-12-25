@@ -56,7 +56,7 @@ export async function importOptionMarkdown(kind: OptionKind, input: unknown): Pr
       dryRun: source.dryRun ?? false,
       replaceExisting: source.replaceExisting ?? false,
       // Its feats are certain: the file marks each, and no other heading was taken for one.
-      ...(kind === 'feat' && marksItsFeats(markdown) && { marked: true }),
+      ...(kind === 'feat' && marksItsFeats(read) && { marked: true }),
       counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
       rows,
     },

@@ -15542,7 +15542,7 @@ paths:
       summary: Import feats from a book's Markdown
       description: |
         **Platform admins only** (Mistwarden). Reads the file's feats
-        (backend/src/services/optionMarkdown.ts): each heading at the level most headings have, an optional `*Prerequisite: …*` line first; "Increase your … score by 1" gives the ability bonus; a heading holding only `- **Name:** text` items is one feat per item. In a file with a line `**Feat: Name**` over a `*Prerequisite: …*` line, only such lines, and headings with a prerequisite of their own, are feats; the report then has `marked: true`. Each is checked and
+        (backend/src/services/optionMarkdown.ts): each heading at the level most headings have, an optional `*Prerequisite: …*` line first; "Increase your … score by 1" gives the ability bonus; a heading holding only `- **Name:** text` items is one feat per item. In a file with a line `**Feat: Name**` over a `*Prerequisite: …*` line, the other headings are feats only where one of them has a sign of a feat (a prerequisite, an ability increase) or under a heading "Feats"; the report has `marked: true` where every feat read is certain. Each is checked and
         stored as `POST /api/classes/import` stores it, with no campaign under
         `custom:<sourceTag>`, the same name under the same tag updated in
         place, and the source recorded with its edition. Every heading the

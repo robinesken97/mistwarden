@@ -127,8 +127,11 @@ const LAIR_SECTIONS: Record<string, ListKey> = { 'lair action': 'lairActions', '
 const LAIR_LISTS = ['lairActions', 'regionalEffects'] as const;
 type LairList = (typeof LAIR_LISTS)[number];
 const isLairList = (list: ListKey): boolean => (LAIR_LISTS as readonly ListKey[]).includes(list);
+/** The lair section a heading or a bold line of its own names, whatever stands beside the words: "Lair Actions (On Initiative Count 20)". */
+const lairSectionIn = (label: string): LairList | null => (/\blair actions?\b/i.test(label) ? 'lairActions' : /\bregional (?:effects?|actions?)\b/i.test(label) ? 'regionalEffects' : null);
 /** The lair section a line alone names, as a heading's text or a bold line: "Lair Actions", "**Regional Effects**". */
-const lairListOf = (line: string): LairList | null => (LAIR_SECTIONS[line.replace(/[*:]/g, '').trim().toLowerCase()] as LairList | undefined) ?? null;
+const lairListOf = (line: string): LairList | null =>
+  (LAIR_SECTIONS[line.replace(/[*:]/g, '').replace(/\([^()]*\)\s*$/, '').trim().toLowerCase()] as LairList | undefined) ?? (/^\*\*[^*]+\*\*:?$/.test(line) && !/[.!?]\*\*/.test(line) ? lairSectionIn(line) : null);
 
 const ABILITY_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
@@ -144,8 +147,8 @@ function headingOf(line: string): [string, string, string] | null {
 }
 /** A section heading with its condition, "Actions (While the Test Lantern Burns)": read at a block's own `###` too. */
 const BRACKETED_SECTION = /^\**((?:bonus )?actions?|reactions?)\s*\(([^()]*)\)\**$/i;
-/** "Legendary Actions (3/Turn)": the bracket says how many, no condition. */
-const COUNTED_LEGENDARY = /^(?:legendary|mythic) actions?\s*\([^()]*\)$/i;
+/** "Legendary Actions (3/Turn)", "The Beast's Legendary Actions". */
+const LEGENDARY = /\b(?:legendary|mythic) actions?\b/i;
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
 /** Optional rules in a box of their own, never a section of the stat block: "Variant: Moulting Gloomwings", "Sidebar: Variant: ...". */
@@ -161,6 +164,9 @@ const BOLD_START = /^\*{2,3}([^*]+?)\*{2,3}\s*(.*)$/;
 /** A whole line in italics: the size, type and alignment. */
 const ITALIC_LINE = /^[*_][^*_].*[*_]$/;
 const SIZE_FIRST = new RegExp(`^[*_]?(?:${Object.keys(SIZE_MAP).join('|')})\\b`, 'i');
+const CREATURE_TYPE = /\b(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|ooze|plant|undead|swarm)\b/i;
+/** The six scores on one line: "Str 14 (+2) Dex 12 (+1) ...". */
+const SCORE_LINE = new RegExp(['Str(?:ength)?', 'Dex(?:terity)?', 'Con(?:stitution)?', 'Int(?:elligence)?', 'Wis(?:dom)?', 'Cha(?:risma)?'].map((a) => `${a}:? (\\d{1,2})(?: ?\\([^()]{1,6}\\))?`).join('[,;|]? '), 'i');
 const FIELD_LABEL = '(?:Armor Class|Hit Points|Speed|Saving Throws|Skills|Damage (?:Threshold|Vulnerabilit(?:y|ies)|Resistances?|Immunit(?:y|ies))|Condition Immunit(?:y|ies)|Senses|Languages|Challenge(?: Rating)?|Proficiency Bonus)';
 /** A second field in bold on a field's line: "**Challenge** 5 (1,800 XP) **Proficiency Bonus** +3". */
 const NEXT_BOLD_FIELD = new RegExp(`\\*\\*(${FIELD_LABEL}):?\\*\\*:?\\s*`);
@@ -178,8 +184,15 @@ const ATTACK = /^(?:Melee|Ranged)(?: or Ranged)? (?:Weapon |Spell )?Attack\b/i;
 /** An attack whose name has no bold: "Bolt. Ranged Weapon Attack: ...". */
 const PLAIN_ATTACK = /^([A-Z][^.:]{0,60})[.:]\s+((?:Melee|Ranged)(?: or Ranged)? (?:Weapon |Spell )?Attack\b.*)$/;
 const COUNTS: Record<string, number> = { two: 2, three: 3, four: 4 };
-/** The last words of a bonus action that has its options below it: "one of the following:", "picks one of two options." */
-const OFFERS_OPTIONS = /(?::|\b(?:one|either) of (?:the |these )?(?:following|options|two|three|four)\b[^.]*\.?|\b(?:following|these|two|three|four) (?:[a-z]+ )?(?:options|effects|ways)\b[^.]*\.?)\s*$/i;
+/** The last sentence of a bonus action that has its options below it: "one of the following:", "picks one of two options." */
+const offersOptions = (text: string): boolean => {
+  const last = text.trim().split(/[.!?]\s+/).pop()!;
+  return OFFERS_LIST.test(last) && CHOOSES.test(last) && (last.endsWith(':') || !ENDS_EFFECTS.test(last));
+};
+const CHOOSES = /\b(?:choos\w*|picks?|selects?|choice|either|one of|one or (?:both|more) of)\b|\bfollowing\b.*:$/i;
+/** "ends one of these effects": what it says goes, none of it is a choice of what follows. */
+const ENDS_EFFECTS = /\b(?:ends?|ending|removes?|suffers?|until)\b/i;
+const OFFERS_LIST = /(?::|\b(?:one|either) of (?:the |these )?(?:following|options|two|three|four)\b[^.]*\.?|\b(?:following|these|two|three|four) (?:[a-z]+ )?(?:options|effects|ways)\b[^.]*\.?)\s*$/i;
 
 /** LaTeX as a converter writes dice and sums: `$3\text{d}8 + 6$` → `3d8 + 6`. */
 export function plainLatex(line: string): string {
@@ -272,8 +285,8 @@ interface OpenBlock {
   typeLine: string | null;
   /** Its own lair sections, read after its stat block. */
   ownLair: Set<ListKey>;
-  /** Its row, with the words and the lair the file gives it elsewhere; `assigned` holds the indexes of all lines given to a creature. */
-  finish: (lore: Lore | undefined, assigned: Set<number>) => MarkdownBlockRow;
+  /** Its row, with the words and the lair the file gives it elsewhere; `assigned` holds the indexes of all lines given to a creature, `objects` those of the objects' headings. */
+  finish: (lore: Lore | undefined, assigned: Set<number>, objects: Set<number>) => MarkdownBlockRow;
 }
 
 /** A description cleaned, and what to say of it; kept by its text, since a family's creatures often share one. */
@@ -293,7 +306,9 @@ function ownLines(lines: string[], at: number): string[] {
 function isObjectAt(lines: string[], at: number): boolean {
   const own = ownLines(lines, at);
   const first = own.findIndex((l) => PLAIN_ARMOR_CLASS.test(l));
-  if (first < 0 || own.some((l) => BOLD_ARMOR_CLASS.test(l) || /\bSTR\b/.test(l))) return false;
+  if (first < 0 || own.some((l) => BOLD_ARMOR_CLASS.test(l) || /\bSTR\b/.test(l) || /\bstr(?:ength)?\b[\s:|*]*\d/i.test(l))) return false;
+  // A creature by its line of size and type ("Small beast, unaligned"), not an object that lost its scores.
+  if (own.slice(0, first).some((l) => SIZE_FIRST.test(l) && CREATURE_TYPE.test(l) && !/\bobject\b/i.test(l))) return false;
   const fields = OBJECT_FIELDS.exec(own.slice(first, first + 4).join(' '));
   return !!fields && (fields[1] === ':' || own.slice(0, first).some((l) => SIZE_FIRST.test(l) && /\bobject\b/i.test(l)));
 }
@@ -440,7 +455,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     if (section.list !== 'bonusActions' || !at.last || !at.inSection) return false;
     if (!offer) {
       const words = at.last.parts.at(-1) ?? '';
-      if (!OFFERS_OPTIONS.test(words)) return false;
+      if (!offersOptions(words)) return false;
       const count = /\b(two|three|four)\b[^.]*$/i.exec(words.replace(/[.:\s]+$/, ''))?.[1].toLowerCase();
       // shortcut: where the text gives no number, nothing marks the last option: all entries to the section's end are taken, and said.
       offer = { entry: at.last, most: count ? COUNTS[count] : Infinity, names: [], open: false };
@@ -505,9 +520,10 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   /** Where in the warnings the one about text after the block belongs, if it ended at a line that may have some. */
   let endedAt: number | null = null;
   /** Say so where words given to no creature stand between the line the block ends at and the next block or chapter. */
-  const textAfter = (assigned: Set<number>): string[] => {
+  const textAfter = (assigned: Set<number>, objects: Set<number>): string[] => {
     let from = i;
-    for (let n = i; n < end && headingLevel(lines[n]) > 3; n++) {
+    // Words past an object are that object's to tell of.
+    for (let n = i; n < end && !objects.has(n) && headingLevel(lines[n]) > 3; n++) {
       const line = lines[n].trim();
       // Past words that were given to a creature, the first heading of those that were not.
       if (assigned.has(n)) from = -1;
@@ -552,6 +568,11 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
           errors.push('Ability scores: the row under STR … CHA does not hold six scores');
         }
       }
+      continue;
+    }
+    const scores = block.abilities ? null : SCORE_LINE.exec(raw.replace(/\*/g, '').replace(/\s+/g, ' '));
+    if (scores && scores.index === 0) {
+      block.abilities = Object.fromEntries(ABILITY_ORDER.map((k, n) => [k, Number(scores[n + 1])]));
       continue;
     }
     if (PLAIN_ARMOR_CLASS.test(raw)) plainArmorClass = true;
@@ -663,11 +684,11 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
 
   trimTail();
 
-  const finish: OpenBlock['finish'] = (lore, assigned) => {
+  const finish: OpenBlock['finish'] = (lore, assigned, objects) => {
     if (armorClasses === 0) {
       return { status: 'skipped', line: headingLine, name, reason: plainArmorClass ? SKIPPED_ONE_LINE_FORMAT : SKIPPED_NO_ARMOR_CLASS };
     }
-    if (endedAt !== null) warnings.splice(endedAt, 0, ...textAfter(assigned));
+    if (endedAt !== null) warnings.splice(endedAt, 0, ...textAfter(assigned, objects));
     warnings.unshift(...(lore?.warnings ?? []));
     // A lair section read after the block wins over one from elsewhere.
     const givenLair = LAIR_LISTS.filter((key) => !lists[key].length && lore?.lair[key]);
@@ -791,11 +812,12 @@ function sectionOf(label: string): Section | null {
   const text = label.replace(/^\*\*|\*\*$/g, '').replace(/:$/, '').trim();
   const key = text.toLowerCase();
   if (SECTIONS[key]) return { list: SECTIONS[key], label: text, prefix: '' };
-  if (LAIR_SECTIONS[key]) return { list: LAIR_SECTIONS[key], label: text, prefix: '' };
+  const lair = lairSectionIn(text);
+  if (lair) return { list: lair, label: text, prefix: '' };
   // The condition in the bracket goes before each of the section's names.
   const bracketed = BRACKETED_SECTION.exec(text);
   if (bracketed) return { list: SECTIONS[bracketed[1].toLowerCase()], label: bracketed[1], prefix: `${bracketed[2].trim()}: ` };
-  if (COUNTED_LEGENDARY.test(text)) return { list: 'legendaryActions', label: text, prefix: '' };
+  if (LEGENDARY.test(text)) return { list: 'legendaryActions', label: text, prefix: '' };
   // Any other "… Actions" is a group of ordinary ones, unless its own words say otherwise.
   const group = /^actions for (.+)$/i.exec(text) ?? /^(\S.*) actions(?:\s*\([^()]*\))?$/i.exec(text);
   return group ? { list: 'actions', label: text, prefix: `${group[1].trim()}: `, isGroup: true } : null;
@@ -992,7 +1014,7 @@ function loreSections(lines: string[], blocks: OpenBlock[]): LoreSection[] {
     if (heading) {
       const title = heading[2].replace(/\*+/g, '').trim().replace(SIDEBAR, '');
       const level = heading[1].length;
-      const list = level === 4 ? lairListOf(title) : null;
+      const list = level === 4 ? lairSectionIn(title) : null;
       const variant = level === 3 || level === 4 ? VARIANT_HEADING.exec(title)?.[1] : undefined;
       const lair = level === 2 || level === 4 ? LAIR_HEADING.exec(title)?.[1] : undefined;
       open = { line: i, level, title, lair, variant, parts: [{ list, label: title, lines: [] }], stats: false, afterBlock };
@@ -1093,7 +1115,7 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
   };
   // Before any heading is matched: a creature with one of its own takes nothing through the end of a word.
   for (const s of sections) {
-    if (s.level === 3 || s.level > 4 || s.variant || lairListOf(s.title)) continue;
+    if (s.level === 3 || s.level > 4 || s.variant || lairSectionIn(s.title)) continue;
     const kind = kindOf(s.lair ?? s.title);
     for (const c of holders.named(kind)) c.ownHeadings.add(chapterOf.get(s)!);
   }
@@ -1213,7 +1235,7 @@ function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, L
   const words: Array<{ line: number; sub: boolean; title: string; length: number; text: string; named: NamedBlock[]; group: NamedBlock[] }> = [];
   for (const [k, section] of sections.entries()) {
     const { level, line } = section;
-    if (inSomeLair.has(section) || section.stats || level === 3 || level > 4 || section.variant || lairListOf(section.title) || (level === 4 && sectionOf(section.title))) continue;
+    if (inSomeLair.has(section) || section.stats || level === 3 || level > 4 || section.variant || lairSectionIn(section.title) || (level === 4 && sectionOf(section.title))) continue;
     const kind = kindOf(section.title);
     const title = section.title.toLowerCase();
     let named = namedBy(section);
@@ -1387,7 +1409,8 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
   }
   const { lore, assigned, variants } = assignLore(lines, [...blocks.values()]);
   // Read as blocks of their own: not text left out after the block before them.
-  for (const b of blocks.values()) if (b.isObject) for (let n = b.line; n < b.stop; n++) assigned.add(n);
+  const objects = new Set([...blocks.values()].flatMap((b) => (b.isObject ? [b.line] : [])));
+  for (const at of objects) for (let n = at; n < blocks.get(at)!.stop; n++) assigned.add(n);
   const rows: MarkdownBlockRow[] = [];
   let armorClassLines = 0;
   for (let i = from; i < to; i++) {
@@ -1399,7 +1422,7 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
       const { stop } = block;
       if (block.isObject) armorClassLines++;
       // A variant given to its creatures is no heading left out.
-      if (!variants.has(i)) rows.push(block.finish(lore.get(i), assigned));
+      if (!variants.has(i)) rows.push(block.finish(lore.get(i), assigned, objects));
       for (let n = i + 1; n < stop; n++) if (BOLD_ARMOR_CLASS.test(lines[n].trim())) armorClassLines++;
       i = stop - 1;
       continue;
