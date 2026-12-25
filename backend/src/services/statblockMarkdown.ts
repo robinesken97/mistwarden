@@ -27,11 +27,13 @@
  * the first that does not, they are the creature's `description`, and the
  * block's warnings say how many and where they start (Mistwarden, 2026-12-23;
  * they were left out before). A bold run-in paragraph ("**Name.** text") is always an
- * entry, never description. The introduction of a family ("## Black Dragon",
- * its words, then "### Young Black Dragon" and so on) goes first into the
- * description of each, where every stat block under the heading carries its
- * name; else it is left out and the first of them says so. It ends at the first
- * `####` or lair section.
+ * entry, never description.
+ *
+ * What stands outside the blocks is given to them too (Mistwarden, 2026-12-25,
+ * assignLore below): the words under a `#`, `##` or `####` heading that names a
+ * creature, a kind or a group, and the section "A <name>'s Lair" with its Lair
+ * Actions and Regional Effects. A description's order is group, kind, the creature
+ * itself, lair. What no creature is found for is left out, and a block says so.
  *
  * Added for Mistwarden on 2026-12-18: a Challenge line left unbolded
  * ("Challenge 1/2 (100 XP)") or labelled Challenge Rating or CR is read, a
@@ -108,7 +110,11 @@ const SECTIONS: Record<string, ListKey> = {
 };
 /** The creature's lair, which follows its stat block. */
 const LAIR_SECTIONS: Record<string, ListKey> = { 'lair actions': 'lairActions', 'regional effects': 'regionalEffects' };
-const isLairList = (list: ListKey): boolean => list === 'lairActions' || list === 'regionalEffects';
+const LAIR_LISTS = ['lairActions', 'regionalEffects'] as const;
+type LairList = (typeof LAIR_LISTS)[number];
+const isLairList = (list: ListKey): boolean => (LAIR_LISTS as readonly ListKey[]).includes(list);
+/** The lair section a line alone names, as a heading's text or a bold line: "Lair Actions", "**Regional Effects**". */
+const lairListOf = (line: string): LairList | null => (LAIR_SECTIONS[line.replace(/[*:]/g, '').trim().toLowerCase()] as LairList | undefined) ?? null;
 
 const ABILITY_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
@@ -198,12 +204,27 @@ const continuesRules = (text: string): boolean =>
   && !/^(?:Armor Class|Hit Points|Speed|Senses|Languages|Challenge)\b/.test(text)
   && !/\b(?:its|the|a) lair\b|\bregion containing\b|\binitiative count 20\b/i.test(text);
 
-/** One block's lines, from the line after its heading. Returns the row and the index it stopped at. */
-function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords, family?: Family): { row: MarkdownBlockRow; stop: number } {
+/** One block as its lines were read, before what the rest of the file says of it is known. */
+interface OpenBlock {
+  /** The index of its heading. */
+  line: number;
+  name: string;
+  /** The index its reading stopped at. */
+  stop: number;
+  /** Whether it is a stat block: it has a bold Armor Class. */
+  isStatBlock: boolean;
+  legendary: boolean;
+  /** Its own lair sections, read after its stat block. */
+  ownLair: Set<ListKey>;
+  /** Its row, with the words and the lair the file gives it elsewhere; `assigned` holds the indexes of all lines given to a creature. */
+  finish: (lore: Lore | undefined, assigned: Set<number>) => MarkdownBlockRow;
+}
+
+/** One block's lines, from the line after its heading. */
+function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords): OpenBlock {
   const warnings: string[] = [];
-  if (family?.warning) warnings.push(family.warning);
-  /** The paragraphs of the creature's description, the family's introduction first. */
-  const described: string[] = family?.text ? [family.text] : [];
+  /** The paragraphs after the last entry that are the creature's description. */
+  const described: string[] = [];
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
   const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [], lairActions: [], regionalEffects: [] };
@@ -272,14 +293,24 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     at.inSection = false;
   };
 
-  /** Say so where words stand between the line the block ends at and the next block or chapter. */
-  const warnOfTextAfter = () => {
+  /** Where in the warnings the one about text after the block belongs, if it ended at a line that may have some. */
+  let endedAt: number | null = null;
+  /** Say so where words given to no creature stand between the line the block ends at and the next block or chapter. */
+  const textAfter = (assigned: Set<number>): string[] => {
+    let from = i;
     for (let n = i; n < end && headingLevel(lines[n]) > 3; n++) {
       const line = lines[n].trim();
-      if (!line || PAGE_MARKER.test(line) || RULE.test(line) || HEADING.test(line)) continue;
-      warnings.push(`Stopped reading at line ${i + 1}: the text after it is left out`);
-      return;
+      // Past words that were given to a creature, the first heading of those that were not.
+      if (assigned.has(n)) from = -1;
+      if (!line || assigned.has(n) || PAGE_MARKER.test(line) || RULE.test(line)) continue;
+      if (from < 0) from = n;
+      if (HEADING.test(line)) {
+        if (from !== i) from = n;
+        continue;
+      }
+      return [`Stopped reading at line ${from + 1}: the text after it is left out`];
     }
+    return [];
   };
 
   for (; i < end; i++) {
@@ -289,14 +320,14 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     if (heading) {
       const known = heading[1].length === 4 ? sectionOf(heading[2]) : null;
       if (!known) {
-        warnOfTextAfter();
+        endedAt = warnings.length;
         break;
       }
       enterSection(known);
       continue;
     }
     if (PAGE_MARKER.test(raw) || RULE.test(raw)) {
-      warnOfTextAfter();
+      endedAt = warnings.length;
       break;
     }
     if (raw.startsWith('|')) {
@@ -415,73 +446,97 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
 
   trimTail();
 
-  if (boldArmorClass === 0) {
-    return { row: { status: 'skipped', line: headingLine, name, reason: plainArmorClass ? SKIPPED_ONE_LINE_FORMAT : SKIPPED_NO_ARMOR_CLASS }, stop: i };
-  }
-  if (boldArmorClass > 1) errors.push(`${boldArmorClass} Armor Class lines under one heading: one stat block each`);
-  if (!block.abilities) errors.push('Ability scores: no STR … CHA table');
-  if (block.hpMax === undefined) errors.push('Hit Points: missing');
-  if (block.speed === undefined) errors.push('Speed: missing');
-  if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
+  const finish: OpenBlock['finish'] = (lore, assigned) => {
+    if (boldArmorClass === 0) {
+      return { status: 'skipped', line: headingLine, name, reason: plainArmorClass ? SKIPPED_ONE_LINE_FORMAT : SKIPPED_NO_ARMOR_CLASS };
+    }
+    if (endedAt !== null) warnings.splice(endedAt, 0, ...textAfter(assigned));
+    warnings.unshift(...(lore?.warnings ?? []));
+    // A lair section read after the block wins over one from elsewhere.
+    const givenLair = LAIR_LISTS.filter((key) => !lists[key].length && lore?.lair[key]);
+    for (const key of givenLair) lists[key].push(lore!.lair[key]!);
+    if (boldArmorClass > 1) errors.push(`${boldArmorClass} Armor Class lines under one heading: one stat block each`);
+    if (!block.abilities) errors.push('Ability scores: no STR … CHA table');
+    if (block.hpMax === undefined) errors.push('Hit Points: missing');
+    if (block.speed === undefined) errors.push('Speed: missing');
+    if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
 
-  const type = typeLine ? splitTypeLine(typeLine) : null;
-  if (!type) warnings.push('No size and type line');
-  if (type) {
-    block.creatureType = type.creatureType;
-    if (type.alignment) block.alignment = type.alignment;
-  }
-  if (pb !== null && pb !== proficiencyBonusForCR(block.challengeRating as string | undefined) && pb <= MAX_PROFICIENCY_BONUS) {
-    block.proficiencies = { bonusOverride: pb };
-  }
-  for (const key of Object.keys(lists) as ListKey[]) {
-    if (!lists[key].length) continue;
-    block[key] = lists[key].map((e) => {
-      const clean = cleanText(e.parts.join('\n'), doc.words);
-      warnings.push(...clean.warnings.map((w) => `"${e.name}": ${w}`), ...finishedTextWarnings(clean.text, doc, e.name));
-      return { name: e.name, description: clean.text };
+    const type = typeLine ? splitTypeLine(typeLine) : null;
+    if (!type) warnings.push('No size and type line');
+    if (type) {
+      block.creatureType = type.creatureType;
+      if (type.alignment) block.alignment = type.alignment;
+    }
+    if (pb !== null && pb !== proficiencyBonusForCR(block.challengeRating as string | undefined) && pb <= MAX_PROFICIENCY_BONUS) {
+      block.proficiencies = { bonusOverride: pb };
+    }
+    for (const key of Object.keys(lists) as ListKey[]) {
+      if (!lists[key].length) continue;
+      block[key] = lists[key].map((e) => {
+        const clean = cleanText(e.parts.join('\n'), doc.words);
+        warnings.push(...clean.warnings.map((w) => `"${e.name}": ${w}`), ...finishedTextWarnings(clean.text, doc, e.name));
+        return { name: e.name, description: clean.text };
+      });
+    }
+    // The lair was left out before it was kept: one too long for an entry is cut, never the creature refused for it.
+    for (const key of LAIR_LISTS) {
+      for (const e of (block[key] as Array<{ name: string; description: string }> | undefined) ?? []) {
+        if (e.description.length <= STAT_BLOCK_LIMITS.maxEntryDescriptionLength) continue;
+        e.description = cutText(e.description, STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
+        warnings.push(`"${e.name}": cut to ${STAT_BLOCK_LIMITS.maxEntryDescriptionLength} characters`);
+      }
+    }
+
+    // Nor for a lair the file gives it elsewhere.
+    if (givenLair.length && JSON.stringify(block).length > MAX_STAT_BLOCK_LENGTH) {
+      for (const key of givenLair) delete block[key];
+      warnings.push('Left out the lair: with it the stat block is too large');
+    }
+
+    const paragraphs = withoutRepeats([...(lore?.before ?? []), described.join('\n\n'), ...(lore?.after ?? []), ...(lore?.lairWords ?? [])]);
+    if (paragraphs.length) {
+      const clean = cleanText(paragraphs.join('\n\n'), doc.words);
+      warnings.push(...clean.warnings.map((w) => `Description: ${w}`), ...finishedTextWarnings(clean.text, doc, 'Description'));
+      block.description = cutText(clean.text, STAT_BLOCK_LIMITS.maxCreatureDescriptionLength);
+      if (clean.text.length > STAT_BLOCK_LIMITS.maxCreatureDescriptionLength) warnings.push(`Description: cut to ${STAT_BLOCK_LIMITS.maxCreatureDescriptionLength} characters`);
+      // As with the lair: the creature is never refused for what was left out before.
+      if (JSON.stringify(block).length > MAX_STAT_BLOCK_LENGTH) {
+        delete block.description;
+        warnings.push('Left out the description: with it the stat block is too large');
+      }
+    }
+
+    const sizeWord = type?.creatureType.split(/\s+/)[0] ?? '';
+    const sizeName = Object.keys(SIZE_MAP).find((s) => s.toLowerCase() === sizeWord.toLowerCase());
+    if (type && !sizeName) warnings.push(`Size "${sizeWord}" not known: placed as one square`);
+
+    if (errors.length) return { status: 'error', line: headingLine, name, errors, warnings };
+
+    const parsed = CreateCreatureSchema.safeParse({
+      name,
+      gameSystem: 'FIFTH_EDITION',
+      challengeRating: block.challengeRating ?? null,
+      creatureType: block.creatureType ?? null,
+      alignment: block.alignment ?? null,
+      statBlock: block,
+      size: sizeName ? SIZE_MAP[sizeName] : { width: 1, height: 1 },
     });
-  }
-  // The lair was left out before it was kept: one too long for an entry is cut, never the creature refused for it.
-  for (const key of ['lairActions', 'regionalEffects'] as const) {
-    for (const e of (block[key] as Array<{ name: string; description: string }> | undefined) ?? []) {
-      if (e.description.length <= STAT_BLOCK_LIMITS.maxEntryDescriptionLength) continue;
-      e.description = cutText(e.description, STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
-      warnings.push(`"${e.name}": cut to ${STAT_BLOCK_LIMITS.maxEntryDescriptionLength} characters`);
+    if (!parsed.success) {
+      const messages = parsed.error.issues.map((issue) => (issue.path.length ? `${issue.path.map(String).join('.')}: ${issue.message}` : issue.message));
+      return { status: 'error', line: headingLine, name, errors: messages, warnings };
     }
-  }
+    return { status: 'creature', line: headingLine, name, creature: parsed.data as ReadCreature, warnings };
+  };
 
-  if (described.length) {
-    const clean = cleanText(described.join('\n\n'), doc.words);
-    warnings.push(...clean.warnings.map((w) => `Description: ${w}`), ...finishedTextWarnings(clean.text, doc, 'Description'));
-    block.description = cutText(clean.text, STAT_BLOCK_LIMITS.maxCreatureDescriptionLength);
-    if (clean.text.length > STAT_BLOCK_LIMITS.maxCreatureDescriptionLength) warnings.push(`Description: cut to ${STAT_BLOCK_LIMITS.maxCreatureDescriptionLength} characters`);
-    // As with the lair: the creature is never refused for what was left out before.
-    if (JSON.stringify(block).length > MAX_STAT_BLOCK_LENGTH) {
-      delete block.description;
-      warnings.push('Left out the description: with it the stat block is too large');
-    }
-  }
-
-  const sizeWord = type?.creatureType.split(/\s+/)[0] ?? '';
-  const sizeName = Object.keys(SIZE_MAP).find((s) => s.toLowerCase() === sizeWord.toLowerCase());
-  if (type && !sizeName) warnings.push(`Size "${sizeWord}" not known: placed as one square`);
-
-  if (errors.length) return { row: { status: 'error', line: headingLine, name, errors, warnings }, stop: i };
-
-  const parsed = CreateCreatureSchema.safeParse({
+  return {
+    line: headingLine - 1,
     name,
-    gameSystem: 'FIFTH_EDITION',
-    challengeRating: block.challengeRating ?? null,
-    creatureType: block.creatureType ?? null,
-    alignment: block.alignment ?? null,
-    statBlock: block,
-    size: sizeName ? SIZE_MAP[sizeName] : { width: 1, height: 1 },
-  });
-  if (!parsed.success) {
-    const messages = parsed.error.issues.map((issue) => (issue.path.length ? `${issue.path.map(String).join('.')}: ${issue.message}` : issue.message));
-    return { row: { status: 'error', line: headingLine, name, errors: messages, warnings }, stop: i };
-  }
-  return { row: { status: 'creature', line: headingLine, name, creature: parsed.data as ReadCreature, warnings }, stop: i };
+    stop: i,
+    isStatBlock: boldArmorClass > 0,
+    legendary: lists.legendaryActions.length > 0,
+    ownLair: new Set(LAIR_LISTS.filter((key) => lists[key].length)),
+    finish,
+  };
 }
 
 /** A section a bold line or `####` heading names, or null. "Actions for X" groups actions under X. */
@@ -497,49 +552,253 @@ function sectionOf(label: string): { list: ListKey; label: string; prefix: strin
   return null;
 }
 
-/** A family's introduction for one of its stat blocks, and what to tell of it. */
-interface Family { text?: string; warning?: string }
-
 const headingLevel = (line: string): number => HEADING.exec(line.trim())?.[1].length ?? 99;
-/** A name's words between spaces, to look for one name in another. */
-const wordsOf = (name: string): string => ` ${name.split(/\s+/).map(normaliseCreatureName).filter(Boolean).join(' ')} `;
+
+/** What the file says of one stat block outside it. */
+interface Lore {
+  /** Words that go before the block's own description: of its group, its kind, then the creature itself. */
+  before: string[];
+  /** Words on the creature itself that stand after its block. */
+  after: string[];
+  lairWords: string[];
+  lair: Partial<Record<LairList, Entry>>;
+  /** What was left out near the block. */
+  warnings: string[];
+}
+
+/** The texts' paragraphs, without those an earlier text already has. */
+function withoutRepeats(texts: string[]): string[] {
+  const seen = new Set<string>();
+  return texts.flatMap((text) => {
+    const paragraphs = text.split('\n\n').filter((p) => p && !seen.has(p.replace(/\s+/g, ' ')));
+    for (const p of paragraphs) seen.add(p.replace(/\s+/g, ' '));
+    return paragraphs;
+  });
+}
+
+/** A name's words for matching: case, accents, punctuation and an article before it aside. */
+function nameWords(name: string): string[] {
+  const words = name.split(/\s+/).map(normaliseCreatureName).filter(Boolean);
+  return words.length > 1 && /^(?:an?|the)$/.test(words[0]) ? words.slice(1) : words;
+}
+
+/** A word and what it may be the plural of, in -s, -es and -ies. */
+function singulars(word: string): string[] {
+  return [
+    word,
+    ...(/.{2}ies$/.test(word) ? [`${word.slice(0, -3)}y`] : []),
+    ...(/.(?:s|x|z|ch|sh|o)es$/.test(word) ? [word.slice(0, -2)] : []),
+    ...(/.{2}[^s]s$/.test(word) || /.es$/.test(word) ? [word.slice(0, -1)] : []),
+  ];
+}
+const sameWord = (a: string, b: string): boolean => singulars(a).some((x) => singulars(b).includes(x));
+/** Whether `word` ends in `end` ("emberwyrm" in "wyrm"); one or two letters are too few to say so. */
+const endsIn = (word: string, end: string): boolean => singulars(word).some((w) => singulars(end).some((e) => e.length > 2 && w.endsWith(e)));
+/** Whether a creature's name holds a kind's, whole words or from the end of one on. */
+const holds = (name: string[], kind: string[]): boolean =>
+  kind.length > 0 && name.some((_, at) => at + kind.length <= name.length
+    && kind.every((word, n) => sameWord(name[at + n], word) || (n === 0 && endsIn(name[at], word))));
+/** How much a kind's name says, singular or plural alike. */
+const lengthOf = (kind: string[]): number => kind.map((w) => Math.min(...singulars(w).map((x) => x.length))).reduce((a, b) => a + b, 0);
+const isNamed = (name: string[], kind: string[]): boolean => name.length === kind.length && kind.every((word, n) => sameWord(name[n], word));
+
+/** "A Gloomwing's Lair", "The Gloomwings' Lair". */
+const LAIR_HEADING = /^(?:(?:an?|the)\s+)?(\S.*?)(?:['’]s|(?<=s)['’])\s+lair$/i;
+
+/** A heading outside the stat blocks and the lines under it, up to the next heading of any level. */
+interface LoreSection {
+  line: number;
+  level: number;
+  title: string;
+  /** Its lines by their index: its own words first (`list` null), then each lair section a line in it names. */
+  parts: Array<{ list: LairList | null; label: string; lines: number[] }>;
+  /** Whether it holds an Armor Class: a stat block in a format that is not read, never words on a creature. */
+  stats: boolean;
+  /** Whether a ### heading stands between the section before and this one. */
+  afterBlock: boolean;
+}
+
+/** One kind's lair: every lair heading of its name, with the parts under them. */
+interface Lair { kind: string[]; parts: LoreSection['parts'] }
+
+function loreSections(lines: string[], blocks: OpenBlock[]): LoreSection[] {
+  const stops = new Map(blocks.map((b) => [b.line, b.stop]));
+  const sections: LoreSection[] = [];
+  let open: LoreSection | null = null;
+  let afterBlock = false;
+  for (let i = 0; i < lines.length; i++) {
+    const stop = stops.get(i);
+    if (stop !== undefined) {
+      open = null;
+      afterBlock = true;
+      i = stop - 1;
+      continue;
+    }
+    const line = lines[i].trim();
+    const heading = HEADING.exec(line);
+    if (heading) {
+      const title = heading[2].replace(/\*+/g, '').trim();
+      const list = heading[1].length === 4 ? lairListOf(title) : null;
+      open = { line: i, level: heading[1].length, title, parts: [{ list, label: title, lines: [] }], stats: false, afterBlock };
+      afterBlock = false;
+      sections.push(open);
+    } else if (open && line) {
+      const list = lairListOf(line);
+      if (list) open.parts.push({ list, label: line.replace(/\*+/g, '').trim(), lines: [i] });
+      else open.parts.at(-1)!.lines.push(i);
+      if (PLAIN_ARMOR_CLASS.test(line) || BOLD_ARMOR_CLASS.test(line)) open.stats = true;
+    }
+  }
+  return sections;
+}
+
+/** The lines from the first to the last of `at` as Markdown paragraphs, page markers and rules taken out. */
+const proseOf = (lines: string[], at: number[]): string =>
+  at.length === 0 ? '' : plainLatex(lines.slice(at[0], at.at(-1)! + 1).map((l) => l.trim()).filter((l) => !PAGE_MARKER.test(l) && !RULE.test(l)).join('\n'))
+    .replace(/\n{3,}/g, '\n\n').trim();
+
+/** A lair section's lines as readBlock keeps them, one per paragraph or bullet; a sentence a page marker broke is joined. */
+const lairLines = (lines: string[], at: number[]): string[] =>
+  at.length === 0 ? [] : withoutComments(lines.slice(at[0], at.at(-1)! + 1).map((l) => (RULE.test(l.trim()) ? '' : l)), false)
+    .map((l) => l.trim())
+    .filter((l) => l && !lairListOf(l))
+    .map((l) => plainEmphasis(plainLatex(l.replace(/^[*+•]\s+/, '- ')).replace(/\*{2,3}([^*]+)\*{2,3}/g, '$1')));
 
 /**
- * The introductions families share, by the line of each stat block's heading: the words under a `#` or `##` heading
- * that come before its `###` blocks. Each block gets them where every stat block under the heading carries the
- * heading's name; else only the first is told they were left out. They end at the first `####` or lair section: a
- * lair's words never go to the members, and the first of them is told of them.
+ * Which stat blocks the words outside them are about (Mistwarden, 2026-12-25).
+ *
+ * A lair ("A <name>'s Lair", a `##` or `####` heading, up to the next `##` or `###`) goes to the creatures whose name
+ * holds <name> and which have legendary actions, or where none has, to those of just that name; of several lairs, a
+ * creature takes the one with the longest name. Its `####` sections that name a creature are words on that creature.
+ *
+ * Words under any other heading go to the creatures whose name holds the heading's (K). Those under a `#` or `##`
+ * heading that is no creature's exact name and stands before all of K go also to the blocks that follow it, up to the
+ * next such heading or the first block outside K with a `#` or `##` heading of its own name.
  */
-function familyIntroductions(lines: string[]): Map<number, Family> {
-  const found = new Map<number, Family>();
-  const nextAtMost = (from: number, level: number): number => {
-    const at = lines.findIndex((l, n) => n > from && headingLevel(l) <= level);
-    return at < 0 ? lines.length : at;
+function assignLore(lines: string[], blocks: OpenBlock[]): { lore: Map<number, Lore>; assigned: Set<number> } {
+  const lore = new Map<number, Lore>();
+  const assigned = new Set<number>();
+  const loreOf = (block: { line: number }): Lore => {
+    const known = lore.get(block.line) ?? { before: [], after: [], lairWords: [], lair: {}, warnings: [] };
+    lore.set(block.line, known);
+    return known;
   };
-  for (let i = 0; i < lines.length; i++) {
-    const heading = HEADING.exec(lines[i].trim());
-    if (!heading || heading[1].length > 2) continue;
-    const first = nextAtMost(i, 3);
-    if (first === lines.length || headingLevel(lines[first]) !== 3) continue;
-    const under = lines.slice(i + 1, first).map((l) => l.trim()).filter((l) => !PAGE_MARKER.test(l) && !RULE.test(l));
-    const cut = under.findIndex((l) => headingLevel(l) === 4 || LAIR_SECTIONS[l.replace(/[*:]/g, '').trim().toLowerCase()]);
-    const intro = cut < 0 ? under : under.slice(0, cut);
-    const text = plainLatex(intro.join('\n')).replace(/\n{3,}/g, '\n\n').trim();
-    // A block of the older format under the heading is no introduction.
-    if ((!text && cut < 0) || under.some((l) => PLAIN_ARMOR_CLASS.test(l) || BOLD_ARMOR_CLASS.test(l))) continue;
-    const end = nextAtMost(first, 2);
-    const blocks: number[] = [];
-    for (let n = first; n < end; n++) {
-      if (headingLevel(lines[n]) === 3 && lines.slice(n + 1, Math.min(nextAtMost(n, 3), end)).some((l) => BOLD_ARMOR_CLASS.test(l.trim()))) blocks.push(n);
+  const creatures = blocks.filter((b) => b.isStatBlock).map((b) => ({ ...b, words: nameWords(b.name), title: b.name.replace(/\*+/g, '').trim().toLowerCase() }));
+  const sections = loreSections(lines, blocks);
+  const kindOf = (title: string): string[] => nameWords(title.replace(/\s*\([^()]*\)$/, ''));
+  const holders = (title: string) => creatures.filter((c) => holds(c.words, kindOf(title)));
+  const lairName = (s: LoreSection): string | undefined => (s.level === 2 || s.level === 4 ? LAIR_HEADING.exec(s.title)?.[1] : undefined);
+  /** The sections whose heading was matched to a creature. */
+  const matched = new Set<LoreSection>();
+
+  // The lairs, each with the sections under its heading.
+  const lairs: Lair[] = [];
+  const lairOfSection = new Map<LoreSection, Lair>();
+  let inLair: Lair | null = null;
+  for (const section of sections) {
+    if (section.level <= 3 || section.afterBlock) inLair = null;
+    const name = lairName(section);
+    if (name) {
+      const kind = kindOf(name);
+      inLair = lairs.find((l) => isNamed(l.kind, kind)) ?? null;
+      if (!inLair) lairs.push(inLair = { kind, parts: [] });
     }
-    if (!blocks.length) continue;
-    const family = wordsOf(heading[2]);
-    if (blocks.every((n) => wordsOf(HEADING.exec(lines[n].trim())![2]).includes(family))) {
-      for (const n of blocks) found.set(n, { text });
-      if (cut >= 0) found.set(blocks[0], { text, warning: `Left out the lair or other sections of the introduction under "${heading[2]}"` });
-    } else found.set(blocks[0], { warning: `Left out the introduction under "${heading[2]}": the heading does not say which creatures it describes` });
+    if (!inLair || section.level > 4) continue;
+    if (!name && !section.parts[0].list && holders(section.title).length) continue;
+    lairOfSection.set(section, inLair);
+    if (!section.stats) inLair.parts.push(...section.parts);
   }
-  return found;
+  const dwellers = new Map<Lair, typeof creatures>();
+  for (const c of creatures) {
+    const own = lairs.filter((l) => holds(c.words, l.kind)).sort((a, b) => lengthOf(b.kind) - lengthOf(a.kind))[0];
+    if (own) dwellers.set(own, [...(dwellers.get(own) ?? []), c]);
+  }
+  for (const [lair, all] of dwellers) {
+    const legendary = all.filter((c) => c.legendary);
+    const targets = legendary.length ? legendary : all.filter((c) => isNamed(c.words, lair.kind));
+    if (!targets.length) continue;
+    for (const [section, its] of lairOfSection) if (its === lair) matched.add(section);
+    for (const part of lair.parts) {
+      const takers = targets.filter((c) => !part.list || !c.ownLair.has(part.list));
+      if (takers.length) for (const n of part.lines) assigned.add(n);
+      const text = part.list ? '' : proseOf(lines, part.lines);
+      const entry = part.list ? lairLines(lines, part.lines) : [];
+      for (const c of takers) {
+        const given = loreOf(c);
+        if (text) given.lairWords.push(text);
+        if (!part.list || !entry.length) continue;
+        // One entry for each of the two, also where the file has it in two pieces.
+        const known = given.lair[part.list] ??= { name: part.label.replace(/:$/, ''), parts: [], own: 0 };
+        known.parts.push(...entry);
+      }
+    }
+  }
+
+  // The words on groups, kinds and single creatures.
+  const isChapter = (s: LoreSection): boolean => s.level <= 2 && !lairName(s);
+  const chapterNames = new Set(sections.filter(isChapter).map((s) => s.title.toLowerCase()));
+  /** For each section, the line of the next one that is a chapter. */
+  const nextChapter: number[] = [];
+  for (let k = sections.length - 1, next = lines.length; k >= 0; k--) {
+    nextChapter[k] = next;
+    if (isChapter(sections[k])) next = sections[k].line;
+  }
+  const given: Array<{ to: (typeof creatures)[number]; line: number; rank: number; level: number; text: string }> = [];
+  for (const [k, section] of sections.entries()) {
+    const { level, line, title } = section;
+    if (lairOfSection.has(section) || section.stats || level === 3 || level > 4 || lairListOf(title) || (level === 4 && sectionOf(title))) continue;
+    const kind = kindOf(title);
+    const named = holders(title);
+    let targets = named;
+    if (level <= 2 && !creatures.some((c) => c.title === title.toLowerCase()) && !named.some((c) => c.line < line)) {
+      const following = creatures.filter((c) => c.line > line && c.line < nextChapter[k]);
+      const other = following.findIndex((c) => !named.includes(c) && chapterNames.has(c.title));
+      const group = other < 0 ? following : following.slice(0, other);
+      targets = creatures.filter((c) => named.includes(c) || group.includes(c));
+    }
+    if (!targets.length) continue;
+    matched.add(section);
+    for (const n of section.parts[0].lines) assigned.add(n);
+    const text = proseOf(lines, section.parts[0].lines);
+    if (!text) continue;
+    // The more a heading says of a name, the closer it is to the creature: group, kind, the creature itself.
+    for (const to of targets) given.push({ to, line, level, text, rank: to.title === title.toLowerCase() ? Infinity : named.includes(to) ? lengthOf(kind) : 0 });
+  }
+  given.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : Number(a.level > 2) - Number(b.level > 2) || a.line - b.line));
+  for (const { to, line, rank, text } of given) loreOf(to)[rank === Infinity && line > to.line ? 'after' : 'before'].push(text);
+
+  // What stands before a family's blocks and went to nobody: the first of them says so.
+  /** For each line, the next heading of `level` or above after it. */
+  const nextAtMost = (level: number): number[] => {
+    const next: number[] = [];
+    for (let n = lines.length - 1, at = lines.length; n >= 0; n--) {
+      next[n] = at;
+      if (headingLevel(lines[n]) <= level) at = n;
+    }
+    return next;
+  };
+  const [nextOf2, nextOf3] = [nextAtMost(2), nextAtMost(3)];
+  const sectionAt = new Map(sections.map((s) => [s.line, s]));
+  for (const [k, section] of sections.entries()) {
+    if (section.level > 2) continue;
+    const stretch = nextOf3[section.line];
+    const under = [section];
+    for (let n = k + 1; n < sections.length && sections[n].line < stretch; n++) under.push(sections[n]);
+    const isLeft = (s: LoreSection) => s.parts.some((p) => p.lines.some((n) => !assigned.has(n) && !PAGE_MARKER.test(lines[n].trim()) && !RULE.test(lines[n].trim())));
+    const left = under.filter(isLeft);
+    if (!left.length || under.some((s) => s.stats)) continue;
+    // The first heading after it that is no lair's: a ### one starts its blocks.
+    let first = stretch;
+    for (let s = sectionAt.get(first); s && lairName(s); s = sectionAt.get(first)) first = nextOf3[first];
+    const end = first < lines.length && headingLevel(lines[first]) === 3 ? nextOf2[first] : first;
+    // A lair after its blocks is told of by the one before it.
+    const at = creatures.find((c) => c.line >= first && c.line < end) ?? (left.some((s) => lairOfSection.has(s)) ? creatures.filter((c) => c.line < section.line).at(-1) : undefined);
+    if (!at) continue;
+    loreOf(at).warnings.push(matched.has(section)
+      ? `Left out the lair or other sections of the introduction under "${section.title}"`
+      : `Left out the introduction under "${section.title}": the heading does not say which creatures it describes`);
+  }
+  return { lore, assigned };
 }
 
 /** Every stat block in `markdown`, or under one heading of it. */
@@ -558,16 +817,26 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
     if (next >= 0) to = next;
   }
 
-  const families = familyIntroductions(lines);
+  // The whole file's blocks, also where only a part's are asked for: the words on them may stand anywhere in it.
+  const blocks = new Map<number, OpenBlock>();
+  for (let i = 0; i < lines.length; i++) {
+    const heading = HEADING.exec(lines[i].trim());
+    if (heading?.[1].length !== 3) continue;
+    const block = readBlock(lines, i + 1, i >= from && i < to ? to : lines.length, heading[2], i + 1, doc);
+    blocks.set(i, block);
+    i = block.stop - 1;
+  }
+  const { lore, assigned } = assignLore(lines, [...blocks.values()]);
   const rows: MarkdownBlockRow[] = [];
   let armorClassLines = 0;
   for (let i = from; i < to; i++) {
     const raw = lines[i].trim();
     if (BOLD_ARMOR_CLASS.test(raw)) armorClassLines++;
     const heading = HEADING.exec(raw);
-    if (heading && heading[1].length === 3) {
-      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, doc, families.get(i));
-      rows.push(row);
+    const block = blocks.get(i);
+    if (block) {
+      const { stop } = block;
+      rows.push(block.finish(lore.get(i), assigned));
       for (let n = i + 1; n < stop; n++) if (BOLD_ARMOR_CLASS.test(lines[n].trim())) armorClassLines++;
       i = stop - 1;
       continue;

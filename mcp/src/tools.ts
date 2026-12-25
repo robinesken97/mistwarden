@@ -1300,7 +1300,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return read.text;
   };
 
-  tool('import_creatures_markdown', `Import stat blocks from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's creatures, under a sourceTag. DRY RUN by default (dryRun: true): answers what would be imported, updated, kept and skipped; call again with dryRun: false to write. ${INSTANCE}`, {
+  tool('import_creatures_markdown', `Import stat blocks from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's creatures, under a sourceTag. DRY RUN by default (dryRun: true): answers what would be imported, updated, kept and skipped, and for each creature how many list items its lair actions (lairActionItems) and regional effects (regionalEffectItems) hold and how long its description is (descriptionLength); call again with dryRun: false to write. ${INSTANCE}`, {
     path: z.string().max(1000), sourceTag, edition, name: bookName, onlyUnderHeading: z.string().max(200).optional().describe('Only the blocks under this heading.'),
     dryRun: z.boolean().optional().describe('Default true.'), replaceExisting,
   }, async (a) => importReport(await ctx.api.json('POST', '/api/creatures/import-markdown', {
