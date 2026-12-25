@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-26.
-/** Award XP: what is counted and shared is the server's, and the same creatures are paid for under one request id. */
+/** Award XP: what is counted and shared is the server's, and the same creatures are awarded under one request id. */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -87,7 +87,7 @@ it('sends one request for a double press, and names the same creatures alike whe
   expect(awardId(Array.from({ length: 200 }, (_, i) => `token-${i}`)).length).toBeLessThanOrEqual(100);
 });
 
-it('says so where these creatures were paid for already, and shows any other refusal', async () => {
+it('says so where these creatures were awarded already, and shows any other refusal', async () => {
   api.awardXp.mockRejectedValueOnce({ response: { status: 409, data: { message: 'That requestId was already used for another award.' } } })
     .mockRejectedValueOnce({ response: { status: 400, data: { message: 'This campaign levels by milestone.' } } });
   show();

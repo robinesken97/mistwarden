@@ -4,7 +4,7 @@
  * server works them out (`POST .../xp/preview`), and "Award" (`.../xp/award`). Only where the campaign levels by XP.
  *
  * Once: the server answers a `requestId` it has had within the hour with its first answer and adds nothing. The id here is
- * made of the creatures, so a second press, a second page or the offer after a fight cannot pay for the same creatures again;
+ * made of the creatures, so a second press, a second page or the offer after a fight cannot award the same creatures again;
  * with other characters or points it is refused.
  */
 
@@ -54,7 +54,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
   const { showToast } = useToast();
   const tokens = useGameStore((s) => s.tokens);
   const listed = offered.slice(0, TOKENS_MAX);
-  const [paid, setPaid] = useState<ReadonlySet<string>>(() => new Set(listed.filter((c) => c.on).map((c) => c.tokenId)));
+  const [counted, setCounted] = useState<ReadonlySet<string>>(() => new Set(listed.filter((c) => c.on).map((c) => c.tokenId)));
   // The characters switched off: everyone who can take XP shares until then.
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
   });
   const why = new Map(all.data?.skipped.map((s) => [s.characterId, s.reason]));
   const here = new Set(all.data?.creatures.map((c) => c.tokenId));
-  const tokenIds = allIds.filter((id) => paid.has(id) && here.has(id));
+  const tokenIds = allIds.filter((id) => counted.has(id) && here.has(id));
   const characterIds = (all.data?.characters ?? []).flatMap((c) => (why.has(c.id) || left.has(c.id) ? [] : [c.id]));
   const now = useQuery({
     queryKey: ['award-xp-share', campaignId, tokenIds, characterIds],
@@ -136,7 +136,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
                   lead: token ? <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative /> : undefined,
                   title: c.name,
                   line: c.points === null ? 'XP unknown, counted as none.' : points(c.points),
-                  trailing: <OnOff label={`${c.name} counts`} checked={paid.has(c.tokenId)} disabled={busy} onChange={(on) => { setError(null); setPaid((set) => toggled(set, c.tokenId, on)); }} hit44 />,
+                  trailing: <OnOff label={`${c.name} counts`} checked={counted.has(c.tokenId)} disabled={busy} onChange={(on) => { setError(null); setCounted((set) => toggled(set, c.tokenId, on)); }} hit44 />,
                 };
               })}
             />

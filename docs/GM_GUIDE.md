@@ -1479,7 +1479,7 @@ The **...** menu at the foot of the **Initiative** tab has three more windows in
 
 - **Ask for a check** asks up to 20 creatures for a skill check, an ability check or a saving throw. It opens with the players' characters, and **Add creature** lists the rest of the map. With a **DC** a group check succeeds when at least half of the group does. Each player is asked for their own creatures only, and learns the DC only if you switch on **Show the DC**.
 - **Compare Stealth** lists each creature that has rolled Stealth on the table's map, with its total, who notices it and what their passive Perception counts. **Clear** forgets a total. It hides and reveals nothing by itself.
-- **Award XP** is there while the campaign levels by XP, and opens once by itself when you end a fight. Switch on the creatures that count and the characters who share: it shows each one's part, rounded down. The same creatures cannot be paid for twice within an hour. Nobody gains a level by it alone.
+- **Award XP** is there while the campaign levels by XP, and opens once by itself when you end a fight. Switch on the creatures that count and the characters who share: it shows each one's part, rounded down. The same creatures cannot be awarded twice within an hour. Nobody gains a level by it alone.
 
 ### Ending Combat
 
