@@ -72,8 +72,8 @@ describe('StatBlockCards', () => {
     expect(screen.getByText('Square 12, 4')).toBeInTheDocument();
     expect(screen.getByText('Square 16, 12')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Pin' })[0]!);
-    expect(screen.getByRole('button', { name: 'Unpin' })).toHaveClass('text-brand-ink');
-    expect(screen.getByRole('button', { name: 'Pin' })).not.toHaveClass('text-brand-ink');
+    expect(screen.getByRole('button', { name: 'Unpin' })).toHaveClass('text-brand-ink!');
+    expect(screen.getByRole('button', { name: 'Pin' })).not.toHaveClass('text-brand-ink!');
   });
 
   it('moves by a drag of its header, and a press on its buttons moves nothing', () => {
