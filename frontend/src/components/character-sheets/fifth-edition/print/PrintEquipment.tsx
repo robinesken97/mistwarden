@@ -68,7 +68,7 @@ export function equipmentSection(character: Character, linked: ReadonlyArray<Ite
 
   const money = (data.currency || attunes) && (
     <p key="coins" className="print-keep pp-coins">
-      {data.currency && (['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => <span key={coin} className="pp-one"><UnitCoin coin={coin} size={20} />{data.currency![coin] ?? 0}</span>)}
+      {data.currency && (['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => <span key={coin} className="pp-one"><UnitCoin coin={coin} size={24} />{data.currency![coin] ?? 0}</span>)}
       {attunes && <span className="pp-one">{ATTUNED}Attuned {attuned} / {fifthEditionAttunementMax(data, mods)}</span>}
     </p>
   );
