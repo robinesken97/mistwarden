@@ -95,7 +95,7 @@ export function ItemWindow({ title, done, start, campaignId, onSave, onClose }: 
     else setBusy(false);
   };
   return (
-    <Modal open onClose={onClose} title={title} icon={Package} size="sm" phoneSheet
+    <Modal mid open onClose={onClose} title={title} icon={Package} size="sm" phoneSheet
       footer={(
         <>
           <Button variant="soft" onClick={onClose}>Cancel</Button>

@@ -11,7 +11,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import DcPart from '@/components/ui/DcPart';
 import { Block, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
-import { NUMBER_BOX } from './npcEditor/shared';
+import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import ScenesMenu from './ScenesMenu';
 import { useRowMenu } from './panelList';
 import { EndMore } from '@/components/common/rowParts';
@@ -177,7 +177,7 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
   );
 
   return (
-    <Modal open onClose={onClose} title={initial ? 'Edit condition' : 'Add condition'} subtitle={sceneName} icon={CloudSun} layer="overlay" closeDisabled={busy} fitContent panelClassName="p-u16 border-float-edge bg-surface sm:max-w-md" footer={footer}>
+    <Modal mid open onClose={onClose} title={initial ? 'Edit condition' : 'Add condition'} subtitle={sceneName} icon={CloudSun} layer="overlay" closeDisabled={busy} fitContent panelClassName="p-u16 border-float-edge bg-surface sm:max-w-md" footer={footer}>
       <BlockStack className="min-h-0 overflow-y-auto overscroll-contain">
         <Block>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
@@ -200,17 +200,17 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
           <div className="field-row grid grid-cols-3 gap-u12">
             <Block>
               <FieldLabel as="div">Ability</FieldLabel>
-              <Select aria-label="Ability" value={ability} onChange={(e) => setAbility(e.target.value as Ability)}>
+              <Select aria-label="Ability" className={SELECT_BOX} value={ability} onChange={(e) => setAbility(e.target.value as Ability)}>
                 {ABILITY_KEYS.map((key) => <option key={key} value={key}>{key.toUpperCase()}</option>)}
               </Select>
             </Block>
             <Block>
               <FieldLabel htmlFor={`${nameId}-dc`}>DC</FieldLabel>
-              <input id={`${nameId}-dc`} type="number" min={1} max={30} value={dc} onChange={(e) => setDc(e.target.value)} className={cn(NUMBER_BOX, 'w-18!')} />
+              <input id={`${nameId}-dc`} type="number" min={1} max={30} value={dc} onChange={(e) => setDc(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
             </Block>
             <Block>
               <FieldLabel htmlFor={`${nameId}-every`}>Minutes</FieldLabel>
-              <input id={`${nameId}-every`} type="number" min={1} max={1440} value={every} onChange={(e) => setEvery(e.target.value)} className={cn(NUMBER_BOX, 'w-18!')} />
+              <input id={`${nameId}-every`} type="number" min={1} max={1440} value={every} onChange={(e) => setEvery(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
             </Block>
           </div>
         )}

@@ -43,7 +43,8 @@ import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import EffectTargets, { targetRefs } from './EffectTargets';
 import { SymbolDisc } from './TokenSymbol';
-import { GHOST_IN_BLOCK, NUMBER_BOX } from './map/SpellAreaCard';
+import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+import { cn } from '@/utils/cn';
 
 export type DurationUnit = 'rounds' | 'minutes' | 'hours' | 'none';
 export interface Span { unit: DurationUnit; count: number }
@@ -121,7 +122,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A number and its unit (rounds, minutes, hours) or Until ended / As long as the effect; the number box hides for the last. */
 function SpanField({ id, span, onChange, none, label }: { id: string; span: Span; onChange: (span: Span) => void; none: string; label: string }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
       {span.unit !== 'none' && (
         <input
           id={id}
@@ -131,11 +132,10 @@ function SpanField({ id, span, onChange, none, label }: { id: string; span: Span
           value={span.count}
           aria-label={`${label}, number`}
           onChange={(e) => onChange({ ...span, count: Math.max(1, parseInt(e.target.value) || 1) })}
-          className={NUMBER_BOX}
+          className={cn(NUMBER_BOX, 'w-full')}
         />
       )}
-      {/* Alone (no number), the select gives back the air over and under its words, as a ghost select in a block does. */}
-      <Select aria-label={`${label}, unit`} value={span.unit} onChange={(e) => onChange({ ...span, unit: e.target.value as DurationUnit })} className={span.unit === 'none' ? GHOST_IN_BLOCK : '-ml-3 w-auto self-start text-base'}>
+      <Select aria-label={`${label}, unit`} value={span.unit} onChange={(e) => onChange({ ...span, unit: e.target.value as DurationUnit })} className={SELECT_BOX}>
         <option value="rounds">Rounds</option>
         <option value="minutes">Minutes</option>
         <option value="hours">Hours</option>
@@ -249,6 +249,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
   return (
     <Modal
+      mid
       icon={WandSparkles}
       open
       onClose={onClose}
@@ -286,7 +287,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         ) : (
           <Block>
             <FieldLabel htmlFor={`${ids.variant}-select`}>Option</FieldLabel>
-            <Select id={`${ids.variant}-select`} aria-label="Option" aria-describedby={ids.variant} value={variant ?? ''} onChange={(e) => pickVariant(e.target.value)} className={GHOST_IN_BLOCK}>
+            <Select id={`${ids.variant}-select`} aria-label="Option" aria-describedby={ids.variant} value={variant ?? ''} onChange={(e) => pickVariant(e.target.value)} className={SELECT_BOX}>
               {variants.map((v) => <option key={v.key} value={v.key}>{capital(v.label)}</option>)}
             </Select>
             <Hint id={ids.variant}>The spell lets the caster choose. Each option puts its own effect on the targets.</Hint>
@@ -296,7 +297,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
             <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
-            <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={GHOST_IN_BLOCK}>
+            <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={SELECT_BOX}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>
             <Hint>A higher slot adds what the spell says. Dispel Magic reads it.</Hint>
@@ -342,17 +343,17 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             <OnOff label="Hands over control" checked={control} onChange={setControl} />
           </SettingsRow>
           {control && (<>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="field-row grid grid-cols-2 gap-x-2">
               <Block>
                 <FieldLabel as="div">Controlled by</FieldLabel>
-                <Select aria-label="Controlled by" value={controlledBy} onChange={(e) => setControlledBy(e.target.value)} className={GHOST_IN_BLOCK}>
+                <Select aria-label="Controlled by" value={controlledBy} onChange={(e) => setControlledBy(e.target.value)} className={SELECT_BOX}>
                   <option value="">DM</option>
                   {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               </Block>
               <Block>
                 <FieldLabel as="div">Returns to</FieldLabel>
-                <Select aria-label="Returns to" value={returnsShown} onChange={(e) => setReturnsTo(e.target.value)} className={GHOST_IN_BLOCK}>
+                <Select aria-label="Returns to" value={returnsShown} onChange={(e) => setReturnsTo(e.target.value)} className={SELECT_BOX}>
                   <option value="">DM</option>
                   {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>

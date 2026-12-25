@@ -281,7 +281,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
     wrong && <span key="wrong" role="alert" className="block text-danger-ink">{wrong}</span>,
   ].filter(Boolean);
   return (
-    <Modal open onClose={question && choosing ? onBack : onClose} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
+    <Modal mid open onClose={question && choosing ? onBack : onClose} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
       footer={question ? (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={choosing ? onBack : onClose}>{choosing ? 'Back' : 'Cancel'}</Button>

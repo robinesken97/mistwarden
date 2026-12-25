@@ -96,7 +96,7 @@ export default function NewCharacterTemplateModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
       title={initial?.data !== undefined ? 'Save as template' : 'New character template'}

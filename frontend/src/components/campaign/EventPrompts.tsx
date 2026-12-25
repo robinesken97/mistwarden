@@ -213,7 +213,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
 
   return (
     <>
-      <Modal
+      <Modal mid
         icon={Gavel}
         open
         onClose={close}

@@ -83,7 +83,7 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
   const title = choice.maxCr === undefined ? spell.title : `${spell.title} up to CR ${crWord(choice.maxCr)}`;
 
   return (
-    <Modal open onClose={onClose} title={spell.name} icon={PawPrint} size="sm" phoneSheet fitContent
+    <Modal mid open onClose={onClose} title={spell.name} icon={PawPrint} size="sm" phoneSheet fitContent
       footer={(
         <>
           <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>

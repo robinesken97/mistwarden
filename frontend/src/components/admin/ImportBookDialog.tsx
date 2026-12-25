@@ -153,7 +153,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
   const nothing = check !== null && check.files.every((f) => f.kinds.every((k) => off.includes(k)));
 
   return (
-    <Modal
+    <Modal mid
       icon={BookUp}
       open={open}
       onClose={close}

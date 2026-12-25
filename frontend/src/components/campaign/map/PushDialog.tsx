@@ -14,6 +14,8 @@
 // feet; only the feet can be lowered, and the server checks it again.
 // ============================================
 
+import { cn } from '@/utils/cn';
+import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { MoveRight } from 'lucide-react';
 import { BlockStack, Button, Field, Hint, Input, Modal, Select } from '@/components/ui';
@@ -113,8 +115,8 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
   // Else the reason Push is off (no number, under 1, over what is allowed), else the preview.
   const why = feet === null ? 'Enter the feet as a whole number.' : feet < 1 ? 'Enter at least 1 ft.' : feet > most ? (grant ? `${grant.source} pushes at most ${grant.feet} ft.` : `A push is at most ${most} ft.`) : null;
   const note = (fallback: string | null) => (problem
-    ? <p role="alert" className="hint text-sm text-danger-ink">{problem.text}</p>
-    : <Hint>{why ?? fallback ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>);
+    ? <p role="alert" className="hint text-center text-sm text-danger-ink">{problem.text}</p>
+    : <Hint className="text-center">{why ?? fallback ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>);
 
   const footer = (
     <Fragment>
@@ -127,10 +129,10 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     const from = origins.find((t) => t.id === grant.fromTokenId);
     const verb = grant.direction === 'away' ? 'away from' : 'toward';
     return (
-      <Modal open onClose={onClose} title={`${grant.direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
+      <Modal mid open onClose={onClose} title={`${grant.direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
         <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
           <Field label="Feet" hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
-            {(control) => <Input {...control} className="w-20!" type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+            {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-24! self-center')} type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
           </Field>
           {note(preview)}
         </form>
@@ -139,24 +141,24 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
   }
 
   return (
-    <Modal open onClose={onClose} title={`Push or pull ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
+    <Modal mid open onClose={onClose} title={`Push or pull ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
       <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
         <BlockStack>
           <Seg size="field" label="Direction" caption={null} options={[{ value: 'away', label: 'Push away' }, { value: 'toward', label: 'Pull toward' }]} value={direction} onChange={(v) => v && setDirection(v as 'away' | 'toward')} />
           <Field label={direction === 'away' ? 'Away from' : 'Toward'}>
             {(control) => (
-              <Select {...control} value={fromTokenId} onChange={(e) => setFromTokenId(e.target.value)}>
+              <Select {...control} className={SELECT_BOX} value={fromTokenId} onChange={(e) => setFromTokenId(e.target.value)}>
                 {origins.length === 0 && <option value="">No creature of yours on the map</option>}
                 {origins.filter((t) => t.id !== token.id).map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
               </Select>
             )}
           </Field>
           <Field label="Feet">
-            {(control) => <Input {...control} className="w-24!" type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+            {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-24! self-center')} type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
           </Field>
           <Field label="By" hint="The chat's line says what pushed it.">
             {(control) => (
-              <Select {...control} value={PUSH_SOURCES.some((s) => s.name === source) ? source : ''} onChange={(e) => pick(e.target.value)}>
+              <Select {...control} className={SELECT_BOX} value={PUSH_SOURCES.some((s) => s.name === source) ? source : ''} onChange={(e) => pick(e.target.value)}>
                 {PUSH_SOURCES.map((s) => <option key={s.name} value={s.name}>{`${s.name} (${s.feet} ft)`}</option>)}
                 <option value="">Something else</option>
               </Select>

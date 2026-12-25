@@ -95,7 +95,7 @@ export default function CreateCampaignModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
       title="Create campaign"

@@ -96,6 +96,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
   const abilities = ABILITY_KEYS.map((a) => <option key={a} value={a}>{ABILITY_LABELS[a]}</option>);
   return (
     <Modal
+      mid
       icon={Dices}
       open
       onClose={onClose}
@@ -159,7 +160,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
           )}
           <Field label="DC" error={badDc ? `A whole number from 1 to ${DC_MAX}.` : null}
             hint={kind === 'save' ? 'Left empty, you judge the rolls.' : 'Left empty, you judge the rolls. With one, a group succeeds when at least half of it does.'}>
-            {(control) => <Input {...control} inputMode="numeric" className={`${NUMBER_BOX} w-18!`} value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />}
+            {(control) => <Input {...control} inputMode="numeric" className={`${NUMBER_BOX} w-18! self-center`} value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />}
           </Field>
           <EditorSwitch label="Show the DC" hint={hasDc ? 'The players asked see it, and whether they made it.' : 'Needs a DC.'} checked={hasDc && showDc} disabled={!hasDc} onChange={setShowDc} />
         </BlockStack>
