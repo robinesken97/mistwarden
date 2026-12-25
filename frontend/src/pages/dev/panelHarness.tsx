@@ -78,8 +78,21 @@ const longMaps = (): CampaignMap[] => [
   ...filledMaps(),
   ...Array.from({ length: 60 }, (_, i) => map(`m-${i}`, i % 6 === 0 ? `The abandoned watchtower above the three rivers, lower level ${i}` : `Scene ${i}`, { folder: i % 3 === 0 ? 'Act I' : i % 3 === 1 ? 'Act II' : null, pinnedAt: i < 4 ? `2026-12-0${i + 4}T00:00:00.000Z` : null })),
 ];
-const MAPS = STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
-export const FOLDERS = STATE === 'empty' ? [] : ['Act I', 'Act I/Arc C', 'Act II'];
+/** ?sketch: the content of the Scenes sketch (skizzen/bibliothek, state sc), for vergleich.mjs. Pictures are stand-ins. */
+const sketch = query.has('sketch');
+const shade = (a: string, b: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="980"><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient><rect width="1400" height="980" fill="url(#g)"/></svg>`)}`;
+const sketchMap = (id: string, name: string, width: number, height: number, extra: Partial<CampaignMap> = {}) => map(id, name, { width, height, baseLayerUrl: shade('#4a5a3c', '#1f3137'), ...extra });
+const sketchMaps = (): CampaignMap[] => [
+  sketchMap('quay', 'North Quay at dusk', 30, 20),
+  sketchMap('tower', 'Lighthouse, lower floor', 18, 18, { folder: 'Act I', pinnedAt: '2026-12-02T00:00:00.000Z' }),
+  sketchMap('inn', 'The Salt Cellar inn', 16, 12, { pinnedAt: '2026-12-03T00:00:00.000Z' }),
+  sketchMap('crypt', 'Flooded crypt', 24, 24, { folder: 'Act I' }),
+  sketchMap('road', 'Coast road ambush', 40, 30, { folder: 'Act I' }),
+  sketchMap('a', 'Harbour office', 20, 20), sketchMap('b', 'Old well', 20, 20),
+  map('t1', 'Roadside inn', { isTemplate: true }), map('t2', 'Cave network', { isTemplate: true }),
+];
+const MAPS = sketch ? sketchMaps() : STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
+export const FOLDERS = sketch ? ['Act I'] : STATE === 'empty' ? [] : ['Act I', 'Act I/Arc C', 'Act II'];
 export const ACTIVE_MAP = MAPS.find((m) => !m.isTemplate) ?? null;
 
 const member = (userId: string, displayName: string, role: CampaignRole, characterIds: string[] = []) => ({

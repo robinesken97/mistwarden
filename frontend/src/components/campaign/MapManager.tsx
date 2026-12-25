@@ -86,7 +86,7 @@ import { FolderHead, LIST_SCROLL, ListSearch, NONE, PLUS_BUTTON, RowMore, useRow
 import SceneCopyDialog, { type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
-import { folderOrderAfterMove, matchesSearch, positionAfterMove, shownFolders } from '@/utils/folders';
+import { folderOrderAfterMove, matchesSearch, positionAfterMove, shownFolders, withFolders } from '@/utils/folders';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -168,7 +168,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const [tab, setTab] = useState<SceneTab>('scenes');
   const tokens = useTokenListIgnoringMovement();
   const [addingToken, setAddingToken] = useState(false);
-  const [quickEdit, setQuickEdit] = useState<Token | null>(null);
+  // The token with the map it was opened on, which its saves name: the map on screen can change under it (CampaignPage).
+  const [quickEdit, setQuickEdit] = useState<{ token: Token; mapId: string } | null>(null);
   const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
 
   // The map being opened to prepare, while it loads.
@@ -522,9 +523,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     // One list by name has no folders or order to move a scene in; the live scene stands in its own group.
     if (flat) return [];
     const move: MenuItem = { kind: 'command', id: 'move-to-folder', label: 'Move to folder', icon: FolderInput, run: () => setMoving(map) };
-    if (active) return [move];
+    if (active || map.id === preparedMapId) return [move];
     const at = (dir: -1 | 1) => {
-      const position = positionAfterMove(scenes, map, dir);
+      const position = positionAfterMove(scenes, map, dir, listed);
       return position === null ? null : () => { void placeMap(map, { position }).then((refused) => refused && setError(refused)); };
     };
     return [move, ...moveRows(at(-1), at(1))];
@@ -613,6 +614,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           data-menu={map.id}
           lead={<SceneThumb map={map} className="size-10 rounded-lg" />}
           title={map.name}
+          // The flat list and a search have no Live or Preparing group, so the row says it.
+          tag={(flat || query !== '') && (active ? 'Live' : preparing && 'Preparing')}
           line={(
             <span className="library-row-parts text-sm">
               <span>{map.width} × {map.height}</span>
@@ -642,35 +645,40 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list, pinnedShow)}</RowGroup>
   );
 
+  // Scenes and templates fold apart: a template folder's key leads with a slash, which no path does.
+  const foldKey = (path: string, unit: string) => (unit === 'template' ? `/${path}` : path);
   /** What stands in no folder; a group that folds like a folder where there are folders. */
-  const loose = (list: CampaignMap[], unit: string) => {
+  const loose = (list: CampaignMap[], unit: string, all: string[]) => {
     const none = list.filter((m) => !m.folder);
-    if (!folders.length || !none.length) return group(unit === 'scene' ? 'Scenes' : 'Templates', none);
-    const open = !folded.has('');
+    if (!all.length || !none.length) return group(unit === 'scene' ? 'Scenes' : 'Templates', none);
+    const open = !folded.has(foldKey('', unit));
     return (
       <RowGroup as="div" key="no-folder">
-        <FolderHead title="No folder" count={none.length} unit={unit} open={open} onToggle={() => toggleFolder('')} />
+        <FolderHead title="No folder" count={none.length} unit={unit} open={open} onToggle={() => toggleFolder(foldKey('', unit))} />
         {open && rows(none)}
       </RowGroup>
     );
   };
   const countIn = (path: string, list: CampaignMap[]) => list.filter((m) => m.folder === path || m.folder?.startsWith(`${path}/`)).length;
   /** The folders' groups over `list`, each under its path, then what stands in no folder. */
-  const byFolder = (list: CampaignMap[], unit: string, total: CampaignMap[] = list) => [
-    ...shownFolders(folders, folded).map((path) => {
-      const count = countIn(path, total);
-      // A template folder with no template in it is a scene folder.
-      if (unit === 'template' && count === 0) return null;
-      const open = !folded.has(path);
-      return (
-        <RowGroup as="div" key={`folder:${path}`}>
-          <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(path)} />
-          {open && rows(list.filter((m) => m.folder === path))}
-        </RowGroup>
-      );
-    }),
-    loose(list, unit),
-  ];
+  const byFolder = (list: CampaignMap[], unit: string) => {
+    const all = unit === 'template' ? withFolders(folders, list.map((m) => m.folder)) : folders;
+    return [
+      ...shownFolders(all, new Set(all.filter((path) => folded.has(foldKey(path, unit))))).map((path) => {
+        const count = countIn(path, list);
+        // A template folder with no template in it is a scene folder.
+        if (unit === 'template' && count === 0) return null;
+        const open = !folded.has(foldKey(path, unit));
+        return (
+          <RowGroup as="div" key={`folder:${path}`}>
+            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(foldKey(path, unit))} />
+            {open && rows(list.filter((m) => m.folder === path))}
+          </RowGroup>
+        );
+      }),
+      loose(list, unit, all),
+    ];
+  };
 
   const live = scenes.filter((m) => m.id === activeMapId);
   const prepared = scenes.filter((m) => m.id === preparedMapId);
@@ -697,7 +705,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       group('Preparing', prepared, { count: false }),
       group('Live', live, { count: false }),
       group('Pinned', pins.filter((m) => m.id !== activeMapId && m.id !== preparedMapId), { pinnedShow: true }),
-      ...byFolder(listed, 'scene', scenes),
+      ...byFolder(listed, 'scene'),
     ];
   };
 
@@ -736,11 +744,17 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             label={`Search ${tab}`}
             value={search}
             onChange={setSearch}
-            buttons={tab === 'scenes' ? (
+            buttons={tab === 'tokens' ? (
+              <button type="button" aria-label="New token" title="New token." disabled={!viewedMap} onClick={() => setAddingToken(true)} className={PLUS_BUTTON}>
+                <Plus className="size-5" aria-hidden="true" />
+              </button>
+            ) : (
               <>
-                <button type="button" className={cn(PLUS_BUTTON, 'aria-pressed:bg-brand-ink/22')} aria-label="All scenes in one list" title={flat ? 'All scenes in one list: press for the folders.' : 'Folders: press for all scenes in one list.'} aria-pressed={flat} onClick={toggleFlat}>
-                  <List className="size-5" aria-hidden="true" />
-                </button>
+                {tab === 'scenes' && (
+                  <button type="button" className={cn(PLUS_BUTTON, 'aria-pressed:bg-brand-ink/22')} aria-label="All scenes in one list" title={flat ? 'All scenes in one list: press for the folders.' : 'Folders: press for all scenes in one list.'} aria-pressed={flat} onClick={toggleFlat}>
+                    <List className="size-5" aria-hidden="true" />
+                  </button>
+                )}
                 <ScenesMenu label="New scene" title="New scene." asPanel items={[
                   { kind: 'command', id: 'new', label: 'New scene', icon: MapPin, run: () => setCreateStart('either') },
                   {
@@ -752,11 +766,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                   <Plus className="size-5" aria-hidden="true" />
                 </ScenesMenu>
               </>
-            ) : tab === 'tokens' ? (
-              <button type="button" aria-label="New token" title="New token." disabled={!viewedMap} onClick={() => setAddingToken(true)} className={PLUS_BUTTON}>
-                <Plus className="size-5" aria-hidden="true" />
-              </button>
-            ) : undefined}
+            )}
           />
           <input ref={uvttInputRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt" onChange={handleUVTTImport} className="hidden" />
 
@@ -770,7 +780,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
 
           <LibraryScroll className={LIST_SCROLL}>
             {tab === 'tokens' ? (
-              <TokenRoster bare query={query} onEditToken={setQuickEdit} />
+              <TokenRoster bare query={query} onEditToken={(token) => { if (viewedMap) setQuickEdit({ token, mapId: viewedMap.id }); }} />
             ) : (
               <div {...menuHandlers}>
                 {tab === 'templates' && <p className="pt-6 text-sm leading-5 text-ink-muted">Templates are never active and never reach players.</p>}
@@ -788,13 +798,13 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       {addingToken && <TokenManager isOpen addOnly onClose={() => setAddingToken(false)} />}
       {quickEdit && (
         <NpcQuickEditor
-          token={quickEdit}
+          token={quickEdit.token}
           campaignId={campaign.id}
-          mapId={viewedMap?.id ?? ''}
+          mapId={quickEdit.mapId}
           onClose={() => setQuickEdit(null)}
           onTokenUpdate={(updated) => {
-            setQuickEdit((open) => (open?.id === updated.id ? updated : open));
-            useGameStore.getState().replaceToken(updated, viewedMap?.id ?? '');
+            setQuickEdit((open) => (open?.token.id === updated.id ? { ...open, token: updated } : open));
+            useGameStore.getState().replaceToken(updated, quickEdit.mapId);
           }}
         />
       )}

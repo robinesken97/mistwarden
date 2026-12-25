@@ -8,6 +8,7 @@
 // scene dialogs (?c=manager&open=create | edit), as in the app.
 //
 //   ?c=manager&state=empty|filled|long|error   the panel
+//   ?c=manager&sketch[&open=fold|sketchCreate|sketchEdit]   the sketch's content (vergleich.mjs)
 //   ?c=manager&open=templates | search | duplicate | template | create | edit | move | delete
 //   ?c=copy&open=duplicate | template | duplicateTemplate   the copy dialog (state=error: the server refuses)
 //   ?c=align[&state=error]                       Align on map, in the Edit scene dialog
@@ -41,6 +42,10 @@ const STEPS: Record<string, Array<{ name: string; row?: string }>> = {
   edit: [{ name: 'More for Crypt', row: 'Edit' }],
   move: [{ name: 'More for Crypt', row: 'Move to folder' }],
   delete: [{ name: 'More for Crypt', row: 'Delete' }],
+  // With ?sketch: the sketch's states.
+  fold: [{ name: 'No folder, 3 scenes' }],
+  sketchCreate: [{ name: 'New scene', row: 'New scene' }],
+  sketchEdit: [{ name: 'More for Lighthouse, lower floor', row: 'Edit' }],
 };
 
 function Manager() {

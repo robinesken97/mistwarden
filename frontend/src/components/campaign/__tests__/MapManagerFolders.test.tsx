@@ -25,9 +25,10 @@ vi.mock('framer-motion', () => {
     AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,
   };
 });
+const table = vi.hoisted(() => ({ live: null as string | null }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', name: 'The Hollow Crown', currentMapId: null },
+    campaign: { id: 'campaign-1', name: 'The Hollow Crown', currentMapId: table.live },
     currentMap: null,
     viewedMap: null,
     isPreparing: false,
@@ -65,6 +66,7 @@ const network: AxiosAdapter = (config) => {
 
 let browserAdapter: typeof client.defaults.adapter;
 beforeEach(() => {
+  table.live = null;
   sent.length = 0;
   window.localStorage.clear();
   browserAdapter = client.defaults.adapter;
@@ -133,4 +135,55 @@ it('searches the tab shown, scenes or templates, in every folder by name, showin
   expect(screen.getByRole('searchbox', { name: 'Search templates' })).toHaveValue('crypt');
   expect(within(screen.getByRole('region', { name: /^Results/ })).getByText('Crypt template')).toBeInTheDocument();
   expect(screen.getByText('Act II')).toBeInTheDocument();
+});
+
+const openTemplates = () => fireEvent.click(screen.getByRole('tab', { name: /^Templates/ }));
+const more = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+  return within(screen.getByRole('menu', { name: `More for ${name}` }));
+};
+
+it('shows a template whose folder no scene uses, under that folder and its parent', async () => {
+  listed.push(map('trap', 'Pit template', 'Traps/Deep', true));
+  render(<MapManager isOpen onClose={() => {}} />);
+  await screen.findByText('Room 2');
+  openTemplates();
+  expect(screen.getByText('Pit template')).toBeInTheDocument();
+  expect(headings()).toEqual(['Act II1', 'Traps1', 'Traps / Deep1']);
+  // It has no place in the scenes' folder order.
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Traps, / }));
+  expect(screen.getByRole('menuitem', { name: 'Move down (already last)' })).toBeDisabled();
+  listed.pop();
+});
+
+it('names the live scene in the flat list, and counts a folder by the rows it opens onto', async () => {
+  table.live = 'r2';
+  render(<MapManager isOpen onClose={() => {}} />);
+  await screen.findByText('Room 10');
+  expect(screen.getByRole('button', { name: 'Act I / Arc C, 1 scene' })).toBeInTheDocument();
+  expect(screen.queryByText('Live', { selector: '.row-line-tag' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'All scenes in one list' }));
+  expect(screen.getByText('Live', { selector: '.row-line-tag' })).toBeInTheDocument();
+});
+
+it('moves a scene past its drawn neighbour, not past the live scene that stands apart', async () => {
+  table.live = 'r2';
+  listed.splice(3, 0, map('r12', 'Room 12', 'Act I/Arc C'));
+  render(<MapManager isOpen onClose={() => {}} />);
+  await screen.findByText('Room 12');
+  expect(more('Room 10').getByRole('menuitem', { name: 'Move up (already first)' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Move down' }));
+  // Room 12 stands third in the whole folder.
+  await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/r10', body: { position: 2 } }));
+  listed.splice(3, 1);
+});
+
+it('keeps New scene on the Templates tab and folds its folders apart from the scenes\'', async () => {
+  render(<MapManager isOpen onClose={() => {}} />);
+  await screen.findByText('Gatehouse');
+  fireEvent.click(screen.getByRole('button', { name: 'Act II, 1 scene' }));
+  openTemplates();
+  expect(screen.getByRole('button', { name: 'New scene' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Act II, 1 template' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('Crypt template')).toBeInTheDocument();
 });
