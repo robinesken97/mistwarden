@@ -41,6 +41,7 @@ import { readJsonObject } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { collectModifiers, hpMaxBonus } from '../utils/rules/effects/evaluate';
 import { readEffects } from '../utils/rules/effects';
+import { exhaustionLevel, exhaustionRuleOf, type ExhaustionRule } from '../utils/rules/fifthEdition';
 import { effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { SheetIdSent } from '../utils/spirit-layer';
@@ -299,17 +300,27 @@ export async function emitToSheetHpReaders(
 /** A sheet as its hit points are read from it. */
 interface HpSource { id: string; gameSystem: GameSystem | null; data: unknown }
 
-/** What the table's effects in force add to a sheet's hit point maximum: `all` of them (what the rules and the GM go by), and those a player may know of (`known`: none hidden from the players). */
+/**
+ * What the sheet and the table's effects in force add to its hit point maximum, below 0 where they lower it (exhaustion 4,
+ * evaluate.ts hpMaxTerms): `all` of them (what the rules and the GM go by), and those a player may know of (`known`: none hidden from the players).
+ */
 export interface HpMaxBonus { all: number; known: number }
+
+/** The campaign's exhaustion rule, read only where one of these sheets is exhausted. */
+export async function exhaustionRuleFor(db: Prisma.TransactionClient | typeof prisma, campaignId: string, sheets: readonly unknown[]): Promise<ExhaustionRule | undefined> {
+  if (!sheets.some((sheet) => exhaustionLevel((sheet as { exhaustionLevel?: unknown } | null)?.exhaustionLevel) > 0)) return undefined;
+  return exhaustionRuleOf((await db.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules);
+}
 
 /** Each 5E sheet's HpMaxBonus (Aid: +5), under its id: the table's rows on it and the sheet's own (evaluate.ts hpMaxBonus). Any other system has none. */
 export async function hpMaxBonuses(db: Prisma.TransactionClient | typeof prisma, campaignId: string, sheets: readonly HpSource[]): Promise<Map<string, HpMaxBonus>> {
   const fifth = sheets.filter((s) => s.gameSystem === 'FIFTH_EDITION');
   if (fifth.length === 0) return new Map();
   const rows = await db.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: { in: fifth.map((s) => s.id) } }, select: { effect: true, hidden: true, targetCharacterId: true } });
+  const rule = await exhaustionRuleFor(db, campaignId, fifth.map((s) => s.data));
   return new Map(fifth.map(({ id, data }) => {
     const on = rows.filter((r) => r.targetCharacterId === id);
-    const bonusOf = (these: typeof rows) => hpMaxBonus(data, collectModifiers({ sheet: data, applied: these.flatMap((r) => readEffects([r.effect]) ?? []) }));
+    const bonusOf = (these: typeof rows) => hpMaxBonus(data, collectModifiers({ sheet: data, applied: these.flatMap((r) => readEffects([r.effect]) ?? []) }), rule);
     const all = bonusOf(on);
     return [id, { all, known: on.some((r) => r.hidden) ? bonusOf(on.filter((r) => !r.hidden)) : all }];
   }));
@@ -354,6 +365,17 @@ export async function cappedForPlayers(campaignId: string | null, sheet: HpSourc
   const bonus = (await hpMaxBonuses(prisma, campaignId, [sheet])).get(sheet.id);
   const known = bonus ? knownCurrentHp(hp.current, hp.maximum, bonus) : hp.current;
   return known < hp.current ? known : null;
+}
+
+/**
+ * A 5E sheet with its current hit points no higher than the maximum `bonus` leaves (exhaustion 4, an item taken off, a
+ * sheet stored before either counted). No damage: what is lost to a lower maximum owes no concentration save.
+ */
+export function withinMaximum<T>(data: T, bonus: number): T {
+  const hp = (data as { hp?: { current?: unknown; maximum?: unknown } } | null)?.hp;
+  if (typeof hp?.current !== 'number' || typeof hp.maximum !== 'number' || hp.maximum <= 0) return data;
+  const max = effectiveMaxHitPoints(hp.maximum, bonus);
+  return hp.current > max ? withCurrentHp(data, max) : data;
 }
 
 /** A sheet's data with these current hit points; as it is for null (cappedForPlayers). */

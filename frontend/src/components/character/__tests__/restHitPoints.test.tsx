@@ -31,8 +31,8 @@ const aid = { name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{
 let actions: SheetActions;
 const rolled = vi.fn();
 
-interface Table { data: FifthEditionCharacterData; joined?: string | null; answer?: unknown; rules?: unknown }
-function setup({ data, joined = 'camp', answer = { ok: true, regained: 15 }, rules }: Table) {
+interface Table { data: FifthEditionCharacterData; joined?: string | null; answer?: unknown; rules?: unknown; isGm?: boolean }
+function setup({ data, joined = 'camp', answer = { ok: true, regained: 15 }, rules, isGm = false }: Table) {
   const order: string[] = [];
   mocks.getCharacter.mockResolvedValue({ character: character(data) });
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => {
@@ -49,7 +49,7 @@ function setup({ data, joined = 'camp', answer = { ok: true, regained: 15 }, rul
   const logLine = vi.fn().mockResolvedValue(true);
   function Harness() {
     const [held, setCharacter] = useState(() => character(data));
-    actions = useSheetActions({ character: held, setCharacter, canEdit: true, isGm: false, socket, logLine, rollForetoldDice: rolled, campaign: { id: 'camp', rules } as never });
+    actions = useSheetActions({ character: held, setCharacter, canEdit: true, isGm, socket, logLine, rollForetoldDice: rolled, campaign: { id: 'camp', rules } as never });
     return <>{actions.dialogs}</>;
   }
   render(<Harness />);
@@ -98,6 +98,54 @@ describe('the rest window\'s symbols', () => {
     const symbol = t.open().querySelector('[data-symbol]')?.getAttribute('data-symbol');
     expect(symbol).toBe(spellSymbol({ name: 'Bless' }).src);
     expect(symbol).not.toBe(spellSymbol(null).src);
+  });
+});
+
+describe('a long rest at 0 hit points', () => {
+  const press = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Long rest' }));
+
+  it('is refused to a player, whatever it would bring back: nothing is saved, rolled or healed', async () => {
+    const t = setup({ data: sheet(0, { exhaustionLevel: 1, featuresAndTraits: [{ name: 'Foreseer', description: '', foretold: { count: 2 } }] }) });
+    const dialog = t.open();
+    expect(t.lines(dialog)).toEqual(['A long rest needs at least 1 hit point at its start: it gives nothing.']);
+    await press(dialog);
+    expect(actions.sheetProblem).toBe('A long rest needs at least 1 hit point at its start: it gives nothing.');
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+    expect(rolled).not.toHaveBeenCalled();
+  });
+
+  it('is refused on the sheet as stored now, when it fell to 0 behind an open window', async () => {
+    const t = setup({ data: sheet(10) });
+    const dialog = t.open();
+    mocks.getCharacter.mockResolvedValue({ character: character(sheet(0)) });
+    await press(dialog);
+    await waitFor(() => expect(actions.sheetProblem).toMatch(/at least 1 hit point/));
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+  });
+
+  it('is the DM\'s to give all the same', async () => {
+    const t = setup({ data: sheet(0), isGm: true });
+    await t.rest(t.open());
+    expect(t.saved().hp!.current).toBe(40);
+  });
+});
+
+describe('healing a dead character', () => {
+  const dead = (over: Record<string, unknown> = {}) => sheet(0, { deathSaves: { successes: 0, failures: 3 }, ...over });
+  it.each([['at the table', 'camp'], ['off it', null]])('is refused to a player %s, and said', (_name, joined) => {
+    const t = setup({ data: dead(), joined });
+    act(() => actions.sheetProps.live!.hitPoints('heal', 5));
+    expect(actions.sheetProblem).toBe('This character is dead: healing does not bring it back. The DM can revive it.');
+    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+  });
+
+  it('is the DM\'s to do', async () => {
+    const t = setup({ data: dead(), isGm: true });
+    act(() => actions.sheetProps.live!.hitPoints('heal', 5));
+    await waitFor(() => expect(t.changeCharacterHp).toHaveBeenCalledWith({ characterId: 'c1', delta: 5 }));
   });
 });
 

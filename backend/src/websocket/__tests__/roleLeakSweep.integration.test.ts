@@ -4064,6 +4064,66 @@ describe('a creature a spell summoned, one hidden, one another player\'s', () =>
 });
 
 /**
+ * Exhaustion 4 halves what is read of the maximum (evaluate.ts hpMaxTerms), the hidden part of it as well; and a dead
+ * character's refused healing is told to who asked alone.
+ */
+describe('a halved maximum with a hidden effect in it, and healing the dead', () => {
+  type Hp = { current: number; max: number; temp: number };
+  const hps = (who: Who) => of(who, 'character.hp.updated').filter((p) => (p as { characterId: string }).characterId === wizardId).map((p) => (p as { hp: Hp }).hp);
+  const put = (over: object) => prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), ...over }) } });
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await put({ hp: { maximum: 300, current: 100, temporary: 0 }, exhaustionLevel: 4 });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    const boon = { ...srdSpellEffect('Aid')!, name: 'Boon', source: { kind: 'manual', name: 'Boon' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 613 }] };
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: wizardId }], effect: boon, hidden: true })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  });
+
+  it('sends the GM half of it all (913), everyone else half of what they know of (300)', async () => {
+    expect(await ask('gm', 'character.hp.update', { characterId: wizardId, delta: 900 })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => hps(who).length > 0), 'the hit points on every socket');
+    expect(hps('gm')).toEqual([{ current: 456, max: 456, temp: 0 }]);
+    for (const who of MEMBERS) {
+      expect(hps(who)).toEqual([{ current: 150, max: 150, temp: 0 }]);
+      expect(JSON.stringify(heard[who])).not.toMatch(/[^\w-](456|913|613)[^\w-]/);
+    }
+  });
+
+  it('tells the GM and Alice alone why a healing event gave her dead character nothing, and only the GM of a secret one', async () => {
+    for (const secret of [false, true]) {
+      await put({ hp: { maximum: 300, current: 0, temporary: 0 }, deathSaves: { successes: 0, failures: 3 } });
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      expect(await ask('gm', 'combat.request', { mapId, kind: 'heal', actorTokenId: 'pc', targetTokenIds: ['pc'], heal: { expression: '1d1+4' }, spell: { name: 'Mass Heal', slotLevel: 9 }, secret })).toMatchObject({ ok: true });
+      const told: Who[] = secret ? ['gm'] : ['gm', 'alice'];
+      await until(() => told.every((who) => of(who, 'effect.hook').length > 0), 'the reason');
+      await barrier();
+      for (const who of WHO) {
+        expect(of(who, 'effect.hook')).toEqual(told.includes(who) ? [{ effect: 'Healing', text: 'Healing: heals nothing: a dead creature regains no hit points', characterId: wizardId }] : []);
+      }
+      expect((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data).toMatchObject({ hp: { current: 0 }, deathSaves: { failures: 3 } });
+    }
+  });
+
+  it('tells nobody but Alice that her dead character was not healed', async () => {
+    await put({ hp: { maximum: 300, current: 0, temporary: 0 }, deathSaves: { successes: 0, failures: 3 } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('alice', 'character.hp.update', { characterId: wizardId, delta: 5 })).toMatchObject({ ok: false });
+    await barrier();
+    for (const who of WHO) expect(heard[who].filter(([e, p]) => !e.startsWith('ack:') && !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')) && !(who === 'alice' && e === 'error'))).toEqual([]);
+  });
+});
+
+/**
  * An effect the GM hides that raises Alice's hit point maximum (services/sheetHp.ts hitPointsSent): the GM reads the real
  * numbers, everyone else the maximum without it and current hit points no higher, wherever a number of them is sent.
  */
@@ -4190,7 +4250,7 @@ describe('an effect hidden from the players that raises a character\'s hit point
   it.each([
     ['partly off hit points nobody else is shown', { current: 868, temporary: 7 }, 607, { stored: 268, shown: 268, told: 44, owed: { dc: 303, damage: 607, hidden: true } }],
     ['wholly off them', { current: 868, temporary: 0 }, 500, { stored: 368, shown: 305, told: 0, owed: { dc: 250, damage: 500, hidden: true } }],
-    ['above a maximum lowered since, more gone than was dealt', { current: 930, temporary: 0 }, 3, { stored: 918, shown: 305, told: 0, owed: { dc: 10, damage: 12, hidden: true } }],
+    ['above a maximum lowered since: from that maximum, what it took is no damage', { current: 930, temporary: 0 }, 3, { stored: 915, shown: 305, told: 0, owed: { dc: 10, damage: 3, hidden: true } }],
     ['to 0 and beyond', { current: 868, temporary: 7 }, 900, { stored: 0, shown: 0, told: 900, owed: null }],
     ['off hit points everybody is shown', { current: 200, temporary: 7 }, 100, { stored: 107, shown: 107, told: 100, owed: { dc: 50, damage: 100 } }],
   ])('tells a member no more of an applied damage than the hit points they are sent show: %s', async (_case, hp, amount, after) => {

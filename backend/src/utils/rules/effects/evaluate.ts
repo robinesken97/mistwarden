@@ -16,21 +16,26 @@ import {
   ABILITY_KEYS,
   FIFTH_EDITION_ABILITY_NAMES,
   abilityTermOf,
+  abilityModifier,
   armorDrawbacks,
+  exhaustionHitPointMaximum,
+  exhaustionLevel,
   fifthEditionWornArmor,
   readLevelFormula,
   sheetClassLevel,
+  sheetClassLevels,
   sheetAbilityScore,
   sheetHasClass,
   sheetProficiencyBonus,
   type AbilityKey,
   type BreakdownTerm,
+  type ExhaustionRule,
   type RollModeReason,
   handsFilled,
 } from '../fifthEdition';
 import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
-import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
+import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
@@ -154,9 +159,14 @@ const ownEffects = (entry: Record<string, unknown> | undefined): Effect[] | unde
 const hasSubclass = (data: unknown, owner: string, from: { class: string; level: number }): boolean =>
   list(rec(data).classes).map(rec).some((c) => named(c.name, '').toLowerCase() === from.class.toLowerCase() && named(c.subclass, '').toLowerCase() === owner && typeof c.level === 'number' && c.level >= from.level);
 
+/** The class whose Unarmored Defense the sheet has: the first of its classes that gives one, lower case; undefined where its class line names no level. */
+export const unarmoredDefenseClass = (data: unknown): string | undefined =>
+  sheetClassLevels(data).map((c) => c.name.toLowerCase()).find((name) => SRD_FEATURES[`class:${name}:unarmored defense`]);
+
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
+  const unarmored = unarmoredDefenseClass(data);
   for (const [key, mapping] of Object.entries(SRD_FEATURES)) {
     if (!mapping.effects) continue;
     const unlisted = SRD_UNLISTED_FEATURES[key];
@@ -167,6 +177,8 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
     }
     if (!byClass(key)) continue;
     const { owner, name } = mappingKeyParts(key);
+    // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
+    if (name === 'unarmored defense' && unarmored && owner !== unarmored) continue;
     const has = mapping.level === undefined ? sheetHasClass(data, owner) : sheetClassLevel(data, owner) >= mapping.level;
     if (has && !ownEffects(entries.get(name))) out.push(...mapping.effects); // a listed entry with its own effects speaks below
   }
@@ -601,20 +613,40 @@ export function abilityScoreBonus(data: unknown, key: AbilityKey): number {
 }
 
 /**
- * The terms `hpMax` bonuses add to the hit point maximum (Aid: +5), labelled
- * by source. Read through on every view and every change, never written: the
- * stored maximum stays as it is, so ending the effect needs no undo
- * (hitPoints.ts hitPointsWithMaxBonus).
+ * What items in use do to the hit point maximum through Constitution (SRD 5.1: "as though you had the new modifier from
+ * 1st level"): the change of the modifier for each level. The stored maximum rests on the stored score, so only what is
+ * read on top of it (`score.con`, sheetAbilityScore) counts; `ability.con` is written into the score and counted when the level is taken.
  */
-export function hpMaxTerms(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): BreakdownTerm[] {
-  const terms = statTerms(['hpMax'], mods, data);
-  // "Its hit point maximum can't be reduced" (`hpMaxKept`): a reduction counts for nothing while it lasts.
-  return mods.some(({ modifier: m }) => m.kind === 'hpMaxKept') ? terms.filter((t) => t.amount >= 0) : terms;
+function constitutionHpTerms(data: unknown): BreakdownTerm[] {
+  const stored = rec(rec(rec(data).stats).constitution).score;
+  if (typeof stored !== 'number') return [];
+  const score = sheetAbilityScore(data, 'constitution', stored);
+  const amount = (abilityModifier(score) - abilityModifier(stored)) * sheetTotalLevel(data);
+  return amount ? [{ ...abilityTermOf('con', amount), label: `Constitution ${score}` }] : [];
 }
 
-/** What `hpMax` bonuses add to the hit point maximum, in all. */
-export function hpMaxBonus(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
-  return hpMaxTerms(data, mods).reduce((total, term) => total + term.amount, 0);
+/**
+ * The terms that change the hit point maximum: Constitution raised by an item, the `hpMax` bonuses (Aid: +5), labelled by
+ * source, and last what exhaustion 4 takes of it all (the 2014 rule halves it: exhaustionHitPointMaximum). Read through
+ * on every view and every change, never written: the stored maximum stays as it is, so ending any of them needs no undo
+ * (hitPoints.ts hitPointsWithMaxBonus). `rule` is the campaign's (exhaustionRuleOf).
+ */
+export function hpMaxTerms(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data), rule?: ExhaustionRule): BreakdownTerm[] {
+  const terms = [...constitutionHpTerms(data), ...statTerms(['hpMax'], mods, data)];
+  // "Its hit point maximum can't be reduced" (`hpMaxKept`): a reduction counts for nothing while it lasts, exhaustion's too.
+  if (mods.some(({ modifier: m }) => m.kind === 'hpMaxKept')) return terms.filter((t) => t.amount >= 0);
+  const { hp, exhaustionLevel: tired } = rec(data);
+  const stored = rec(hp).maximum;
+  if (typeof stored !== 'number') return terms;
+  const whole = Math.max(0, terms.reduce((total, t) => total + t.amount, stored));
+  // Half of 1 is still 1: a lowered maximum alone brings nobody to 0.
+  const lost = Math.max(Math.min(whole, 1), exhaustionHitPointMaximum(whole, tired, rule)) - whole;
+  return lost ? [...terms, { label: `Exhaustion ${exhaustionLevel(tired)}`, amount: lost, kind: 'condition' }] : terms;
+}
+
+/** What hpMaxTerms add to the stored hit point maximum, in all; below 0 where they lower it. */
+export function hpMaxBonus(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data), rule?: ExhaustionRule): number {
+  return hpMaxTerms(data, mods, rule).reduce((total, term) => total + term.amount, 0);
 }
 
 /**

@@ -9,6 +9,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The server can use a healer's kit (a dying creature is stable, one of ten uses spent) and antitoxin (advantage on saves against poison for an hour, one vial spent), through the new event `item.use`. No screen uses it yet.
 - A character attunes to one copy of an item only: the sheet and the server refuse a second and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. Two attuned before stay.
 
+### Fixed (hit points, exhaustion, armor and rest follow SRD 5.1)
+- Healing, Hit Dice, a level-up and a long rest no longer bring a dead character back; the DM may. Exhaustion 4 halves the hit point maximum everywhere, a Constitution item changes it for every level, and a long rest needs 1 hit point at its start.
+- Unarmored Defense from a second class does not count, a cleric's Channel Divinity grows at 6th and 18th level, the encumbrance variant ignores the armor's Strength column, weight over the carrying capacity leaves 5 feet of speed, and an item with quantity 0 weighs nothing. New 2014 campaigns use inspiration as advantage.
+- A Constitution item whose hit points were typed into the maximum by hand now counts twice: set the maximum once without them.
+- With encumbrance tracking on, carrying more than the carrying capacity now means a speed of 5 feet, in older campaigns too.
+
 ### Added (conditions that bind)
 - A character at 0 hit points is unconscious and prone, and the first healing wakes it. Who is incapacitated loses concentration and lets go of a grapple, takes no action (the DM is only told), and a stunned, paralyzed, petrified or unconscious creature has a speed of 0. A petrified creature takes half damage, and a poison or disease in it waits.
 

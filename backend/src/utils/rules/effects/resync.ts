@@ -28,7 +28,7 @@
  * instance rows.
  */
 
-import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, sheetClassLevels, type Breakdown } from '../fifthEdition';
+import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, readLevelFormula, sheetClassLevel, sheetClassLevels, type Breakdown } from '../fifthEdition';
 import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
@@ -144,6 +144,16 @@ export function namedUsesCount(name: string): number | undefined {
   return m ? (Number(m[1]) || WORDS[m[1]]) : undefined;
 }
 
+/**
+ * The uses a sheet's class level alone decides, whatever the feature's name counts: a base with a class's steps on top
+ * (Channel Divinity), on a sheet with that class. Undefined for any other formula or sheet.
+ */
+export function classLevelUses(max: unknown, sheet: unknown): number | undefined {
+  const { sum } = (max ?? {}) as { sum?: unknown };
+  const steps = Array.isArray(sum) ? sum.map(readLevelFormula).find((f) => f?.steps) : undefined;
+  return steps && sheetClassLevel(sheet, steps.class) > 0 ? formulaValue(max, sheet) : undefined;
+}
+
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /** Equal as JSON, keys in any order. */
 const sorted = (value: unknown): unknown => (Array.isArray(value)
@@ -170,7 +180,7 @@ function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureE
   if (key === 'uses') {
     if (!mapping.uses) return undefined;
     // shortcut: a count read from a class table column (Rage) is its formula here, so "Unlimited" at 20th level reads 6; read the column when the library is passed in.
-    const max = Math.min(FEATURE_USES_MAX, usesCount ?? namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
+    const max = Math.min(FEATURE_USES_MAX, classLevelUses(mapping.uses.max, sheet) ?? usesCount ?? namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
     return max >= 1 ? { max, used: Math.min(entry.uses?.used ?? 0, max), recharge: mapping.uses.recharge } : undefined;
   }
   if (key === 'pool') return mapping.pool ? { ...copy(mapping.pool), used: entry.pool?.used ?? 0 } : undefined;

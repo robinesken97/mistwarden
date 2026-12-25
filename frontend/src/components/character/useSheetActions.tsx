@@ -27,7 +27,7 @@ import RestWindow from './RestWindow';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
-import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
+import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils/featureUses';
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
@@ -56,7 +56,7 @@ import { useDeathActions } from './useDeathActions';
 import { useSheetForm } from './useSheetForm';
 import { heldForm, type SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { useConcentrationSave } from './useConcentrationSave';
-import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { DEAD_NOT_HEALED, deathSavesMode, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules/effects/castingOptions';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
@@ -327,7 +327,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
     }
   };
-  const death = useDeathActions(move, secretRoll ? undefined : say, exhaustionRuleOf(rules));
+  const exhaustionRule = exhaustionRuleOf(rules);
+  const death = useDeathActions(move, secretRoll ? undefined : say, exhaustionRule);
   const featurePools = useFeaturePools({
     move, say,
     table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,
@@ -359,14 +360,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return { sent: 'unknown' };
   };
   /** The maximum as far as this sheet knows it: the stored one with the effects the viewer is shown. */
-  const knownMaximum = (sheet: FifthEditionCharacterData) => effectiveMaxHitPoints(sheet.hp?.maximum ?? 0, hpMaxBonus(sheet, collectModifiers({ sheet, applied: inForce })));
+  const knownMaximum = (sheet: FifthEditionCharacterData) => effectiveMaxHitPoints(sheet.hp?.maximum ?? 0, hpMaxBonus(sheet, collectModifiers({ sheet, applied: inForce }), exhaustionRule));
+  /** Whether healing is refused here, and said: a dead character stays dead, but for the DM. */
+  const deadToHealing = () => { if (isGm || !sheetIsDead(sheetNow)) return false; setSheetProblem(DEAD_NOT_HEALED); return true; };
   /** The character regains up to `amount`, and how much of it there was room for: the server's word, else as far as this sheet knows its maximum. */
   const regain = async (amount: number): Promise<{ sent: 'taken' | 'refused' | 'unknown'; regained: number }> => {
+    if (deadToHealing()) return { sent: 'refused', regained: 0 };
     const hp = inForm ?? sheetNow.hp;
     const maximum = inForm ? inForm.maximum : knownMaximum(sheetNow);
     const known = Math.min(amount, Math.max(0, maximum - (hp?.current ?? hp?.maximum ?? 0)));
     if (!hpByServer()) {
-      const saved = await move((sheet) => changeHitPoints(sheet, 'heal', amount, false, inForce), 'The healing could not be saved.');
+      const saved = await move((sheet) => changeHitPoints(sheet, 'heal', amount, false, inForce, exhaustionRule, isGm), 'The healing could not be saved.');
       return { sent: saved ? 'taken' : 'unknown', regained: known };
     }
     const { sent, regained = known } = await sendHp(amount);
@@ -511,7 +515,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const selfDice = request.overchannel ? overchannelSelfDamage(castLevel, overchannelBefore) : null;
         if (request.overchannel && counts) {
           const selfTotal = selfDice ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
-          const untyped = { type: undefined, applied: inForce };
+          const untyped = { type: undefined, applied: inForce, rule: exhaustionRule };
           const byServer = hpByServer();
           const hurt = byServer ? 0 : selfTotal ?? 0;
           const used = await move((sheet) => {
@@ -615,6 +619,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     featurePools: { ...featurePools, shape: sheetForm.shape },
     death,
     hitPoints: (kind, amount, critical = false, hit) => {
+      if (kind === 'heal' && deadToHealing()) return;
       if (kind !== 'temp' && hpByServer()) {
         // The server applies the defenses, and proposes the death saves itself.
         setSheetProblem(null);
@@ -625,7 +630,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       const manual = deathSavesMode(automation) === 'manual';
       // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts); without a type,
       // the effects still count for the maximum healing stops at (Aid).
-      const against = hit ? { ...hit, applied: inForce } : { type: undefined, applied: inForce };
+      const against = { ...(hit ?? { type: undefined }), applied: inForce, rule: exhaustionRule, mayRevive: isGm };
       const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, manual ? { deathSaves: 'suggest' } : automation, critical, against).deathSave;
       void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation, critical, against).sheet, 'The hit points could not be saved.').then((done) => {
         if (done && proposal && !proposal.applied) {
@@ -633,7 +638,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         }
       });
     },
-    setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum, knownMaximum(sheet) - (sheet.hp?.maximum ?? 0)), 'The maximum could not be saved.'),
+    setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum, sheet.hp ? knownMaximum({ ...sheet, hp: { ...sheet.hp, maximum } }) - maximum : 0), 'The maximum could not be saved.'),
     toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
     clearDeathSaves: () => void move((sheet) => ({ ...sheet, deathSaves: { successes: 0, failures: 0 } }), 'The death save could not be saved.'),
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
@@ -727,7 +732,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // At a table the server rolls and heals; off it the roll is made here first, and the die is spent only once it is.
     onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && rollTotal && !inForm
       ? (index, roll) => rolled(roll.expression, roll.purpose).then(async (total) => {
-        if (total !== null) await move((sheet) => spendHitDieAndHeal(sheet, index, total), 'The hit die could not be saved.');
+        if (total !== null) await move((sheet) => spendHitDieAndHeal(sheet, index, total, exhaustionRule, isGm), 'The hit die could not be saved.');
       })
       : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
@@ -769,10 +774,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // The table heals the form: away from it a rest neither does nor says so.
+  const resting5e = { ...table, exhaustionRule, byDm: isGm };
   const restForm = rest && socket?.isAtTable() ? restedForm(character, rest, table) : null;
   // At the table the server fills a long rest's hit points to its own maximum: it alone knows what raises it. A form's are restForm's.
   const restHeals = rest === 'long' && !inForm && longRestHeals(table.longRestHealing) && hpByServer();
-  const preview = rest ? restPreview(character, rest, restForm, automation, table, restHeals ? knownMaximum : undefined) : null;
+  const preview = rest ? restPreview(character, rest, restForm, automation, resting5e, restHeals ? knownMaximum : undefined) : null;
 
   const dialogs = (
     <>
@@ -832,13 +838,19 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           busy={resting}
           onCancel={() => setRest(null)}
           onConfirm={() => {
+            if (preview.refused) { setSheetProblem(preview.refused); return; }
             setResting(true);
             setSheetProblem(null);
             const form = restForm;
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
-                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, table).sheet);
+                await saveSheet((sheet) => {
+                  // Refused on the sheet as stored now (it dropped to 0 meanwhile): nothing is saved, nothing healed.
+                  const rested = takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, resting5e);
+                  if (rested.refused) throw new Error(rested.refused);
+                  return rested.sheet;
+                });
                 if (form) await sendHp(form.maximum - form.current);
                 // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.
                 else if (restHeals) await sendHp(MAX_HP_DELTA);
@@ -869,14 +881,12 @@ export function undoMessage(character: Character): string {
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken: the sheet before and after it, and takeRest's words. */
-function restPreview(character: Character, kind: RestKind, form: ReturnType<typeof restedForm>, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules,
+function restPreview(character: Character, kind: RestKind, form: ReturnType<typeof restedForm>, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: RestTable,
   /** Given where the server fills the hit points: the maximum the viewer can know of the rested sheet, which the hit point row names. */
-  serverMaximum?: (rested: FifthEditionCharacterData) => number): { before: FifthEditionCharacterData; after: FifthEditionCharacterData; lines: string[] } {
-  const data = character.data as FifthEditionCharacterData;
-  const take = (sheet: FifthEditionCharacterData) => takeRest(sheet, kind, undefined, undefined, automation, undefined, table);
-  const before = data.hp && serverMaximum ? { ...data, hp: { ...data.hp, maximum: serverMaximum(take(data).sheet) } } : data;
-  const { sheet: after, changes } = take(before);
-  return { before, after, lines: form ? [`${form.name} hit points ${form.current} → ${form.maximum}`, ...changes] : changes };
+  serverMaximum?: (rested: FifthEditionCharacterData) => number): { before: FifthEditionCharacterData; after: FifthEditionCharacterData; lines: string[]; refused?: string } {
+  const before = character.data as FifthEditionCharacterData;
+  const { sheet: after, changes, refused } = takeRest(before, kind, undefined, undefined, automation, undefined, { ...table, maximum: serverMaximum });
+  return { before, after, refused, lines: form && !refused ? [`${form.name} hit points ${form.current} → ${form.maximum}`, ...changes] : changes };
 }
 
 /** The form a rest heals: a long rest that restores hit points restores the form's too (the character's own are takeRest's). */

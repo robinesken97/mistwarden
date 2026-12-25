@@ -51,7 +51,7 @@ import path from 'path';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { z } from 'zod';
-import { CreateCampaignSchema, UpdateCampaignSchema } from '../validators/campaigns';
+import { CreateCampaignSchema, UpdateCampaignSchema, defaultInspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema } from '../validators/personalNotes';
 import { AddGalleryPictureSchema, UpdateGalleryPictureSchema } from '../validators/gallery';
 import { CreateCharacterSchema } from '../validators/characters';
@@ -818,7 +818,7 @@ export async function openPracticeCampaign(userId: string): Promise<{ campaignId
       await tx.campaign.create({
         data: {
           id: campaignId, name: fields.name, description: fields.description ?? '', gameSystem: fields.gameSystem ?? null,
-          ownerId: userId, vibeSettings: toJson(DEFAULT_VIBE_SETTINGS), isPractice: true,
+          ownerId: userId, vibeSettings: toJson(DEFAULT_VIBE_SETTINGS), isPractice: true, inspirationEffect: defaultInspirationEffect(fields.edition),
         },
       });
       await tx.campaignMembership.create({ data: { userId, campaignId, role: 'GM', characterIds: [] } });
