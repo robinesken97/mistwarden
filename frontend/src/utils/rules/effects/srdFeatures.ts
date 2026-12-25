@@ -23,7 +23,7 @@
  *   equipped row, attuned where it asks) of that name.
  */
 
-import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
+import type { AbilityKey, FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
 import type { FeatureChoice } from './choices';
 import type { Effect, Formula } from './model';
 import { SRD_CHOICE_FEATURES } from './srdFeatures.choices';
@@ -58,11 +58,14 @@ export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?:
  * Spells a feature lets a character learn when it is gained (the level-up's
  * spell step reads it): `pick` is the player's choice, `count` spells of at
  * most spell `level` (0 for cantrips) from the spell list of class `list`
- * where it names one; `cantrips` are given outright, by name.
+ * where it names one; `lists`: the player first chooses one of these classes,
+ * then from its list. `cantrips` are given outright, by name. `ability`: what
+ * the spells are cast with, whatever the character's class (a species' cantrip).
  */
 export interface LearnSpells {
-  pick?: { count: number; level: number; list?: string };
+  pick?: { count: number; level: number; list?: string; lists?: string[] };
   cantrips?: string[];
+  ability?: AbilityKey;
 }
 
 export const GRANT_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;

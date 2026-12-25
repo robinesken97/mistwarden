@@ -111,7 +111,7 @@ function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaig
       title={name}
       action="Choose"
       maxLevel={learn.level}
-      classLists={learn.list ? [learn.list] : undefined}
+      classLists={learn.list ? [learn.list] : learn.lists}
       // Any class's list (no list asked): the cantrips stand under their classes; one list: by level as ever.
       byClass={!learn.list}
       // The dialog is about one option: its own symbol.
