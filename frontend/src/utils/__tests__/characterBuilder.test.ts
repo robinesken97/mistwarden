@@ -270,6 +270,21 @@ describe('rows of the same species name', () => {
     expect(trait('Forest Hide')).toBe('See Elf in the character options.');
   });
 
+  it('joins an imported subrace entry whose subraces replace the base bonuses', () => {
+    const joined: SpeciesRow = { ...ADD_ON, data: { ...ADD_ON.data, subspecies: [{ ...ADD_ON.data.subspecies[0], name: 'Test Line', replacesAbilityBonuses: true }] } };
+    const [elf] = mergeSpecies([joined, ELF]);
+    expect(speciesNumbers(elf, 'Test Line')).toMatchObject({ speed: 30, abilityBonuses: [{ ability: 'wisdom', value: 1 }] });
+  });
+
+  it('limits the species skill choices to their list only where every choice has one', () => {
+    const listed = { skillChoices: 1, skillsFrom: ['Arcana', 'Nature'] };
+    const folk = (sub: object): SpeciesRow => ({ ...ELF, data: { ...ELF.data, ...listed, subspecies: [{ ...ELF.data.subspecies[0], name: 'Sub', ...sub }] } });
+    expect(speciesNumbers(folk({}), undefined).skillsFrom).toEqual(['Arcana', 'Nature']);
+    expect(speciesNumbers(folk({ skillChoices: 1, skillsFrom: ['History'] }), 'Sub')).toMatchObject({ skillChoices: 2, skillsFrom: ['Arcana', 'Nature', 'History'] });
+    expect(speciesNumbers(folk({ skillChoices: 1 }), 'Sub').skillsFrom).toBeUndefined();
+    expect(speciesNumbers(HALF_ELF, undefined).skillsFrom).toBeUndefined();
+  });
+
   it('leaves single rows untouched', () => {
     expect(mergeSpecies([ELF, HALF_ELF])).toEqual([ELF, HALF_ELF]);
   });

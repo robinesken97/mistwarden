@@ -257,6 +257,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
   const pickable = (label: string) => !!choice && (choice.from.length === 0 || choice.from.includes(label));
   const classLeft = (choice?.count ?? 0) - state.classSkills.length;
   const speciesLeft = (numbers.skillChoices ?? 0) - state.speciesSkills.length;
+  const fromSpecies = (label: string) => speciesLeft > 0 && (!numbers.skillsFrom || numbers.skillsFrom.includes(label));
   const [adding, setAdding] = useState<BuilderExtra | null>(null);
 
   const toggle = (label: string) => {
@@ -265,7 +266,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
     if (state.extras.some((e) => e.kind === 'skill' && e.name === label)) return set({ extras: state.extras.filter((e) => !(e.kind === 'skill' && e.name === label)) });
     if (origins.has(label)) return;
     if (pickable(label) && classLeft > 0) return set({ classSkills: [...state.classSkills, label] });
-    if (speciesLeft > 0) return set({ speciesSkills: [...state.speciesSkills, label] });
+    if (fromSpecies(label)) return set({ speciesSkills: [...state.speciesSkills, label] });
     set({ extras: [...state.extras, { name: label, kind: 'skill', source: '' }] });
   };
 
@@ -296,7 +297,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
         <div role="group" aria-label="Skills" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {FIFTH_EDITION_SKILLS.map((def) => {
             const origin = origins.get(def.label);
-            const dashed = !origin && ((pickable(def.label) && classLeft > 0) || speciesLeft > 0);
+            const dashed = !origin && ((pickable(def.label) && classLeft > 0) || fromSpecies(def.label));
             return (
               <button key={def.key} type="button" aria-pressed={!!origin} onClick={() => toggle(def.label)}
                 className={cn('flex h-11 items-center gap-2 rounded-[10px] border-2 px-2.5 text-[0.875rem] focus-visible:outline-2 focus-visible:outline-brand',

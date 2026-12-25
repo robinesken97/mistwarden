@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (book import keeps choices, penalties and variants)
+- An imported species or background keeps a choice of languages, skills or tools as a choice (a species' listed skills limit the builder's skill step), reads penalties, unbolded background fields, a general ability rule, and subraces or variants that join their species; creature sections headed "Actions (…)" are read, a hit point formula is kept as words, and what has no place is warned about. Already imported rows do not change.
+
 ### Changed (feats at level-up)
 
 - The level-up offers the campaign's feats with the builder's picker: a feat brings its ability point, uses, proficiencies and spells. A prerequisite that is not met is marked, a feat already taken too.

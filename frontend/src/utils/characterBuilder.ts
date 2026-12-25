@@ -158,6 +158,9 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
   const sub = own?.subspecies.find((s) => s.name === subspecies);
   const base = sub?.replacesAbilityBonuses ? undefined : own;
   const join = <T>(a: T[] | undefined, b: T[] | undefined) => [...(a ?? []), ...(b ?? [])];
+  // Limited only where every choice is: one free choice among them opens all skills.
+  const choosing = [own, sub].filter((n) => n?.skillChoices);
+  const skillsFrom = choosing.every((n) => n!.skillsFrom?.length) ? [...new Set(choosing.flatMap((n) => n!.skillsFrom!))] : [];
   return {
     size: own?.size,
     speed: own?.speed,
@@ -167,6 +170,7 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
     flexibleAbilities: base?.flexibleAbilities || sub?.flexibleAbilities || undefined,
     skills: join(own?.skills, sub?.skills),
     skillChoices: (own?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
+    skillsFrom: skillsFrom.length ? skillsFrom : undefined,
     languages: join(own?.languages, sub?.languages),
     languageChoices: (own?.languageChoices ?? 0) + (sub?.languageChoices ?? 0) || undefined,
     proficiencies: join(own?.proficiencies, sub?.proficiencies),
