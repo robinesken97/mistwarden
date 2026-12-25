@@ -14,6 +14,8 @@
 // ============================================
 
 import { useId } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { Row } from '@/components/ui/Row';
 import { CREATURE_TYPES } from '@/utils/rules/fifthEdition';
 import { Select } from '@/components/ui/Input';
 import { Block, BlockRows, Hint } from '@/components/ui/Block';
@@ -32,7 +34,7 @@ const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-export default function TriggerFields({ campaignId, choices }: { campaignId: string | undefined; choices: AreaChoices }) {
+export default function TriggerFields({ campaignId, choices, more }: { campaignId: string | undefined; choices: AreaChoices; /** Sketch: the window for the rest of a trap's rules; `line` says what is set in it. */ more?: { line: string; onOpen: () => void } }) {
   const roundsId = useId();
   const dice = choices.dice.trim();
   const level = choices.spell?.about?.level;
@@ -84,6 +86,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
       <SaveRow choices={choices} />
+      {more && <Row as="button" type="button" onClick={more.onOpen} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={more.line} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />}
     </BlockRows>
     <Block>
       <FieldLabel as="div">Stays</FieldLabel>

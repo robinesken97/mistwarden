@@ -4,6 +4,7 @@
 // the target-pick dev page so the live trigger card reads like the save card.
 // ============================================
 
+import { ShieldCheck } from 'lucide-react';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import AbilityWord from './AbilityWord';
@@ -22,10 +23,10 @@ export const DC_ABILITY_GAP = 'ml-2';
  * "[target] DC 15": the DC once, in the head of a cast (Robin 18.12., 05/06c), never in a row. The target is the picked arrow-in-target symbol (ElementIcon dc).
  * With `ability`, the pair "DC 15 [symbol] DEX" as one unit that never breaks inside (a line too short takes it whole).
  */
-export default function DcPart({ dc, ability, className }: { dc: number; ability?: Ability; className?: string }) {
+export default function DcPart({ dc, ability, className, save }: { dc: number; ability?: Ability; className?: string; /** Sketch: the save's symbol (rules §5) in place of the target. */ save?: boolean }) {
   return (
     <span data-dc="" className={cn('whitespace-nowrap', className)}>
-      <ElementIcon name="dc" size={16} className={cn('mr-1 inline-block', ICON_ON_CAPS_16)} />DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the margin. */}<span className="sr-only">{' '}</span>
+      {save ? <ShieldCheck aria-label="Save" className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} /> : <ElementIcon name="dc" size={16} className={cn('mr-1 inline-block', ICON_ON_CAPS_16)} />}DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the margin. */}<span className="sr-only">{' '}</span>
       {ability && <AbilityWord ability={ability} className={DC_ABILITY_GAP} />}
     </span>
   );

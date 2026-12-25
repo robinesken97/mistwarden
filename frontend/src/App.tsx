@@ -40,6 +40,7 @@ const CharacterTemplatesPage = lazy(() => import('@/pages/CharacterTemplatesPage
 const ProfilePage      = lazy(() => import('@/pages/ProfilePage'));
 const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 // The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
+const Flows            = import.meta.env.DEV ? lazy(() => import('@/pages/dev/flows')) : null;
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 const Pilot            = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pilot')) : null;
 const CreatureBlock    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CreatureBlock')) : null;
@@ -247,6 +248,7 @@ function App() {
           />
 
           {/* Dev builds only: the shared blocks for ui-check, no sign-in (publicRoutes.ts needs no entry, the 401 redirect never runs there). */}
+          {Flows && <Route path="/dev/flows" element={<Flows />} />}
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {Pilot && <Route path="/dev/pilot" element={<Pilot />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}

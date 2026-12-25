@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { Clock, Moon, Timer } from 'lucide-react';
+import { Clock, Moon, Timer, Footprints } from 'lucide-react';
 import { usePending } from '@/hooks/usePending';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import type { TimePassRequest } from '@/types/effects';
@@ -25,7 +25,7 @@ const MINUTES: readonly Step[] = [
 ];
 
 /** `rules` is the campaign's (Campaign.rules): its rest variant sets how long a rest takes. */
-export default function PassTime({ open, rules, onClose }: { open: boolean; rules?: unknown; onClose: () => void }) {
+export default function PassTime({ open, rules, onClose, onTravel }: { open: boolean; rules?: unknown; onClose: () => void; /** Sketch: opens the travel day window. */ onTravel?: () => void }) {
   const { socket } = useWebSocket();
   // The rest variant (Rules tab) sets how long a rest takes: the server passes that much time.
   const variant = tableRulesOf(rules).restVariant;
@@ -63,6 +63,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
           <ModalLead>A minute is ten rounds. A rest also ends what lasts until it.</ModalLead>
           <PictureGroup name="Time" rows={rows(MINUTES)} />
           <PictureGroup name="Rest" rows={rows(rests)} />
+          {onTravel && <PictureGroup name="Travel" rows={[{ id: 'travel', as: 'button', type: 'button', onClick: onTravel, className: 'w-full text-left', fill: 'hover:before:bg-fill', lead: <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Footprints className="size-5" /></span>, title: 'Travel day', line: 'Pace, rations, forced march' }]} />}
         </div>
       </Modal>
     </>
