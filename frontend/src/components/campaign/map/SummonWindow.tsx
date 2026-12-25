@@ -27,6 +27,7 @@ import { creatureTypeWord } from '@/utils/rules/fifthEdition';
 import { levelName } from '@/utils/sheetMechanics';
 import { creaturesFor, crWord, summonCr, summonOptions, summonSpell, SUMMON_SPELLS, type SummonCast } from '@/utils/summoning';
 import type { SummonPick } from './useSummon';
+import { symbolOf } from '@/components/ui/TermParts';
 
 const PAGE = 100;
 
@@ -97,7 +98,7 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
         <div>
           {cast.spell === null && (
             <SettingsRow label="Spell" hint="The one that was cast.">
-              <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} className={`${SELECT_BOX} w-40!`}>
+              <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} optionIcon={(name) => symbolOf({ kind: 'spell', label: name, amount: 0 })} className={`${SELECT_BOX} w-40!`}>
                 {SUMMON_SPELLS.map(({ name }) => <option key={name} value={name}>{name}</option>)}
               </Select>
             </SettingsRow>

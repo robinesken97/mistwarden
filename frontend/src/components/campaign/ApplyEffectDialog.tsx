@@ -45,6 +45,7 @@ import EffectTargets, { targetRefs } from './EffectTargets';
 import { SymbolDisc } from './TokenSymbol';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { cn } from '@/utils/cn';
+import { nameOption, withSymbol } from '@/components/ui/nameSymbol';
 
 export type DurationUnit = 'rounds' | 'minutes' | 'hours' | 'none';
 export interface Span { unit: DurationUnit; count: number }
@@ -281,13 +282,14 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         {variants.length > 0 && (variants.length <= SEGMENTS_MAX ? (
           <Block>
             <ChoiceSegments label="Option" fit value={variant} onChange={pickVariant} describedBy={ids.variant}
-              options={variants.map((v) => [v.key, capital(v.label)] as const)} />
+              options={variants.map((v) => [v.key, withSymbol(v.label, capital(v.label))] as const)} />
             <Hint id={ids.variant}>The spell lets the caster choose. Each option puts its own effect on the targets.</Hint>
           </Block>
         ) : (
           <Block>
             <FieldLabel htmlFor={`${ids.variant}-select`}>Option</FieldLabel>
-            <Select id={`${ids.variant}-select`} aria-label="Option" aria-describedby={ids.variant} value={variant ?? ''} onChange={(e) => pickVariant(e.target.value)} className={SELECT_BOX}>
+            <Select id={`${ids.variant}-select`} aria-label="Option" aria-describedby={ids.variant} value={variant ?? ''} onChange={(e) => pickVariant(e.target.value)} className={SELECT_BOX}
+              optionIcon={(key, closed) => nameOption()(variants.find((v) => v.key === key)?.label ?? '', closed)}>
               {variants.map((v) => <option key={v.key} value={v.key}>{capital(v.label)}</option>)}
             </Select>
             <Hint id={ids.variant}>The spell lets the caster choose. Each option puts its own effect on the targets.</Hint>

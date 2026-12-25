@@ -21,6 +21,7 @@ import DamageTypeIcon from './DamageTypeIcon';
 import { ELEMENT_LUCIDE } from './ElementIcon';
 import ItemKindIcon from './ItemKindIcon';
 import StateIcon from './StateIcon';
+import { CAP } from './SettingsBlocks';
 
 /** What the name is, where the caller knows: it settles names that two kinds share. */
 export type NameKind = 'skill' | 'expertise' | 'save' | 'ability' | 'tool' | 'weapon' | 'armor' | 'language';
@@ -72,4 +73,13 @@ export function nameSymbol(name: string, { what, size = 14, className }: { what?
     : what === 'tool' || (!what && TOOL_WORD.test(word)) ? 'tool'
     : null;
   return item ? <ItemKindIcon kind={item} size={size} className={className} /> : null;
+}
+
+/** A Select's `optionIcon` for options whose value names an element: 14 px in the closed box, 16 in the menu. */
+export const nameOption = (what?: NameKind) => (value: string, closed?: boolean) => nameSymbol(value, { what, size: closed ? 14 : 16 });
+
+/** A segment's words behind the element's symbol; the words alone where it has none. */
+export function withSymbol(name: string, words: ReactNode, what?: NameKind): ReactNode {
+  const symbol = nameSymbol(name, { what });
+  return symbol ? <span className="flex items-center justify-center gap-1">{symbol}<span className={CAP}>{words}</span></span> : words;
 }

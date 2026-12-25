@@ -33,6 +33,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import EffectTargets, { TARGETS_MAX, targetRefs } from './EffectTargets';
 import { SymbolDisc, TokenSymbolAvatar } from './TokenSymbol';
+import { elementSymbol } from '@/components/ui/nameSymbol';
 
 const KINDS = [['disease', 'Disease'], ['poison', 'Poison'], ['madness', 'Madness']] as const;
 const ofKind = (kind: AfflictionKind) => AFFLICTION_LIST.filter((a) => a.kind === kind);
@@ -129,7 +130,10 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
         <ChoiceSegments label="Kind" value={entry.kind} options={KINDS} onChange={(kind) => pick(ofKind(kind)[0])} />
         <Block>
           <FieldLabel htmlFor={ids.name}>Affliction</FieldLabel>
-          <Select id={ids.name} aria-label="Affliction" aria-describedby={ids.note} value={entry.id} onChange={(e) => pick(AFFLICTION_LIST.find((a) => a.id === e.target.value))} className={SELECT_BOX}>
+          <Select id={ids.name} aria-label="Affliction" aria-describedby={ids.note} value={entry.id} onChange={(e) => pick(AFFLICTION_LIST.find((a) => a.id === e.target.value))} className={SELECT_BOX}
+            // A poison and a disease have no drawing of their own: the Poisoned state's and the disease's; madness has none.
+            optionIcon={entry.kind === 'poison' ? (_, closed) => <StateIcon name="poisoned" size={closed ? 14 : 16} />
+              : entry.kind === 'disease' ? (_, closed) => elementSymbol('disease', closed ? 14 : 16) : undefined}>
             {ofKind(entry.kind).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
           <Hint id={ids.note}>

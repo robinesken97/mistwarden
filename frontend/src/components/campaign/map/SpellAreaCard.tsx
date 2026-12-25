@@ -52,6 +52,7 @@ import { areaParts } from './areaWords';
 import { CardButton, Seg, GHOST_IN_ROW } from './cardParts';
 import { NO_TRAP_RULES, trapRuleFields, trapRulesProblem, type TrapRules } from './trapRules';
 import TriggerFields from './TriggerFields';
+import { nameOption } from '@/components/ui/nameSymbol';
 
 const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
 /** The four shapes the card offers; a cylinder (a spell's) is drawn as a circle and shows as Circle. */
@@ -595,7 +596,7 @@ export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaCho
             className={DC_BOX}
           />
         )}
-        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
+        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
           {/* A condition spell's save cannot be switched off: the server fills it in. */}
           {(!locked || !choices.saveAbility) && <option value="">None</option>}
           {/* The code, as the meta line writes the save, so Constitution and its DC leave "Half damage" one line at 360; the name in the menu. */}

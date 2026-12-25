@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { creatureTypeSymbol, identityParts } from '@/components/campaign/identityParts';
-import { nameSymbol, type NameKind } from '@/components/ui/nameSymbol';
+import { nameSymbol, withSymbol, type NameKind } from '@/components/ui/nameSymbol';
 
 describe('the symbol of an element known by its name', () => {
   it.each<[string, NameKind | undefined]>([
@@ -15,6 +15,11 @@ describe('the symbol of an element known by its name', () => {
 
   it('draws none for a word that is no element', () => {
     expect(nameSymbol('Lawful Good')).toBeNull();
+  });
+
+  it('puts the symbol before a segment\'s words, and leaves the words of a non-element alone', () => {
+    expect(render(<>{withSymbol('athletics', 'Athletics +5', 'skill')}</>).container.querySelector('svg')).not.toBeNull();
+    expect(withSymbol('Enlarge', 'Enlarge')).toBe('Enlarge');
   });
 });
 
