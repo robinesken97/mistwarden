@@ -24,6 +24,7 @@ import type { CurseRef, IdentifyWay, ItemCurse, ItemSecretEntry, RowRef } from '
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { apiErrorMessage } from '@/utils/errors';
 import { itemDisplayName } from '@/utils/libraryRowContent';
+import { itemKey } from '@/utils/rules/itemUse';
 import { sentence } from './gear';
 
 const DM = CAMPAIGN_ROLE_SHORT[CampaignRole.GM];
@@ -35,8 +36,8 @@ export const entryName = (entry: ItemSecretEntry) => (entry.kind === 'unidentifi
 
 const SHOWS: Record<ItemCurse['revealOn'], string> = { attune: 'Shows itself when attuned.', equip: 'Shows itself when worn or held.', dm: `Shows itself when the ${DM} reveals it.` };
 
-/** A name as the server compares it (backend rules/itemUse.ts itemKey): the player may have changed its capitals. */
-const nameKey = (name: string | undefined) => name?.trim().toLowerCase();
+/** A name as the server compares it: the player may have changed its capitals, spaces or apostrophe. */
+const nameKey = (name: string | undefined) => name !== undefined && itemKey(name, null);
 
 /** The DM's list of a character's entries. `scope` null: a player's page, or no table. Nothing is asked then and nothing kept. */
 export function useItemSecrets(scope: { campaignId: string; characterId: string } | null, socket: typeof socketClient | undefined, inventory: readonly InventoryItem[]) {
