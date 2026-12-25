@@ -34,12 +34,14 @@ interface UseMeasureToolsArgs {
    * anchored and, for a cone or a line, the point its second press aimed at.
    */
   onPlace?: (anchor: AoEAnchor, aim: { x: number; y: number } | null) => void;
+  /** The template is an action's area, chosen as its target: a press places it whatever Place for everyone says. */
+  placing?: boolean;
 }
 
 const sameSquare = (a: Square, b: Square) => a.x === b.x && a.y === b.y;
 
 export function useMeasureTools({
-  isGM, markDirty, measuresFromToken = () => false, picksUpAt = () => false, holdsToken = () => false, onPlace,
+  isGM, markDirty, measuresFromToken = () => false, picksUpAt = () => false, holdsToken = () => false, onPlace, placing = false,
 }: UseMeasureToolsArgs) {
   const [measureTool, setMeasureTool] = useState<'ruler' | 'aoe' | null>(null);
   const showRuler = measureTool === 'ruler';
@@ -199,7 +201,7 @@ export function useMeasureTools({
       if (showAoE) {
         const pressed = { point: mapPx, exact: e.altKey || !aoeSnap };
         // A finger's drag aims or pans the preview; it never places.
-        if (aoePersist && onPlace && via !== 'drag') {
+        if ((aoePersist || placing) && onPlace && via !== 'drag') {
           const aimed = aoeConfig.shape === 'cone' || aoeConfig.shape === 'line';
           if (!aimed) {
             onPlace(pressed, null);

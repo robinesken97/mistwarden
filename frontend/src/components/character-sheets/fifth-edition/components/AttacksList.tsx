@@ -47,6 +47,7 @@ import { effectState, knownStateIcon } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { useGameStore } from '@/stores/gameStore';
+import type { Token } from '@/types';
 import { usePending } from '@/hooks/usePending';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -838,17 +839,20 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, li
  */
 export function useAttackTarget(characterId: string | null | undefined): (AttackTarget & { name: string; masked?: boolean }) | undefined {
   const token = useGameStore((s) => (s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined));
-  return React.useMemo(() => {
-    if (!token || (characterId && token.characterId === characterId)) return undefined;
-    const creatureType = (token.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
-    return {
-      tokenId: token.id,
-      characterId: token.characterId ?? null,
-      ...(typeof creatureType === 'string' && creatureType ? { creatureType } : {}),
-      name: tokenDisplayName(token),
-      ...(token.obscured && !token.name && { masked: true }),
-    };
-  }, [token, characterId]);
+  return React.useMemo(() => attackTargetOf(token, characterId), [token, characterId]);
+}
+
+/** `token` as what `characterId` attacks; undefined for none and for one of its own. */
+export function attackTargetOf(token: Token | null | undefined, characterId: string | null | undefined): (AttackTarget & { name: string; masked?: boolean }) | undefined {
+  if (!token || (characterId && token.characterId === characterId)) return undefined;
+  const creatureType = (token.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
+  return {
+    tokenId: token.id,
+    characterId: token.characterId ?? null,
+    ...(typeof creatureType === 'string' && creatureType ? { creatureType } : {}),
+    name: tokenDisplayName(token),
+    ...(token.obscured && !token.name && { masked: true }),
+  };
 }
 
 /** The standard actions as a section of their own, beside a form's stat block. */

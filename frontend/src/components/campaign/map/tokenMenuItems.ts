@@ -12,7 +12,7 @@
 // (utils/tokenCharacter, MapCanvas's move rule) and handed in.
 // ============================================
 
-import { Bookmark, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Wind, Zap } from 'lucide-react';
+import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Wind, Zap } from 'lucide-react';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import { submenuRows, type MenuAction, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
@@ -24,6 +24,10 @@ import { TOKEN_SIZES, sizeLabel } from './tokenResize';
 /** What the menu's items do, each given the token the menu is open on. */
 export interface TokenMenuActions {
   viewSheet: (token: Token) => void;
+  /** Opens the stat block of a creature without a sheet; left out in Player Preview, where no block is drawn. */
+  statBlock?: (token: Token) => void;
+  /** Opens Apply effect with the token as the source (ApplyEffectDialog.tsx). */
+  applyEffect?: (token: Token) => void;
   /** Rolls from the token's character's sheet. */
   rollCharacter: (token: Token) => void;
   /** Temporary hit points, for its character or for the creature itself. */
@@ -35,8 +39,6 @@ export interface TokenMenuActions {
   /** The GM's rolls for a creature with no character. */
   rollCreature: (token: Token) => void;
   edit: (token: Token) => void;
-  /** Opens Apply effect with the token as its source, as the token card's button does. */
-  applyEffect?: (token: Token) => void;
   addToInitiative: (token: Token, mapId: string) => void;
   duplicate: (token: Token) => void;
   saveAsTemplate: (token: Token) => void;
@@ -176,6 +178,11 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   // The character's sheet and rolls, by the same rules as the initiative
   // tracker's menu.
   if (token.characterId && ctx.mayViewSheet) play.push(command('view-sheet', 'View Character Sheet', ScrollText, () => act.viewSheet(token)));
+  // As a press does (tokenPress.ts): the block of a creature without a sheet to open.
+  if (isGM && token.statBlock && !(token.characterId && ctx.mayViewSheet) && act.statBlock) {
+    const statBlock = act.statBlock;
+    play.push(command('stat-block', 'Stat block', BookOpen, () => statBlock(token)));
+  }
   if (token.characterId && ctx.mayRoll) play.push(command('roll', 'Roll', Dices, () => act.rollCharacter(token)));
   // A creature's own rolls. The `characterId` check is what keeps a token
   // typed NPC and bound to a character (a companion, or a PC the GM re-typed)

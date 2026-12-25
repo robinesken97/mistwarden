@@ -55,3 +55,25 @@ describe('useStatBlockCards', () => {
     expect(useStatBlockCards.getState().cards).toEqual([]);
   });
 });
+
+describe('the head of the token pressed on a phone', () => {
+  beforeEach(() => useStatBlockCards.setState({ cards: [], slots: 1, head: null }));
+
+  it('takes the place of the last one and of an open block, and gives way to a block', () => {
+    const { open, showHead } = useStatBlockCards.getState();
+    open('wolf');
+    showHead('scout');
+    expect(useStatBlockCards.getState()).toMatchObject({ head: 'scout', cards: [] });
+    showHead('skeleton');
+    expect(useStatBlockCards.getState().head).toBe('skeleton');
+    open('skeleton');
+    expect(useStatBlockCards.getState().head).toBeNull();
+    expect(ids(useStatBlockCards.getState().cards)).toEqual(['skeleton']);
+  });
+
+  it('goes without one, and leaves an open block', () => {
+    useStatBlockCards.getState().open('wolf');
+    useStatBlockCards.getState().showHead(null);
+    expect(ids(useStatBlockCards.getState().cards)).toEqual(['wolf']);
+  });
+});

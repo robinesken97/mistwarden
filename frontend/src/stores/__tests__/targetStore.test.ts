@@ -2,9 +2,11 @@
 /** The one choice of targets: its marks, what sending makes of it, and what the map takes from it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  WITHOUT_TARGET, cancelTargets, changeTargetCount, chooseTargets, clearTargetResult, pickTargetMode, placeTargetArea, pressTarget, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
+  WITHOUT_TARGET, cancelTargets, changeTargetCount, chooseTargets, clearTargetResult, closeTargetResult, escapeTargets, pickTargetMode, placeTargetArea, pressTarget, raiseHit, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
   targetAgain, targetsComplete, useTargets, type Sent, type TargetChoice,
 } from '../targetStore';
+import { useCombatEvents } from '../combatEventsStore';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
 const state = () => useTargets.getState();
 const ok: Sent = { ok: true, eventIds: ['e1'] };
@@ -17,7 +19,7 @@ const settled = () => vi.waitFor(() => expect(state().sending).toBe(false));
 const held = () => { let answer!: (sent: Sent) => void; return { send: vi.fn(() => new Promise<Sent>((r) => { answer = r; })), answer: (sent: Sent) => answer(sent) }; };
 const there = new Set(['pc', 'orc', 'wolf']);
 
-beforeEach(() => useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null }));
+beforeEach(() => useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, drawn: null, sent: {}, aside: [] }));
 
 describe('choosing', () => {
   it('one target is sent as it is pressed, with the mode picked, and leaves its result', async () => {
@@ -41,6 +43,27 @@ describe('choosing', () => {
     expect(state().choice?.source.key).toBe('bow');
     chooseTargets(choice({ source: { key: 'bow', name: 'Longbow', symbol: null } }));
     expect(state().choice).toBeNull();
+  });
+
+  it('only a token drawn for this viewer can be marked', () => {
+    chooseTargets(choice({ need: { kind: 'several', max: 3 } }));
+    tableSeen({ mapId: 'm', there, drawn: new Set(['pc', 'orc']) });
+    pressTarget('wolf');
+    pressTarget('orc');
+    expect(state().marks).toEqual(['orc']);
+  });
+
+  it('Escape lets go of what was said, then the marks, then the choice, then nothing', () => {
+    chooseTargets(choice({ need: { kind: 'several', max: 3 } }));
+    pressTarget('orc');
+    useTargets.setState({ refusal: { text: 'No.', anyway: false } });
+    expect(escapeTargets()).toBe(true);
+    expect(state()).toMatchObject({ refusal: null, marks: ['orc'] });
+    expect(escapeTargets()).toBe(true);
+    expect(state()).toMatchObject({ marks: [], choice: { mapId: 'm' } });
+    expect(escapeTargets()).toBe(true);
+    expect(state().choice).toBeNull();
+    expect(escapeTargets()).toBe(false);
   });
 
   it('several are marked and unmarked up to the count, the own token only where it may be', async () => {
@@ -207,5 +230,34 @@ describe('what the map shows', () => {
     h.answer(ok);
     await settled();
     expect(state().last).toBeNull();
+  });
+});
+
+describe('a hit that waits for its damage', () => {
+  const open = { id: 'e1', awaitsDamage: true, damageQuestion: {}, actor: { tokenId: 'pc', mapId: 'm', name: 'Aldra' } } as unknown as CombatEventSent;
+  const sword = choice().source;
+  beforeEach(async () => {
+    useCombatEvents.setState({ events: { e1: open } });
+    chooseTargets(choice());
+    pressTarget('orc');
+    await settled();
+  });
+
+  it('outlives the end of the turn; a result that is told does not', () => {
+    clearTargetResult();
+    expect(state().result?.eventIds).toEqual(['e1']);
+    useCombatEvents.setState({ events: { e1: { ...open, awaitsDamage: undefined } as CombatEventSent } });
+    clearTargetResult();
+    expect(state().result).toBeNull();
+  });
+
+  it('put away stays away until the bar opens next, and is asked again in the words it was sent with', () => {
+    closeTargetResult();
+    expect(state()).toMatchObject({ result: null, aside: ['e1'], sent: { e1: sword } });
+    raiseHit(open, { key: 'e1', name: 'Attack', symbol: null });
+    expect(state()).toMatchObject({ aside: [], result: { source: sword, actorTokenId: 'pc', eventIds: ['e1'] } });
+    closeTargetResult();
+    chooseTargets(choice({ source: { key: 'bow', name: 'Longbow', symbol: null } }));
+    expect(state().aside).toEqual([]);
   });
 });

@@ -190,8 +190,8 @@ describe('the Apply effect dialog', () => {
     expect(screen.getByRole('button', { name: /^Apply Dominate Person/ })).toBeDisabled();
   });
 
-  it('opens from the GM’s open token card, beside Stat block', async () => {
-    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove gmView onClose={vi.fn()} onStatBlock={vi.fn()} />);
+  it('opens from the GM’s open token card', async () => {
+    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove gmView onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Apply effect' }));
     expect(screen.getByRole('dialog', { name: 'Apply effect' })).toBeInTheDocument();
   });
