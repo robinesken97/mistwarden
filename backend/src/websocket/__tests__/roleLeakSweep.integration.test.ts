@@ -152,7 +152,7 @@ const SHARED: Record<string, string[]> = {
     'mapData.gridLineWidth', 'mapData.gridLinesHidden', 'mapData.gridOffsetX', 'mapData.gridOffsetY', 'mapData.gridOpacity',
     'mapData.gridSize', 'mapData.gridType', 'mapData.height', 'mapData.id', 'mapData.imageUrl', 'mapData.isTemplate',
     'mapData.lightingEnabled', 'mapData.lights', 'mapData.name', 'mapData.nightImageUrl', 'mapData.pictureHeight',
-    'mapData.pictureWidth', 'mapData.pinnedAt', 'mapData.snapTokens', 'mapData.sortIndex', 'mapData.spiritLayerUrl',
+    'mapData.pictureWidth', 'mapData.pinnedAt', 'mapData.sceneConditions', 'mapData.snapTokens', 'mapData.sortIndex', 'mapData.spiritLayerUrl',
     'mapData.tokens[].characterId', 'mapData.tokens[].conditions', 'mapData.tokens[].controlledBy',
     'mapData.tokens[].disposition', 'mapData.tokens[].hp', 'mapData.tokens[].id',
     'mapData.tokens[].imageUrl', 'mapData.tokens[].initiative', 'mapData.tokens[].layer', 'mapData.tokens[].metadata',
@@ -1208,6 +1208,67 @@ describe('a roll on the DM\'s random table', () => {
       expect(all).toContain(RESULT);
       expect(all).not.toContain(TABLE);
     }
+  });
+});
+
+/**
+ * A condition of the scene the DM keeps to themselves (utils/sceneConditions.ts), then shows: hidden, no member is sent an event,
+ * the entry or the word that there is one, and Alice's Perception against a creature rolls as without it.
+ */
+describe('a condition of the scene, hidden and then shown', () => {
+  const LABEL = 'Ashfall-Probe';
+  const entry = (shown: boolean) => ({ id: 'probe', label: LABEL, shown, effects: ['rangedDisadvantage', 'sightPerceptionDisadvantage'] });
+  const got = {} as Record<'hidden' | 'shown', Record<Who, Array<[string, unknown]>>>;
+  const maps = {} as Record<'hidden' | 'shown', Record<Who, unknown>>;
+  const checks = {} as Record<'hidden' | 'shown', Reply & { mode?: string; reasons?: unknown[] }>;
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    for (const at of ['hidden', 'shown'] as const) {
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      expect((await agents.gm.put(url).send({ sceneConditions: [entry(at === 'shown')] })).status).toBe(200);
+      await barrier();
+      got[at] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+      maps[at] = Object.fromEntries(await Promise.all(WHO.map(async (who) => [who, (await agents[who].get(url).expect(200)).body]))) as Record<Who, unknown>;
+      checks[at] = await ask('alice', 'check.roll', { tokenId: 'pc', skill: 'perception', targetTokenId: 'orc' });
+      // The map as the socket sends it.
+      await broadcastMapData(getSocketInstance(), campaignId, await prisma.map.findUniqueOrThrow({ where: { id: mapId } }));
+      await barrier();
+      for (const who of WHO) got[at][who] = [...got[at][who], ...heard[who].slice(got[at][who].length)];
+    }
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { sceneConditions: toJson([]) } });
+  });
+  const scenes = (list: Array<[string, unknown]>) => list.filter(([e]) => e === 'map.changed').map(([, p]) => (p as { mapData: { sceneConditions: unknown } }).mapData.sceneConditions);
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(scenes(got.hidden.gm)).toEqual([[entry(false)]]);
+    expect(JSON.stringify(maps.hidden.gm)).toContain(LABEL);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of it while it is hidden', (who) => {
+    // The one map is the copy asked for: the DM's save sent none.
+    expect(scenes(got.hidden[who])).toEqual([[]]);
+    expect(JSON.stringify([got.hidden[who], maps.hidden[who]])).not.toMatch(/Ashfall-Probe|"shown"/);
+  });
+
+  it.each(MEMBERS)('%s is sent the entry once it is shown, without the word that it can be hidden', (who) => {
+    const { shown: _shown, ...sent } = entry(true);
+    expect(scenes(got.shown[who])).toEqual([[sent], [sent]]);
+    expect(JSON.stringify([got.shown[who], maps.shown[who]])).not.toContain('"shown"');
+  });
+
+  it('changes Alice\'s check only once it is shown', () => {
+    expect(checks.hidden).toMatchObject({ ok: true, mode: 'normal', reasons: [] });
+    expect(checks.shown).toMatchObject({ ok: true, mode: 'disadvantage', reasons: [{ label: LABEL, effect: 'dis' }] });
   });
 });
 

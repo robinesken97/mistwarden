@@ -1076,6 +1076,8 @@ export interface CampaignMap {
   explorationEnabled?: boolean;
   /** Squares of difficult terrain the GM painted (utils/movementCost.ts). Absent on older payloads means none. */
   difficultCells?: import('./movement').GridCell[];
+  /** The scene's conditions, such as rain or a hot day, in the DM's words. Players are sent the shown ones, without `shown`. Absent on older payloads means none. */
+  sceneConditions?: Array<{ id: string; label: string; shown?: boolean; effects: Array<'rangedDisadvantage' | 'sightPerceptionDisadvantage' | 'hearingPerceptionDisadvantage' | 'hotWeather'> }>;
   lights?: import('./walls').LightSource[];
   createdAt: string;
   updatedAt: string;

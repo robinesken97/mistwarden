@@ -299,6 +299,7 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.explorationEnabled !== undefined ? { explorationEnabled: map.explorationEnabled } : {}),
       // Absent in archives from before C-p08: none.
       ...(map.difficultCells !== undefined ? { difficultCells: map.difficultCells as unknown as Prisma.InputJsonValue } : {}),
+      ...(map.sceneConditions !== undefined ? { sceneConditions: map.sceneConditions as unknown as Prisma.InputJsonValue } : {}),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };

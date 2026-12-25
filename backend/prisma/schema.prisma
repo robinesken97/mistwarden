@@ -901,6 +901,8 @@ model Map {
   // Mistwarden, 2026-12-14 (C-p08): squares of difficult terrain the DM painted, [{ x, y }] grid cells as token
   // positions are counted (bottom-left origin). A move into one costs double (utils/movementCost.ts). Sent to everyone.
   difficultCells     Json    @default("[]")
+  /// The scene's conditions (Mistwarden, 2026-12-26): [{ id, label, shown, effects }] (validators/maps.ts SceneConditionsSchema); one not shown is the DM's alone
+  sceneConditions    Json    @default("[]")
 
   // Metadata
   createdAt DateTime @default(now())
