@@ -175,6 +175,15 @@ export async function createWsTestServer(options: { sweep?: boolean } = {}): Pro
   return { httpServer, io, url, loginAs, sessionWith, logout, connectClient, connectAndAuth, close };
 }
 
+/** Sends and returns the answer; asks again where a whole file's events in one second pass a rate limit (websocket/shared.ts). */
+export async function emitPatiently<T extends { error?: string }>(client: ClientSocket, event: string, payload: object): Promise<T> {
+  for (let tries = 0; ; tries += 1) {
+    const answer = (await client.timeout(10000).emitWithAck(event, payload)) as T;
+    if (tries >= 25 || !answer.error?.startsWith('Too many')) return answer;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 /** Wait for a single occurrence of an event, with timeout. */
 export function waitForEvent<T = unknown>(client: ClientSocket, event: string, timeoutMs = 3000): Promise<T> {
   return new Promise((resolve, reject) => {
