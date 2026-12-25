@@ -63,12 +63,13 @@ const NOT_ARMOR = new Set(['Class Feature', 'Spell', 'No Armor']);
 /**
  * Where Open5e's lists differ from SRD 5.1 or lack what it has, by name.
  * The type lines, as Open5e's v2 SRD list bears them out: it has Armor of
- * Resistance on every armor, hide included, and Adamantine Armor on every
- * medium or heavy one but hide.
+ * Resistance on every armor, hide included, and Adamantine and Mithral Armor
+ * on every medium or heavy one but hide.
  */
 const TYPE_CORRECTIONS: Record<string, string> = {
   'Armor of Resistance': 'Armor (light, medium, or heavy)',
   'Adamantine Armor': 'Armor (medium or heavy, but not hide)',
+  'Mithral Armor': 'Armor (medium or heavy, but not hide)',
 };
 
 /** Pounds, from the SRD's Armor table (Open5e's "Armor" section); its armor list leaves every weight empty. */

@@ -79,12 +79,15 @@ const base = (name: string, subtype: string, armorClass: string): VariantSource 
 const plate = base('Plate', 'Heavy Armor', '18');
 const hide = base('Hide', 'Medium Armor', '12 + Dex modifier (max 2)');
 
-it('lets Armor of Resistance stand on plate, and Adamantine Armor not on hide', () => {
+it('lets Armor of Resistance stand on plate, and Adamantine and Mithral Armor not on hide', () => {
   const resistance = source(transformMagicItem(listed('Armor of Resistance', 'Armor (light)')));
   const adamantine = source(transformMagicItem(listed('Adamantine Armor', 'Armor (medium or heavy)', 'uncommon')));
   expect(baseFits(resistance, plate)).toBe(true);
   expect(baseFits(adamantine, plate)).toBe(true);
   expect(baseFits(adamantine, hide)).toBe(false);
+  const mithral = source(transformMagicItem(listed('Mithral Armor', 'Armor (medium or heavy)', 'uncommon')));
+  expect(baseFits(mithral, plate)).toBe(true);
+  expect(baseFits(mithral, hide)).toBe(false);
 });
 
 it('has the family entries the list lacks, with a rarity per bonus', () => {
