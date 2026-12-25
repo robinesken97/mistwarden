@@ -1342,6 +1342,57 @@ describe('a condition of the scene, hidden and then shown', () => {
   });
 });
 
+/** The creatures of a spell placed in one step (POST .../summons), hidden: the DM's alone, their names, number and library row too. */
+describe('a spell\'s creatures placed hidden', () => {
+  const NAME = `Summoned-Probe ${runId}`;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const refused = {} as Record<Member, number>;
+  let before: Prisma.JsonValue;
+  let creatureId: string;
+  let placed: string[] = [];
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...(before as object), concentration: { spell: 'Conjure Animals', startedAt: new Date().toISOString() } }) } });
+    creatureId = (await prisma.creatureTemplate.create({ data: { campaignId, name: `${NAME} row`, creatureType: 'Medium beast', challengeRating: '1/4', gameSystem: 'FIFTH_EDITION', statBlock: { ac: 10 } } })).id;
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const token = { name: NAME, position: { x: 2, y: 3 }, creatureTemplateId: creatureId, visible: false, controlledBy: null };
+    const cast = (who: Who) => agents[who].post(`/api/campaigns/${campaignId}/maps/${mapId}/summons`).send({ casterCharacterId: wizardId, spell: 'Conjure Animals', slotLevel: 3, option: 3, tokens: [token, token] });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of MEMBERS) refused[who] = (await cast(who)).status;
+    const res = await cast('gm');
+    expect(res.status).toBe(201);
+    placed = res.body.tokenIds;
+    // The map goes out a moment after the answer (resendSoonIfCurrent).
+    for (let i = 0; i < 200 && !JSON.stringify(heard.gm).includes(NAME); i++) await new Promise((r) => setTimeout(r, 25));
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await prisma.activeEffect.deleteMany({ where: { targetTokenId: { in: placed } } });
+    await prisma.creatureTemplate.delete({ where: { id: creatureId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
+  });
+
+  it('are on the GM\'s map, so their absence below is meaningful', () => {
+    const text = JSON.stringify(live.gm);
+    for (const secret of [NAME, creatureId, ...placed]) expect(text).toContain(secret);
+  });
+
+  it.each(MEMBERS)('%s is refused the route and sent nothing of them', (who) => {
+    expect(refused[who]).toBe(403);
+    const text = JSON.stringify(live[who]);
+    for (const secret of [NAME, creatureId, ...placed, 'Conjure Animals']) expect(text).not.toContain(secret);
+  });
+});
+
 /**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. Only the

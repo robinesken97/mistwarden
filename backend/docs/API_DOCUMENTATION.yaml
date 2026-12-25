@@ -12262,6 +12262,77 @@ paths:
   # Per-map dynamic lighting and fog-of-war state.
   # ============================================
 
+  /api/campaigns/{campaignId}/maps/{id}/summons:
+    post:
+      tags:
+        - Maps
+      summary: Place the creatures of a summoning or raising spell
+      description: |
+        GM only, in a 5E campaign. All of the creatures are placed or none, and each is marked with
+        the spell as `summon` marks one token: conjured ones last an hour and need the caster's sheet
+        to hold the spell's concentration, raised ones last 24 hours without it. The spells are
+        Conjure Animals, Conjure Minor Elementals, Conjure Woodland Beings, Conjure Celestial,
+        Conjure Elemental, Conjure Fey, Animate Dead and Create Undead (SRD 5.1).
+
+        400 for another spell, a slot it cannot use, more tokens than the choice allows, a creature
+        above its challenge rating, of another type or form (read from the library row, not from the
+        token), for whatever adding one token is refused for, and `Limit Exceeded` past 1,000 tokens
+        on the map. The current map is sent again to every member, as each may see it.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: placeSummons
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [casterCharacterId, spell, slotLevel, tokens]
+              properties:
+                casterCharacterId: { type: string, format: uuid }
+                casterTokenId: { type: string, nullable: true, description: 'A token of the caster, on whose turn the time counts.' }
+                spell: { type: string, maxLength: 100 }
+                slotLevel: { type: integer, minimum: 1, maximum: 9 }
+                option: { type: integer, minimum: 0, default: 0, description: "The place of the choice in the spell's list for that slot, in the order of the SRD, 0 the first." }
+                tokens:
+                  type: array
+                  minItems: 1
+                  maxItems: 32
+                  description: Each a body as adding one token takes it, with its `creatureTemplateId`. A `summon` in it is ignored.
+                  items: { type: object }
+      responses:
+        '201':
+          description: Placed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  tokenIds: { type: array, items: { type: string, format: uuid } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/maps/{id}/tokens/move:
     post:
       tags:
