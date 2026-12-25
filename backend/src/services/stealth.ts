@@ -137,7 +137,7 @@ export function sensesPassive(senses: unknown): number | null {
 }
 
 /** The bonus a stat block lists for a skill, under any spelling of its name and as a number or as text ("+6"), or null. */
-function listedSkill(block: Record<string, unknown>, skill: string): number | null {
+export function listedSkill(block: Record<string, unknown>, skill: string): number | null {
   if (typeof block.skills === 'string') {
     const found = new RegExp(`\\b${skillLabel(skill)}\\s*([+-]?\\d{1,2})\\b`, 'i').exec(block.skills);
     return found ? Number(found[1]) : null;
@@ -147,7 +147,7 @@ function listedSkill(block: Record<string, unknown>, skill: string): number | nu
 }
 
 /** The stat block, or null where there is none or its numbers are another system's. */
-function fifthBlock(statBlock: unknown): Record<string, unknown> | null {
+export function fifthBlock(statBlock: unknown): Record<string, unknown> | null {
   if (!statBlock) return null;
   const block = rec(statBlock);
   return block.gameSystem === undefined || normaliseGameSystem(block.gameSystem) === 'FIFTH_EDITION' ? block : null;
@@ -179,7 +179,7 @@ export function blockSenses(statBlock: unknown): Record<'darkvision' | 'blindsig
 }
 
 /** Whether a 5E sheet says anything of a skill: its ability's score or the skill's own bonus. */
-function sheetHas(sheet: unknown, ability: FifthEditionAbilityName, skill: string): boolean {
+export function sheetHas(sheet: unknown, ability: FifthEditionAbilityName, skill: string): boolean {
   const s = rec(sheet);
   const entry = rec(rec(s.skills)[skill]);
   return num(rec(rec(s.stats)[ability]).score) !== null || num(entry.bonus) !== null;

@@ -25,11 +25,12 @@ import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { Token } from '../websocket/shared';
+import { moveIsSlowed, standUpSpeedFt, type MoveMode } from '../utils/movementCost';
 import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, loadedSpeed, sheetAbilityScore, sheetSpeedLoad } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
 
-export type SpeedKind = 'walk' | 'fly' | 'burrow' | 'climb' | 'swim';
+export type SpeedKind = MoveMode;
 export type CreatureSpeeds = Record<SpeedKind, number | null>;
 const OTHER_KINDS = ['fly', 'burrow', 'climb', 'swim'] as const;
 
@@ -84,8 +85,27 @@ export function speedsOf(
   return speeds;
 }
 
+/** What keeps a creature in the air (services/falls.ts). */
+export interface Flight {
+  /** Its flying speed as if no condition held it (prone, grappled); null for a creature that does not fly. */
+  flyFt: number | null;
+  /** Its stat block, or its form's, says it hovers ("fly 40 ft. (hover)"). */
+  hovers: boolean;
+  /** Its flying speed comes from a spell or an item in force (the fly spell). */
+  byMagic: boolean;
+}
+
+/** Whether these effects give a flying speed by magic. */
+const fliesByMagic = (mods: readonly SourcedModifier[]): boolean =>
+  mods.some(({ source, modifier: m }) => m.kind === 'set' && m.target === 'speed.fly' && (source.kind === 'spell' || source.kind === 'item'));
+
 /** The speeds of these tokens, by token id: two reads however many there are. */
 export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonly SpeedToken[], rules: unknown): Promise<Map<string, CreatureSpeeds>> {
+  return new Map([...await readMovers(db, campaignId, tokens, rules)].map(([id, m]) => [id, m.speeds]));
+}
+
+/** The speeds of these tokens and what keeps them in the air, by token id. */
+export async function readMovers(db: Db, campaignId: string, tokens: readonly SpeedToken[], rules: unknown): Promise<Map<string, { speeds: CreatureSpeeds; flight: Flight }>> {
   const characterIds = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
   const characters = characterIds.length
     ? await db.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, gameSystem: true, data: true } })
@@ -112,18 +132,54 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
     const form = typeof formId === 'string' ? forms.get(formId) : undefined;
     const effects = on.flatMap((r) => readEffects([r.effect]) ?? []);
     // A stored form whose creature is gone from the library keeps the sheet's speeds but no load: in a form there is no gear.
-    return [token.id, form ? speedsOf({ ...token, statBlock: form as Record<string, unknown> }, null, effects, rules, tracks) : speedsOf(token, character, effects, rules, tracks && typeof formId !== 'string')];
+    const body = form ? { ...token, statBlock: form as Record<string, unknown> } : token;
+    const own = form ? null : character;
+    const speedsWith = (conditions: string[]) => speedsOf({ ...body, conditions }, own, effects, rules, form ? tracks : tracks && typeof formId !== 'string');
+    const line = own ? null : (body.statBlock as { speed?: unknown } | null | undefined)?.speed;
+    const sheet = own?.gameSystem === 'FIFTH_EDITION' ? sheetAsRead(own.gameSystem, own.data) : undefined;
+    return [token.id, {
+      speeds: speedsWith(token.conditions ?? []),
+      flight: {
+        flyFt: speedsWith([]).fly,
+        hovers: typeof line === 'string' && /\bhover/i.test(line),
+        byMagic: fliesByMagic(collectModifiers({ ...(sheet !== undefined && { sheet }), applied: effects })),
+      },
+    }];
   }));
 }
 
 /**
- * The speed a turn's budget is made of: the best of walking, flying and
- * burrowing; while climbing or swimming that speed where the creature has
- * one, else the walking speed (each foot then costs one more,
- * utils/movementCost.ts moveIsSlowed). null: unknown, no limit.
+ * The speed a turn's budget is made of: the one of the kind chosen (`moving`), the walking speed where the creature has
+ * none of that kind (climbing and swimming then cost one more a foot, utils/movementCost.ts moveIsSlowed); with nothing
+ * chosen the best it has. null: unknown, no limit. What a move may use is moveKinds'.
  */
-export function turnSpeed(speeds: CreatureSpeeds, moving: 'climb' | 'swim' | undefined): number | null {
+export function turnSpeed(speeds: CreatureSpeeds, moving: MoveMode | undefined): number | null {
   if (moving) return speeds[moving] ?? speeds.walk;
-  const known = [speeds.walk, speeds.fly, speeds.burrow].filter((feet): feet is number => feet !== null);
+  const known = Object.values(speeds).filter((feet): feet is number => feet !== null);
   return known.length ? Math.max(...known) : null;
+}
+
+/** One way to count a move: the speed it uses (null: unknown, no limit) and whether each foot costs one more. */
+export interface MoveKind { kind: MoveMode; speed: number | null; slowed: boolean }
+
+/** The order the speeds are tried in where the kind is not chosen, or the one chosen does not reach. */
+const TRIED: readonly MoveMode[] = ['walk', 'fly', 'burrow', 'climb', 'swim'];
+
+/**
+ * The kinds a move may be counted as, the one chosen first (SRD 5.1, Using Different Speeds: what is left of each is its
+ * speed less the feet moved already). A move another speed allows is counted as that one, never refused. Two exceptions:
+ * - A prone creature only crawls (SRD 5.1, Being Prone), at its walking speed.
+ * - Climbing or swimming does not fall back on walking: a wall is not walked up, and the extra foot would never count.
+ */
+export function moveKinds(speeds: CreatureSpeeds, moving: MoveMode | undefined, conditions: readonly string[] | null | undefined): MoveKind[] {
+  const of = (kind: MoveMode, speed: number | null): MoveKind => ({ kind, speed, slowed: moveIsSlowed(kind, speeds, conditions) });
+  const harder = moving === 'climb' || moving === 'swim';
+  const chosen = harder ? [of(moving, speeds[moving] ?? speeds.walk)] : [];
+  if (conditions?.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'prone')) {
+    return harder ? chosen : [of('walk', standUpSpeedFt(speeds.walk, turnSpeed(speeds, undefined)))];
+  }
+  const rest = TRIED.filter((kind) => speeds[kind] !== null && !(harder && (kind === moving || kind === 'walk')));
+  if (moving && !harder) rest.sort((a, b) => Number(b === moving) - Number(a === moving));
+  const all = [...chosen, ...rest.map((kind) => of(kind, speeds[kind]))];
+  return all.length ? all : [of(moving ?? 'walk', null)];
 }

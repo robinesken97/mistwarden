@@ -344,8 +344,8 @@ export interface CombatEvent {
   action?: { name: string };
   /** Server only: the attack is a melee weapon's, by the range its request names. */
   melee?: true;
-  /** GMs only: the follow-ups offered to the attacker for a cost (rules/effects/model.ts Trigger `cost`), by name, and whether they were taken and paid. */
-  offered?: Array<{ name: string; paid: boolean }>;
+  /** GMs only: the follow-ups offered to the attacker for a cost (rules/effects/model.ts Trigger `cost`), by name, and whether they were taken and their cost spent. */
+  offered?: Array<{ name: string; spent: boolean }>;
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
   options?: string[];
   onSuccess?: CombatOnSuccess;

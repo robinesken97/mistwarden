@@ -326,7 +326,10 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     if (!value) return null;
     const given = [...rollReasons(sel, mods, tags), ...more];
     const byTrait = traitReasons(token.statBlock, sel, tags, given);
-    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...given, ...byTrait] });
+    // Conditions only the GM knows of stay out of a save a player reads, as skillCheck keeps them out of a check.
+    const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
+    const conditions = (Array.isArray(token.conditions) ? token.conditions : []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
+    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions, extra: [...given, ...byTrait] });
     return {
       traits: byTrait.map((r) => r.label), bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
       statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null },

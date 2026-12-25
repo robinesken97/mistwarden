@@ -14,7 +14,7 @@
 import { useMemo } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignMap, Token } from '@/types';
-import { difficultCellSet, moveIsSlowed, type Cell, type MoveRules } from '@/utils/movementCost';
+import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 
 /** The feet a combatant moved this turn and whether it took Dash; null outside an active fight or for a token not in it. */
@@ -22,11 +22,13 @@ export interface TurnMovement {
   movedFt: number;
   /** The feet it may move this turn, Dash counted; null where this viewer is not told or the speed is not known. */
   budgetFt: number | null;
+  /** The walking speed, which standing up is reckoned from; null where this viewer is not told or it is not known. */
+  walkFt: number | null;
   dashed: boolean;
   /** How many times (TurnEconomy.dashes). */
   dashes: number;
-  /** Climbing or swimming this turn (TurnEconomy.moving), null walking. */
-  moving: 'climb' | 'swim' | null;
+  /** The kind of move chosen this turn (TurnEconomy.moving), null for none. */
+  moving: MoveMode | null;
   /** Surprised (CombatantEntry.surprised). */
   surprised: boolean;
   /** The turn's action and bonus action as the server marks them. */
@@ -42,13 +44,14 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
     return entry ? (entry.economy?.movementFt ?? 0) : null;
   });
   const budgetFt = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.budgetFt ?? null : null));
+  const walkFt = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.walkFt ?? null : null));
   const dashed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashed === true : false));
   const dashes = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashes ?? 1 : 1));
   const moving = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving ?? null : null));
   const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
   const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
-  return movedFt === null ? null : { movedFt, budgetFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed };
+  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */

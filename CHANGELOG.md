@@ -23,6 +23,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (light on Perception, on the server)
 - On a map with dynamic lighting, dim light gives disadvantage on Perception against what stands in it, worked out for each creature that looks, with its own darkvision, blindsight and truesight: in the passive scores the DM compares with a hiding creature's Stealth, in who would be surprised, and in the new server event `check.roll`, which rolls any skill check with its bonus worked out by the server. For a creature hiding in darkness the DM is told that it could only be heard. No screen uses the event yet.
 
+### Changed (asset tags)
+- An asset's tags are shown to its uploader, the DM of its campaign and administrators, and to everyone for a global asset. Other members see the asset without them, and the library's search does not find it by them.
+
+### Changed (movement by kind of speed, other creatures' spaces, height and reach)
+- While the feet moved are counted: a creature with several speeds has what is left of each, and standing up costs half its walking speed. A move cannot end in another creature's space, which is difficult terrain on the way; a change of elevation costs its feet. The DM is told when a flying creature falls. Opportunity attacks count the reach of the character's weapon and the height, and need a creature that notices the mover.
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
 
@@ -52,6 +58,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (Stealth and surprise, on the server)
 - The server rolls a creature's Stealth in secret and, for the DM alone, compares it with everyone's passive Perception and names who would be surprised when the fight starts. It only answers: the DM decides. No screen uses it yet.
+
+### Added (the DM asks for a check, on the server)
+- The DM can ask several creatures at once for an ability check, a skill check (also with another ability, such as Strength (Intimidation)) or a saving throw. Each player answers with one roll, and with a DC the server says whether the group succeeded. There is no screen for it yet.
 
 ### Added (diseases, poisons and madness)
 - The DM can put the SRD's sample diseases, sample poisons and madness on a creature and step a disease or poison on (server events `affliction.apply` and `affliction.advance`; no screen yet).

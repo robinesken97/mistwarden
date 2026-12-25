@@ -31,7 +31,7 @@ import {
 } from '../validators/documents';
 import {
   canReadAsset, type AssetAccessFacts, canPlaceAssetAtScope, mayChangeAsset, mapPictureAssetIdsHiddenFrom,
-  assetChangeFactsFor,
+  assetChangeFactsFor, assetTagReaderFor, readableTagsWhere, withReadableTags,
 } from '../services/permissions';
 import { assetUsageFor } from '../services/assetUsage';
 import { mayRemoveAsset } from '../services/assetRemoval';
@@ -117,7 +117,8 @@ export const uploadLimiter = rateLimit({
  * What a client is told about an asset. Selected, not included: where a file
  * sits on the server is the server's business, so filePath and thumbnailPath
  * stay out of every response, the one that creates or changes the row
- * included.
+ * included. The tags are not everyone's who may read the asset: a response
+ * that can reach someone else goes through withReadableTags.
  */
 const ASSET_PUBLIC_SELECT = {
   id: true,
@@ -292,6 +293,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       where.scope = scope;
     }
 
+    const isAdmin = req.session.platformRole === 'ADMIN';
+    const facts = isAdmin ? undefined : await assetChangeFactsFor(userId);
+    const tagReader = await assetTagReaderFor(userId, isAdmin, facts);
+
     // Conditions that must all hold, each with an OR of its own: the search
     // and the map pictures kept from a member.
     const conditions: Prisma.AssetWhereInput[] = [];
@@ -301,14 +306,19 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     // Prisma matches an array's items by exact case, so the spellings of the
     // tag in use are looked up first (Dragon, dragon), a handful at most, and
     // matched as they are; the visibility rules below then apply as to any
-    // filter. In AND, as those rules use OR.
+    // filter. In AND, as those rules use OR. A tag counts only on an asset
+    // whose tags the caller is sent, so neither the rows nor their count tell
+    // of one that is kept from them.
     if (search) {
+      const readable = readableTagsWhere(tagReader);
       const spellings = await prisma.$queryRaw<Array<{ tag: string }>>`
-        SELECT DISTINCT tag FROM "Asset", unnest(tags) AS tag WHERE lower(tag) = lower(${search})`;
+        SELECT DISTINCT tag FROM "Asset", unnest(tags) AS tag
+        WHERE lower(tag) = lower(${search})
+          AND (${tagReader === null} OR scope = 'GLOBAL' OR "uploadedById" = ${userId} OR "campaignId" = ANY(${[...(tagReader?.runs ?? [])]}::text[]))`;
       conditions.push({
         OR: [
           { name: { contains: escapeLikePattern(search), mode: 'insensitive' } },
-          ...(spellings.length > 0 ? [{ tags: { hasSome: spellings.map((row) => row.tag) } }] : []),
+          ...(spellings.length > 0 ? [{ AND: [{ tags: { hasSome: spellings.map((row) => row.tag) } }, readable] }] : []),
         ],
       });
     }
@@ -332,15 +342,13 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       if (hidden.length > 0) conditions.push({ OR: [{ scope: { not: 'CAMPAIGN' } }, { id: { notIn: hidden } }] });
     };
 
-    // Campaign filter
-    const isAdmin = req.session.platformRole === 'ADMIN';
-
     // Admin-only: filter by uploader. `none` lists the assets whose uploader's
     // account was deleted, which with no campaign are readable by admins alone.
     if (uploadedBy && isAdmin) {
       where.uploadedById = uploadedBy === 'none' ? null : uploadedBy;
     }
 
+    // Campaign filter
     if (campaignId) {
       // Admin bypasses membership check, and is shown the whole library.
       if (!isAdmin) {
@@ -400,9 +408,8 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     // Each says whether the caller may delete it, move it out of its scope,
     // or rewrite it if it is a document, by the rule those routes apply, so a
     // page offers those controls exactly when they would be taken.
-    const facts = isAdmin ? undefined : await assetChangeFactsFor(userId);
     const assets = await Promise.all(
-      rows.map(async (asset) => ({ ...asset, canChange: await mayChangeAsset(asset, userId, isAdmin, facts) }))
+      rows.map(async (asset) => ({ ...withReadableTags(asset, tagReader), canChange: await mayChangeAsset(asset, userId, isAdmin, facts) }))
     );
 
     return res.json({
@@ -890,6 +897,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    const shown = withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
+
     // Which campaign an asset is in is for its members. A reader whose
     // campaign uses the asset, or who was shared a document, is told neither
     // its name nor its id.
@@ -898,10 +907,10 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         where: { userId_campaignId: { userId, campaignId: asset.campaign.id } },
         select: { userId: true },
       });
-      if (!member) return res.json({ asset: { ...asset, campaign: null, campaignId: null } });
+      if (!member) return res.json({ asset: { ...shown, campaign: null, campaignId: null } });
     }
 
-    return res.json({ asset });
+    return res.json({ asset: shown });
   } catch (error) {
     logger.error('Error fetching asset', { err: error });
     return res.status(500).json({
@@ -2037,7 +2046,9 @@ router.patch('/:id/scope', authenticated, async (req: AuthenticatedRequest, res:
     // As the list says of each asset, so the Asset Library can keep offering
     // Delete and Move by the server's rule once the asset is somewhere new.
     const canChange = await mayChangeAsset(updated, userId, isAdmin);
-    return res.json({ message: 'Asset scope updated successfully', asset: { ...updated, canChange } });
+    // A DM can move token art to a table where they only play: its tags are that table's DM's from then on.
+    const shown = withReadableTags(updated, await assetTagReaderFor(userId, isAdmin));
+    return res.json({ message: 'Asset scope updated successfully', asset: { ...shown, canChange } });
   } catch (error) {
     logger.error('Error updating asset scope', { err: error });
     return res.status(500).json({
