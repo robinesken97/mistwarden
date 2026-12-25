@@ -160,6 +160,38 @@ describe('effect schemas', () => {
     expect(fifthEditionCharacterDataSchema.safeParse(active(21)).success).toBe(false);
   });
 
+  describe('a bonus action attack, shove or grapple as data', () => {
+    const ok = (modifier: unknown) => modifierSchema.safeParse(modifier).success;
+    const hook = (value: unknown) => ok({ kind: 'bonusAttack', hook: value });
+    it('takes each event with what it opens, and keeps it as it is', () => {
+      const whole = { kind: 'bonusAttack', hook: { on: 'attackAction', with: [{ names: ['glaive', 'halberd'], properties: ['heavy'] }, { kind: 'unarmed' }], unlock: { do: 'attack', with: [{ hands: 1, melee: true }], dice: { count: 1, sides: 4 } } } };
+      expect(modifierSchema.parse(whole)).toEqual(whole);
+      expect(hook({ on: 'meleeCritOrZero', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'hit', with: [{ kind: 'improvised' }], unlock: { do: 'grapple' } })).toBe(true);
+      expect(hook({ on: 'dash', unlock: { do: 'attack', straight: { damage: 5 } } })).toBe(true);
+      expect(hook({ on: 'dash', unlock: { do: 'shove', straight: { push: 10 } } })).toBe(true);
+      expect(ok({ kind: 'bonusAction', does: ['dash', 'disengage', 'hide'] })).toBe(true);
+    });
+    it.each<[string, unknown]>([
+      ['an unknown event', { on: 'jump', unlock: { do: 'attack' } }],
+      ['a weapon named by nothing', { on: 'hit', with: [{}], unlock: { do: 'attack' } }],
+      ['no weapon in the list', { on: 'hit', with: [], unlock: { do: 'attack' } }],
+      ['five weapons', { on: 'hit', with: Array(5).fill({ melee: true }), unlock: { do: 'attack' } }],
+      ['a property that is none', { on: 'hit', with: [{ properties: ['shiny'] }], unlock: { do: 'attack' } }],
+      ['dice past the limit', { on: 'hit', unlock: { do: 'attack', dice: { count: 5, sides: 4 } } }],
+      ['dice for the straight walk', { on: 'dash', unlock: { do: 'attack', straight: { damage: '1d6' } } }],
+      ['21 damage for the straight walk', { on: 'dash', unlock: { do: 'attack', straight: { damage: 21 } } }],
+      ['another push', { on: 'dash', unlock: { do: 'shove', straight: { push: 30 } } }],
+      ['a straight walk without Dash', { on: 'hit', unlock: { do: 'attack', straight: { damage: 5 } } }],
+      ['a weapon for Dash', { on: 'dash', with: [{ melee: true }], unlock: { do: 'attack' } }],
+      ['a field it does not know', { on: 'hit', unlock: { do: 'attack' }, twice: true }],
+    ])('refuses %s', (_name, value) => { expect(hook(value)).toBe(false); });
+    it('refuses another action as a bonus action', () => {
+      expect(ok({ kind: 'bonusAction', does: ['dodge'] })).toBe(false);
+      expect(ok({ kind: 'bonusAction', does: [] })).toBe(false);
+    });
+  });
+
   it('refuses an effect past its size', () => {
     const modifiers = Array.from({ length: 20 }, () => ({ kind: 'conditionImmunity', conditions: Array.from({ length: 15 }, () => 'x'.repeat(30)) }));
     expect(effectSchema.safeParse({ name: 'Big', source: { kind: 'manual', name: 'Big' }, modifiers }).success).toBe(false);

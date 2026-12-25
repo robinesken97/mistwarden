@@ -15,10 +15,11 @@
  * action spell cast against the rule is still a bonus action spell to the next one.
  */
 
-import type { CountedAct, TurnEconomy } from '../websocket/initiativeState';
+import type { CountedAct, OpenBonus, StraightWalk, TurnEconomy } from '../websocket/initiativeState';
+import { isUnlockedAttack, STRAIGHT_FT, type AttackFacts, type BonusUnlock } from '../utils/rules/effects/bonusAttacks';
 
-/** What gives a bonus attack: two-weapon fighting, or a feature. */
-export const BONUS_ATTACKS = ['offHand', 'martialArts', 'flurry', 'frenzy', 'feature'] as const;
+/** What gives a bonus attack: two-weapon fighting, or a feature; `unlocked`: one that something done this turn opened (openBonuses). */
+export const BONUS_ATTACKS = ['offHand', 'martialArts', 'flurry', 'frenzy', 'feature', 'unlocked'] as const;
 export type BonusAttack = (typeof BONUS_ATTACKS)[number];
 
 /** What a request takes of the turn. */
@@ -37,7 +38,7 @@ export type TurnCost =
   }
   /** Part of the Multiattack that is no attack ("can use its Frightful Presence"): it opens the action and takes no attack. */
   | { kind: 'multiattackUse'; count: number | null; multi: true }
-  | { kind: 'bonusAttack'; by: BonusAttack; light?: boolean }
+  | { kind: 'bonusAttack'; by: BonusAttack; light?: boolean; /** Goes with `by` 'unlocked'. */ wants?: UnlockedWish }
   /** A cast: `slot` null where its casting time is not known. `rays`: how many attacks the spell gives, where it says so. */
   | { kind: 'cast'; slot: 'action' | 'bonus' | 'reaction' | null; cantrip: boolean; group?: string; rays?: number; /** A reaction on another creature's turn: the rule of the bonus action spell is for the caster's own. */ offTurn?: boolean }
   /** A later attack of a cast counted this turn. */
@@ -45,7 +46,11 @@ export type TurnCost =
   /** A stat block's action or bonus action that is no attack, or a running spell gone on with: one attack, `group` its group. */
   | { kind: 'slot'; slot: 'action' | 'bonus'; group?: string };
 
-export interface Taking { economy: TurnEconomy; problems: string[] }
+/** An attack, shove or grapple said to be opened this turn: by `feature` where it is named; `all`: the DM's, who knows of every event; `at`: where the token stands. */
+export interface UnlockedWish { do: OpenBonus['do']; feature?: string; attack?: AttackFacts; all: boolean; at?: { x: number; y: number } }
+
+/** `open`: the opened attack, shove or grapple that was taken. */
+export interface Taking { economy: TurnEconomy; problems: string[]; open?: OpenBonus }
 
 /** The record keeps this many: a turn has far fewer, and the DM's has no end. */
 const COUNTED_MAX = 60;
@@ -69,6 +74,39 @@ function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>)
   if (!e.action) return { economy: opened(e, cost, 1), act: { took: 'attack', ...second(e) } };
   return cost.hasted && !e.hasteUsed ? byHaste() : null;
 }
+
+const walkedStraight = (walk: StraightWalk | undefined, e: TurnEconomy, at: UnlockedWish['at']): boolean =>
+  !!walk && walk.feet >= STRAIGHT_FT && walk.acts === (e.counted?.length ?? 0) && (!at || (at.x === walk.at.x && at.y === walk.at.y));
+
+/** What this turn's events have opened and is not taken yet, whether or not the bonus action is still there; without `all`, only what the creature's player may know of. */
+function unlockedNow(e: TurnEconomy, all: boolean, at?: UnlockedWish['at']): OpenBonus[] {
+  const taken = new Set((e.counted ?? []).flatMap((act) => act.unlocked ?? []));
+  const out: OpenBonus[] = [];
+  for (const event of e.events ?? []) {
+    for (const { feature, on, unlock } of event.hooks) {
+      const hidden = event.hidden?.includes(on) === true;
+      if (!event.on.includes(on) || (hidden && !all) || taken.has(feature)) continue;
+      // The Dash itself, taken with the action and not taken back.
+      if (on === 'dash' && !e.taken?.some((t) => t.action === 'dash' && !t.bonus)) continue;
+      const straight = 'straight' in unlock && walkedStraight(e.straight, e, at) ? unlock.straight : undefined;
+      const open: OpenBonus = {
+        feature, do: unlock.do, ...(unlock.do === 'attack' && { ...(unlock.with && { with: unlock.with }), ...(unlock.dice && { dice: unlock.dice }) }), ...straight, ...(hidden && { hidden: true as const }),
+      };
+      const same = out.findIndex((o) => JSON.stringify({ ...o, hidden: undefined }) === JSON.stringify({ ...open, hidden: undefined }));
+      if (same < 0) out.push(open);
+      else if (!hidden) out[same] = open;
+    }
+  }
+  return out;
+}
+
+/** What is open to a creature on its turn: nothing once its bonus action is used. */
+export const openBonuses = (e: TurnEconomy, all: boolean, at?: UnlockedWish['at']): OpenBonus[] => (e.bonus ? [] : unlockedNow(e, all, at));
+
+export const NOT_OPEN = 'Nothing this turn has opened that bonus action';
+
+const opensFor = (e: TurnEconomy, wish: UnlockedWish): OpenBonus | undefined =>
+  unlockedNow(e, wish.all, wish.at).find((o) => o.do === wish.do && (!wish.feature || o.feature.toLowerCase() === wish.feature.trim().toLowerCase()) && (!wish.attack || isUnlockedAttack(o as BonusUnlock, wish.attack)));
 
 /** What a bonus attack asks of the turn before it; null where it is met. */
 function bonusNeeds(counted: readonly CountedAct[], by: BonusAttack, light: boolean): string | null {
@@ -121,6 +159,10 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
       if (cost.by === 'flurry' && e.bonusAttacks && e.bonusAttacks.left > 0) {
         return pay({ ...e, bonusAttacks: { ...e.bonusAttacks, left: e.bonusAttacks.left - 1 } }, { took: 'bonus' });
       }
+      if (cost.by === 'unlocked') {
+        const open = cost.wants && opensFor(e, cost.wants);
+        return { ...slotOf('bonus', open ? { unlocked: open.feature } : {}, open ? null : NOT_OPEN), ...(open && { open }) };
+      }
       const done = slotOf('bonus', {}, bonusNeeds(counted, cost.by, cost.light === true));
       return cost.by === 'flurry' && spend && !e.bonus ? { ...done, economy: { ...done.economy, bonusAttacks: { left: 1, of: 2 } } } : done;
     }
@@ -148,6 +190,12 @@ export const giveRayBack = (e: TurnEconomy, group: string): TurnEconomy =>
 /** The turn without the attack or cast `id`, and with what it took; null where it is not on record (taken back already, or an earlier turn's). */
 export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
   const act = e.counted?.find((p) => p.id === id);
+  if (e.events?.some((event) => event.id === id)) {
+    const { events, ...others } = e;
+    const kept = events!.filter((event) => event.id !== id);
+    const without = { ...others, ...(kept.length > 0 && { events: kept }) };
+    return act ? giveBack(without, id) : without;
+  }
   if (!act) return null;
   const { counted: _all, ...rest } = e;
   const counted = e.counted!.filter((p) => p !== act);
@@ -189,7 +237,7 @@ export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?:
   const next = { ...e };
   if (patch.action === false) delete next.attacks;
   if (patch.bonus === false) delete next.bonusAttacks;
-  if (next.counted) next.counted = next.counted.map(({ took, ...p }) => (free(took) ? p : { ...p, ...(took && { took }) }));
+  if (next.counted) next.counted = next.counted.map(({ took, unlocked, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }) }));
   return next;
 }
 

@@ -160,6 +160,8 @@ import { castingSheet } from './spellAbility';
 import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { unlockedDamage } from '../utils/rules/effects/bonusAttacks';
+import { noteOutcome } from './turnEvents';
 import { economyOf, getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -590,6 +592,7 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
   // A copy that could not be kept is no reason to tell the table nothing.
   await keepTold(event.id, [...copies].filter(([userId]) => !gms.has(userId)))
     .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
+  await noteOutcome(io, campaignId, event, copies);
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as AuthenticatedFields;
     const sent = copies.get(userId);
@@ -895,7 +898,7 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
   });
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
   const unseen = member.role === 'GM' && request.secret === true;
-  if (claim && unseen) { claim.cost = null; claim.frenzy = false; }
+  if (claim && unseen) { claim.cost = null; claim.hooks = []; claim.endsWalk = false; claim.frenzy = false; }
   const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, groupThisTurn);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
@@ -918,7 +921,7 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
   const bad = badDice([...(request.kind === 'attack' ? [request.roll.expression] : []), ...(request.kind === 'heal' ? [request.heal.expression] : []), ...(damage ? [damage.expression, ...(damage.parts ?? []).map((p) => p.expression)] : [])]);
   if (bad) return refuse(bad);
   // The last checks: a refusal above spends no reaction and nothing of the turn.
-  const counted = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true as const, warnings: [], undo: null };
+  const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return counted;
   if (counted.undo) await resendInitiativeState(io, campaignId);
   const warnings = [...[warning, charm.warning, raging].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
@@ -952,7 +955,7 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
         await prisma.combatEvent.delete({ where: { id: event.id } });
         return refuse('The healing could not be rolled');
       }
-      if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast, at))) {
+      if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, counted.open && request.damage ? { ...request, damage: unlockedDamage(request.damage, counted.open) } : request, actorSheet, mode, audience, cast, at))) {
         await prisma.combatEvent.delete({ where: { id: event.id } });
         return refuse('The attack could not be rolled');
       }

@@ -55,6 +55,7 @@ import {
   type StateTag,
   type StatTarget,
 } from '../utils/rules/effects/model';
+import { BONUS_ACTION_MOVES, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
@@ -93,6 +94,30 @@ function formulaAt(depth: number): z.ZodType<Formula> {
 export const formulaSchema = formulaAt(0);
 
 const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n) => (DICE_SIDES as readonly number[]).includes(n), { message: `sides must be one of ${DICE_SIDES.join(', ')}` }) });
+
+/** A hook that opens a bonus action attack, shove or grapple (effects/bonusAttacks.ts BonusAttackHook). */
+const weaponMatches = z.array(z.object({
+  kind: z.enum(['unarmed', 'improvised']).optional(),
+  names: z.array(shortText.min(1).max(60)).min(1).max(20).optional(),
+  properties: z.array(z.enum(WEAPON_PROPERTIES)).min(1).max(5).optional(),
+  hands: z.literal(1).optional(),
+  melee: z.literal(true).optional(),
+}).strict().refine((m) => Object.values(m).some((v) => v !== undefined), { message: 'A weapon is named by at least one field' })).min(1).max(4);
+const bonusAttackHook = z.object({
+  on: z.enum(BONUS_EVENTS),
+  with: weaponMatches.optional(),
+  unlock: z.discriminatedUnion('do', [
+    z.object({
+      do: z.literal('attack'), with: weaponMatches.optional(),
+      dice: z.object({ count: whole(1, 4), sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12)]) }).strict().optional(),
+      straight: z.object({ damage: whole(1, 20) }).strict().optional(),
+    }).strict(),
+    z.object({ do: z.literal('shove'), straight: z.object({ push: z.literal(10) }).strict().optional() }).strict(),
+    z.object({ do: z.literal('grapple') }).strict(),
+  ]),
+}).strict()
+  .refine((h) => h.on === 'dash' || !('straight' in h.unlock && h.unlock.straight), { message: 'Only what the Dash action opens counts a straight walk' })
+  .refine((h) => h.on !== 'dash' || !h.with, { message: 'The Dash action is taken with no weapon' });
 
 const ABILITY = ABILITY_KEYS.join('|');
 const STAT_TARGET = new RegExp(
@@ -233,6 +258,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
   // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
   z.object({ kind: z.literal('attackIgnore'), on: z.enum(ATTACK_ONS), ignore: z.enum(ATTACK_IGNORES) }).strict(),
+  // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
+  z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook }).strict(),
+  z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length) }).strict(),
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('defensePierce'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), pierce: z.enum(DEFENSE_PIERCES), when: stateWhen }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
