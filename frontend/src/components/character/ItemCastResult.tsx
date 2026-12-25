@@ -72,7 +72,7 @@ export default function ItemCastResult({ view, lines, campaignId, characterLevel
           {(dc !== undefined || attack !== undefined) && (
             <div className="parts-line mt-3 text-sm">
               <div className="library-row-parts">
-                {dc !== undefined && <span><DcPart dc={dc} ability={linked?.saveAbility ?? undefined} className="text-ink" /></span>}
+                {dc !== undefined && <span><DcPart save dc={dc} ability={linked?.saveAbility ?? undefined} className="text-ink" /></span>}
                 {attack !== undefined && <span className="text-ink">{signed(attack)} to hit</span>}
               </div>
             </div>

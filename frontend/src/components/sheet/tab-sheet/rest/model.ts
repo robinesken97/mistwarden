@@ -22,6 +22,7 @@ import {
   sheetProficiencyBonus,
   type AbilityKey,
   formatModifier,
+  sheetAbilityModifier,
 } from '@/utils/rules/fifthEdition';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import type { SheetCore } from '../../model/core';
@@ -137,7 +138,7 @@ export interface HitDiceView {
 }
 
 export function hitDiceViews(data: FifthEditionCharacterData): HitDiceView[] {
-  const con = data.stats?.constitution?.modifier ?? 0;
+  const con = sheetAbilityModifier(data, 'constitution');
   return (data.hitDice ?? []).map((hd, index) => {
     const die = hitDieExpression(hd, con);
     return {

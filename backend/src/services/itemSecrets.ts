@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-26.
 /**
  * Items their player does not know yet. The sheet holds only what the player may know: a row with the name and notes the
- * DM wrote, and no library link, rarity, price, charges, attunement or bonus. What the item truly is lies in ItemSecret,
+ * DM wrote, and no library link, rarity, price, charges, attunement, bonus or effects but those the instance maps to the
+ * name the player reads, as on any row of that name. What the item truly is lies in ItemSecret,
  * which this file and itemCurses.ts alone read, for the DM alone. So no payload has anything to leave out, and the player's own browser
  * works out attacks and armor from what the player knows.
  *
@@ -29,6 +30,8 @@ import { formatModifier } from '../utils/rules/fifthEdition';
 import type { RowCurse } from '../utils/rules/itemUse';
 import { weaponBonus } from '../utils/rules/effects/attacks';
 import { isBaseDependent, itemFamilyOf } from '../utils/rules/effects/itemVariants';
+import { readEffects } from '../utils/rules/effects/model';
+import { withItemEffects, type MappingRow } from '../utils/rules/effects/resync';
 import { itemMappingKey, SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import {
   GiveUnidentifiedSchema, IdentifySchema, MakeUnidentifiedSchema, type Curse, type IdentifyAsk, type IdentifyWay, type Unidentified,
@@ -38,6 +41,7 @@ import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { sendChatMessage } from './chat';
 import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, summary, type Refusal } from './itemGive';
 import { addCurse, curseOf, curseOfGift, curseView, libraryNameOf, shownCurse, takeCurseOf, toGms } from './itemCurses';
+import { mappingRows } from './featureMappings';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
 import { identifyTellsCurse } from './srdCurses';
@@ -65,7 +69,7 @@ function notCounted(row: Row): string[] {
   const bonus = typeof armor.bonus === 'number' ? armor.bonus : weaponBonus(name, { bonus: typeof row.bonus === 'number' ? row.bonus : null });
   return [
     ...(bonus ? [`${formatModifier(bonus)} not counted`] : []),
-    ...(SRD_FEATURES[itemMappingKey(name)] || row.acBonus ? ['effects not counted'] : []),
+    ...(readEffects(row.effects) || SRD_FEATURES[itemMappingKey(name)] || row.acBonus ? ['effects not counted'] : []),
     ...(row.charges ? ['charges not counted'] : []),
   ];
 }
@@ -122,12 +126,12 @@ async function plainItem(campaignId: string, looksLike: string | undefined): Pro
 }
 
 /** What stands on the sheet instead of the true row: the DM's words on the plain item it looks like, or on nothing but a weight. */
-function visibleRow({ name, notes }: Unidentified, plain: ItemTemplate | null, trueRow: Row): Row {
+function visibleRow({ name, notes }: Unidentified, plain: ItemTemplate | null, trueRow: Row, mappings: readonly MappingRow[]): Row {
   const { quantity: _one, ...looks } = plain
     ? inventoryRowFrom(plain, 1) as Row
     : { ...kept(trueRow, ['weight']), equippable: trueRow.equippable === true, equipped: false } as Row;
   // A row may hold no quantity at all: then neither does the one in its place.
-  return { ...looks, name, ...kept(trueRow, ['quantity']), ...(notes && { notes }) };
+  return withItemEffects({ ...looks, name, ...kept(trueRow, ['quantity']), ...(notes && { notes }) }, mappings);
 }
 
 const addSecret = (tx: Prisma.TransactionClient, campaignId: string, characterId: string, visibleName: string, trueRow: Row) =>
@@ -145,9 +149,10 @@ export async function giveUnidentified(campaignId: string, characterId: string, 
   if (curse && 'status' in curse) return curse;
   const looks = await plainItem(campaignId, parsed.data.unidentified.looksLike);
   if ('status' in looks) return looks;
+  const mappings = await mappingRows();
 
   return changeInventory(campaignId, characterId, async (inventory, tx) => {
-    inventory.push(visibleRow(parsed.data.unidentified, looks.plain, planned.row));
+    inventory.push(visibleRow(parsed.data.unidentified, looks.plain, planned.row, mappings));
     const secret = await addSecret(tx, campaignId, characterId, parsed.data.unidentified.name, { ...planned.row, ...(curse && { curse }) });
     return { body: { message: 'Item given', added: true, quantity: planned.row.quantity, secret: viewOf(secret, inventory) } };
   });
@@ -162,6 +167,7 @@ export async function makeUnidentified(campaignId: string, characterId: string, 
   if (refusal) return refusal;
   const looks = await plainItem(campaignId, unidentified.looksLike);
   if ('status' in looks) return looks;
+  const mappings = await mappingRows();
 
   return changeInventory(campaignId, characterId, async (inventory, tx, sheet) => {
     const row = inventory[inventoryIndex];
@@ -178,7 +184,7 @@ export async function makeUnidentified(campaignId: string, characterId: string, 
     if (said && 'status' in said) return said;
     const hidden = await takeCurseOf(tx, campaignId, characterId, inventory, row);
     const curse = unidentified.curse === undefined ? hidden ?? curseOfGift(itemName, undefined) as Curse | null : said;
-    inventory[inventoryIndex] = { ...visibleRow(unidentified, looks.plain, row), ...kept(row, ['equipped', 'hand']) };
+    inventory[inventoryIndex] = { ...visibleRow(unidentified, looks.plain, row, mappings), ...kept(row, ['equipped', 'hand']) };
     const secret = await addSecret(tx, campaignId, characterId, unidentified.name, { ...row, ...(curse && { curse }) });
     return { body: { message: PLAYER_HAD_SEEN, playerHadSeen: true, secret: viewOf(secret, inventory), typedAttacks: typedAttacks(sheet, inventoryIndex) } };
   });
@@ -228,12 +234,15 @@ export async function identifyItem(campaignId: string, characterId: string, secr
   const asked = parsed.data;
   const refusal = await characterRefusal(campaignId, characterId);
   if (refusal) return refusal;
+  const mappings = await mappingRows();
 
   return changeInventory(campaignId, characterId, async (inventory, tx, sheet) => {
     const own = { id: secretId, campaignId, characterId, kind: 'unidentified' };
     const secret = await tx.itemSecret.findFirst({ where: own });
     if (!secret) return outcome(409, 'Conflict', ALREADY_IDENTIFIED);
-    const { curse: _hidden, ...trueRow } = rec(secret.trueRow);
+    const { curse: _hidden, ...known } = rec(secret.trueRow);
+    // Mapped since it was given: its effects come with its name.
+    const trueRow = withItemEffects(known, mappings);
     const hidden = curseOf(secret);
     const index = 'inventoryIndex' in asked ? asked.inventoryIndex : inventory.length;
     const onSheet = 'inventoryIndex' in asked ? rec(inventory[index]) : null;

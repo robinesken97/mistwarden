@@ -40,6 +40,16 @@ describe('spellHeal', () => {
   it('Supreme Healing puts the dice at their highest and names it: 16+3+4', () => {
     expect(spellHeal({ ...cure, slotLevel: 2, abilityMod: 3, mods: mods(['Disciple of Life', 'Supreme Healing']) })).toMatchObject({ expression: '16+3+4', maximizedBy: 'Supreme Healing' });
   });
+  it('a DM\'s own feature adds a formula of the sheet, and counts the dice at their highest only on a creature shown as down', () => {
+    const own = [
+      { kind: 'spellMod' as const, mod: { do: 'heal' as const, flat: 0, amount: { proficiency: true as const }, to: 'target' as const } },
+      { kind: 'spellMod' as const, mod: { do: 'maximize' as const, on: 'healing' as const, atZeroHp: true as const } },
+    ].map((modifier) => ({ source: { kind: 'feature' as const, name: 'Test Mercy' }, effectName: 'Test Mercy', modifier }));
+    const cast = (targetDown?: boolean) => spellHeal({ ...cure, slotLevel: 2, abilityMod: 3, mods: own, data: cleric([]), targetDown });
+    expect(cast()).toMatchObject({ expression: '2d8+3+6', terms: [{ label: 'Test Mercy', amount: 6 }] });
+    expect(cast()).not.toHaveProperty('maximizedBy');
+    expect(cast(true)).toMatchObject({ expression: '16+3+6', maximizedBy: 'Test Mercy' });
+  });
   it('without a feature it is the dice and the modifier; a negative modifier subtracts', () => {
     expect(spellHeal({ ...cure, slotLevel: 1, abilityMod: 3, mods: [] })?.expression).toBe('1d8+3');
     expect(spellHeal({ ...cure, abilityMod: -1, mods: [] })?.expression).toBe('1d8-1');

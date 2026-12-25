@@ -158,6 +158,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { gmMode, openGmTab, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
@@ -222,7 +223,7 @@ async function biteBothWays() {
   render(<MapCanvas />);
   show(wolf());
   fireEvent.contextMenu(surface(), square(0, 19));
-  fireEvent.click(screen.getByText('Roll...'));
+  fireEvent.click(menuRow('Roll'));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Bite \(Attack \+4\)/ })); });
   act(() => { useStatBlockCards.getState().open('tok-wolf'); });
   const card = screen.getByRole('region', { name: 'Wolf stat block' });
@@ -299,7 +300,7 @@ const EDITS: Array<[string, string, () => void]> = [
 function fromMenu(item: string) {
   show(token('tok-lich', 0, 19));
   fireEvent.contextMenu(surface(), square(0, 19));
-  fireEvent.click(screen.getByText(item));
+  fireEvent.click(menuRow(item));
 }
 
 /** What the GM does on the map that goes over REST, and the request it sends: its map id is the second argument. */
@@ -307,7 +308,7 @@ const REQUESTS: Array<[string, () => ReturnType<typeof vi.fn>, () => Promise<voi
   ['hiding a token', () => h.updateToken, () => fromMenu('Hide from Players')],
   ['obscuring a token', () => h.updateToken, () => fromMenu('Obscure Identity')],
   ['turning a token', () => h.updateToken, () => fromMenu('Rotate Right')],
-  ['duplicating a token', () => h.addToken, () => fromMenu('Duplicate Token')],
+  ['duplicating a token', () => h.addToken, () => fromMenu('Duplicate')],
   ['removing a token', () => h.deleteToken, async () => {
     fromMenu('Remove from Map');
     await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Remove/ })); });
@@ -448,9 +449,9 @@ describe('on a map being prepared', () => {
     render(<MapCanvas />);
     show(token('tok-lich', 0, 19));
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Roll...'));
+    fireEvent.click(menuRow('Roll'));
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
-    await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
+    await act(async () => { fireEvent.click(within(screen.getByPlaceholderText('e.g. 2d6+3').closest<HTMLElement>('div.fixed')!).getByTitle('Roll')); });
     expect(sentOf('dice.roll')).toEqual([expect.objectContaining({ expression: '1d20', secret: true, tokenId: 'tok-lich', mapId: 'map-prepared' })]);
   });
 });
@@ -512,9 +513,9 @@ describe("on the table's map", () => {
     render(<MapCanvas />);
     show(token('tok-lich', 0, 19));
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Roll...'));
+    fireEvent.click(menuRow('Roll'));
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
-    await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
+    await act(async () => { fireEvent.click(within(screen.getByPlaceholderText('e.g. 2d6+3').closest<HTMLElement>('div.fixed')!).getByTitle('Roll')); });
     const [roll] = sentOf('dice.roll') as Array<{ secret?: boolean }>;
     expect(roll).not.toHaveProperty('secret');
     expect(roll).toEqual(expect.objectContaining({ tokenId: 'tok-lich', mapId: 'map-table' }));

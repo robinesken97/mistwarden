@@ -7,7 +7,7 @@
 import React, { useEffect, useEffectEvent, useState } from 'react';
 import { CharacterSheetProps } from '../types';
 import type { CharacterData } from '../../../types';
-import { FifthEditionCharacterView } from './FifthEditionCharacterView';
+import Sheet from '@/components/sheet/Sheet';
 import { FifthEditionCharacterEditor } from './FifthEditionCharacterEditor';
 
 /**
@@ -53,8 +53,12 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
     );
   }
 
-  // View mode - pass a callback to switch to edit mode
-  return <FifthEditionCharacterView character={character} printable={printable} onEdit={() => setCurrentMode('edit')} />;
+  // View mode: the sheet as everywhere else, in its panel's form, with a way back into the editor. It scrolls inside its own box.
+  return (
+    <div className="mx-auto h-[calc(100dvh-10rem)] min-h-[32rem] max-w-[30rem] overflow-hidden rounded-2xl border border-float-edge">
+      <Sheet character={character} printable={printable} onEdit={() => setCurrentMode('edit')} />
+    </div>
+  );
 };
 
 export default FifthEditionCharacterSheet;

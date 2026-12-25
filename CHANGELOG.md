@@ -8,6 +8,53 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The paper has the app's type, heads and boxes in black, with the app's symbols beside abilities, saves, skills, attacks, damage, features, items, conditions and spells. The same things are printed as before.
 - The print page has one row of choices, one **Print** button, and **Form PDF** behind "...". On a narrow screen the spell cards scroll inside the paper.
 
+### Changed (the character sheet on its own page)
+- The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
+- Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
+
+### Added (what a DM's own features and spells can say, server and rules)
+- **Resistances** can hold against damage from spells alone, on a creature or from an aura.
+- **Spell modifiers** can add dice, count once a cast (the first ray of several), heal by a formula, and put healing dice at their highest on a creature shown as down alone.
+- **Auras** can give advantage on attacks against who is in them, hinder saves, change initiative, stop a creature or speed it up for the turn it starts there, and deal damage or give temporary hit points as a turn starts or ends. Damage reaches creatures without a sheet too. While its holder is hidden, players read neither the aura's name, a reason on a roll nor a line of it; what stops them or changes their initiative stands on the sheet as an "Aura" from "Unknown", and such an initiative roll is a secret one.
+- **Crit dice, damage rerolls and a bonus to weapon damage** can be for one damage type.
+- **A spell of the DM's own** can hold up to six effects; the Apply effect dialog offers them by name. No SRD feature changes, and nothing here has a form to fill in yet.
+
+### Added (doors, scenes and objects on the map)
+- The Walls tab makes a door **Secret** (a wall to the players while it is shut, with a **Find DC**) or **Stuck**, and gives it a **Break DC** of its own. The DM's map marks both. **Who notices?** in the door's menu says which characters would see it in passing, and a card tells the DM as one comes near.
+- The scene's conditions the players know of stand in the top bar beside the time of day.
+- The token editor has **Substance** for an object: what it is made of, its Armor Class, damage threshold and DC to break it, whether areas hit it, and the hit points the rules suggest.
+- Moving a grappler takes the grappled creature along. **Take along** in its token menu switches that off, and the measured path counts the double cost.
+
+### Fixed (what the map draws)
+- A fog cloud on a lit map hides what lies in it and behind it on a player's screen, as the server's rule has it.
+- The DM's player preview draws a secret door as a wall and a locked one as a closed one, and gives a token with a hidden name the hit points its player is sent, without the link to its sheet.
+
+### Changed (the Library's editors)
+- Creating and editing an item, spell, creature or token template happens in one window each, grouped under heads; Give item and the delete and reset questions match. A picker list without groups has a head with its count, and more pickers name the character under the title.
+
+### Changed (the menus on the map)
+- The token's and the door's menu look like the app's other menus: a symbol before each entry, hairlines between groups, a check mark on what is on. The token menu is shorter: **Rotate**, **Size**, **Height**, **Move to Map**, **Players see** and **More** open submenus, and it offers **Apply effect**.
+- A saving throw's DC has the shield with the check before it wherever it shows; an ability check's DC keeps the target.
+
+### Added (items on the sheet at the table)
+- In the sheet's Inventory, a healer's kit and an antitoxin have **Use on** with a target, basic poison has **Coat a weapon**, and **Ask DM** in a row's "..." asks what an item is. The server counts the use.
+- The DM reads there what an unidentified item truly is and which curse its player does not know of, and can identify it, set, change, reveal, lift or remove a curse, and forget the entry. Players are sent none of it.
+- A curse that has shown itself is written on its row. An opened row shows at most three buttons, the others stand in its "...".
+
+### Added (the DM's tools in the initiative panel)
+- The **...** menu of the Initiative tab has **Ask for a check**, **Compare Stealth**, **Award XP** (in a campaign that levels by XP, and offered once as a fight ends) and **Roll for all as groups**, one roll for identical creatures and none for the players' characters. The Start combat window comes with the surprised creatures switched on and says why. With an encounter budget stored, a line over Start combat says how hard the fight is.
+- **Make DM** stands in a member's menu in the Party tab too.
+
+### Added (effects on an item, on the server)
+- **Any item can carry effects**, as a feature does: they count while it is equipped (and attuned, where it asks), and an instance's mapping for an item reaches it when it is given or added, or with a feature re-sync. An unidentified item has none until it is identified. **Gauntlets of Ogre Power, Headband of Intellect, Amulet of Health, the Belts of Giant Strength** (named with their giant) and the **Belt of Dwarvenkind** change their score, on the ability tiles, checks, carrying capacity, Hit Dice and the printed sheet too; reading one of the six **Manuals and Tomes** raises its score by 2 and uses it up. No screen offers the reading yet.
+- On a sheet from before the boxes for other bonuses, an item that raises a score no longer cancels itself in saves, skills and initiative, and the editor no longer saves it as a penalty.
+
+### Added (what features do, on the sheet)
+- At a table, **Use** on a feature now does what it says. Lay on Hands and Preserve Life ask whom and how many points, Second Wind and Wholeness of Body heal, Stillness of Mind ends a charm or a fear. Turn Undead and Turn the Unholy go to the server, and in a fight Action Surge frees the action. Each use is spent once. Away from a table, and with **Use one** in the opened row, a use is still spent by hand.
+- **Hide** rolls Stealth in secret and keeps the total until **Stop hiding**, in a fight and out of one. Fast Hands offers Use an Object as a bonus action, Patient Defense offers Dodge for 1 ki.
+- Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
+- **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 
@@ -28,6 +75,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - What the server asks or tells in play now has a card: a check or save the DM asks for (the player rolls it or types the d20, the DM sees who has rolled), reminders of the table's own rules with **Ask for the save** and **Roll on table**, lair actions on initiative count 20, legendary actions left, and Turn Undead and Turn the Unholy with their result.
 - A reaction card with several reactions lets you pick one, and the slot for a spell. It says when a creature enters your reach instead of leaving it.
 - The DM is told of a death that ends attunements, of a cursed item and of a player's question about an item. The notice of a fall has **Apply fall damage**, the one of a lost concentration **End concentration**.
+
+### Changed (the other themes in the new look)
+- Warm Earth (now with moss green buttons), Midnight Court and Slate Modern take the default theme's new surfaces, inks, rings and symbols. A Custom theme needs only its primary colour: the others may stay automatic, you choose light or dark, and a pick that would not read is nudged and named under Readability. A stored custom background is held between the lightness where every step still reads. The map's tokens stay dark on a light theme.
+
+### Added (traps at the table)
+- The trigger editor has a closed fold **Detection and disarming**: the DC to notice, to disarm and to dispel, the kind of trap and how far it drops a creature. A trap's card on the map shows, hides, disables and arms it, says who notices it and takes the total of a check to disarm it. The DM is told when a character comes near a trap it notices, and **Sense traps** in the token menu answers for Find Traps. A fired trap with several attacks or two kinds of damage lists them with an **Apply** each. Players are told nothing of a trap before it is shown to them.
+- A hit of several damage types on a character can be applied by hand as one hit (`character.hp.update` with `parts`): each type meets the defenses on its own, the hit points change once, and it counts as one hit for death saves, concentration, instant death and Relentless Endurance.
 
 ### Changed (the character sheet stands beside the map)
 - In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.

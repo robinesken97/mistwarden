@@ -1,13 +1,14 @@
 // Added for Mistwarden on 2026-12-25.
 // A scene's conditions (rain, a hot day) in Edit scene: the rows, and the small
 // window for one. Each change is saved at once, onto the list as it is stored.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { CloudSun, Pencil, Plus, Trash2 } from 'lucide-react';
 import mapService from '@/services/map.service';
 import socketClient from '@/services/socket';
 import Modal from '@/components/ui/Modal';
 import { Button, Input, Select } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
+import DcPart from '@/components/ui/DcPart';
 import { Block, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { NUMBER_BOX } from './npcEditor/shared';
@@ -43,10 +44,10 @@ export function changedOnto(latest: SceneCondition, before: SceneCondition, afte
 }
 
 /** A row's second line: who sees it, then what it does. */
-const factsOf = (c: SceneCondition): string[] => [
+const factsOf = (c: SceneCondition): ReactNode[] => [
   c.shown === false ? 'DM only' : 'Players see it',
   ...EFFECTS.filter(([e]) => c.effects.includes(e)).map(([, , short]) => short),
-  ...(c.save ? [`${c.save.ability.toUpperCase()} save DC ${c.save.dc} every ${c.save.everyMinutes} min`] : []),
+  ...(c.save ? [<>{c.save.ability.toUpperCase()} save <DcPart save dc={c.save.dc} /><span className="ml-1">every {c.save.everyMinutes} min</span></>] : []),
 ];
 
 const messageOf = (err: unknown) =>
@@ -102,7 +103,7 @@ export default function SceneConditions({ campaignId, map }: { campaignId: strin
             key={c.id}
             data-menu={c.id}
             title={c.label}
-            line={<span className="library-row-parts text-sm">{factsOf(c).map((f) => <span key={f}>{f}</span>)}</span>}
+            line={<span className="library-row-parts text-sm">{factsOf(c).map((f, i) => <span key={i}>{f}</span>)}</span>}
             trailing={<RowMore name={c.label} menuKey={c.id} open={menu?.key === c.id} onPress={toggleMenu} />}
           />
         ))}

@@ -9,7 +9,7 @@
 // every frame.
 // ============================================
 
-import { themeRgb } from './themeRgb';
+import { mapRgb } from './themeRgb';
 import { STATE_ICON_GLYPHS, type StateIcon, type StateIconGlyph } from './stateIconData';
 import type { StateBadge, StateKind } from '@/utils/tokenStates';
 import type { RingKind } from '@/utils/spellKinds';
@@ -21,8 +21,8 @@ import type { RingKind } from '@/utils/spellKinds';
 export function stateTone(ring: RingKind): { fill: string; edge: string; glyph: string } {
   if (ring === 'harms') return { fill: 'rgb(200, 70, 60)', edge: 'rgb(224, 152, 148)', glyph: '#ffffff' };
   if (ring === 'helps') return { fill: 'rgb(34, 139, 68)', edge: 'rgb(50, 203, 100)', glyph: '#ffffff' };
-  if (ring === 'concentration') return { fill: themeRgb('brand', '186 175 230'), edge: themeRgb('brand-ink', '186 175 230'), glyph: themeRgb('brand-text', '22 18 40') };
-  return { fill: themeRgb('bg-surface-light', '32 32 30'), edge: themeRgb('ring-plain', '177 175 167'), glyph: themeRgb('ink', '236 235 232') };
+  if (ring === 'concentration') return { fill: mapRgb('brand', '186 175 230'), edge: mapRgb('brand-ink', '186 175 230'), glyph: mapRgb('brand-text', '22 18 40') };
+  return { fill: mapRgb('bg-surface-light', '32 32 30'), edge: mapRgb('ring-plain', '177 175 167'), glyph: mapRgb('ink', '236 235 232') };
 }
 /** The map's dark background, ringed round a badge so it stands off a token and its neighbours. */
 export const MAP_BACKGROUND = '#14161b';
@@ -169,10 +169,10 @@ export type TokenMark = 'hidden' | 'spirit' | 'obscured' | 'pointer';
 const MARK_GLYPH: Record<Exclude<TokenMark, 'obscured'>, StateIcon> = { hidden: 'eyeoff', spirit: 'ghost', pointer: 'pointer' };
 /** A mark's disc and its glyph, from the palette: the spirit one takes the table's spirit accent. */
 const markTone = (mark: TokenMark, spirit: string): { fill: string; ink: string } => {
-  const light = themeRgb('ink', '236 235 232');
+  const light = mapRgb('ink', '236 235 232');
   return mark === 'spirit' ? { fill: spirit, ink: light }
-    : mark === 'pointer' ? { fill: light, ink: themeRgb('bg-base', '9 9 8') }
-    : { fill: themeRgb('bg-surface-light', '70 68 80'), ink: light };
+    : mark === 'pointer' ? { fill: light, ink: mapRgb('bg-base', '9 9 8') }
+    : { fill: mapRgb('bg-surface-light', '32 32 30'), ink: light };
 };
 
 /** A mark's size: 30 % of the token's width, between 14 and 26 px at full size, smaller with the furniture scale (as the badges) on a zoomed-out map. */

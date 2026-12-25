@@ -486,7 +486,7 @@ where the points are there, else `null`) and `skipped` (`characterId`, `name`,
 `reason`): NPC sheets, characters of other campaigns (by id alone) and sheets
 that cannot take points. All sheets are written in one transaction. Nobody is
 levelled up. The same `requestId` sent again within an hour answers as the first
-time and awards nothing more; with other contents it is `409`. The server keeps
+time with `repeated: true` and awards nothing more; with other contents it is `409`. The server keeps
 this in memory, so a restart forgets it.
 
 ### `POST /api/campaigns/:campaignId/travel/preview`, `POST /api/campaigns/:campaignId/travel/apply` and `POST /api/campaigns/:campaignId/travel/confirm`

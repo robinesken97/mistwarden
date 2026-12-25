@@ -62,11 +62,12 @@ import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/ef
 import { defendedDamage } from '../../utils/rules/effects/evaluate';
 import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
-import { defenseLines } from '../../utils/rules/effects/res';
+import { defenseLines, type HitPart, type HitTraits } from '../../utils/rules/effects/res';
+import { HitPartsSchema } from '../../validators/effects';
 import { hitByItem, withTraits } from './damage';
 import { dieGiverName, emitHitPoints, emitToSheetHpReaders, hpMaxBonuses, knownCurrentHp, sheetReadByAll, withConcentrationSaveAsShown, withCurrentHp, withinMaximum, type HpMaxBonus } from '../../services/sheetHp';
 import { formDamage, formHealing } from '../../utils/rules/transform';
-import { formEnded, formOf, type StoredForm } from '../../services/transform';
+import { formEnded, formOf, sheetHitAfterDefenses, type StoredForm } from '../../services/transform';
 
 /** A form's hit points as `character.hp.updated` carries them beside the character's own; nothing without one. */
 const formHp = (form: StoredForm | null): { form?: { current: number; max: number } } => (form ? { form: { current: form.current, max: form.maximum } } : {});
@@ -448,10 +449,14 @@ async function applyDeathSave(
 }
 
 /** A hit of one damage type, as the sender names it: `magical` says it is not a nonmagical attack (Stoneskin does not hold against it); `silvered` and `adamantine` get through a stat block's "nonmagical attacks that aren't silvered/adamantine". */
-interface TypedHit { type: DamageType; magical: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a save). */ attack?: boolean }
+interface TypedHit { type: DamageType; magical: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a save). */ attack?: boolean; /** A spell deals it. */ spell?: boolean }
+
+/** A hit of several typed parts: each meets the defenses on its own, and the hit points change once, by their sum. */
+interface PartedHit { parts: HitPart[]; traits: HitTraits }
 
 /** What a typed hit met on its way in: the sheet's and the table's defenses against its type. */
 export interface HitDefense {
+  /** The first of the types changed, where a hit has several; `from` and `to` are then the whole hit, and `line` names each. */
   type: DamageType;
   /** What the defenses were: resistance, immunity, vulnerability, or both (a resistance and a vulnerability). */
   level: 'resistance' | 'immunity' | 'vulnerability' | 'both';
@@ -476,6 +481,7 @@ export interface HitDefense {
  * setting is manual) the damage stays as sent and `defense` only says what the
  * rules would give. Null `defense` where nothing applies to the type; `secret`
  * where a hidden effect is among its sources, so `defense` is not for the room.
+ * A hit of several parts is counted as the automatic mode counts it (services/transform.ts sheetHitAfterDefenses).
  */
 async function defendHit(
   tx: Prisma.TransactionClient,
@@ -483,16 +489,30 @@ async function defendHit(
   characterId: string,
   sheet: unknown,
   amount: number,
-  hit: TypedHit,
+  hit: TypedHit | PartedHit,
   acts: boolean,
 ): Promise<{ amount: number; defense: HitDefense | null; secret: boolean }> {
   const rows = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { effect: true, hidden: true } });
   const live = rows.flatMap((row) => readEffects([row.effect]) ?? []);
+  const secretAmong = (sources: readonly string[]) => {
+    // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
+    const hidden = secretSources(rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden }))));
+    return sources.some((name) => hidden.has(name));
+  };
+  if ('parts' in hit) {
+    const whole = await sheetHitAfterDefenses(sheet, live, hit.parts, hit.traits, [], tx);
+    const met = whole.parts.filter((p) => p.level && p.type);
+    if (met.length === 0) return { amount, defense: null, secret: false };
+    const sources = [...new Set(met.flatMap((p) => p.sources))];
+    const defense: HitDefense = {
+      type: met[0].type!, level: met[0].level!, applied: acts, from: amount, to: whole.amount, sources, line: defenseLines(met).join(', '),
+      ...(met[0].nonmagical && { nonmagical: met[0].nonmagical }),
+    };
+    return { amount: acts ? whole.amount : amount, defense, secret: secretAmong(sources) };
+  }
   const result = defendedDamage(sheet, live, amount, hit.type, hit);
   if (!result.level) return { amount, defense: null, secret: false };
-  // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
-  const hidden = secretSources(rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden }))));
-  const secret = result.sources.some((name) => hidden.has(name));
+  const secret = secretAmong(result.sources);
   const defense: HitDefense = {
     type: hit.type, level: result.level, applied: acts, from: amount, to: result.amount, sources: result.sources,
     line: defenseLines([{ type: hit.type, level: result.level, amount: result.amount, from: amount }])[0],
@@ -739,11 +759,13 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // character's defenses act on damage; `itemId` names the weapon from the
   // Item Library (as the sender may see it), which gives the type where none
   // is sent, and its magic, silvering and adamantine (websocket/handlers/damage.ts).
+  // `parts` in place of `delta` is one hit of up to four typed parts, as `token.damage` takes them: a part without a type
+  // takes the item's, each type meets the defenses on its own, and the hit points change once, by the sum.
   // `attackerCharacterId` names the character whose hit it is (its sheet's attack, or the GM's damage on its turn):
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
   // A callback, where one is sent, is told whether the change was stored, and for a `delta` of healing what was `regained` of it
   // (told a player up to the maximum they are shown, services/sheetHp.ts hitPointsSent); the reason of a refusal is the `error` event's.
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; parts?: unknown; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
     let taken = false;
     let regained: number | undefined;
     try {
@@ -758,7 +780,21 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
 
       const { characterId } = data;
       const setting = data.delta === undefined && data.current !== undefined;
-      const delta = setting ? data.current : data.delta;
+      let delta = setting ? data.current : data.delta;
+      let sent: Array<{ amount: number; type?: DamageType }> | null = null;
+      if (data.parts !== undefined) {
+        if (data.delta !== undefined || data.current !== undefined || data.damageType !== undefined) {
+          socket.emit('error', { message: 'parts takes the place of delta, current and damageType' });
+          return;
+        }
+        const parsed = HitPartsSchema.safeParse(data.parts);
+        if (!parsed.success || parsed.data.every((p) => p.amount === 0)) {
+          socket.emit('error', { message: 'parts must be 1 to 4 amounts of damage, each with a damage type or none' });
+          return;
+        }
+        sent = parsed.data;
+        delta = 0 - sent.reduce((sum, p) => sum + p.amount, 0);
+      }
 
       if (!characterId || typeof delta !== 'number' || !Number.isFinite(delta)) {
         socket.emit('error', { message: 'characterId (string) and delta (number) are required' });
@@ -781,7 +817,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: `damageType must be one of ${DAMAGE_TYPES.join(', ')}` });
         return;
       }
-      for (const key of ['magical', 'silvered', 'adamantine', 'attack'] as const) {
+      for (const key of ['magical', 'silvered', 'adamantine', 'attack', 'spell'] as const) {
         if (data[key] !== undefined && typeof data[key] !== 'boolean') {
           socket.emit('error', { message: `${key} must be true or false` });
           return;
@@ -808,9 +844,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       const type = typeof data.damageType === 'string' ? data.damageType as DamageType : item?.type ?? null;
-      const hit: TypedHit | null = !setting && delta < 0 && type
-        ? { type, ...withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true, attack: data.attack !== false }) } as TypedHit
-        : null;
+      const traits = withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true, attack: data.attack !== false, spell: data.spell === true });
+      const hit: TypedHit | PartedHit | null = sent
+        ? { parts: sent.map((p) => ({ amount: p.amount, type: p.type ?? type })), traits }
+        : !setting && delta < 0 && type ? { type, ...traits } as TypedHit : null;
 
       // The character's owner, or the GM.
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to update this character\'s HP');

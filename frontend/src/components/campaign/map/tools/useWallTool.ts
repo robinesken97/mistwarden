@@ -11,7 +11,7 @@ import type { WallSegment, WallType } from '@/types/walls';
 import type { WallToolMode, GmWallControlsProps } from '@/components/campaign/GmWallControls';
 import { douglasPeucker, edgeSnapPoints } from '@/utils/geometry';
 import { randomId } from '@/utils/uuid';
-import { doorLockOf, withDoorLock } from '@/utils/doorLocks';
+import { doorLockOf, withDoorLock, withWallType } from '@/utils/doorLocks';
 import { TOO_MANY_WALLS_MESSAGE } from '@/constants/mapLimits';
 import { carryChange } from '@/hooks/useWallHistory';
 import { rectFromDrag, segmentsInRect } from '../mapSelection';
@@ -1015,7 +1015,7 @@ export function useWallTool({
       // Applies to everything selected, so a boxful of walls can become
       // windows in one go.
       commitWalls(wallSegments.map((s) =>
-        selectedWallIds.has(s.id) ? { ...s, type: newType } : s
+        selectedWallIds.has(s.id) ? withWallType(s, newType) : s
       ));
     },
     // One door selected: its lock (D3).
