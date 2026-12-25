@@ -53,6 +53,7 @@ import itemRoutes from './routes/items';
 import campaignItemRoutes from './routes/campaignItems';
 import campaignInventoryRoutes from './routes/campaignInventory';
 import campaignItemSecretRoutes from './routes/campaignItemSecrets';
+import campaignItemCurseRoutes from './routes/campaignItemCurses';
 import tokenTemplateRoutes from './routes/tokenTemplates';
 import adminRoutes from './routes/admin';
 import adminStorageRoutes from './routes/adminStorage';
@@ -314,6 +315,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns/:campaignId/items', campaignItemRoutes);
   app.use('/api/campaigns/:campaignId/characters/:characterId/inventory', campaignInventoryRoutes);
   app.use('/api/campaigns/:campaignId/characters/:characterId/item-secrets', campaignItemSecretRoutes);
+  app.use('/api/campaigns/:campaignId/characters/:characterId/item-curses', campaignItemCurseRoutes);
 
   // Token Templates (nested under campaigns)
   app.use('/api/campaigns/:campaignId/token-templates', tokenTemplateRoutes);
