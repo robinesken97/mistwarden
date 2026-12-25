@@ -79,6 +79,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the Asset Library in the new look)
 - The Asset Library stands on the shared page frame: search, view, Import ZIP and Upload asset in one row, the folders under it, then type, tags and sort. A press on a tile or row opens the asset; Download and Delete are behind "...", a right click or a long press.
+- The panel of an opened asset and the windows for upload, ZIP import, framing and deleting follow the same look. The scopes of "Move to" are one row of choices, with the button under them.
+- The theme and font settings of the Admin page stand in two columns and show how readable the chosen theme is, built-in themes included.
 
 ### Changed (the Documents page in the new look)
 - Documents stands on the shared page frame, grouped by who may read it. A press on a row opens the document; Open in a new tab and Delete are behind "...". The reader and the New document window follow the same look.

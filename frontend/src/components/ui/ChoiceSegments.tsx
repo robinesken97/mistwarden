@@ -14,6 +14,8 @@ import { FieldLabel } from './SettingsBlocks';
 /** The track and a segment's chosen and plain look, for rows that keep their own markup (aria-pressed, icons, two lines). */
 export const SEGMENT_TRACK = 'gap-0.5 rounded-[10px] bg-fill p-0.5';
 export const SEGMENT_ON = 'bg-fill-on font-semibold text-ink';
+/** The chosen segment of the settings and library sketches: lilac-tinted. */
+export const SEGMENT_ON_LILAC = 'bg-brand/22 font-semibold text-ink';
 export const SEGMENT_OFF = 'font-medium text-ink-secondary hover:text-ink';
 /**
  * A segment's or a tab's words (index.css .segment-label): centred on their cap height (cap-trimmed, so the chosen
