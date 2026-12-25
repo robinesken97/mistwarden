@@ -773,8 +773,8 @@ p.pp-marks-grid {
   border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
 }
-/* A half and wider: the facts in one line. From two thirds on the text in columns (utils/printSpells textColumns), so that its lines stay about equally long. */
-.pp-card:not([data-span='2']) .pp-card-stats {
+/* From two thirds on the facts in one line (a half does not hold the four labels) and the text in columns (utils/printSpells textColumns), so that its lines stay about equally long. */
+.pp-card:is([data-span='4'], [data-span='6']) .pp-card-stats {
   grid-template-columns: repeat(4, 1fr);
 }
 .pp-cols {
