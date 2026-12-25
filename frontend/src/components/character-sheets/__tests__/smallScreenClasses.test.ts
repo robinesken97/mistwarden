@@ -96,6 +96,8 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
     "The 5E editor's exhaustion levels, one segment row of None and 1 to 6. The labels are one digit (None takes the wider track), so on a 360 px phone each number keeps about 35 px; touch-hit gives every level a 44 px touch area.",
   '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx grid-cols-6':
     "The 5E sheet's vital tiles. Six tracks so that a row of three tiles spans two each and a row of two spans three; Hit Points takes all six, so a phone shows at most three to a row.",
+  '/src/components/character-sheets/fifth-edition/components/AttackEditor.tsx grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)]':
+    "An attack's card: symbol and field twice in a row (to hit and range, dice and damage type), as drawn. The two symbol tracks take 80 px, so on a 360 px phone each field keeps about 105 px, which holds '+5 to hit' and the longest damage type.",
   '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0.25rem_4.5rem_1fr_auto_0.25rem]':
     "The Cast menu's rows: the level (72 px), what it does there and the slots left. The outer two tracks are 4 px (with the gap the rows' 12 px insets), so a 360 px phone keeps about 180 px for the middle one.",
   '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-5':

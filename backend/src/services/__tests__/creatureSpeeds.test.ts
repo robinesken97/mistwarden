@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-16.
 import type { Character } from '@prisma/client';
-import { speedsOf, speedsOfTokens, turnSpeed } from '../creatureSpeeds';
+import { moveKinds, speedsOf, speedsOfTokens, turnSpeed } from '../creatureSpeeds';
 import type { Effect } from '../../utils/rules/effects';
 
 const sheet = (data: Record<string, unknown>, gameSystem = 'FIFTH_EDITION') => ({ gameSystem, data }) as unknown as Pick<Character, 'gameSystem' | 'data'>;
@@ -54,10 +54,28 @@ describe('speedsOf under the encumbrance variant', () => {
   });
 
   it('leaves a speed as it is under the SRD rule, with no variant stored, with weight not tracked, or with no Strength score', () => {
-    expect(speedsOf(none, loaded(400), [], {}).walk).toBe(30);
-    expect(speedsOf(none, loaded(400), [], { encumbrance: 'simple' }).walk).toBe(30);
+    expect(speedsOf(none, loaded(240), [], {}).walk).toBe(30);
+    expect(speedsOf(none, loaded(240), [], { encumbrance: 'simple' }).walk).toBe(30);
     expect(speedsOf(none, loaded(400), [], VARIANT, false).walk).toBe(30);
     expect(speedsOf(none, loaded(400, { stats: {} }), [], VARIANT).walk).toBe(30);
+  });
+
+  it('is 5 feet over the carrying capacity (Strength 16: 240 lb.), by any rule that tracks weight, and a speed of 0 stays 0', () => {
+    const wings = effect('Wings', [{ kind: 'set', target: 'speed.fly', value: 60 }]);
+    expect(speedsOf(none, loaded(241), [wings], {})).toMatchObject({ walk: 5, fly: 5 });
+    expect(speedsOf(none, loaded(241), [], VARIANT).walk).toBe(5);
+    expect(speedsOf(none, loaded(241, { speedMode: 'manual', speed: 25, baseSpeed: undefined }), [], {}).walk).toBe(5);
+    expect(speedsOf(none, loaded(241, { exhaustionLevel: 5 }), [], {}).walk).toBe(0);
+    expect(speedsOf(creature('30 ft.', ['Grappled']), loaded(241), [], {}).walk).toBe(0);
+    expect(speedsOf(none, loaded(241), [], {}, false).walk).toBe(30);
+  });
+
+  it('ignores the armor\'s Strength column only while the variant is on and weight is tracked', () => {
+    const mail = (score: number) => loaded(55, { stats: { strength: { score } }, inventory: [{ name: 'Chain mail', weight: 55, quantity: 1, equipped: true, armor: { kind: 'heavy', base: 16, strengthReq: 13 } }] });
+    expect(speedsOf(none, mail(10), [], VARIANT).walk).toBe(20);
+    expect(speedsOf(none, mail(12), [], VARIANT).walk).toBe(30);
+    expect(speedsOf(none, mail(12), [], {}).walk).toBe(20);
+    expect(speedsOf(none, mail(12), [], VARIANT, false).walk).toBe(20);
   });
 
   it('never takes a speed below 0', () => {
@@ -67,9 +85,37 @@ describe('speedsOf under the encumbrance variant', () => {
 
 describe('turnSpeed', () => {
   const speeds = { walk: 10, fly: 60, burrow: 20, climb: null, swim: 40 };
-  it('is the best of walking, flying and burrowing, or the speed it climbs or swims at', () => {
+  it('is the best speed it has, or the one of the kind chosen', () => {
     expect([turnSpeed(speeds, undefined), turnSpeed(speeds, 'swim'), turnSpeed(speeds, 'climb')]).toEqual([60, 40, 10]);
+    expect([turnSpeed(speeds, 'walk'), turnSpeed(speeds, 'fly'), turnSpeed({ ...speeds, fly: null }, 'fly')]).toEqual([10, 60, 10]);
     expect(turnSpeed({ walk: null, fly: null, burrow: null, climb: null, swim: null }, undefined)).toBeNull();
+  });
+});
+
+describe('moveKinds (SRD 5.1, Using Different Speeds)', () => {
+  const speeds = { walk: 10, fly: 60, burrow: null, climb: null, swim: 40 };
+  const kinds = (moving: Parameters<typeof moveKinds>[1], conditions: string[] = [], of = speeds as Parameters<typeof moveKinds>[0]) =>
+    moveKinds(of, moving, conditions).map((k) => `${k.kind} ${k.speed}${k.slowed ? ' slowed' : ''}`);
+
+  it('tries the kind chosen first, then every other speed the creature has', () => {
+    expect(kinds(undefined)).toEqual(['walk 10', 'fly 60', 'swim 40']);
+    expect(kinds('fly')).toEqual(['fly 60', 'walk 10', 'swim 40']);
+    expect(kinds('burrow')).toEqual(['walk 10', 'fly 60', 'swim 40']);
+  });
+
+  it('climbs slowed at the walking speed without a climbing speed, and does not walk instead', () => {
+    expect(kinds('climb')).toEqual(['climb 10 slowed', 'fly 60', 'swim 40']);
+    expect(kinds('swim')).toEqual(['swim 40', 'fly 60']);
+  });
+
+  it('only crawls while prone, by the best speed where it has no walking speed', () => {
+    expect(kinds(undefined, ['Prone'])).toEqual(['walk 10 slowed']);
+    expect(kinds('fly', ['Prone'])).toEqual(['walk 10 slowed']);
+    expect(kinds(undefined, ['Prone'], { ...speeds, walk: 0 })).toEqual(['walk 60 slowed']);
+  });
+
+  it('has no limit where no speed is known', () => {
+    expect(kinds(undefined, [], { walk: null, fly: null, burrow: null, climb: null, swim: null })).toEqual(['walk null']);
   });
 });
 

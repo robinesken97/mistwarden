@@ -83,12 +83,20 @@ export function statesOn({ sheet, applied, defined }: { sheet?: unknown; applied
   return on;
 }
 
+/** Whether an effect on a creature is over once that creature is unconscious: a Rage by name, or a state that says so. */
+export const endsUnconscious = (effect: Pick<Effect, 'name' | 'inState'>): boolean =>
+  isRageName(effect.name) || effect.inState?.key === RAGE_STATE || list(effect.inState?.ends).includes('unconscious' satisfies StateEnd);
+
+/** Whether every state `when` names is on; other tags are not asked here. */
+export const statesHold = (when: unknown, states: ReadonlySet<string>): boolean =>
+  list(when).every((tag) => !isStateTag(tag) || states.has(tag.slice(STATE_PREFIX.length)));
+
 /** The modifiers without those that wait for a state that is off; one whose states are on goes on without their tags, its other conditions kept. */
 export function whileInState(mods: readonly SourcedModifier[], states: ReadonlySet<string>): SourcedModifier[] {
   return mods.flatMap((sourced) => {
     const { when, ...rest } = sourced.modifier as Modifier & { when?: unknown };
     if (!Array.isArray(when) || !when.some(isStateTag)) return [sourced];
-    if (!when.every((tag) => !isStateTag(tag) || states.has(tag.slice(STATE_PREFIX.length)))) return [];
+    if (!statesHold(when, states)) return [];
     const left = when.filter((tag) => !isStateTag(tag));
     return [{ ...sourced, modifier: { ...rest, ...(left.length > 0 && { when: left }) } as Modifier }];
   });

@@ -36,7 +36,7 @@ import { collectSheetFeatures, readFeatureEntriesForEditing, FEATURE_USES_MAX, F
 import { useServerConfigQuery } from '@/hooks/queries';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import NumberField from '../../ui/NumberField';
-import ListLimitNote, { ADD_BUTTON_OFF, listChangeAllowed, listFullMessage, listIsFull } from '../ListLimitNote';
+import ListLimitNote, { listChangeAllowed, listFullMessage, listIsFull } from '../ListLimitNote';
 import PortraitNotes from '../PortraitNotes';
 import {
   passiveScore,
@@ -65,25 +65,13 @@ import {
   fifthEditionBackfilledInitiativeBonus,
 } from '@/utils/rules/initiative';
 import { readProficiencyGroups, flattenProficiencyGroups } from '@/utils/proficiencies';
-import {
-  FIFTH_EDITION_WEAPON_PROPERTIES,
-  hasWeaponProperty,
-  toggleWeaponProperty,
-  customWeaponProperties,
-  addCustomWeaponProperty,
-} from '@/utils/weaponProperties';
 import { toStoredHexColor, HEX_COLOUR_HINT } from '@/utils/themeColor';
 import {
-  FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX,
   FIFTH_EDITION_CUSTOM_SKILLS_MAX,
   FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX,
-  FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX,
-  FIFTH_EDITION_DAMAGE_TYPE_MAX,
   FIFTH_EDITION_DARKVISION_FEET_MAX,
   FIFTH_EDITION_HIT_DIE_MAX,
   FIFTH_EDITION_PROFICIENCY_BOX_MAX,
-  FIFTH_EDITION_WEAPON_PROPERTIES_MAX,
-  FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX,
   SHEET_LIST_MAX,
   SHEET_NAME_MAX,
   SHEET_LONG_TEXT_MAX,
@@ -98,7 +86,7 @@ import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } f
 import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
 import { LinkedItem, LinkedSpell } from './components/LibraryLink';
 import { WorkedOutAttacks } from './components/AttacksList';
-import { addManualAttack } from '@/utils/sheetAttacks';
+import AttackEditor from './components/AttackEditor';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -1166,48 +1154,6 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
    * exactly that — this is indexing an object by a name only known at runtime —
    * rather than `any`, which would also have silenced the *call sites*.
    */
-  /**
-   * What has been typed into each attack's "add your own property" box, keyed
-   * by that attack's index. Draft text only — nothing reaches the sheet until
-   * it is committed, so a half-typed word is never stored.
-   */
-  const [customPropertyDrafts, setCustomPropertyDrafts] = useState<Record<number, string>>({});
-
-  /** Whether an attack carries as many properties as a sheet keeps. */
-  const propertiesFull = (properties: readonly string[] | undefined) =>
-    listIsFull(properties, FIFTH_EDITION_WEAPON_PROPERTIES_MAX);
-
-  /** Move a typed property onto the attack and clear the box. */
-  const commitCustomProperty = (index: number, properties: string[]) => {
-    if (propertiesFull(properties)) return;
-    const draft = customPropertyDrafts[index] ?? '';
-    const next = addCustomWeaponProperty(properties, draft);
-    // Refused (blank, too long, already there) — leave the text so it can be
-    // corrected rather than silently discarding what was typed.
-    if (next.length === properties.length) return;
-    updateField(`attacks.${index}.properties`, next);
-    setCustomPropertyDrafts((prev) => ({ ...prev, [index]: '' }));
-  };
-
-  /**
-   * Drop one attack's draft and shift the rest down.
-   *
-   * The drafts are keyed by position in the attacks array, so deleting a weapon
-   * renumbers every weapon after it. Without this, half-typed text moved to
-   * whichever weapon inherited the deleted one's index.
-   */
-  const removeCustomPropertyDraft = (removed: number) => {
-    setCustomPropertyDrafts((prev) => {
-      const next: Record<number, string> = {};
-      for (const [key, draft] of Object.entries(prev)) {
-        const at = Number(key);
-        if (at === removed) continue;
-        next[at > removed ? at - 1 : at] = draft;
-      }
-      return next;
-    });
-  };
-
   /**
    * Whether the bonus follows Level, settled as the Level box is entered. The
    * box reports each keystroke, so a level of 10 or more passes through level
@@ -2335,312 +2281,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         )}
       </div>
 
-      {/* Attacks */}
-      <div className={SHEET_BOX}>
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap mb-2.5 border-b-2 border-(--sheet-accent) pb-1">
-          <h3 className={SHEET_BOX_TITLE}>Attacks & Spellcasting</h3>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              const newAttacks = [
-                ...(formData.attacks || []),
-                newRow({ name: '', attackBonus: 0, damageRoll: '', damageType: '', range: 0, properties: [], notes: '' }),
-              ];
-              updateField('attacks', newAttacks);
-            }}
-            disabled={listIsFull(formData.attacks)}
-          >
-            + Add Attack
-          </Button>
-        </div>
-        <ListLimitNote full={listIsFull(formData.attacks)} />
-        {/* Own values (it was Make manual on the play view): a worked-out attack, written into the list below as a row of its own, to change by hand.
-            It no longer follows the level or the equipment then, and the row can be deleted to go back to the worked-out one. */}
-        <WorkedOutAttacks data={formData} campaignId={campaignId}>
-          {(workedOut) => workedOut.length > 0 && (
-            <div className="mb-4" data-worked-out-attacks>
-              <h4 className="mb-1 text-sm font-semibold text-ink">Worked out from your equipment and features</h4>
-              <p className="mb-2 text-xs text-ink-secondary">These follow your level, abilities and gear. Own values writes one into the list below, to change by hand. It then stays as you set it.</p>
-              <ul className="space-y-2">
-                {workedOut.map((attack) => (
-                  <li key={`${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`} className="flex items-center justify-between gap-2 rounded-lg border border-ink/20 bg-paper p-2">
-                    <span className="min-w-0 text-sm"><span className="font-semibold">{attack.name}</span> <span className="text-ink-secondary">{formatModifier(attack.attackBonus)} to hit, {attack.damageRoll} {attack.damageType}</span></span>
-                    <Button variant="secondary" size="sm" disabled={listIsFull(formData.attacks)} aria-label={`Own values for ${attack.name}`}
-                      onClick={() => updateField('attacks', addManualAttack(formData, attack).attacks)}>Own values</Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </WorkedOutAttacks>
-        <div className="space-y-4">
-          {(formData.attacks || []).map((attack, index) => (
-            <div key={index} className="bg-paper border border-ink/20 rounded-lg p-3 space-y-2">
-              <div className="flex items-start justify-between">
-                <input
-                  type="text"
-                  value={attack.name || ''}
-                  onChange={(e) => updateField(`attacks.${index}.name`, e.target.value)}
-                  placeholder="Attack Name"
-                  aria-label={`Name of attack ${index + 1}`}
-                  maxLength={SHEET_SHORT_TEXT_MAX}
-                  aria-invalid={!!errors[`attacks.${index}.name`]}
-                  className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand"
-                />
-                <button
-                  onClick={() => {
-                    const newAttacks = formData.attacks!.filter((_, i) => i !== index);
-                    updateField('attacks', newAttacks);
-                    removeCustomPropertyDraft(index);
-                  }}
-                  aria-label={`Remove ${attack.name || 'attack'}`}
-                  className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 text-danger-ink hover:bg-danger/10 font-bold"
-                >
-                  ×
-                </button>
-              </div>
-              {fieldError(`attacks.${index}.name`)}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label htmlFor={`attack-${index}-bonus`} className="block text-xs font-semibold text-ink-secondary mb-1">Attack Bonus</label>
-                  <NumberField
-                    id={`attack-${index}-bonus`}
-                    value={attack.attackBonus}
-                    onChange={(v: number) => updateField(`attacks.${index}.attackBonus`, v)}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  fallback={0}
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`attack-${index}-damage`} className="block text-xs font-semibold text-ink-secondary mb-1">Damage Roll</label>
-                  <input
-                    id={`attack-${index}-damage`}
-                    maxLength={SHEET_SHORT_TEXT_MAX}
-                    type="text"
-                    value={attack.damageRoll || ''}
-                    onChange={(e) => updateField(`attacks.${index}.damageRoll`, e.target.value)}
-                    placeholder="e.g., 1d8+3"
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`attack-${index}-damage-type`} className="block text-xs font-semibold text-ink-secondary mb-1">Damage Type</label>
-                  <input
-                    id={`attack-${index}-damage-type`}
-                    maxLength={SHEET_SHORT_TEXT_MAX}
-                    type="text"
-                    value={attack.damageType || ''}
-                    onChange={(e) => updateField(`attacks.${index}.damageType`, e.target.value)}
-                    placeholder="e.g., slashing"
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`attack-${index}-range`} className="block text-xs font-semibold text-ink-secondary mb-1">Range (ft)</label>
-                  <NumberField
-                    id={`attack-${index}-range`}
-                    min={0}
-                    value={attack.range}
-                    onChange={(v: number) => updateField(`attacks.${index}.range`, v)}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  fallback={0}
-                  />
-                </div>
-              </div>
-              {/* Properties.
-                  These draw as badges on the read-only sheet, but until now
-                  only the built-in templates could set them — the editor's only
-                  offer was a note reading "e.g., Versatile, Finesse", which
-                  stored prose nothing could read. */}
-              <div>
-                <label className="block text-xs font-semibold text-ink-secondary mb-1">Properties</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {FIFTH_EDITION_WEAPON_PROPERTIES.map((property) => {
-                    const on = hasWeaponProperty(attack.properties || [], property);
-                    return (
-                      <button
-                        key={property}
-                        type="button"
-                        aria-pressed={on}
-                        disabled={!on && propertiesFull(attack.properties)}
-                        onClick={() =>
-                          updateField(
-                            `attacks.${index}.properties`,
-                            toggleWeaponProperty(attack.properties || [], property)
-                          )
-                        }
-                        className={`px-2 py-0.5 text-xs rounded-full border capitalize transition-colors ${ADD_BUTTON_OFF} ${
-                          on
-                            ? 'border-brand bg-brand/15 text-brand-ink'
-                            : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
-                        }`}
-                      >
-                        {property}
-                      </button>
-                    );
-                  })}
-                </div>
-                {/* Anything the rules do not name — homebrew, or whatever an
-                    import brought in. Shown so it is visible and removable
-                    rather than silently kept. */}
-                {customWeaponProperties(attack.properties || []).length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {customWeaponProperties(attack.properties || []).map((property) => (
-                      <button
-                        key={property}
-                        type="button"
-                        onClick={() =>
-                          updateField(
-                            `attacks.${index}.properties`,
-                            toggleWeaponProperty(attack.properties || [], property)
-                          )
-                        }
-                        title={`Remove "${property}"`}
-                        className="touch-target inline-flex items-center justify-center px-2 py-0.5 text-xs rounded-full border border-warning/30 bg-warning/10 text-warning-ink hover:bg-warning/15"
-                      >
-                        {property} ×
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {/* The eleven are the common case, not the limit. A homebrew
-                    game may name any number more, and both storage and the
-                    sheet's badges have always allowed them. */}
-                <div className="mt-1.5 flex gap-2">
-                  <input
-                    type="text"
-                    value={customPropertyDrafts[index] ?? ''}
-                    onChange={(e) =>
-                      setCustomPropertyDrafts((prev) => ({ ...prev, [index]: e.target.value }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commitCustomProperty(index, attack.properties || []);
-                      }
-                    }}
-                    maxLength={FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX}
-                    placeholder="Add your own property"
-                    aria-label="Add a custom weapon property"
-                    className="min-w-0 flex-1 px-2 py-1 text-sm border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => commitCustomProperty(index, attack.properties || [])}
-                    disabled={propertiesFull(attack.properties)}
-                    className={`px-3 py-1 text-sm font-medium text-accent-ink hover:text-ink ${ADD_BUTTON_OFF}`}
-                  >
-                    Add
-                  </button>
-                </div>
-                <ListLimitNote full={propertiesFull(attack.properties)} max={FIFTH_EDITION_WEAPON_PROPERTIES_MAX} />
-              </div>
-              {/* Further damage lines.
-                  A spear is 1d6 in one hand and 1d8 in two; one damage box
-                  cannot say that, so the two-handed die used to be typed into
-                  the note where nothing could roll it. */}
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap mb-1">
-                  <label className="block text-xs font-semibold text-ink-secondary">
-                    Other Damage Rolls
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateField(`attacks.${index}.additionalDamage`, [
-                        ...(attack.additionalDamage || []),
-                        { label: '', damageRoll: '', damageType: '' },
-                      ])
-                    }
-                    disabled={listIsFull(attack.additionalDamage, FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX)}
-                    className={`px-2 py-0.5 text-xs font-medium text-accent-ink hover:text-ink ${ADD_BUTTON_OFF}`}
-                  >
-                    + Add Damage Roll
-                  </button>
-                </div>
-                <ListLimitNote
-                  full={listIsFull(attack.additionalDamage, FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX)}
-                  max={FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX}
-                />
-                {(attack.additionalDamage || []).map((entry, dmgIndex) => (
-                  <div key={dmgIndex} className="flex flex-wrap gap-2 mb-1 sm:flex-nowrap">
-                    <input
-                      type="text"
-                      value={entry.label || ''}
-                      onChange={(e) =>
-                        updateField(
-                          `attacks.${index}.additionalDamage.${dmgIndex}.label`,
-                          e.target.value
-                        )
-                      }
-                      placeholder="When (e.g. Two-handed)"
-                      aria-label={`When damage roll ${dmgIndex + 1} applies`}
-                      maxLength={FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX}
-                      className="min-w-0 flex-1 basis-full sm:basis-0 px-2 py-1 text-sm border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
-                    />
-                    <input
-                      type="text"
-                      value={entry.damageRoll || ''}
-                      onChange={(e) =>
-                        updateField(
-                          `attacks.${index}.additionalDamage.${dmgIndex}.damageRoll`,
-                          e.target.value
-                        )
-                      }
-                      placeholder="1d10+3"
-                      aria-label={`Damage roll ${dmgIndex + 1}`}
-                      maxLength={FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX}
-                      className="min-w-0 flex-1 sm:flex-initial w-28 px-2 py-1 text-sm border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                    />
-                    <input
-                      type="text"
-                      value={entry.damageType || ''}
-                      onChange={(e) =>
-                        updateField(
-                          `attacks.${index}.additionalDamage.${dmgIndex}.damageType`,
-                          e.target.value
-                        )
-                      }
-                      placeholder="slashing"
-                      aria-label={`Damage type of roll ${dmgIndex + 1}`}
-                      maxLength={FIFTH_EDITION_DAMAGE_TYPE_MAX}
-                      className="min-w-0 flex-1 sm:flex-initial w-28 px-2 py-1 text-sm border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateField(
-                          `attacks.${index}.additionalDamage`,
-                          (attack.additionalDamage || []).filter((_, i) => i !== dmgIndex)
-                        )
-                      }
-                      aria-label={`Remove damage roll ${dmgIndex + 1}`}
-                      className="touch-target inline-flex items-center justify-center px-2 text-danger-ink hover:bg-danger/10 font-bold"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <label htmlFor={`attack-${index}-notes`} className="block text-xs font-semibold text-ink-secondary mb-1">Notes</label>
-                <input
-                  id={`attack-${index}-notes`}
-                  type="text"
-                  value={attack.notes || ''}
-                  onChange={(e) => updateField(`attacks.${index}.notes`, e.target.value)}
-                  placeholder="e.g., silvered, returns when thrown"
-                  className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
-                />
-              </div>
-            </div>
-          ))}
-          {(!formData.attacks || formData.attacks.length === 0) && (
-            <div className="text-sm text-ink-muted italic">No attacks added yet.</div>
-          )}
-        </div>
-      </div>
+      <WorkedOutAttacks data={formData} campaignId={campaignId}>
+        {(worked) => <AttackEditor data={formData} worked={worked} errors={errors} onChange={updateField} newRow={newRow} />}
+      </WorkedOutAttacks>
     </div>
   );
 

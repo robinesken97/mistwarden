@@ -30,6 +30,12 @@ const pressSave = () => fireEvent.click(screen.getByRole('button', { name: 'Save
 const shownTab = () => screen.getAllByRole('tab').find((b) => b.getAttribute('aria-selected') === 'true')?.textContent;
 const spear = { name: 'Spear', attackBonus: 2, damageRoll: '1d6', damageType: 'piercing', range: 20, properties: [] as string[] };
 
+/** Picks "Other" in a damage type select, which opens its text box. */
+function typeOwn(name: string) {
+  fireEvent.click(screen.getByRole('combobox', { name }));
+  fireEvent.click(screen.getByRole('option', { name: 'Other' }));
+}
+
 describe('the boxes', () => {
   it('stop Armor Class and maximum hit points at 1', () => {
     open();
@@ -55,6 +61,7 @@ describe('the boxes', () => {
     tab(/Combat/);
     expect(screen.getByLabelText('When damage roll 1 applies')).toHaveAttribute('maxLength', '60');
     expect(screen.getByLabelText('Damage roll 1')).toHaveAttribute('maxLength', '60');
+    typeOwn('Damage type of roll 1');
     expect(screen.getByLabelText('Damage type of roll 1')).toHaveAttribute('maxLength', '40');
   });
 
@@ -62,10 +69,11 @@ describe('the boxes', () => {
     const properties = Array.from({ length: FIFTH_EDITION_WEAPON_PROPERTIES_MAX }, (_, i) => `rune ${i}`);
     open({ attacks: [{ ...spear, properties }] });
     tab(/Combat/);
-    expect(screen.getByRole('button', { name: 'finesse' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
     // One already on can still be taken off.
-    expect(screen.getByRole('button', { name: 'rune 0 ×' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Remove rune 0' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Add property to attack 1' }));
+    expect(screen.getByRole('option', { name: 'Finesse' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
   });
 
   it('keep the spell save DC other bonus from taking the DC below 1', () => {
@@ -79,13 +87,20 @@ describe('the boxes', () => {
 describe('the boxes the server limits in length', () => {
   it.each([
     [/Stats/, ['Alignment', 'Background']],
-    [/Combat/, ['Damage Roll', 'Damage Type']],
+    [/Combat/, ['Damage Roll']],
     [/Spells/, ['Spellcasting Class', 'Spellcasting Ability']],
     [/Biography/, ['Age', 'Height', 'Weight', 'Eyes', 'Skin', 'Hair']],
   ])('stop at the one-line limit on %s', (name, labels) => {
     open({ attacks: [spear] });
     tab(name);
     for (const label of labels) expect(screen.getByLabelText(label)).toHaveAttribute('maxLength', String(SHEET_SHORT_TEXT_MAX));
+  });
+
+  it('stop an own damage type at the one-line limit', () => {
+    open({ attacks: [spear] });
+    tab(/Combat/);
+    typeOwn('Damage Type');
+    expect(screen.getByLabelText('Damage Type')).toHaveAttribute('maxLength', String(SHEET_SHORT_TEXT_MAX));
   });
 
   it('stop each proficiency box at 2,000 characters', () => {

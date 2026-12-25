@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The numbers of hiding and surprise (services/stealth.ts), without a database. */
 
-import { blockPassive, blockStealth, notices, opposed, passivePerception, sensesPassive, stealthSide, surprisedOf, type Side, type Watcher } from '../stealth';
+import { blockPassive, blockSenses, blockSkill, notices, opposed, passivePerception, sensesPassive, stealthSide, surprisedOf, type Side, type Watcher } from '../stealth';
 import { withD20Floor } from '../dice';
 import { rollDice } from '../../utils/dice-parser';
 import type { Effect } from '../../utils/rules/effects/model';
@@ -32,6 +32,8 @@ describe('noticing', () => {
   });
 });
 
+const blockStealth = (statBlock: unknown) => blockSkill(statBlock, { key: 'stealth', ability: 'dex' });
+
 describe('a stat block', () => {
   it.each([
     ['darkvision 60 ft., passive Perception 9', 9],
@@ -57,6 +59,20 @@ describe('a stat block', () => {
     expect(blockStealth({ skills: 'Perception +5, Stealth +6' })).toBe(6);
     expect(blockStealth({ abilities: { dex: 14 } })).toBe(2);
     expect(blockStealth({})).toBeNull();
+  });
+});
+
+describe('a stat block\'s other numbers', () => {
+  it('gives any skill: listed under its printed name, else the ability', () => {
+    expect(blockSkill({ skills: 'Sleight of Hand +5, Stealth +6' }, { key: 'sleightOfHand', ability: 'dex' })).toBe(5);
+    expect(blockSkill({ skills: { animal_handling: 4 } }, { key: 'animalHandling', ability: 'wis' })).toBe(4);
+    expect(blockSkill(goblin, { key: 'perception', ability: 'wis' })).toBe(-1);
+  });
+
+  it('gives its senses in feet', () => {
+    expect(blockSenses(goblin)).toEqual({ darkvision: 60, blindsight: 0, truesight: 0 });
+    expect(blockSenses({ senses: 'Blindsight 10 ft., truesight 120 feet' })).toEqual({ darkvision: 0, blindsight: 10, truesight: 120 });
+    expect(blockSenses(null)).toEqual({ darkvision: 0, blindsight: 0, truesight: 0 });
   });
 });
 
@@ -87,6 +103,17 @@ describe('passive Perception', () => {
     const poisoned = block(goblin, { conditions: ['poisoned'] });
     expect((await passivePerception(poisoned, MANUAL)).score).toBe(9);
     expect((await passivePerception(poisoned, MANUAL, 'disadvantage')).score).toBe(4);
+  });
+
+  it('counts dim light as one more disadvantage: it cancels with advantage, and two are still 5', async () => {
+    const dim = [{ label: 'Dim light', effect: 'dis' as const }];
+    expect(await passivePerception(block(goblin), AUTO, undefined, dim)).toEqual({ score: 4, mode: 'disadvantage' });
+    expect(await passivePerception(block(goblin), AUTO, 'advantage', dim)).toEqual({ score: 9, mode: 'normal' });
+    expect(await passivePerception(block(goblin), AUTO, 'disadvantage', dim)).toEqual({ score: 4, mode: 'disadvantage' });
+    expect(await passivePerception(block(goblin, { conditions: ['poisoned'] }), AUTO, undefined, dim)).toEqual({ score: 4, mode: 'disadvantage' });
+    expect(await passivePerception(block(goblin), MANUAL, undefined, dim)).toEqual({ score: 9, mode: 'normal' });
+    expect(await passivePerception(block(goblin), MANUAL, 'advantage', dim)).toEqual({ score: 14, mode: 'advantage' });
+    expect(await passivePerception(sheet(wise), AUTO, undefined, dim)).toEqual({ score: 9, mode: 'disadvantage' });
   });
 
   it('counts the bonuses effects give the check and the passive score', async () => {
@@ -126,6 +153,16 @@ describe('who is surprised', () => {
   it('leaves a neutral bystander out: no threat to either side, and none to it', () => {
     expect(surprisedOf([c('a', 'party', 20, 12), c('x', 'hostile', null, 15), c('n', 'neutral', null, 10)])).toEqual({ surprised: ['x'], unknown: [] });
     expect(surprisedOf([c('a', 'party', 20, 10), c('n', 'neutral', 20, 10)])).toEqual({ surprised: [], unknown: [] });
+  });
+
+  it('takes the score against each hiding opponent, and says who notices by hearing only', () => {
+    const watcher = (scores: Record<string, Watcher['passive']>): Watcher => ({ ...c('x', 'hostile', null, 9), against: (id) => scores[id] });
+    const hiders = [c('a', 'party', 6, 1), c('b', 'party', 6, 1)];
+    const who = (scores: Record<string, Watcher['passive']>) => surprisedOf([...hiders, watcher(scores)]);
+    expect(who({ a: { score: 4 }, b: { score: 4 } })).toEqual({ surprised: ['x'], unknown: [] });
+    expect(who({ a: { score: 4 }, b: { score: 9 } })).toEqual({ surprised: [], unknown: [] });
+    expect(who({ a: { score: 4 }, b: { score: 9, byHearingOnly: true } })).toEqual({ surprised: [], unknown: [], byHearingOnly: ['x'] });
+    expect(who({ a: { score: 9 }, b: { score: 9, byHearingOnly: true } })).toEqual({ surprised: [], unknown: [] });
   });
 
   it('both sides at once where both hide', () => {

@@ -45,6 +45,8 @@ import { aurasAfterEffects } from './areaZones';
 import { effectGivesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
+// A cycle too, used at call time only.
+import { settleIncapacitated } from './bindingConditions';
 // A cycle (summons.ts imports this file), used at call time only.
 import { isSummonClock, summonsOfEndedRows } from './summons';
 
@@ -67,6 +69,17 @@ export function effectConditions(effect: Effect | undefined): string[] {
 /** "paralyzed" as a token shows it: "Paralyzed". */
 const label = (condition: string): string => FIFTH_EDITION_CONDITIONS.find((c) => c.toLowerCase() === condition.toLowerCase()) ?? condition;
 const lower = (list: readonly string[]): Set<string> => new Set(list.map((c) => c.toLowerCase()));
+
+/** Of a creature's conditions, those only the GM knows the cause of or sees (lower case): marked DM only on its token, or given by hidden effects alone. */
+export function secretConditions(held: ReadonlyArray<{ effect: Effect; hidden?: boolean }>, marked: readonly string[] = []): Set<string> {
+  const by = (hidden: boolean) => held.filter((h) => (h.hidden === true) === hidden).flatMap((h) => effectConditions(h.effect));
+  const open = new Set(by(false));
+  return new Set([...marked.map((c) => c.trim().toLowerCase()), ...by(true).filter((c) => !open.has(c))]);
+}
+
+/** What a player is never told as the source of a defense: a hidden effect's source, and a condition as secretConditions finds it ("Petrified"). */
+export const secretSources = (held: ReadonlyArray<{ effect: Effect; hidden?: boolean }>, marked?: readonly string[]): Set<string> =>
+  new Set([...held.filter((h) => h.hidden).map((h) => h.effect.source.name), ...[...secretConditions(held, marked)].map(label)]);
 
 /** A line to the campaign's GMs alone, as a turn hook's notice reaches them. */
 async function tellGm(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, text: string): Promise<void> {
@@ -110,7 +123,7 @@ export async function afterMaps(campaignId: string, mapIds: readonly string[]): 
 type Change = (tx: Prisma.TransactionClient, have: readonly string[], applied: Awaited<ReturnType<typeof heldEffectsOn>>, read: { sheet?: unknown; statBlock?: unknown }) => Promise<{ next: string[]; after?: (tx: Prisma.TransactionClient) => Promise<void> }>;
 
 /** Run `change` on a character's sheet (5E only) under its row lock; true where the sheet was written. */
-async function onCharacter(campaignId: string, characterId: string, change: Change): Promise<boolean> {
+export async function onCharacter(campaignId: string, characterId: string, change: Change): Promise<boolean> {
   const written = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
     const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true, gameSystem: true } });
@@ -147,7 +160,10 @@ async function onToken(campaignId: string, tokenId: string, change: Change): Pro
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     return true;
   });
-  if (written) await afterMaps(campaignId, [mapId]);
+  if (written) {
+    await afterMaps(campaignId, [mapId]);
+    await settleIncapacitated(campaignId, { tokenId });
+  }
   return written;
 }
 
@@ -200,6 +216,8 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
           const had = lower(have);
           const missing = wanted.filter((c) => !had.has(c));
           const immune = immuneConditions(missing, { ...read, applied });
+          // SRD 5.1, Petrified: immune to poison, so a new one does nothing.
+          if (had.has('petrified') && missing.includes('poisoned')) immune.push({ condition: 'poisoned', sources: ['Petrified'], secret: false });
           refusal = immunityRefusal(immune, true);
           const blocked = lower(immune.map((i) => i.condition));
           const added = missing.filter((c) => !blocked.has(c));

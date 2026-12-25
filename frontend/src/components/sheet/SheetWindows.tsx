@@ -76,12 +76,12 @@ function FieldWindow({ title, icon, label, done = 'Done', ready, start, placehol
 }
 
 function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armorClass' | 'speed' }) {
-  const { data, mods, exhaustionRule, loadFeet } = core;
+  const { data, mods, exhaustionRule, load } = core;
   const { live } = props;
   if (!live) return null;
   const { mode, computed, incomplete } = stat === 'armorClass'
     ? fifthEditionArmorClass(data, mods.table)
-    : fifthEditionSpeed(data, exhaustionRule, mods.table, loadFeet);
+    : fifthEditionSpeed(data, exhaustionRule, mods.table, load);
   const typed = mode === 'manual';
   const stored = data[stat];
   const worked = computed && !incomplete ? Math.max(stat === 'speed' ? 0 : 1, computed.total) : undefined;
@@ -93,7 +93,7 @@ function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armo
           : worked === undefined ? undefined
             : typed ? `Typed by hand. The sheet works out ${worked}.` : `${said(computed!.terms)}. Leave empty to use this.`,
         // The head takes the load off a typed speed again (sheet/model/head.ts).
-        stat === 'speed' && loadFeet > 0 ? `The load takes ${loadFeet} ft off a typed speed.` : undefined,
+        stat === 'speed' && load.feet > 0 ? `The load takes ${load.feet} ft off a typed speed.` : undefined,
       ].filter(Boolean).join(' ') || undefined}
       extra={typed && worked !== undefined && (
         // Not a submit button, or Enter in the field would press it before the typed value is taken.

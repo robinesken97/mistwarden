@@ -63,6 +63,8 @@ function open(controlledBy: string | null) {
   const token = { ...cultist, controlledBy };
   useGameStore.getState().setTokens([token]);
   render(<NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+  // The controller is in the folded "Token" group.
+  fireEvent.click(screen.getByRole('button', { name: /^Token/ }));
 }
 
 const controller = () => screen.getByRole('combobox', { name: 'Controlled By' }) as HTMLElement;

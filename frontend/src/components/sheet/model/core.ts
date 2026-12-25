@@ -19,13 +19,14 @@ import {
   equipSlotsMode,
   exhaustionRuleOf,
   sheetAbilityScore,
+  sheetSpeedLoad,
   type Breakdown,
   type BreakdownTerm,
 } from '@/utils/rules/fifthEdition';
 import { collectModifiers, rollNoteParts, rollNotes, type RollSelector } from '@/utils/rules/effects';
 import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import type { StatTarget } from '@/utils/rules/effects/model';
-import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
+import { heavyLoad, tableRulesOf } from '@/utils/rules/tableRules';
 import { dieHints } from '@/utils/featureBlocks';
 import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
 
@@ -83,11 +84,12 @@ export function sheetCore({ character, form: formView, castInForm = false, rollR
     : isDead(data) ? 'Dead' as const
     : isDying(data) ? 'Dying' as const
     : data.hp?.current === 0 && deathSaveStatus(data.deathSaves).stable ? 'Stable' as const : undefined;
-  const loadFeet = held ? 0 : loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
   const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
 
   const modsWith = (effects: EffectView[]) => collectModifiers({ sheet: data, applied: effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect), mind: form?.mind });
   const table = modsWith(tableEffects);
+  // In a form the gear merges or falls: no load.
+  const load = sheetSpeedLoad(data, tableRules, trackEncumbrance && !held, strengthScore, table);
   const applied = rollRules?.secret ? tableEffects : tableEffects.filter((e) => !e.hidden);
   const heldBack = tableEffects.filter((e) => !applied.includes(e));
   const rolled = modsWith(applied);
@@ -121,7 +123,7 @@ export function sheetCore({ character, form: formView, castInForm = false, rollR
   /** Inspiration spent for Advantage (2014) goes with the roll it was armed for. */
   const spendsInspiration = (effect: SheetProps['inspirationEffect']) => effect !== 'reroll' && inspirationCount(data.inspiration) > 0;
 
-  return { stored, data, held, form, formView: form ? formView : undefined, onOwnPage, castRefused, castOutOfUse, down, locked, restsOwn, exhaustionRule, tableRules, loadFeet, heavy, mods, byHand, notes, workings, spendsInspiration };
+  return { stored, data, held, form, formView: form ? formView : undefined, onOwnPage, castRefused, castOutOfUse, down, locked, restsOwn, exhaustionRule, tableRules, load, heavy, mods, byHand, notes, workings, spendsInspiration };
 }
 
 export type SheetCore = ReturnType<typeof sheetCore>;

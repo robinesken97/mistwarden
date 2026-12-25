@@ -18,10 +18,11 @@ import type {
 import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChange } from '@/utils/rules/hitPoints';
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
-import { applyHitPointChange, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
+import { secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 import { isRaging } from '@/utils/rules/effects/turn';
 import { canEquip } from '@/utils/libraryRows';
@@ -30,7 +31,7 @@ import type { ItemSummary } from '@/types/items';
 
 import {
   equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
-  type EffectiveStat, type EquipPlaces, type EquipTakeOff,
+  type EffectiveStat, type EquipPlaces, type EquipTakeOff, type ExhaustionRule,
 } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
@@ -147,10 +148,17 @@ export function toggleEquip(sheet: Sheet, index: number): Sheet {
   return withItem(sheet, index, { ...takenOffRow(row), equipped: !row.equipped });
 }
 
-/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. */
-export function toggleAttune(sheet: Sheet, index: number): Sheet {
+/** Refuses a move that attunes a second copy of an item (SRD 5.1, Attunement), unless the DM overrules; two the sheet held already stay. */
+function noSecondCopy(before: Sheet, after: Sheet, overrule: boolean): Sheet {
+  const copy = overrule ? null : secondCopyAttuned(before.inventory, after.inventory);
+  if (copy !== null) throw new Error(secondCopyReason(copy));
+  return after;
+}
+
+/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. A second copy of an item is refused (noSecondCopy). */
+export function toggleAttune(sheet: Sheet, index: number, { overrule = false }: { overrule?: boolean } = {}): Sheet {
   const row = item(sheet, index);
-  return withItem(sheet, index, { ...row, attuned: !row.attuned });
+  return noSecondCopy(sheet, withItem(sheet, index, { ...row, attuned: !row.attuned }), overrule);
 }
 
 // ── Slice 2a: the moves a player makes by tapping (Mistwarden, 2026-12-11) ──
@@ -173,15 +181,19 @@ const hpOf = (sheet: Sheet) => {
  * With `buffers`, damage first meets the sheet's buffer pools (Arcane Ward,
  * effects/buffers.ts), which the sheet then shows as spent.
  * The maximum is the one the effects in force read (Aid: +5): the sheet's own
- * and `applied`, the table's on the creature. The stored maximum stays.
+ * and `applied`, the table's on the creature, less what exhaustion 4 takes by the campaign's `rule`. The stored maximum stays.
+ * Healing a dead sheet throws: it stays dead (sheetIsDead), unless it is the GM's (`mayRevive`).
  */
-export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number, buffers = false, applied?: readonly Effect[]): Sheet {
+export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number, buffers = false, applied?: readonly Effect[], rule?: ExhaustionRule, mayRevive = false): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Enter a whole number of hit points, 1 or more.');
+  if (kind === 'heal' && !mayRevive && sheetIsDead(sheet)) throw new Error(DEAD_NOT_HEALED);
   const { hp, current, temp } = hpOf(sheet);
   if (kind === 'temp') return { ...sheet, hp: { ...hp, current, temporary: Math.max(temp, amount) } };
   const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, amount) : null;
   const delta = warded ? -warded.damage : kind === 'damage' ? -amount : amount;
-  const next = applyHitPointChange({ current, max: effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet, applied }))), temp }, delta);
+  const max = effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet, applied }), rule));
+  // A sheet stored above the maximum in force (exhaustion 4) counts from that maximum: the points above it are gone, not a cushion.
+  const next = applyHitPointChange({ current: Math.min(current, max), max, temp }, delta);
   return { ...(warded?.data ?? sheet), hp: { ...hp, current: next.current, temporary: next.temp } };
 }
 
@@ -191,7 +203,7 @@ export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', 
  * the creature (the sheet only knows its own). Without a type the damage is
  * as it is: nothing says what the creature resists.
  */
-export interface DamageAgainst extends HitTraits { type: DamageType | null | undefined; applied?: readonly Effect[] }
+export interface DamageAgainst extends HitTraits { type: DamageType | null | undefined; applied?: readonly Effect[]; /** The campaign's exhaustion rule, for the maximum. */ rule?: ExhaustionRule; /** The GM's change: healing may bring a dead character back. */ mayRevive?: boolean }
 
 /** Armor Class or speed typed by hand: it stays as typed until the sheet is told to follow again (followSheet). */
 export function typeStat(sheet: Sheet, stat: 'armorClass' | 'speed', value: number): Sheet {
@@ -241,7 +253,7 @@ export function changeHitPointsWithDeathSaves(
   const dealt = said && buffers ? said.amount : amount;
   // Damage the defenses took whole is no hit: no hit points lost, no death save, nothing for the buffer pools.
   if (said && dealt < 1) return { sheet, deathSave: null, defense: said };
-  const changed = changeHitPoints(sheet, kind, dealt, buffers, against?.applied);
+  const changed = changeHitPoints(sheet, kind, dealt, buffers, against?.applied, against?.rule, against?.mayRevive);
   if (kind === 'temp') return { sheet: changed, deathSave: null, defense: null };
   const before = hpOf(sheet);
   const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, dealt).absorbed : 0;
@@ -504,9 +516,10 @@ export function takeOffHeld(sheet: Sheet, held: ItemRef): Sheet {
 /**
  * An attuned place: `pick` attuned and `from`, what was in it, no longer;
  * null empties it. An item that is neither armor nor held is put on and taken
- * off with it. Throws for one that needs no attunement.
+ * off with it. Throws for one that needs no attunement, and for a second copy
+ * of an attuned one unless the DM overrules (noSecondCopy).
  */
-export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
+export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { overrule = false }: { overrule?: boolean } = {}): Sheet {
   let out = sheet;
   if (from) {
     const row = itemNamed(sheet, from.index, from.name);
@@ -517,7 +530,7 @@ export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | 
     if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
     out = withItem(out, pick.index, { ...row, attuned: true, ...(slotless(row) && { equipped: true }) });
   }
-  return out;
+  return noSecondCopy(sheet, out, overrule);
 }
 
 /** A worn place: `pick` on and `from`, what was in it, off; null empties it. Attunement is not touched. */
@@ -647,15 +660,16 @@ export function awardXp(sheet: Sheet, amount: number): Sheet {
  * page with no table to roll at; at one the server rolls and heals, character.hitdice.spend):
  * at least 0, raised by the sheet's `hitDie` rest hooks (hitDieHealing), never past the maximum
  * and never below where the hit points stand (an effect of the table may hold them above it).
- * Throws as spendHitDie does.
+ * Throws as spendHitDie does, and for a dead sheet as changeHitPoints does: the die is not spent.
  */
-export function spendHitDieAndHeal(sheet: Sheet, index: number, total: number): Sheet {
+export function spendHitDieAndHeal(sheet: Sheet, index: number, total: number, rule?: ExhaustionRule, mayRevive = false): Sheet {
+  if (!mayRevive && sheetIsDead(sheet)) throw new Error(DEAD_NOT_HEALED);
   const spent = spendHitDie(sheet, index);
   const hp = spent.hp;
   if (!hp || typeof hp.maximum !== 'number') return spent;
   const current = typeof hp.current === 'number' ? hp.current : hp.maximum;
   // Off a table only the sheet's own effects count toward the maximum (Aid: +5).
-  const max = effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet })));
+  const max = effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet }), rule));
   return { ...spent, hp: { ...hp, current: Math.max(current, Math.min(max, current + hitDieHealing(sheet, Math.max(0, total)))) } };
 }
 
@@ -799,11 +813,11 @@ export function stabilizeSheet(sheet: Sheet): Sheet {
  * death saves cleared, and the penalty of Raise Dead and Resurrection as one effect that fades with long rests.
  * A penalty already held is replaced only by a bigger one. Throws for a spell that revives nothing.
  */
-export function reviveSheet(sheet: Sheet, spell: string, id: string): Sheet {
+export function reviveSheet(sheet: Sheet, spell: string, id: string, rule?: ExhaustionRule): Sheet {
   const r = revival(spell);
   if (!r) throw new Error(`${spell} does not bring a creature back from the dead.`);
   const { hp } = hpOf(sheet);
-  const revived: Sheet = { ...sheet, hp: { ...hp, current: r.hp === 'full' ? hp.maximum : Math.min(1, hp.maximum) }, deathSaves: { successes: 0, failures: 0 } };
+  const revived: Sheet = { ...sheet, hp: { ...hp, current: r.hp === 'full' ? effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet }), rule)) : Math.min(1, hp.maximum) }, deathSaves: { successes: 0, failures: 0 } };
   if (!r.penalty) return revived;
   const held = (revived.activeEffects ?? []).find((e) => e.fades);
   if (held && revivalPenaltyOf(held.modifiers) >= r.penalty) return revived;

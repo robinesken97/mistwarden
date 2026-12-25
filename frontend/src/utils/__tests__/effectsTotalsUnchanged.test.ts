@@ -4,7 +4,8 @@
  * Unarmored Movement from code into the SRD mapping table. The snapshot was
  * written by the code before that move; every breakdown here, its terms and
  * total, must come out the same after it: the stored-sheet fixtures and a
- * grid of class, level, armor and effect shapes.
+ * grid of class, level, armor and effect shapes. Changed once since, on 2026-12-25: a barbarian with monk levels no longer
+ * gains the second Unarmored Defense (SRD 5.1, Multiclassing).
  */
 import { describe, expect, it } from 'vitest';
 import {

@@ -17,7 +17,7 @@ const ogre = (conditions: string[] = []) => ({
   type: TokenType.NPC, conditions, rotation: 0, controlledBy: null, characterId: null
 }) as unknown as Token;
 
-const fight = (economy: { movementFt: number; budgetFt?: number; moving?: 'climb' | 'swim' } | null, surprised = false) => useGameStore.setState({
+const fight = (economy: { movementFt: number; budgetFt?: number; walkFt?: number; moving?: 'climb' | 'swim' } | null, surprised = false) => useGameStore.setState({
   combat: { active: economy !== null, round: 1, currentTokenId: 'tok-ogre', combatants: economy ? [{ tokenId: 'tok-ogre', mapId: 'm', initiative: 12, ...(surprised && { surprised: true }), economy: { action: false, bonus: false, reaction: false, budgetFt: 40, ...economy } }] : [] },
 } as never);
 
@@ -34,6 +34,13 @@ describe('the movement block\'s rule rows', () => {
     expect(screen.getByText('20 ft')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stand' }));
     await waitFor(() => expect(socketMock.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'tok-ogre', action: 'standUp' }));
+  });
+
+  it('costs half the walking speed, not the flying one the budget is made of', () => {
+    fight({ movementFt: 40, budgetFt: 60, walkFt: 30 });
+    render(<MovementSlot token={ogre(['Prone'])} gmView interactive docked={false} />);
+    expect(screen.getByText('15 ft')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stand' })).toBeEnabled();
   });
 
   it('says why it cannot stand up: not enough left, or grappled', () => {

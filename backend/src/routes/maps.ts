@@ -18,6 +18,7 @@ import {
 import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDecide';
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
+import { settleIncapacitated } from '../services/bindingConditions';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -60,8 +61,8 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
-import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
-import { withAreaWalls } from '../services/areaZones';
+import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
+import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -1689,6 +1690,8 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id), undefined, ended));
     await clearEffectConditions(ended);
+    // Its areas went with it: what a creature held only while inside one, or while it lasted, ends.
+    await bestEffort('map deleted: area conditions', () => endOrphanedConditions(getSocketInstance(), campaignId));
 
     // Combatants that stood on it leave the order with it.
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
@@ -2547,6 +2550,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // A player's move here is a move on the creature's turn as a drop is, getting on a mount included: counted and held
     // to its speed (services/movement.ts). The GM's puts the token there and counts nothing.
     let reserved: ReservedMove | null = null;
+    let told: MoveNotice | undefined;
+    const movesToken = requested !== undefined || !!shapes.value.mountedOn || shapes.value.elevation !== undefined;
+    const sight = !isGM && movesToken ? await moveSight(campaignId, mapId, { userId, role: membership.role }, [tokenId]) : null;
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
     const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
@@ -2660,10 +2666,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
       if (!isGM) {
-        const speed = await reserveMove(tx, campaignId, mapId, before, next);
+        const speed = await reserveMove(tx, campaignId, mapId, before, next, sight);
         // Thrown, so the conditions written to a sheet above go back with it.
         if ('refused' in speed) throw new PastSpeed(speed.refused);
-        reserved = speed.reserved;
+        ({ reserved, told } = { told: undefined, ...speed });
       }
 
       if (summon !== undefined) {
@@ -2712,12 +2718,15 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Judged against the hit points as they were under the lock, not as this route first read them.
     const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current + (updatedToken.hp.temp || 0) : null;
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
+    // Conditions or hit points that leave it incapacitated end its concentration and its grapples (services/bindingConditions.ts); a character's token goes through its sheet above.
+    if (shapes.value.conditions || (hpAfter !== null && hpAfter <= 0 && hpAfter !== hpBefore)) await settleIncapacitated(campaignId, { tokenId });
 
     // Stored and told; a mount's riders move with it, each its own move.
     const group = moves.map((m) => m.token.id);
-    for (const { token: t, from } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: isGM ? 'put' : 'move', group });
+    for (const { token: t, from, fromElevation } of moves) {
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group });
     }
+    await tellMove(campaignId, told);
 
     // Answered as the map fetch answers, never with the stored row: that row
     // carries every token, hidden ones included, with notes, stat blocks and
@@ -2816,6 +2825,8 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     }
     const { moved, updatedSource, updatedTarget } = outcome;
 
+    // What left this map has left its zones (a condition held only while inside).
+    await bestEffort('zones after a token move to another map', async () => { await syncZones(getSocketInstance(), campaignId, sourceId); });
     // A combatant follows its token: the order names the map each entry's
     // token is on, and the tracker looks for it there.
     const state = getCombatState(campaignId);
@@ -2913,6 +2924,8 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
     await clearEffectConditions(ended);
+    // A character's token that leaves takes it out of the zones it stood in (a condition held only while inside).
+    await bestEffort('zones after a token was deleted', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a

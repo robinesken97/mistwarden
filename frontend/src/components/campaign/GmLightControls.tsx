@@ -11,6 +11,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { LightSource } from '@/types/walls';
+import { GEAR_LIGHTS, lightSquares } from '@/utils/rules/gearRules';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { CardButton, CardSelect, ColourGrid, GroupHeading, Seg, Sep, Slider, type SegOption } from './map/cardParts';
@@ -31,12 +32,12 @@ const DEFAULT_PLACEMENT: LightPlacementDefaults = {
   color: '#ffcc66',
 };
 
-/** Named presets matching common TTRPG light sources (radii in grid squares). */
+/** The SRD 5.1 lights of rules/gearRules.ts, and a campfire, which is no SRD gear (radii in grid squares; `dim` is the whole radius). */
 export const LIGHT_PRESETS: Array<{ label: string; bright: number; dim: number }> = [
-  { label: 'Candle',    bright: 1,  dim: 2 },
-  { label: 'Torch',     bright: 4,  dim: 8 },
-  { label: 'Lamp',      bright: 3,  dim: 6 },
-  { label: 'Lantern',   bright: 6,  dim: 12 },
+  { label: 'Candle',    ...lightSquares(GEAR_LIGHTS.candle) },
+  { label: 'Torch',     ...lightSquares(GEAR_LIGHTS.torch) },
+  { label: 'Lamp',      ...lightSquares(GEAR_LIGHTS.lamp) },
+  { label: 'Lantern',   ...lightSquares(GEAR_LIGHTS.hoodedLantern) },
   { label: 'Campfire',  bright: 8,  dim: 16 },
 ];
 

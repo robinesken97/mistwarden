@@ -1,4 +1,5 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
+import { AT_ZERO } from '../services/bindingConditions';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../serv
 import type { LeftForm } from '../services/transform';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
+import { clearRollRequests } from '../services/rollRequests';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
@@ -36,7 +38,7 @@ import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from 
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
 import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAILED_MESSAGE } from '../services/campaignImporter';
 import { ArchiveRefusedError } from '../utils/archive';
-import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, type InspirationEffect } from '../validators/campaigns';
+import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, defaultInspirationEffect, type InspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
@@ -270,6 +272,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         gameSystem: gameSystem || null,
         edition: edition ?? '2014',
         contentPolicy: contentPolicy ?? defaultContentPolicy(edition ?? '2014'),
+        // SRD 5.1: inspiration gives advantage, chosen before the roll; the 2024 rules reroll (frontend utils/inspiration.ts RULES_PRESETS).
+        inspirationEffect: defaultInspirationEffect(edition),
         ...(rules ? { rules } : {}),
       },
     });
@@ -1268,6 +1272,12 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
       prisma.$executeRaw`
         UPDATE "Character" SET data = (data::jsonb #- '{hp,form}'), "updatedAt" = NOW()
         WHERE "campaignId" = ${campaignId} AND data::jsonb #> '{hp,form}' IS NOT NULL`,
+      // The Unconscious that 0 hit points set goes with the row that would have taken it off (services/bindingConditions.ts sheetOffAtZero elsewhere).
+      prisma.$executeRaw`
+        UPDATE "Character" c SET data = jsonb_set(c.data::jsonb, '{conditions}', (c.data::jsonb -> 'conditions') - 'unconscious'), "updatedAt" = NOW()
+        WHERE c."campaignId" = ${campaignId} AND jsonb_typeof(c.data::jsonb -> 'conditions') = 'array' AND EXISTS (
+          SELECT 1 FROM "ActiveEffect" e WHERE e."campaignId" = ${campaignId} AND e."targetCharacterId" = c.id AND NOT e.pending
+            AND e.effect::jsonb #>> '{source,kind}' = ${AT_ZERO.source.kind} AND e.effect::jsonb #>> '{source,name}' = ${AT_ZERO.source.name} AND 'unconscious' = ANY(e."setConditions"))`,
       // Its hidden concentration saves were its GM's (utils/concentrationSaves.ts sheetWithoutHiddenSaves elsewhere).
       prisma.$executeRaw`
         UPDATE "Character"
@@ -1288,6 +1298,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     }
     clearCombatState(campaignId);
     clearStealth(campaignId);
+    clearRollRequests(campaignId);
 
     return res.status(200).json({
       message: 'Campaign deleted successfully',

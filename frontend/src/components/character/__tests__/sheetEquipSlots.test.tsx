@@ -21,9 +21,9 @@ const score = { score: 10, modifier: 0 };
 let stored: FifthEditionCharacterData;
 const ALL = { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons' };
 
-function Sheet({ equipSlots, reader, campaign = true, proficiencies = ALL }: { equipSlots?: string; reader?: boolean; campaign?: boolean; proficiencies?: typeof ALL }) {
+function Sheet({ equipSlots, reader, isGm = false, campaign = true, proficiencies = ALL }: { equipSlots?: string; reader?: boolean; isGm?: boolean; campaign?: boolean; proficiencies?: typeof ALL }) {
   const [character, setCharacter] = useState(() => ({ id: 'c1', userId: 'u', campaignId: campaign ? 'camp' : null, updatedAt: 'v1', data: stored }) as unknown as Character);
-  const { sheetProps, sheetProblem } = useSheetActions({ character, setCharacter, canEdit: !reader, isGm: false, campaign: (campaign ? { id: 'camp', automation: { equipSlots } } : null) as never });
+  const { sheetProps, sheetProblem } = useSheetActions({ character, setCharacter, canEdit: !reader, isGm, campaign: (campaign ? { id: 'camp', automation: { equipSlots } } : null) as never });
   return (
     <>
       <EquipmentPlaces inventory={(character.data as FifthEditionCharacterData).inventory} proficiencies={proficiencies} live={sheetProps.live} />
@@ -429,5 +429,24 @@ describe('by keyboard', () => {
     expect(place('Attuned, place 1')).toHaveTextContent('Ring of Protection');
     expect(place('Attuned, place 1')).toHaveFocus();
     expect(optionValues(place('Attuned, place 1'))).toEqual(['', '0']);
+  });
+});
+
+describe('a second copy of an attuned item', () => {
+  const RINGS: FifthEditionInventoryItem[] = [{ name: 'Ring of Protection', requiresAttunement: true, attuned: true, equipped: true }, { name: 'Ring of Protection', requiresAttunement: true }];
+  const attuneSecond = () => chooseOption(place('Attuned, place 2'), 'Ring of Protection');
+
+  it('is refused to a player with the reason, nothing saved', async () => {
+    show(RINGS);
+    attuneSecond();
+    expect(await screen.findByText(/Already attuned to Ring of Protection/)).toBeInTheDocument();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+  });
+
+  it('is attuned by the DM', async () => {
+    show(RINGS, { isGm: true });
+    attuneSecond();
+    await saved();
+    expect(stored.inventory!.map((item) => item.attuned)).toEqual([true, true]);
   });
 });

@@ -13,6 +13,7 @@ import {
   ABILITY_KEYS,
   FEATURE_RECHARGES,
   readDamageRider,
+  readFeatureCost,
   readLevelFormula,
   readRerollRule,
   type AbilityKey,
@@ -143,13 +144,13 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
-  z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
+  z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300), normalInDark: z.literal(true).optional() }),
   z.object({
     kind: z.literal('spell'), spell: shortText.min(1).optional(), pick: z.object({ id: shortText.min(1).max(40), level: whole(0, 9), list: shortText.min(1).max(60).optional() }).strict().optional(),
     noSlot: z.literal(true), level: whole(0, 9).optional(), minLevel: whole(1, 20).optional(), concentration: z.literal(true).optional(),
     uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional(),
   }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' }),
-  z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
+  z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider'), when: stateWhen }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
   // `on`: a feature's own, given on a rest, a rage's start or a turn's start (effects/featureTempHp.ts).
   z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional(), on: z.enum(FEATURE_TEMP_HP_ON).optional() })
@@ -231,7 +232,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce', 'rider'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {
@@ -250,12 +251,20 @@ const hookAction = z.union([
   z.object({ tempHp: z.union([formulaSchema, diceFormula]) }).strict(),
   z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']) }).strict(),
   z.object({ prompt: shortText.min(1) }).strict(),
+  z.object({ end: z.literal(true) }).strict(),
 ]);
 const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional() });
+const duration = z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
 const trigger = z.object({
   on: z.enum(['hit', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
   reaction: z.boolean().optional(),
   action: z.union([hookAction, z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict()]),
+  when: stateWhen,
+  save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
+  duration: duration.optional(),
+  hooks: z.array(turnHook).max(4).optional(),
+  melee: z.literal(true).optional(),
+  cost: fromReader(readFeatureCost, 'feature cost').optional(),
 });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
@@ -284,7 +293,7 @@ const effectFields = {
   // An area's effect is the server's to put on and take off (services/areaZones.ts): never sent.
   source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS).refine((k) => k !== 'area', { message: 'An area puts its own effects on' }), name: shortText.min(1), id: z.string().max(100).optional() }),
   modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX),
-  duration: z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]).optional(),
+  duration: duration.optional(),
   concentration: z.boolean().optional(),
   hooks: z.array(turnHook).max(4).optional(),
   trigger: trigger.optional(),
@@ -298,6 +307,8 @@ const effectFields = {
   // A definition's state, and the state an instance puts its creature in (rules/effects/states.ts).
   state: featureState.optional(),
   inState: z.object({ key: stateKey, ends: stateEnds }).strict().optional(),
+  // The check that frees the creature (a grapple's escape DC).
+  escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
 };
 
 export const effectSchema = z.object({

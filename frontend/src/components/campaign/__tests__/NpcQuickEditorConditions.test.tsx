@@ -10,7 +10,7 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
 import type { Token } from '@/types';
@@ -68,70 +68,109 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-it('offers the 5E conditions in a 5E campaign', () => {
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** Opens the condition window from the token's list. */
+async function openWindow() {
+  await userEvent.click(button('Add condition'));
+  await waitForDialogFocus(screen.getByRole('dialog', { name: 'Add condition' }));
+}
+const box = () => screen.getByRole('textbox', { name: 'Add a condition' }) as HTMLInputElement;
+const done = () => userEvent.click(button('Done'));
+const group = (name: string) => screen.getByRole('group', { name });
+
+it('offers the 5E conditions in a 5E campaign', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open();
-  expect(screen.getByRole('button', { name: 'Grappled' })).toBeInTheDocument();
+  await openWindow();
+  expect(button('Grappled')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Major Wound' })).not.toBeInTheDocument();
 });
 
-it('offers Horror d100\'s four in a Horror d100 campaign', () => {
+it('offers Horror d100\'s four in a Horror d100 campaign', async () => {
   campaign.gameSystem = 'HORROR_D100';
   open();
-  for (const name of ['Major Wound', 'Dying', 'Unconscious', 'Temporary Insanity']) {
-    expect(screen.getByRole('button', { name })).toBeInTheDocument();
-  }
+  await openWindow();
+  for (const name of ['Major Wound', 'Dying', 'Unconscious', 'Temporary Insanity']) expect(button(name)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Grappled' })).not.toBeInTheDocument();
 });
 
 it.each(['FANTASY_D20', null])('offers no list, and a box for any condition, in %s', async (system) => {
   campaign.gameSystem = system;
   open();
-  await waitForDialogFocus();
+  await openWindow();
   expect(screen.queryByRole('button', { name: 'Grappled' })).not.toBeInTheDocument();
-  const box = screen.getByRole('textbox', { name: 'Add a condition' });
-  expect((box as HTMLInputElement).maxLength).toBe(TOKEN_LIMITS.maxConditionLength);
+  expect(box().maxLength).toBe(TOKEN_LIMITS.maxConditionLength);
 
-  await userEvent.type(box, '  Frightened 2  {Enter}');
+  await userEvent.type(box(), '  Frightened 2  {Enter}');
+  expect(button('Frightened 2')).toHaveAttribute('aria-pressed', 'true');
+  expect(box().value).toBe('');
+  expect(updateToken).not.toHaveBeenCalled();
+  await done();
   await waitFor(() => expect(sentConditions()).toEqual(['Frightened 2']));
-  expect(await screen.findByRole('button', { name: /^Frightened 2$/ })).toBeInTheDocument();
-  expect((box as HTMLInputElement).value).toBe('');
+  expect(await screen.findByRole('button', { name: 'Remove Frightened 2' })).toBeInTheDocument();
 });
 
-it('adds a typed condition with the Add button too, in any system', async () => {
+it('adds a typed condition with its own row too, in any system', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open();
-  await waitForDialogFocus();
-  await userEvent.type(screen.getByRole('textbox', { name: 'Add a condition' }), 'Blessed');
-  await userEvent.click(screen.getByRole('button', { name: 'Add condition' }));
-  await waitFor(() => expect(sentConditions()).toEqual(['Blessed']));
+  await openWindow();
+  await userEvent.type(box(), 'Sanctuary');
+  await userEvent.click(button('Add “Sanctuary”'));
+  await done();
+  await waitFor(() => expect(sentConditions()).toEqual(['Sanctuary']));
+});
+
+it('changes nothing on Cancel', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  open({ ...cultist, conditions: ['Prone'] });
+  await openWindow();
+  await userEvent.click(button('Prone'));
+  await userEvent.click(button('Grappled'));
+  await userEvent.click(button('Cancel'));
+  expect(updateToken).not.toHaveBeenCalled();
+});
+
+it('adds and takes off only what was picked, keeping what arrived while the window was open', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  open({ ...cultist, conditions: ['Prone'] });
+  await openWindow();
+  await userEvent.click(button('Prone'));
+  await userEvent.click(button('Grappled'));
+  act(() => useGameStore.getState().replaceToken({ ...cultist, conditions: ['Prone', 'Blinded'] }));
+  await done();
+  await waitFor(() => expect(sentConditions()).toEqual(['Blinded', 'Grappled']));
 });
 
 it('takes the listed spelling of a listed condition, and adds nothing twice', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open({ ...cultist, conditions: ['Prone'] });
-  await waitForDialogFocus();
-  const box = screen.getByRole('textbox', { name: 'Add a condition' });
-  await userEvent.type(box, 'grappled{Enter}');
+  await openWindow();
+  await userEvent.type(box(), 'grappled{Enter}PRONE{Enter}');
+  await done();
   await waitFor(() => expect(sentConditions()).toEqual(['Prone', 'Grappled']));
+});
 
-  updateToken.mockClear();
-  await userEvent.type(box, 'PRONE{Enter}');
+it('sends nothing when nothing was picked', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  open({ ...cultist, conditions: ['HASTED'] });
+  await openWindow();
+  expect(within(group('Effects')).getByRole('button', { name: 'Hasted' })).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.type(box(), 'hasted{Enter}');
+  await done();
   expect(updateToken).not.toHaveBeenCalled();
 });
 
 const fullNote = `A token carries at most ${TOKEN_LIMITS.maxConditions} conditions and effects. Take one off to add another.`;
 
-it('stops adding at the most conditions a token may carry, and says why', () => {
+it('stops adding at the most conditions a token may carry, and says why', async () => {
   campaign.gameSystem = null;
-  const full = Array.from({ length: TOKEN_LIMITS.maxConditions }, (_, i) => `Mark ${i}`);
-  open({ ...cultist, conditions: full });
-  const box = screen.getByRole('textbox', { name: 'Add a condition' });
-  fireEvent.change(box, { target: { value: 'One more' } });
-  const add = screen.getByRole('button', { name: 'Add condition' });
+  open({ ...cultist, conditions: Array.from({ length: TOKEN_LIMITS.maxConditions }, (_, i) => `Mark ${i}`) });
+  expect(screen.getByText(fullNote)).toBeVisible();
+  await openWindow();
+  fireEvent.change(box(), { target: { value: 'One more' } });
+  const add = button('Add “One more”');
   expect(add).toBeDisabled();
   expect(add).toHaveAccessibleDescription(fullNote);
-  expect(screen.getByText(fullNote)).toBeVisible();
 });
 
 it('says the token is full in a live region that is there before it fills', async () => {
@@ -139,10 +178,11 @@ it('says the token is full in a live region that is there before it fills', asyn
   // words already in it.
   campaign.gameSystem = 'FIFTH_EDITION';
   open({ ...cultist, conditions: Array.from({ length: TOKEN_LIMITS.maxConditions - 1 }, (_, i) => `Mark ${i}`) });
+  await openWindow();
   const live = screen.getByRole('status');
   expect(live).toBeEmptyDOMElement();
 
-  await userEvent.click(within(screen.getByRole('group', { name: 'Conditions' })).getByRole('button', { name: 'Grappled' }));
+  await userEvent.click(within(group('Conditions')).getByRole('button', { name: 'Grappled' }));
   await waitFor(() => expect(live).toHaveTextContent(fullNote));
   expect(screen.getByRole('status')).toBe(live);
 });
@@ -151,53 +191,49 @@ it('turns off the listed conditions and effects a full token does not carry, and
   campaign.gameSystem = 'FIFTH_EDITION';
   const full = ['Prone', 'Hasted', ...Array.from({ length: TOKEN_LIMITS.maxConditions - 2 }, (_, i) => `Mark ${i}`)];
   open({ ...cultist, conditions: full });
-  const conditions = screen.getByRole('group', { name: 'Conditions' });
-  const effects = screen.getByRole('group', { name: 'Effects' });
-  const grappled = within(conditions).getByRole('button', { name: 'Grappled' });
-  const blessed = within(effects).getByRole('button', { name: 'Blessed' });
+  await openWindow();
+  const grappled = within(group('Conditions')).getByRole('button', { name: 'Grappled' });
+  const blessed = within(group('Effects')).getByRole('button', { name: 'Blessed' });
   for (const unlit of [grappled, blessed]) {
     expect(unlit).toBeDisabled();
     expect(unlit).toHaveAccessibleDescription(fullNote);
   }
-  expect(screen.getByText(fullNote)).toBeVisible();
-  fireEvent.click(grappled);
-  expect(updateToken).not.toHaveBeenCalled();
 
   // One it carries still comes off, and then the rest come back.
-  expect(within(effects).getByRole('button', { name: 'Hasted' })).toBeEnabled();
-  await userEvent.click(within(conditions).getByRole('button', { name: 'Prone' }));
+  expect(within(group('Effects')).getByRole('button', { name: 'Hasted' })).toBeEnabled();
+  await userEvent.click(within(group('Conditions')).getByRole('button', { name: 'Prone' }));
+  expect(grappled).toBeEnabled();
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  await done();
   await waitFor(() => expect(sentConditions()).toEqual(full.slice(1)));
-  await waitFor(() => expect(grappled).toBeEnabled());
-  expect(screen.queryByText(fullNote)).not.toBeInTheDocument();
 });
 
 it('offers the 5E effects in a group of their own under the conditions', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open();
-  const conditions = screen.getByRole('group', { name: 'Conditions' });
-  const effects = screen.getByRole('group', { name: 'Effects' });
-  expect(within(conditions).getAllByRole('button').map((b) => b.textContent)).toEqual([...FIFTH_EDITION_CONDITIONS]);
-  expect(within(effects).getAllByRole('button').map((b) => b.textContent)).toEqual([...FIFTH_EDITION_EFFECTS]);
-  expect(conditions.compareDocumentPosition(effects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await openWindow();
+  expect(within(group('Conditions')).getAllByRole('button').map((b) => b.textContent)).toEqual([...FIFTH_EDITION_CONDITIONS]);
+  expect(within(group('Effects')).getAllByRole('button').map((b) => b.textContent)).toEqual([...FIFTH_EDITION_EFFECTS]);
+  expect(group('Conditions').compareDocumentPosition(group('Effects')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-  await userEvent.click(within(effects).getByRole('button', { name: 'Hasted' }));
+  await userEvent.click(within(group('Effects')).getByRole('button', { name: 'Hasted' }));
+  await done();
   await waitFor(() => expect(sentConditions()).toEqual(['Hasted']));
 });
 
 it("takes an effect's listed spelling when it is typed, and a typed effect of the DM's own still works", async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open();
-  await waitForDialogFocus();
-  const box = screen.getByRole('textbox', { name: 'Add a condition' });
-  await userEvent.type(box, "hunter's mark{Enter}");
-  await waitFor(() => expect(sentConditions()).toEqual(["Hunter's Mark"]));
-  await userEvent.type(box, 'Sanctuary{Enter}');
+  await openWindow();
+  await userEvent.type(box(), "hunter's mark{Enter}Sanctuary{Enter}");
+  await done();
   await waitFor(() => expect(sentConditions()).toEqual(["Hunter's Mark", 'Sanctuary']));
 });
 
-it.each(['HORROR_D100', 'FANTASY_D20', null])('offers no effects in %s', (system) => {
+it.each(['HORROR_D100', 'FANTASY_D20', null])('offers no effects in %s', async (system) => {
   campaign.gameSystem = system;
   open();
+  await openWindow();
   expect(screen.queryByRole('group', { name: 'Effects' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Hasted' })).not.toBeInTheDocument();
 });
@@ -205,12 +241,13 @@ it.each(['HORROR_D100', 'FANTASY_D20', null])('offers no effects in %s', (system
 it('lights a listed effect the token carries in another spelling, and takes every spelling of it off', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open({ ...cultist, conditions: ['hunter\u2019s mark', 'Prone'] });
-  const effects = screen.getByRole('group', { name: 'Effects' });
-  const mark = within(effects).getByRole('button', { name: "Hunter's Mark" });
+  await openWindow();
+  const mark = within(group('Effects')).getByRole('button', { name: "Hunter's Mark" });
   expect(mark).toHaveAttribute('aria-pressed', 'true');
-  expect(within(effects).getByRole('button', { name: 'Hasted' })).toHaveAttribute('aria-pressed', 'false');
+  expect(within(group('Effects')).getByRole('button', { name: 'Hasted' })).toHaveAttribute('aria-pressed', 'false');
 
   await userEvent.click(mark);
+  await done();
   await waitFor(() => expect(sentConditions()).toEqual(['Prone']));
 });
 
@@ -218,20 +255,13 @@ it('lights a listed effect the token carries in another spelling, and takes ever
 it('shows an effect the list no longer offers on a token that carries it, and takes it off', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open({ ...cultist, conditions: ['Hexed', 'Prone'] });
-  expect(within(screen.getByRole('group', { name: 'Effects' })).queryByRole('button', { name: 'Hexed' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: /^Hexed/ }));
+  await userEvent.click(button('Remove Hexed'));
   await waitFor(() => expect(sentConditions()).toEqual(['Prone']));
 });
 
-it('adds nothing when the token carries a typed effect already, in other capitals or with a curly apostrophe', async () => {
+it('marks a condition for the DM only and back, and offers no eye on a bound character', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
-  open({ ...cultist, conditions: ['HASTED'] });
-  await waitForDialogFocus();
-  expect(within(screen.getByRole('group', { name: 'Effects' })).getByRole('button', { name: 'Hasted' })).toHaveAttribute('aria-pressed', 'true');
-  const box = screen.getByRole('textbox', { name: 'Add a condition' });
-  await userEvent.type(box, 'hasted{Enter}');
-  expect(updateToken).not.toHaveBeenCalled();
-
-  await userEvent.type(box, 'Hunter\u2019s Mark{Enter}');
-  await waitFor(() => expect(sentConditions()).toEqual(['HASTED', "Hunter's Mark"]));
+  open({ ...cultist, conditions: ['Prone'] });
+  await userEvent.click(button('DM only: Prone'));
+  await waitFor(() => expect(updateToken.mock.calls[0]?.[3]).toEqual({ hiddenConditions: ['Prone'] }));
 });

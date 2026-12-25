@@ -399,7 +399,7 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
 };
 
 /** The symbol before an attack: its item's, as the Inventory draws it; without an item of a known kind the fist for an Unarmed Strike, the weapon's for any other (a creature's, a typed one). */
-function attackSymbol(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: AttacksListProps['linkedItems'], properties?: readonly string[]) {
+export function attackSymbol(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: AttacksListProps['linkedItems'], properties?: readonly string[]) {
   const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
   const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
   const at = found >= 0 ? found : inventory.findIndex(named);

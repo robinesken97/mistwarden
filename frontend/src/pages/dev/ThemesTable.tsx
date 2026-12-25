@@ -17,6 +17,7 @@
 //                    (=many: six periods, =off: time of day off, =error: starting and ending a session fail)
 //   ?session=running|paused   an open session, the sketch's (number 13)
 //   ?press=a,b       presses those buttons, tabs or rows one after another (sessionSample.pressThrough)
+//   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
 import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
@@ -56,6 +57,7 @@ import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { sampleEvents, sampleRolls } from './eventSample';
 import { Table, token, noop, CAMPAIGN_ID, PLAYER } from './panelHarness';
 import { listed, PEOPLE } from './handoutsSample';
+import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
 import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, sketchVibe, sketchDrafts } from './sessionSample';
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
@@ -341,6 +343,7 @@ function Inner() {
           </WebSocketContext.Provider>
         </TableHosts>
       </SpellAreaCampaign.Provider>
+      {Q.get('npc') && <NpcQuickEditor token={useGameStore.getState().tokens[Q.get('npc')!]} campaignId={CAMPAIGN_ID} mapId="keep" onClose={noop} onTokenUpdate={noop} />}
       <TableNoticeHost />
       {Q.has('conc') && <WebSocketContext.Provider value={bus as never}><TableCharacterNotices userId="p1" mine={new Set(['char-aria'])} isGm={false} /></WebSocketContext.Provider>}
       <TableTurnPrompts userId={PLAYER ? 'p1' : 'dm'} isGm={!PLAYER} automation={campaign.automation} />

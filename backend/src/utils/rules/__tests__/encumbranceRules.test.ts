@@ -6,26 +6,26 @@ const sheet = (more: Record<string, unknown> = {}) => ({ baseSpeed: 30, speedMod
 describe('speed with a load', () => {
   it('takes the load off the worked-out speed and names it in the breakdown', () => {
     expect(fifthEditionSpeed(sheet()).value).toBe(30);
-    const light = fifthEditionSpeed(sheet(), undefined, undefined, 10);
+    const light = fifthEditionSpeed(sheet(), undefined, undefined, { feet: 10 });
     expect(light.value).toBe(20);
     expect(light.computed?.terms.map((t) => `${t.label} ${t.amount}`)).toEqual(['Base 30', 'Encumbered -10']);
-    const heavy = fifthEditionSpeed(sheet(), undefined, undefined, 20);
+    const heavy = fifthEditionSpeed(sheet(), undefined, undefined, { feet: 20 });
     expect(heavy.value).toBe(10);
     expect(heavy.computed?.terms.at(-1)).toMatchObject({ label: 'Heavily encumbered', amount: -20 });
   });
 
   it('stops at 0, counts exhaustion after the load, and leaves a typed speed alone', () => {
-    expect(fifthEditionSpeed(sheet({ baseSpeed: 10 }), undefined, undefined, 20).value).toBe(0);
-    expect(fifthEditionSpeed(sheet({ baseSpeed: 40 }), '2014-levels', undefined, 10).value).toBe(30);
-    expect(fifthEditionSpeed(sheet({ exhaustionLevel: 2 }), '2014-levels', undefined, 10).value).toBe(10);
-    expect(fifthEditionSpeed({ speed: 25, speedMode: 'manual' }, undefined, undefined, 10).value).toBe(25);
+    expect(fifthEditionSpeed(sheet({ baseSpeed: 10 }), undefined, undefined, { feet: 20 }).value).toBe(0);
+    expect(fifthEditionSpeed(sheet({ baseSpeed: 40 }), '2014-levels', undefined, { feet: 10 }).value).toBe(30);
+    expect(fifthEditionSpeed(sheet({ exhaustionLevel: 2 }), '2014-levels', undefined, { feet: 10 }).value).toBe(10);
+    expect(fifthEditionSpeed({ speed: 25, speedMode: 'manual' }, undefined, undefined, { feet: 10 }).value).toBe(25);
   });
 
   it('takes it off the other speeds the features give, never below 0', () => {
     const wings = [{ source: { kind: 'manual' as const, name: 'Wings' }, effectName: 'Wings', modifier: { kind: 'set' as const, target: 'speed.fly' as const, value: 60 } }];
     expect(fifthEditionOtherSpeeds(sheet(), undefined, wings).map((s) => [s.kind, s.feet])).toEqual([['fly', 60]]);
-    expect(fifthEditionOtherSpeeds(sheet(), undefined, wings, 20).map((s) => [s.kind, s.feet])).toEqual([['fly', 40]]);
-    expect(fifthEditionOtherSpeeds(sheet(), undefined, wings.map((w) => ({ ...w, modifier: { ...w.modifier, value: 10 } })), 20).map((s) => s.feet)).toEqual([0]);
+    expect(fifthEditionOtherSpeeds(sheet(), undefined, wings, { feet: 20 }).map((s) => [s.kind, s.feet])).toEqual([['fly', 40]]);
+    expect(fifthEditionOtherSpeeds(sheet(), undefined, wings.map((w) => ({ ...w, modifier: { ...w.modifier, value: 10 } })), { feet: 20 }).map((s) => s.feet)).toEqual([0]);
   });
 });
 
