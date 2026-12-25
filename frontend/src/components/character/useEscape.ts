@@ -5,7 +5,7 @@
  * sent the effects again. `say` is told what came of it, for the line or toast the place has.
  */
 
-import { useContext, useRef } from 'react';
+import { createElement, useContext, useRef } from 'react';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -15,6 +15,10 @@ import { usePending } from '@/hooks/usePending';
 import type { EffectView } from '@/types/effects';
 import { asSentence } from '@/utils/format';
 import { randomId } from '@/utils/uuid';
+import StateIcon from '@/components/ui/StateIcon';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
+import { useSheetView } from '@/components/sheet/useSheetView';
+import { effectState } from '@/utils/tokenStates';
 
 /** A DcPart names the ability in full. */
 export const ABILITY_NAME = Object.fromEntries(ABILITY_KEYS.map((key, i) => [key, FIFTH_EDITION_ABILITY_NAMES[i]])) as Record<AbilityKey, FifthEditionAbilityName>;
@@ -51,17 +55,23 @@ export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, v
   // The try whose answer never came: pressed again on the same turn it is the same one, so it is rolled once and takes one action.
   const open = useRef<{ effectId: string; turn: string; requestId: string } | null>(null);
   const turn = useGameStore((s) => (s.combat.active ? `${s.combat.round}:${s.combat.currentTokenId}` : ''));
+  const byHand = useSheetView(useGameStore((s) => (tokenId ? s.tokens[tokenId]?.characterId : undefined)) ?? '').realDice;
+  const asked = useAskRoll();
   const escape = (view: EffectView) => {
     if (!socket || !tokenId) return;
     void inFlight.run('escape', async () => {
       const requestId = open.current?.effectId === view.id && open.current.turn === turn ? open.current.requestId : randomId();
       open.current = { effectId: view.id, turn, requestId };
-      const answer = await socket.escapeEffect({ effectId: view.id, tokenId, requestId });
+      const data = { effectId: view.id, tokenId, requestId };
+      // With real dice the number is asked first, then the same try goes with it.
+      const thrown = byHand ? await asked.serverRoll(socket.askThrow('effect.escape', data), escapeWords(view), { icon: createElement(StateIcon, { name: effectState(view).icon, size: 20 }) }) : undefined;
+      if (thrown === null) return;
+      const answer = thrown && !thrown.ok ? thrown : await socket.escapeEffect({ ...data, ...(thrown && { typed: thrown.typed }) });
       if (answer.ok || !answer.local) open.current = null;
       if (!answer.ok) { say({ text: asSentence(answer.error), refused: true }, view); return; }
       const against = answer.dc === undefined ? '' : ` against DC ${answer.dc}`;
       say({ text: `${answer.warning ? `${answer.warning} ` : ''}${answer.free ? 'Free' : 'Still held'}: ${answer.total}${against}.`, ...(answer.free && { free: true }) }, view);
     });
   };
-  return { can: (view: EffectView) => !!socket && !!tokenId && mayEscape(view), escape, pending: inFlight.pending('escape') };
+  return { can: (view: EffectView) => !!socket && !!tokenId && mayEscape(view), escape, pending: inFlight.pending('escape'), dialog: asked.dialog };
 }

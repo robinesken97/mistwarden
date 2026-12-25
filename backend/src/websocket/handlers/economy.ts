@@ -85,7 +85,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** CONTEST.ROLL — one side of a contest rolls its check on the server (ContestRollSchema). */
   socket.on('contest.roll', (data: unknown, ack?: unknown) => handle('contest.roll', ContestRollSchema, data, ack, (d) => rollContest(io, actor(), d)));
 
-  /** EFFECT.ESCAPE — a creature spends its action on the check that frees it from an effect or a grapple (EffectEscapeSchema, services/escape.ts); the server rolls, a success ends the effect; answered with whether it is free and the total. */
+  /** EFFECT.ESCAPE — a creature spends its action on the check that frees it from an effect or a grapple (EffectEscapeSchema, services/escape.ts); the server rolls (or takes the `typed` total thrown by hand, after `ask` answered `{ ok: true, expression }`), a success ends the effect; answered with whether it is free and the total. */
   socket.on('effect.escape', (data: unknown, ack?: unknown) => handle('effect.escape', EffectEscapeSchema, data, ack, (d) => escapeEffect(io, actor(), d)));
 
   /** REACTION.RESOLVE — the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). */

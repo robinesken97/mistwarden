@@ -14,6 +14,9 @@ export const FACE_REFUSAL = 'This campaign rolls its dice in the app: roll it he
 export const typedRefusal = async (campaignId: string): Promise<string | null> =>
   ((await campaignSettings(campaignId)).automation.dice === 'table' ? null : FACE_REFUSAL);
 
+/** What a request with `ask` is answered: what the server would roll, the least its d20 counts as, and the roll's name where the client does not know it. Nothing is rolled or spent. */
+export interface Asked { expression: string; floor?: number; purpose?: string }
+
 /** What is rolled for a typed total: no dice, so no reroll rule finds any. */
 export const typedExpression = ({ total }: TypedRoll): string => String(total);
 

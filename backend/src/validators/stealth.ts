@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../utils/rules/fifthEdition';
+import { byHandFields } from './typedRoll';
 
 const id = z.string().min(1).max(100);
 const mode = z.enum(['advantage', 'disadvantage'], { error: 'mode must be advantage or disadvantage' });
@@ -18,6 +19,7 @@ export const StealthRollSchema = z.object({
   tokenId: id,
   mode: mode.optional(),
   bonus: z.number().int().min(MIN_BONUS_OVERRIDE).max(MAX_BONUS_OVERRIDE).optional(),
+  ...byHandFields,
 }).strict();
 export type StealthRoll = z.infer<typeof StealthRollSchema>;
 

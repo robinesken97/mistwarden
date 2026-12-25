@@ -14,6 +14,7 @@ import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
 import { choiceSymbol } from '@/utils/optionIcons';
 import type { TypedRoll } from '@/types';
+import type { AskedThrow } from '@/types/effects';
 import { dieForExpression } from '@/utils/rollFormula';
 
 /** Whose roll it is: the window's title and its own symbol, never a die for it. */
@@ -113,6 +114,13 @@ export function useAskRoll() {
       const alone = /^(1d20|2d20k[hl]1)([+-]\d+)*$/i.test(expression.replace(/\s+/g, ''));
       return { total, ...(alone && (shown === 1 || shown === 20) && { natural: shown }) };
     }), [ask]);
+  /** A check the server rolls, thrown by hand: `what` (socket.askThrow) is what it would roll. The typed total, the server's refusal, or null as the window was cancelled. */
+  const serverRoll = useCallback(async (what: Promise<AskedThrow>, purpose: string, look: AskLook) => {
+    const answer = await what;
+    if (!answer.ok) return answer;
+    const thrown = await typedRoll(answer.expression, answer.purpose ?? purpose, look, answer.floor);
+    return thrown && { ok: true as const, typed: thrown };
+  }, [typedRoll]);
   const dice = useCallback((count: number) => ask({ title: 'Foretold rolls', icon: <SymbolGlyph src={choiceSymbol('wizard').src} />, count }), [ask]);
 
   const close = (values: number[] | null) => {
@@ -164,5 +172,5 @@ export function useAskRoll() {
     </Modal>
   );
 
-  return { total, typedRoll, dice, dialog, typing };
+  return { total, typedRoll, serverRoll, dice, dialog, typing };
 }
