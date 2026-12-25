@@ -2,9 +2,11 @@
  * What an attack or a cast takes of the turn (services/turnCosts.ts), as pure changes of the economy.
  */
 
-import { clearedByHand, giveBack, giveRayBack, takeTurn, surge, type TurnCost } from '../turnCosts';
+import { clearedByHand, giveBack, giveRayBack, NOT_OPEN, openBonuses, takeTurn, surge, type TurnCost } from '../turnCosts';
+import { straightWalk } from '../movement';
+import { opensBonus, unlockedDamage, type AttackFacts, type BonusAttackHook, type BonusEvent, type BonusUnlock } from '../../utils/rules/effects/bonusAttacks';
 import { multiattackCount, preparedProblem } from '../combatCosts';
-import { freshEconomy, type TurnEconomy } from '../../websocket/initiativeState';
+import { freshEconomy, type StraightWalk, type TurnEconomy } from '../../websocket/initiativeState';
 
 const attack = (count: number | null = 1, extra: Partial<Extract<TurnCost, { kind: 'attack' }>> = {}): TurnCost => ({ kind: 'attack', count, ...extra });
 const cast = (slot: 'action' | 'bonus' | 'reaction' | null, cantrip = false, extra: object = {}): TurnCost => ({ kind: 'cast', slot, cantrip, ...extra });
@@ -225,5 +227,124 @@ describe('a spell that is not prepared', () => {
     const two = (spell: object) => sheet([{ name: 'Wizard', level: 5 }, { name: 'Sorcerer', level: 5 }], [{ name: 'Fireball', level: 3, ...spell }]);
     expect(ask(two({ class: 'Sorcerer' }))).toBeNull();
     expect(ask(two({ class: 'Wizard' }))).toBe(told);
+  });
+});
+
+describe('a bonus action opened by something done this turn', () => {
+  const weapon = (extra: Partial<AttackFacts> = {}): AttackFacts => ({ name: 'Longsword', properties: ['versatile'], melee: true, unarmed: false, improvised: false, twoHanded: false, ...extra });
+  const wish = (extra: object = {}): TurnCost => ({ kind: 'bonusAttack', by: 'unlocked', wants: { do: 'attack', attack: weapon(), all: false, ...extra } });
+  const event = (on: BonusEvent[], hook: { on: BonusEvent; unlock?: BonusUnlock }, extra: object = {}) => ({ id: 'a', on, hooks: [{ feature: 'Test Feat', on: hook.on, unlock: hook.unlock ?? { do: 'attack' as const } }], ...extra });
+  const dashed = { ...freshEconomy(), action: true, taken: [{ action: 'dash' as const, spent: true as const }] };
+  const charge = event(['dash'], { on: 'dash', unlock: { do: 'attack', straight: { damage: 5 } } }, { id: 'dash' });
+  const walk = { step: { x: 1, y: 0 }, feet: 10, at: { x: 3, y: 1 }, acts: 0 };
+
+  it('is open once its event is there, takes the bonus action, and is not open twice', () => {
+    const e = { ...freshEconomy(), events: [event(['attackAction', 'hit'], { on: 'hit' })] };
+    expect(openBonuses(e, false)).toEqual([{ feature: 'Test Feat', do: 'attack' }]);
+    const taken = takeTurn(e, 'b', wish());
+    expect(taken).toMatchObject({ problems: [], open: { feature: 'Test Feat' }, economy: { bonus: true, action: false, counted: [{ id: 'b', took: 'bonus', unlocked: 'Test Feat' }] } });
+    expect(openBonuses(taken.economy, false)).toEqual([]);
+    expect(takeTurn({ ...taken.economy, bonus: false }, 'c', wish()).problems).toEqual([NOT_OPEN]);
+    // Given back, it is open again; by hand too.
+    expect(openBonuses(giveBack(taken.economy, 'b')!, false)).toHaveLength(1);
+    expect(openBonuses({ ...clearedByHand(taken.economy, { bonus: false }), bonus: false }, false)).toHaveLength(1);
+  });
+
+  it('is not open without its event, by another name, for another act or with another weapon', () => {
+    const missed = { ...freshEconomy(), events: [event(['attackAction'], { on: 'hit' })] };
+    expect(takeTurn(missed, 'b', wish()).problems).toEqual([NOT_OPEN]);
+    const e = { ...freshEconomy(), events: [event(['attackAction'], { on: 'attackAction', unlock: { do: 'attack', with: [{ names: ['glaive'] }] } })] };
+    expect(takeTurn(e, 'b', wish()).problems).toEqual([NOT_OPEN]);
+    expect(takeTurn(e, 'b', wish({ attack: weapon({ name: 'Glaive +1' }) })).problems).toEqual([]);
+    expect(takeTurn(e, 'b', wish({ attack: weapon({ name: 'Glaive' }), feature: 'Another' })).problems).toEqual([NOT_OPEN]);
+    expect(takeTurn(e, 'b', wish({ do: 'shove', attack: undefined })).problems).toEqual([NOT_OPEN]);
+  });
+
+  it('goes with the attack that opened it, once that is taken back', () => {
+    const { economy } = run([attack(2)], { ...freshEconomy(), events: [event(['attackAction'], { on: 'attackAction' })] });
+    expect(openBonuses(economy, false)).toHaveLength(1);
+    const back = giveBack(economy, 'a')!;
+    expect(back).toMatchObject({ action: false });
+    expect(back.events).toBeUndefined();
+    expect(giveBack(back, 'a')).toBeNull();
+    // By hand nothing is counted, and the event goes all the same.
+    expect(giveBack({ ...freshEconomy(), events: [event(['hit'], { on: 'hit' })] }, 'a')).toEqual(freshEconomy());
+  });
+
+  it('of an event its player may not know of is the DM\'s alone, marked, and refused in the same words', () => {
+    const e = { ...freshEconomy(), events: [event(['attackAction', 'hit', 'meleeCritOrZero'], { on: 'meleeCritOrZero' }, { hidden: ['meleeCritOrZero'] })] };
+    expect(openBonuses(e, false)).toEqual([]);
+    expect(openBonuses(e, true)).toEqual([{ feature: 'Test Feat', do: 'attack', hidden: true }]);
+    expect(takeTurn(e, 'b', wish()).problems).toEqual([NOT_OPEN]);
+    expect(takeTurn(e, 'b', wish({ all: true })).problems).toEqual([]);
+  });
+
+  it('after Dash adds 5 damage with 10 feet walked straight just before, not with 5, from elsewhere or after another act', () => {
+    const e = { ...dashed, events: [charge], straight: walk };
+    expect(openBonuses(e, false, walk.at)).toEqual([{ feature: 'Test Feat', do: 'attack', damage: 5 }]);
+    const plain = [{ feature: 'Test Feat', do: 'attack' }];
+    expect(openBonuses({ ...e, straight: { ...walk, feet: 5 } }, false, walk.at)).toEqual(plain);
+    expect(openBonuses(e, false, { x: 4, y: 1 })).toEqual(plain);
+    expect(openBonuses({ ...e, counted: [{ id: 'x' }] }, false, walk.at)).toEqual(plain);
+    expect(openBonuses({ ...e, straight: undefined }, false)).toEqual(plain);
+  });
+
+  it('is not open after a Dash taken back or taken as a bonus action', () => {
+    expect(openBonuses({ ...dashed, taken: [], events: [charge] }, false)).toEqual([]);
+    expect(openBonuses({ ...dashed, taken: [{ action: 'dash', bonus: true }], events: [charge] }, false)).toEqual([]);
+  });
+
+  it('reads a weapon by its kind, its properties and its hands', () => {
+    const opens = (hook: Partial<BonusAttackHook>, facts: Partial<AttackFacts> = {}) => opensBonus({ on: 'attackAction', unlock: { do: 'attack' }, ...hook }, weapon(facts));
+    expect(opens({ with: [{ hands: 1 }] })).toBe(true);
+    expect(opens({ with: [{ hands: 1 }] }, { twoHanded: true })).toBe(false);
+    expect(opens({ with: [{ hands: 1 }] }, { unarmed: true })).toBe(false);
+    expect(opens({ with: [{ properties: ['light'] }] })).toBe(false);
+    expect(opens({ with: [{ properties: ['light'] }] }, { properties: ['Finesse', 'Light'] })).toBe(true);
+    expect(opens({ on: 'hit', with: [{ kind: 'unarmed' }, { kind: 'improvised' }] })).toBe(false);
+    expect(opens({ on: 'hit', with: [{ kind: 'unarmed' }, { kind: 'improvised' }] }, { unarmed: true })).toBe(true);
+    expect(opens({ on: 'hit', with: [{ kind: 'unarmed' }, { kind: 'improvised' }] }, { improvised: true })).toBe(true);
+    expect(opens({ on: 'meleeCritOrZero' })).toBe(true);
+    expect(opens({ on: 'meleeCritOrZero' }, { melee: false })).toBe(false);
+    expect(opens({ on: 'meleeCritOrZero' }, { unarmed: true })).toBe(false);
+    expect(opens({ on: 'dash' })).toBe(false);
+  });
+
+  it('rolls the dice its feature names in place of the weapon\'s, and adds the straight walk to the weapon\'s part', () => {
+    expect(unlockedDamage({ expression: '1d10+4' }, { dice: { count: 1, sides: 4 } })).toEqual({ expression: '1d4+4' });
+    expect(unlockedDamage({ expression: '1+4' }, { dice: { count: 1, sides: 4 } })).toEqual({ expression: '1d4+4' });
+    expect(unlockedDamage({ expression: '1d8+3+1d6', parts: [{ expression: '1d8+3', type: 'slashing' }, { expression: '1d6', type: 'fire' }] }, { damage: 5 }))
+      .toEqual({ expression: '1d8+3+5+1d6', parts: [{ expression: '1d8+3+5', type: 'slashing' }, { expression: '1d6', type: 'fire' }] });
+  });
+});
+
+describe('a straight walk', () => {
+  const frame = { width: 20, height: 20, gridSize: 50, gridType: 'square' as const, gridOffsetX: 0, gridOffsetY: 0 };
+  const go = (from: [number, number], to: [number, number], before?: StraightWalk, extra: object = {}) =>
+    straightWalk(before, { from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] }, feet: 5 * Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])), level: true, ...extra }, frame, 0);
+
+  it('adds up in one direction, and starts anew at a bend', () => {
+    const first = go([1, 1], [2, 1]);
+    expect(first).toMatchObject({ feet: 5 });
+    expect(go([2, 1], [3, 1], first)).toMatchObject({ feet: 10, at: { x: 3, y: 1 } });
+    expect(go([2, 1], [2, 2], first)).toMatchObject({ feet: 5 });
+    expect(go([2, 1], [1, 1], first)).toMatchObject({ feet: 5 });
+    expect(go([1, 1], [4, 4])).toMatchObject({ feet: 15 });
+  });
+  it('is none where the server cannot read one: neither row, column nor diagonal, or a change of height', () => {
+    expect(go([1, 1], [4, 2])).toBeUndefined();
+    expect(go([1, 1], [4, 1], undefined, { level: false })).toBeUndefined();
+  });
+  it('does not go on from another square, or over an attack', () => {
+    const first = go([1, 1], [2, 1])!;
+    expect(go([5, 1], [6, 1], first)).toMatchObject({ feet: 5 });
+    expect(go([2, 1], [3, 1], { ...first, acts: 1 })).toMatchObject({ feet: 5 });
+  });
+  it('on hexes runs along an axis', () => {
+    const hex = { ...frame, gridType: 'hexPointy' as const };
+    const along = straightWalk(undefined, { from: { x: 1, y: 1 }, to: { x: 4, y: 1 }, feet: 15, level: true }, hex, 0);
+    const down = straightWalk(undefined, { from: { x: 1, y: 1 }, to: { x: 1, y: 4 }, feet: 15, level: true }, hex, 0);
+    expect(along).toMatchObject({ feet: 15 });
+    expect(down).toBeUndefined();
   });
 });

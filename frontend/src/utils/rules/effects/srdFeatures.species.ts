@@ -16,6 +16,18 @@ const resistance = (name: string, ...damage: DamageType[]): FeatureMapping => ({
 });
 
 export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
+  // Breath Weapon (Dragonborn): an action, once per short or long rest. The ancestry gives the area, the save and the damage type (res.ts);
+  // DC 8 + Constitution modifier + proficiency bonus; 2d6, 3d6 at 6th level, 4d6 at 11th, 5d6 at 16th (one more for each five levels begun); half on a success.
+  'species:dragonborn:breath weapon': {
+    uses: { max: 1, recharge: 'short' },
+    effects: [{
+      name: 'Breath Weapon', source: { kind: 'feature', name: 'Breath Weapon' },
+      modifiers: [{
+        kind: 'saveAttack', by: 'ancestry', dc: { sum: [8, { ability: 'con' }, { proficiency: true }] },
+        damage: { dice: { count: { sum: [1, { totalLevel: true, divideUp: 5 }] }, sides: 6 } }, half: true, action: 'action',
+      }],
+    }],
+  },
   // Dwarven Resilience (Dwarf): advantage on saves against poison, and resistance to poison damage.
   'species:dwarf:dwarven resilience': {
     effects: [{
@@ -44,6 +56,8 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
       modifiers: (['int', 'wis', 'cha'] as const).map((ability) => ({ kind: 'roll' as const, on: { kind: 'save' as const, ability }, mode: 'adv' as const, when: ['vsMagic' as const] })),
     }],
   },
+  // Cantrip (High Elf): one wizard cantrip, cast with Intelligence.
+  'species:high elf:cantrip': { learn: { pick: { count: 1, level: 0, list: 'wizard' }, ability: 'int' } },
   // Hellish Resistance (Tiefling): resistance to fire damage.
   'species:tiefling:hellish resistance': resistance('Hellish Resistance', 'fire'),
   // Infernal Legacy (Tiefling): Thaumaturgy at will, Hellish Rebuke as a 2nd-level spell from level 3 and Darkness from level 5, each once until a long rest, Charisma.

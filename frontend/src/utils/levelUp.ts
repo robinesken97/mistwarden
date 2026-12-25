@@ -43,7 +43,7 @@ import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefense
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
@@ -125,8 +125,10 @@ export interface LevelUpChoices {
   optionalFeaturesOn?: boolean;
   /** The optional features taken now, by name (optionalFeatureOffers). */
   optionalFeatures?: string[];
-  /** Spells learned or added, the levelled class's; `ability` for one a feat gives, which is no class's (pickedSpellAbility). */
+  /** Spells learned or added, the levelled class's; `ability` for one a feat gives, which is no class's (pickedLesson). */
   spells?: Array<{ name: string; level: number; ability?: AbilityKey; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
+  /** The class list chosen for a lesson that offers several, by the feature's name. */
+  lists?: Record<string, string>;
   /**
    * The character's classes before this level, as the player confirmed them
    * (proposeClassSplit), for a sheet that records none; its own `classes`
@@ -500,8 +502,25 @@ function gainedFeatures(choices: LevelUpChoices, preview: ReturnType<typeof leve
   };
 }
 
-/** Spells a feature gained at this level lets the character learn (a mapping's `learn`), with the feature's name; `ability`: a feat's, that of the class it takes them from. */
-export interface LearnOffer extends LearnSpells { feature: string; ability?: AbilityKey }
+/** Spells a feature gained at this level lets the character learn (a mapping's `learn`), with the feature's name; `ability`: the mapping's, else a feat's, that of the class it takes them from. */
+export interface LearnOffer extends LearnSpells { feature: string; ability?: AbilityKey; /** The mapping names the ability, not the class list. */ named?: boolean }
+
+/** The learn offers of features with where they come from; a feat's or a species' pick from a class's list is cast with that class's ability. */
+export function offersOf(features: ReadonlyArray<{ name: string; origin: FeatureOrigin }>, mappings: readonly MappingRow[]): LearnOffer[] {
+  return features.flatMap(({ name, origin }) => {
+    const learn = resolveMapping(origin, name, mappings)?.mapping.learn;
+    if (!learn) return [];
+    const ofList = (origin.kind === 'feat' || origin.kind === 'species') && learn.pick?.list;
+    const ability = learn.ability ?? (ofList ? classSpellAbility(ofList) : undefined);
+    return [{ feature: name, ...learn, ...(ability && { ability }), ...(learn.ability && { named: true }) }];
+  });
+}
+
+/** "Bonus Cantrip: add 1 cantrip, from the Druid list". */
+export function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
+  const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
+}
 
 /**
  * What this level's new features let the character learn: bonus cantrips
@@ -513,21 +532,35 @@ export function learnOffers(sheet: FifthEditionCharacterData, choices: LevelUpCh
   const { cls } = choices;
   const held = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, cls.name));
   const gained = gainedFeatures(choices, previewWith(sheet, cls, choices, takenOptional(sheet, choices)), held?.name ?? cls.name, !!held?.subclass);
-  return gained.origins.flatMap(({ name, origin }) => {
-    const learn = resolveMapping(origin, name, choices.mappings ?? [])?.mapping.learn;
-    const ability = origin.kind === 'feat' && learn?.pick?.list ? classSpellAbility(learn.pick.list) : undefined;
-    return learn ? [{ feature: name, ...learn, ...(ability && { ability }) }] : [];
-  });
+  return offersOf(gained.origins, choices.mappings ?? []);
 }
 
 /**
- * The ability of a spell picked for a feat: that of the class whose list the feat names, where the spell is on it;
- * undefined for a spell on the levelled class's own list (`own`), which stays the class's.
+ * An offer with several class lists, narrowed to the one the player chose (the first until then); a feat's or a
+ * species' (`listAbility`) is then cast with that class's ability unless the mapping names one.
  */
-export function pickedSpellAbility(offers: readonly LearnOffer[], spell: { level: number; classes?: readonly string[] }, own?: string): AbilityKey | undefined {
+export function offerFromList(offer: LearnOffer, chosen: string | undefined, listAbility: boolean): LearnOffer {
+  const lists = offer.pick?.lists;
+  if (!lists || offer.pick!.list) return offer;
+  const list = chosen ?? lists[0];
+  const ability = offer.ability ?? (listAbility ? classSpellAbility(list) : undefined);
+  return { ...offer, pick: { ...offer.pick!, list }, ...(ability && { ability }) };
+}
+
+/**
+ * The lesson a spell picked at level-up counts for: the first that covers it and has `room` among the spells picked
+ * (`picked`), else the first that covers it. Only a spell within a lesson's count takes its ability; a spell on the
+ * levelled class's own list (`own`) stays the class's, unless the mapping names the ability.
+ */
+export function pickedLesson(
+  offers: readonly LearnOffer[], spell: { level: number; classes?: readonly string[] }, own?: string, picked: ReadonlyArray<{ lesson?: string }> = [],
+): { feature: string; room: boolean; ability?: AbilityKey } | undefined {
   const on = (name: string) => !!spell.classes?.some((c) => sameName(c, name));
-  if (own && on(own)) return undefined;
-  return offers.find((o) => o.ability && o.pick && spell.level <= o.pick.level && on(o.pick.list!))?.ability;
+  const mine = !!own && on(own);
+  const covering = offers.filter((o) => o.pick && spell.level <= o.pick.level && (!o.pick.list || on(o.pick.list)) && (!mine || o.named));
+  const open = covering.find((o) => picked.filter((s) => s.lesson === o.feature).length < o.pick!.count);
+  const lesson = open ?? covering[0];
+  return lesson && { feature: lesson.feature, room: !!open, ...(open?.ability && { ability: open.ability }) };
 }
 
 /**
@@ -690,7 +723,10 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
 
   // What the sheet's features add to each level taken (Draconic Resilience, Dwarven Toughness), counting the features just added.
   const listed = { ...out, featuresAndTraits: features };
-  const perLevel = hpMaxPerLevelBonus(listed, sheetModifiers(listed), cls.name);
+  const bonusOf = (data: FifthEditionCharacterData) => hpMaxPerLevelBonus(data, sheetModifiers(data), cls.name);
+  let perLevel = bonusOf(listed);
+  // A feat taken now counts for the levels held before it too (the last entry listed is the feat's).
+  if (choices.feat) perLevel += (perLevel - bonusOf({ ...listed, featuresAndTraits: features.slice(0, -1) })) * (preview.level - 1);
   if (perLevel > 0) {
     hpGain += perLevel;
     if (out.hp) out.hp = { ...out.hp, maximum: out.hp.maximum + perLevel, current: out.hp.current + (dead ? 0 : perLevel) };
@@ -714,8 +750,11 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
   const knownCantrips = new Set([
     ...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).filter((s) => s.level === 0).map((s) => s.name), ...(choices.spells ?? []).map((s) => s.name),
   ].map((n) => n.trim().toLowerCase()));
-  const given = [...new Set(learnOffers(stored, choices).flatMap((o) => o.cantrips ?? []))].filter((n) => !knownCantrips.has(n.trim().toLowerCase()));
-  const spells = [...(choices.spells ?? []), ...given.map((name) => ({ name, level: 0 }))];
+  // A feat's cantrips beside several class lists are cast with the chosen list's ability, as its picks are.
+  const given = new Map(learnOffers(stored, choices)
+    .map((o) => offerFromList(o, choices.lists?.[o.feature], !!choices.feat && sameName(o.feature, choices.feat.name)))
+    .flatMap((o) => (o.cantrips ?? []).map((name) => [name, o.ability] as const)));
+  const spells = [...(choices.spells ?? []), ...[...given].filter(([n]) => !knownCantrips.has(n.trim().toLowerCase())).map(([name, ability]) => ({ name, level: 0, ...(ability && { ability }) }))];
   // Always-prepared spells of the class's features up to its new level (Domain Spells), unless the sheet or the player's choices have them already.
   const known = new Set([...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).map((s) => s.name), ...spells.map((s) => s.name)].map((n) => n.trim().toLowerCase()));
   // The ability its spells are cast with, for a class the SRD table lacks: the library's word, kept on each row.

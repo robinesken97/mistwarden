@@ -108,6 +108,21 @@ describe('species', () => {
     expect(entry.description).toContain('Mossfolk live a century.');
   });
 
+  it("stores a subspecies' own darkvision, under either name, and none where it has none", () => {
+    const file = [
+      '### Mossfolk',
+      '#### Mossfolk Traits',
+      '- **Darkvision.** You see in dim light within 60 feet of you.',
+      '##### Deep Mossfolk',
+      '- **Superior Darkvision.** Your darkvision has a radius of 120 feet.',
+      '##### Reed Mossfolk',
+      '- **Reed Step.** You move through reeds freely.',
+    ].join('\n');
+    const [moss] = entries(readOptionMarkdown('species', file));
+    const { data } = CreateSpeciesSchema.parse(moss.entry);
+    expect([data.darkvision, ...data.subspecies.map((s) => s.darkvision)]).toEqual([60, 120, undefined]);
+  });
+
   it('reads a traits heading at the species\' own level, unbolded traits, and a table below the traits as text', () => {
     const file = [
       '## Choosing a People',
@@ -187,6 +202,43 @@ describe('feats', () => {
     ]);
     expect(found[0].description).toBe('Increase your Wisdom or Charisma score by 1, to a maximum of 20.\n\nYou keep a lamp lit.');
     expect(found[2].description).toContain('Fast Mending');
+  });
+
+  it.each([
+    'Increase the Strength score by 1, to a maximum of 20.',
+    'Increase the chosen ability score by 1, to a maximum of 20.',
+  ])('reads an ability bonus written with "the": %s', (line) => {
+    const [feat] = entries(readOptionMarkdown('feat', `## Lantern Ward\n${line}`));
+    expect(CreateFeatSchema.parse(feat.entry).data.abilityBonus?.value).toBe(1);
+  });
+
+  it('offers only the two named a sentence before "the chosen score"', () => {
+    const read = (line: string) => CreateFeatSchema.parse(entries(readOptionMarkdown('feat', `## Lantern Ward\n${line}`))[0].entry).data.abilityBonus?.from;
+    expect(read('Choose Strength or Dexterity. Increase the chosen score by 1, to a maximum of 20.')).toEqual(['strength', 'dexterity']);
+    expect(read('Choose Strength or Dexterity. Increase the chosen ability score by 1.')).toEqual(['strength', 'dexterity']);
+    expect(read('Choose one ability score. Increase the chosen ability score by 1.')).toHaveLength(6);
+  });
+
+  it('takes only the entries under a "Feat Descriptions" heading, where there is one', () => {
+    const file = [
+      '## Feats by Name',
+      '### Feat Table',
+      'Lantern Ward, Quiet Step.',
+      '## Feat Descriptions',
+      '### Lantern Ward',
+      'You keep a lamp lit.',
+      '### Quiet Step',
+      'You walk softly.',
+      '## Later',
+      '### Other Rules',
+      'Rest well.',
+    ].join('\n');
+    expect(entries(readOptionMarkdown('feat', file)).map((e) => e.name)).toEqual(['Lantern Ward', 'Quiet Step']);
+  });
+
+  it('goes on through the "... Feats" sections beside the "Feat Descriptions" heading', () => {
+    const file = ['## Feat Descriptions', '### Reading an Entry', 'Each has a name.', '## Lantern Feats', '### Lantern Ward', 'You keep a lamp lit.', '## Road Feats', '### Quiet Step', 'You walk softly.', '## Later', '### Other Rules', 'Rest well.'].join('\n');
+    expect(entries(readOptionMarkdown('feat', file)).map((e) => e.name)).toEqual(['Reading an Entry', 'Lantern Ward', 'Quiet Step']);
   });
 
   it('leaves out comments, joining the sentence one broke, and puts back a word a line wrap split', () => {
@@ -284,5 +336,216 @@ describe('extras read into their fields, and what the dry run says', () => {
       '"Reed Step": Text ends mid-sentence ("…ecks to hide in reeds, and ad vantage on"): check the book, nothing was added',
       '"Reed Step": Possible words split by a space, not changed: "ad vantage"',
     ]);
+  });
+});
+
+const SUBRACES_ONLY = 'Holds only subraces: import it under a source tag of its own.';
+
+describe('choices, penalties and variants, as printed', () => {
+  const wanderer = (...fields: string[]) => {
+    const [row] = entries(readOptionMarkdown('background', ['## Test Wanderer', '', ...fields.flatMap((f) => [f, ''])].join('\n')));
+    return { data: CreateBackgroundSchema.parse(row.entry).data, warnings: row.warnings };
+  };
+  const skilled = '**Skill Proficiencies:** History, Insight';
+  const MEDIUM = ['**Size.** Your size is Medium.', '**Speed.** Your base walking speed is 30 feet.'];
+  const block = (heading: string, ...traits: string[]) => [heading, '', ...traits.flatMap((t) => [t, ''])].join('\n');
+  const species = (file: string) => entries(readOptionMarkdown('species', file)).map((r) => ({ ...CreateSpeciesSchema.parse(r.entry), warnings: r.warnings }));
+  const testfolk = (...traits: string[]) => species(`## Testfolk\n\n${block('### Testfolk Traits', ...MEDIUM, ...traits)}`)[0];
+
+  it('keeps "any two" and "one of your choice" languages as a choice', () => {
+    expect(wanderer(skilled, '**Languages:** Any two of your choice').data).toMatchObject({ languages: [], languageChoices: 2 });
+    expect(wanderer(skilled, '**Languages:** One of your choice').data.languageChoices).toBe(1);
+    expect(testfolk('**Languages.** Any two of your choice.').data.languageChoices).toBe(2);
+  });
+
+  it('grants none of a list the languages are picked from, and names the list', () => {
+    const { data, warnings } = wanderer(skilled, '**Languages:** Two of your choice from Dwarvish, Elvish, Giant and Orc');
+    expect(data).toMatchObject({ languages: [], languageChoices: 2 });
+    expect(warnings).toEqual(['Languages: the list to choose from is not stored: "Two of your choice from Dwarvish, Elvish, Giant and Orc"']);
+    expect(wanderer(skilled, '**Languages:** Choose one of Elvish or Orc').data).toMatchObject({ languages: [], languageChoices: 1 });
+    expect(wanderer(skilled, '**Languages:** Common, and one of your choice').data).toMatchObject({ languages: ['Common'], languageChoices: 1 });
+  });
+
+  it('reads a skill list set as a paragraph of its own', () => {
+    expect(wanderer('**Skill Proficiencies:** Choose two from among', 'Arcana, History, and Nature').data.skillChoices).toEqual({ count: 2, from: ['Arcana', 'History', 'Nature'] });
+    expect(wanderer('**Skill Proficiencies:** Insight, plus one from among', 'Arcana, History, and Nature').data).toMatchObject({
+      skills: ['Insight'], skillChoices: { count: 1, from: ['Arcana', 'History', 'Nature'] },
+    });
+  });
+
+  it('says that a restriction of a skill choice is not stored', () => {
+    const { data, warnings } = wanderer('**Skill Proficiencies:** History, plus one Wisdom skill of your choice');
+    expect(data).toMatchObject({ skills: ['History'], skillChoices: { count: 1 } });
+    expect(warnings).toEqual(['Skill Proficiencies: the restriction of the choice is not stored: "History, plus one Wisdom skill of your choice"']);
+  });
+
+  it('reads a species\' skill choice with its list, and takes the sentence as nothing else', () => {
+    expect(testfolk('**Test Lore.** You have proficiency in one of the following skills of your choice: Arcana or Nature.').data).toMatchObject({
+      skillChoices: 1, skillsFrom: ['Arcana', 'Nature'], skills: [], proficiencies: [],
+    });
+    expect(testfolk('**Test Lore.** You gain proficiency with two of the following skills of your choice: Arcana, History, or Nature.').data).toMatchObject({
+      skillChoices: 2, skillsFrom: ['Arcana', 'History', 'Nature'], proficiencies: [],
+    });
+  });
+
+  it.each([
+    ['You are proficient in the Stealth skill.', 'Stealth'],
+    ['You are trained in the Intimidation skill.', 'Intimidation'],
+    ['You have proficiency in Athletics.', 'Athletics'],
+  ])('reads the one skill of "%s"', (sentence, skill) => {
+    expect(testfolk(`**Test Knack.** ${sentence}`).data.skills).toEqual([skill]);
+  });
+
+  it('reads "You are proficient with …" as a proficiency', () => {
+    expect(testfolk('**Test Drill.** You are proficient with light armor.').data.proficiencies).toEqual(['Light armor']);
+  });
+
+  it('keeps a choice of tools as one line with a warning, and splits a plain list', () => {
+    const choice = wanderer(skilled, '**Tool Proficiencies:** One type of artisan\'s tools or one musical instrument');
+    expect(choice.data.tools).toEqual(['One type of artisan\'s tools or one musical instrument']);
+    expect(choice.warnings).toEqual([expect.stringContaining('Tool Proficiencies: a choice')]);
+    expect(wanderer(skilled, '**Tool Proficiencies:** Choose two from among one type of gaming set, one musical instrument, and thieves\' tools').data.tools).toHaveLength(1);
+    expect(wanderer(skilled, '**Tool Proficiencies:** Thieves\' tools, navigator\'s tools')).toMatchObject({
+      data: { tools: ['Thieves\' tools', 'Navigator\'s tools'] }, warnings: [],
+    });
+  });
+
+  it('reads a background\'s fields without bold', () => {
+    const { data } = wanderer('Skill Proficiencies: History, Insight', 'Tool Proficiencies: Thieves\' tools', 'Languages: One of your choice', 'Equipment: A lantern, a rope');
+    expect(data).toMatchObject({ skills: ['History', 'Insight'], tools: ['Thieves\' tools'], languageChoices: 1 });
+    expect(data.equipment).toContain('A lantern');
+  });
+
+  it('reads an increase printed without "score"', () => {
+    expect(testfolk('**Ability Score Increase.** Your Dexterity increases by 1.').data.abilityBonuses).toEqual([{ ability: 'dexterity', value: 1 }]);
+  });
+
+  it('reads a penalty as a negative bonus', () => {
+    const { data, warnings } = testfolk('**Ability Score Increase.** Your Dexterity score increases by 2, and your Strength score is reduced by 2.');
+    expect(data.abilityBonuses).toEqual([{ ability: 'dexterity', value: 2 }, { ability: 'strength', value: -2 }]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('gives the species after a general ability rule their bonuses to place', () => {
+    const file = [
+      '## Ability Score Increases', 'When you create a character, increase one score by 2 and a different score by 1, or three different scores by 1.',
+      '## Testfolk', block('### Testfolk Traits', ...MEDIUM),
+      '## Otherfolk', block('### Otherfolk Traits', '**Ability Score Increase.** Your Wisdom score increases by 2.', ...MEDIUM),
+    ].join('\n\n');
+    expect(species(file).map((s) => [s.name, s.data.flexibleAbilities])).toEqual([['Testfolk', true], ['Otherfolk', undefined]]);
+  });
+
+  it('names a species by the heading that says it best', () => {
+    const names = (...above: string[]) => species(`${above.join('\n\nLore.\n\n')}\n\n${block('### Testkin Traits', ...MEDIUM)}`).map((s) => s.name);
+    expect(names('## Deep Testkin', '## Testkin')).toEqual(['Testkin']);
+    expect(names('## Testkinfolk', '## Testkin Characters')).toEqual(['Testkin']);
+    expect(names('## Testkins', '### Testkin Names')).toEqual(['Testkins']);
+    expect(species(`# The Test Package: Testfolk Traits\n\n${block('## Testfolk Traits', ...MEDIUM)}`).map((s) => s.name)).toEqual(['Testfolk']);
+  });
+
+  it('joins subraces printed apart to their species, with what they replace', () => {
+    const file = [
+      '## Tiefling Subraces', 'At the table.',
+      '### Subrace Traits', 'The traits of the chosen subrace replace the tiefling\'s Ability Score Increase trait.',
+      block('#### Test Line', 'Of the test line.', '**Ability Score Increase.** Your Charisma score increases by 2.', '**Test Legacy.** You know a test.'),
+    ].join('\n\n');
+    const [tiefling] = species(file);
+    expect(tiefling.name).toBe('Tiefling');
+    expect(tiefling.data).toMatchObject({ abilityBonuses: [], traits: [] });
+    expect(tiefling.data.subspecies).toEqual([expect.objectContaining({ name: 'Test Line', abilityBonuses: [{ ability: 'charisma', value: 2 }], replacesAbilityBonuses: true })]);
+    expect(tiefling.warnings).toEqual([SUBRACES_ONLY]);
+    const [lone] = species(`## Test Elf\n\n${block('### Test Elf Traits', '**Ability Score Increase.** Your Wisdom score increases by 1.')}`);
+    expect(lone.warnings).toEqual(['Neither size nor speed: this looks like a subrace of another species']);
+  });
+
+  it('reads variants as subspecies of their species, not as feats or skipped headings', () => {
+    const variant = (heading: string, mark: string) => [
+      heading, `If your character has ${mark}, these traits replace the human's Ability Score Increase trait.`, '',
+      '**Ability Score Increase.** Your Wisdom score increases by 2.', '', '**Test Sense.** You sense a test.', '',
+    ].join('\n');
+    const file = `## Marks\n\n${variant('### Variant Half-Elf: Mark of the Test', 'the mark')}\n${variant('### Human Subrace: Mark of the Trial', 'the mark')}\n${variant('### Variant Human: Mark of the Proof', 'the mark')}`;
+    const rows = readOptionMarkdown('species', file);
+    expect(entries(rows).map((r) => r.name)).toEqual(['Half-Elf', 'Human']);
+    expect(rows.filter((r) => r.status === 'skipped').map((r) => r.name)).toEqual(['Marks']);
+    const [half, human] = species(file);
+    expect(half.data.subspecies).toEqual([expect.objectContaining({ name: 'Mark of the Test', replacesAbilityBonuses: true, traits: ['Test Sense'] })]);
+    expect(human.data.subspecies.map((s) => s.name)).toEqual(['Mark of the Trial', 'Mark of the Proof']);
+    expect([...half.warnings, ...human.warnings]).toEqual([SUBRACES_ONLY, SUBRACES_ONLY]);
+    // Below its species' heading or below the traits, one is read once.
+    for (const level of ['###', '####']) {
+      const [own, ...rest] = species(`## Test Elf\n\n${block('### Test Elf Traits', ...MEDIUM)}\n\n${variant(`${level} Variant Test Elf: Mark of the Test`, 'the mark')}`);
+      expect(rest).toEqual([]);
+      expect(own.data.subspecies).toHaveLength(1);
+    }
+  });
+
+  it('says of a "Traits" section with nothing of a species that it looks like none', () => {
+    const [test] = species(`## Test\n\n${block('### Test Traits', '**Ideal.** Order.', '**Flaw.** Haste.')}`);
+    expect(test.warnings).toEqual(['This does not look like a species: no ability score increase, size, speed or age was read']);
+  });
+});
+
+// The second round: nothing lost silently, and nothing granted that the text does not say.
+describe('subraces and listed choices, the second round', () => {
+  const MEDIUM = ['**Size.** Your size is Medium.', '**Speed.** Your base walking speed is 30 feet.'];
+  const block = (heading: string, ...traits: string[]) => [heading, '', ...traits.flatMap((t) => [t, ''])].join('\n');
+  const species = (file: string) => entries(readOptionMarkdown('species', file)).map((r) => ({ ...CreateSpeciesSchema.parse(r.entry), warnings: r.warnings }));
+  const testfolk = (...traits: string[]) => species(`## Testfolk\n\n${block('### Testfolk Traits', ...MEDIUM, ...traits)}`)[0];
+  const variant = (...traits: string[]) => species(`## Test Elf\n\n${block('### Test Elf Traits', ...MEDIUM)}\n\n${block('### Variant Test Elf: Mark of the Test', ...traits)}`)[0];
+
+  it('replaces the species\' increases only with increases it has read', () => {
+    const { data, warnings } = variant('These traits replace your Ability Score Increase trait.', '**Ability Score Increase.** Your scores are the ones of the test.');
+    expect(data.subspecies[0].replacesAbilityBonuses).toBeUndefined();
+    expect(warnings).toEqual(['Mark of the Test: says it replaces the ability score increase, but none was read: nothing is replaced']);
+    const flexible = variant('These traits replace your Ability Score Increase trait.', '**Ability Score Increase.** Increase one score by 2 and another by 1, or three scores by 1.');
+    expect(flexible.data.subspecies[0].replacesAbilityBonuses).toBe(true);
+  });
+
+  it.each(['does not replace', 'doesn\'t replace'])('replaces nothing where the text %s', (words) => {
+    const { data, warnings } = variant(`This mark ${words} your Ability Score Increase trait.`, '**Ability Score Increase.** Your Wisdom score increases by 1.');
+    expect(data.subspecies[0].replacesAbilityBonuses).toBeUndefined();
+    expect(warnings).toEqual([]);
+  });
+
+  it('counts "your choice of two extra languages", and names no list for "one other language"', () => {
+    const read = (text: string) => testfolk(`**Languages.** You speak, read, and write Common and ${text}.`);
+    expect(read('your choice of two extra languages')).toMatchObject({ data: { languages: ['Common'], languageChoices: 2 }, warnings: [] });
+    expect(read('your choice of one other language')).toMatchObject({ data: { languages: ['Common'], languageChoices: 1 }, warnings: [] });
+  });
+
+  it('joins a species\' own "Subraces" section into the one entry of its name', () => {
+    const file = [
+      '## Testfolk', 'Folk of the test.', block('### Testfolk Traits', ...MEDIUM),
+      '## Testfolk Subraces', 'More folk.',
+      '### Subrace Traits', 'The traits of the chosen subrace replace the testfolk\'s Ability Score Increase trait.',
+      block('#### Test Line', 'Of the test line.', '**Ability Score Increase.** Your Charisma score increases by 2.'),
+    ].join('\n\n');
+    const rows = readOptionMarkdown('species', file);
+    expect(rows.filter((r) => r.status === 'skipped')).toEqual([]);
+    const all = species(file);
+    expect(all.map((s) => s.name)).toEqual(['Testfolk']);
+    expect(all[0].data).toMatchObject({ speed: 30, subspecies: [expect.objectContaining({ name: 'Test Line', replacesAbilityBonuses: true })] });
+    expect(all[0].description).toContain('More folk.');
+    expect(all[0].warnings).toEqual([]);
+  });
+
+  it('stays fast over 30,000 blank lines inside a trait', () => {
+    const started = Date.now();
+    // Lines of one space: the reader folds only truly empty ones.
+    readOptionMarkdown('species', `## Testfolk\n\n${block('### Testfolk Traits', ...MEDIUM, '**Test Lore.** You know the test.', Array(30_000).fill(' ').join('\n'), 'And more of it.')}`);
+    expect(Date.now() - started).toBeLessThan(200);
+  });
+
+  it('keeps no list of skills that holds something else', () => {
+    const { data, warnings } = testfolk('**Test Lore.** You have proficiency in one of the following skills of your choice: Arcana or one tool.');
+    expect(data.skillsFrom).toBeUndefined();
+    expect(data.skillChoices).toBe(1);
+    expect(warnings).toEqual(['Skill choices: the list to choose from is not stored']);
+  });
+
+  it('says of an entry that holds only subraces to import it apart', () => {
+    const [only] = species(['## Testfolk Subraces', '### Subrace Traits', block('#### Test Line', 'Of the test line.', '**Ability Score Increase.** Your Charisma score increases by 2.')].join('\n\n'));
+    expect(only.name).toBe('Testfolk');
+    expect(only.warnings).toEqual([SUBRACES_ONLY]);
   });
 });

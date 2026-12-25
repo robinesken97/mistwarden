@@ -2,6 +2,7 @@
 /** The Sheet tab: its groups in the sketch's order, each in its own file. */
 
 import type { FC } from 'react';
+import { NotesContent } from '../SheetWindows';
 import FormTraits from '../states/FormTraits';
 import type { TabProps } from '../types';
 import Actions from './Actions';
@@ -22,6 +23,8 @@ const SheetTab: FC<TabProps> = (props) => (
     <Features {...props} />
     <Rest {...props} />
     <Senses {...props} />
+    {/* A viewer's sheet has no "..." and so no Notes window: its content is the last group. */}
+    {!props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
   </>
 );
 

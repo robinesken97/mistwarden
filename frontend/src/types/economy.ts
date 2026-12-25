@@ -6,6 +6,7 @@
  */
 
 import type { MoveMode } from '@/utils/movementCost';
+import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
 
 /**
  * What a combatant has spent since its turn began: `initiative.state`
@@ -49,6 +50,24 @@ export interface TurnEconomy {
   surged?: true;
   /** Each attack and cast counted this turn, in order: `economy.set` `undo: { event: id }` gives back what one took. `rays`: how many of a cast's rays are still to roll. */
   counted?: CountedAct[];
+  /** The bonus action attacks, shoves and grapples that something done this turn has opened, while the bonus action is there; absent for none. The GM and the token's player see it. */
+  open?: OpenBonus[];
+}
+
+/**
+ * One of them, by the `feature` it comes from. An attack is asked for with `bonus: 'unlocked'` and `feature`, a shove or grapple with
+ * `contest.start` `slot: 'bonus'` and `feature`. `with`: the weapon it is made with (absent: any melee weapon attack), `dice`: its damage
+ * dice in place of the weapon's, `damage` and `push`: what a straight walk adds now; the server puts all three in itself. `hidden`: the
+ * DM alone is told, since it came of a creature its player is not sent.
+ */
+export interface OpenBonus {
+  feature: string;
+  do: 'attack' | 'shove' | 'grapple';
+  with?: WeaponMatch[];
+  dice?: { count: number; sides: number };
+  damage?: number;
+  push?: 10;
+  hidden?: true;
 }
 
 /** One attack or cast counted on the turn, by its combat event's id. `took` absent: nothing was left to take. */
@@ -63,6 +82,8 @@ export interface CountedAct {
   group?: string;
   rays?: number;
   frenzy?: string;
+  /** The feature that opened this bonus action attack, shove or grapple; to the DM alone. */
+  unlocked?: string;
 }
 
 /**
@@ -77,7 +98,9 @@ export interface CombatTurnFields {
   castFrom?: 'ritual' | 'item' | 'scroll' | 'feature';
   /** No new cast: it goes on with a spell that runs on the caster (Spiritual Weapon's attack on a later turn). `slot` is what that takes, for a spell the server does not know. */
   goesOn?: { slot?: 'action' | 'bonus' };
-  bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature';
+  bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature' | 'unlocked';
+  /** With `bonus: 'unlocked'`: the feature that opened it (`economy.open`). On a save it is the request's own: the feature that asks for it. */
+  feature?: string | { index: number; name: string };
   haste?: true;
 }
 
@@ -172,6 +195,9 @@ export interface ContestStartRequest {
   kind: 'grapple' | 'shove';
   shove?: 'prone' | 'push';
   spend?: boolean;
+  /** As the bonus action that `economy.open` offers, by the feature it names. */
+  slot?: 'bonus';
+  feature?: string;
 }
 
 /** `contest.roll`: the attacker rolls Athletics, the target Athletics or Acrobatics; `expression` as for dice.roll ("1d20+5"). */

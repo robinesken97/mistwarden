@@ -11,7 +11,9 @@ import { cn } from '@/utils/cn';
 import { ABILITIES, asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
-import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented } from './ui';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { featStanding } from '@/utils/featPrerequisite';
+import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented, Sep } from './ui';
 
 const MODES: Array<{ value: Improvement['mode']; label: string }> = [{ value: 'one', label: '+2 to one' }, { value: 'two', label: '+1 to two' }, { value: 'feat', label: 'Feat' }];
 // A phone: a card per slot, stacked. Wider: rows of one list, label | controls | remove; from 1024 px the controls are two columns, the same in every row.
@@ -25,6 +27,9 @@ const FEAT_AB = `${COL_AB} sm:row-start-1 lg:[&>select+select]:w-[calc(50%-180px
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const DONE_QUERY = { isLoading: false, isError: false, error: null };
+
+/** What the picker's rows are read against: the sheet, the library's species names, and whether the sheet holds this row's own feat already (the builder's preview does). */
+export interface FeatFacts { sheet?: FifthEditionCharacterData; species: readonly string[]; holdsChoice?: boolean }
 
 /** The feat as the campaign lists it: prerequisite, a fixed ability bonus, text. */
 function FeatText({ row }: { row: FeatRow }) {
@@ -40,30 +45,37 @@ function FeatText({ row }: { row: FeatRow }) {
 const hasFeatText = (row: FeatRow) => !!(row.data.prerequisite || (row.data.abilityBonus?.from.length === 1) || row.description);
 
 /** The campaign's feats in a dialog (search, a description under each row), or one of the player's own, and beside it the ability where the feat raises one of several; `className` places both in the row. */
-function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className: string }) {
+export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className?: string; facts?: FeatFacts }) {
   const [picking, setPicking] = useState(false);
   const [search, setSearch] = useState('');
   const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
-  const BTN = 'h-11 rounded-[10px] border border-ink-muted/30 bg-surface-light px-3 text-sm text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
+  const BTN = 'h-11 rounded-[10px] border border-ink-muted/30 bg-surface-light px-3 text-sm text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand pointer-coarse:text-base';
   const shown = [...feats].sort((a, b) => a.name.localeCompare(b.name)).filter((f) => f.name.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className={cn(className, 'flex gap-2 max-sm:flex-col')}>
       <div className="flex min-w-0 gap-2 sm:flex-1">
         <button type="button" onClick={() => setPicking(true)} className={cn(BTN, 'min-w-0 flex-1 truncate text-left')}>
-          {feat ? feat.name || 'Feat of your own' : 'Choose a feat…'}
+          {feat ? feat.name || 'Feat of your own' : 'Choose a feat'}
         </button>
         <button type="button" onClick={() => { if (!feat || feat.id) onChange({ name: '' }); }} className={BTN}>Own feat</button>
         {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
       </div>
       {feat && bonus && bonus.from.length > 1 && (
-        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="min-h-11! min-w-0 sm:flex-1 rounded-[10px]">
-          <option value="">+{bonus.value} to…</option>
+        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="min-h-11! min-w-0 sm:flex-1 rounded-[10px] border border-ink-muted/30 bg-surface-light text-sm">
+          <option value="">+{bonus.value} to an ability</option>
           {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
         </Select>
       )}
       {picking && (
         <PickerDialog title="Choose a feat" icon={Star} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
-          rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
+          rows={shown.map((f) => {
+            const s = facts?.sheet && featStanding(f, facts.sheet, facts.species, facts.holdsChoice ? feat?.name : undefined);
+            return {
+              id: f.id, name: f.name, group: 'Feats', disabled: s?.blocked,
+              parts: [f.data.prerequisite, s?.unmet && <span className="text-warning-ink">Not met</span>, s?.taken && (s.blocked ? 'Taken already' : 'Taken, can be taken again')].filter(Boolean),
+              details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined,
+            };
+          })}
           onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
           onClose={() => setPicking(false)} />
       )}
@@ -72,7 +84,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
 }
 
 /** A row's second line: the library feat's prerequisite, fixed bonus and text, or the fields of the player's own. */
-function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat) => void }) {
+export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat) => void }) {
   if (feat && !feat.id) {
     return (
       <>
@@ -84,14 +96,15 @@ function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feat
   const row = feats.find((f) => f.id === feat?.id);
   if (!row || !hasFeatText(row)) return null;
   return (
-    <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted')}>
+    <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:last-child]:[text-box:trim-end_cap_text]')}>
       <FeatText row={row} />
     </div>
   );
 }
 
-export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowed = true, freeFeat = false }: {
+export function ImprovementsCard({ state, set, numbers, prog, feats, facts, featsAllowed = true, freeFeat = false }: {
   state: BuilderState; set: (patch: Partial<BuilderState>) => void; numbers: SpeciesNumbers; prog: ClassProgression | undefined; feats: FeatRow[];
+  facts?: FeatFacts;
   /** The campaign's Feats rule: off, an improvement is scores only and no extra feat is offered. A species feat stays: it is the species'. */
   featsAllowed?: boolean;
   /** The campaign's free feat at level 1 (tableRules.ts freeFeatAtLevel1): the first extra feat is offered from the start and has no remove button. Only with Feats on. */
@@ -131,7 +144,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
         </div>
         {chosen.mode === 'feat' ? (
           <>
-            <FeatSelect feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} className={cn(COL_B, 'lg:row-start-1')} />
+            <FeatSelect facts={facts} feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} className={cn(COL_B, 'lg:row-start-1')} />
             <FeatDetails feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} />
           </>
         ) : (
@@ -145,7 +158,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
 
   return (
     <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
-      <div className={CARD_TITLE}>Improvements and feats{state.cls ? ` · ${state.cls.name} ${state.cls.level}` : ''}</div>
+      <div className={CARD_TITLE}>Improvements and feats{state.cls && <><Sep />{state.cls.name} {state.cls.level}</>}</div>
       {levels.length === 0 && (
         <p className="text-[13px] text-ink-muted">
           {!state.cls ? 'Choose a class for its ability score improvements.'
@@ -160,7 +173,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
           return (
             <div key={`s${i}`} role="group" aria-label={`Species feat ${i + 1}`} className={cn(ROW, 'border-l-success-ink')}>
               <div className={LABEL}>Species feat</div>
-              <FeatSelect feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} className={FEAT_AB} />
+              <FeatSelect facts={facts} feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} className={FEAT_AB} />
               <FeatDetails feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} />
             </div>
           );
@@ -174,7 +187,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
                 <RemoveButton label={`Remove extra feat ${feat?.name ?? ''}`.trim()} onClick={() => set({ extraFeats: state.extraFeats.filter((_, j) => j !== i) })} />
               </div>
             )}
-            <FeatSelect feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
+            <FeatSelect facts={facts} feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
             <FeatDetails feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} />
           </div>
         ))}

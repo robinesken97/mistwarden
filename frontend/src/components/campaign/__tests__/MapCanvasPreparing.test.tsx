@@ -132,12 +132,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -227,7 +226,8 @@ async function biteBothWays() {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Bite \(Attack \+4\)/ })); });
   act(() => { useStatBlockCards.getState().open('tok-wolf'); });
   const card = screen.getByRole('region', { name: 'Wolf stat block' });
-  expect(within(card).getByText('Square 0, 19')).toBeInTheDocument();
+  // One card open: its square is said only where two of the same name are.
+  expect(within(card).queryByText('Square 0, 19')).toBeNull();
   await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'To hit +4' })); });
   return sentOf('dice.roll') as Array<Record<string, unknown>>;
 }

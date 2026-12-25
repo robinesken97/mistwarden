@@ -489,3 +489,21 @@ describe('Divine Smite on the whole sheet', () => {
     expect(screen.queryByRole('button', { name: /^Crit damage/ })).toBeNull();
   });
 });
+
+describe('riders on a typed attack', () => {
+  const typed = (name: string) => ({ name, attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 });
+  const menu = (start: FifthEditionCharacterData, name: string) => {
+    cleanup();
+    render(<AttacksList attacks={[typed(name)]} turn={{ data: start, characterId: 'me' }} characterId="me" onRollAttack={vi.fn()} onRollDamage={vi.fn()} />, { wrapper: Providers });
+    return screen.queryByRole('list', { name: `Can be added on ${name}` })?.textContent ?? '';
+  };
+
+  it('offers what the SRD weapon of that name allows, never by the typed range', () => {
+    expect(menu(paladin(), 'Longsword')).toContain('Divine Smite');
+    expect(menu(paladin(), '+1 Longsword')).toContain('Divine Smite');
+    expect(menu(rogue, 'Rapier')).toContain('Sneak Attack');
+    expect(menu(rogue, 'Longsword')).toBe('');
+    expect(menu(paladin(), 'Shocking Grasp')).toBe('');
+    expect(menu(paladin(), 'Longsword of Fire')).toBe('');
+  });
+});

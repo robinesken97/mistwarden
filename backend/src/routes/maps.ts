@@ -65,7 +65,7 @@ import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
-import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
+import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { afterSummonMarked, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
@@ -1902,7 +1902,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
       const sourceTokens = readTokens(source.tokens);
       const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
-      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id, followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
+      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...areaStored(rest), mapId: map.id, followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
       return { done: placed };
     });
     if (!('done' in copied)) return sendRefusal(res, copied);

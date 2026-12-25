@@ -32,6 +32,10 @@ import type { Asset, AtmospherePlaylist, AtmosphereQueueItem, NowPlaying } from 
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { BlockHeader } from '@/components/ui/Block';
+import { Row, RowGroup } from '@/components/ui/Row';
+import OpenRow from '@/components/common/OpenRow';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { RowMore, useRowMenu } from './panelList';
 
 const DEFAULT_CROSSFADE = 4;
 /** How far an arrow key moves the seek bar (s). */
@@ -624,6 +628,12 @@ function YouTubeAdd({ campaignId, forPlayer }: { campaignId: string; forPlayer: 
 type PlaylistKind = 'campaign' | 'own';
 
 /** One playlist as a row: its name, tracks and minutes, its menu, and `action` (the panel's play button). */
+/** A playlist's length in minutes, or null when it is empty or a track's length is unknown. */
+function playlistMinutes(p: AtmospherePlaylist): number | null {
+  if (p.tracks.length === 0 || !p.tracks.every((t) => t.durationSeconds)) return null;
+  return Math.round(p.tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0) / 60);
+}
+
 function PlaylistRow({ playlist: p, first, isOn = false, menu, children }: {
   playlist: AtmospherePlaylist;
   first: boolean;
@@ -631,8 +641,7 @@ function PlaylistRow({ playlist: p, first, isOn = false, menu, children }: {
   menu: MenuItem[];
   children?: ReactNode;
 }) {
-  const known = p.tracks.every((t) => t.durationSeconds);
-  const minutes = Math.round(p.tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0) / 60);
+  const minutes = playlistMinutes(p);
   return (
     <div className={cn('flex items-center gap-2.5 px-3 py-2.5', !first && `border-t ${LINE}`, isOn && 'bg-brand/8')}>
       <ListMusic className={cn('size-[18px] shrink-0', isOn ? 'text-brand-ink' : 'text-ink-secondary')} aria-hidden="true" />
@@ -640,7 +649,7 @@ function PlaylistRow({ playlist: p, first, isOn = false, menu, children }: {
         <span className="block truncate text-[0.8125rem] font-semibold text-ink">{p.name}</span>
         <span className="text-xs text-ink-secondary">
           {plural(p.tracks.length, 'track', 'tracks')}
-          {known && p.tracks.length > 0 && ` · ${minutes} min`}
+          {minutes !== null && ` · ${minutes} min`}
         </span>
       </span>
       <ScenesMenu label={`More for ${p.name}`} sheetTitle={p.name} title="More for this playlist" items={menu}
@@ -795,22 +804,29 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
 export function OwnPlaylists({ userId }: { userId: string | undefined }) {
   const own = useOwnPlaylists();
   const editing = usePlaylistEditing(null, userId, own.load);
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
+  const opened = own.playlists?.find((p) => p.id === menu?.key);
   const error = own.error ?? editing.error;
   return (
     <>
-      <div className={FLAT_LIST}>
-        {own.playlists === null && !own.error && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
-        {own.playlists?.map((p, i) => <PlaylistRow key={p.id} playlist={p} first={i === 0} menu={editing.menuFor(p)} />)}
-        <button
-          type="button"
-          onClick={editing.newPlaylist}
-          className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', own.playlists && own.playlists.length > 0 && `border-t ${LINE}`)}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New playlist from your audio
-        </button>
-      </div>
-      {error && <p className="mt-2 text-sm text-danger-ink">{error}</p>}
+      <RowGroup title="Your playlists" icon={ListMusic} headAs="h2" note="Yours, in every campaign you run as DM." {...handlers}>
+        {own.playlists === null && !own.error && <p className="text-sm text-ink-muted">Loading playlists</p>}
+        {own.playlists?.map((p) => (
+          <Row
+            key={p.id}
+            data-menu={p.id}
+            lead={<RingSymbol grey><ListMusic /></RingSymbol>}
+            title={p.name}
+            line={<span className="library-row-parts"><span>{plural(p.tracks.length, 'track', 'tracks')}</span>{playlistMinutes(p) !== null && <span>{playlistMinutes(p)} min</span>}</span>}
+            trailing={<span className="-my-2 -mr-3.5 flex"><RowMore name={p.name} menuKey={p.id} open={menu?.key === p.id} onPress={toggleMenu} /></span>}
+          />
+        ))}
+        <OpenRow lead={<RingSymbol><Plus /></RingSymbol>} title="New playlist from your audio" label="New playlist from your audio" onOpen={editing.newPlaylist} />
+      </RowGroup>
+      {error && <p role="alert" className="mt-2 text-sm text-danger-ink">{error}</p>}
+      {menu && opened && (
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${opened.name}`} sheetTitle={opened.name} asPanel items={editing.menuFor(opened)} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+      )}
       {editing.dialogs}
     </>
   );

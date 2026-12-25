@@ -96,9 +96,9 @@ import type { EffectApply } from '../validators/effects';
 import type { ContestRoll, ContestStart, EconomyEquip, EconomySet, EconomyUse } from '../validators/economy';
 import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { sheetClassLevel } from '../utils/rules/fifthEdition';
-import { clearedByHand, giveBack, takeTurn, surge } from './turnCosts';
+import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
-import { attackActionCount, effectsKnownOn, FRENZY } from './combatCosts';
+import { attackActionCount, dashEvent, effectsKnownOn, FRENZY } from './combatCosts';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -295,6 +295,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   if (data.action === 'actionSurge') return actionSurge(io, actor, found.token, mode, data.spend, warning);
   const slot = data.slot ?? 'action';
   const spend = spendsSlot(mode, data.spend);
+  const dashed = data.action === 'dash' && slot === 'action' ? await dashEvent(actor.campaignId, found.token, await tokenSheet(actor.campaignId, found.token)) : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : ACTION_USED;
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
@@ -307,6 +308,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     return {
       ...e,
       ...(move && { taken: [...(e.taken ?? []), move] }),
+      ...(dashed && getState(actor.campaignId).currentTokenId === data.tokenId && { events: [...(e.events ?? []).filter((event) => event.id !== dashed.id), dashed] }),
       ...(spend && { [slot]: true }),
       ...(data.action === 'dash' && { dashed: true, dashes: e.dashed ? (e.dashes ?? 1) + 1 : 1 }),
       ...(data.action === 'disengage' && { disengaged: true }),
@@ -543,7 +545,7 @@ export interface Contest {
   };
 }
 
-interface HeldContest { contest: Contest; campaignId: string; controllers: Array<string | null>; startedBy: EconomyActor; attackerCharacterId: string | null; startedAt: number }
+interface HeldContest { contest: Contest; campaignId: string; controllers: Array<string | null>; startedBy: EconomyActor; attackerCharacterId: string | null; startedAt: number; /** A shove's push. */ pushFt: 5 | 10 }
 
 /** Open contests by id. */
 const contests = new Map<string, HeldContest>();
@@ -592,7 +594,7 @@ async function tooLarge(campaignId: string, attacker: Token, target: Token, map:
   return !!own && !!theirs && SIZE_ORDER.indexOf(theirs) - SIZE_ORDER.indexOf(own) > 1;
 }
 
-/** Start a Grapple or Shove: the attacker's action is spent as a standard action's is. */
+/** Start a Grapple or Shove: the attacker's action is spent as a standard action's is; with `slot` bonus the bonus action, where something done this turn opened it (refused as an action used is). */
 export async function startContest(io: Server, actor: EconomyActor, data: ContestStart): Promise<Outcome<{ contest: Contest; warning?: string }>> {
   if (data.tokenId === data.targetTokenId) return refuse('A creature cannot grapple or shove itself');
   const { automation, rules } = await campaignSettings(actor.campaignId);
@@ -617,26 +619,40 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
   // In a fight, the attacker spends one attack of its Attack action (SRD 5.1); out of one there is nothing to spend.
   const contestId = randomUUID();
-  let over = false;
+  let over: string | null = null;
+  let pushFt: 5 | 10 = 5;
+  let ended = false;
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const mode = modeOf(automation, 'standardActions');
     const spend = spendsSlot(mode, data.spend);
     const sheet = await tokenSheet(actor.campaignId, attacker);
     const count = await attackActionCount(sheet, await effectsKnownOn(actor.campaignId, attacker));
-    const used = (e: TurnEconomy) => {
-      if (actor.role !== 'GM') return ACTION_USED;
-      over = true;
+    const used = (e: TurnEconomy, why = ACTION_USED) => {
+      if (actor.role !== 'GM' && (mode !== 'manual' || data.slot !== 'bonus')) return why;
+      over = why;
       return e;
     };
     const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
+      if (data.slot === 'bonus') {
+        if (getState(actor.campaignId).currentTokenId !== data.tokenId) return used(e, `${NOT_OPEN}.`);
+        const { economy, problems, open } = takeTurn(e, contestId, { kind: 'bonusAttack', by: 'unlocked', wants: { do: data.kind, feature: data.feature, all: actor.role === 'GM', at: attacker.position } }, spend);
+        pushFt = open?.push ?? 5;
+        return problems.length > 0 ? used(economy, `${problems[0]}.`) : economy;
+      }
       // Off its own turn no attacks are counted: the slot alone, as any standard action's.
       if (getState(actor.campaignId).currentTokenId !== data.tokenId) return spend && e.action ? used(e) : { ...e, ...(spend && { action: true }) };
-      if (mode === 'manual') return null;
+      if (mode === 'manual') {
+        // Nothing is counted, but a shove or grapple ends the straight walk before it, as an attack does.
+        if (!e.straight) return null;
+        const { straight: _straight, ...rest } = e;
+        ended = true;
+        return rest;
+      }
       const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count, contest: true }, spend);
       return problems.length > 0 ? used(economy) : economy;
     });
     if (!changed.ok) return changed;
-    if (spend) await resendInitiativeState(io, actor.campaignId);
+    if (spend || data.slot || ended) await resendInitiativeState(io, actor.campaignId);
   }
 
   const held: HeldContest = {
@@ -645,6 +661,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
     startedBy: actor,
     attackerCharacterId: attacker.characterId ?? null,
     startedAt: Date.now(),
+    pushFt,
     contest: {
       id: contestId,
       kind: data.kind,
@@ -658,7 +675,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
-  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(over ? [ACTION_USED] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
+  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
   return { ok: true, contest: held.contest, ...(warnings.length > 0 && { warning: warnings.join(' ') }) };
 }
 
@@ -724,19 +741,20 @@ async function decide(io: Server, held: HeldContest, winner: 'attacker' | 'targe
 }
 
 /**
- * A won Shove's push: the target moved 5 feet away from the attacker as forced movement (services/forcedMove.ts,
+ * A won Shove's push: the target moved 5 feet (10 where a straight walk opened it) away from the attacker as forced movement (services/forcedMove.ts,
  * as the DM: the contest already checked who may shove whom). Said for the DM to move by hand where it could not move.
  */
 async function shovePush(io: Server, held: HeldContest): Promise<NonNullable<Contest['result']>> {
   const { contest } = held;
   const { attacker, target } = contest;
-  const byHand = (why: string) => ({ winner: 'attacker' as const, effect: 'byHand' as const, text: `${attacker.name} pushes ${target.name} 5 feet away. ${why}` });
+  const feet = held.pushFt;
+  const byHand = (why: string) => ({ winner: 'attacker' as const, effect: 'byHand' as const, text: `${attacker.name} pushes ${target.name} ${feet} feet away. ${why}` });
   const pushed = await forceMove(io, { ...held.startedBy, role: 'GM' }, {
-    mapId: contest.mapId, tokenId: target.tokenId, fromTokenId: attacker.tokenId, feet: 5, direction: 'away', source: 'Shove',
+    mapId: contest.mapId, tokenId: target.tokenId, fromTokenId: attacker.tokenId, feet, direction: 'away', source: 'Shove',
   });
   if (!pushed.ok) return byHand(`Move the token: ${pushed.error}`);
   if (pushed.result.movedFt === 0) return byHand('Something is in the way: move the token by hand, or not at all.');
-  return { winner: 'attacker', effect: 'applied', text: `${attacker.name} pushes ${target.name} 5 feet away.` };
+  return { winner: 'attacker', effect: 'applied', text: `${attacker.name} pushes ${target.name} ${feet} feet away.` };
 }
 
 /** The open contests a member is part of: every one for the GM, those with a token they control for a player. */

@@ -63,7 +63,7 @@ export function AddEffect({ onAdd }: { onAdd: (name: string, until: HandEffectUn
             <AddLine>Add effect</AddLine>
           </button>
         ) : (
-          // Fields as in every dialog: a label over each, 24 px between them; the buttons fill the narrow panel.
+          // Fields as in every dialog: a label over each, 24 px between them and 16 above the buttons, which fill the narrow panel.
           <div className="flex flex-col gap-6 py-3">
             <Field label="Name" error={error || undefined}>
               {(field) => (
@@ -73,7 +73,7 @@ export function AddEffect({ onAdd }: { onAdd: (name: string, until: HandEffectUn
               )}
             </Field>
             <ChoiceSegments label="Lasts until" className="[&_[role=radio]]:h-11" value={until} onChange={(v) => setUntil(v as HandEffectUntil)} options={UNTIL.map(([v, l]) => [v, l])} />
-            <div className="flex gap-2 *:flex-1">
+            <div className="-mt-2 flex gap-2 *:flex-1">
               <Button type="button" variant="soft" onClick={close}>Cancel</Button>
               <Button type="button" variant="soft-accent" onClick={add}>Add</Button>
             </div>

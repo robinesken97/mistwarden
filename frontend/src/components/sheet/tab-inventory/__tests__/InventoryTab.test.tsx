@@ -83,11 +83,20 @@ describe('Inventory tab', () => {
     expect(titles(panel)).toEqual(['Greatsword', 'Cloak of Elvenkind', 'Javelin', 'Potion of Healing', 'Rod']);
   });
 
-  it('drinks a potion and spends a charge from the row, and changes a quantity', () => {
+  it('presses nothing on a closed row, only in the opened one', () => {
+    show({ live: fake() });
+    expect(screen.queryByRole('button', { name: /^(Use|Drink|Unattune) / })).toBeNull();
+    // The amount stays at the closed row's end.
+    expect(screen.getByRole('combobox', { name: 'Quantity of Javelin' })).toBeTruthy();
+  });
+
+  it('drinks a potion and spends a charge in the opened row, and changes a quantity', () => {
     const live = fake();
     show({ live });
+    open('Potion of Healing');
     fireEvent.click(button('Drink Potion of Healing'));
     expect(live.drinkItem).toHaveBeenCalledWith(6, 'Potion of Healing');
+    open('Rod');
     fireEvent.click(button('Use Rod'));
     expect(live.useItem).toHaveBeenCalledWith(7, 'Rod', 1, true);
     choose('Quantity of Javelin', '4');
@@ -97,6 +106,7 @@ describe('Inventory tab', () => {
   it('asks before spending a charge where the rule suggests', () => {
     const live = fake({ ammoCharges: 'suggest' });
     show({ live });
+    open('Rod');
     fireEvent.click(button('Use Rod'));
     expect(live.useItem).not.toHaveBeenCalled();
     fireEvent.click(button('Just roll'));
@@ -106,6 +116,7 @@ describe('Inventory tab', () => {
   it('unattunes, attunes and says when the limit is over', () => {
     const live = fake();
     show({ live });
+    open('Ring of Jumping');
     fireEvent.click(button('Unattune Ring of Jumping'));
     expect(live.pickEquipment).toHaveBeenCalledWith('attuned', { index: 3, name: 'Ring of Jumping' }, null);
     choose('Attune an item', 'Cloak of Elvenkind');
@@ -179,6 +190,45 @@ describe('Inventory tab', () => {
     expect(screen.getAllByRole('combobox', { name: 'Quantity of Javelin' })).toHaveLength(1);
   });
 
+  it('puts what is pressed and the quantity under the facts and the text last', () => {
+    show({ live: fake(), data: { ...gear, inventory: [{ name: 'Ring of Jumping', requiresAttunement: true, attuned: true, notes: 'Jump three times as far.' }] } });
+    open('Ring of Jumping');
+    const text = screen.getByText('Jump three times as far.');
+    for (const above of [button('Unattune Ring of Jumping'), screen.getByRole('combobox', { name: 'Quantity of Ring of Jumping' })]) {
+      expect(above.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('opens on the buttons, then the facts, and calls a drink a drink', () => {
+    const live = fake();
+    show({ live, data: { ...gear, inventory: [{ name: 'Potion of Healing', weight: 0.5, useRoll: '2d4+2', consumable: true }, { name: 'Ring of Jumping', quantity: 2, weight: 1, requiresAttunement: true, attuned: true }] } });
+    open('Potion of Healing');
+    const drink = button('Drink Potion of Healing');
+    expect(drink.textContent).toBe('Drink');
+    expect(drink.compareDocumentPosition(screen.getByText('Weight')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('gives the focus to the row after Unattune, when its button is gone', () => {
+    const client = new QueryClient();
+    const sheet = (attuned: boolean) => (
+      <QueryClientProvider client={client}><Sheet character={character({ ...gear, inventory: [{ name: 'Ring of Jumping', requiresAttunement: true, attuned }] }, { campaignId: null })} live={fake()} /></QueryClientProvider>
+    );
+    const { rerender } = render(sheet(true));
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    open('Ring of Jumping');
+    // Under the button the quantity is as high as its fill, never pulled onto the words above (the select's fill lay on a note).
+    expect(screen.getByText('Quantity').parentElement!.className).toContain('pointer-fine:-my-1.5');
+    fireEvent.click(button('Unattune Ring of Jumping'));
+    rerender(sheet(false));
+    expect(document.activeElement).toBe(button('Ring of Jumping'));
+  });
+
+  it('says a number that cannot be changed as a fact', () => {
+    const panel = show({ data: { ...gear, inventory: [{ name: 'Ring of Jumping', quantity: 2, attuned: true, requiresAttunement: true }] } });
+    open('Ring of Jumping');
+    expect(within(panel).getByText('Quantity')).toBeTruthy();
+  });
+
   it('has no recharge line for charges that never come back', () => {
     const panel = show({ data: { ...gear, inventory: [{ name: 'Rod', charges: { max: 3, used: 1, recharge: 'none' } }] } });
     open('Rod');
@@ -186,9 +236,10 @@ describe('Inventory tab', () => {
     expect(panel.textContent).not.toMatch(/Recharge|none rest/);
   });
 
-  it.each(['auto', 'suggest', 'manual'] as const)('has Use off at no charges left, at the row\'s end and in the opened row (%s)', (ammoCharges) => {
+  it.each(['auto', 'suggest', 'manual'] as const)('has Use off at no charges left (%s)', (ammoCharges) => {
     const empty = { max: 3, used: 3, recharge: 'dawn' };
     show({ live: fake({ ammoCharges }), data: { ...gear, inventory: [{ name: 'Rod', charges: empty }, { name: 'Wand', kind: 'wand', equippable: true, equipped: true, charges: empty }] } });
+    open('Rod');
     expect((button('Use Rod') as HTMLButtonElement).disabled).toBe(true);
     open('Wand');
     expect((button('Use Wand') as HTMLButtonElement).disabled).toBe(true);
@@ -203,6 +254,7 @@ describe('Inventory tab', () => {
     );
     const { rerender } = render(sheet([rod('Rod'), rod('Staff')]));
     fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    open('Rod');
     fireEvent.click(button('Use Rod'));
     expect(button('Spend')).toBeTruthy();
     rerender(sheet([rod('Staff')]));
@@ -213,17 +265,22 @@ describe('Inventory tab', () => {
   it('keeps the charge\'s Use beside Drink for a consumable with charges', () => {
     const live = fake();
     show({ live, data: { ...gear, inventory: [{ name: 'Potion of Healing', useRoll: '2d4+2', charges: { max: 2, used: 0, recharge: 'none' } }] } });
-    fireEvent.click(button('Drink Potion of Healing'));
     open('Potion of Healing');
+    expect(button('Drink Potion of Healing').textContent).toBe('Drink');
     fireEvent.click(button('Use Potion of Healing, 2 charges left'));
     expect(live.useItem).toHaveBeenCalledWith(0, 'Potion of Healing', 1, true);
   });
 
   it('gives the focus back to the row after a question, and to the place question when it opens', () => {
     show({ live: fake({ ammoCharges: 'suggest', equipSlots: 'suggest' }) });
+    open('Rod');
     fireEvent.click(button('Use Rod'));
     fireEvent.click(button('Just roll'));
     expect(document.activeElement).toBe(button('Rod'));
+    // An answer that saves nothing gives the focus once: a later render never pulls it back.
+    (document.activeElement as HTMLElement).blur();
+    open('Javelin');
+    expect(document.activeElement).not.toBe(button('Rod'));
     open('Greatsword');
     choose('Place of Greatsword', 'Main hand');
     expect(document.activeElement).toBe(document.querySelector('[data-equip-confirm]'));
@@ -259,6 +316,8 @@ describe('Inventory tab', () => {
     const live = fake();
     show({ live });
     fireEvent.click(button('Change gold coins, 15 now'));
+    // The amount sits in the dark well (bogen-offen/3-inventar, panel 4).
+    expect(screen.getByRole('textbox', { name: 'gold coins' }).closest('.bg-surface-dark')).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'gold coins' }), { target: { value: '25' } });
     expect((button('Spend') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(button('Add'));

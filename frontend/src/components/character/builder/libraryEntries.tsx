@@ -1,20 +1,21 @@
 // Added for Mistwarden on 2026-12-06.
 /**
- * The builder's items and spells drawn as the Library draws them (LibraryRow):
- * symbol, name, type pill, line 2, the details below on a tap. An entry is
- * matched to the campaign's library by name (a spell by its id first); one
- * without a match gets the generic symbol and no details. The left edge
- * carries the entry's origin colour.
+ * The builder's items drawn as the Library draws them (LibraryRow): symbol,
+ * name, type pill, line 2, the details below on a tap, the left edge in the
+ * entry's origin colour. Its spells are the shared Row, as the spell picker
+ * draws them. An entry is matched to the campaign's library by name (a spell by
+ * its id first); one without a match gets the generic symbol and no details.
  */
 
 import { useState } from 'react';
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Minus, Plus, Trash2 } from 'lucide-react';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import LibraryRow, { RarityRing, useLibraryColumns } from '@/components/campaign/LibraryRow';
+import { Row } from '@/components/ui/Row';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemDescription } from '@/components/campaign/ItemLibrary';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
-import { KIND_WORDS, LEVEL_WORDS, SCHOOL_WORDS, itemDisplayName, itemLine, itemSymbol, itemType, spellLine, spellSymbol, spellType, type RowLine } from '@/utils/libraryRowContent';
+import { KIND_WORDS, itemDisplayName, itemLine, itemSymbol, itemType, rangeInBrief, spellSymbol, type RowLine } from '@/utils/libraryRowContent';
 import { levelInWords } from '@/utils/spells';
 import { cn } from '@/utils/cn';
 import type { ItemSummary } from '@/types/items';
@@ -37,11 +38,9 @@ export function libraryItem(items: ItemSummary[], name: string): ItemSummary | u
 }
 
 /** A Library list: rounded card, its columns measured over the whole library as the Library tab measures them. */
-export function EntryList({ campaignId, kind, children }: { campaignId: string | null; kind: 'items' | 'spells'; children: React.ReactNode }) {
-  const items = useCampaignItemsQuery(campaignId, kind === 'items').data ?? [];
-  const ref = useLibraryColumns<HTMLDivElement>(kind === 'items'
-    ? { line2: [KIND_WORDS, [...new Set(items.map((i) => itemLine(i).facts[0]))]], sources: [] }
-    : { line2: [LEVEL_WORDS], types: [...SCHOOL_WORDS], sources: [] });
+export function EntryList({ campaignId, children }: { campaignId: string | null; children: React.ReactNode }) {
+  const items = useCampaignItemsQuery(campaignId, true).data ?? [];
+  const ref = useLibraryColumns<HTMLDivElement>({ line2: [KIND_WORDS, [...new Set(items.map((i) => itemLine(i).facts[0]))]], sources: [] });
   return <div ref={ref} className="library-rows-typed overflow-hidden rounded-[10px] border border-hairline"><ul>{children}</ul></div>;
 }
 
@@ -112,15 +111,24 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
   );
 }
 
-export function SpellEntry({ campaignId, spell, origin, onRemove }: { campaignId: string | null; spell: BuilderSpell; origin: Origin; onRemove: () => void }) {
+/** A chosen spell: the shared row as the spell picker draws it; a press opens its text and Remove. */
+export function SpellEntry({ campaignId, spell, onRemove }: { campaignId: string | null; spell: BuilderSpell; onRemove: () => void }) {
+  const [open, setOpen] = useState(false);
   const list = useCampaignSpellsQuery(campaignId, true).data ?? [];
   const row = list.find((s) => s.id === spell.librarySpellId) ?? list.find((s) => s.name.toLowerCase() === spell.name.toLowerCase());
+  const facts = row ? [row.school, row.castingTime, row.range && rangeInBrief(row.range)].filter((p): p is string => !!p) : [levelInWords(spell.level)];
   return (
-    <Entry origin={origin} name={spell.name}
-      action={<button type="button" onClick={onRemove} aria-label={`Remove ${spell.name}`} className="touch-target inline-flex items-center text-xs text-brand-ink hover:underline">Remove</button>}
-      symbol={<SymbolDisc {...spellSymbol(row ?? { name: spell.name })} className="size-10" />}
-      type={spellType(row?.school)} line={row ? spellLine(row) : { value: levelInWords(spell.level), facts: [] }}>
-      {spell.description ? <p className="whitespace-pre-wrap">{spell.description}</p> : row ? <SpellDetails campaignId={campaignId} spell={row} /> : 'Not in the Spell Library.'}
-    </Entry>
+    <li data-row-item="">
+      <Row as="button" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full text-left focus-visible:outline-2 focus-visible:outline-brand"
+        lead={<SymbolDisc {...spellSymbol(row ?? { name: spell.name })} className="size-10" />} title={spell.name}
+        line={<span className="library-row-parts">{facts.map((f) => <span key={f}>{f}</span>)}</span>}
+        trailing={<ChevronDown className={cn('size-5 text-ink-muted transition-transform', open && 'rotate-180')} aria-hidden="true" />} />
+      {open && (
+        <div className="space-y-2 pb-3 pl-[calc(var(--row-ring)+var(--row-lead-gap))] text-[13px] text-ink-muted">
+          {spell.description ? <p className="whitespace-pre-wrap">{spell.description}</p> : row ? <SpellDetails campaignId={campaignId} spell={row} bare /> : <p>Not in the Spell Library.</p>}
+          <button type="button" onClick={onRemove} aria-label={`Remove ${spell.name}`} className="touch-target inline-flex items-center text-xs text-brand-ink hover:underline">Remove</button>
+        </div>
+      )}
+    </li>
   );
 }

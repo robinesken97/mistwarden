@@ -128,6 +128,9 @@ function tableName(name: string): string {
   return [plain, plain.replace(/s$/, ''), plain.replace(/es$/, '')].find((n) => SRD_WEAPONS.has(n)) ?? plain;
 }
 
+/** Whether two names are the same kind of weapon: "+1 Glaive" is a glaive. */
+export const sameWeaponKind = (a: string, b: string): boolean => tableName(a) === tableName(b);
+
 /** SRD 5.1's weapon by name, as a fresh copy; undefined for any other name. */
 export function srdWeaponByName(name: string): WeaponStats | undefined {
   const found = SRD_WEAPONS.get(tableName(name));

@@ -12,6 +12,7 @@ import { prisma } from '../config/database';
 import { COINS } from '../validators/randomTables';
 import type { GiveLoot } from '../validators/loot';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+import { entriesTakenFor } from './itemCurses';
 import { addPlanned, changeInventoryIn, characterRefusal, cursedAsIs, outcome, plannedGift, Refused, type Plan, type Refusal } from './itemGive';
 import { srdCurse } from './srdCurses';
 
@@ -48,6 +49,8 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
   }
 
   let updated: Character[];
+  /** The rows new on each sheet, not those that took more of what they hold. */
+  const added = new Map<string, unknown[]>(gives.map((g) => [g.characterId, []]));
   let at = '';
   try {
     updated = await prisma.$transaction(async (tx) => {
@@ -59,10 +62,12 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
             if ('free' in item) {
               const { name, quantity, value } = item.free;
               inventory.push({ name, quantity, ...(value !== undefined && { value }) });
+              added.get(characterId)!.push(inventory.at(-1));
               continue;
             }
-            const added = addPlanned(inventory, item.planned, item.quantity);
-            if ('status' in added) return added;
+            const put = addPlanned(inventory, item.planned, item.quantity);
+            if ('status' in put) return put;
+            if (put.body.added) added.get(characterId)!.push(inventory.at(-1));
           }
           if (COINS.some((coin) => coins[coin])) {
             const held = (sheet.currency ?? {}) as Partial<Record<(typeof COINS)[number], number>>;
@@ -81,7 +86,15 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
   for (const character of updated) {
     await bestEffort('loot.sheet', () => emitCharacterUpdated(campaignId, character, { characterId: character.id, userId, tokensChanged: false }));
   }
-  return { status: 200, body: { message: 'Given', characterIds: request.gives.map((g) => g.characterId) } };
+  // As a single gift says it (routes/campaignInventory.ts): an older entry of the DM's may be taken for a new row. The gift stands by now.
+  const matching: Record<string, Awaited<ReturnType<typeof entriesTakenFor>>> = {};
+  await bestEffort('the entries shared loot matches', async () => {
+    for (const [characterId, rows] of added) {
+      const entries = rows.length ? await entriesTakenFor(campaignId, characterId, rows) : [];
+      if (entries.length) matching[characterId] = entries;
+    }
+  });
+  return { status: 200, body: { message: 'Given', characterIds: request.gives.map((g) => g.characterId), ...(Object.keys(matching).length > 0 && { matchingEntries: matching }) } };
 }
 
 // ─── One gift per requestId ──────────────────────────────────────
