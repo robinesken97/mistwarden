@@ -225,7 +225,7 @@ export async function offerFollowUps(io: Server, campaignId: string, event: Comb
   if (mode === 'manual' || !actor || !tokens.some((t) => t.id === target.creature.tokenId)) return false;
   const next = await payable(campaignId, event, actor, event.offered?.map((o) => o.name));
   if (!next) return false;
-  event.offered = [...(event.offered ?? []), { name: next.name, paid: false }];
+  event.offered = [...(event.offered ?? []), { name: next.name, spent: false }];
   event.stage = 'awaitingReaction';
   await waits();
   const seen = actor.controlledBy ? (await seenBy(campaignId, [{ userId: actor.controlledBy, role: 'PLAYER' }])).get(actor.controlledBy) : undefined;
@@ -258,16 +258,16 @@ const closeOffer: EventCardClose = (io, card: ReactionOffer, choice, by) => goOn
   if (choice === 'use' && !event.targets[0].consequences?.some((c) => c.kind === 'killed')) {
     const actor = (await eventTokens(campaignId, event)).find((t) => t.id === card.reactorTokenId);
     const pay = actor && await payable(campaignId, event, actor, [], name);
-    if (!pay) return { ok: false, error: `${name} cannot be paid for now` };
-    const offered = event.offered!.map((o) => (o.name === name ? { ...o, paid: true } : o));
-    const paid = await prisma.$transaction(async (tx) => {
+    if (!pay) return { ok: false, error: `${name} cannot be used now` };
+    const offered = event.offered!.map((o) => (o.name === name ? { ...o, spent: true } : o));
+    const taken = await prisma.$transaction(async (tx) => {
       const spent = await takeNamedCost(tx, pay.characterId, pay.cost);
       if (spent.ok) await tx.combatEvent.update({ where: { id: event.id }, data: { data: toJson({ ...event, offered }) } });
       return spent;
     });
-    if (!paid.ok) return paid;
+    if (!taken.ok) return taken;
     event.offered = offered;
-    await emitCharacterUpdated(campaignId, paid.character, { characterId: pay.characterId, tokensChanged: false });
+    await emitCharacterUpdated(campaignId, taken.character, { characterId: pay.characterId, tokensChanged: false });
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };
@@ -294,8 +294,8 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
   })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker, and spend ${unasked.price} by hand`, ...p.notes] } : p)).filter((p) => p.effect || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
-    // What costs something follows only once it is paid; by hand, it is said.
-    .filter((p) => !p.cost || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.paid && o.name === p.name));
+    // What costs something follows only once that is spent; by hand, it is said.
+    .filter((p) => !p.cost || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name));
   if (plans.length === 0) return;
   const rollsDamage = hit && attackDamageMode((await campaignSettings(campaignId)).automation) !== 'manual';
   for (const target of caught) {

@@ -446,7 +446,7 @@ describe('a follow-up that costs a use of another feature (Stunning Strike)', ()
     const answers = await Promise.all([1, 2].map(() => answer(offer, 'use')));
     expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
     const event = await eventAt(id, 'resolved');
-    expect(event).toMatchObject({ offered: [{ name: 'Stunning Strike', paid: true }], targets: [{ followUps: [{ name: 'Stunning Strike', result: 'takes', save: { ability: 'con', dc: 11 } }] }] });
+    expect(event).toMatchObject({ offered: [{ name: 'Stunning Strike', spent: true }], targets: [{ followUps: [{ name: 'Stunning Strike', result: 'takes', save: { ability: 'con', dc: 11 } }] }] });
     expect(await used()).toBe(5);
     expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
     expect((await tokenNow('guard')).conditions).toEqual(['Stunned']);
