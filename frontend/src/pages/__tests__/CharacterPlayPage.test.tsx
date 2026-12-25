@@ -483,11 +483,11 @@ describe('the sheet in one column, with real dice', () => {
 
   it('spends a use by its pip as before', async () => {
     look({ oneColumn: true, realDice: true });
-    const stored = server(sheet({ featuresAndTraits: [{ name: 'Second Wind', uses: { max: 1, used: 0, recharge: 'short' } }] }));
+    const stored = server(sheet({ featuresAndTraits: [{ name: 'Lucky Coin', uses: { max: 1, used: 0, recharge: 'short' } }] }));
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByRole('button', { name: 'Use Second Wind' }));
+    await user.click(screen.getByRole('button', { name: 'Use Lucky Coin' }));
     await waitFor(() => expect((stored() as unknown as { featuresAndTraits: { uses: { used: number } }[] }).featuresAndTraits[0]!.uses.used).toBe(1));
   });
 

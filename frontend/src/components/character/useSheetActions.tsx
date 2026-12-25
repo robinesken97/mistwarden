@@ -181,7 +181,7 @@ const SAVE_RETRIES = 5;
 const MAX_HP_DELTA = 100_000;
 
 /** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
-function useOptionalToast() {
+export function useOptionalToast() {
   try { return useToast().showToast; } catch { return undefined; }
 }
 

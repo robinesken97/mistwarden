@@ -38,7 +38,7 @@ import { useAskRoll } from './useAskRoll';
 import { useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useToast } from '@/contexts/ToastContext';
+import { useOptionalToast } from '@/components/character/useSheetActions';
 import SheetWindows, { NotesContent, type SheetWindow } from './SheetWindows';
 import EffectsTab from './tab-effects';
 import InventoryTab from './tab-inventory';
@@ -128,7 +128,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
 
   // Real dice: initiative is asked for. A player has no way to put a typed one on the tracker (initiative.set is the DM's).
   const asked = useAskRoll();
-  const { showToast } = useToast();
+  const showToast = useOptionalToast();
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
   const socket = useOptionalWebSocket()?.socket;
   const isGm = useOptionalCampaign()?.userRole === 'GM';
@@ -137,7 +137,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
     const total = await asked.total(inMode.expression, inMode.purpose);
     if (total === null) return;
     if (isGm && socket && combatant) socket.emitInitiativeSet({ tokenId: combatant.tokenId, mapId: combatant.mapId, value: total });
-    else showToast(`Tell your DM: ${total}.`, 'info');
+    else showToast?.(`Tell your DM: ${total}.`, 'info');
   };
 
   const [dialog, setDialog] = useState<SheetWindow | null>(null);
