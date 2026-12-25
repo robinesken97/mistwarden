@@ -1,0 +1,96 @@
+// Added for Mistwarden on 2026-12-25.
+// /dev/target-bar: the sheet's target bar in one state of "first the attack, then the target", reached by pressing the
+// Longsword. ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain &w=382&h=724
+
+import { useEffect, useState } from 'react';
+import Sheet from '@/components/sheet/Sheet';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { api } from '@/services/api';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { useGameStore } from '@/stores/gameStore';
+import { pressTarget, useTargets } from '@/stores/targetStore';
+import type { Token } from '@/types';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import { EFFECTS, fromParts, paladin } from './sheet/aldric';
+import { DEV_LIVE } from './sheet/live';
+
+const Q = new URLSearchParams(window.location.search);
+const STATE = Q.get('state') ?? 'choice';
+const WIDTH = Number(Q.get('w')) || 382; // the sketch's side panel inside its 1 px border
+const HEIGHT = Number(Q.get('h')) || 724;
+
+const SAMPLE = paladin(38);
+// The sketch's Aldric: first-level slots only; none left where the hit has nothing to ask (?state=damage).
+const PALADIN = { ...SAMPLE, data: { ...(SAMPLE.data as object), spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: STATE === 'damage' ? 4 : 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] } } } as unknown as typeof SAMPLE;
+const LIVE = { ...DEV_LIVE, ...fromParts('live'), recordRiders: async () => true };
+const SOCKET = {
+  status: 'connected',
+  socket: {
+    on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }), answerDamage: async () => ({ ok: true }),
+    requestCombat: () => (STATE === 'sent' ? new Promise(() => {}) : Promise.resolve(STATE === 'refused' ? { ok: false, error: 'No action left.', anyway: true } : { ok: true, eventId: 'e1' })),
+  },
+} as unknown as React.ContextType<typeof WebSocketContext>;
+const CAMPAIGN = {
+  campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
+} as unknown as React.ContextType<typeof CampaignContext>;
+
+const token = (id: string, name: string, x: number, more: object) => ({
+  id, name, characterId: null, imageUrl: '', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more,
+}) as unknown as Token;
+const PC = token('pc', 'Aldric', 2, { characterId: PALADIN.id, disposition: 'player' });
+const BANDIT = token('bandit', 'Bandit', 3, { disposition: 'hostile' });
+
+const miss = STATE === 'miss';
+const done = STATE === 'result' || STATE === 'dm' || miss;
+const taken = { amount: 18, applied: STATE === 'result', defenses: [] };
+const EVENT = {
+  id: 'e1', kind: 'attack', stage: done ? (STATE === 'dm' ? 'resolved' : 'applied') : 'rolled', groupId: null, actor: { tokenId: 'pc', mapId: 'm', name: 'Aldric' },
+  against: { kind: 'ac' }, round: 1, turn: null, secret: false, createdAt: '2026-12-25T20:00:00.000Z', weapon: { name: 'Longsword' },
+  roll: { rollId: 'hit', total: miss ? 9 : 24, face: miss ? 2 : 14 },
+  targets: [{ creature: { tokenId: 'bandit', mapId: 'm', name: 'Bandit' }, outcome: miss ? 'miss' : 'hit', ...(done && !miss && { damage: taken }) }],
+  ...(done && !miss && { damage: { rollId: 'dmg', total: 18, parts: [{ amount: 10, type: 'slashing' }, { amount: 8, type: 'radiant' }] } }),
+  ...(!done && { awaitsDamage: true, damageQuestion: STATE === 'smite' ? { targetType: 'humanoid' } : {} }),
+} as unknown as CombatEventSent;
+
+api.getCharacter = async () => ({ character: PALADIN });
+useGameStore.setState({ effects: EFFECTS, tokens: { pc: PC, bandit: BANDIT }, tokenOrder: ['pc', 'bandit'] });
+
+const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
+const later = (run: () => void, ms: number) => window.setTimeout(run, ms);
+
+export default function TargetBarDev() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    useTargets.setState({ choice: null, marks: [], refusal: null, result: null, last: null, sending: false, picked: null });
+    useCombatEvents.setState({ events: {} });
+    const timers = [later(() => {
+      if (STATE === 'idle') return;
+      if (STATE === 'plain') return useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
+      // The sketch has Divine Smite switched on where it asks about the kind of creature.
+      if (STATE === 'kind') press('[role="switch"][aria-label^="Divine Smite"]');
+      later(() => {
+        press('[aria-label^="Roll Longsword: to hit"]');
+        later(() => {
+          if (STATE === 'again') useTargets.setState({ last: { mapId: 'm', actorTokenId: 'pc', key: useTargets.getState().choice!.source.key, target: 'bandit' } });
+          else if (STATE !== 'choice') pressTarget('bandit');
+          later(() => {
+            if (done || ['smite', 'kind', 'damage'].includes(STATE)) useCombatEvents.setState({ events: { e1: EVENT } });
+          }, 100);
+        }, 100);
+      }, 100);
+    }, 300), later(() => setReady(true), 1200)];
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  return (
+    <WebSocketContext.Provider value={SOCKET}>
+      <CampaignContext.Provider value={CAMPAIGN}>
+        <div className="flex min-h-page items-start bg-canvas sm:p-4" data-ready={ready} data-state={STATE}>
+          <section data-case={STATE} className="flex max-w-full flex-col overflow-hidden rounded-2xl shadow-[0_0_0_1px_var(--color-float-edge)]" style={{ width: `${WIDTH / 16}rem`, height: `${HEIGHT / 16}rem` }}>
+            <Sheet character={{ ...PALADIN, campaignId: 'k' }} onRoll={() => {}} live={LIVE} />
+          </section>
+        </div>
+      </CampaignContext.Provider>
+    </WebSocketContext.Provider>
+  );
+}

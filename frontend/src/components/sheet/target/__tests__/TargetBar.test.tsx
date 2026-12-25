@@ -88,7 +88,7 @@ describe('the bar at the sheet\'s foot', () => {
     act(() => useCombatEvents.setState({ events: { e1: hit } }));
     await userEvent.click(button(/^Yes, \+2d8/));
     expect(socket.answerDamage).not.toHaveBeenCalled();
-    expect(screen.getByText('Is Orc undead or fiend?')).toBeInTheDocument();
+    expect(screen.getByText('Is Orc undead or a fiend?')).toBeInTheDocument();
     await userEvent.click(button(/^Yes, \+1d8/));
     expect(socket.answerDamage).toHaveBeenCalledWith({
       eventId: 'e1', additions: [expect.objectContaining({ name: 'Divine Smite', expression: '3d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: true } })],

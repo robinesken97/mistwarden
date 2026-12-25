@@ -5,16 +5,20 @@
  */
 
 import { useEffect, useRef, useState, type FC, type ReactNode } from 'react';
-import { ArrowBigDown, ArrowBigUp, X } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Hourglass, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
+import { DieIcon } from '@/components/ui/DieButton';
 import IconButton from '@/components/ui/IconButton';
+import { PartsLine } from '@/components/ui/TermParts';
+import RolledDie from '@/components/ui/RolledDie';
 import { Select } from '@/components/ui/Select';
 import SmiteIcon from '@/components/ui/SmiteIcon';
-import LogRow from '@/components/campaign/log/LogRow';
+import { Name } from '@/components/campaign/log/LogRow';
 import { eventEntry, type LogViewer } from '@/components/campaign/log/eventEntry';
-import { LogRing } from '@/components/campaign/log/parts';
+import { LogRing, ModeArrow } from '@/components/campaign/log/parts';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -37,11 +41,12 @@ import type { HitAsk } from './request';
 
 interface BarProps { props: SheetProps; core: SheetCore }
 
-const PLAIN_RING = 'border-[rgb(var(--rgb-ring-plain))]';
+const PLAIN_RING = 'border-ink/22 text-ink-secondary';
+const segment = (icon: ReactNode, word: string) => <span className="flex items-center justify-center gap-1">{icon}{word}</span>;
 const MODES: ReadonlyArray<readonly [RollMode, ReactNode]> = [
-  ['disadvantage', <><ArrowBigDown aria-hidden="true" className="size-4 shrink-0" />Disadvantage</>],
-  ['normal', 'Normal'],
-  ['advantage', <><ArrowBigUp aria-hidden="true" className="size-4 shrink-0" />Advantage</>],
+  ['disadvantage', segment(<ArrowBigDown aria-hidden="true" className="size-4 shrink-0" />, 'Disadvantage')],
+  ['normal', segment(<DieIcon face={20} size={16} className="text-current" />, 'Normal')],
+  ['advantage', segment(<ArrowBigUp aria-hidden="true" className="size-4 shrink-0" />, 'Advantage')],
 ];
 const nth = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
 const QUIET = 'text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]';
@@ -120,19 +125,19 @@ const Bar: FC<BarProps> = ({ props, core }) => {
       <Ask ring={PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
         line={refusal?.text ?? 'Choose a target on the map.'} onClose={cancelTargets} closeLabel="Cancel">
         <div className="flex flex-col gap-4">
-          <ChoiceSegments label="Roll mode" hideLabel fit value={picked ?? 'normal'} options={MODES} onChange={pickTargetMode} className="[&>[role=radiogroup]]:bg-surface" />
+          <ChoiceSegments label="Roll mode" hideLabel value={picked ?? 'normal'} options={MODES} onChange={pickTargetMode} className="pointer-fine:[&_[role=radio]]:min-h-10 [&>[role=radiogroup]]:bg-surface [&>[role=radiogroup]]:[grid-template-columns:1.25fr_1fr_1.1fr]" />
           <div className="flex gap-2 empty:hidden">
             {refusal?.anyway ? <>
-              <Button variant="soft" className="flex-1 basis-0 bg-hover!" onClick={cancelTargets}>Cancel</Button>
+              <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={cancelTargets}>Cancel</Button>
               <Button variant="primary" className="flex-1 basis-0" onClick={() => void sendTargets(true)}>Cast anyway</Button>
             </> : <>
               {again && tokens[again] && (
-                <Button variant="soft" className="min-w-0 flex-1 basis-0 gap-2 bg-hover!" onClick={() => pressTarget(again)}>
+                <Button variant="soft" className="min-w-0 flex-1 basis-0 gap-2 bg-fill-on!" onClick={() => pressTarget(again)}>
                   <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60">{ringOf(again)}</span>
                   <span className="min-w-0 truncate">{nameOf(again)} again</span>
                 </Button>
               )}
-              {choice.without && <Button variant="soft" className="flex-1 basis-0 bg-hover!" onClick={rollWithoutTarget}>Without target</Button>}
+              {choice.without && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
             </>}
           </div>
         </div>
@@ -142,7 +147,7 @@ const Bar: FC<BarProps> = ({ props, core }) => {
     body = (
       <div role="status" className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
         <p className={`min-w-0 flex-1 ${QUIET}`}>{refusal.text}</p>
-        <span className="-my-4 -mr-3 flex"><IconButton icon={X} label="Close" size="hit" ghost onClick={clearTargetResult} /></span>
+        <span className="-my-4 -mr-3 flex"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={clearTargetResult} /></span>
       </div>
     );
   }
@@ -150,7 +155,7 @@ const Bar: FC<BarProps> = ({ props, core }) => {
   return <div ref={root} tabIndex={-1} data-target-bar="" className="outline-hidden">{body}</div>;
 };
 
-/** What became of the attack: the log's own row, and under it what is still open. */
+/** What became of the attack, and under it what is still open. */
 const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }) => {
   const events = useCombatEvents((s) => s.events);
   const tokens = useGameStore((s) => s.tokens);
@@ -159,38 +164,90 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   const isGm = campaign?.userRole === 'GM';
   const viewer: LogViewer = { isGm, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, user?.id, campaign?.userRole ?? undefined) };
   const mine = result.eventIds.flatMap((id) => (events[id] ? [events[id]] : []));
-  const close = <IconButton icon={X} label="Close" size="hit" ghost onClick={clearTargetResult} />;
 
   if (!mine.length) {
     return <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={clearTargetResult} closeLabel="Close" />;
   }
   return (
-    <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill py-1 pr-1 pl-2">
-      {mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} close={close} />)}
-      {result.warning && <p className={`px-2 pb-3 ${QUIET}`}>{result.warning}</p>}
+    <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
+      {mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} />)}
+      {result.warning && <p className={QUIET}>{result.warning}</p>}
     </div>
   );
 };
 
-const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer; close: ReactNode }> = ({ props, core, result, event, viewer, close }) => {
+const CAPS = '[text-box:trim-both_cap_alphabetic]';
+const COLUMN = 'flex w-18 shrink-0 flex-col items-center justify-center gap-2 self-stretch border-l border-hairline pl-3';
+const TONES = { success: 'text-success-ink', danger: 'text-danger-ink', critical: 'text-warning-ink', plain: 'text-ink', muted: 'text-ink-muted' } as const;
+
+/** The sketch's `.lg`: who was attacked with what, the die with its total, and what was taken or is still to come. */
+const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer }> = ({ props, core, result, event, viewer }) => {
+  // The words, the ring and the figures are the log's own reading of the event.
   const entry = eventEntry(event.id, event, [], viewer);
   const row = entry.rows[0] ?? entry.head;
   const waits = event.stage === 'awaitingReaction' || (event.stage === 'rolled' && !event.awaitsDamage);
   const forDm = !viewer.isGm && !!event.damage && event.stage === 'resolved';
+  if (!row) return null;
+  const word = row.result?.kind === 'word' ? row.result : null;
+  const figure = row.result?.kind === 'figure' ? row.result : null;
+  const own = row.middle?.caption;
+  // A critical hit and a natural 1 say so; else the outcome stands under the die.
+  const caption = own && (own.tone === 'critical' || own.tone === 'danger') ? own
+    : word ? { text: word.word, tone: word.tone } : figure ? { text: 'Hit', tone: 'success' as const } : null;
+  const die = row.middle?.show?.kind === 'die' ? row.middle.show : null;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-1">
-        <div className="min-w-0 flex-1">
-          {row && <LogRow row={{ ...row, details: null, second: [{ kind: 'weapon', name: result.source.name }] }} open={false} onToggle={() => {}}
-            className="[&>div]:grid-cols-[2.5rem_minmax(0,1fr)_1px_4.5rem_1px_4.5rem]" />}
+    <>
+      <div className="flex items-center gap-2 sm:gap-3">
+        <LogRing ring={row.ring} name={row.name.text} />
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <p className={`text-base font-semibold text-ink [overflow-wrap:anywhere] ${CAPS}`}><Name name={row.name} /></p>
+          <p className="flex items-center gap-1.5 text-sm text-ink-muted">
+            <span aria-hidden="true" className="flex size-3.5 shrink-0 items-center justify-center [&>*]:size-3.5">{result.source.symbol}</span>
+            <span className={CAPS}>{result.source.name}</span>
+          </p>
         </div>
-        {close}
+        <div className={COLUMN}>
+          {die && (
+            <span className="flex min-h-9 items-center gap-1.5 text-xl font-bold text-ink lining-nums">
+              <RolledDie faces={die.die.faces} value={die.die.value} state={die.die.state} size={36} />
+              {die.figure !== null && <span className={CAPS}>{die.figure}</span>}
+            </span>
+          )}
+          {caption && (
+            <span className="relative flex">
+              {row.middle?.mode && <span className="absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2"><ModeArrow mode={row.middle.mode} /></span>}
+              <span className={`text-sm font-semibold ${CAPS} ${TONES[caption.tone]}`}>{caption.text}</span>
+            </span>
+          )}
+        </div>
+        {figure ? (
+          <div className={COLUMN}>
+            <span className={`text-2xl font-bold lining-nums ${figure.applied ? 'text-ink' : 'text-ink-muted'} ${CAPS}`}>{figure.value}</span>
+            <span className="flex items-center gap-2 text-sm font-bold whitespace-nowrap text-ink-secondary">
+              {figure.types.map((t) => (
+                <span key={t.type} className="flex items-center gap-0.5">
+                  {figure.types.length > 1 && t.amount !== null && <span className={CAPS}>{t.amount}</span>}
+                  <DamageTypeIcon type={t.type} size={14} />
+                </span>
+              ))}
+            </span>
+          </div>
+        ) : event.awaitsDamage || waits ? (
+          <div className={COLUMN}>
+            <span className="flex min-h-9 items-center text-ink-muted"><Hourglass aria-hidden="true" className="size-6" strokeWidth={1.6} /></span>
+            <span className={`text-sm text-ink-muted ${CAPS}`}>Damage</span>
+          </div>
+        ) : null}
+        <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={clearTargetResult} /></span>
       </div>
-      {(waits || forDm) && <p className={`px-2 pb-3 ${QUIET}`}>{waits ? 'Waiting for the result.' : 'Waits for the DM.'}</p>}
-      {event.awaitsDamage && <HitQuestion props={props} core={core} event={event} ask={result.source.ask} who={row?.name.text ?? 'the target'} />}
-    </div>
+      {(waits || forDm) && <p className={QUIET}>{waits ? 'Waiting for the result.' : 'Waits for the DM.'}</p>}
+      {event.awaitsDamage && <HitQuestion props={props} core={core} event={event} ask={result.source.ask} who={row.name.text} />}
+    </>
   );
 };
+
+/** "undead or a fiend": the two mass words take no article. */
+const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || t === 'fey' ? t : `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}`)).join(' or ');
 
 /** After a hit that something is decided at: the slot first, then the kind of creature where the server does not say it. */
 const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask, who }) => {
@@ -227,33 +284,37 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
     if (sent.ok && !sent.spent) setUnsaved(true);
   };
 
-  if (unsaved) return <p className={`px-2 pb-3 ${QUIET}`}>The slot could not be saved. Take it off by hand.</p>;
+  if (unsaved) return <p className={QUIET}>The slot could not be saved. Take it off by hand.</p>;
   if (!ask) {
-    return <div className="flex px-2 pb-3"><Button variant="primary" className="flex-1" disabled={sending} onClick={() => void send(false)}>Roll damage</Button></div>;
+    return <Button variant="primary" className="w-full" disabled={sending} onClick={() => void send(false)}>Roll damage</Button>;
   }
   const shown = adds(askKind ? false : undefined);
   const extra = askKind && versus && 'expression' in shown ? `+${versus.dice}${/d\d+/.exec(shown.expression)?.[0] ?? ''}` : null;
   const type = 'expression' in shown ? shown.type : undefined;
   return (
-    <div className="flex flex-col gap-4 border-t border-hairline px-2 pt-4 pb-3">
+    <div className="flex flex-col gap-4 border-t border-hairline pt-4">
       <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-hover text-brand-ink"><SmiteIcon sign="" className="size-6" /></span>
+        <span className={`grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] text-ink-secondary ${PLAIN_RING}`}><SmiteIcon sign="" className="size-5" /></span>
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p className="text-base font-semibold text-ink [text-box:trim-both_cap_alphabetic]">{askKind ? `Is ${who} ${versus!.types.join(' or ')}?` : ask.option.name}</p>
-          <p className={QUIET}>{askKind ? `${ask.option.name}, ${nth(level ?? 1)} level slot` : `${nth(level ?? 1)} level slot`}</p>
+          <p className={`text-base font-semibold text-ink ${CAPS}`}>{askKind ? `Is ${who} ${oneOf(versus!.types)}?` : ask.option.name}</p>
+          {askKind
+            ? <PartsLine spoken parts={[ask.option.name, `${nth(level ?? 1)} level slot`]} className="text-ink-muted" />
+            : <p className={QUIET}>{nth(level ?? 1)} level slot</p>}
         </div>
         {!askKind && ask.option.slotLevels.length > 1 && (
-          <Select aria-label="Slot level" value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
+          <Select aria-label="Slot level" className="w-auto" value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
             {ask.option.slotLevels.map((l) => <option key={l} value={l}>{nth(l)}</option>)}
           </Select>
         )}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="soft" className="bg-hover!" disabled={sending} onClick={() => void send(askKind, askKind ? false : undefined)}>No</Button>
-        <Button variant="primary" className="gap-1" disabled={sending || !('expression' in shown)}
+        <Button variant="soft" className="bg-fill-on!" disabled={sending} onClick={() => void send(askKind, askKind ? false : undefined)}>No</Button>
+        <Button variant="soft" className="bg-fill-on!" disabled={sending || !('expression' in shown)}
           onClick={() => (askKind ? void send(true, true) : versus && targetType === undefined ? setYes(true) : void send(true))}>
-          Yes, {extra ?? ('expression' in shown ? shown.expression : '')}
-          {type && <DamageTypeIcon type={type} size={16} />}
+          <span className="flex items-center justify-center gap-1">
+            <span className={CAPS}>Yes,</span>{' '}
+            {'expression' in shown && <DiceTerm groups={[{ expression: extra ?? shown.expression, type }]} size={16} tap={false} className={`text-base ${CAPS}`} />}
+          </span>
         </Button>
       </div>
     </div>
