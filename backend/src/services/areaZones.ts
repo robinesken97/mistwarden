@@ -120,6 +120,7 @@ import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
+import { castingSheet } from './spellAbility';
 import { tokenSentTo } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { evadesSave, spellSaveEffect } from './combatEvents';
@@ -453,12 +454,14 @@ export interface AreaDamageEvent {
   applied: boolean;
 }
 
-/** The save DC of an area: its own, else the followed character's spell save DC. */
+/** The save DC of an area: its own, else the followed character's for the area's spell. */
 async function areaSaveDc(campaignId: string, area: MapArea, follow: Token | undefined): Promise<number | null> {
   if (area.saveDc !== null) return area.saveDc;
   if (!follow?.characterId) return null;
   const c = await prisma.character.findFirst({ where: { id: follow.characterId, campaignId }, select: { data: true, gameSystem: true } });
-  return c?.gameSystem === 'FIFTH_EDITION' ? fifthEditionSpellSaveDC(sheetAsRead(c.gameSystem, c.data)) : null;
+  if (c?.gameSystem !== 'FIFTH_EDITION') return null;
+  const spell = area.label || area.spellId ? { name: area.label ?? '', id: area.spellId } : undefined;
+  return fifthEditionSpellSaveDC(await castingSheet(campaignId, sheetAsRead(c.gameSystem, c.data), spell));
 }
 
 async function tellGms(io: Server, campaignId: string, event: AreaDamageEvent): Promise<void> {

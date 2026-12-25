@@ -48,6 +48,16 @@ describe('Empowered Evocation', () => {
   });
 });
 
+describe('a character with two casting classes: a class\'s feature counts for that class\'s spells', () => {
+  const data = sheet(['Empowered Evocation', 'Elemental Affinity (Fire)', 'Dragon Ancestor'], { classes: [{ name: 'Wizard', level: 10 }, { name: 'Sorcerer', level: 6 }] });
+  const cast = (over: object) => withSpellDamageMods([{ expression: '8d6', type: 'fire' }], data, sheetModifiers(data), { ...fireball, ...over })[0].terms.map((t) => t.label);
+  it('whatever lists the spell is on, and by its lists where its class is unclear', () => {
+    expect(cast({ class: 'Wizard' })).toEqual(['Empowered Evocation']);
+    expect(cast({ class: 'Sorcerer' })).toEqual(['Elemental Affinity']);
+    expect(cast({})).toEqual(['Empowered Evocation', 'Elemental Affinity']);
+  });
+});
+
 describe('Elemental Affinity', () => {
   const cast = { level: 3, school: 'Evocation', classes: ['Sorcerer'] };
   const parts = [{ expression: '8d6', type: 'fire' }, { expression: '1d8', type: 'cold' }];

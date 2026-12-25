@@ -65,7 +65,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Elemental Affinity (Draconic Bloodline, 6th level): the Charisma modifier on one damage roll of a spell of the ancestry's damage type.
   // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The resistance it can buy with a sorcery point is the player's to add.
   'subclass:draconic bloodline:elemental affinity': {
-    effects: [{ name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, type: 'ancestry' } }] }],
+    effects: [{ name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, ofClass: 'Sorcerer', type: 'ancestry' } }] }],
   },
   // Empowered Evocation (School of Evocation, 10th level): the Intelligence modifier on one damage roll of a wizard evocation spell.
   'subclass:school of evocation:empowered evocation': {

@@ -159,9 +159,9 @@ export type Modifier =
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
    * (Signature Spell); `level` is the level it is cast at (its own where absent), `minLevel` the character level from
    * which it counts; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
-   * attack (the sheet's own where absent).
+   * attack, `class` the class it is a spell of, whose ability it has (spellAbility.ts; the sheet's own where both are absent).
    */
-  | { kind: 'spell'; spell?: string; pick?: { id: string; level: number; list?: string }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
+  | { kind: 'spell'; spell?: string; pick?: { id: string; level: number; list?: string }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey; class?: string }
   | { kind: 'rider'; rider: DamageRider }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
@@ -257,6 +257,7 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusD
  * A spell modifier, by what it does:
  * - `damage`: `amount` is added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
+ *   `ofClass`: not a spell known to be another class's (Elemental Affinity on a sorcerer's);
  *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
  *   `spell`: only the spell of that name, lower case (Agonizing Blast: eldritch blast);
  * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
@@ -264,7 +265,7 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusD
  * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing).
  */
 export type SpellMod =
-  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
+  | { do: 'damage'; amount: Formula; school?: string; list?: string; ofClass?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
   | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
   | { do: 'maximize'; on: 'healing' };
 

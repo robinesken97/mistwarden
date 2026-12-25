@@ -115,7 +115,7 @@ const CombatSaveRequestSchema = z.object({
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
   onSuccess: z.enum(['half', 'none']).optional(),
-  spell: spell.optional(),
+  spell: spell.extend({ castAbility: ability.optional() }).optional(),
   casting: casting.optional(),
   secret: z.boolean().optional(),
 }).strict()

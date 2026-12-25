@@ -143,6 +143,7 @@ import { eventSheetIds, maskedFor, projectCombatEvent, type CombatViewer } from 
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
+import { castingSheet } from './spellAbility';
 import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -837,8 +838,8 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     }
   }
   if (request.kind === 'save') {
-    // A player's DC is their sheet's; the GM's is theirs to set, else the actor's sheet.
-    const dc = request.dc ?? (actorSheet ? fifthEditionSpellSaveDC(actorSheet.data) : null);
+    // A player's DC is their sheet's for the spell; the GM's is theirs to set, else the actor's sheet.
+    const dc = request.dc ?? (actorSheet ? fifthEditionSpellSaveDC(await castingSheet(campaignId, actorSheet.data, request.spell, request.spell?.castAbility)) : null);
     // Without a DC nothing could resolve the saves (nor `combat.resolve`): refused rather than left waiting.
     if (dc === null) return refuse(member.role === 'GM' ? 'A save needs a DC: set one, or act with a creature that has a spell save DC' : 'Your creature has no spell save DC');
     event.against = { kind: 'dc', dc, ability: request.ability, ...(request.abilities && { abilities: request.abilities }) };

@@ -1,0 +1,131 @@
+// Added for Mistwarden on 2026-12-25. Duplicated file: keep frontend/src/utils/rules/spellAbility.ts in step.
+/**
+ * Which ability a spell of a 5E sheet is cast with. SRD 5.1, "Multiclassing",
+ * Spellcasting: "Each spell you know and prepare is associated with one of
+ * your classes, and you use the spellcasting ability of that class when you
+ * cast the spell." The slot it is cast with changes nothing.
+ *
+ * Every function gives the sheet back with `spellcasting.ability` replaced, to
+ * be read by the functions that read any sheet (fifthEditionSpellSaveDC,
+ * spellcastingAbilityModifier, ...). A character with at most one casting
+ * class, and a spell of the class the sheet names (`spellcasting.class`), keep
+ * the sheet's ability, which its owner may have changed by hand.
+ */
+
+import {
+  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, sheetClassLevels, spellcastingAbilityKey, spellcastingAbilityModifier,
+  type AbilityKey, type FifthEditionAbilityName,
+} from './fifthEdition';
+import { innateSpells } from './effects/innate';
+import { mappingKeyParts } from './effects/srdFeatures';
+
+/** SRD 5.1, "Spellcasting Ability" of each class. */
+const CLASS_ABILITY: Record<string, AbilityKey> = {
+  cleric: 'wis', druid: 'wis', ranger: 'wis', wizard: 'int', bard: 'cha', paladin: 'cha', sorcerer: 'cha', warlock: 'cha',
+};
+
+/** What a spell says of its ability: a row of `spellcasting.spells`, an innate spell, or nothing (a cantrip kept by name). */
+export interface AbilitySpell {
+  /** Its own: a feature's, a feat's, or a class's the table above lacks. */
+  ability?: AbilityKey;
+  class?: string;
+  /** The choice that wrote the row, whose key names its class ("class:warlock:pact boon"). */
+  fromChoice?: { feature: string };
+}
+type Lists = readonly string[] | null;
+
+const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const lower = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+const same = (a: unknown, b: unknown): boolean => lower(a) !== '' && lower(a) === lower(b);
+const isKey = (value: unknown): value is AbilityKey => ABILITY_KEYS.includes(value as AbilityKey);
+
+/** The key ("int") of the ability the sheet names for its spellcasting; undefined for none. */
+export function sheetSpellAbility(data: unknown): AbilityKey | undefined {
+  const name = spellcastingAbilityKey(rec(rec(data).spellcasting).ability);
+  return name ? ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(name as FifthEditionAbilityName)] : undefined;
+}
+
+export interface CastingClass { name: string; ability: AbilityKey }
+
+/**
+ * The character's classes that cast, each with its ability: the sheet's for the
+ * class it names, else the table's, else what a spell row of the class says.
+ * shortcut: a paladin or ranger counts from its 1st level, though it casts from the 2nd in 2014; read the class's level once a table minds.
+ */
+export function castingClasses(data: unknown): CastingClass[] {
+  const casting = rec(rec(data).spellcasting);
+  const rows = list(casting.spells).map(rec);
+  return sheetClassLevels(data).flatMap(({ name }) => {
+    const said = rows.find((r) => same(r.class, name) && isKey(r.ability))?.ability as AbilityKey | undefined;
+    const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? CLASS_ABILITY[lower(name)] ?? said;
+    return ability ? [{ name, ability }] : [];
+  });
+}
+
+/** The class a choice's key names, as the sheet has it: the class itself, or the one with that subclass. */
+function choiceClass(data: unknown, feature: string | undefined): string | undefined {
+  if (!feature) return undefined;
+  const { kind, owner } = mappingKeyParts(feature);
+  return kind === 'subclass' ? list(rec(data).classes).map(rec).filter((c) => same(c.subclass, owner)).map((c) => String(c.name))[0] : kind === 'class' ? owner : undefined;
+}
+
+/**
+ * The class a spell belongs to, for a character with two or more casting classes: the one its choice or its row
+ * names, else the only casting class whose spell list has it (`lists`, the library's). Undefined where that is unclear.
+ */
+export function spellClass(data: unknown, spell: AbilitySpell, lists?: Lists): string | undefined {
+  const casting = castingClasses(data);
+  if (casting.length < 2) return undefined;
+  const classes = sheetClassLevels(data).map((c) => c.name);
+  const named = [choiceClass(data, spell.fromChoice?.feature), spell.class].flatMap((c) => classes.find((name) => same(name, c)) ?? []);
+  const listed = casting.filter((c) => lists?.some((l) => same(l, c.name)));
+  return named[0] ?? (listed.length === 1 ? listed[0].name : undefined);
+}
+
+/** The sheet with `ability` as its casting ability. */
+function withAbility<T>(data: T, ability: AbilityKey | undefined): T {
+  if (!ability || ability === sheetSpellAbility(data)) return data;
+  return { ...data, spellcasting: { ...rec(rec(data).spellcasting), ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(ability)] } };
+}
+
+/** The sheet as it casts this spell: the spell's own ability, else its class's, else the sheet's. */
+export function withSpellAbility<T>(data: T, spell: AbilitySpell, lists?: Lists): T {
+  if (isKey(spell.ability)) return withAbility(data, spell.ability);
+  const name = spellClass(data, spell, lists);
+  if (!name || same(rec(rec(data).spellcasting).class, name)) return data;
+  return withAbility(data, castingClasses(data).find((c) => same(c.name, name))?.ability);
+}
+
+/** The sheet as it casts from an item that asks for the wielder's own ability: the best of its casting classes'. */
+export function withBestSpellAbility<T>(data: T): T {
+  const casting = castingClasses(data);
+  if (casting.length < 2) return data;
+  return casting.map((c) => withAbility(data, c.ability)).reduce((best, next) => (spellcastingAbilityModifier(next) > spellcastingAbilityModifier(best) ? next : best), data);
+}
+
+/** A spell of the sheet with the name it is listed by and its library link; `byName` where the library knows it by name alone (a spell a feature gives). */
+export interface SheetSpell extends AbilitySpell { name: string; librarySpellId?: string; byName?: string }
+
+/**
+ * The sheet's spells a cast may mean, by library id, else by name, those its features give included. A spell the
+ * sheet does not list stands for itself.
+ */
+export function sheetSpellsNamed(data: unknown, spell: { name: string; id?: string | null }): SheetSpell[] {
+  const casting = rec(rec(data).spellcasting);
+  const listed = [...list(casting.spells).map(rec), ...list(casting.cantrips).map((name) => ({ name }))] as unknown as SheetSpell[];
+  const linked = spell.id ? listed.filter((s) => s.librarySpellId === spell.id) : [];
+  const innate = innateSpells(data).flatMap((s) => (s.spell && same(s.spell, spell.name) ? [{ ability: s.ability, class: s.class, name: s.spell, byName: s.spell }] : []));
+  const found = [...(linked.length ? linked : listed.filter((s) => same(s.name, spell.name))), ...innate];
+  return found.length ? found : [{ name: spell.name, ...(spell.id ? { librarySpellId: spell.id } : { byName: spell.name }) }];
+}
+
+/**
+ * The sheet as it casts a spell known by name only, from those of its spells it may mean and the class lists of each
+ * (same order). Where they differ (Darkness of a tiefling and of a warlock) `wanted` says which; the sheet's ability without it.
+ */
+export function withNamedSpellAbility<T>(data: T, spells: readonly SheetSpell[], lists: ReadonlyArray<Lists | undefined>, wanted?: AbilityKey): T {
+  const sheets = spells.map((s, i) => withSpellAbility(data, s, lists[i]));
+  const abilities = new Set(sheets.map(sheetSpellAbility));
+  return (abilities.size === 1 ? sheets[0] : sheets.find((s) => wanted && sheetSpellAbility(s) === wanted)) ?? data;
+}

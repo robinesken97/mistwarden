@@ -29,6 +29,8 @@ export interface InnateSpell {
   concentration: boolean;
   /** The casting ability of its DC and attack; the sheet's own where absent. */
   ability?: AbilityKey;
+  /** The class it is a spell of, whose ability it is cast with (spellAbility.ts). */
+  class?: string;
   /** Its own count; absent for a spell cast at will. */
   uses?: { max: number; used: number; recharge: FeatureRecharge };
   /** Set where the player chooses the spell. */
@@ -61,6 +63,7 @@ export function innateSpells(sheet: unknown, mods: readonly SourcedModifier[] = 
     return [{
       key, source: source.name, spell: m.spell ?? stored[key]?.spell ?? null, level: m.level ?? m.pick?.level ?? 0, concentration: m.concentration === true,
       ...(m.ability && { ability: m.ability }),
+      ...(m.class && { class: m.class }),
       ...(m.uses && { uses: { max, used: Math.min(max, stored[key]?.used ?? 0), recharge: m.uses.recharge } }),
       ...(m.pick && { pick: m.pick }),
     }];

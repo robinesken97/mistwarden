@@ -221,10 +221,9 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   },
   // "Make a melee spell attack ... 1d8 + your spellcasting ability modifier" force, as a bonus action, for 1 minute; +1d8 for every two slot levels above 2nd.
   // Put it on the caster: an attack row of its own (attacks.ts deriveAttacks).
-  // shortcut: an attack an effect gives reads one ability; Wisdom, as the spell is on the Cleric's list. Map it on the instance (kind spell) for another caster.
   'spiritual weapon': {
     name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, duration: { rounds: 10 },
-    modifiers: [{ kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], die: { count: 1, sides: 8 }, damageType: 'force' } }],
+    modifiers: [{ kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], casting: ['Cleric'], die: { count: 1, sides: 8 }, damageType: 'force' } }],
     upcast: { base: 2, every: 2, dice: 1 },
   },
   // "Speed increases by 10 feet" for 1 hour.
