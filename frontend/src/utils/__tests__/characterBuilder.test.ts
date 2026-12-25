@@ -457,6 +457,22 @@ describe('a spell lesson of the species or a feat', () => {
     expect(fifthEditionSpellSaveDC(withSpellAbility(sheet, rowOf(sheet)))).toBe(11);
     expect(fifthEditionSpellSaveDC(sheet)).toBe(13);
   });
+
+  it('teaches twice for a feat taken twice', () => {
+    const mappings = [{ kind: 'feat', owner: '*', name: 'test spark', mapping: { learn: { pick: { count: 1, level: 0, list: 'wizard' } } } }];
+    const s = cleric({ extraFeats: [{ name: 'Test Spark' }, { name: 'Test Spark' }], lessons: { 'Test Spark:Test Spark': { spells: [fireBolt] }, 'Test Spark:Test Spark:2': { spells: [{ name: 'Mage Hand', level: 0 }] } } });
+    const ctx = { species: ELF, cls: CLERIC, library: [CLERIC], mappings };
+    expect(previewBuild(s, ctx).lessons.map((l) => l.key)).toEqual(['Test Spark:Test Spark', 'Test Spark:Test Spark:2']);
+    expect(buildCharacter(STARTER, s, ctx).spellcasting!.spells!.map((r) => r.name)).toEqual(['Fire Bolt', 'Mage Hand']);
+  });
+
+  it("keeps the lesson's row where the class picked the same cantrip", () => {
+    const s = cleric({ species: { name: 'Elf', id: 'elf', subspecies: 'High Elf' }, spells: [fireBolt], lessons: { 'High Elf:Cantrip': { spells: [fireBolt] } } });
+    const rows = buildCharacter(STARTER, s, { species: ELF, cls: CLERIC, library: [CLERIC] }).spellcasting!.spells!.filter((r) => r.name === 'Fire Bolt');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ ability: 'int' });
+    expect(rows[0].class).toBeUndefined();
+  });
 });
 
 describe('spells', () => {

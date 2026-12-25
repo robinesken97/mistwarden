@@ -51,7 +51,7 @@ import {
   offerFromList,
   offerLine,
   levelPreview,
-  pickedSpellAbility,
+  pickedLesson,
   prepareLevelUp,
   prepareLevelUpWithOffers,
   withSubclassCasting,
@@ -253,7 +253,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const improvement: ImprovementMode = chosenImprovement === 'feat' && !optional.feats ? 'two' : chosenImprovement;
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
   const [feat, setFeat] = useState<BuilderFeat | null>(null);
-  const [spells, setSpells] = useState<NonNullable<LevelUpChoices['spells']>>([]);
+  // `lesson`: the feature whose lesson a spell was picked for; it goes with that feature.
+  const [spells, setSpells] = useState<Array<NonNullable<LevelUpChoices['spells']>[number] & { lesson?: string }>>([]);
   // The class list chosen for a lesson that offers several, by the feature's name.
   const [listOf, setListOf] = useState<Record<string, string>>({});
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
@@ -298,13 +299,13 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const mappings = useFeatureMappingsQuery().data;
   // The campaign's spells, for the always-prepared spells a feature gives (Domain Spells): their level, ritual and concentration. The level-up works without them.
   const spellLibrary = useCampaignSpellsQuery(campaignId ?? null, !!campaignId).data;
-  const choices: LevelUpChoices | null = cls ? {
+  const base: LevelUpChoices | null = cls ? {
     cls,
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
     hp: hpMode === 'average' ? 'average' : { roll },
     ...(asi ? { asi } : {}),
     ...(preview?.asi && improvement === 'feat' && feat?.name.trim() && !skipped.has('asi') ? { feat: { ...featEntry(feat, feats), asi: featBonus(feat, feats) } } : {}),
-    ...(spells.length && !skipped.has('spells') ? { spells } : {}),
+    lists: listOf,
     ...(needsSplit ? { classes } : {}),
     library,
     subclasses: subclassRows,
@@ -313,6 +314,15 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ...(spellLibrary?.length ? { spellLibrary } : {}),
     ...(Object.keys(grantPicks).length ? { grantPicks } : {}),
   } : null;
+
+  // Spells a new feature lets the character pick (Bonus Cantrip), offered in the spell step; the cantrips it gives outright the level-up adds itself.
+  const lessons = (() => {
+    if (!base) return [];
+    try { return learnOffers(sheet, base).filter((o) => o.pick); } catch { return []; }
+  })();
+  // A lesson's spells count only while its feature is gained (not after another feat, the points instead, or Skip).
+  const picked = spells.filter((s) => !s.lesson || lessons.some((o) => o.feature === s.lesson));
+  const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
   const prepared = (() => {
@@ -328,11 +338,6 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // A feat's own choices (skills, a tool) are asked for where the feat is taken, not in the features step before it.
   const featOffer = (o: { feature: string }) => !!choices?.feat && sameName(o.feature, choices.feat.name);
 
-  // Spells a new feature lets the character pick (Bonus Cantrip), offered in the spell step; the cantrips it gives outright the level-up adds itself.
-  const lessons = (() => {
-    if (!choices) return [];
-    try { return learnOffers(sheet, choices).filter((o) => o.pick); } catch { return []; }
-  })();
   const picks = lessons.map((o) => offerFromList(o, listOf[o.feature], featOffer(o)));
   // A pick from a class's list (Bonus Cantrip: druid) narrows the picker to that list, with the levelled class's own beside it for the spells the class itself learns.
   const pickLists = [...new Set(picks.flatMap((o) => (o.pick?.list ? [o.pick.list.trim().toLowerCase()] : [])))];
@@ -341,6 +346,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
   const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
   const spellLevelLimit = castCls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
+  // A lesson's spell may be of a higher level than the class learns (a feat's 1st-level spell for a Fighter).
+  const pickerLevel = Math.max(spellLevelLimit, ...picks.map((o) => o.pick!.level));
   const steps: StepId[] = [
     ...(needsSplit ? ['split' as const] : []),
     // Always the same steps, so "Step N of M" never changes; a step the class does not need says so.
@@ -509,14 +516,14 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 after={prepared?.after ?? null}
                 className={prepared?.entry?.className}
                 preview={preview}
-                spells={spells}
+                spells={picked}
                 onChange={setSpells}
                 onPick={() => setSpellsBefore(spells)}
-                maxLevel={spellLevelLimit}
+                maxLevel={pickerLevel}
                 offers={picks.map((o) => offerLine(o.feature, o.pick!))}
                 lists={picks.flatMap((o) => (o.pick!.lists ? [{ feature: o.feature, value: o.pick!.list!, options: o.pick!.lists }] : []))}
-                // The spells picked for the old list carry its ability, so they go with it.
-                onList={(feature, list) => { setListOf((l) => ({ ...l, [feature]: list })); setSpells((all) => all.filter((s) => !s.ability)); }}
+                // The spells picked from the old list go with it, and no other lesson's.
+                onList={(feature, list) => { setListOf((l) => ({ ...l, [feature]: list })); setSpells((all) => all.filter((s) => s.lesson !== feature)); }}
               />
             )}
             {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} skipped={skipped} />}
@@ -552,14 +559,16 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           {spellsBefore && campaignId && (
             <SpellPicker
               campaignId={campaignId}
-              maxLevel={spellLevelLimit}
+              maxLevel={pickerLevel}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
               classLists={spellLists}
               onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
               onDone={() => setSpellsBefore(null)}
               onPick={(s) => {
-                if (spells.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
-                setSpells((list) => [...list, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: pickedSpellAbility(picks, s, castCls?.name) }]);
+                if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
+                const lesson = pickedLesson(picks, s, castCls?.name, picked);
+                if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
+                setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
                 return `Added ${s.name}.`;
               }}
             />

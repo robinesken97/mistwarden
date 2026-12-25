@@ -8,7 +8,7 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { spellsByLevel, type BuilderState, type Lesson } from '@/utils/characterBuilder';
+import { lessonSpells, spellsByLevel, type BuilderState, type Lesson } from '@/utils/characterBuilder';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import type { BackgroundRow } from '@/types/characterOptions';
@@ -173,6 +173,9 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
             </p>
           )}
           {state.spells.length === 0 && <p className="text-[13px] text-ink-muted">None chosen yet.</p>}
+          {lessons.flatMap((l) => lessonSpells(l, state)
+            .filter((t) => state.spells.some((s) => s.name.trim().toLowerCase() === t.name.trim().toLowerCase()))
+            .map((t) => <p key={`${l.key}:${t.name}`} className="text-[13px] text-warning-ink">{l.feature} teaches {t.name} already. It counts there, so choose another for the class.</p>))}
           {spellsByLevel(state.spells).map((group) => (
             <div key={group.level} className="flex flex-col gap-1.5">
               <h3 className="font-sans text-[13px] font-bold text-ink">{group.level === 0 ? 'Cantrips' : levelInWords(group.level)} <span className="font-normal text-ink-muted">· {group.spells.length}</span></h3>

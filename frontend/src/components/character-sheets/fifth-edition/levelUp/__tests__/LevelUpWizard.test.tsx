@@ -14,6 +14,7 @@ import type { ClassDetail, ClassListRow } from '@/types/classes';
 import type { FeatRow } from '@/types/characterOptions';
 import minimal from '../../../__tests__/storedSheets/minimal/5e.json';
 import LevelUpWizard from '../LevelUpWizard';
+import { undoLastLevelUp } from '@/utils/levelUp';
 import { chooseOption, optionLabels } from '@/test/select';
 
 const api = vi.hoisted(() => ({
@@ -451,8 +452,8 @@ describe('a feat of the library at level-up', () => {
   const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
   const stats = (strength: number) => ({ stats: { strength: score(strength), dexterity: score(10), constitution: score(20), intelligence: score(10), wisdom: score(10), charisma: score(10) } });
 
-  async function toFeats(data: Partial<FifthEditionCharacterData> = stats(12)) {
-    const fighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+  async function toFeats(data: Partial<FifthEditionCharacterData> = stats(12), features: string[] = []) {
+    const fighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement', ...features] });
     api.listCampaignClasses.mockResolvedValue({ classes: [fighter], subclasses: [] });
     api.getCampaignClass.mockResolvedValue(detail(fighter, {}));
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: FEATS });
@@ -509,6 +510,48 @@ describe('a feat of the library at level-up', () => {
     expect(await screen.findByText('Taken already')).toBeInTheDocument();
     expect(screen.queryByText('Not met')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add Test Study' })).toBeDisabled();
+  });
+
+  /** Test Study teaches a 1st-level spell, the class's Lantern Drill a cantrip, each from a list chosen first. */
+  async function toLessons() {
+    api.listFeatureMappings.mockResolvedValue([
+      { kind: 'feat', owner: 'test study', name: 'test study', mapping: { learn: { pick: { count: 1, level: 1, lists: ['cleric', 'wizard'] } } } },
+      { kind: 'class', owner: 'fighter', name: 'lantern drill', mapping: { learn: { pick: { count: 1, level: 0, lists: ['bard', 'druid'] } } } },
+    ]);
+    const spell = (name: string, level: number, classes: string[]) => ({ id: name, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+    api.listCampaignSpells.mockResolvedValue([spell('Bless', 1, ['Cleric']), spell('Shield', 1, ['Wizard']), spell('Vicious Mockery', 0, ['Bard'])]);
+    await toFeats(stats(13), ['Lantern Drill']);
+    await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
+    await pick('Test Study');
+    await nextUntil('Spells');
+    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Bless' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Vicious Mockery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText(/· 2 chosen/)).toBeInTheDocument();
+  }
+  const rows = (data: FifthEditionCharacterData) => (data.spellcasting?.spells ?? []).map((r) => [r.name, r.ability ?? r.class]);
+
+  it('teaches a fighter its 1st-level spell, and drops it with its list only; undo takes all back', async () => {
+    await toLessons();
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Test Study: spell list' })).getByRole('radio', { name: 'Wizard' }));
+    expect(screen.getByText(/· 1 chosen/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Shield' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    const saved = await save();
+    expect(rows(saved)).toEqual([['Vicious Mockery', 'Fighter'], ['Shield', 'int']]);
+    const undone = undoLastLevelUp(saved)!.sheet;
+    expect(rows(undone)).toEqual([]);
+    expect(featureNamed(undone, 'Test Study')).toBeUndefined();
+  });
+
+  it('drops the feat\'s spell, and no other, once another feat is taken', async () => {
+    await toLessons();
+    fireEvent.click(screen.getByRole('button', { name: /^Back/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Test Study/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Test Drill' }));
+    expect(rows(await save())).toEqual([['Vicious Mockery', 'Fighter']]);
   });
 
   it('takes a feat of one\'s own by name and text', async () => {
