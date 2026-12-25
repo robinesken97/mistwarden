@@ -31,7 +31,9 @@
  *   is gone. The spell's level gives its save DC and attack bonus.
  * - Adventuring Gear (rules/gearRules.ts): a healer's kit's use stabilizes a
  *   creature at 0 hit points without a check, ten uses a kit; antitoxin gives
- *   advantage on saving throws against poison for 1 hour.
+ *   advantage on saving throws against poison for 1 hour; basic poison coats
+ *   one slashing or piercing weapon or up to three pieces of ammunition for
+ *   1 minute.
  * - Attunement: a creature can't attune to more than one copy of an item.
  *
  * shortcut: which ammunition a weapon fires is read off the names (a bow arrows, a crossbow bolts, a sling bullets, a blowgun needles); the SRD names the pairs only in its item names. A weapon of another name takes any ammunition row, the first that has some.
@@ -41,7 +43,7 @@
 import { srdChargedItem } from './effects/chargedItems';
 import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
-import { ANTITOXIN, gearKey, HEALERS_KIT_USES } from './gearRules';
+import { ANTITOXIN, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
 import { deathSaveStatus, makesDeathSave, stabilize, type DeathSaves } from './hitPoints';
 
 /** What these rules read of an inventory row (validators/game-systems/fifthEdition.schema.ts inventoryItemSchema). */
@@ -409,15 +411,15 @@ export function onClassList(spellClasses: readonly string[], readerClasses: read
 }
 
 // ---------------------------------------------------------------------------
-// Adventuring gear used: the healer's kit and antitoxin
+// Adventuring gear used: the healer's kit, antitoxin and basic poison; what a flask leaves
 // ---------------------------------------------------------------------------
 
 /** The gear `item.use` knows. */
-export type UsedGear = 'healersKit' | 'antitoxin';
+export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison';
 const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin']]);
 
 /** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
-export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? null;
+export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (isBasicPoison(row.name) ? 'basicPoison' : null);
 
 /** What is left to use in the row: a kit's uses, those of its unopened kits too, else its pieces. */
 export const gearLeft = (row: UseRow): number => {
@@ -471,6 +473,55 @@ export const ANTITOXIN_EFFECT = {
   duration: { rounds: ANTITOXIN.hours * 600 },
   tone: 'beneficial',
 } satisfies Effect;
+
+const VIALS = GEAR_VIALS;
+/** What alchemist's fire leaves on who it hits: fire at the start of each of its turns, until it is put out. */
+export const BURNING_EFFECT = {
+  name: "Alchemist's Fire",
+  source: { kind: 'item', name: "Alchemist's Fire" },
+  modifiers: [],
+  duration: { until: 'manual' },
+  hooks: [
+    { at: 'turnStart', of: 'target', action: { damage: { count: 1, sides: 4 }, type: VIALS.alchemistsFire.damage.type } },
+    { at: 'turnStart', of: 'target', action: { prompt: `Alchemist's Fire: you may use your action for a DC ${VIALS.alchemistsFire.extinguish.dc} Dexterity check; on a success the flames are out` } },
+  ],
+  tone: 'harmful',
+} satisfies Effect;
+
+/** What oil leaves on who it hits, until it dries. The server adds its damage to a hit or a save of a combat event alone (services/thrownFlasks.ts). */
+export const OILED_EFFECT = {
+  name: 'Covered in Oil',
+  source: { kind: 'item', name: 'Oil' },
+  modifiers: [],
+  duration: { rounds: VIALS.oil.covered.minutes * 10 },
+  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Covered in Oil: the next fire damage deals ${VIALS.oil.covered.amount} more. For fire from an area, a burning or by hand, the DM adds it and ends this` } }],
+  tone: 'harmful',
+} satisfies Effect;
+
+/**
+ * What basic poison puts on who coats `row` with it: a hit with that weapon, or with one that fires that ammunition, asks a
+ * save or deals the poison's damage. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition of
+ * any kind. A weapon that shoots is none: its ammunition is coated, three pieces of it.
+ */
+export function basicPoisonEffect(row: UseRow, damageType: string | undefined): UseOutcome<{ effect: Effect }> {
+  const ammo = ammoKindOf(row);
+  if (!ammo && (weaponAmmoKind(row) || usesAmmunition(row))) return { ok: false, error: `Basic poison goes on the ammunition, not on ${row.name}` };
+  if (!ammo && damageType !== 'slashing' && damageType !== 'piercing') return { ok: false, error: `Basic poison coats a slashing or piercing weapon or ammunition, not ${row.name}` };
+  const { save, damage, minutes, ammunition } = VIALS.basicPoison;
+  const pieces = Math.min(ammunition, quantityOf(row));
+  const [count, sides] = damage.dice.split('d').map(Number);
+  return {
+    ok: true,
+    effect: {
+      name: (ammo ? `Basic Poison: ${pieces} of ${row.name} (end it once ${pieces === 1 ? 'it is' : 'they are'} shot)` : `Basic Poison: ${row.name}`).slice(0, 200),
+      source: { kind: 'item', name: 'Basic Poison' },
+      modifiers: [],
+      duration: { rounds: minutes * 10 },
+      trigger: { on: 'hit', weapon: row.name, save: { ability: save.ability, dc: save.dc }, action: { damage: { count, sides: sides as 4 }, type: damage.type } },
+      tone: 'beneficial',
+    },
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Attunement

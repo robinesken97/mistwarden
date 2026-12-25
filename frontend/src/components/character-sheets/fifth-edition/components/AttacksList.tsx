@@ -81,7 +81,7 @@ type Attack = FifthEditionAttack;
 /** What the Cast rows need beside the sheet, as the Spells tab is given it: the taps, the campaign (its library and edition) and a form's word on casting. */
 export interface SheetCasting { live: SheetLive; campaignId: string | null; edition?: string; outOfUse?: { note: React.ReactNode; off: boolean } }
 /** The same as one list hands it to its rows: the rule on the buttons, the dice's roll, and the one row whose window is open. */
-type RowCasting = SheetCasting & { block: CastBlock | null; onRollDamage?: AttacksListProps['onRollDamage']; owner: string | null; claim: (row: string) => void };
+export type RowCasting = SheetCasting & { block: CastBlock | null; onRollDamage?: AttacksListProps['onRollDamage']; owner: string | null; claim: (row: string) => void };
 
 interface AttacksListProps {
   attacks: Attack[];
@@ -331,8 +331,8 @@ const AddRow: React.FC<{
  * A spell that adds dice to this weapon's damage while it runs, not running yet: its symbol, name, damage type, dice, and the Spells tab's own
  * Cast button, which opens its cast flow under this row (useSpellCast). Once the spell runs the row is a switch (RiderRow).
  */
-interface CastRowProps { extra: CastableExtra; context: RiderContext; sheet: FifthEditionCharacterData; casting: RowCasting; mods: readonly SourcedModifier[] }
-const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({ extra, context, sheet, casting, mods, linked }) => {
+interface CastRowProps { extra: CastableExtra; context?: Pick<RiderContext, 'symbolOf'>; sheet: FifthEditionCharacterData; casting: RowCasting; mods: readonly SourcedModifier[]; /** Drawn by the caller (the sheet's attack block) around the same button and window. */ draw?: (button: React.ReactNode, panel: React.ReactNode) => React.ReactNode }
+const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({ extra, context, sheet, casting, mods, linked, draw }) => {
   const id = React.useId();
   const { button, panel, focusHeld } = useSpellCast({
     spell: extra.spell, linked, spellcasting: sheet.spellcasting ?? {}, sheet, live: casting.live, held: sheet.concentration ?? null, mods,
@@ -341,17 +341,18 @@ const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({
   });
   // The cast puts the spell in force and this row becomes its switch: the keyboard goes there instead of nowhere.
   React.useLayoutEffect(() => () => {
-    const list = focusHeld()?.closest('ul');
+    const list = focusHeld()?.closest('ul, [data-attack-entry]');
     if (!list) return;
     queueMicrotask(() => {
       if (document.activeElement !== document.body) return;
-      Array.from(list.querySelectorAll('[data-attack-rider]')).find((row) => row.getAttribute('data-attack-rider') === extra.name)?.querySelector('button')?.focus({ preventScroll: true });
+      Array.from(list.querySelectorAll('[data-attack-rider], [data-attack-switch]')).find((row) => (row.getAttribute('data-attack-rider') ?? row.getAttribute('data-attack-switch')) === extra.name)?.querySelector('button')?.focus({ preventScroll: true });
     });
   }, [focusHeld, extra.name]);
+  if (draw) return draw(button, panel);
   return (
     <StaticLibraryRow
       data-attack-castable={extra.name}
-      symbol={<ExtraDisc name={extra.name} spell={context.symbolOf?.(extra.name)} icon={knownStateIcon(extra.name) ?? 'boon'} />}
+      symbol={<ExtraDisc name={extra.name} spell={context?.symbolOf?.(extra.name)} icon={knownStateIcon(extra.name) ?? 'boon'} />}
       name={<span className={CAP}>{extra.name}</span>}
       parts={extraParts(extra.type, extra.dice, 'Not running')}
       slots={[{ width: EXTRA_SLOT, center: true, node: button }]}
@@ -365,7 +366,7 @@ const LinkedCastRow: React.FC<CastRowProps> = (props) => {
   const { linked } = useLinkedSpells(props.casting.campaignId, [props.extra.spell]);
   return <CastRowBody {...props} linked={linked[0]} />;
 };
-const CastRow: React.FC<CastRowProps> = (props) =>
+export const CastRow: React.FC<CastRowProps> = (props) =>
   useLibraryReadable(props.casting.campaignId) && props.extra.spell.librarySpellId ? <LinkedCastRow {...props} /> : <CastRowBody {...props} linked={null} />;
 
 /** The mock's grey ring (RollSituationRows `.r-gry`). */

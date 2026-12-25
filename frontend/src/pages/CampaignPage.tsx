@@ -34,6 +34,7 @@ import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
 // Campaign components
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
+import SheetHost from '@/components/sheet/SheetHost';
 // Lazy-loaded — MapCanvas is by far the largest component in the app; splitting
 // it into its own chunk keeps the CampaignPage shell fast to load and paints
 // the sidebars while the canvas code downloads.
@@ -258,6 +259,7 @@ function CampaignPageContent() {
   // and moved into the slots of the arrangement on screen, so a change of
   // arrangement remounts none of them.
   const tableParts: TableParts = {
+    sheet: <SheetHost />,
     map: (
       // The banner over a map the GM is preparing, then the map below it.
       <div className="flex h-full w-full flex-col">

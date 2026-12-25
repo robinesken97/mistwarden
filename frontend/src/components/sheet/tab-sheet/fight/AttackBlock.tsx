@@ -15,12 +15,12 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { Parts, addableRiders, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms, typedWeaponAttack } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { Parts, addableRiders, castableExtras, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms, typedWeaponAttack } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import SlotAdd from '@/components/character-sheets/fifth-edition/components/SlotAdd';
 import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import type { RiderPicks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { CastRow, type RiderPicks, type RowCasting } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
@@ -79,6 +79,8 @@ export interface AttackBlockProps {
   targetType?: string;
   added: Pick_[];
   setAdded: (next: Pick_[] | ((now: Pick_[]) => Pick_[])) => void;
+  /** Casting the spells that add dice to a weapon hit, from the attack itself. */
+  casting?: RowCasting;
   onRollAttack?: (expression: string, purpose: string) => unknown;
   onRollDamage?: (expression: string, purpose: string, damageParts?: ReturnType<typeof attackDamageRoll>['damageParts'], twoHanded?: true) => void | Promise<boolean>;
   /** A form or a down character: dimmed (symbol, name, die, words), still pressable unless `locked`. */
@@ -89,7 +91,7 @@ export interface AttackBlockProps {
 }
 
 /** The sketch's 40 px die: the soft fill, a 24 px drawing in ink. */
-const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-6!';
+const DIE = 'touch-hit size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-6!';
 const CRIT_WORD = 'Critical';
 const DIM = 'opacity-[.42]';
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
@@ -261,7 +263,8 @@ export default function AttackBlock(p: AttackBlockProps) {
     ) : undefined,
   };
 
-  const switches = offers.length + (quiet ? 0 : menu.length) + shown.length + held.length > 0;
+  const castable = p.casting && !quiet && !derived?.spellAttack ? castableExtras(sheet, [...shown, ...held].map((r) => r.name), p.casting.edition) : [];
+  const switches = offers.length + (quiet ? 0 : menu.length) + shown.length + held.length + castable.length > 0;
   return (
     // Opened, the whole attack stands on the lighter surface: it brings its own space, and no hairline runs beside it.
     <div data-attack-entry={attack.name} data-attack-open={open || undefined}
@@ -283,7 +286,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         </div>
       )}
       {switches && (
-      <div className="mt-2 -mb-2 flex flex-col gap-1">
+      <div className="mt-2 not-has-[.sheet-cast]:-mb-2 flex flex-col [&>[data-attack-switch]+[data-attack-switch]]:mt-2.5 [&>[data-attack-switch]+[data-attack-switch]]:pt-2.5!">
       {offers.map((o) => (
         <Switch key={o.name} name={o.name} quiet={quiet} dim={dim} symbol={<StateIcon name={o.reckless ? 'raging' : 'target'} size={20} />}
           line={[...optionParts(o), ...(o.reckless && (reckless!.held ? HELD : reckless!.refused) ? [<span key="off" className="text-warning-ink">{reckless!.held ? HELD : reckless!.refused}</span>] : [])]}>
@@ -318,6 +321,18 @@ export default function AttackBlock(p: AttackBlockProps) {
           </Switch>
         );
       })}
+      {/* Not running yet: Cast, and the row is the spell's switch. */}
+      {castable.map((extra) => (
+        <CastRow key={extra.name} extra={extra} sheet={sheet!} casting={p.casting!} mods={mods} draw={(button, panel) => (
+          <>
+            <Switch name={extra.name} quiet={quiet} dim={dim} symbol={<SpellMark name={extra.name} sheet={sheet} size="block size-5" />}
+              line={[<DiceTerm key="dice" groups={[{ expression: extra.dice, type: extra.type }]} size={18} tap={false} />, 'Not running']}>
+              <span className="sheet-cast contents [&>button]:touch-hit [&>button]:h-9! [&>button]:text-sm!">{button}</span>
+            </Switch>
+            {panel}
+          </>
+        )} />
+      ))}
       </div>
       )}
       </SheetRow>

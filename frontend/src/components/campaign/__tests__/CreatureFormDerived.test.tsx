@@ -16,6 +16,7 @@ import type { CreatureTemplate } from '@/types';
 
 const campaign = vi.hoisted(() => ({ gameSystem: 'FIFTH_EDITION' as string | null }));
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: campaign.gameSystem }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
@@ -53,7 +54,8 @@ async function edit(creature: CreatureTemplate) {
   api.listCreatures.mockResolvedValue({ creatures: [creature], total: 1 });
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await userEvent.click(await screen.findByText(creature.name));
-  await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^More for / }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
 }
 
 /** The number box under one of the six column labels. */

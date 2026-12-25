@@ -8,22 +8,11 @@ import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
 import { applyThemeColors, getThemeById } from '@/themes';
-import type { Character } from '@/types';
-import type { EffectView } from '@/types/effects';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
-import effects from './sheet/effects';
-import fight from './sheet/fight';
-import head from './sheet/head';
-import inventory from './sheet/inventory';
-import menu from './sheet/menu';
+import { EFFECTS, fromParts, paladin, PARTS, sheet } from './sheet/aldric';
 import { DEV_LIVE } from './sheet/live';
-import type { DevCase, DevPart } from './sheet/part';
-import rest from './sheet/rest';
-import spells from './sheet/spells';
-import states from './sheet/states';
+import type { DevCase } from './sheet/part';
 
-const PARTS: DevPart[] = [fight, rest, inventory, spells, effects, states, menu, head];
-const fromParts = <K extends 'data' | 'live' | 'content'>(key: K) => Object.assign({}, ...PARTS.map((part) => part[key])) as NonNullable<DevPart[K]>;
 const LIVE = { ...DEV_LIVE, ...fromParts('live') };
 
 const Q = new URLSearchParams(window.location.search);
@@ -35,24 +24,6 @@ if (theme) applyThemeColors(theme.colors);
 
 // A socket that takes every turn mark, so the turn line stands as a player's in a fight.
 const FAKE_SOCKET = { socket: { on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }) }, status: 'connected' } as unknown as React.ContextType<typeof WebSocketContext>;
-
-const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
-function sheet(name: string, cls: string, level: number, scores: number[], proficient: number[], more: object): Character {
-  const keys = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
-  const prof = 2 + Math.floor((level - 1) / 4);
-  const data = {
-    characterName: name, class: cls, level, race: 'Human', classes: [{ name: cls, level }], proficiencyBonus: prof,
-    stats: Object.fromEntries(keys.map((k, i) => [k, stat(scores[i]!)])),
-    savingThrows: Object.fromEntries(keys.map((k, i) => [k, { proficient: proficient.includes(i), bonus: stat(scores[i]!).modifier + (proficient.includes(i) ? prof : 0) }])),
-    skills: {}, speed: 30, inventory: [], attacks: [], conditions: [], ...more,
-  };
-  return { id: name, name, gameSystem: 'FIFTH_EDITION', campaignId: null, data } as unknown as Character;
-}
-
-const paladin = (hp: number, more: object = {}) => sheet('Aldric', 'Paladin', 5, [18, 10, 14, 9, 12, 16], [4, 5], {
-  hp: { current: hp, maximum: 44, temporary: hp ? 5 : 0 }, armorClass: 18, conditions: ['Deafened'], concentration: { spell: 'Bless' }, inspiration: true,
-  spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] }, ...more, ...fromParts('data'),
-});
 
 const score = (value: number) => ({ score: value, modifier: Math.floor((value - 10) / 2) });
 // A Brown Bear's own numbers, as the server would work them out of the sheet's `hp.form`.
@@ -104,13 +75,7 @@ const CASES: DevCase[] = [
 // The turn's moves read the sheet again as they mount: this page has no server, so its samples answer (a DEV route only).
 api.getCharacter = async (id) => ({ character: CASES.find((c) => c.character.id === id)!.character });
 
-useGameStore.setState({
-  effects: [
-    // Bless is the one Aldric concentrates on himself.
-    ...['Bless', 'Shield of Faith', 'Aid'].map((name) => ({ id: name, targetCharacterId: 'Aldric', pending: false, hidden: false, remainingRounds: null, ...(name === 'Bless' && { concentration: true, sourceCharacterId: 'Aldric' }), effect: { name, source: { kind: 'spell', name }, modifiers: [] } }) as unknown as EffectView),
-    ...PARTS.flatMap((part) => part.effects ?? []),
-  ],
-});
+useGameStore.setState({ effects: EFFECTS });
 
 // One fight with every case that stands in it, so that each has its turn line.
 const fighting = CASES.filter((c) => c.fight);

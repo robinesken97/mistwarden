@@ -51,6 +51,7 @@ import { secretSources } from '../../services/effectConditions';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, saveRoller } from '../../services/effectClock';
+import { promptCharacterHit } from '../../services/eventPrompts';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { say } from '../../services/featureTurn';
@@ -103,6 +104,8 @@ type HpApplied = {
   /** `form`: the hit points of a form the character is in, on top of its own (services/transform.ts). */
   hp: { current: number; max: number; temp: number; form?: { current: number; max: number } };
   deathSave?: DeathSaveChange;
+  /** The damage that reached the character's own hit points, past its temporary ones and a form's; what went below 0 included. */
+  through?: number;
   /** A buffer pool took damage: the sheet changed beyond its hit points. */
   buffered?: true;
   /** Relentless Endurance: the character stands at 1 hit point and the use is spent (`used`), or its player may choose so (`offered`). `damage` is what got through. */
@@ -125,13 +128,14 @@ type HpApplied = {
  */
 function withDeathSaves(
   gameSystem: string | null,
-  applied: HpApplied,
+  change: HpApplied,
   hp: { before: number; damageThrough: number },
   mode: AutomationMode,
   critical = false,
   instantDeath = false,
   knockOut = false,
 ): HpApplied {
+  let applied: HpApplied = { ...change, through: hp.damageThrough };
   if (gameSystem !== 'FIFTH_EDITION') return applied;
   const fall = { before: hp.before, after: applied.hp.current, damage: hp.damageThrough, max: applied.hp.max };
   const features = enduresFall(applied.data, fall);
@@ -254,6 +258,7 @@ function applyHpDelta(
       return {
         data: { ...charData, hitPoints: { ...charData.hitPoints, current } },
         hp: { current, max, temp: 0 },
+        through: Math.max(0, 0 - delta),
       };
     }
     default:
@@ -545,6 +550,10 @@ const hpCurrentOf = (sheet: unknown): number | null => {
   return typeof current === 'number' ? current : null;
 };
 
+/** The character's own current hit points before a change, in any game system: a Horror d100 sheet keeps them elsewhere than hpCurrentOf reads. */
+const stoodBefore = (gameSystem: Character['gameSystem'], sheet: unknown): number | null =>
+  extractCharacterHp(gameSystem, sheet as Record<string, unknown> | null)?.current ?? null;
+
 /**
  * A character brought to 0, as a kill is told. Never hostile: a character's damage names no token, so its disposition is unknown.
  * shortcut: a player character is never a hostile creature here; read its token's disposition once a hit on a character names its token.
@@ -606,6 +615,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
   }
+  await promptCharacterHit(io, campaignId, character, { before: stoodBefore(character.gameSystem, outcome.stoodSheet) ?? outcome.hp.max, after: outcome.hp.current, max: outcome.hp.max, damage: outcome.through ?? 0, critical: critical && delta < 0 });
   return { taken: outcome.taken, gained: outcome.gained, defense: outcome.defense, secret: outcome.secret, ...(outcome.dead && { dead: true as const }) };
 }
 
@@ -840,7 +850,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const known = (current: number) => (isGm ? current : toldHp(read, current, bonus));
         const stood = extractCharacterHp(character.gameSystem, read as Record<string, unknown>);
         const room = stood && hpInPlay({ ...applied.hp, current: known(applied.hp.current) }).current - hpInPlay({ ...stood, current: known(stood.current) }).current;
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true || applied.endured?.as === 'used', defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, stoodSheet: read, room };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true || applied.endured?.as === 'used', defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, stoodSheet: read, room, crit };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -874,7 +884,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
         await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
       }
-
+      await promptCharacterHit(io, campaignId, character, { before: stoodBefore(character.gameSystem, outcome.stoodSheet) ?? outcome.hp.max, after: outcome.hp.current, max: outcome.hp.max, damage: outcome.through ?? 0, critical: outcome.crit });
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP.' });

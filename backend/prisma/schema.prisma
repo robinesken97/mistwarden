@@ -377,6 +377,11 @@ model Campaign {
   // read (config/prismaClient.ts) like sceneFolderOrder.
   galleryFolderOrder Json @default("[]")
 
+  // Mistwarden, 2026-12-26: the DM's reminders of their own rules, at most ten
+  // (validators/eventPrompts.ts, services/eventPrompts.ts). The GM's alone,
+  // omitted from every read (config/prismaClient.ts) like sceneFolderOrder.
+  eventPrompts Json @default("[]")
+
   // Mistwarden, 2026-12-12: the initiative tracker's state (round, whose
   // turn, the combatants, which a player has rolled for), as
   // websocket/initiativeState.ts keeps it in memory, so a restart keeps the

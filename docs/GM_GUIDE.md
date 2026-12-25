@@ -1397,9 +1397,11 @@ This works for players too, and it's read-only — hovering never selects, moves
 
 You can roll for a combatant, or look something up on their sheet, straight from the tracker, without finding their token on the map:
 
-- **Click or tap a combatant's name, or right-click its row,** for the same sheet and roll choices as right-clicking their token on the map: **View Character Sheet** for a player's character, and **Roll...**, which opens the character's rolls or, for a creature, the rolls from its stat block. On a touch screen you can also press and hold the row. The menu opens under the name.
+- **Click or tap a combatant's name, or right-click its row,** for the same sheet and roll choices as right-clicking their token on the map: **View Character Sheet** for a player's character, which opens in the **Sheet** panel beside the map, and **Roll...**, which opens the character's rolls or, for a creature, the rolls from its stat block. On a touch screen you can also press and hold the row. The menu opens under the name.
 - **Double-click a player character's row** to open their sheet at once; on the name, the menu its first click opened closes as the sheet opens. Double-clicking a creature does nothing.
 - **From the keyboard**, press **Tab** until the combatant's name has the focus and press **Enter** to open the same menu.
+
+**The Sheet panel** (5E campaigns) keeps the character you opened last. The players' characters stand in a row at its top, so one press changes between them. A sheet opened from that row or from Party rolls for the whole table; one opened from a token rolls under that token's name, and a hidden token's rolls go to you alone.
 
 **View Character Sheet** works whatever map a combatant's token is on: one on a map you are preparing, or one at the table while you prepare another. **Roll...** needs the token itself, so it is offered only for a combatant on the map on your screen; switch to its map, or open it to prepare, to roll for it. Rolls for a combatant on a map the table is not on, from **Roll...** or from its sheet, go to you alone. Players get the same menu: the sheet of any character whose token their map shows them, and rolls for their own character. On a map with lighting, a character out of a player's sight is listed in their tracker with no sheet to open, so the order never tells them who a combatant is before the map does.
 
@@ -1932,7 +1934,7 @@ A mood sets the map's tint, the weather and the music in one tap. Every campaign
 - **Tap the active mood again** to end its tint. The weather and the music stay until you change them.
 - **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music** (the campaign's, and **Yours, in every campaign**), or none.
 - A mood naming another DM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
-- **Edit** turns the tiles into doors: tap one to change it or delete it, then **Done**. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
+- **Right-click a tile, or press and hold it**, to edit or delete the mood. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
 
 The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.
 
@@ -1942,7 +1944,7 @@ Moods go into a campaign archive with the campaign. An imported campaign's moods
 
 ### Weather
 
-Visual particle overlays render on top of the map to complement your audio. Choose one of the pills under **Weather** in the panel, each with its icon; click the active one again, or **None**, to clear it. A mood sets the weather too. Six effects are available:
+Visual particle overlays render on top of the map to complement your audio. Choose one under **Weather**, **Over the map**, in the panel, or **None** to clear it. A mood sets the weather too. Six effects are available:
 
 | Effect | Description |
 |--------|-------------|

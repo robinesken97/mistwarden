@@ -419,12 +419,11 @@ const libraryPanel = async (page, tour, name) => {
     if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
   } else {
     await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.locator(`[data-tour="${tour === 'tool-templates' ? 'tool-tokens' : tour}"]:visible`).first().click();
+    await page.locator(`[data-tour="${tour}"]:visible`).first().click();
   }
   const panel = page.getByRole('region', { name, exact: true }).last();
   // A player's Library is the Spells alone, with no sub-tabs.
   if (tabName === 'Library' && (await panel.waitFor(), await page.getByRole('tablist', { name: 'Library' }).count())) {
-    if (tour === 'tool-templates') await page.locator('[data-tour="tool-tokens"]:visible').first().click();
     await page.locator(`[data-tour="${tour}"]:visible`).first().click();
   }
   return panel;
@@ -489,7 +488,7 @@ const SURFACES = {
   // The Library's Scenes panel (a sheet on a phone, where it has no tab), Templates shown.
   SceneList: { roles: ['gm'], open: scenesWithTemplates },
   Creatures: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-creatures', 'Library') },
-  TokenTemplates: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-templates', 'Library') },
+  TokenTemplates: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-tokens', 'Library') },
   Spells: { open: (page) => libraryPanel(page, 'spells', 'Library') },
   // Mapmaker on the fixture's blank scene, opened to prepare (the table stays where it is):
   // the GM tool stack it heads with a mouse and on a tablet, the strip at the map's foot on a phone.
@@ -507,8 +506,8 @@ const SURFACES = {
       return (await stack.count()) ? stack : panel;
     },
   },
-  // Dialogs with a footer: Invite Player (GM) and About, from Campaign info.
-  Invite: { roles: ['gm'], open: (page) => fromCampaignInfo(page, 'Invite Player', 'Invite Player') },
+  // Dialogs with a footer: Invite player (GM) and About, from Campaign info.
+  Invite: { roles: ['gm'], open: (page) => fromCampaignInfo(page, 'Invite player', 'Invite player') },
   About: { open: (page) => fromCampaignInfo(page, 'About Mistwarden', /^About/) },
   // Crop Avatar, on the profile page, with a picture drawn here.
   CropAvatar: {
