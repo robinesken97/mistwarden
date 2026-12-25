@@ -53,6 +53,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (rolls typed by hand)
 - The server takes the total of a check or saving throw that is asked for, of a grapple or shove, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice, in every campaign. The log says that it was typed. The fields show with the sheet's switch for real dice.
 
+### Fixed (rolls of an attack under each other)
+- Where the damage of an attack stands under its roll to hit, both start their words on one line, on a narrow screen and with real dice.
+
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
 

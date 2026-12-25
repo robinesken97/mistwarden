@@ -6,7 +6,7 @@
  */
 
 import { BlockHeader } from '@/components/ui/Block';
-import { createElement, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
 import { useTargets } from '@/stores/targetStore';
 import type { Aim, AimedRow } from '../../target/useWeaponAim';
@@ -122,7 +122,8 @@ function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, 
   const face = dieForExpression(expression);
   // View only, the line is as high as its drawing: a tile's height would add air no viewer sees a reason for.
   return (
-    <div className={cn('flex min-w-0 items-center', (onRoll || disabled || still) && 'min-h-10', first ? 'gap-3' : 'gap-2')}>
+    // 12 after the die as the sketch has it, 8 only for a roll beside the one to hit: stacked, all words start on the title's line.
+    <div data-roll-line="" className={cn('flex min-w-0 items-center', (onRoll || disabled || still) && 'min-h-10', first ? 'gap-3' : 'gap-2 [[data-stacked]_&]:gap-3')}>
       {onRoll || disabled ? (
         <DieButton expression={expression} symbol={symbol} aria-label={`Roll ${label}`} {...attrs} disabled={disabled} onClick={onRoll} className={cn(DIE, lit && 'bg-hover!', dim && DIM)} />
       ) : still ? (
@@ -143,10 +144,32 @@ function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, 
   );
 }
 
+/** Marks the rolls `data-stacked` while the damage column stands under the die to hit: only the layout says where it broke. */
+function useStacked() {
+  const rolls = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = rolls.current;
+    if (!el) return;
+    // Measured at the gap the rolls have beside each other, so the answer does not depend on the one before.
+    const place = () => {
+      delete el.dataset.stacked;
+      const [hit, column] = el.children as unknown as HTMLElement[];
+      if (column && column.offsetTop > hit.offsetTop) el.dataset.stacked = '';
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
+  });
+  return rolls;
+}
+
 export default function AttackBlock(p: AttackBlockProps) {
   const { attack, derived, mods, sheet, reckless, riders, heldRiders, riderContext, setAdded, live, turnKey, othersTurn, targetType, crit, kill, hit, dim, locked, quiet } = p;
   // Locked, nothing rolls, a hit that settles afterwards included.
   const [onRollAttack, onRollDamage] = locked ? [] : [p.onRollAttack, p.onRollDamage];
+  const rolls = useStacked();
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = useState<Record<string, boolean>>({});
   const { asOption, attrs: reachAndRange } = weaponRoll(attack, derived, mods);
@@ -341,7 +364,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     if (problem !== null) {
       // Damage the dice cannot read is shown and said why; the table says it too when pressed.
       return (
-        <div key={key} className="flex min-h-10 flex-col justify-center pl-13 text-base text-ink">
+        <div key={key} className="flex min-h-10 flex-col justify-center pl-12 text-base text-ink [[data-stacked]_&]:pl-13">
           <span className="cursor-default [overflow-wrap:anywhere]" onClick={onRollDamage ? () => void onRollDamage(line.roll, damagePurpose(attack.name, line.label)) : undefined} {...notARoll(problem)}>{line.roll}</span>
           <span className="text-sm text-ink-muted">{line.label}</span>
         </div>
@@ -395,7 +418,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         details={details} open={open} onToggle={aim && !open ? () => startAim(rollToHit) : toggle}>
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}
       {/* The hairline sits in the 17 px before the damage column: where the column wraps, it falls outside the clip and no line starts a row. */}
-      <div className="flex flex-wrap items-start gap-x-[1.0625rem] gap-y-2 [clip-path:inset(-0.25rem)]">
+      <div ref={rolls} data-rolls="" className="flex flex-wrap items-start gap-x-[1.0625rem] gap-y-2 [clip-path:inset(-0.25rem)]">
         {toHitBlock}
         {lines.length > 0 && (
           <div ref={damageColumn} className="relative flex min-w-0 flex-[1_1_auto] flex-col gap-2 before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline">{lines.map((line, i) => damageBlock(line, i))}</div>

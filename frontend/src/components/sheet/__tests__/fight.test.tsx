@@ -102,6 +102,24 @@ describe('Attacks', () => {
     expect(titles()).toEqual(['Unarmed Strike', 'Claw']);
   });
 
+  it('starts every roll of a stacked attack on one line: 12 after each die, 8 only beside each other', () => {
+    // The gap a roll has where it stands: the stacked one once its rolls say they broke.
+    const gaps = () => [...document.querySelector('[data-rolls]')!.querySelectorAll('[data-roll-line]')].map((line) =>
+      (line.closest('[data-stacked]') && line.className.includes('[[data-stacked]_&]:gap-3') ? 'gap-3' : line.className.match(/(?:^| )(gap-\d)(?: |$)/)![1]));
+    draw({ start: paladin });
+    expect(gaps().slice(0, 2)).toEqual(['gap-3', 'gap-2']);
+    cleanup();
+    // jsdom lays nothing out: the damage column is put under the die to hit.
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get(this: HTMLElement) { return this.previousElementSibling ? 48 : 0; } });
+    try {
+      draw({ start: paladin });
+      expect(gaps().length).toBeGreaterThan(1);
+      expect(new Set(gaps())).toEqual(new Set(['gap-3']));
+    } finally {
+      delete (HTMLElement.prototype as { offsetTop?: number }).offsetTop;
+    }
+  });
+
   it('offers the −5 / +10 option on the heavy weapon only; on, it takes 5 from the roll and adds 10 to the damage', async () => {
     draw({ start: fighter });
     const toggle = screen.getByRole('switch', { name: 'Heavy Swing on Greatsword' });
