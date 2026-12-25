@@ -52,6 +52,7 @@ import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
+import { ORDINAL } from '@/utils/featureUses';
 import { inspirationCount } from '@/utils/inspiration';
 import { attackFacts, listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
@@ -125,7 +126,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
   const preparedLimit = fifthEditionPreparedMax(data);
   const prepared = preparedLimit.prepares && `Prepared ${(data.spellcasting?.spells ?? []).filter(countsAsPrepared).length}${preparedLimit.max !== undefined ? ` / ${preparedLimit.max}` : ''}`;
   const others = otherCastingSheets(data);
-  const slots = slotChips(data).map((chip) => [chip.label === 'Pact' ? `Pact (${chip.level})` : chip.label, chip.total] as const);
+  const slots = slotChips(data).map((chip) => [chip.label === 'Pact' ? `Pact (${chip.level})` : ORDINAL[Number(chip.label) - 1] ?? chip.label, chip.total] as const);
   const looks = (['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const)
     .filter((key) => data.appearance?.[key] != null && String(data.appearance[key]).trim() !== '')
     .map((key) => `${key.charAt(0).toUpperCase()}${key.slice(1)}: ${data.appearance![key]}`);
