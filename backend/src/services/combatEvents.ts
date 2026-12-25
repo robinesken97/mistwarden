@@ -958,7 +958,9 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
     if (answer.ok && request.kind === 'attack' && actor) {
       if (!unseen) await bestEffort('combat.help', () => endHelp(io, campaignId, actor, targets[0].token));
       if (claim?.frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor, event.id));
-      const stands = unseen ? await helpStands(campaignId, actor, targets[0].token) : null;
+      // The attack is made: a failed read here must not answer it as failed.
+      let stands: string | null = null;
+      if (unseen) await bestEffort('combat.help', async () => { stands = await helpStands(campaignId, actor, targets[0].token); });
       if (stands) return { ...answer, warning: [...warnings, stands].join('. ') };
     }
     return answer;

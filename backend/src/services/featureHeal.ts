@@ -27,9 +27,11 @@ import { isPoisonOrDisease, readStateId } from '../utils/afflictions';
 import { rollDice } from '../utils/dice-parser';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { readTokens, toJson } from '../utils/prisma-json';
+import { sheetConditions } from '../utils/sheetConditions';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { featureHealOf, healExpression, healPointsLeft, healSpent } from '../utils/rules/effects/heal';
 import { readEffects, type FeatureHeal } from '../utils/rules/effects/model';
+import { readFeaturePool } from '../utils/rules/fifthEdition';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -43,8 +45,8 @@ import { creatureTypeOf } from './areaTriggers';
 import { slotClaim, takeClaim } from './combatCosts';
 import { hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
-import { clearEffectConditions, effectConditions, takeOffCondition, type EndedRow } from './effectConditions';
-import { endRows, inForce, resolveTargets, sendEffectsState } from './effects';
+import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
+import { endRows, inForce, resolveTargets, seenBy, sendEffectsState } from './effects';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { sheetReadRule } from './sheetHp';
@@ -61,9 +63,9 @@ export type HealAnswer =
 const refuse = (error: string, ask?: 'range' | 'cures') => ({ ok: false as const, error, ...(ask && { ask }) });
 
 /** One creature healed: its token where one was named, its character where it has one. */
-interface Patient { named: Array<{ tokenId?: string; characterId?: string }>; token: Token | null; characterId: string | null; points: number; cures: number }
-
 type PlacedToken = { token: Token; mapId: string };
+/** `at`: the tokens it is measured to: those named, else the character's that the asker is sent. */
+interface Patient { named: Array<{ tokenId?: string; characterId?: string }>; token: Token | null; at: PlacedToken[]; characterId: string | null; points: number; cures: number }
 /** Every token of the campaign's maps, those of the map shown first. */
 async function placedTokens(campaignId: string): Promise<PlacedToken[]> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, maps: { select: { id: true, tokens: true } } } });
@@ -92,6 +94,9 @@ export async function healByFeature(io: Server, member: HealMember, character: C
   void answer.then((a) => (a.ok ? void setTimeout(forget, ANSWER_TTL_MS).unref() : forget()), forget);
   return answer;
 }
+
+/** What a creature got; `reached`: its healing was written, or there was none to write. */
+interface Healed { gained: number; told: number; reached: boolean; dead?: boolean }
 
 /** The use cannot be written: thrown in a transaction, so what it healed goes back with it. */
 class NotSpent extends Error {}
@@ -125,6 +130,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (!found.ok) return found;
   const { patients } = found;
 
+  if (feature.points === 'pool' && !readFeaturePool(entry.pool)) return refuse(`${entry.name} has no pool on this sheet yet: update the character's features first`);
   // How much: the points chosen, or what the dice give.
   const left = healPointsLeft(feature, entry, sheet);
   const chosen = patients.reduce((sum, p) => sum + p.points + p.cures * (feature.cure ?? 0), 0);
@@ -150,7 +156,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   /** The sheet as the transaction under way writes it: it stands once that commits. */
   let pending: Character | null = null;
   const ended: EndedRow[] = [];
-  let cured: Array<{ patient: Patient; names: string[] }> = [];
+  let cured: Array<{ patient: Patient; over: Ailment[] }> = [];
   /** The use, and the diseases and poisons it ends, in the transaction that heals first. */
   const spend = async (tx: Prisma.TransactionClient): Promise<Character> => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${healerId} FOR UPDATE`;
@@ -162,39 +168,47 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     if ('problem' in after) throw new NotSpent(after.problem);
     ended.length = 0;
     cured = [];
-    for (const patient of patients) if (patient.cures > 0) cured.push({ patient, names: works(feature, patient) ? await endAilments(tx, campaignId, patient, ended) : [] });
+    for (const patient of patients) if (patient.cures > 0) cured.push({ patient, over: works(feature, patient) ? await endAilments(tx, campaignId, patient, ended) : [] });
     const { features: _templates, ...rest } = now;
     return tx.character.update({ where: { id: healerId }, data: { data: toJson({ ...rest, featuresAndTraits: after.features }) } });
   };
 
-  const given = new Map<Patient, { gained: number; told: number; dead?: boolean }>();
+  const given = new Map<Patient, Healed>();
+  const first = async (tx: Prisma.TransactionClient) => { if (!written) pending = await spend(tx); };
+  /** After an error: whether the use was written all the same (healed, and then a send failed). */
+  const stands = async () => {
+    const kept = pending as Character | null;
+    if (!written && kept && (await prisma.character.findUnique({ where: { id: healerId }, select: { updatedAt: true } }))!.updatedAt >= kept.updatedAt) written = kept;
+    return written !== null;
+  };
   try {
     total = Math.max(0, rollDice(expression, () => { const n = Math.random(); thrown.push(n); return n; }).total);
     for (const patient of patients) {
-      const amount = feature.points === undefined ? total : patient.points;
-      const first = async (tx: Prisma.TransactionClient) => { if (!written) pending = await spend(tx); };
-      given.set(patient, await giveTo(io, campaignId, feature, patient, amount, first));
+      const got: Healed = { gained: 0, told: 0, reached: false };
+      given.set(patient, got);
+      try {
+        await giveTo(io, campaignId, feature, patient, feature.points === undefined ? total : patient.points, got, first);
+      } catch (error) {
+        // Nothing written yet: the whole use fails. Else the others are healed all the same.
+        if (!(await stands())) throw error;
+        logger.error('feature.heal: healing one creature failed', { err: error, campaignId, healed: got.reached });
+      }
       written ??= pending;
     }
     // Nobody's hit points were written (a cure alone, temporary hit points, a token that keeps none).
     written ??= await prisma.$transaction(spend);
   } catch (error) {
-    // Healed and then a send failed: the use stands, as the hit points do.
-    const kept = pending as Character | null;
-    if (!written && kept && (await prisma.character.findUnique({ where: { id: healerId }, select: { updatedAt: true } }))!.updatedAt >= kept.updatedAt) written = kept;
-    if (!written) {
-      if (turn.undo?.()) await resendInitiativeState(io, campaignId);
-      if (error instanceof NotSpent) return refuse(error.message);
-      throw error;
-    }
-    logger.error('feature.heal: a creature was not healed', { err: error, campaignId });
-    warnings.push('Not every creature was healed');
-    total = chosen;
+    if (turn.undo?.()) await resendInitiativeState(io, campaignId);
+    if (error instanceof NotSpent) return refuse(error.message);
+    throw error;
   }
+  if ([...given.values()].some((g) => !g.reached)) warnings.push('Not every creature was healed');
   if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total : patient.points);
 
   // Told: the healer's sheet, the turn, the roll as a spell's healing, the effects that ended.
-  await emitCharacterUpdated(campaignId, written, { characterId: healerId, userId: member.userId, tokensChanged: false });
+  // Read again: a later creature of this use may have been the healer.
+  const now = (await prisma.character.findUnique({ where: { id: healerId } })) ?? written;
+  await emitCharacterUpdated(campaignId, now, { characterId: healerId, userId: member.userId, tokensChanged: false });
   if (turn.undo) await resendInitiativeState(io, campaignId);
   if (feature.points === undefined || patients.some((p) => p.points > 0)) {
     const replay = [...thrown];
@@ -207,11 +221,16 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     // Sent whether or not anything ended: that it was sent says nothing.
     await sendEffectsState(io, campaignId);
     await clearEffectConditions(ended);
-    for (const { patient, names } of cured) {
-      if (works(feature, patient) && names.length < patient.cures && (await byHandPoison(campaignId, patient))) names.push('Poisoned');
+    for (const { patient, over } of cured) {
+      if (over.some((a) => !a.row)) await takeOffCondition(campaignId, { characterId: patient.characterId, tokenId: patient.token?.id ?? '' }, POISONED);
     }
   }
-  await say(io, campaignId, healer, entry.name, patients.map((p) => gmLine(feature, p, given.get(p), cured.find((c) => c.patient === p)?.names)).join('; '), true);
+  for (const [patient, got] of given) {
+    // Why it gained nothing, to the GM and its owner, as a spell's healing says it (combatEvents.ts giveHealing).
+    const dead = got.dead && patient.characterId ? await prisma.character.findUnique({ where: { id: patient.characterId }, select: { id: true, userId: true } }) : null;
+    if (dead) await say(io, campaignId, dead, 'Healing', DEAD_HEALS_NOTHING, own?.token.visible === false);
+  }
+  await say(io, campaignId, healer, entry.name, patients.map((p) => gmLine(feature, p, given.get(p), cured.find((c) => c.patient === p)?.over.map((a) => a.name))).join('; '), true);
 
   const spentNow = collectSheetFeatures(sheetAsRead(written.gameSystem, written.data))[data.featureIndex];
   return {
@@ -228,6 +247,7 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
   if (feature.to !== 'several' && targets.length > 1) return refuse('That heals one creature');
   if (feature.points === undefined && targets.some((t) => t.points !== undefined)) return refuse('That heals what its dice give: there are no points to choose');
   if (targets.some((t) => t.cures) && !feature.cure) return refuse('That ends no disease or poison');
+  const sent = member.role === 'GM' ? null : (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId)?.tokenIds ?? new Set<string>();
   const patients = new Map<string, Patient>();
   for (const { tokenId, characterId, points = 0, cures = 0 } of targets) {
     const resolved = await resolveTargets(member, [tokenId ? { tokenId } : { characterId: characterId! }]);
@@ -235,10 +255,10 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
     const [target] = resolved.targets;
     const character = 'characterId' in target ? target.characterId : null;
     if (feature.to === 'self' && character !== healerId) return refuse('That heals only its user');
-    const token = placed.find((p) => (tokenId ? p.token.id === tokenId : p.token.characterId === character))?.token ?? null;
+    const at = placed.filter((p) => (tokenId ? p.token.id === tokenId : p.token.characterId === character && (!sent || sent.has(p.token.id))));
     const key = character ?? tokenId!;
-    const known = patients.get(key) ?? { named: [], token, characterId: character, points: 0, cures: 0 };
-    patients.set(key, { ...known, named: [...known.named, tokenId ? { tokenId } : { characterId }], points: known.points + points, cures: known.cures + cures });
+    const known = patients.get(key) ?? { named: [], token: at[0]?.token ?? null, at: [], characterId: character, points: 0, cures: 0 };
+    patients.set(key, { ...known, at: [...known.at, ...at], named: [...known.named, tokenId ? { tokenId } : { characterId }], points: known.points + points, cures: known.cures + cures });
   }
   return { ok: true, patients: [...patients.values()] };
 }
@@ -246,16 +266,17 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
 /** What a player is asked before the use is spent, read only from what they see: a target out of range, or nothing on it to cure. */
 async function questions(member: HealMember, feature: FeatureHeal, patients: readonly Patient[], own: PlacedToken | undefined): Promise<{ ok: false; error: string; ask?: 'range' | 'cures' } | null> {
   const map = own && feature.to !== 'self' && feature.feet ? await mapTokens(member.campaignId, own.mapId) : null;
-  for (const { token } of patients) {
-    const there = map?.tokens.find((t) => t.id === token?.id);
-    if (!map || !there || there.id === own!.token.id || there.characterId === own!.token.characterId && !!there.characterId) continue;
-    const feet = tokenDistanceFt(own!.token, there, map);
-    if (feet > feature.feet!) return refuse(`${feature.feet === 5 ? 'A touch reaches 5' : `It reaches ${feature.feet}`} feet, and a target is ${feet} feet away`, 'range');
+  const reach = feature.feet === 5 ? 'A touch reaches 5 feet' : `It reaches ${feature.feet} feet`;
+  for (const { at, characterId } of map ? patients : []) {
+    if (at.length === 0 || (characterId && characterId === own!.token.characterId)) continue;
+    const here = at.filter((p) => p.mapId === own!.mapId);
+    if (here.length === 0) return refuse(`${reach}, and a target is on another map than the healer`, 'range');
+    const feet = Math.min(...here.map((p) => tokenDistanceFt(own!.token, p.token, map!)));
+    if (feet > feature.feet!) return refuse(`${reach}, and a target is ${feet} feet away`, 'range');
   }
   for (const patient of patients.filter((p) => p.cures > 0)) {
     const seen = (await ailmentsOf(prisma, member.campaignId, patient)).filter((a) => a.seen).length;
-    const poisoned = await poisonedOf(member.campaignId, patient);
-    if (Math.max(seen, poisoned ? 1 : 0) < patient.cures) return refuse('There is no such number of diseases and poisons to be seen on the target', 'cures');
+    if (seen < patient.cures) return refuse('There is no such number of diseases and poisons to be seen on the target', 'cures');
   }
   return null;
 }
@@ -266,32 +287,34 @@ const works = (feature: FeatureHeal, { token, characterId }: Patient): boolean =
   return !(type && (feature.notOn as readonly string[] | undefined)?.includes(type));
 };
 
-/** Hit points to one creature, `first` run in the transaction that writes them. */
-async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, patient: Patient, points: number, first: (tx: Prisma.TransactionClient) => Promise<void>): Promise<{ gained: number; told: number; dead?: boolean }> {
+/** Hit points to one creature, written into `got`, with `first` run in the transaction that writes them. */
+async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, patient: Patient, points: number, got: Healed, first: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
   const { token, characterId } = patient;
-  const got = { gained: 0, told: 0 };
-  if (feature.temp || points === 0) return got;
-  let amount = works(feature, patient) ? points : 0;
+  let amount = feature.temp || !works(feature, patient) ? 0 : points;
   if (amount > 0 && feature.atMostHalf) {
     const now = await hitPointsOf(campaignId, token && !characterId ? token : ({ id: token?.id ?? '', characterId } as Token));
     const current = now?.form ? now.form.current : now?.hp.current ?? 0;
     const maximum = now?.form ? now.form.maximum : now?.hp.max ?? 0;
     amount = Math.min(amount, Math.max(0, Math.floor(maximum / 2) - current));
   }
-  if (characterId) {
-    if (amount === 0) return got;
-    const healed = await changeCharacterHitPoints(io, campaignId, characterId, amount, undefined, undefined, false, async (tx, { gained, told }) => {
-      Object.assign(got, { gained, told });
-      await first(tx);
-    });
-    return { ...got, ...(healed && healed.dead && { dead: true }) };
+  if (feature.temp || points === 0 || (characterId && amount === 0)) {
+    got.reached = true;
+    return;
   }
-  // Written and sent with 0 as well: a table that sees no change must not tell an undead from a creature that is full.
-  await healToken(io, campaignId, token!.id, amount, async (tx, gained) => {
-    Object.assign(got, { gained, told: gained });
+  // The last thing in the transaction: past it only the commit and what is sent are left.
+  const write = (gained: number, told: number) => async (tx: Prisma.TransactionClient) => {
     await first(tx);
-  });
-  return got;
+    Object.assign(got, { gained, told, reached: true });
+  };
+  if (characterId) {
+    const healed = await changeCharacterHitPoints(io, campaignId, characterId, amount, undefined, undefined, false, (tx, { gained, told }) => write(gained, told)(tx));
+    if (healed && healed.dead) got.dead = true;
+  } else {
+    // Written and sent with 0 as well: a table that sees no change must not tell an undead from a creature that is full.
+    await healToken(io, campaignId, token!.id, amount, (tx, gained) => write(gained, gained)(tx));
+  }
+  // A sheet or token that keeps no hit points: there was nothing to heal.
+  got.reached = true;
 }
 
 /** Temporary hit points instead: onto a sheet; a token keeps none of its own here, so the GM is told to. */
@@ -303,48 +326,36 @@ async function giveTemporary(io: Server, campaignId: string, healer: Character, 
 
 // ── Diseases and poisons ──
 
-interface Ailment { row: ActiveEffect; name: string; seen: boolean }
+/** `row` null: the poisoned condition, ticked by hand. */
+interface Ailment { row: ActiveEffect | null; name: string; seen: boolean }
 
-/** The diseases and poisons on a creature: an affliction (utils/afflictions.ts), or any effect that gives the poisoned condition. Those the table sees first. */
-async function ailmentsOf(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, { token, characterId }: Patient): Promise<Ailment[]> {
-  const rows = await tx.activeEffect.findMany({
+const POISONED = 'poisoned';
+
+/**
+ * The diseases and poisons on a creature: an affliction (utils/afflictions.ts), any effect that gives the poisoned condition, and
+ * that condition where nothing on the table gives it. Those the table sees first; one only the DM knows of (a hidden effect, an
+ * incubation, a condition marked DM only) is not seen, whatever it wrote on the sheet.
+ */
+async function ailmentsOf(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, { token, at, characterId }: Patient): Promise<Ailment[]> {
+  const rows = (await tx.activeEffect.findMany({
     where: { ...inForce(campaignId), ...(characterId ? { targetCharacterId: characterId } : { targetTokenId: token!.id }) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-  });
-  return rows.flatMap((row) => {
-    const effect = readEffects([row.effect])?.[0];
-    if (!effect || !(isPoisonOrDisease(effect) || effectConditions(effect).includes('poisoned'))) return [];
-    return [{ row, name: effect.name, seen: !row.hidden && !readStateId(effect.source.id)?.state.incubating }];
-  }).sort((a, b) => Number(b.seen) - Number(a.seen));
+  })).flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect ? [{ row, effect, hidden: row.hidden }] : []; });
+  const found: Ailment[] = rows.filter(({ effect }) => isPoisonOrDisease(effect) || effectConditions(effect).includes(POISONED))
+    .map(({ row, effect }) => ({ row, name: effect.name, seen: !row.hidden && !readStateId(effect.source.id)?.state.incubating }));
+  if (!rows.some(({ effect }) => effectConditions(effect).includes(POISONED))) {
+    const sheet = characterId ? await tx.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
+    const has = (sheet?.gameSystem === 'FIFTH_EDITION' ? sheetConditions(sheet.gameSystem, sheet.data) : token?.conditions ?? []).some((c) => c.trim().toLowerCase() === POISONED);
+    if (has) found.push({ row: null, name: 'Poisoned', seen: !secretConditions(rows, at.flatMap((p) => p.token.hiddenConditions ?? [])).has(POISONED) });
+  }
+  return found.sort((a, b) => Number(b.seen) - Number(a.seen));
 }
 
-/** End as many of them as were asked for, and their names, for the GM. */
-async function endAilments(tx: Prisma.TransactionClient, campaignId: string, patient: Patient, ended: EndedRow[]): Promise<string[]> {
+/** End as many of them as were asked for: the rows in this transaction, the condition ticked by hand after it (`takeOffCondition`). Those ended, for the GM. */
+async function endAilments(tx: Prisma.TransactionClient, campaignId: string, patient: Patient, ended: EndedRow[]): Promise<Ailment[]> {
   const over = (await ailmentsOf(tx, campaignId, patient)).slice(0, patient.cures);
-  if (over.length > 0) await endRows(tx, { campaignId, id: { in: over.map((a) => a.row.id) } }, ended);
-  return over.map((a) => a.name);
-}
-
-/** Whether the table sees the creature poisoned, by hand or by an effect. */
-async function poisonedOf(campaignId: string, { token, characterId }: Patient): Promise<boolean> {
-  const has = (list: unknown) => Array.isArray(list) && list.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'poisoned');
-  if (has(token?.hiddenConditions)) return false;
-  if (has(token?.conditions)) return true;
-  if (!characterId) return false;
-  const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true } });
-  return has((sheet?.data as { conditions?: unknown } | null)?.conditions);
-}
-
-/** The poisoned condition nothing on the table gives, ticked by hand: taken off, and whether it was there. */
-async function byHandPoison(campaignId: string, patient: Patient): Promise<boolean> {
-  const { token, characterId } = patient;
-  const fresh = token ? (await placedTokens(campaignId)).find((p) => p.token.id === token.id)?.token ?? token : null;
-  const has = (list: unknown) => Array.isArray(list) && list.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'poisoned');
-  const sheet = characterId ? await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true } }) : null;
-  if (!has(fresh?.conditions) && !has((sheet?.data as { conditions?: unknown } | null)?.conditions)) return false;
-  // Another effect still gives it: that poison was not among those the points were spent on.
-  if ((await ailmentsOf(prisma, campaignId, patient)).some((a) => effectConditions(readEffects([a.row.effect])?.[0]).includes('poisoned'))) return false;
-  await takeOffCondition(campaignId, { characterId, tokenId: token?.id ?? '' }, 'poisoned');
-  return true;
+  const ids = over.flatMap((a) => a.row?.id ?? []);
+  if (ids.length > 0) await endRows(tx, { campaignId, id: { in: ids } }, ended);
+  return over;
 }
 
 // ── What is told ──

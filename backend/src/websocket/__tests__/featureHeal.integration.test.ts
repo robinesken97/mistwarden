@@ -12,6 +12,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
 import { clearState, getState, setState } from '../initiativeState';
+import * as damage from '../handlers/damage';
 
 jest.setTimeout(30000);
 
@@ -40,6 +41,7 @@ const cleric = (extra: Extra = {}) => ({ characterName: 'Oda', level: 6, classes
 const setSheet = (id: string, data: Extra) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
 const read = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; temporary: number }; deathSaves?: Extra; conditions?: string[]; featuresAndTraits: Array<{ pool?: { used: number }; uses?: { used: number } }> };
 const poolUsed = async () => (await read(healerId)).featuresAndTraits[0].pool!.used;
+const conditionsOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!.conditions;
 const tokenHp = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!.hp!.current;
 
 const tok = (id: string, x: number, extra: Extra = {}) => ({
@@ -248,6 +250,32 @@ describe('5 points for a disease or a poison', () => {
     expect(hooks.every((h) => h.to === 'gm')).toBe(true);
   });
 
+  it('end the poison ticked by hand before a disease only the DM knows of, and count it beside a visible one', async () => {
+    await place({ wolf: { conditions: ['Poisoned'] } });
+    await affliction('sewer-plague', { targetTokenId: 'wolf' }, { hidden: true, incubating: true });
+    expect((await use([{ tokenId: 'wolf', cures: 1 }])).ok).toBe(true);
+    expect(await effects()).toBe(1);
+    expect(await conditionsOf('wolf')).toEqual([]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await place({ wolf: { conditions: ['Poisoned'] } });
+    await affliction('sight-rot', { targetTokenId: 'wolf' });
+    // Two are seen, so two are not asked about; both end.
+    expect(await use([{ tokenId: 'wolf', cures: 2 }])).toMatchObject({ ok: true, points: { spent: 10 } });
+    expect(await effects()).toBe(0);
+    expect(await conditionsOf('wolf')).toEqual([]);
+  });
+
+  it('ask the same of a creature a hidden effect poisons as of one with nothing', async () => {
+    const clean = await use([{ tokenId: 'finn', cures: 1 }]);
+    expect(clean).toMatchObject({ ok: false, ask: 'cures' });
+    await call(gm, 'effect.apply', { targets: [{ tokenId: 'finn' }], hidden: true, effect: { name: 'Venom', source: { kind: 'condition', name: 'Venom' }, modifiers: [{ kind: 'condition', condition: 'poisoned' }], duration: { until: 'manual' } } });
+    expect((await read(friendId)).conditions?.map((c) => c.toLowerCase())).toContain('poisoned');
+    expect(await use([{ tokenId: 'finn', cures: 1 }])).toEqual(clean);
+    // Marked DM only on the token: as little.
+    await place({ wolf: { conditions: ['Poisoned'], hiddenConditions: ['Poisoned'] } });
+    expect(await use([{ tokenId: 'wolf', cures: 1 }])).toEqual(clean);
+  });
+
   it('do nothing for an undead', async () => {
     await affliction('sight-rot', { targetTokenId: 'husk' });
     expect((await use([{ tokenId: 'husk', cures: 1 }])).ok).toBe(true);
@@ -283,6 +311,87 @@ describe('Preserve Life', () => {
     await place({ far: { characterId: friendId, position: { x: 3, y: 1 }, hp: null } });
     expect((await preserve([{ tokenId: 'finn', points: 4 }, { tokenId: 'far', points: 4 }])).ok).toBe(true);
     expect((await read(friendId)).hp.current).toBe(13);
+  });
+});
+
+describe('what goes out, and what goes wrong', () => {
+  it('sends the healer\'s sheet with the hit points it has, also healed after another', async () => {
+    await setSheet(healerId, cleric({ hp: hp(4) }));
+    const sheets: Array<{ hp: { current: number } }> = [];
+    const listen = ({ character }: { character?: { id: string; data: { hp: { current: number } } } }) => { if (character?.id === healerId) sheets.push(character.data); };
+    player.on('character.updated', listen);
+    expect((await preserve([{ tokenId: 'finn', points: 3 }, { tokenId: 'oda', points: 7 }])).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    player.off('character.updated', listen);
+    expect(sheets.length).toBeGreaterThan(0);
+    expect(sheets.at(-1)!.hp.current).toBe(11);
+  });
+
+  it('a healer whose token is on another map is out of range', async () => {
+    const all = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(all.filter((t) => t.id !== 'oda')) } });
+    const elsewhere = await prisma.map.create({ data: {
+      campaignId, name: 'Attic', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson(all.filter((t) => t.id === 'oda')),
+    } });
+    expect(await use([{ tokenId: 'finn', points: 1 }])).toMatchObject({ ok: false, ask: 'range', error: expect.stringMatching(/another map/) });
+    expect(await use([{ tokenId: 'finn', points: 1 }], {}, gm)).toMatchObject({ ok: true, warning: expect.stringMatching(/another map/) });
+    await prisma.map.delete({ where: { id: elsewhere.id } });
+  });
+
+  it('measures for a player only to a token they are sent', async () => {
+    // Finn's hidden token stands first and far, the one that is sent beside Oda; then the hidden one alone is near.
+    const at = async (hidden: number, shown: number) => {
+      const all = readTokens((await place({ finn: { position: { x: hidden, y: 1 }, visible: false } })).tokens);
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...all, { ...all.find((t) => t.id === 'finn')!, id: 'finn2', visible: true, position: { x: shown, y: 1 } }]) } });
+    };
+    const heal = () => use(undefined, { targets: [{ characterId: friendId, points: 1 }] });
+    await at(15, 2);
+    expect((await heal()).ok).toBe(true);
+    await at(2, 9);
+    expect(await heal()).toMatchObject({ ok: false, ask: 'range', error: expect.stringMatching(/40 feet away/) });
+  });
+
+  it('a send that fails after the healing keeps the use, the total and the other creatures', async () => {
+    await setSheet(healerId, cleric());
+    const real = damage.healToken;
+    const spy = jest.spyOn(damage, 'healToken').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('boom'); }).mockImplementation(real);
+    const answer = await preserve([{ tokenId: 'wolf', points: 5 }, { tokenId: 'finn', points: 6 }]);
+    spy.mockRestore();
+    expect(answer).toEqual({ ok: true, total: 11, points: { spent: 11, left: 19 }, healed: [{ tokenId: 'wolf' }, { tokenId: 'finn', gained: 6 }] });
+    expect(await tokenHp('wolf')).toBe(15);
+    expect((await read(healerId)).featuresAndTraits[0].uses!.used).toBe(1);
+  });
+
+  it('a creature that could not be healed is told, the others are healed', async () => {
+    await setSheet(healerId, cleric());
+    const spy = jest.spyOn(damage, 'healToken').mockRejectedValueOnce(new Error('boom'));
+    const answer = await preserve([{ tokenId: 'finn', points: 6 }, { tokenId: 'wolf', points: 5 }]);
+    spy.mockRestore();
+    expect(answer).toMatchObject({ ok: true, total: 11, warning: 'Not every creature was healed' });
+    expect(await tokenHp('wolf')).toBe(10);
+    expect((await read(friendId)).hp.current).toBe(11);
+  });
+
+  it('where nothing was written, nothing is spent', async () => {
+    fight();
+    const spy = jest.spyOn(damage, 'healToken').mockRejectedValueOnce(new Error('boom'));
+    expect((await use([{ tokenId: 'wolf', points: 5 }])).ok).toBe(false);
+    spy.mockRestore();
+    expect(await poolUsed()).toBe(0);
+    expect(economy()).toMatchObject({ action: false });
+  });
+
+  it('a dead character gains nothing, and the DM and its owner are told why', async () => {
+    await setSheet(friendId, { characterName: 'Finn', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(0), deathSaves: { successes: 0, failures: 3 }, featuresAndTraits: [] });
+    expect((await use([{ tokenId: 'finn', points: 5 }])).ok).toBe(true);
+    expect((await read(friendId)).hp.current).toBe(0);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(hooks.filter((h) => h.text.startsWith('Healing: ')).map((h) => h.to).sort()).toEqual(['gm', 'other']);
+  });
+
+  it('a sheet that lists Lay on Hands without its pool is told to update its features', async () => {
+    await setSheet(healerId, paladin({ featuresAndTraits: ['Lay on Hands'] }));
+    expect((await use([{ tokenId: 'finn', points: 5 }])).error).toMatch(/update the character's features first/);
   });
 });
 
