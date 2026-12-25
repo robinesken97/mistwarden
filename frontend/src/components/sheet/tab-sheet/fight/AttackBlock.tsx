@@ -168,10 +168,14 @@ export default function AttackBlock(p: AttackBlockProps) {
   const held = derived?.spellAttack ? [] : heldRiders;
   const weapon = derived ?? typedWeaponAttack(attack.name);
   const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet) : [];
-  // Real dice: no damage roll spends a pick, so its switch does, and the pick holds for the turn it was made in.
+  // Real dice: no damage roll spends a pick, so its switch does, and the pick holds for the turn it was made in, whichever way the
+  // switch stands by then. One switched on with app dice has cost nothing and goes off with real dice.
   const byHand = !!p.realDice && !!live?.recordRiders;
-  const added = alwaysPicks(byHand ? p.added.filter((a) => a.turn === undefined || a.turn === turnKey) : p.added, menu); // Improved Divine Smite is on without a press
+  const saved = (a: Pick_) => !!sheet?.riderUses?.some((u) => u.id === a.id);
+  const added = alwaysPicks(p.added.filter((a) => (a.turn === undefined ? !byHand || saved(a) : a.turn === turnKey)), menu); // Improved Divine Smite is on without a press
   const pickOf = (name: string) => added.find((a) => a.name === name && !a.undone);
+  /** A slot is gone for this pick already: it goes with the attack as it is, and the hit asks for no other. */
+  const paid = (name: string) => { const pick = pickOf(name); return !!pick?.spend && saved(pick); };
   const spentPickOf = (name: string) => added.find((a) => a.name === name && a.undone && sheet?.riderUses?.some((u) => u.id === a.id));
   const usedUp = (name: string, oncePer?: string) => oncePer === 'turn' && !!live?.recordRiders && !!sheet && riderUsed(sheet, name, turnKey)
     && !sheet.riderUses?.some((u) => u.id === pickOf(name)?.id);
@@ -258,9 +262,9 @@ export default function AttackBlock(p: AttackBlockProps) {
   const lines = damageLines(attack);
   const firstLine = firstRollable(lines);
   // What a slot adds at the hit (Divine Smite) is asked there.
-  const atHit = menu.find((o) => o.rider.slot && o.slotLevels.length > 0 && !o.usedThisTurn && !usedUp(o.name, o.rider.oncePer) && !notNow(o.name));
-  // A smite that is on with no slot left to list (taken off by hand): the hit asks its kind alone, the answer for that hit only.
-  const noSlot = atHit ? undefined : addedDamage.find((a) => a.option.rider.slot && !a.option.slotLevels.length && !a.pick.spend && unanswered(a))?.option;
+  const atHit = menu.find((o) => o.rider.slot && o.slotLevels.length > 0 && !paid(o.name) && !o.usedThisTurn && !usedUp(o.name, o.rider.oncePer) && !notNow(o.name));
+  // A smite that is on with no slot to take (taken off by hand, or paid already): the hit asks its kind alone, the answer for that hit only.
+  const noSlot = atHit ? undefined : addedDamage.find((a) => a.option.rider.slot && (paid(a.name) || (!a.option.slotLevels.length && !a.pick.spend)) && unanswered(a))?.option;
   const asked = atHit ?? noSlot;
   const askedPick = asked && pickOf(asked.name);
   const bonus = bonusOf(derived);
@@ -270,7 +274,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     const effective = there.riders.filter((r) => r.effectId);
     // What takes a slot is asked at the hit, picked in the row or not: a miss costs none.
     const asksKind = targetId !== null && !creatureTypeWord(there.targetType) ? noSlot : undefined;
-    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && !a.pick.spend);
+    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && (!a.pick.spend || paid(a.name)));
     const line = firstLine;
     return {
       attack: {
@@ -285,6 +289,8 @@ export default function AttackBlock(p: AttackBlockProps) {
         stopAfterHit: !!atHit || !!asksKind,
       },
       ...(bonus && { turn: { bonus } }),
+      // Read here, with the rest: a smite may have been switched on while the target was chosen.
+      ...(asked && { ask: { option: asked, answered: () => setAdded((now) => now.filter((a) => a.name !== asked.name)), ...(askedPick && { picked: { id: askedPick.id, level: askedPick.level ?? asked.slotLevel!, spend: askedPick.spend } }) } }),
       once: riderSpends(extra, turnKey),
       hit: (built) => {
         const used = new Set(extra.map((a) => a.pick.id));
@@ -299,7 +305,6 @@ export default function AttackBlock(p: AttackBlockProps) {
   const startAim = (today: () => void) => aim!(
     {
       key: p.rowKey, name: itemDisplayName(attack.name), symbol: <SymbolGlyph src={p.glyph} />,
-      ...(asked && { ask: { option: asked, answered: () => setAdded((now) => now.filter((a) => a.name !== asked.name)), ...(askedPick && { picked: { id: askedPick.id, level: askedPick.level ?? asked.slotLevel!, spend: askedPick.spend } }) } }),
     },
     reachAndRange, (targetId) => rowNow.current(targetId), today,
   );

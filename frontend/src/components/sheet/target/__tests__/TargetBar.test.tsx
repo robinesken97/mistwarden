@@ -48,10 +48,10 @@ const token = (id: string, x: number, more: object = {}) => ({ id, name: id === 
 const roll = { attack: vi.fn(), damage: vi.fn() };
 const spent: RiderSpend[] = [];
 
-function Sheet() {
+function Sheet({ realDice }: { realDice?: boolean }) {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
-  const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage };
+  const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
   const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; } } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
@@ -299,6 +299,34 @@ describe('what a hit may use, and only a hit', () => {
     arrives(hit());
     await userEvent.click(button(/^Yes, \+1d8/));
     expect(socket.answerDamage).toHaveBeenCalledWith(smiteSent('3d8', true));
+  });
+
+  it('switched on while the target is chosen, every slot marked off: still asked at the hit', async () => {
+    slots.mode = 'manual';
+    sheet.now = lastSlot(4);
+    draw();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await smiteInRow();
+    await act(async () => pressTarget('orc'));
+    arrives(hit());
+    await userEvent.click(button(/^Yes, \+1d8/));
+    expect(socket.answerDamage).toHaveBeenCalledWith(smiteSent('3d8', true));
+  });
+
+  // Paid by the switch with real dice, then "Roll real dice" off in the same turn: the slot is gone, so the dice come with it.
+  it.each([['a slot left', 1], ['the last one', 3]])('a smite already paid for goes with the attack and takes no second slot (%s)', async (_, expended) => {
+    sheet.now = lastSlot(expended);
+    const view = draw();
+    view.rerender(<Sheet realDice />);
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    sheet.now = { ...lastSlot(expended + 1), riderUses: [{ id: spent[0].id, name: 'Divine Smite', spend: 1 }] } as FifthEditionCharacterData;
+    view.rerender(<Sheet />);
+    spent.length = 0;
+    await attackOrc();
+    arrives(hit());
+    await userEvent.click(button('No'));
+    expect(socket.answerDamage).toHaveBeenCalledWith(smiteSent('2d8', false));
+    expect(spent).toEqual([]);
   });
 
   it('no slot left, a kind the server says: the die without a question', async () => {

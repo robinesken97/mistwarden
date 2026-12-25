@@ -570,6 +570,32 @@ describe('with real dice', () => {
     expect(smite()).toBeDisabled();
   });
 
+  // A smite never comes free and is never lost, whichever way the dice switch goes.
+  const nextTurn = () => act(() => useGameStore.setState(({ combat }) => ({ combat: { ...combat!, round: 2, turnId: 'r2-t' } as never })));
+
+  it('is off in a later turn also where real dice were turned off since: never the old slot twice', async () => {
+    fight();
+    const view = draw({ start: paladin, realDice: true });
+    await userEvent.click(smite());
+    nextTurn();
+    view.rerender(<Tab start={paladin} />);
+    expect(smite()).not.toBeChecked();
+    expect(button('Roll Longsword: damage 1d8+3')).toBeTruthy();
+  });
+
+  it('switches off a smite that was on with app dice when real dice are turned on, nothing spent', async () => {
+    fight();
+    const view = draw({ start: paladin });
+    await userEvent.click(smite());
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement);
+    expect(smite()).toBeChecked();
+    view.rerender(<Tab start={paladin} realDice />);
+    expect(smite()).not.toBeChecked();
+    expect(screen.queryByText(/slot spent/)).toBeNull();
+    expect(screen.getByRole('img', { name: 'Longsword: damage 1d8+3' })).toBeTruthy();
+    expect(roll.record).not.toHaveBeenCalled();
+  });
+
   it('says Sneak Attack is used for the turn once its switch is on', async () => {
     fight();
     draw({ start: rogue, realDice: true });
