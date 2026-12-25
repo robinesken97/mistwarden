@@ -20,6 +20,8 @@ import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCo
 import { DoorNoticeSchema } from '../traps';
 import { AreaMoveSchema } from '../movement';
 import { DiceRollSchema } from '../dice';
+import { CheckRequestSchema } from '../rollRequests';
+import { PerceptionSchema, StealthClearSchema } from '../stealth';
 
 const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/services/__tests__/fixtures/clientPayloads.json'), 'utf8')) as Record<string, unknown>;
 
@@ -37,6 +39,10 @@ const SCHEMAS: Record<string, ZodType> = {
   'token.creature.get': TokenCreatureGetSchema,
   'token.creature.update': TokenCreatureUpdateSchema,
   'area.move': AreaMoveSchema,
+  'check.request': CheckRequestSchema,
+  'stealth.compare': PerceptionSchema,
+  'stealth.clear': StealthClearSchema,
+  'surprise.suggest': PerceptionSchema,
   'initiative.rollGroup': InitiativeRollGroupSchema,
   'initiative.lair.set': InitiativeLairSetSchema,
   'breath.out': BreathOutSchema,

@@ -37,6 +37,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM reads there what an unidentified item truly is and which curse its player does not know of, and can identify it, set, change, reveal, lift or remove a curse, and forget the entry. Players are sent none of it.
 - A curse that has shown itself is written on its row. An opened row shows at most three buttons, the others stand in its "...".
 
+### Added (the DM's tools in the initiative panel)
+- The **...** menu of the Initiative tab has **Ask for a check**, **Compare Stealth**, **Award XP** (in a campaign that levels by XP, and offered once as a fight ends) and **Roll for all as groups**, one roll for identical creatures and none for the players' characters. The Start combat window comes with the surprised creatures switched on and says why. With an encounter budget stored, a line over Start combat says how hard the fight is.
+- **Make DM** stands in a member's menu in the Party tab too.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 

@@ -130,7 +130,7 @@ campaign to a co-DM, you are stepping back but the group plays on, or you want
 someone else to narrate while you play a character for a session.
 
 Open **Campaign Settings → Members** and click the **crown** next to whoever
-should take over. You will be asked to confirm, because it takes effect at once.
+should take over, or choose **Make DM** in their menu in the **Party** tab. You will be asked to confirm, because it takes effect at once.
 
 What happens:
 
@@ -1387,6 +1387,10 @@ Combatants are the tokens already on your map — you don't type names in by han
 
 Each combatant shows its token's name, portrait and HP, and follows the token: change any of them on the token and every tracker updates. A player sees a creature's HP there only when its **Show HP bar** is on or they control the token (a character's token carries no HP of its own, so a player's own hit points stay on the sheet and roster card), and never sees a hidden creature listed at all, nor one standing on a map you have not switched to, nor one on the other plane from them, so an ambusher you add to the order before revealing it stays your secret; rolling its initiative shows in your log alone. A creature that is merely out of a player's sight, in the dark or under fog, is still listed, so hide a token to keep it out of the order. A combatant joins with its token's details but **not an initiative value** — a combatant joins the order showing **—** until something rolls for it. Joining the fight and having a place in it are separate steps, so a token added to tonight's fight never arrives carrying last week's result. Set a value by clicking the dash beside a combatant, or use the dice button on the row to roll one.
 
+**Roll for all as groups.** In the **...** menu beside **Start combat**: every creature that still has no value is rolled for at once, with one roll for identical ones. The players' own characters are left out. Values already rolled or typed stay.
+
+**How hard the fight is.** In a 5E campaign, once your administrator has stored an encounter budget (**Administration**, **Library**, **Tables and rules**), a line over **Start combat** names the step the fight reaches for your party and its adjusted XP. Players never see it.
+
 **Players can roll their own.** Once you've added a player's token, a dice button appears for them too — but only on their own row, and only for a token they control. They can also right-click their token on the map and pick **Roll Initiative** from the **Roll** menu. Either way it lands in your turn order and the roll shows in the log. They roll once, and only before you click **Start Combat**; a second roll is refused, and once combat has started the option is gone for them, so only you can change their initiative. Removing their token from the order and adding it again lets them roll again.
 
 You keep everything else: only you decide who is in the fight, drag the order around, type a value in by hand, advance the turn, or end combat. You can still roll for any combatant, players included — useful when someone is away from the keyboard as the fight starts. A player who isn't in the tracker yet has nothing to roll: the option doesn't appear until you add them.
@@ -1422,7 +1426,7 @@ To change a value from the keyboard, Tab to the number, press **Enter**, type th
 
 Click **Next Turn** to advance to the next combatant in the order. After the last combatant the next round starts at the top. **Next Round** passes the turns left in this round and starts the next round at the top; it asks first, saying how many turns it passes. Those turns count for effects as if you had clicked **Next Turn** through them (durations tick and end-of-turn saves are said); only their turn prompts are left out. Your players can end their own turn too (**End turn** in their tracker); it does exactly what **Next Turn** does.
 
-**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start Combat** first asks who is surprised: switch on **Surprised** for each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. Under the 2024 setting the fight starts at once and any surprise mark is taken off.
+**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start Combat** first asks who is surprised: switch on **Surprised** for each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. In a 5E campaign the switches come on for creatures that notice no opponent, by the Stealth totals rolled and their passive Perception, with the reason under the name. One that cannot be judged stays off and says so. What you switch yourself stays as you set it. Under the 2024 setting the fight starts at once and any surprise mark is taken off.
 
 The active combatant is highlighted in two places, for everyone at the table:
 
@@ -1494,6 +1498,14 @@ Change a creature's hit points on its token, in **Edit Token** or the quick edit
 ### Removing Combatants
 
 Click the remove button next to any combatant to pull them from the tracker (when they flee, are defeated, or the situation changes).
+
+### Checks, Stealth and XP
+
+The **...** menu at the foot of the **Initiative** tab has three more windows in a 5E campaign, in a fight or outside one. Players see none of them.
+
+- **Ask for a check** asks up to 20 creatures for a skill check, an ability check or a saving throw. It opens with the players' characters, and **Add creature** lists the rest of the map. With a **DC** a group check succeeds when at least half of the group does. Each player is asked for their own creatures only, and learns the DC only if you switch on **Show the DC**.
+- **Compare Stealth** lists each creature that has rolled Stealth on the table's map, with its total, who notices it and what their passive Perception counts. **Clear** forgets a total. It hides and reveals nothing by itself.
+- **Award XP** is there while the campaign levels by XP, and opens once by itself when you end a fight. Switch on the creatures that count and the characters who share: it shows each one's part, rounded down. The same selection of creatures cannot be awarded twice within an hour. Nobody gains a level by it alone.
 
 ### Ending Combat
 

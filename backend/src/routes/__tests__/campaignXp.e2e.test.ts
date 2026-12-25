@@ -179,8 +179,12 @@ describe('experience points for the party', () => {
     const [first, second] = await Promise.all([award(body), award(body)]);
     const third = await award(body);
     expect([first.status, second.status, third.status]).toEqual([200, 200, 200]);
-    expect(second.body).toEqual(first.body);
-    expect(third.body).toEqual(first.body);
+    // One of the two is the award; every other answer says that it added nothing.
+    const { repeated: _r, ...answer } = first.body;
+    for (const r of [second, third]) expect(r.body).toMatchObject(answer);
+    expect([first, second].filter((r) => r.body.repeated === undefined)).toHaveLength(1);
+    expect([first, second].filter((r) => r.body.repeated === true)).toHaveLength(1);
+    expect(third.body.repeated).toBe(true);
     expect(await Promise.all([bram, ida].map(xpOf))).toEqual([100, 100]);
     expect((await award({ ...body, pointsEach: 200 })).status).toBe(409);
     expect(await xpOf(bram)).toBe(100);
@@ -190,7 +194,9 @@ describe('experience points for the party', () => {
     const body = { requestId: randomUUID(), characterIds: [marked], pointsEach: 100 };
     expect((await award(body)).status).toBe(400);
     await prisma.character.update({ where: { id: marked }, data: { npc: false } });
-    expect((await award(body)).status).toBe(200);
+    const sent = await award(body);
+    expect(sent.status).toBe(200);
+    expect(sent.body).not.toHaveProperty('repeated');
     await prisma.character.update({ where: { id: marked }, data: { npc: true } });
   });
 

@@ -14,6 +14,7 @@ import type { CharacterOptions } from '@/types/characterOptions';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, StoredEncounterTable } from '@/types/libraryData';
 import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
+import type { EncounterRating, XpAwardRequest, XpAwarded, XpPreview } from '@/types/initiativeTools';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
 import type { ChoiceView, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
@@ -1890,6 +1891,24 @@ class ApiClient {
   async putEventPrompts(campaignId: string, prompts: EventPromptInput[]): Promise<EventPrompt[]> {
     const response = await this.client.put<{ prompts: EventPrompt[] }>(`/api/campaigns/${campaignId}/event-prompts`, { prompts });
     return response.data.prompts;
+  }
+
+  /** What creature tokens are worth, and each named character's part. Writes nothing. The DM only. */
+  async previewXp(campaignId: string, tokenIds: string[], characterIds: string[]): Promise<XpPreview> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/xp/preview`, { tokenIds, characterIds });
+    return response.data;
+  }
+
+  /** Adds experience points to character sheets, once a `requestId`. The DM only. */
+  async awardXp(campaignId: string, award: XpAwardRequest): Promise<XpAwarded> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/xp/award`, award);
+    return response.data;
+  }
+
+  /** How hard these creatures are for the campaign's characters, by the administrator's encounter budget. The DM only. */
+  async rateEncounter(campaignId: string, tokenIds: string[]): Promise<EncounterRating> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/encounter/rate`, { tokens: tokenIds.map((tokenId) => ({ tokenId })) });
+    return response.data;
   }
 
   /** The campaign's random tables, oldest first. The DM only. */

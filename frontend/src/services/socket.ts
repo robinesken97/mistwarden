@@ -9,6 +9,7 @@ import type {
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
+import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
 import type { FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
@@ -1117,6 +1118,21 @@ class SocketClient {
   /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. */
   rollInitiativeGroup(data: { mapId: string; tokenIds: string[] }): Promise<GroupRollAck> {
     return this.askFor<GroupRollAck>('initiative.rollGroup', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who notices no opponent as the fight starts, by Stealth and passive Perception. It only answers: nothing is marked. */
+  suggestSurprise(): Promise<SurpriseSuggestAck> {
+    return this.askFor<SurpriseSuggestAck>('surprise.suggest', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: each hidden creature's Stealth total against the passive Perception of its opponents on the map shown. */
+  compareStealth(): Promise<StealthCompareAck> {
+    return this.askFor<StealthCompareAck>('stealth.compare', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Forget one creature's Stealth total, or for the DM without a token every one. */
+  clearStealth(tokenId?: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('stealth.clear', { ...(tokenId && { tokenId }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The DM says that a creature of the order is in its lair, or is not; the DMs' `initiative.state` has it. */
