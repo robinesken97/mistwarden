@@ -173,6 +173,16 @@ describe('an action sheet', () => {
     expect(sheetRows()).toContain('Remove from Map');
   });
 
+  it('comes back from a submenu to the entry it came from', async () => {
+    render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} />);
+    const entry = () => screen.getByRole('button', { name: 'Move to Map' });
+    fireEvent.click(entry());
+    await nextFrame();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Goblin' }));
+    await nextFrame();
+    expect(entry()).toHaveFocus();
+  });
+
   it('shows a submenu’s wait in place of its choices', () => {
     render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, busy: { crossing: false, moving: true }, actions: tokenActions() })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Move to Map' }));
