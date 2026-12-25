@@ -22,6 +22,7 @@ import { applyHitPointChange, effectiveMaxHitPoints } from '@/utils/rules/hitPoi
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
+import { secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 import { isRaging } from '@/utils/rules/effects/turn';
 import { canEquip } from '@/utils/libraryRows';
@@ -147,10 +148,17 @@ export function toggleEquip(sheet: Sheet, index: number): Sheet {
   return withItem(sheet, index, { ...takenOffRow(row), equipped: !row.equipped });
 }
 
-/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. */
-export function toggleAttune(sheet: Sheet, index: number): Sheet {
+/** Refuses a move that attunes a second copy of an item (SRD 5.1, Attunement), unless the DM overrules; two the sheet held already stay. */
+function noSecondCopy(before: Sheet, after: Sheet, overrule: boolean): Sheet {
+  const copy = overrule ? null : secondCopyAttuned(before.inventory, after.inventory);
+  if (copy !== null) throw new Error(secondCopyReason(copy));
+  return after;
+}
+
+/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. A second copy of an item is refused (noSecondCopy). */
+export function toggleAttune(sheet: Sheet, index: number, { overrule = false }: { overrule?: boolean } = {}): Sheet {
   const row = item(sheet, index);
-  return withItem(sheet, index, { ...row, attuned: !row.attuned });
+  return noSecondCopy(sheet, withItem(sheet, index, { ...row, attuned: !row.attuned }), overrule);
 }
 
 // ── Slice 2a: the moves a player makes by tapping (Mistwarden, 2026-12-11) ──
@@ -504,9 +512,10 @@ export function takeOffHeld(sheet: Sheet, held: ItemRef): Sheet {
 /**
  * An attuned place: `pick` attuned and `from`, what was in it, no longer;
  * null empties it. An item that is neither armor nor held is put on and taken
- * off with it. Throws for one that needs no attunement.
+ * off with it. Throws for one that needs no attunement, and for a second copy
+ * of an attuned one unless the DM overrules (noSecondCopy).
  */
-export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
+export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { overrule = false }: { overrule?: boolean } = {}): Sheet {
   let out = sheet;
   if (from) {
     const row = itemNamed(sheet, from.index, from.name);
@@ -517,7 +526,7 @@ export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | 
     if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
     out = withItem(out, pick.index, { ...row, attuned: true, ...(slotless(row) && { equipped: true }) });
   }
-  return out;
+  return noSecondCopy(sheet, out, overrule);
 }
 
 /** A worn place: `pick` on and `from`, what was in it, off; null empties it. Attunement is not touched. */

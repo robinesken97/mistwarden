@@ -15,6 +15,10 @@
  * - `item.scroll.read`: a Spell Scroll read; above what the reader can cast,
  *   the ability check is rolled here and logged as any roll. Cast or failed,
  *   the scroll is used up.
+ * - `item.use`: adventuring gear used on the character or a creature the
+ *   actor is sent. A healer's kit makes a dying one stable (one use of ten);
+ *   antitoxin puts an hour's effect on who drinks it. Either takes an action,
+ *   so a character that cannot act uses neither.
  *
  * The campaign's `automation.ammoCharges` decides for ammunition and charges
  * as it does for the sheet's Use (frontend sheetMechanics chargeSpendChoice):
@@ -30,19 +34,26 @@
  */
 
 import type { Server } from 'socket.io';
-import type { Character, Prisma } from '@prisma/client';
+import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
-import { toJson } from '../utils/prisma-json';
+import { readTokens, toJson } from '../utils/prisma-json';
+import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
+import { creatureTypeOf } from './areaTriggers';
 import { rollForMember } from './dice';
+import { applyEffect, endEffect, resolveTargets } from './effects';
+import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
+import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
+import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
-  type AmmoRecovered, type ItemCast, type ScrollReading, type UseRow,
+  ANTITOXIN_EFFECT, gearLeft, healersKitOn, spendGear, usedGearOf,
+  type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
-import type { AmmoSpend, ChargesCast, ScrollRead } from '../validators/itemUse';
+import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
 
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 const refuse = (error: string) => ({ ok: false as const, error });
@@ -63,20 +74,26 @@ async function ammoChargesMode(campaignId: string): Promise<'auto' | 'suggest' |
 }
 const spends = (mode: 'auto' | 'suggest' | 'manual', spend: boolean | undefined) => mode === 'auto' || (mode === 'suggest' && spend !== false);
 
+type Changed<T extends object> = Outcome<T & { inventory: UseRow[] | null; sheet?: object }>;
+
 /**
  * Change the sheet under the row's lock: `change` reads the fresh sheet and returns the new inventory (null to write
- * nothing) with its answer, or a refusal. Written changes go out as `character.updated`.
+ * nothing) with its answer, or a refusal. Written changes go out as `character.updated`. `sheet` in the answer is what else
+ * of this sheet changes; `also`, another character the change writes in `tx`, is locked with it, in one order for everybody.
  */
-async function changeInventory<T extends object>(actor: ItemActor, character: Character, change: (sheet: Sheet) => Outcome<T & { inventory: UseRow[] | null }>): Promise<Outcome<T>> {
+async function changeInventory<T extends object>(
+  actor: ItemActor, character: Character,
+  change: (sheet: Sheet, tx: Prisma.TransactionClient) => Changed<T> | Promise<Changed<T>>, also: string = character.id,
+): Promise<Outcome<T>> {
   const outcome = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id IN (${Prisma.join([character.id, also])}) ORDER BY id FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
     if (!fresh) return refuse('Character not found');
     const sheet = sheetOf(fresh.data);
-    const done = change(sheet);
+    const done = await change(sheet, tx);
     if (!done.ok) return done;
-    const { inventory, ...answer } = done;
-    const updated = inventory ? await tx.character.update({ where: { id: character.id }, data: { data: toJson({ ...sheet, inventory }) } }) : null;
+    const { inventory, sheet: more, ...answer } = done;
+    const updated = inventory || more ? await tx.character.update({ where: { id: character.id }, data: { data: toJson({ ...sheet, ...more, ...(inventory && { inventory }) }) } }) : null;
     return { ok: true as const, answer: answer as unknown as T, updated };
   });
   if (!outcome.ok) return outcome;
@@ -217,4 +234,123 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     if (!still.ok) return refuse('The scroll was used or moved meanwhile');
     return { ok: true, inventory: useUpOne(inventory, data.itemIndex), ...base, usedUp: true };
   });
+}
+
+/** What `item.use` answers: the gear, whether it did anything, whether a use or piece was spent and what is left in the row. */
+export interface GearAnswer { item: UsedGear; done: boolean; spent: boolean; left: number; warning?: string }
+
+/** A player's one answer for every creature the kit does nothing for: it never says why, nor how the creature stands. */
+export const KIT_CANNOT_HELP = "The healer's kit cannot help that creature";
+const KIT_WHY: Record<(KitHelp & { helps: false })['why'], string> = {
+  noDeathSaves: 'That creature makes no death saves', dead: 'That creature is dead', stable: 'That creature is stable already', hasHitPoints: 'That creature is not at 0 hit points',
+};
+
+/** A token of any of the campaign's maps. */
+async function campaignToken(campaignId: string, tokenId: string) {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } });
+  return maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
+}
+
+/** Use the healer's kit or the antitoxin of the row (utils/rules/itemUse.ts). The DM is answered a warning where a player is refused. */
+export async function useGear(io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> {
+  const at = rowAt(inventoryOf(sheetOf(character.data)), data.itemIndex, data.itemName);
+  if (!at.ok) return at;
+  const gear = usedGearOf(at.row);
+  if (!gear) return refuse(`${at.row.name} is not used this way`);
+  // Either takes an action: refused as one is (turnEconomy.ts), surprised or unable to act.
+  const fight = getState(actor.campaignId);
+  const entry = fight.active ? fight.combatants.find((c) => c.characterId === character.id) : undefined;
+  const surprised = entry?.surprised ? surpriseRefusal(entry, (await campaignSettings(actor.campaignId)).rules, 'act') : null;
+  if (surprised && actor.role !== 'GM') return refuse(surprised);
+  const { refusal, warning: unable } = await incapacitatedRefusal(actor.campaignId, actor.role, await actingToken(actor.campaignId, character.id, entry?.tokenId));
+  if (refusal) return refuse(refusal);
+  // Who it is used on, as an effect's target is read: a player names only a creature they are sent.
+  const found = data.targetTokenId ? await resolveTargets(actor, [{ tokenId: data.targetTokenId }]) : null;
+  if (found && !found.ok) return found;
+  const target = found?.targets[0] ?? { characterId: character.id };
+  const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
+  // The row checked before its first use is the row spent from.
+  const named = { ...data, itemName: at.row.name };
+  const used = await (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending) : drinkAntitoxin(io, actor, character, named, target, spending));
+  const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
+  return used.ok && said.length > 0 ? { ...used, warning: said.join('. ') } : used;
+}
+
+/** The token the character acts by: the one in the fight, else one on the map shown; none of its own where it has none, its sheet then says it all. */
+async function actingToken(campaignId: string, characterId: string, inFight: string | undefined): Promise<Parameters<typeof incapacitatedRefusal>[2]> {
+  const found = inFight ? await campaignToken(campaignId, inFight) : undefined;
+  if (found) return found;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  const map = campaign?.currentMapId ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { tokens: true } }) : null;
+  return readTokens(map?.tokens ?? []).find((t) => t.characterId === characterId) ?? { id: '', characterId, conditions: [] };
+}
+
+type GearTarget = { characterId: string } | { tokenId: string };
+
+/** One use of the row taken under the lock; the DM goes on with an empty one, told so. */
+function takeGear(actor: ItemActor, sheet: Sheet, data: ItemUse, spending: boolean): Outcome<{ inventory: UseRow[] | null; spent: boolean; left: number; warning?: string }> {
+  const inventory = inventoryOf(sheet);
+  const at = rowAt(inventory, data.itemIndex, data.itemName);
+  if (!at.ok) return at;
+  const spent = spendGear(inventory, data.itemIndex);
+  if (!spent.ok) return actor.role === 'GM' ? { ok: true, inventory: null, spent: false, left: 0, warning: spent.error } : spent;
+  return spending ? { ...spent, spent: true } : { ok: true, inventory: null, spent: false, left: gearLeft(at.row) };
+}
+
+async function useHealersKit(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, spending: boolean): Promise<Outcome<GearAnswer>> {
+  const targetId = 'characterId' in target ? target.characterId : null;
+  let helped: Character | null = null;
+  const outcome = await changeInventory<GearAnswer & { why?: 'noDeathSaves' }>(actor, character, async (sheet, tx) => {
+    const taken = takeGear(actor, sheet, data, spending);
+    if (!taken.ok) return taken;
+    const other = targetId && targetId !== character.id ? await tx.character.findUnique({ where: { id: targetId } }) : null;
+    const dying = targetId === character.id ? sheet : other?.gameSystem === 'FIFTH_EDITION' ? sheetOf(other.data) : {};
+    const help = healersKitOn(dying);
+    if (!help.helps) {
+      const left = gearLeft(inventoryOf(sheet)[data.itemIndex]!);
+      return { ok: true, inventory: null, item: 'healersKit', done: false, spent: false, left, warning: `${KIT_WHY[help.why]}: nothing was changed`, ...(help.why === 'noDeathSaves' && { why: help.why }) };
+    }
+    const saved = { deathSaves: help.deathSaves };
+    if (other) helped = await tx.character.update({ where: { id: other.id }, data: { data: toJson({ ...dying, ...saved }) } });
+    return { ...taken, ...(!other && { sheet: saved }), item: 'healersKit', done: true };
+  }, targetId ?? undefined);
+  if (!outcome.ok) return outcome;
+  const { why, ...answer } = outcome;
+  if (!answer.done) {
+    if (actor.role === 'GM') return answer;
+    // The DM decides what becomes of a creature that makes no death saves, unless it still has hit points.
+    const token = why && data.targetTokenId ? await campaignToken(actor.campaignId, data.targetTokenId) : undefined;
+    if (token && !((token.hp?.current ?? 0) > 0)) {
+      await emitToTokenPeople(io, actor.campaignId, [], 'effect.hook', {
+        effect: "Healer's Kit", text: `${character.name} uses a healer's kit on ${token.name}, which makes no death saves. Nothing was changed or spent.`, tokenId: token.id,
+      });
+    }
+    return refuse(KIT_CANNOT_HELP);
+  }
+  // Stable: the death save its turn asked for is not made any more.
+  const marked = markDeathSaveRolled(actor.campaignId, targetId!);
+  if (marked === 'marked' || marked === 'owed') await resendInitiativeState(io, actor.campaignId);
+  if (helped) await emitCharacterUpdated(actor.campaignId, helped as Character, { characterId: targetId, userId: actor.userId, tokensChanged: false });
+  return answer;
+}
+
+async function drinkAntitoxin(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, spending: boolean): Promise<Outcome<GearAnswer>> {
+  const gm = actor.role === 'GM';
+  const before = takeGear(actor, sheetOf(character.data), data, false);
+  if (!before.ok) return before;
+  const told = { item: 'antitoxin' as const, spent: false, left: before.left };
+  // A player's own characters drink; another's drinks its own. So nothing is told of a creature the vial does nothing for.
+  if (!gm && !('characterId' in target && (await prisma.character.count({ where: { id: target.characterId, userId: actor.userId } })))) return refuse('Only your own character can drink it');
+  const token = 'tokenId' in target ? await campaignToken(actor.campaignId, target.tokenId) : undefined;
+  const type = token && creatureTypeOf(token);
+  if (type && (ANTITOXIN.noBenefit as readonly string[]).includes(type)) return { ok: true, ...told, done: false, warning: `Antitoxin does nothing for ${type === 'undead' ? 'an undead' : 'a construct'}: nothing was changed` };
+  const applied = await applyEffect(io, actor, { targets: [target], effect: ANTITOXIN_EFFECT, sourceCharacterId: character.id });
+  if (!applied.ok) return applied;
+  // The same request again (a double tap): its effect stands, no second vial is spent.
+  if (applied.created.length === 0) return { ok: true, ...told, done: true };
+  const taken = await changeInventory<Omit<GearAnswer, 'item' | 'done'>>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
+  if (taken.ok) return { ...taken, item: 'antitoxin', done: true };
+  // The last vial went elsewhere meanwhile: what it did goes too.
+  for (const id of applied.created) await endEffect(io, actor, id);
+  return taken;
 }

@@ -2,7 +2,7 @@
 /**
  * The payloads of the item-use events (services/itemUse.ts): a shot's
  * ammunition, the ammunition recovered after a battle, a spell cast from a
- * wand or staff, a Spell Scroll read. Every place is an index into the
+ * wand or staff, a Spell Scroll read, adventuring gear used. Every place is an index into the
  * character's inventory, checked against the row's name where the client
  * sends one, so a list changed in between is refused, not misread.
  */
@@ -53,3 +53,16 @@ export const ScrollReadSchema = z.object({
   roll: z.object({ characterName: name.optional(), tokenId: id.optional(), mapId: id.optional(), secret: z.boolean().optional() }).strict().optional(),
 }).strict();
 export type ScrollRead = z.infer<typeof ScrollReadSchema>;
+
+/**
+ * `item.use`: use the healer's kit or the antitoxin at `itemIndex`, on the creature of `targetTokenId` (the character
+ * itself where unset); `spend: false` keeps the piece in suggest mode.
+ */
+export const ItemUseSchema = z.object({
+  characterId: id,
+  itemIndex: place,
+  itemName: name.optional(),
+  targetTokenId: id.optional(),
+  spend: z.boolean().optional(),
+}).strict();
+export type ItemUse = z.infer<typeof ItemUseSchema>;

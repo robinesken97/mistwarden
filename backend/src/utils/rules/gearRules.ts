@@ -1,0 +1,178 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What the adventuring gear of SRD 5.1 does, as data and pure functions: lights, gear spread over the ground, the hunting
+ * trap, what binds and what breaks it, and the flasks and vials. Nothing here rolls a die, counts time or changes a
+ * creature. The healer's kit and antitoxin are used by utils/rules/itemUse.ts and services/itemUse.ts.
+ *
+ * Read by the DM's light presets (GmLightControls.tsx) and the areas an item makes (frontend utils/itemAreas.ts); the
+ * rest waits for its screen. The attacks of the flasks and vials are not here, only their numbers.
+ *
+ * The same file, byte for byte, in backend/src/utils/rules and frontend/src/utils/rules (gearRules.test.ts).
+ */
+
+import type { DamageType } from './effects/model';
+import type { AbilityKey } from './fifthEdition';
+import type { CreatureSize } from './targetContext';
+
+/** A gear's name to look it up by: lower case, straight apostrophes, no bracket at its end ("Caltrops (bag of 20)"). */
+export const gearKey = (name: string): string => name.replace(/\u2019/g, "'").replace(/\s*\([^()]*\)\s*$/, '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** A saving throw or an ability check and its DC. */
+export interface GearDc { ability: AbilityKey; dc: number }
+
+// ---------------------------------------------------------------------------
+// Lights
+// ---------------------------------------------------------------------------
+
+export interface GearLight {
+  /** Feet of bright light, and of dim light beyond it. */
+  brightFt: number;
+  dimFt: number;
+  shape: 'radius' | 'cone';
+  /** Hours one of it burns, or one flask (1 pint) of oil where it takes oil. */
+  hours: number;
+  oil?: true;
+  /** An action lowers the hood: this light in place of the other. */
+  hoodDown?: { brightFt: number; dimFt: number };
+  /** Fire damage of a melee attack that hits with it burning. */
+  hitFire?: number;
+}
+
+export const GEAR_LIGHTS = {
+  candle: { brightFt: 5, dimFt: 5, shape: 'radius', hours: 1 },
+  torch: { brightFt: 20, dimFt: 20, shape: 'radius', hours: 1, hitFire: 1 },
+  lamp: { brightFt: 15, dimFt: 30, shape: 'radius', hours: 6, oil: true },
+  hoodedLantern: { brightFt: 30, dimFt: 30, shape: 'radius', hours: 6, oil: true, hoodDown: { brightFt: 0, dimFt: 5 } },
+  bullseyeLantern: { brightFt: 60, dimFt: 60, shape: 'cone', hours: 6, oil: true },
+} as const satisfies Record<string, GearLight>;
+
+/** A light's two radii in grid squares as the map keeps them: `dim` is the whole reach, the bright part included. */
+export const lightSquares = (light: Pick<GearLight, 'brightFt' | 'dimFt'>, feetPerSquare = 5): { bright: number; dim: number } => ({
+  bright: light.brightFt / feetPerSquare, dim: (light.brightFt + light.dimFt) / feetPerSquare,
+});
+
+/** The hours a light still burns after `hoursLit`; `count` is how many candles, torches or flasks of oil it had in all. Never below 0. */
+export const lightHoursLeft = (light: Pick<GearLight, 'hours'>, hoursLit: number, count = 1): number =>
+  Math.max(0, light.hours * Math.max(0, count) - Math.max(0, hoursLit));
+
+// ---------------------------------------------------------------------------
+// Spread over the ground, or set in it
+// ---------------------------------------------------------------------------
+
+/** Gear an action spreads over a square: a creature entering or crossing it makes the save, none at half speed. */
+export interface SpreadGear {
+  label: string;
+  /** The square's side in feet. */
+  sideFt: number;
+  save: GearDc;
+  /** On a failed save. */
+  fails: { stops?: true; prone?: true; damage?: { amount: number; type: DamageType }; walkingSpeed?: number };
+  /** What `walkingSpeed` lasts until. */
+  until?: 'regainsHitPoint';
+}
+
+export const SPREAD_GEAR = {
+  caltrops: {
+    label: 'Caltrops', sideFt: 5, save: { ability: 'dex', dc: 15 },
+    fails: { stops: true, damage: { amount: 1, type: 'piercing' }, walkingSpeed: -10 }, until: 'regainsHitPoint',
+  },
+  'ball bearings': { label: 'Ball bearings', sideFt: 10, save: { ability: 'dex', dc: 10 }, fails: { prone: true } },
+} as const satisfies Record<string, SpreadGear>;
+
+/** The save a creature moving through spread gear makes; null at half speed. */
+export const spreadGearSave = (gear: Pick<SpreadGear, 'save'>, atHalfSpeed: boolean): GearDc | null => (atHalfSpeed ? null : gear.save);
+
+/**
+ * The hunting trap: set with an action; a creature stepping on its plate fails the save and takes the damage, stops, and
+ * moves no further than the chain until freed. Freeing it or another in reach is an action; each failed check hurts the trapped one.
+ */
+export const HUNTING_TRAP = {
+  save: { ability: 'dex', dc: 13 },
+  damage: { dice: '1d4', type: 'piercing' },
+  chainFt: 3,
+  free: { ability: 'str', dc: 13 },
+  freeFails: { amount: 1, type: 'piercing' },
+} as const satisfies { save: GearDc; damage: { dice: string; type: DamageType }; chainFt: number; free: GearDc; freeFails: { amount: number; type: DamageType } };
+
+// ---------------------------------------------------------------------------
+// Bonds and locks
+// ---------------------------------------------------------------------------
+
+export interface GearBond {
+  hitPoints?: number;
+  /** Slipping out, bursting or breaking it, and picking its lock (proficiency with thieves' tools, no key). */
+  escape?: GearDc;
+  burst?: GearDc;
+  pick?: GearDc;
+  /** The sizes it binds. */
+  sizes?: readonly CreatureSize[];
+}
+
+export const GEAR_BONDS = {
+  manacles: { hitPoints: 15, escape: { ability: 'dex', dc: 20 }, burst: { ability: 'str', dc: 20 }, pick: { ability: 'dex', dc: 15 }, sizes: ['Small', 'Medium'] },
+  chain: { hitPoints: 10, burst: { ability: 'str', dc: 20 } },
+  /** Hempen or silk. */
+  rope: { hitPoints: 2, burst: { ability: 'str', dc: 17 } },
+  /** The common lock; the DM may have better ones. */
+  lock: { pick: { ability: 'dex', dc: 15 } },
+} as const satisfies Record<string, GearBond>;
+
+/** The net: a creature hit is restrained until freed, one attack with it however many the wielder has; no effect on a formless or a Huge or larger creature. */
+export const NET = {
+  rangeFt: { normal: 5, long: 15 },
+  sizes: ['Tiny', 'Small', 'Medium', 'Large'],
+  condition: 'restrained',
+  /** An action, by the creature or another within reach. */
+  free: { ability: 'str', dc: 10 },
+  /** Slashing damage that frees the creature unharmed and destroys the net. */
+  cut: { ac: 10, damage: 5, type: 'slashing' },
+} as const satisfies { rangeFt: { normal: number; long: number }; sizes: readonly CreatureSize[]; condition: string; free: GearDc; cut: { ac: number; damage: number; type: DamageType } };
+
+// ---------------------------------------------------------------------------
+// Tools that help a check, and the climber's kit
+// ---------------------------------------------------------------------------
+
+/** What a portable ram gives a Strength check to break down a door: +4, and advantage where one other character helps. */
+export const portableRam = (helper: boolean): { bonus: number; advantage: boolean } => ({ bonus: 4, advantage: helper });
+
+/** What a crowbar gives a Strength check: advantage where its leverage can be applied. */
+export const crowbar = (leverage: boolean): { bonus: number; advantage: boolean } => ({ bonus: 0, advantage: leverage });
+
+/** The climber's kit: anchored with an action, a creature neither falls nor climbs more than this far from the anchor. */
+export const CLIMBERS_KIT_FT = 25;
+
+/** The feet a creature falls: no more than 25 from its anchor. */
+export const anchoredFallFt = (fallFt: number, anchored: boolean): number => (anchored ? Math.min(CLIMBERS_KIT_FT, fallFt) : fallFt);
+
+// ---------------------------------------------------------------------------
+// Flasks and vials: their numbers
+// ---------------------------------------------------------------------------
+
+/** How a flask or vial is used: splashed within 5 feet or thrown up to 20, a ranged attack with an improvised weapon. Alchemist's fire is only thrown. */
+const SPLASH_OR_THROW = { splashFt: 5, throwFt: 20 } as const;
+
+export const GEAR_VIALS = {
+  acid: { ...SPLASH_OR_THROW, damage: { dice: '2d6', type: 'acid' } },
+  /** At the start of each of the target's turns, until an action and the check put it out. */
+  alchemistsFire: { throwFt: 20, damage: { dice: '1d4', type: 'fire' }, each: 'turnStart', extinguish: { ability: 'dex', dc: 10 } },
+  /** Hurts only a fiend or an undead. */
+  holyWater: { ...SPLASH_OR_THROW, damage: { dice: '2d6', type: 'radiant' }, only: ['fiend', 'undead'] },
+  /** `covered`: more fire damage the next time the target takes any, until the oil dries. `poured` on level ground and lit: to a creature entering or ending its turn there, once a turn. */
+  oil: {
+    ...SPLASH_OR_THROW,
+    covered: { amount: 5, type: 'fire', minutes: 1 },
+    poured: { sideFt: 5, amount: 5, type: 'fire', rounds: 2 },
+  },
+  /** Coats one slashing or piercing weapon or up to three pieces of ammunition, with an action. */
+  basicPoison: { damage: { dice: '1d4', type: 'poison' }, save: { ability: 'con', dc: 10 }, minutes: 1, ammunition: 3 },
+} as const;
+
+// ---------------------------------------------------------------------------
+// Healer's kit and antitoxin
+// ---------------------------------------------------------------------------
+
+/** The uses of a healer's kit. */
+export const HEALERS_KIT_USES = 10;
+
+/** Antitoxin: advantage on saving throws against poison, for this many hours; nothing for these creature types. */
+export const ANTITOXIN = { hours: 1, noBenefit: ['undead', 'construct'] } as const;
