@@ -1728,15 +1728,16 @@ export function withOneBodyArmor<T>(before: unknown, after: T): T {
   return { ...after, inventory: rows.map((raw, i) => (worn.includes(i) && i !== keep ? takenOffRow(recOf(raw)) : raw)) } as T;
 }
 
-/** Class names on the sheet: the class levels where it keeps them, else its class line. */
+/** Class names on the sheet: the class levels where it keeps them, else those its class line names with their levels ("Fighter 3 / Rogue 2"), else the whole line. */
 function classNames(data: unknown): string[] {
   const sheet = recOf(data);
   const classes = Array.isArray(sheet.classes) ? sheet.classes.map((c) => recOf(c).name).filter((n): n is string => typeof n === 'string') : [];
-  const names = classes.length > 0 ? classes : typeof sheet.class === 'string' ? [sheet.class] : [];
+  const line = classes.length > 0 ? [] : sheetClassLevels(data).map((c) => c.name);
+  const names = classes.length > 0 ? classes : line.length > 0 ? line : typeof sheet.class === 'string' ? [sheet.class] : [];
   return names.map((n) => n.trim().toLowerCase());
 }
 
-/** Whether the sheet has a class, by name, at any level: a class level or the whole class line. */
+/** Whether the sheet has a class, by name, at any level: a class level, or one its class line names. */
 export const sheetHasClass = (data: unknown, className: string): boolean => classNames(data).includes(className.trim().toLowerCase());
 
 /** How many spells a class prepares: `ability`'s modifier plus the class level, or plus half of it rounded down; at least one. */

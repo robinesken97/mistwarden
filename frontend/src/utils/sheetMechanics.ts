@@ -36,7 +36,7 @@ import type { CombatState } from '@/types';
 import type { ItemSummary } from '@/types/items';
 
 import {
-  equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionAttunementMax, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
+  equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionAttunementMax, fifthEditionSpeed, handsFilled, rowName, rowWeapon, sheetClassLevel, takeOffRows, takenOffRow,
   type EffectiveStat, type EquipPlaces, type EquipTakeOff, type ExhaustionRule,
 } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
@@ -984,15 +984,8 @@ export function reviveSheet(sheet: Sheet, spell: string, id: string, rule?: Exha
 /** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard); a slots hook (effects/rest.ts) sets its own. */
 export const ARCANE_RECOVERY_MAX_LEVEL = 5;
 
-/** The levels a sheet has in a class: from its class levels, else its one class line; 0 for none. */
-function classLevelOf(sheet: Pick<Sheet, 'classes' | 'class' | 'level'>, className: string): number {
-  const classes = (sheet.classes ?? []).filter((c) => c?.name);
-  if (classes.length) return classes.filter((c) => c.name.trim().toLowerCase() === className).reduce((sum, c) => sum + c.level, 0);
-  return new RegExp(`^\\s*${className}\\b`, 'i').test(sheet.class ?? '') ? sheet.level ?? 0 : 0;
-}
-
-/** The wizard levels of a sheet: from its class levels, else its one class line; 0 for none. */
-export const wizardLevel = (sheet: Pick<Sheet, 'classes' | 'class' | 'level'>): number => classLevelOf(sheet, 'wizard');
+/** The wizard levels of a sheet: from its class levels, else its class line; 0 for none. */
+export const wizardLevel = (sheet: Pick<Sheet, 'classes' | 'class' | 'level'>): number => sheetClassLevel(sheet, 'wizard');
 
 /** The slot levels Arcane Recovery (or Natural Recovery) restores in all: half the class level, rounded up. */
 export const arcaneRecoveryBudget = (level: number): number => Math.ceil(Math.max(0, level) / 2);
