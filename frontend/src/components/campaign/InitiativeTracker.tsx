@@ -147,7 +147,7 @@ const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 const TRIM = NAME_TRIM;
 
 /** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. */
-const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
+const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
 
 const STATE_INK: Record<TokenState['ring'], string> = { helps: 'text-ring-help', harms: 'text-ring-harm', plain: 'text-ring-plain', concentration: 'text-spirit-ink' };
 
@@ -378,7 +378,7 @@ function CombatantRow({
 
   const shown = entry.hp && (entry.hp.form ?? entry.hp);
   return (
-    <div data-row-item="" className={cn(open ? cn(OPEN_ROW, '[.group-head+&]:mt-2 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
+    <div data-row-item="" className={cn(open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
