@@ -10,12 +10,11 @@ import { CampaignRole, type Campaign, type CampaignMembership } from '@/types';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT } from '@/utils/campaignRoles';
 import { Avatar } from './LibraryRow';
 
-export default function HandOverDialog({ campaign, member, viewerId, isLoading, onConfirm, onCancel }: {
+export default function HandOverDialog({ campaign, member, viewerId, onConfirm, onCancel }: {
   campaign: Pick<Campaign, 'name' | 'memberships'>;
   /** Who gets the seat; null while nothing is asked. */
   member: CampaignMembership | null;
   viewerId?: string;
-  isLoading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -27,7 +26,6 @@ export default function HandOverDialog({ campaign, member, viewerId, isLoading, 
       message={`Make ${member?.user?.displayName ?? 'this player'} the ${ROLE_FULL[CampaignRole.GM]} of "${campaign.name}"? They get the ${ROLE_FULL[CampaignRole.GM]}'s controls.`}
       confirmLabel={`Make them ${ROLE_SHORT[CampaignRole.GM]}`}
       cancelLabel="Cancel"
-      isLoading={isLoading}
       onConfirm={onConfirm}
       onCancel={onCancel}
       list

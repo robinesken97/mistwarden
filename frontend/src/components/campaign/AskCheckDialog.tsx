@@ -45,7 +45,9 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
 
   const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
   const theirs = (campaign?.characters ?? []).filter((c) => players.has(c.userId));
-  const seen = new Set<string>();
+  // The server refuses the whole request for one sheet of another system, so such a character is not offered.
+  const foreign = new Set((campaign?.characters ?? []).filter((c) => c.gameSystem !== 'FIFTH_EDITION').map((c) => c.id));
+  const seen = new Set<string>(foreign);
   const everyone: Asked[] = [];
   for (const t of Object.values(tokens)) {
     if (t.type === TokenType.OBJECT || (t.characterId && seen.has(t.characterId))) continue;

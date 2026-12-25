@@ -35,7 +35,7 @@ export interface XpPreview {
   share: { each: number; rest: number; characterIds: string[] } | null;
   skipped: XpSkipped[];
 }
-/** `POST .../xp/award`: a `requestId` sent again within the hour gets the first answer, and nothing is added. */
+/** `POST .../xp/award`: a `requestId` sent again within the hour gets the first answer with `repeated`, and nothing is added. */
 export interface XpAwardRequest { requestId: string; characterIds: string[]; pointsEach: number }
 export interface XpAwarded {
   each: number;
@@ -43,6 +43,7 @@ export interface XpAwarded {
   /** `reachesLevel`: the points are enough for that level. */
   awarded: Array<{ characterId: string; name: string; experiencePoints: number; reachesLevel: number | null }>;
   skipped: XpSkipped[];
+  repeated?: true;
 }
 
 /** `POST .../encounter/rate`, the parts the panel reads. `step` null: below the first threshold. */

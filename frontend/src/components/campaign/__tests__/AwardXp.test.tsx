@@ -99,6 +99,15 @@ it('says so where these creatures were awarded already, and shows any other refu
   expect(onClose).not.toHaveBeenCalled();
 });
 
+it('says that a repeated award added nothing', async () => {
+  api.awardXp.mockResolvedValue({ each: 225, rest: 0, awarded: [{ characterId: 'aria', name: 'Aria', experiencePoints: 900, reachesLevel: 3 }], skipped: [], repeated: true });
+  show();
+  await screen.findAllByText('Gets 225 XP');
+  await award();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(showToast.mock.calls).toEqual([['Already awarded within the last hour. Nothing was added.', 'info']]);
+});
+
 it('awards nothing with no creature on', async () => {
   show();
   await screen.findAllByText('Gets 225 XP');

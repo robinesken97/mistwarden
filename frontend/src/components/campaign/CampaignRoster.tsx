@@ -95,7 +95,6 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
   const [memberMenu, setMemberMenu] = useState<MemberMenu | null>(null);
   // The member the DM's seat would go to, while it is asked.
   const [seatFor, setSeatFor] = useState<string | null>(null);
-  const [handingOver, setHandingOver] = useState(false);
   // The characters whose hit point stepper is open: a row shows the figure, minus and plus stand in the opened row.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   // The tab closed: its rows close too, and a number typed but never applied goes with them.
@@ -283,19 +282,18 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
   };
 
   const handleHandOver = async () => {
-    if (!seatFor || !campaign) return;
-    const name = campaign.memberships?.find((m) => m.userId === seatFor)?.user?.displayName ?? 'The member';
-    setHandingOver(true);
+    const userId = seatFor;
+    // Closed before the seat moves: the question lists who holds it now.
+    setSeatFor(null);
+    if (!userId || !campaign) return;
+    const name = campaign.memberships?.find((m) => m.userId === userId)?.user?.displayName ?? 'The member';
     try {
-      await api.transferGM(campaign.id, seatFor);
+      await api.transferGM(campaign.id, userId);
       await refreshCampaign();
       showToast(`${name} is now the ${CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}.`, 'success');
       await fetchRoster();
     } catch (error) {
       showToast(apiErrorMessage(error) || `The ${CAMPAIGN_ROLE_LABEL[CampaignRole.GM]} role could not be handed over.`, 'error');
-    } finally {
-      setHandingOver(false);
-      setSeatFor(null);
     }
   };
 
@@ -565,7 +563,6 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
           campaign={campaign}
           member={campaign.memberships?.find((m) => m.userId === seatFor) ?? null}
           viewerId={user?.id}
-          isLoading={handingOver}
           onConfirm={() => void handleHandOver()}
           onCancel={() => setSeatFor(null)}
         />

@@ -63,6 +63,16 @@ it('asks what changes for both, then hands the seat over', async () => {
   expect(await screen.findByText('Bea is now the Dungeon Master.')).toBeInTheDocument();
 });
 
+it('closes the question before the seat moves', async () => {
+  h.api.transferGM.mockReturnValue(new Promise(() => {}));
+  render(<CampaignRoster />);
+  fireEvent.click(await screen.findByRole('button', { name: 'More for Bea' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Make DM' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Make them DM' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(h.api.transferGM).toHaveBeenCalledWith('c1', 'p2');
+});
+
 it('shows the refusal of the server', async () => {
   h.api.transferGM.mockRejectedValue({ response: { status: 403, data: { message: 'Only the DM, the campaign owner, or an admin can transfer the DM role' } } });
   render(<CampaignRoster />);

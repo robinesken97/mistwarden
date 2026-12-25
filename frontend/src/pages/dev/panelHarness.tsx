@@ -110,7 +110,7 @@ const campaignOf = (status: CampaignStatus): Campaign => ({
   id: CAMPAIGN_ID, name: 'The Lantern Road', description: 'A practice campaign for the panels. The party holds a ruined keep against whatever the road sends.',
   ownerId: 'dm', gameSystem: 'FIFTH_EDITION', status, currentMapId: ACTIVE_MAP?.id ?? null, edition: '2014', requireLevelUpApproval: true, inspirationAsPoints: false,
   createdAt: '2026-11-20T00:00:00.000Z', rules: {}, automation: {},
-  ...(ONLY === 'initiative' && { advancement: 'xp', characters: CHARACTERS.slice(0, 3) }),
+  ...(ONLY === 'initiative' && { advancement: 'xp', characters: CHARACTERS.slice(0, 3).map((c) => ({ ...c, gameSystem: 'FIFTH_EDITION' })) }),
   memberships: [member('dm', 'Arlo', CampaignRole.GM), member('p1', 'Ilse', CampaignRole.PLAYER, ['char-aria']), member('p2', 'Tomas', CampaignRole.PLAYER, ['char-borin']), member('p3', 'Mara', CampaignRole.PLAYER, ['char-cael'])],
   currentVibe: 'Dusk', vibeSettings: { enabled: true, periods: ['Dawn', 'Day', 'Dusk', 'Night'].map((name) => ({ name, hue: '#000000', filter: 'none', audio: null })) },
 }) as unknown as Campaign;

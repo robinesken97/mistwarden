@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (the DM's tools in the initiative panel)
-- The **...** menu of the Initiative tab has **Ask for a check**, **Compare Stealth**, **Award XP** (in a campaign that levels by XP, and offered once as a fight ends) and **Roll for all as groups**, one roll for identical creatures. The Start combat window comes with the surprised creatures switched on and says why. With an encounter budget stored, a line over Start combat says how hard the fight is.
+- The **...** menu of the Initiative tab has **Ask for a check**, **Compare Stealth**, **Award XP** (in a campaign that levels by XP, and offered once as a fight ends) and **Roll for all as groups**, one roll for identical creatures and none for the players' characters. The Start combat window comes with the surprised creatures switched on and says why. With an encounter budget stored, a line over Start combat says how hard the fight is.
 - **Make DM** stands in a member's menu in the Party tab too.
 
 ### Changed (Scenes panel and its windows)

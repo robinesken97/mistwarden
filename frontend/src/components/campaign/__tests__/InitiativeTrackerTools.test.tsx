@@ -34,7 +34,7 @@ const menu = () => {
   fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
   return screen.getAllByRole('menuitem').map((i) => i.textContent);
 };
-const choose = (name: string) => { menu(); fireEvent.click(screen.getByRole('menuitem', { name })); };
+const choose = (name: string) => { menu(); fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) })); };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -101,10 +101,26 @@ describe('Roll for all as groups', () => {
     expect(socket.rollInitiativeGroup.mock.calls).toEqual([[{ mapId: 'map-1', tokenIds: ['g'] }], [{ mapId: 'map-2', tokenIds: ['o'] }]]);
   });
 
+  it("leaves the players' own characters out, by their token or their sheet, and says so", async () => {
+    seat.campaign = { ...seat.campaign, memberships: [{ userId: 'p1', role: 'PLAYER' }, { userId: 'dm', role: 'GM' }], characters: [{ id: 'char-pet', userId: 'p1' }, { id: 'char-smith', userId: 'dm' }] };
+    const party = [{ ...HERO, initiative: null }, entry('pet', 'Companion', { initiative: null, characterId: 'char-pet' })];
+    order([...party, entry('s', 'Smith', { initiative: null, characterId: 'char-smith' })]);
+    const { unmount } = render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+    expect(screen.getByText('Players’ characters are left out.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Roll for all as groups/ }));
+    await act(async () => {});
+    expect(socket.rollInitiativeGroup.mock.calls).toEqual([[{ mapId: 'map-1', tokenIds: ['s'] }]]);
+    unmount();
+    order(party);
+    render(<InitiativeTracker />);
+    expect(menu().join()).not.toContain('Roll for all');
+  });
+
   it('is not offered once everyone has one, and says a refusal', async () => {
     order([HERO]);
     const { unmount } = render(<InitiativeTracker />);
-    expect(menu()).not.toContain('Roll for all as groups');
+    expect(menu().join()).not.toContain('Roll for all');
     unmount();
     socket.rollInitiativeGroup.mockResolvedValue({ ok: false, error: 'Map not found' });
     order([entry('g', 'Goblin', { initiative: null })]);
@@ -153,6 +169,15 @@ describe('who is surprised', () => {
     expect(surprised('Goblin')).not.toBeChecked();
     expect(surprised('Ogre')).not.toBeChecked();
     expect(surprised('Hero')).toBeChecked();
+  });
+
+  it('goes from the screen of a DM who has handed the seat over', async () => {
+    order([HERO]);
+    const { rerender } = render(<InitiativeTracker />);
+    await start();
+    seat.role = 'PLAYER';
+    rerender(<InitiativeTracker />);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('shows a refusal and still starts', async () => {

@@ -11,7 +11,8 @@ vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: {
     id: 'c1',
     memberships: [{ userId: 'dm', role: 'GM' }, { userId: 'p1', role: 'PLAYER' }, { userId: 'p2', role: 'PLAYER' }],
-    characters: [{ id: 'char-aria', name: 'Aria', userId: 'p1' }, { id: 'char-borin', name: 'Borin', userId: 'p2' }, { id: 'char-smith', name: 'Smith', userId: 'dm' }],
+    characters: [...[['char-aria', 'Aria', 'p1'], ['char-borin', 'Borin', 'p2'], ['char-smith', 'Smith', 'dm']].map(([id, name, userId]) => ({ id, name, userId, gameSystem: 'FIFTH_EDITION' })),
+      { id: 'char-odd', name: 'Odd', userId: 'p2', gameSystem: 'HORROR_D100' }, { id: 'char-old', name: 'Old', userId: 'p1', gameSystem: null }],
   } }),
   useOptionalCampaign: () => null,
 }));
@@ -35,7 +36,7 @@ const PARTY = [{ tokenId: 'aria' }, { characterId: 'char-borin' }];
 beforeEach(() => {
   vi.clearAllMocks();
   socket.requestCheck.mockResolvedValue({ ok: true, request: { requestId: 'r', label: 'Wisdom (Perception) Check', creatures: [{}, {}] } });
-  useGameStore.getState().setTokens([token('aria', 'Aria', TokenType.PLAYER, 'char-aria'), token('ogre', 'Ogre', TokenType.NPC), token('crate', 'Crate', TokenType.OBJECT)]);
+  useGameStore.getState().setTokens([token('aria', 'Aria', TokenType.PLAYER, 'char-aria'), token('ogre', 'Ogre', TokenType.NPC), token('odd', 'Odd', TokenType.PLAYER, 'char-odd'), token('crate', 'Crate', TokenType.OBJECT)]);
 });
 
 it('asks the party for the skill with its own ability, no DC', async () => {
@@ -66,6 +67,9 @@ it('asks one creature for a saving throw, and keeps a DC to the DM', async () =>
   await userEvent.click(screen.getByRole('button', { name: 'Add creature' }));
   const picker = await screen.findByRole('dialog', { name: 'Add creatures' });
   expect(within(picker).queryByText('Crate')).toBeNull();
+  // A sheet of another system would have the whole request refused.
+  expect(within(picker).queryByText('Odd')).toBeNull();
+  expect(within(picker).queryByText('Old')).toBeNull();
   await userEvent.click(within(picker).getByRole('button', { name: 'Add Ogre' }));
   await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
   await userEvent.click(screen.getByRole('radio', { name: 'Saving throw' }));

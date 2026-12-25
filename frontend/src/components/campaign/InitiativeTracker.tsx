@@ -819,8 +819,14 @@ export default function InitiativeTracker() {
     setSurpriseByHand({});
   };
 
-  /** One roll for identical creatures, for everyone still without a value: a value rolled or typed stays. One request a map. */
-  const unrolled = combatState.combatants.filter((c) => c.initiative === null);
+  /** A player's own character, which its player rolls for. */
+  const isPartys = (c: CombatantEntry): boolean => {
+    if (c.type === 'player') return true;
+    const owner = c.characterId && campaign?.characters?.find((ch) => ch.id === c.characterId)?.userId;
+    return !!owner && !!campaign?.memberships?.some((m) => m.userId === owner && m.role === CampaignRole.PLAYER);
+  };
+  /** One roll for identical creatures, for those still without a value: a value rolled or typed stays. One request a map. */
+  const unrolled = combatState.combatants.filter((c) => c.initiative === null && !isPartys(c));
   const handleRollGroups = () => void rollingGroups.run('', async () => {
     const byMap = new Map<string, string[]>();
     for (const c of unrolled) byMap.set(c.mapId, [...(byMap.get(c.mapId) ?? []), c.tokenId]);
@@ -1044,7 +1050,7 @@ export default function InitiativeTracker() {
 
   const fightItems: MenuItem[] = [
     ...(combatState.active ? [{ kind: 'command', id: 'next-round', label: 'Next round', run: handleNextRound } as const] : []),
-    ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', label: 'Roll for all as groups', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
+    ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', label: 'Roll for all as groups', note: 'Players’ characters are left out.', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
     ...(is5e ? [
       { kind: 'command', id: 'ask-check', label: 'Ask for a check', run: () => setShowAskCheck(true) } as const,
       { kind: 'command', id: 'stealth', label: 'Compare Stealth', run: () => setShowStealth(true) } as const,
@@ -1177,7 +1183,7 @@ export default function InitiativeTracker() {
 
       {/* Start combat: who is surprised (SRD 5.1, Surprise; the campaign's 2014 surprise rule) */}
       <Modal
-        open={startOpen}
+        open={isGM && startOpen}
         onClose={() => setStartOpen(false)}
         title="Start combat"
         icon={Swords}
