@@ -2006,7 +2006,15 @@ async function resumeLost(campaignId: string, events: readonly CombatEvent[]): P
       const event = await readEvent(campaignId, id);
       if (!event?.announced || eventOffers(campaignId, id).length > 0) return;
       const { behind } = event.announced;
-      if (behind && (await readEvent(campaignId, behind))?.announced?.at === 'castSpell') return;
+      const first = behind ? await readEvent(campaignId, behind) : null;
+      if (first?.announced?.at === 'castSpell') return;
+      // The first one was countered: this one fails with it, as in `releaseGroup`.
+      const by = first?.reactions?.filter((r) => r.cancels);
+      if (by?.length) {
+        event.reactions = by;
+        await failCast(getSocketInstance(), campaignId, event);
+        return;
+      }
       await afterAnnounced(getSocketInstance(), campaignId, event);
     }).catch((err) => logger.warn('an attack or cast that lost its cards did not go on', { err, campaignId, eventId: id }));
   }
