@@ -54,7 +54,7 @@ import { applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
-import { playersSeeing, sightAudience } from './forcedMove';
+import { playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
 import { campaignSettings } from './turnEconomy';
 // A cycle (combatEvents.ts imports this file), used at call time only.
@@ -139,7 +139,7 @@ async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, to
   const kept = !!sight && !sight.every;
   return rollRowSave(io, campaignId, row, ability, 'Save', dc, undefined, {
     tags: saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }),
-    ...(kept && {
+    ...(!kept ? { namedTo: sightNamed(sight) } : {
       keptTo: token.visible === false ? null : await playerController(campaignId, token.controlledBy ?? null),
       ...(token.visible !== false && { audience: sightAudience(sight) }),
     }),

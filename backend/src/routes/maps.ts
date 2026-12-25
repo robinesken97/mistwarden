@@ -66,7 +66,7 @@ import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/b
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
-import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
+import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
@@ -2663,7 +2663,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const fear = !isGM && movesToken ? await fearOnMove({ campaignId, userId, role: membership.role }, mapId, [tokenId]) : null;
     let frightened: FearTold | null = null;
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
-    const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
+    const reachFields = ['nameHidden', 'showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
@@ -2814,8 +2814,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       await resendInitiativeFor(campaignId, tokenId);
     }
 
+    // Hidden or shown, its name decides whether the effects on its sheet go by the sheet or by the token (services/effects.ts projectEffects).
+    if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
+
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
-    const reach = (t: Token) => JSON.stringify([t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
+    const reach = (t: Token) => JSON.stringify([t.nameHidden === true, t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
     if (updatedToken.characterId && reach(existingToken) !== reach(updatedToken)) {
       const boundTo = updatedToken.characterId;
       await bestEffort('sheet hit points after a token change', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, boundTo === existingToken.characterId ? sentBefore : undefined));
@@ -2970,7 +2973,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     }
     // A bound token onto or off the map shown changes who reads its sheet's hit points, and a controlled one who reads it whole.
     for (const [characterId, sentBefore] of boundBefore) {
-      await bestEffort('sheet hit points after a token move', () => resendSheetHp(getSocketInstance(), campaignId, characterId, sentBefore));
+      await bestEffort('sheet hit points after a token move', () => resendSheetHp(getSocketInstance(), campaignId, characterId, sentBefore, moved));
       const playedBy = moved.find((t) => t.characterId === characterId && t.controlledBy)?.controlledBy;
       if (playedBy) await bestEffort('sheet readers after a token move', () => sheetControlChanged(getSocketInstance(), campaignId, characterId, playedBy));
     }
@@ -3056,7 +3059,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     await bestEffort('token deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
 
     // A bound token gone may take a player's right to the sheet's hit points with it (services/sheetHp.ts).
-    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore));
+    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore, [tokensArray[tokenIndex]]));
     const playedBy = tokensArray[tokenIndex]?.controlledBy;
     if (boundTo && playedBy) await bestEffort('sheet readers after a token was removed', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, playedBy));
 

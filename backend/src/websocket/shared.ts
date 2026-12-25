@@ -783,7 +783,7 @@ export async function broadcastMapData(
   campaignId: string,
   map: MapRow,
   audience: 'everyone' | 'players' = 'everyone',
-  changed?: ChangedOnly,
+  changed?: Pick<ChangedOnly, 'passes'>,
   plane?: 'token' | 'spirit'
 ): Promise<void> {
   const members = await campaignSockets(io, campaignId);
@@ -806,7 +806,7 @@ export async function broadcastMapData(
   if (campaign?.currentMapId !== map.id) return;
   const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
   // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
-  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as Array<{ characterId?: string | null }>) : []);
+  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
   let sent = 0;
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
@@ -822,6 +822,19 @@ export async function broadcastMapData(
   if (changed && sent === 0) return;
   // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).
   await resendFollowingAreas(campaignId, map.id, plane);
+}
+
+/**
+ * A sheet's hit points changed: who is shown them on a token whose name is hidden is sent the map again, since that copy
+ * carries the numbers and not the sheet's id (services/sheetHp.ts tokenSheetIdsSentTo). Nobody else is sent anything.
+ */
+export async function resendHiddenNameHp(io: Server, campaignId: string, characterId: string): Promise<void> {
+  const { currentMapId } = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } })) ?? {};
+  const map = currentMapId && await prisma.map.findFirst({ where: { id: currentMapId, campaignId, tokens: { array_contains: [{ characterId, nameHidden: true }] } } });
+  if (!map) return;
+  const bound = new Set((map.tokens as unknown as Token[]).filter((t) => t.nameHidden === true && t.characterId === characterId).map((t) => t.id));
+  const shown = (payload: unknown) => (payload as { mapData: { tokens: Token[] } }).mapData.tokens.some((t) => bound.has(t.id) && !!t.hp);
+  await broadcastMapData(io, campaignId, map, 'players', { passes: (_reader, _event, payload) => shown(payload) });
 }
 
 /**

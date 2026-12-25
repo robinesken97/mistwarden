@@ -61,7 +61,7 @@
  *   2026-12-18).
  */
 
-import type { Seen } from './effects';
+import { nameKept, type Seen } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
 import { damageForOutcome } from '../utils/rules/combatResolve';
@@ -113,9 +113,10 @@ const masked = (name = UNKNOWN_CREATURE): CombatMaskedCreature => ({ masked: tru
 export const maskedFor = (viewer: CombatViewer, creature: CombatCreature): CombatMaskedCreature =>
   masked(!creature.realName && viewer.readByAll(creature.tokenId) ? creature.name : undefined);
 
-function stripReal(viewer: CombatViewer, creature: CombatCreature): CombatCreature {
+/** `own`: the viewer controls it. Anyone else is not told the sheet of a creature whose token's name is hidden (tokenMask.ts tokenSentTo). */
+function stripReal(viewer: CombatViewer, creature: CombatCreature, own = false): CombatCreature {
   const { realName: _realName, characterId, ...rest } = creature;
-  return characterId && viewer.namesSheet(characterId) ? { ...rest, characterId } : rest;
+  return characterId && viewer.namesSheet(characterId) && (own || !nameKept(viewer.seen, creature.tokenId)) ? { ...rest, characterId } : rest;
 }
 
 const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCreature | CombatMaskedCreature =>
@@ -225,7 +226,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (viewer.isGm) return event.awaitsDamage ? { ...event, damageQuestion: questionOf(event, viewer) } : event;
   if (event.secret && !viewer.controlsActor) return null;
   const actor = event.actor && (viewer.controlsActor
-    ? { ...stripReal(viewer, event.actor), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
+    ? { ...stripReal(viewer, event.actor, true), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
     : creatureFor(viewer, event.actor));
   // What it acts with would tell who a masked actor is.
   const actorMasked = !!actor && 'masked' in actor;

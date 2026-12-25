@@ -140,7 +140,7 @@ import { critExpression } from '../utils/rules/effects/attacks';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken } from '../websocket/handlers/damage';
 import { straightPath } from '../utils/movementCost';
-import { playersSeeing, sightAudience } from './forcedMove';
+import { playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
@@ -658,7 +658,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
     tags: saveTags({ spell: !!area.spellId, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
-    ...(kept && { keptTo: keeper, ...(audience && { audience }) }),
+    ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
   }) : null;
   if (saved) judged?.(saved.passed);
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);

@@ -16,6 +16,9 @@
 // services/effects.ts: its controller, or everyone once the GM turns the bar
 // on). A bound token keeps no hit points of its own (`hp` null, damage.ts
 // sends a hit on one to the sheet), so the token cannot carry them instead.
+// One exception, 2026-12-25: a token whose name is hidden does not name its
+// sheet, so its copy carries the sheet's numbers (tokenSheetIdsSentTo) and
+// nothing goes by the sheet's id on its account (`named` below).
 //
 // "Hit points" are the current, maximum and temporary hit points, the death
 // saves and the hit dice. A reader the rule keeps them from is sent no
@@ -31,8 +34,9 @@ import type { GameSystem, Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { campaignSockets, stillInCampaign } from '../websocket/utils';
-import { inForce, seenBy, sentTokenHp, type Seen } from './effects';
+import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
+import { resendHiddenNameHp, type Token } from '../websocket/shared';
+import { inForce, nameKept, seenBy, sentTokenHp, type Seen } from './effects';
 import { extractCharacterHp, type CharacterHpInfo } from '../utils/characterHp';
 import { withConcentrationSave } from '../utils/concentrationSaves';
 import { characterForReader } from '../utils/gmNotes';
@@ -61,6 +65,8 @@ export interface SheetReadRule {
   whole: SheetHpRule;
   /** Its hit points, death saves and hit dice: `whole`, or a token bound to it is sent to them with its hit points. */
   hp: SheetHpRule;
+  /** `hp` where the hit points go by the sheet's id: `whole`, or such a token whose name they may know (a hidden name is not told by the sheet). */
+  named: SheetHpRule;
   /** `whole`, or a token bound to it is sent to them (seenBy), so a change to its tokens is theirs to see. */
   seen: SheetHpRule;
 }
@@ -97,17 +103,23 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
   // Per reader, the NPC sheets a token sent to them with its hit points is bound to, and those a token they control is
   // bound to: the GM handed them that creature to play, so they read its sheet as its owner does.
   const viaToken = new Map<string, Set<string>>();
+  const viaName = new Map<string, Set<string>>();
   const viaControl = new Map<string, Set<string>>();
   for (const [userId, s] of seen) {
     const ids = new Set<string>();
+    const names = new Set<string>();
     const played = new Set<string>();
     for (const tokenId of s.tokenIds) {
       const characterId = s.raw.get(tokenId)?.characterId;
       if (!characterId || !npcSheets.has(characterId)) continue;
-      if (sentTokenHp(s, tokenId)) ids.add(characterId);
+      if (sentTokenHp(s, tokenId)) {
+        ids.add(characterId);
+        if (!nameKept(s, tokenId)) names.add(characterId);
+      }
       if (s.controlled.has(tokenId)) played.add(characterId);
     }
     viaToken.set(userId, ids);
+    viaName.set(userId, names);
     viaControl.set(userId, played);
   }
   const whole: SheetHpRule = (reader, sheet) =>
@@ -118,6 +130,7 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
   return {
     whole,
     hp: (reader, sheet) => whole(reader, sheet) || (!!reader.userId && viaToken.get(reader.userId)?.has(sheet.id) === true),
+    named: (reader, sheet) => whole(reader, sheet) || (!!reader.userId && viaName.get(reader.userId)?.has(sheet.id) === true),
     seen: (reader, sheet) => whole(reader, sheet) || (!!reader.userId && seen.get(reader.userId)?.characterIds.has(sheet.id) === true),
   };
 }
@@ -149,8 +162,9 @@ export async function sheetReadByPlayers(campaignId: string, sheet: HpSheet): Pr
 /**
  * For each of `readers`, which of these sheets a token bound to one may name to them (its `characterId`,
  * utils/spirit-layer.ts tokenForRecipient): those they read whole (sheetReadRule `whole`), and those whose hit points
- * they are sent (`hp`: a token bound to it has its bar on), since `character.hp.updated` names the sheet to them anyway
- * and their map reads the bar from it. A sheet gone from the campaign names itself to nobody. The GM is sent every
+ * they are sent by its id (`named`: a token bound to it has its bar on, and no hidden name), since `character.hp.updated`
+ * names the sheet to them anyway and their map reads the bar from it. A token with a hidden name names it to neither
+ * (tokenSentTo), but to the sheet's own owner (`owns`). A sheet gone from the campaign names itself to nobody. The GM is sent every
  * token whole and is not asked. Mistwarden, 2026-12-18.
  */
 export async function sheetIdsSentTo(
@@ -164,19 +178,24 @@ export async function sheetIdsSentTo(
   const sheets = await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, userId: true, npc: true } });
   const byId = new Map(sheets.map((s) => [s.id, s]));
   const rule = await sheetReadRule(campaignId, sheets, asking);
-  return (reader) => (characterId) => {
+  return (reader) => Object.assign((characterId: string) => {
     const sheet = byId.get(characterId);
-    return !!sheet && (rule.whole(reader, sheet) || rule.hp(reader, sheet));
-  };
+    return !!sheet && rule.named(reader, sheet);
+  }, { owns: (characterId: string) => !!reader.userId && byId.get(characterId)?.userId === reader.userId });
 }
 
-/** sheetIdsSentTo for the tokens given, as each reader is sent them. */
+/** sheetIdsSentTo for the tokens given, as each reader is sent them, with the hit points of the sheets behind a hidden name (utils/spirit-layer.ts tokenForRecipient `hpOf`). */
 export async function tokenSheetIdsSentTo(
   campaignId: string,
   readers: readonly HpReader[],
-  tokens: readonly { characterId?: string | null }[],
+  tokens: readonly { characterId?: string | null; nameHidden?: boolean }[],
 ): Promise<(reader: HpReader) => SheetIdSent> {
-  return sheetIdsSentTo(campaignId, readers, tokens.map((t) => t.characterId));
+  const sentTo = await sheetIdsSentTo(campaignId, readers, tokens.map((t) => t.characterId));
+  const behind = [...new Set(tokens.flatMap((t) => (t.nameHidden === true && t.characterId ? [t.characterId] : [])))];
+  if (behind.length === 0 || readers.every((r) => r.role === 'GM')) return sentTo;
+  const sheets = await prisma.character.findMany({ where: { id: { in: behind }, campaignId }, select: { id: true, gameSystem: true, data: true } });
+  const hpFor = await hitPointsSent(campaignId, sheets);
+  return (reader) => Object.assign(sentTo(reader), { hpOf: (characterId: string) => hpFor(characterId, false) });
 }
 
 /**
@@ -278,7 +297,8 @@ export const readerOf = (s: unknown): HpReader => {
  * Send `event` about a character's hit points to each socket of the campaign
  * that may read them, as `payloadFor` builds it for that reader (`whole`:
  * they also read the sheet whole, so it may carry more of it than its hit
- * points); nothing to any other.
+ * points); nothing to any other, nor to who reads them only on a token whose
+ * name is hidden: the event names the sheet (sheetReadRule `named`).
  */
 export async function emitToSheetHpReaders(
   io: Server,
@@ -293,7 +313,7 @@ export async function emitToSheetHpReaders(
   const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
-    if (rule.hp(reader, sheet)) s.emit(event, payloadFor(reader, rule.whole(reader, sheet)));
+    if (rule.named(reader, sheet)) s.emit(event, payloadFor(reader, rule.whole(reader, sheet)));
   }
 }
 
@@ -353,6 +373,8 @@ export async function emitHitPoints(io: Server, campaignId: string, characterId:
   if (!sheet) return;
   const hpFor = await hitPointsSent(campaignId, [sheet]);
   await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', (reader) => ({ characterId, hp: hpFor(characterId, reader.role === 'GM'), ...more(reader) }));
+  // A token with a hidden name carries them itself.
+  await bestEffort('hit points behind a hidden name', () => resendHiddenNameHp(io, campaignId, characterId));
 }
 
 /**
@@ -407,6 +429,24 @@ export async function characterSentTo<C extends { id: string; campaignId: string
 }
 
 /**
+ * Whether every token bound to this sheet keeps its name from a player: those they are sent, or, sent none, those on the map
+ * and the ones just gone from it (`gone`). An event that names the sheet as such a token changes would tell whose it is.
+ * Never from a GM, the sheet's owner or a controller. Mistwarden, 2026-12-25.
+ */
+async function sheetNameKeptFrom(campaignId: string, sheet: HpSheet, readers: readonly HpReader[], gone: readonly Token[] = []): Promise<(reader: HpReader) => boolean> {
+  const players = new Map(readers.flatMap((r) => (r.userId && r.role !== 'GM' && r.userId !== sheet.userId ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
+  const seen = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
+  return ({ userId, role }) => {
+    const s = role === 'GM' ? undefined : seen.get(userId ?? '');
+    if (!s) return false;
+    const bound = [...s.raw.values()].filter((t) => t.characterId === sheet.id);
+    const sent = bound.filter((t) => s.tokenIds.has(t.id));
+    const judged = sent.length > 0 ? sent : [...bound, ...gone.filter((t) => t.characterId === sheet.id)];
+    return judged.length > 0 && judged.every((t) => t.nameHidden === true && !(role === 'PLAYER' && t.controlledBy === userId));
+  };
+}
+
+/**
  * The tokens bound to this sheet changed (picture, sight, conditions): the
  * pages that may know refetch the map. Sent without the sheet, and only to
  * whom the rule lets read it or sends a token bound to it; a player who sees
@@ -415,11 +455,12 @@ export async function characterSentTo<C extends { id: string; campaignId: string
 export async function emitTokensChanged(io: Server, campaignId: string, sheet: HpSheet): Promise<void> {
   const sockets = await campaignSockets(io, campaignId);
   const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
+  const kept = await sheetNameKeptFrom(campaignId, sheet, sockets.map(readerOf));
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
     if (!rule.seen(reader, sheet)) continue;
     // The sheet named only where its tokens may name it (sheetIdsSentTo); anyone else just refetches the map.
-    s.emit('character.updated', rule.whole(reader, sheet) || rule.hp(reader, sheet) ? { characterId: sheet.id, tokensChanged: true } : { tokensChanged: true });
+    s.emit('character.updated', rule.named(reader, sheet) && !kept(reader) ? { characterId: sheet.id, tokensChanged: true } : { tokensChanged: true });
   }
 }
 
@@ -472,12 +513,12 @@ export async function sheetControlChanged(io: Server, campaignId: string, charac
   }
 }
 
-/** The players at the table who may read this sheet's hit points now (sheetHpRule): taken before a token change, for resendSheetHp. */
+/** The players at the table who are sent this sheet's hit points by its id now (sheetReadRule `named`): taken before a token change, for resendSheetHp. */
 export async function sheetHpReaders(io: Server, campaignId: string, characterId: string): Promise<Set<string>> {
   const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true } });
   if (!sheet) return new Set();
   const players = (await campaignSockets(io, campaignId)).map(readerOf).filter((r) => r.userId && r.role !== 'GM');
-  const may = await sheetHpRule(campaignId, [sheet], players);
+  const may = (await sheetReadRule(campaignId, [sheet], players)).named;
   return new Set(players.filter((r) => may(r, sheet)).map((r) => r.userId as string));
 }
 
@@ -490,20 +531,24 @@ export async function sheetHpReaders(io: Server, campaignId: string, characterId
  * sent `hp: null`, so their browser drops numbers it kept (a bar turned off,
  * also together with hiding the token, or a token removed). Nobody else is
  * sent anything: not a player who never read them (the id alone would name an
- * NPC sheet a token does not name to them, sheetIdsSentTo), nor the GM.
+ * NPC sheet a token does not name to them, sheetIdsSentTo), nor the GM, nor
+ * who reads the sheet where every token bound to it keeps its name from them
+ * (sheetNameKeptFrom; `gone`: the tokens that left with this change).
  * shortcut: a token that comes into a player's sight on a lit map, or a map switch, sends nothing here: they see the sheet's hit points from its next change or roster fetch, and keep old ones until then; hook the per-player map send if that ever matters.
  */
-export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set()): Promise<void> {
+export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set(), gone: readonly Token[] = []): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character) return;
   const hp = (await hitPointsSent(campaignId, [character]))(characterId, false);
   if (!hp) return;
   const sockets = await campaignSockets(io, campaignId);
-  const may = await sheetHpRule(campaignId, [character], sockets.map(readerOf));
+  const may = (await sheetReadRule(campaignId, [character], sockets.map(readerOf))).named;
+  const kept = await sheetNameKeptFrom(campaignId, character, sockets.map(readerOf), gone);
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
     if (reader.role === 'GM' || !reader.userId) continue;
-    if (may(reader, character)) s.emit('character.hp.updated', { characterId, hp });
-    else if (sentBefore.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });
+    if (may(reader, character)) {
+      if (!kept(reader)) s.emit('character.hp.updated', { characterId, hp });
+    } else if (sentBefore.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });
   }
 }

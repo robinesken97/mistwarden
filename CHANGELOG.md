@@ -44,6 +44,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
 - Lair actions and regional effects show in the block, in the library's viewer and in the stat block editor. Hovering or long pressing a skill or a save shows its parts. XP of five digits has a point.
 
+### Fixed (a hidden name and the sheet behind it)
+- A token whose name the DM hides no longer tells the other players and spectators which character sheet it belongs to, on the map, in the order, in fights, rolls and effects. Hit points they were shown on it stay.
+
 ### Fixed (book import keeps choices, penalties and variants)
 - An imported species or background keeps a choice of languages, skills or tools as a choice (a species' listed skills limit the builder's skill step), reads penalties, unbolded background fields, a general ability rule, and subraces or variants that join their species; creature sections headed "Actions (…)" are read, a hit point formula is kept as words, and what has no place is warned about. Already imported rows do not change.
 - A section that holds only subraces is warned about and never replaces a full species of the same name under its tag.
