@@ -228,8 +228,8 @@ const ALIGNMENTS = ['Lawful good', 'Neutral good', 'Chaotic good', 'Lawful neutr
 /** One line of "What the sheet gets". */
 export interface SheetGets { key: string; lead: ReactNode; title: string; text: ReactNode }
 
-export function DetailsStep({ state, set, campaignId, picture, onPicture, summary }: StepProps & {
-  picture: string | null; onPicture: (file: File | null) => void; summary: SheetGets[];
+export function DetailsStep({ state, set, campaignId, picture, onPicture, summary, onWritten }: StepProps & {
+  picture: string | null; onPicture: (file: File | null) => void; summary: SheetGets[]; onWritten: (written: boolean) => void;
 }) {
   const aside = (
     <RowGroup title="What the sheet gets">
@@ -282,6 +282,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
           fieldId="builder-backstory"
           facts={{ name: state.name, species: state.species?.subspecies || state.species?.name || '', className: state.cls?.name ?? '', background: state.background?.name ?? '', alignment: state.alignment ?? '' }}
           onUse={(text) => set({ backstory: text })}
+          onWritten={onWritten}
         />
         <textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA_BOX} />
         <div className="fields-mid field-row mt-6 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3">

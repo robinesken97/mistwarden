@@ -111,6 +111,43 @@ describe('backstory help', () => {
   });
 });
 
+describe('a written backstory draft', () => {
+  const drafted = async (onUse = vi.fn()) => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    backstory(onUse);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    fireEvent.change(await screen.findByLabelText('Draft'), { target: { value: 'My own words.' } });
+  };
+  const keep = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+  };
+
+  it('asks before Escape or the trigger throws it away', async () => {
+    await drafted();
+    fireEvent.keyDown(screen.getByLabelText('Draft'), { key: 'Escape' });
+    await keep();
+    fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
+    await keep();
+    fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+    await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
+    // A fresh panel has nothing to lose.
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('button', { name: 'Write draft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull();
+  });
+
+  it('asks nothing on its own Discard', async () => {
+    await drafted();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByLabelText('Draft')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull();
+  });
+});
+
 describe('session summary help', () => {
   const summary = (props: Partial<React.ComponentProps<typeof SessionSummaryHelp>> = {}) =>
     render(<SessionSummaryHelp campaignId="c1" noteId="n1" beforeWrite={async () => undefined} onAdd={() => undefined} {...props} />);
