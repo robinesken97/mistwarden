@@ -26,6 +26,7 @@ import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } fr
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 
 jest.setTimeout(30000);
 
@@ -50,6 +51,8 @@ let pendingEffectId = '';
 const tokenE = randomUUID();
 let clericId = '';
 let turnCardId = '';
+/** A check asked of token D (services/rollRequests.ts) that waits for its roll, made fresh before each test. */
+let checkId = '';
 /** A disease on token C for affliction.advance, made fresh before each test. */
 let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
@@ -98,6 +101,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
+  'check.close': () => ({ requestId: checkId }),
+  'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
   'effect.accept': () => ({ id: pendingEffectId }),
@@ -147,6 +152,9 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.effect.set': 'atmosphere.effect.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
+  // Token D is the player's too: its player is sent the prompt, and told that it is over.
+  'check.close': 'check.over',
+  'check.request': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
   'effect.accept': 'effects.state',
@@ -206,7 +214,7 @@ async function snapshot(): Promise<string> {
     prisma.mapDrawing.count({ where: { mapId } }),
     prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
   ]);
-  return JSON.stringify({ campaign, map, rolls, drawings, events, combat: getState(campaignId) });
+  return JSON.stringify({ campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -251,7 +259,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), layer: 'token', position: { x: 3, y: 3 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
@@ -279,11 +287,16 @@ beforeEach(async () => {
   clearTurnings();
   await turnUndead(getSocketInstance(), { campaignId, userId: userIds[0], role: 'GM' }, { mapId, tokenId: tokenE }, () => {});
   turnCardId = openTurnCards(campaignId, 'GM')[0].id!;
+  clearRollRequests();
+  const asked = await requestCheck(getSocketInstance(), { campaignId, userId: userIds[0], role: 'GM' }, { targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } });
+  if (!asked.ok) throw new Error(asked.error);
+  checkId = asked.request.requestId;
 });
 
 afterAll(async () => {
   await server.close();
   clearTurnings();
+  clearRollRequests();
   clearState(campaignId);
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });

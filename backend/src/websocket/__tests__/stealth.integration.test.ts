@@ -14,6 +14,7 @@ import { toJson } from '../../utils/prisma-json';
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import * as rollRequests from '../../services/rollRequests';
 import * as stealth from '../../services/stealth';
 import { clearAllStealth, clearStealth, NOT_YOURS, type HiddenAgainst } from '../../services/stealth';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
@@ -223,11 +224,14 @@ describe('a campaign deleted, a server restored', () => {
     const gone = (await prisma.campaign.create({ data: { name: `Gone ${runId}`, ownerId: owner.id, vibeSettings: {} } })).id;
     await prisma.campaignMembership.create({ data: { userId: owner.id, campaignId: gone, role: 'GM', characterIds: [] } });
     const cleared = jest.spyOn(stealth, 'clearStealth');
+    const requests = jest.spyOn(rollRequests, 'clearRollRequests');
     const agent = request.agent(createTestApp());
     expect((await agent.post('/api/auth/login').send({ email: owner.email, password: TEST_PASSWORD })).status).toBe(200);
     expect((await agent.delete(`/api/campaigns/${gone}`)).status).toBe(200);
     expect(cleared).toHaveBeenCalledWith(gone);
+    expect(requests).toHaveBeenCalledWith(gone);
     cleared.mockRestore();
+    requests.mockRestore();
     await cleanupUsers([owner.id]);
   });
 

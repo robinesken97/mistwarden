@@ -889,6 +889,45 @@ export async function assetChangeFactsFor(userId: string): Promise<AssetChangeFa
 }
 
 /**
+ * Whose asset tags a user is sent and may search by (Mistwarden): a GLOBAL
+ * asset's, those of one they uploaded, and those of one in a campaign they
+ * run. The folder names of an imported ZIP are stored as tags, so the rest
+ * can say what the DM has planned. Null for an administrator, who has all.
+ *
+ * mayReadAssetTags asks this of one asset, readableTagsWhere of a query.
+ */
+interface AssetTagReader {
+  userId: string;
+  runs: readonly string[];
+}
+
+/** A user's AssetTagReader; `known` is their assetChangeFactsFor, where it has been read already. */
+export async function assetTagReaderFor(userId: string, isAdmin: boolean, known?: AssetChangeFacts): Promise<AssetTagReader | null> {
+  if (isAdmin) return null;
+  const roles = known?.roles ?? (await assetChangeFactsFor(userId)).roles;
+  return { userId, runs: [...roles].flatMap(([campaignId, role]) => (role === 'GM' ? [campaignId] : [])) };
+}
+
+function mayReadAssetTags(asset: Pick<AssetAccessFacts, 'scope' | 'uploadedById' | 'campaignId'>, reader: AssetTagReader | null): boolean {
+  return !reader || asset.scope === 'GLOBAL' || asset.uploadedById === reader.userId
+    || (asset.campaignId !== null && reader.runs.includes(asset.campaignId));
+}
+
+/** The asset as the reader is sent it: with an empty list where its tags are not theirs to read. */
+export function withReadableTags<T extends Pick<AssetAccessFacts, 'scope' | 'uploadedById' | 'campaignId'> & { tags: string[] }>(
+  asset: T,
+  reader: AssetTagReader | null
+): T {
+  return mayReadAssetTags(asset, reader) ? asset : { ...asset, tags: [] };
+}
+
+/** The assets whose tags the reader may search by, as a filter. */
+export function readableTagsWhere(reader: AssetTagReader | null): Prisma.AssetWhereInput {
+  if (!reader) return {};
+  return { OR: [{ scope: 'GLOBAL' }, { uploadedById: reader.userId }, { campaignId: { in: [...reader.runs] } }] };
+}
+
+/**
  * Whether a document has been shared with a campaign this user belongs to.
  *
  * A document is private to its uploader until a GM links it to a campaign, and

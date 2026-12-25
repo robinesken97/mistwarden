@@ -409,7 +409,7 @@ describe('creatureActionRequest', () => {
     const built = creatureActionRequest(gm, breath, ['a', 'b']);
     expect(built).toEqual({
       ok: true, notCarried: [],
-      request: { kind: 'save', mapId: 'map-1', actorTokenId: 'tok-boss', targetTokenIds: ['a', 'b'], ability: 'dex', dc: 17, damage: { expression: '16d6', parts: [{ expression: '16d6', type: 'fire' }] }, onSuccess: 'half' },
+      request: { kind: 'save', mapId: 'map-1', actorTokenId: 'tok-boss', targetTokenIds: ['a', 'b'], ability: 'dex', dc: 17, damage: { expression: '16d6', parts: [{ expression: '16d6', type: 'fire' }] }, onSuccess: 'half', action: { name: breath.name } },
     });
     const stun = creatureActionRequest(gm, { name: 'Gaze', description: 'One creature must succeed on a DC 13 Wisdom saving throw or be frightened until the end of its next turn.' }, ['a']);
     expect(stun).toMatchObject({ ok: true, request: { ability: 'wis', dc: 13 }, notCarried: ['What a failed save does besides damage (frightened) is not carried'] });
