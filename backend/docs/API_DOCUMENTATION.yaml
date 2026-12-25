@@ -4750,7 +4750,7 @@ paths:
                       items: { type: array, maxItems: 100, items: { type: object }, description: '`{ itemId, quantity?, bonus?, baseItemId? }` from the Item Library, or `{ name, quantity?, value? }`.' }
       responses:
         '200':
-          description: `message` and `characterIds`.
+          description: '`message` and `characterIds`.'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -18001,7 +18001,7 @@ paths:
                   items: { type: object }
       responses:
         '200':
-          description: `sourceTag`, `source`, `edition`, `dryRun`, `counts` (`imported`, `updated`, `unchanged`, `deleted`) and `missing`, the references that lead to no stored table.
+          description: '`sourceTag`, `source`, `edition`, `dryRun`, `counts` (`imported`, `updated`, `unchanged`, `deleted`) and `missing`, the references that lead to no stored table.'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
