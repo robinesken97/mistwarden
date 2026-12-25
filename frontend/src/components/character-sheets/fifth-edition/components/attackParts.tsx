@@ -15,7 +15,7 @@ import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import { attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
+import { UNARMED_STRIKE, attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
@@ -85,12 +85,12 @@ export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damage
 
 /**
  * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
- * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon attack (a thrown melee weapon's row is its melee attack),
+ * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon (a thrown one's row is its melee attack; an unarmed strike is no weapon),
  * Rage a melee weapon attack made with Strength. By the base name, so "Sneak Attack (2d6)" is Sneak Attack.
  */
-export const addableRiders = (a: Pick<DerivedAttack, 'properties' | 'range' | 'riders' | 'ability'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) => {
+export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'range' | 'riders' | 'ability'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) => {
   const name = baseFeatureName(o.name);
-  return (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || attackFits(a, 'melee')) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
+  return (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
 });
 
 /** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hunter's Mark) and is not running: the "Cast" row of the weapon's block. */

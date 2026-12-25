@@ -111,6 +111,20 @@ describe('Attacks', () => {
     expect(roll.damage.mock.lastCall![0]).toBe('2d6+3');
   });
 
+  it('has Improved Divine Smite on from the start, and keeps it off once it is switched off', async () => {
+    draw({ start: { ...paladin, featuresAndTraits: [{ name: 'Improved Divine Smite', description: '', ...srdFeatureBlocks('Improved Divine Smite') }] } as FifthEditionCharacterData });
+    const smite = () => screen.getByRole('switch', { name: 'Improved Divine Smite on Longsword' });
+    expect(smite()).toBeChecked();
+    expect(screen.queryByRole('switch', { name: 'Improved Divine Smite on Unarmed Strike' })).toBeNull();
+    await userEvent.click(button('Roll Longsword: damage 1d8+3+1d8'));
+    await userEvent.click(smite());
+    expect(smite()).not.toBeChecked();
+    await userEvent.click(button('Roll Longsword: damage 1d8+3'));
+    expect(smite()).not.toBeChecked();
+    await userEvent.click(smite());
+    button('Roll Longsword: damage 1d8+3+1d8');
+  });
+
   it('spends the smite slot with the damage roll, not with the switch', async () => {
     draw({ start: paladin });
     await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));

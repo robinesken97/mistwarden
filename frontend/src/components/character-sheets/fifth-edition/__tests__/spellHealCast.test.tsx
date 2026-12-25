@@ -19,13 +19,16 @@ const DOOR = { id: 'd', name: 'Dimension Door', level: 4, school: 'Conjuration',
 const STRIKE = { id: 'f', name: 'Flame Strike', level: 5, school: 'Evocation', classes: ['Cleric'], damage: '4d6 fire; 4d6 radiant' };
 const SPIRITS = { id: 's', name: 'Spirit Guardians', level: 3, school: 'Conjuration', classes: ['Cleric'], damage: '3d8 radiant; 3d8 necrotic' };
 const SPRAY = { id: 'p', name: 'Prismatic Spray', level: 7, school: 'Evocation', classes: ['Cleric'], damage: '10d6 fire; 10d6 acid; 10d6 lightning; 10d6 poison; 10d6 cold' };
+// Invented rows whose own noCastDamage flag says so (no SRD name the app knows).
+const LATENT = { id: 'l', name: 'Twin Blast', level: 1, school: 'Evocation', classes: ['Cleric'], damage: '4d6 force', higherLevel: '1d6', noCastDamage: true };
+const MEND = { id: 'm', name: 'Slow Mend', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8', noCastDamage: true };
 const HARM = { id: 'x', name: 'Harm', level: 6, school: 'Necromancy', classes: ['Cleric'], damage: '14d6 necrotic' };
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'x' ? HARM : row.librarySpellId === 'f' ? STRIKE : row.librarySpellId === 's' ? SPIRITS : row.librarySpellId === 'p' ? SPRAY : row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
+  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'l' ? LATENT : row.librarySpellId === 'm' ? MEND : row.librarySpellId === 'x' ? HARM : row.librarySpellId === 'f' ? STRIKE : row.librarySpellId === 's' ? SPIRITS : row.librarySpellId === 'p' ? SPRAY : row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
 }));
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -149,6 +152,17 @@ describe('casting a healing spell', () => {
     pick(5);
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 5 }));
     expect(cast.mock.calls[0][0].damage).toBeUndefined();
+  });
+  it('a row flagged noCastDamage shows no damage in a slot\'s row and rolls none with a higher slot', () => {
+    const { cast } = open([], { spells: [{ name: 'Twin Blast', level: 1, prepared: true, librarySpellId: 'l' }], slots: { 2: { total: 1, expended: 0 } }, name: 'Twin Blast' });
+    expect(row(2)).not.toHaveTextContent('5d6');
+    pick(2);
+    expect(cast.mock.calls[0][0].damage).toBeUndefined();
+  });
+  it('a row flagged noCastDamage rolls no heal with the cast, also where Spell slots on cast is auto', () => {
+    const { cast } = open([], { spells: [{ name: 'Slow Mend', level: 1, prepared: true, librarySpellId: 'm' }], name: 'Slow Mend' });
+    pick(2);
+    expect(cast.mock.calls[0][0].heal).toBeUndefined();
   });
   it.each(['Phantasmal Killer', 'Flame Blade', 'Faithful Hound', 'Delayed Blast Fireball'])('%s deals its damage after the cast, never with it', (name) => {
     expect(NO_DAMAGE_ON_CAST.has(name)).toBe(true);

@@ -1726,10 +1726,57 @@ function classNames(data: unknown): string[] {
 /** Whether the sheet has a class, by name, at any level: a class level or the whole class line. */
 export const sheetHasClass = (data: unknown, className: string): boolean => classNames(data).includes(className.trim().toLowerCase());
 
-/** One class on the sheet with its level. */
+/** How many spells a class prepares: `ability`'s modifier plus the class level, or plus half of it rounded down; at least one. */
+export interface PreparedRule {
+  ability: FifthEditionAbilityName;
+  level: 'full' | 'half';
+}
+
+/**
+ * How a class of the library casts where the name tables here do not say it:
+ * written onto the sheet's class as the level-up or the builder takes a level
+ * (classCastingOf), so every reader of the sheet has it, on the server too.
+ */
+export interface ClassCasting {
+  casterKind: CasterKind;
+  spellcastingAbility?: FifthEditionAbilityName;
+  preparedSpells?: PreparedRule;
+}
+
+/** One class on the sheet with its level, and its own casting where the sheet keeps it. */
 export interface ClassLevel {
   name: string;
   level: number;
+  casting?: ClassCasting;
+}
+
+const isAbilityName = (value: unknown): value is FifthEditionAbilityName => FIFTH_EDITION_ABILITY_NAMES.includes(value as FifthEditionAbilityName);
+
+/** `casting` of a stored class; undefined where it has none that reads. */
+function readClassCasting(raw: unknown): ClassCasting | undefined {
+  const c = recOf(raw);
+  if (!CASTER_KINDS.includes(c.casterKind as CasterKind)) return undefined;
+  const p = recOf(c.preparedSpells);
+  return {
+    casterKind: c.casterKind as CasterKind,
+    ...(isAbilityName(c.spellcastingAbility) ? { spellcastingAbility: c.spellcastingAbility } : {}),
+    ...(isAbilityName(p.ability) && (p.level === 'full' || p.level === 'half') ? { preparedSpells: { ability: p.ability, level: p.level } } : {}),
+  };
+}
+
+/**
+ * What a class row of the library says of its casting, as the sheet keeps it:
+ * only for a row with a prepared count of its own or of the kind `half-up`.
+ * Undefined for any other, which the sheet reads by the class's name as before.
+ */
+export function classCastingOf(row: { casterKind: CasterKind; spellcastingAbility?: string; preparedSpells?: { ability?: string; level: 'full' | 'half' } }): ClassCasting | undefined {
+  const own = row.preparedSpells;
+  if (row.casterKind === 'none' || (row.casterKind !== 'half-up' && !own)) return undefined;
+  return readClassCasting({
+    casterKind: row.casterKind,
+    spellcastingAbility: row.spellcastingAbility,
+    ...(own ? { preparedSpells: { ability: own.ability ?? row.spellcastingAbility, level: own.level } } : {}),
+  });
 }
 
 /**
@@ -1742,7 +1789,8 @@ export function sheetClassLevels(data: unknown): ClassLevel[] {
   const kept = Array.isArray(sheet.classes)
     ? sheet.classes.flatMap((raw) => {
         const c = recOf(raw);
-        return typeof c.name === 'string' && c.name.trim() && typeof c.level === 'number' && c.level > 0 ? [{ name: c.name.trim(), level: Math.floor(c.level) }] : [];
+        const casting = readClassCasting(c.casting);
+        return typeof c.name === 'string' && c.name.trim() && typeof c.level === 'number' && c.level > 0 ? [{ name: c.name.trim(), level: Math.floor(c.level), ...(casting ? { casting } : {}) }] : [];
       })
     : [];
   if (kept.length > 0) return kept;
@@ -2010,14 +2058,21 @@ export function srdArmorByName(name: string): ItemArmor | undefined {
  * level; Wizard: Intelligence modifier + wizard level; Paladin: Charisma
  * modifier + half the paladin level, rounded down. Each "(minimum of one
  * spell)". Domain, oath and other always-prepared spells "don't count against"
- * it, and a cantrip is never prepared.
+ * it, and a cantrip is never prepared. A class with a prepared count of its
+ * own (ClassCasting) goes by that, whatever its name.
  */
-const PREPARED_CASTERS: Record<string, { name: string; ability: string; half: boolean }> = {
-  cleric: { name: 'Cleric', ability: 'wisdom', half: false },
-  druid: { name: 'Druid', ability: 'wisdom', half: false },
-  wizard: { name: 'Wizard', ability: 'intelligence', half: false },
-  paladin: { name: 'Paladin', ability: 'charisma', half: true },
+const PREPARED_CASTERS: Record<string, PreparedRule & { name: string }> = {
+  cleric: { name: 'Cleric', ability: 'wisdom', level: 'full' },
+  druid: { name: 'Druid', ability: 'wisdom', level: 'full' },
+  wizard: { name: 'Wizard', ability: 'intelligence', level: 'full' },
+  paladin: { name: 'Paladin', ability: 'charisma', level: 'half' },
 };
+
+/** How a class of the sheet prepares: by its own count, else by its name; undefined for one that does not. */
+function preparedRule(c: Pick<ClassLevel, 'name' | 'casting'>): (PreparedRule & { name: string }) | undefined {
+  const own = c.casting?.preparedSpells;
+  return own ? { ...own, name: c.name } : PREPARED_CASTERS[c.name.toLowerCase()];
+}
 
 /** SRD 5.1: these classes know their spells ("Spells Known") and prepare none; the Ranger's SRD text is the same. */
 const KNOWN_CASTERS = ['bard', 'sorcerer', 'warlock', 'ranger'];
@@ -2040,10 +2095,10 @@ export interface PreparedMax {
 }
 
 /** The number of spells a class prepares, with its terms, minimum one. */
-function preparedByClass(data: unknown, className: string, level: number): BreakdownTerm[] {
-  const rule = PREPARED_CASTERS[className.toLowerCase()];
+function preparedByClass(data: unknown, rule: PreparedRule & { name: string }, level: number): BreakdownTerm[] {
+  const half = rule.level === 'half';
   const terms: BreakdownTerm[] = [
-    { label: `${rule.half ? 'Half ' : ''}${rule.name} level`, amount: rule.half ? Math.floor(level / 2) : level },
+    { label: `${half ? 'Half ' : ''}${rule.name} level`, amount: half ? Math.floor(level / 2) : level },
     abilityTermOf(rule.ability, sheetAbilityModifier(data, rule.ability)),
   ];
   const total = sum(terms);
@@ -2061,10 +2116,10 @@ function preparedByClass(data: unknown, className: string, level: number): Break
 export function fifthEditionPreparedMax(data: unknown, edition?: string): PreparedMax {
   const sheet = recOf(data);
   const classes = sheetClassLevels(data);
-  const prepared = classes.filter((c) => c.name.toLowerCase() in PREPARED_CASTERS);
+  const prepared = classes.flatMap((c) => { const rule = preparedRule(c); return rule ? [{ ...c, rule }] : []; });
   const known = classes.some((c) => KNOWN_CASTERS.includes(c.name.toLowerCase()));
   const second = edition === '2024';
-  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.name, c.level))) : null;
+  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.rule, c.level))) : null;
   const mode: StatMode = sheet.preparedMaxMode === 'manual' || !computed ? 'manual' : 'computed';
   const typed = typeof sheet.preparedMax === 'number' && Number.isFinite(sheet.preparedMax) ? sheet.preparedMax : undefined;
   // SRD 5.1 and 5.2, "Multiclassing", Spellcasting: "for each class individually, as if you were a single-classed member of that class".
@@ -2072,7 +2127,7 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   const byClass = computed && rows.some((r) => typeof r.class === 'string' && r.class.trim())
     ? prepared.map((c) => ({
       name: c.name,
-      max: sum(preparedByClass(data, c.name, c.level)),
+      max: sum(preparedByClass(data, c.rule, c.level)),
       prepared: rows.filter((r) => typeof r.class === 'string' && r.class.trim().toLowerCase() === c.name.toLowerCase()
         && countsAsPrepared(r as { level: number; prepared?: boolean; alwaysPrepared?: boolean })).length,
     }))
@@ -2093,10 +2148,10 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
 export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
   if (edition === '2024') return true;
   const own = rowClass?.trim().toLowerCase();
-  const classes = sheetClassLevels(data).map((c) => c.name.toLowerCase());
-  const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c));
-  const from = own ? [own] : listed.length ? listed : classes;
-  return from.length > 0 && from.every((c) => c in PREPARED_CASTERS);
+  const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data);
+  const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c.name.toLowerCase()));
+  const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : classes;
+  return from.length > 0 && from.every((c) => !!preparedRule(c));
 }
 
 /** A spell that counts toward the maximum: a levelled spell marked prepared, not one that is always prepared. */
@@ -2123,12 +2178,14 @@ export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean
 //
 // Neither SRD has a third caster, nor a half caster that counts its levels
 // rounded up in SRD 5.1: both multiclass texts name only the five full
-// casters and the Paladin and Ranger. The third caster here is a generic
-// kind for a class the library calls one (an imported book's), and its
-// numbers are a convention, marked where they are used.
+// casters and the Paladin and Ranger. The third caster and the half caster
+// that rounds up (`half-up`) here are generic kinds for a class the library
+// calls one (an imported book's), and their numbers are a convention, marked
+// where they are used.
 
 /** How a class casts: its own table's shape (backend validators/classes.ts ClassProgressionSchema). */
-export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
+export const CASTER_KINDS = ['full', 'half', 'half-up', 'third', 'pact', 'none'] as const;
+export type CasterKind = (typeof CASTER_KINDS)[number];
 
 /** The edition whose slot rules apply: the campaign's, 2014 where it says none. */
 export type SlotEdition = '2014' | '2024';
@@ -2189,7 +2246,7 @@ export const HALF_CASTER_SPELL_SLOTS_2014: readonly (readonly number[])[] = [
   [4, 3, 3, 3, 2],
 ];
 
-/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. */
+/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. Also a `half-up` caster's in both editions: the full table at half the level, rounded up. */
 export const HALF_CASTER_SPELL_SLOTS_2024: readonly (readonly number[])[] = [
   [2],
   [2],
@@ -2272,10 +2329,11 @@ const tableRow = (table: readonly (readonly number[])[], level: number) => table
 /**
  * Whether a class at its level has the Spellcasting feature (Pact Magic is
  * not it). A full caster from 1st level; a half caster from 2nd in SRD 5.1 and
- * from 1st in SRD 5.2 (each class's table); a third caster from 3rd (no SRD).
+ * from 1st in SRD 5.2 (each class's table); a half caster that rounds up from
+ * 1st in both, a third caster from 3rd (no SRD for either).
  */
 export function hasSpellcastingFeature(c: CasterClass, edition: SlotEdition): boolean {
-  if (c.kind === 'full') return c.level >= 1;
+  if (c.kind === 'full' || c.kind === 'half-up') return c.level >= 1;
   if (c.kind === 'half') return c.level >= (edition === '2024' ? 1 : 2);
   return c.kind === 'third' && c.level >= 3;
 }
@@ -2285,22 +2343,23 @@ export function singleClassSpellSlots(c: CasterClass, edition: SlotEdition): num
   if (!hasSpellcastingFeature(c, edition)) return nineSlots(undefined);
   const table = c.kind === 'full' ? FULL_CASTER_SPELL_SLOTS
     : c.kind === 'third' ? THIRD_CASTER_SPELL_SLOTS
-      : edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
+      : c.kind === 'half-up' || edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
   return nineSlots(tableRow(table, c.level));
 }
 
 /**
  * The level the Multiclass Spellcaster table is read at: all levels of a full
  * caster, half a half caster's rounded down (SRD 5.1) or up (SRD 5.2), each
- * class on its own; a third caster's third rounded down (no SRD: the
- * convention for one). Warlock levels never count. Only classes with the
+ * class on its own; a `half-up` caster's half rounded up in both, a third
+ * caster's third rounded down (no SRD: the conventions for them). Warlock levels never count. Only classes with the
  * Spellcasting feature count.
  */
 export function multiclassCasterLevel(classes: readonly CasterClass[], edition: SlotEdition): number {
   return classes.filter((c) => hasSpellcastingFeature(c, edition)).reduce((total, c) => total + (
     c.kind === 'full' ? c.level
-      : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
-        : Math.floor(c.level / 3)
+      : c.kind === 'half-up' ? Math.ceil(c.level / 2)
+        : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
+          : Math.floor(c.level / 3)
   ), 0);
 }
 

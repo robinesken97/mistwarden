@@ -8,7 +8,7 @@ import { addableRiders } from '@/components/character-sheets/fifth-edition/compo
 import { riderState } from '@/components/sheet/tab-sheet/fight/model';
 import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
 import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
-import { addFeaturesWithUses } from '@/utils/featureUses';
+import { addFeaturesWithUses, knownFeatureUses } from '@/utils/featureUses';
 import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
 import { addEffect } from '@/utils/sheetMechanics';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
@@ -39,6 +39,9 @@ describe('damage riders', () => {
     expect(addableRiders(attack('Longsword'), paladin).map((o) => o.name)).toEqual(['Divine Smite', 'Improved Divine Smite', 'Lifedrinker', 'Rage']);
     expect(on('Longsword')).toEqual(['Improved Divine Smite']);
     expect(on('Longbow')).toEqual([]);
+    // "A melee weapon": a fist is none, so neither smite is offered on it.
+    expect(on('Unarmed Strike')).toEqual([]);
+    expect(addableRiders(attack('Unarmed Strike'), paladin).map((o) => o.name)).toEqual(['Lifedrinker', 'Rage']);
   });
 
   it('a pick by hand stands: one taken off stays off, one added is not doubled', () => {
@@ -78,6 +81,10 @@ describe('a rage that starts', () => {
 describe('Rage at level 20', () => {
   const at = (classLevel: number, rages: string) => ({ className: 'Barbarian', classLevel, columns: { Rages: rages } });
   const rage = (max: number) => ({ name: 'Rage', description: '', uses: { max, used: 3, recharge: 'long' as const } });
+  it('is added without a count at 20, whatever the table says, and with 6 at 19', () => {
+    expect(['6', 'Unlimited'].map((rages) => knownFeatureUses('Rage', at(20, rages)))).toEqual([undefined, undefined]);
+    expect(knownFeatureUses('Rage', at(19, '6'))).toEqual({ max: 6, used: 0, recharge: 'long' });
+  });
   it('loses its count, a count typed by hand stays', () => {
     expect(addFeaturesWithUses([rage(6)], [], at(19, '6'), at(20, 'Unlimited'))[0]).toEqual({ name: 'Rage', description: '' });
     expect(addFeaturesWithUses([rage(9)], [], at(19, '6'), at(20, 'Unlimited'))[0]).toEqual(rage(9));

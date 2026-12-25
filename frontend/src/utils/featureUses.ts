@@ -77,9 +77,10 @@ export { baseFeatureName };
 /** What one tracker stands for: the base name, or the whole name for a feature whose parenthesis names another one ("Mystic Arcanum (7th level)"). */
 const trackerKey = (name: string) => (knownUses(name)?.distinct ? name.trim().toLowerCase() : baseFeatureName(name));
 
-/** The uses a known feature starts with, none spent; undefined for any other or a count the context lacks. */
+/** The uses a known feature starts with, none spent; undefined for any other, a count the context lacks or one that is unlimited (Rage at 20th level). */
 export function knownFeatureUses(name: string, ctx: UsesContext = {}): FeatureUses | undefined {
   const rule = knownUses(name);
+  if (usesUnlimited(rule, contextSheet(ctx))) return undefined;
   const max = rule && (classLevelUses(rule.max, contextSheet(ctx)) ?? namedUsesCount(name) ?? knownMax(rule, ctx));
   return rule && max && max > 0 ? { max, used: 0, recharge: rule.recharge } : undefined;
 }

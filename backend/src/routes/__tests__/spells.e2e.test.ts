@@ -155,6 +155,16 @@ describe('the instance\'s own spells, /api/spells', () => {
     expect(await prisma.spellTemplate.findUnique({ where: { id: made.body.id } })).toBeNull();
   });
 
+  it('read a changed description again, and keep what the row holds when the same one is sent', async () => {
+    const description = 'A creature takes 3d8 fire damage.';
+    const made = await admin.agent.post('/api/spells').send({ name: `Kept Flags ${run}`, level: 1, description, noCastDamage: true, damageAddsUp: true, scaledDamage: 'fire' });
+    expect(made.body).toMatchObject({ damage: '3d8 fire', noCastDamage: true, damageAddsUp: true, scaledDamage: 'fire' });
+    expect((await admin.agent.put(`/api/spells/${made.body.id}`).send({ description, level: 2 })).body).toMatchObject({ noCastDamage: true, damageAddsUp: true, scaledDamage: 'fire' });
+    const read = await admin.agent.put(`/api/spells/${made.body.id}`).send({ description: 'A creature takes 4d8 fire damage.' });
+    expect(read.body).toMatchObject({ damage: '4d8 fire', noCastDamage: null, scaledDamage: null });
+    await admin.agent.delete(`/api/spells/${made.body.id}`);
+  });
+
   it('keep the class lists they are given, once each, and show them in the list', async () => {
     const made = await admin.agent.post('/api/spells').send({ name: `Frost Hymn ${run}`, level: 1, classes: ['Bard', 'bard', ' Cleric '] });
     expect(made.status).toBe(201);

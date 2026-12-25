@@ -221,6 +221,25 @@ describe('feats', () => {
     ]);
     expect(() => readOptionMarkdown('feat', file, { onlyUnderHeading: 'Nowhere' })).toThrow(HeadingNotFoundError);
   });
+
+  it.each([
+    ['*Prerequisite: Lamplighter (guild)*', 'Lamplighter (guild)'],
+    ['**Prerequisite:** Lamplighter (guild)', 'Lamplighter (guild)'],
+    ['*(Prerequisite: Lamplighter)*', 'Lamplighter'],
+    ['*(Prerequisite: Lamplighter (guild))*', 'Lamplighter (guild)'],
+  ])('keeps the bracket a prerequisite ends in: %s', (line, prerequisite) => {
+    const [feat] = entries(readOptionMarkdown('feat', `## Lantern Ward\n${line}\nYou keep a lamp lit.`));
+    expect(CreateFeatSchema.parse(feat.entry).data).toEqual({ prerequisite });
+  });
+
+  it('warns where almost no heading reads as a feat, on the first entry, and refuses nothing', () => {
+    const chapter = (name: string) => `## ${name}\nRules about ${name}.`;
+    const marked = '## Lantern Ward\n*Prerequisite: Wisdom 13 or higher*\nYou keep a lamp lit.';
+    const warned = (file: string[]) => entries(readOptionMarkdown('feat', file.join('\n'))).map((e) => e.warnings.filter((w) => w.includes('holds feats')));
+    expect(warned([chapter('Travel'), chapter('Rest'), chapter('Weather'), marked])).toEqual([['3 of 4 entries have neither a prerequisite nor an ability increase: check that this file holds feats'], [], [], []]);
+    expect(warned([chapter('Travel'), chapter('Rest'), marked])).toEqual([[], [], []]);
+    expect(warned([chapter('Travel'), chapter('Rest')])).toEqual([[], []]);
+  });
 });
 
 // Added for Mistwarden on 2026-12-18.
