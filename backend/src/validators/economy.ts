@@ -13,8 +13,8 @@ const id = z.string().min(1).max(100);
 /** The standard actions of SRD 5.1 that take no attack roll. Grapple and Shove are contests (contest.start). */
 export const STANDARD_ACTIONS = ['dash', 'disengage', 'dodge', 'help', 'hide', 'ready', 'search', 'useObject'] as const;
 export type StandardAction = (typeof STANDARD_ACTIONS)[number];
-/** What else `economy.use` takes that is no action: standing up from prone (half the speed, from the movement). */
-export const MOVE_ACTIONS = ['standUp'] as const;
+/** What else `economy.use` takes that is no action: standing up from prone (half the speed, from the movement), and Action Surge (the action free again, once a turn; its use is the sheet's to spend). */
+export const MOVE_ACTIONS = ['standUp', 'actionSurge'] as const;
 
 /** The longest trigger Ready stores. */
 export const READY_TRIGGER_MAX = 200;
@@ -46,7 +46,8 @@ export const EQUIP_COUNT_MAX = 20;
 /**
  * `economy.set`: the economy by hand; `readied: null` drops a readied action; `moving` the kind of move (null: not
  * chosen). `surprised` is the combatant's, not the turn's, and the DM's alone to set (services/turnEconomy.ts).
- * `undo` takes the last Dash or Disengage back; `of` is how many the sender saw, so it happens once.
+ * `undo` with `event` takes back what the attack or cast of that combat event took (services/turnCosts.ts giveBack); the event itself stands.
+ * Else `undo` takes the last Dash or Disengage back; `of` is how many the sender saw, so it happens once.
  * With `slot` (the bonus action field tapped) it is the one that marked it, and where that one was walked with already
  * the slot alone is freed.
  */
@@ -64,7 +65,10 @@ export const EconomySetSchema = z.object({
     surprised: z.boolean().optional(),
     /** This turn's free weapon changes made (economy.equip counts them); by hand when the table does it itself. */
     weaponChanges: z.number().int().min(0).max(EQUIP_COUNT_MAX).optional(),
-    undo: z.object({ action: z.enum(['dash', 'disengage']), of: z.number().int().min(1), slot: z.literal('bonus').optional() }).strict().optional(),
+    undo: z.union([
+      z.object({ action: z.enum(['dash', 'disengage']), of: z.number().int().min(1), slot: z.literal('bonus').optional() }).strict(),
+      z.object({ event: id }).strict(),
+    ]).optional(),
   }).strict(),
 }).strict();
 export type EconomySet = z.infer<typeof EconomySetSchema>;

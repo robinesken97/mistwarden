@@ -31,6 +31,7 @@ import {
 import { AREA_LIMITS, AREA_SHAPES } from './areaLimits';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from './diceLimits';
 import { DAMAGE_AMOUNT_MAX, EFFECT_JSON_MAX, EFFECT_TARGETS_MAX } from './effects';
+import { BONUS_ATTACKS } from '../services/turnCosts';
 import { FOLLOW_UP_NOTES_MAX, FOLLOW_UP_TEXT_MAX, FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 
 const id = z.string().min(1).max(100);
@@ -72,8 +73,22 @@ const breakdown = z
 const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict();
 const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional() }).strict();
 
+/** What a cast is made from besides the sheet's prepared spells: none of these asks for a prepared one. */
+export const CAST_FROM = ['ritual', 'item', 'scroll', 'feature'] as const;
+export type CastFrom = (typeof CAST_FROM)[number];
+/**
+ * What any request says of the turn it takes (services/combatCosts.ts), beside what it asks to roll (CombatRequest).
+ * `requestId`: the client's own id of this request; sent again with it, the first answer stands and nothing counts twice.
+ * `spend` false keeps the slot in suggest mode, as for `economy.use`. `castFrom`: checked for a ritual, else the client's word.
+ */
+const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional() };
+/** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `haste`, Haste's extra action pays for it before the action is used up. */
+const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional() };
+export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true }
+
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),
+  ...attackTurnFields,
   mapId: id,
   actorTokenId: id,
   targetTokenId: id,
@@ -108,6 +123,7 @@ const area = z.object({
 
 const CombatSaveRequestSchema = z.object({
   kind: z.literal('save'),
+  ...turnFields,
   mapId: id,
   actorTokenId: id.nullable(),
   targetTokenIds: tokenIds,
@@ -125,7 +141,7 @@ const CombatSaveRequestSchema = z.object({
   .refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' })
   .refine((r) => !r.abilities || r.abilities.includes(r.ability), { error: 'The ability must be one of the abilities' });
 
-const plainRequest = { mapId: id, actorTokenId: id, casting: casting.optional(), secret: z.boolean().optional() };
+const plainRequest = { ...turnFields, mapId: id, actorTokenId: id, casting: casting.optional(), secret: z.boolean().optional() };
 const someTokenIds = tokenIds.refine((ids) => ids.length > 0, { error: 'Pick a target first' });
 const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression }).strict(), spell: spell.optional() }).strict();
 const CombatEffectRequestSchema = z.object({ kind: z.literal('effect'), ...plainRequest, targetTokenIds: someTokenIds, spell }).strict();
@@ -305,8 +321,11 @@ export const CombatEventSchema = z.object({
 // ---- Kept in step with rules/effects/combatEvent.ts at compile time ----
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-/** The request schema takes exactly what the client's type sends. */
-export const requestInStep: Same<z.infer<typeof CombatRequestSchema>, CombatRequest> = true;
+/** The request without what it says of the turn. */
+type Rolled<T> = T extends unknown ? Omit<T, keyof TurnFields> : never;
+/** The request schema takes exactly what the client's type sends, and what a request says of its turn. */
+export const requestInStep: Same<Rolled<z.infer<typeof CombatRequestSchema>>, CombatRequest> = true;
+export const turnFieldsInStep: z.infer<typeof CombatRequestSchema> extends TurnFields ? true : false = true;
 export const answerInStep: Same<z.infer<typeof CombatSaveAnswerSchema>, CombatSaveAnswer> = true;
 export const damageAnswerInStep: Same<z.infer<typeof CombatDamageAnswerSchema>, CombatDamageAnswer> = true;
 /** What a stored event reads back as is a CombatEvent. */

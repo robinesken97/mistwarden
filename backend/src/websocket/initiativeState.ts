@@ -76,6 +76,41 @@ export interface TurnEconomy {
   weaponChanges?: number;
   /** Each Dash and Disengage taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
   taken?: TakenMove[];
+  /**
+   * The Attack action under way (services/turnCosts.ts): the weapon attacks still to make and how many it gave, both null
+   * where a stat block's Multiattack does not say. Still there at 0 left; gone with the next turn start. `second`: it is
+   * the additional action of Action Surge.
+   */
+  attacks?: { left: number | null; of: number | null; second?: true };
+  /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
+  bonusAttacks?: { left: number; of: number };
+  /** The extra action of Haste is used this turn. */
+  hasteUsed?: true;
+  /** Action Surge used this turn: `action` was free again. */
+  surged?: true;
+  /** Each attack and cast counted this turn, in order: what the rules of a later one ask for, and what taking one back gives back (economy.set `undo`). */
+  paid?: PaidAct[];
+}
+
+/** One attack or cast counted on the turn. */
+export interface PaidAct {
+  /** The combat event's id (a grapple's or shove's: the contest's). */
+  id: string;
+  /** What it took: an attack of the action, the action itself, the bonus action or an attack of it, Haste's action, the reaction. Absent where nothing was left to take, or its player kept the slot. */
+  took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
+  /** What it took is of Action Surge's additional action. */
+  second?: true;
+  /** A weapon attack made with the Attack action (Haste's too), so a bonus attack may follow. */
+  attack?: true;
+  /** That attack was with a light melee weapon (two-weapon fighting). */
+  light?: true;
+  /** That attack was an unarmed strike or with a monk weapon (Martial Arts). */
+  monk?: true;
+  /** A spell: cast with a bonus action, a cantrip with a casting time of 1 action, or any other. */
+  spell?: 'bonus' | 'cantrip' | 'other';
+  /** The cast's group of attacks, and how many of its rays are still to roll where the spell says how many it has. */
+  group?: string;
+  rays?: number;
 }
 
 /** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
@@ -87,9 +122,12 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for, the count of free weapon changes and what a Dash cost: the table sees the action spent, not the plan. */
+/** The economy without what a readied action waits for, the count of free weapon changes, what a Dash cost and the attacks counted: the table sees the action spent, not the plan nor how many attacks a creature has. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
-  const { readied: _readied, weaponChanges: _weaponChanges, taken: _taken, ...rest } = economy;
+  const {
+    readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
+    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, paid: _paid, ...rest
+  } = economy;
   return rest;
 }
 

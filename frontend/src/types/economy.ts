@@ -39,6 +39,43 @@ export interface TurnEconomy {
   weaponChanges?: number;
   /** Each Dash and Disengage taken this turn, in order (`economy.set` `undo` takes the last back); the GM and the token's player see it. */
   taken?: TakenMove[];
+  /** The Attack action under way: the weapon attacks still to make ("1 attack") and how many it gave; null where a stat block's Multiattack does not say. `second`: Action Surge's. The GM and the token's player see this and the four below. */
+  attacks?: { left: number | null; of: number | null; second?: true };
+  /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
+  bonusAttacks?: { left: number; of: number };
+  /** The extra action of Haste is used this turn. */
+  hasteUsed?: true;
+  /** Action Surge used this turn. */
+  surged?: true;
+  /** Each attack and cast counted this turn, in order: `economy.set` `undo: { event: id }` gives back what one took. `rays`: how many of a cast's rays are still to roll. */
+  paid?: PaidAct[];
+}
+
+/** One attack or cast counted on the turn, by its combat event's id. `took` absent: nothing was left to take. */
+export interface PaidAct {
+  id: string;
+  took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
+  second?: true;
+  attack?: true;
+  light?: true;
+  monk?: true;
+  spell?: 'bonus' | 'cantrip' | 'other';
+  group?: string;
+  rays?: number;
+}
+
+/**
+ * What a `combat.request` may say of the turn it takes, beside what it asks to roll (backend validators/combatEvent.ts).
+ * `requestId`: sent again with the same one, the first answer stands and nothing counts twice. `spend` false keeps the slot
+ * in suggest mode. `castFrom`: a cast that asks for no prepared spell. `bonus` and `haste` go with a weapon attack: which
+ * bonus attack it is (an off-hand row is known by its name), and that Haste's extra action pays for it.
+ */
+export interface CombatTurnFields {
+  requestId?: string;
+  spend?: boolean;
+  castFrom?: 'ritual' | 'item' | 'scroll' | 'feature';
+  bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature';
+  haste?: true;
 }
 
 /** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki, and for a Disengage the feet moved and the square stood on when it was taken. */
@@ -55,8 +92,8 @@ export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 
  */
 export interface EconomyUseRequest {
   tokenId: string;
-  /** `standUp`: no action; half the walking speed from the movement, and prone comes off (backend services/turnEconomy.ts). */
-  action: StandardAction | 'standUp';
+  /** `actionSurge`: the action free again, once a turn. `standUp`: no action; half the walking speed from the movement, and prone comes off (backend services/turnEconomy.ts). */
+  action: StandardAction | 'standUp' | 'actionSurge';
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
@@ -76,12 +113,12 @@ export interface EconomySetRequest {
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
     surprised?: boolean;
     /** Take the last Dash or Disengage back and free the slot it marked; `of` is how many there are, so it happens once. */
-    undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' };
+    undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' } | { event: string };
   };
 }
 
 /** `ki`: the move an `undo` took back had cost ki, so it goes back to the sheet. */
-export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true } | { ok: false; error: string };
+export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true; warning?: string } | { ok: false; error: string };
 
 /**
  * `economy.equip`: a change of equipment, charged as the campaign's rules say
