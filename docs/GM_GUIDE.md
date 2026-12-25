@@ -660,6 +660,16 @@ On the token card, a disease or a poison has its next step on its row under **Ef
 
 **Movement** on the card also has **Fly** and **Burrow** for a creature with that speed. A player has them for their own character.
 
+### Placing Summoned and Raised Creatures
+
+In a 5E campaign, a cast of Conjure Animals, Conjure Celestial, Conjure Elemental, Conjure Fey, Conjure Minor Elementals, Conjure Woodland Beings, Animate Dead or Create Undead has **Place creatures** under its line in your log. The caster's right-click menu has it too and then also asks for the spell. Players never see either.
+
+1. Check the slot, then choose how many creatures and which. The window offers what the spell and its slot allow, from the campaign's Creature Library.
+2. Press a square on the map for each. The dashed ring is the spell's range. A square that is out of range, behind a wall or taken is marked in red with the reason. You may still use it. With the keyboard on the map, the arrow keys move a square and Enter takes it.
+3. **Undo last** takes the last square back. **Done** places all of them at once, and only then do the players see them. You may place fewer than the spell allows.
+
+Escape, or the **X** in the bar, drops the choice. The creatures belong to the player who controls the caster's token, and they leave with the spell. A caster who no longer concentrates on a conjuring spell cannot place its creatures.
+
 ### Obscuring a Token's Identity
 
 Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Players see → Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the players' dice log as *Unknown creature* (in yours under its own name, marked *(hidden)*); the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** (on the right-click menu, **Obscure Identity** again) puts everything back.

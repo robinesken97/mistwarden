@@ -260,6 +260,8 @@ export function useAreaChoices() {
 export type AreaChoices = ReturnType<typeof useAreaChoices>;
 
 export interface SpellAreaCardProps {
+  /** Sketch: TriggerFields' row into the rest of a trap's rules. */
+  trapMore?: { line: string; onOpen: () => void };
   campaignId: string | undefined;
   isGM: boolean;
   /** Whether this member may place an area for everyone (utils/drawingRules.ts canDraw). */
@@ -287,7 +289,7 @@ export interface SpellAreaCardProps {
 }
 
 export default function SpellAreaCard({
-  campaignId, isGM, mayDraw, coarsePointer, userId, tokens, config, setConfig, anchored, clearAnchor, snap, setSnap, persist, setPersist, choices, areas, onSpell, onCleared, feetPerSquare = 5,
+  campaignId, isGM, mayDraw, coarsePointer, userId, tokens, config, setConfig, anchored, clearAnchor, snap, setSnap, persist, setPersist, choices, areas, onSpell, onCleared, feetPerSquare = 5, trapMore,
 }: SpellAreaCardProps) {
   const [clearArmed, setClearArmed] = useState(false);
   const sizeLabel = config.shape === 'sphere' || config.shape === 'cylinder' ? 'Radius' : config.shape === 'cube' ? 'Side' : 'Length';
@@ -322,7 +324,7 @@ export default function SpellAreaCard({
           <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature.</Hint>
         </Block>
       )}
-      {trigger && <TriggerFields campaignId={campaignId} choices={choices} />}
+      {trigger && <TriggerFields campaignId={campaignId} choices={choices} more={trapMore} />}
       {!trigger && (<>
       {campaignId && <SpellAreaPicker campaignId={campaignId} chosen={choices.spell} onPick={onSpell} item={choices.fromItem} />}
       <Block>

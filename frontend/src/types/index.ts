@@ -1157,6 +1157,8 @@ export interface Token {
    * to a player only with the mount itself (utils/tokenMask.ts).
    */
   mountedOn?: string | null;
+  /** Mistwarden, 2026-12-25: the spell that summoned it (backend services/summons.ts). Whole for the DM, without the caster for its controller, absent for anyone else. */
+  summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
   /**
    * False: the token gives its controller no sight (a familiar, a mount,
    * someone unconscious); it is still drawn. Absent is true. Sent only to the
@@ -1683,6 +1685,16 @@ export interface CreateTokenRequest {
   visionEnabled?: boolean;
   /** GM only: players who see this obscured token unmasked. */
   revealedTo?: string[];
+}
+
+/** Mistwarden, 2026-12-25: a cast's creatures (POST .../maps/:id/summons). `option` is the place of the choice in the spell's list for the slot (utils/summoning.ts summonOptions). */
+export interface PlaceSummonsRequest {
+  casterCharacterId: string;
+  casterTokenId: string | null;
+  spell: string;
+  slotLevel: number;
+  option: number;
+  tokens: CreateTokenRequest[];
 }
 
 export interface UpdateTokenRequest {
