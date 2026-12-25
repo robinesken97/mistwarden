@@ -166,6 +166,9 @@ export function sheetIsDead(sheet: unknown): boolean {
   return (currentHpInPlay(s?.hp) ?? 1) <= 0 && deathSaveStatus(s?.deathSaves).dead;
 }
 
+/** What healing by a spell or an effect says of a dead creature, after its own name. */
+export const DEAD_HEALS_NOTHING = 'heals nothing: a dead creature regains no hit points';
+
 /** What a player who heals a dead character is told. */
 export const DEAD_NOT_HEALED = 'This character is dead: healing does not bring it back. The DM can revive it.';
 

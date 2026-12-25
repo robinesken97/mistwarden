@@ -7,9 +7,9 @@
 // the server's; backend/src/__tests__/keepInStep.test.ts fails while they differ.
 // ============================================
 
-import type { AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn, TriggerOn } from '@/constants/areaLimits';
+import type { AreaConditionLasts, AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn, TriggerOn } from '@/constants/areaLimits';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
-import type { DamageType } from '@/utils/rules/effects/model';
+import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
 
 /** An area as the server sends it. */
 export interface MapArea {
@@ -41,6 +41,12 @@ export interface MapArea {
   damageType: string | null;
   saveAbility: string | null;
   saveDc: number | null;
+  /** The condition a failed save gives. */
+  condition?: string | null;
+  /** How long it lasts (areaLimits.ts AREA_CONDITION_LASTS), its rounds, and the ability of the save that ends it. */
+  conditionLasts?: string | null;
+  conditionRounds?: number | null;
+  conditionSave?: string | null;
   /** A wall (a line) that blocks sight, or movement. */
   blocksSight: boolean;
   blocksMovement: boolean;
@@ -108,6 +114,11 @@ export interface NewArea {
   movementCost?: number | null;
   /** When its dice are dealt (constants/areaLimits.ts AREA_DAMAGE_WHEN); `enter` by default. */
   damageWhen?: AreaDamageWhen;
+  /** The condition a failed save gives; a spell's from the SRD is filled in by the server where left out. */
+  condition?: EffectCondition | null;
+  conditionLasts?: AreaConditionLasts | null;
+  conditionRounds?: number | null;
+  conditionSave?: AbilityKey | null;
   /** The character whose concentration holds it: the server ends it with that concentration. */
   concentrationOf?: string | null;
   /** `trigger`: the DM's alone; no follow, wall or zone effect. */
@@ -177,7 +188,7 @@ export interface AreaDamageEvent {
   tokenId: string;
   characterId?: string;
   name: string;
-  when: 'enter' | 'turnStart' | 'trigger';
+  when: 'enter' | 'turnStart' | 'trigger' | 'moved' | 'turnEnd' | 'ram' | 'appear';
   mode: 'auto' | 'suggest' | 'manual';
   dice: string;
   damageType: DamageType | null;
@@ -185,6 +196,8 @@ export interface AreaDamageEvent {
   save?: { ability: AbilityKey; dc: number | null; total?: number | null; passed?: boolean | null };
   amount?: number;
   applied: boolean;
+  /** The condition a failed save gives: `dice` is then empty where the area deals none. */
+  condition?: EffectCondition;
 }
 
 /**
@@ -208,6 +221,8 @@ export interface TriggerFiredEvent {
   dice: string | null;
   damageType: DamageType | null;
   save?: { ability: AbilityKey; dc: number | null };
+  /** The condition a failed save gives. */
+  condition?: EffectCondition;
   hidden: boolean;
   onceOnly: boolean;
   mode: 'auto' | 'suggest' | 'manual';

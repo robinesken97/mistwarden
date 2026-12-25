@@ -49,6 +49,7 @@ export const RulesSchema = z.object({
   unseenKillFeatures: z.boolean({ error: 'unseenKillFeatures must be true or false' }).optional(),
   playersPushFreely: z.boolean({ error: 'playersPushFreely must be true or false' }).optional(),
   castInForm: z.boolean({ error: 'castInForm must be true or false' }).optional(),
+  waterCombat: z.boolean({ error: 'waterCombat must be true or false' }).optional(),
   areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
   lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
 }, { error: 'rules must be an object' }).strict();

@@ -60,6 +60,7 @@ import { hitByItem, withTraits } from './damage';
 import { dieGiverName, emitHitPoints, emitToSheetHpReaders, hpMaxBonuses, knownCurrentHp, sheetReadByAll, withConcentrationSaveAsShown, withinMaximum, type HpMaxBonus } from '../../services/sheetHp';
 import { formDamage, formHealing } from '../../utils/rules/transform';
 import { formEnded, formOf, type StoredForm } from '../../services/transform';
+import { endStatesOfUnconscious } from '../../services/unconsciousStates';
 
 /** A form's hit points as `character.hp.updated` carries them beside the character's own; nothing without one. */
 const formHp = (form: StoredForm | null): { form?: { current: number; max: number } } => (form ? { form: { current: form.current, max: form.maximum } } : {});
@@ -452,7 +453,9 @@ async function defendHit(
  * `playersSeeDefenses` is on (off by default); the others are sent the hit
  * points alone.
  */
-async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, characterId: string, more: Record<string, unknown>, defense: HitDefense | null | undefined): Promise<void> {
+async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, characterId: string, more: Record<string, unknown>, defense: HitDefense | null | undefined, /** The change brought it to 0 hit points in play. */ fell: boolean): Promise<void> {
+  // Out of its rage there and then, whoever heals it next (services/unconsciousStates.ts).
+  if (fell) await endStatesOfUnconscious(io, campaignId, { characterId });
   // What follows the hit points (a paladin's aura is gone at 0, services/areaZones.ts) runs beside the send.
   void notifyCharacterChanged(campaignId, characterId);
   if (!defense) {
@@ -535,7 +538,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (!outcome) return false;
   await sendHpUpdated(io, campaignId, character.userId, characterId, {
     ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
-  }, outcome.secret ? null : outcome.defense);
+  }, outcome.secret ? null : outcome.defense, droppedToZero(outcome.before, outcome.hp.current) && !outcome.hp.form);
   if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
     await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
     await sendProposals(io, campaignId, characterId);
@@ -790,7 +793,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const campaignId = socket.campaignId;
       await sendHpUpdated(io, campaignId, character.userId, characterId, {
         ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
-      }, outcome.secret ? null : outcome.defense);
+      }, outcome.secret ? null : outcome.defense, droppedToZero(outcome.before, outcome.hp.current) && !outcome.hp.form);
       if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
         await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
         await sendProposals(io, campaignId, characterId);

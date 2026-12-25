@@ -908,21 +908,22 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
-    let sheetBefore: Prisma.JsonValue = character.data;
-    // Current hit points stay within the maximum the saved sheet leaves (services/sheetHp.ts withinMaximum): exhaustion 4, an
-    // item that raised Constitution taken off. The stored ones are held to it as well, so what the maximum took is no damage below.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) {
-      const { id, gameSystem, campaignId } = character;
-      const bonus = campaignId !== null
-        ? (await hpMaxBonuses(prisma, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0
-        : hpMaxBonus(sheetData);
-      sheetData = withinMaximum(sheetData, bonus);
-      sheetBefore = withinMaximum(sheetBefore, bonus);
-    }
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
+    // Run under the row's lock, in the transaction that writes the sheet: an effect that starts or ends meanwhile changes the
+    // maximum, and what caps its sheet (services/effectFollow.ts) waits for the same lock.
+    // Current hit points stay within the maximum the saved sheet leaves (services/sheetHp.ts withinMaximum): exhaustion 4, an
+    // item that raised Constitution taken off. The stored ones are held to it as well, so what the maximum took is no damage.
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSaveAsShown(sheetBefore, sheetData, capped, isGm);
+    const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
+    const settleHitPoints = async (tx: Prisma.TransactionClient) => {
+      if (!settlesHitPoints) return;
+      const { gameSystem, campaignId } = character;
+      const bonus = campaignId !== null
+        ? (await hpMaxBonuses(tx, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0
+        : hpMaxBonus(sheetData);
+      sheetData = withConcentrationSaveAsShown(withinMaximum(character.data, bonus), withinMaximum(sheetData, bonus), capped, isGm);
+    };
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
@@ -992,13 +993,20 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
-      const { count } = await prisma.character.updateMany({
-        where: {
-          id,
-          updatedAt: new Date(loadedAt),
-          ...(requireApprovalOnWrite ? { levelUpApproved: true } : {}),
-        },
-        data: updateData,
+      const { count } = await prisma.$transaction(async (tx) => {
+        if (settlesHitPoints) {
+          await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
+          await settleHitPoints(tx);
+          updateData.data = toJson(sheetToStore(character.data));
+        }
+        return tx.character.updateMany({
+          where: {
+            id,
+            updatedAt: new Date(loadedAt),
+            ...(requireApprovalOnWrite ? { levelUpApproved: true } : {}),
+          },
+          data: updateData,
+        });
       });
       if (count === 0) {
         return res.status(409).json({
@@ -1008,7 +1016,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
-    } else if (keepsGmNotes || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
+    } else if (keepsGmNotes || settlesHitPoints || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
       // Saved whatever changed in between, so the GM's notes and the
       // conversion record kept are the ones stored at the moment of the
       // write, under the row's lock: a GM's edit or the conversion of the
@@ -1019,6 +1027,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (requireApprovalOnWrite && !fresh.levelUpApproved) {
           return null;
         }
+        await settleHitPoints(tx);
         return tx.character.update({
           where: { id },
           data: data === undefined ? updateData : { ...updateData, data: toJson(sheetToStore(fresh.data)) },

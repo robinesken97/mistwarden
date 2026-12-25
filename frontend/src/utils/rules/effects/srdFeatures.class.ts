@@ -149,6 +149,19 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
   // Ki-Empowered Strikes, from 6th level: unarmed strikes count as magical against resistance and immunity to nonmagical attacks and damage.
+  // "When you hit another creature with a melee weapon attack, you can spend 1 ki point": offered on the hit (model.ts Trigger `cost`), against the ki save DC, until the end of the monk's next turn.
+  'class:monk:stunning strike': {
+    level: 5,
+    effects: [{
+      name: 'Stunning Strike', source: { kind: 'feature', name: 'Stunning Strike' }, modifiers: [],
+      trigger: {
+        on: 'hit', melee: true, cost: { from: ['Ki', 'Ki Points'], amount: 1 },
+        save: { ability: 'con', dc: { sum: [8, { proficiency: true }, { ability: 'wis' }] } },
+        action: { modifiers: [{ kind: 'condition', condition: 'stunned' }] },
+        duration: { rounds: 2 }, hooks: [{ at: 'turnEnd', of: 'source', action: { end: true } }],
+      },
+    }],
+  },
   'class:monk:ki-empowered strikes': {
     level: 6,
     effects: [{ name: 'Ki-Empowered Strikes', source: { kind: 'feature', name: 'Ki-Empowered Strikes' }, modifiers: [{ kind: 'magicStrikes' }] }],

@@ -5,7 +5,7 @@ import { TABLE_RULE_DEFAULTS } from '../../utils/rules/tableRules';
 describe('the table rules in Campaign.rules', () => {
   it('are flat optional keys that a partial setting may carry', () => {
     expect(RulesSchema.parse({})).toEqual({});
-    const all = { restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false };
+    const all = { restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, waterCombat: false };
     expect(RulesSchema.parse(all)).toEqual(all);
     expect(RulesSchema.parse({ restVariant: 'epic' })).toEqual({ restVariant: 'epic' });
     expect(UpdateCampaignSchema.safeParse({ rules: all, trackEncumbrance: true }).success).toBe(true);
@@ -21,7 +21,7 @@ describe('the table rules in Campaign.rules', () => {
   });
 
   it('refuse a value that is no choice', () => {
-    for (const bad of [{ restVariant: 'long' }, { longRestHealing: 'half' }, { levelUpHp: 'max' }, { freeFeatAtLevel1: 'yes' }, { multiclassMinimums: 1 }, { unseenKillFeatures: 'off' }, { encumbrance: 'off' }, { encumbrance: true }, { areaHit: 'corner' }, { areaHit: true }, { lineHit: 'half' }]) {
+    for (const bad of [{ restVariant: 'long' }, { longRestHealing: 'half' }, { levelUpHp: 'max' }, { freeFeatAtLevel1: 'yes' }, { multiclassMinimums: 1 }, { unseenKillFeatures: 'off' }, { waterCombat: 'on' }, { encumbrance: 'off' }, { encumbrance: true }, { areaHit: 'corner' }, { areaHit: true }, { lineHit: 'half' }]) {
       expect(RulesSchema.safeParse(bad).success).toBe(false);
     }
   });

@@ -70,6 +70,11 @@ describe('exhaustion 4 halves the hit point maximum', () => {
     expect(max(sheet({ exhaustionLevel: 4, hp: { maximum: 1, current: 1, temporary: 0 } }))).toBe(1);
   });
 
+  it('is where damage counts from on a sheet stored above it: 73 with 7 temporary, 10 damage, 33', () => {
+    const above = sheet({ exhaustionLevel: 4, hp: { maximum: 73, current: 73, temporary: 7 } });
+    expect(changeHitPoints(above, 'damage', 10).hp).toMatchObject({ current: 33, temporary: 0, maximum: 73 });
+  });
+
   it('is where healing and a Hit Die stop', () => {
     const tired = sheet({ exhaustionLevel: 4, hp: { maximum: 40, current: 15, temporary: 0 } });
     expect(changeHitPoints(tired, 'heal', 30).hp).toMatchObject({ current: 20, maximum: 40 });

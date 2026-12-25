@@ -17,6 +17,8 @@ import { cleanupCampaigns, cleanupUsers, createTestCampaign, createTestUser, TES
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { GameSystem } from '../../game-systems';
 import { cappedCurrentHitPoints, followEffects } from '../../services/effectFollow';
+import { hitPointsOf } from '../../services/combatEvents';
+import { zeroConsequence } from '../../utils/rules/combatResolve';
 import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
@@ -196,6 +198,45 @@ describe('exhaustion 4 halves the maximum', () => {
     await store(above);
     expect(await call('p1', 'character.hp.update', { delta: -10 })).toEqual({ ok: true });
     expect(await stored()).toMatchObject({ hp: { current: 10 }, concentration: { pendingSaves: [{ dc: 10, damage: 10 }] } });
+  });
+});
+
+describe('a sheet stored above its halved maximum', () => {
+  it('is down by the damage that empties it: 40 of 40 at exhaustion 4, 25 damage', async () => {
+    await store(sheet({ current: 40, maximum: 40 }, { exhaustionLevel: 4 }));
+    const token = { id: 'aria', characterId } as Parameters<typeof hitPointsOf>[1];
+    const now = await hitPointsOf(campaignId, token);
+    expect(now?.hp).toEqual({ current: 20, max: 20, temp: 0 });
+    expect(zeroConsequence(now!.hp, 25, 'character')).toBe('down');
+    expect(await changeCharacterHitPoints(server.io, campaignId, characterId, -25)).toMatchObject({ taken: 25 });
+    expect((await stored()).hp.current).toBe(0);
+  });
+
+  it('owes the save of the damage alone when the sheet saves it itself: 73 with 7 temporary, 10 damage, 33', async () => {
+    const above = sheet({ current: 73, maximum: 73 }, { exhaustionLevel: 4, ...concentrating });
+    await store({ ...above, hp: { ...above.hp, temporary: 7 } });
+    expect((await put('p1', { ...above, hp: { ...above.hp, current: 33, temporary: 0 } })).status).toBe(200);
+    expect(await stored()).toMatchObject({ hp: { current: 33 }, concentration: { pendingSaves: [{ dc: 10, damage: 10 }] } });
+  });
+});
+
+describe('a save and an effect that ends at the same time', () => {
+  it.each([['with the version it was loaded at', true], ['without one', false]])('is held to the maximum as it is once the sheet is free, %s', async (_name, versioned) => {
+    await store(sheet({ current: 45, maximum: 40 }));
+    const { id: aid } = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: characterId, effect: toJson(srdSpellEffect('Aid')) } });
+    const { data, updatedAt } = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+    let saving: Promise<{ status: number }> | undefined;
+    // The effect ends while the save waits for the row: a bonus read before the lock would still be Aid's.
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+      saving = http.p1.put(`/api/characters/${characterId}`).send({ data, ...(versioned && { updatedAt }) }).then((r) => r);
+      const waits = async () => (await prisma.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%"Character"%'`).length > 0;
+      for (let i = 0; i < 200 && !(await waits()); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(await waits()).toBe(true);
+      await prisma.activeEffect.delete({ where: { id: aid } });
+    }, { timeout: 15000 });
+    expect((await saving!).status).toBe(200);
+    expect((await stored()).hp.current).toBe(40);
   });
 });
 

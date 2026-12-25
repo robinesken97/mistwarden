@@ -24,6 +24,8 @@ import { prisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
+import { getSocketInstance } from '../utils';
+import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
 
 jest.setTimeout(30000);
 
@@ -44,6 +46,10 @@ const tokenC = randomUUID();
 const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+/** A cleric's token, and the card of its Turn Undead that waits for the GM (services/turnUndead.ts), made fresh before each test. */
+const tokenE = randomUUID();
+let clericId = '';
+let turnCardId = '';
 /** A disease on token C for affliction.advance, made fresh before each test. */
 let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
@@ -64,13 +70,19 @@ const creatureB = () => ({
     legendaryActions: [{ name: 'Detect', description: 'The creature makes a Wisdom (Perception) check.' }],
   },
 });
+/** Token C is an undead that running water harms, beside the cleric. */
+const undeadC = () => ({
+  ...token(tokenC), layer: 'token', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, hp: { current: 9, max: 9, temp: 0 },
+  statBlock: { creatureType: 'Medium undead', traits: [{ name: 'Vampire Weaknesses', description: 'SRD 5.1' }] },
+});
+const clericE = () => ({ ...token(tokenE), type: 'player', layer: 'token', position: { x: 2, y: 1 }, size: { width: 1, height: 1 }, characterId: clericId });
 const entry = (tokenId: string, initiative: number): CombatantEntry => ({
   tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc', disposition: null, characterId: null,
 });
 
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
-  tokens: toJson([token(tokenA), creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
+  tokens: toJson([token(tokenA), creatureB(), undeadC()]),
   wallSegments: toJson([wall, lockedDoor]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
@@ -115,6 +127,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'token.creature.get': () => ({ mapId, tokenId: tokenB }),
   'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
+  'undead.turn.resolve': () => ({ id: turnCardId, choice: 'skip' }),
+  'undead.weakness': () => ({ mapId, tokenId: tokenC, weakness: 'runningWater' }),
   'vibe.update': () => ({ period: 'night' }),
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
@@ -159,6 +173,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'spirit_layer.token.toggle': 'map.changed',
   'time.pass': 'effects.state',
   'token.damage': 'map.changed',
+  'undead.weakness': 'map.changed',
   'vibe.update': 'vibe.updated',
   'wall:add': 'wall:added',
   'wall:remove': 'wall:removed',
@@ -169,11 +184,12 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * GM-only events the table never hears of: the GM's own view and change of a
  * stat block creature's state (handlers/creatureCombat.ts), which no player is
  * ever sent, and Knock on a locked door, which players were sent as closed
- * before and still see closed after (services/doorLocks.ts), and who notices a
- * hidden creature or would be surprised (services/stealth.ts). Answered to the
+ * before and still see closed after (services/doorLocks.ts), who notices a
+ * hidden creature or would be surprised (services/stealth.ts), and a Turn
+ * Undead card let pass (services/turnUndead.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update'];
+const GM_ALONE = ['door.knock', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -217,6 +233,9 @@ beforeAll(async () => {
   await prisma.campaignMembership.createMany({
     data: roles.map((role, i) => ({ userId: users[i].id, campaignId, role, characterIds: [] })),
   });
+  clericId = (await prisma.character.create({
+    data: { userId: users[0].id, campaignId, name: 'Cleric', gameSystem: 'FIFTH_EDITION', data: { class: 'Cleric', level: 2, hp: { maximum: 9, current: 9, temporary: 0 } } },
+  })).id;
   mapId = (await prisma.map.create({
     data: {
       campaignId, name: 'GM only', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',
@@ -232,7 +251,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }, { ...token(tokenD), layer: 'token', position: { x: 3, y: 3 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
@@ -257,14 +276,19 @@ beforeEach(async () => {
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
     entry(tokenB, 10),
   ] });
+  clearTurnings();
+  await turnUndead(getSocketInstance(), { campaignId, userId: userIds[0], role: 'GM' }, { mapId, tokenId: tokenE }, () => {});
+  turnCardId = openTurnCards(campaignId, 'GM')[0].id!;
 });
 
 afterAll(async () => {
   await server.close();
+  clearTurnings();
   clearState(campaignId);
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();

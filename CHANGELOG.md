@@ -7,9 +7,21 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (hit points, exhaustion, armor and rest follow SRD 5.1)
 - Healing, Hit Dice, a level-up and a long rest no longer bring a dead character back; the DM may. Exhaustion 4 halves the hit point maximum everywhere, a Constitution item changes it for every level, and a long rest needs 1 hit point at its start.
 - Unarmored Defense from a second class does not count, a cleric's Channel Divinity grows at 6th and 18th level, the encumbrance variant ignores the armor's Strength column, weight over the carrying capacity leaves 5 feet of speed, and an item with quantity 0 weighs nothing. New 2014 campaigns use inspiration as advantage.
+- A Constitution item whose hit points were typed into the maximum by hand now counts twice: set the maximum once without them.
+- With encumbrance tracking on, carrying more than the carrying capacity now means a speed of 5 feet, in older campaigns too.
+
+### Added (water and unseen creatures in an attack)
+- The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
+- A shot from within 5 feet at a paralyzed or unconscious creature is an automatic critical hit too, and a hostile creature beside a ranged attacker counts only if it can act and see them.
+
+### Added (areas and traps that give a condition)
+- An area with a saving throw can give a condition, with or without damage: Entangle restrains, Web restrains, Grease and Sleet Storm knock prone, Black Tentacles restrain and deal their damage, and a trap can poison. It follows the campaign's effects setting (a trap's: attack and damage), and the DM can end it when a creature breaks free. The trap editor's fields for it come later.
 
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
+### Added (Turn Undead)
+- The server can resolve a cleric's **Turn Undead**: one Wisdom save for each undead within 30 feet, weak ones destroyed by cleric level, the rest turned until they take damage. The DM can also set off sunlight, running water and the stake on SRD undead. No button for either on the table yet.
 
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
@@ -19,6 +31,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (material components)
 - The SRD 5.1 rule for material components exists as a tested function; nothing on screen uses it yet.
+
+### Added (what a hit causes)
+- What follows a hit or a failed save of a stat block action (a condition with its save, a grapple with its escape DC, poison damage behind a save) and of a feature with such a trigger runs by the Effects automation: applied, proposed to the DM with the attack, or only said. A monk's Stunning Strike is offered on a melee hit and spends its ki on a yes. A rage ends the moment its bearer drops to 0 hit points.
 
 ### Added (groundwork for creature hits)
 - A reader for what a stat block action does besides damage (conditions, saves, escape DC, extra damage, areas). Nothing uses it yet: the table behaves as before

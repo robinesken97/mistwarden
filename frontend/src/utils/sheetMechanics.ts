@@ -184,7 +184,8 @@ export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', 
   const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, amount) : null;
   const delta = warded ? -warded.damage : kind === 'damage' ? -amount : amount;
   const max = effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet, applied }), rule));
-  const next = applyHitPointChange({ current, max, temp }, delta);
+  // A sheet stored above the maximum in force (exhaustion 4) counts from that maximum: the points above it are gone, not a cushion.
+  const next = applyHitPointChange({ current: Math.min(current, max), max, temp }, delta);
   return { ...(warded?.data ?? sheet), hp: { ...hp, current: next.current, temporary: next.temp } };
 }
 
