@@ -193,6 +193,7 @@ export default function ThemePicker({
             {customColors.background === undefined && (
               <ChoiceSegments
                 label="Light or dark"
+                className="pt-3"
                 value={customColors.scheme ?? 'light'}
                 options={[['light', 'Light'], ['dark', 'Dark']] as const}
                 onChange={(scheme) => changeCustom({ ...customColors, scheme })}
