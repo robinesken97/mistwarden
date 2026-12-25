@@ -4,7 +4,7 @@
  * all of it, the concentration hint's "DC 15" and its ability are two words to a reader, and a spell's save box is a named group.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
 import { ConcentrationHint } from '../components/LivePanels';
@@ -65,7 +65,7 @@ describe('the higher-level paragraph beside an Upcast line', () => {
   });
   it('keeps a paragraph with a rule the line does not carry (Hold Person: within 30 feet of each other)', async () => {
     open('h');
-    expect(await screen.findByText(/within 30 feet of each other/)).toBeInTheDocument();
+    await waitFor(() => expect(description()).toMatch(/within 30 feet of each other/));
     expect(upcast()).toContain('+1 target per level');
   });
 });

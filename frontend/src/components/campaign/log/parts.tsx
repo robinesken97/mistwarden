@@ -7,11 +7,11 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowBigDown, ArrowBigUp, Dices, Heart, ShieldCheck, Sparkles, Sword, Zap } from 'lucide-react';
-import { SlotGem } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { SymbolDisc, SymbolGlyph, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { DieIcon } from '@/components/ui/DieButton';
+import SlotGem from '@/components/ui/SlotGem';
 import StateIcon from '@/components/ui/StateIcon';
 import type { Ability } from '@/utils/levelUp';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';

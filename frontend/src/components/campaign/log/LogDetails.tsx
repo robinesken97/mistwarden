@@ -14,6 +14,7 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
 import RolledDie from '@/components/ui/RolledDie';
 import StateIcon from '@/components/ui/StateIcon';
+import RuleText from '@/components/ui/RuleText';
 import { cn } from '@/utils/cn';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
@@ -102,11 +103,11 @@ function noteText(note: LogNote): ReactNode {
     case 'notConfirmed':
       return 'No critical hit: the rules found no reason for one.';
     case 'passedBy':
-      return `Passed by ${note.text}.`;
+      return <RuleText text={`Passed by ${note.text}.`} />;
     case 'disadvantage':
-      return `Disadvantage from ${note.text}.`;
+      return <RuleText text={`Disadvantage from ${note.text}.`} />;
     default:
-      return `${note.text.replace(/\.$/, '')}.`;
+      return <RuleText text={`${note.text.replace(/\.$/, '')}.`} />;
   }
 }
 

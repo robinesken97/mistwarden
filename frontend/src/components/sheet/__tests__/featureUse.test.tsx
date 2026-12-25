@@ -47,6 +47,8 @@ const show = (data: object, over: Partial<SheetProps> = {}) => {
   );
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** The dialog takes the focus a frame after it opens; what is typed before that is lost. */
+const dialogReady = () => waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
 // The dialog takes the focus a frame after it opens; typing before that loses the keys.
 const dialogReady = () => waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
 const openWindow = async (name: string) => {
