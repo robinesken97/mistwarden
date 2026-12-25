@@ -22,6 +22,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (Stealth and surprise, on the server)
 - The server rolls a creature's Stealth in secret and, for the DM alone, compares it with everyone's passive Perception and names who would be surprised when the fight starts. It only answers: the DM decides. No screen uses it yet.
 
+### Added (diseases, poisons and madness)
+- The DM can put the SRD's sample diseases, sample poisons and madness on a creature and step a disease or poison on (server events `affliction.apply` and `affliction.advance`; no screen yet).
+
 ### Added (rules of the world)
 - The SRD 5.1 rules for suffocating, fighting under water, high and long jumps, travel pace and objects are in the code. Nothing uses them yet.
 

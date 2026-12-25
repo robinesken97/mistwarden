@@ -403,6 +403,9 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many creatures given back at once. Wait a moment, then try again.',
   },
+  // The DM's diseases, poisons and madness: an effect row each, and a save for a step.
+  'affliction.apply': gmEvent('diseases and poisons applied'),
+  'affliction.advance': gmEvent('diseases and poisons advanced'),
   // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
   'token.damage': {
     windows: [{ limit: 20, windowMs: SECOND }],

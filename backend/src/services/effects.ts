@@ -55,6 +55,7 @@ import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
+import { playerSource } from '../utils/afflictions';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -305,7 +306,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, ...target, canEnd, canAccept: false,
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : shown.source, ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),

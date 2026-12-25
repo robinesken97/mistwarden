@@ -31,6 +31,7 @@ import { registerPingHandlers } from './handlers/pings';
 import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
+import { registerAfflictionHandlers } from './handlers/afflictions';
 import { registerEconomyHandlers } from './handlers/economy';
 import { registerStealthHandlers } from './handlers/stealth';
 import { registerItemUseHandlers } from './handlers/itemUse';
@@ -372,6 +373,7 @@ export function registerEventHandlers(io: Server): void {
     registerDrawingHandlers(io, socket);
     registerAreaHandlers(io, socket);
     registerEffectHandlers(io, socket);
+    registerAfflictionHandlers(io, socket);
     registerEconomyHandlers(io, socket);
     registerStealthHandlers(io, socket);
     registerItemUseHandlers(io, socket);
