@@ -256,9 +256,11 @@ export interface ItemFormProps {
   showWeight: boolean;
   onSave: (input: ItemInput) => Promise<void>;
   onClose: () => void;
+  /** Groups between the kind's own and Value (the drawing of the item's effects). */
+  extra?: ReactNode;
 }
 
-export function ItemForm({ item, from, description, origin, showWeight, onSave, onClose }: ItemFormProps) {
+export function ItemForm({ item, from, description, origin, showWeight, onSave, onClose, extra }: ItemFormProps) {
   const [draft, setDraft] = useState(() => draftOf(item ?? from ?? null, description));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -455,6 +457,8 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
             </div>
           </SettingsGroup>
         )}
+
+        {extra}
 
         <SettingsGroup title={showWeight ? 'Value and weight' : 'Value'}>
           <SettingsRow stacked label="Value" hint="What it costs in a shop">

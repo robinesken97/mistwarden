@@ -3,6 +3,7 @@ import { WebSocketContext } from '@/contexts/WebSocketContext';
 import Travel from './Travel';
 import Trap from './Trap';
 import Tables from './Tables';
+import Effects from './Effects';
 
 export default function Flows() {
   const params = new URLSearchParams(window.location.search);
@@ -13,6 +14,7 @@ export default function Flows() {
         {(params.get('f') ?? 'travel') === 'travel' && <Travel state={state} />}
         {params.get('f') === 'trap' && <Trap state={state} />}
         {params.get('f') === 'tables' && <Tables state={state} />}
+        {params.get('f') === 'effects' && <Effects state={state} />}
       </div>
     </WebSocketContext.Provider>
   );
