@@ -13,6 +13,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import DiceTerm from '@/components/ui/DiceTerm';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { symbolOf, TermAmount } from '@/components/ui/TermParts';
+import InkIcon from '@/components/sheet-head/InkIcon';
 import type { Ability } from '@/utils/levelUp';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { cn } from '@/utils/cn';
@@ -36,7 +37,8 @@ const symbol = (term: BreakdownTerm): ReactNode => {
 function Part({ term, name = term.label, value }: { term: BreakdownTerm; name?: ReactNode; value?: ReactNode }) {
   return (
     <>
-      <span aria-hidden="true" className="flex h-4 w-[0.96875rem] items-center justify-center text-ink-secondary [&>*]:m-0! [&>*]:size-[1.0625rem]! [&>*]:shrink-0">{symbol(term)}</span>
+      {/* As the sketch draws them: cut to their ink, 16 px high and no wider than 17. Alone in its slot, so the word keeps its place. */}
+      <span aria-hidden="true" className="flex h-4 w-[0.96875rem] items-center justify-center text-ink-secondary [&_*]:m-0! [&_svg]:max-w-[1.0625rem] [&>span>span]:size-4!"><InkIcon size={16} cut="all">{symbol(term)}</InkIcon></span>
       <span className={cn('flex min-h-8 items-center', term.label === NOT_PROFICIENT && 'text-ink-muted')}><span className={TRIM}>{name}</span></span>{' '}
       <span className={VALUE}>{value}</span>
     </>
