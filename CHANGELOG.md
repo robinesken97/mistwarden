@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (fields in the middle)
-- Windows with fields show labels, boxes, values and notes in the middle, and their selects and numbers stand in the same boxes as in the editors. Lists, switch rows, search and long text stay left.
+- Windows with fields show labels, boxes, values and notes in the middle, and their selects and numbers stand in the same boxes as in the editors. Lists, switch rows, search and long text stay left. The labels of game values (coins, weight, AC, hit points, speed, duration, radius and the like) carry their symbol.
 
 ### Added (first the spell, then the target)
 - On a map with the character's token, **Cast** on the sheet's Spells tab asks for its targets in the bar at the sheet's foot: a spell attack, each ray, a save, healing, an effect such as Bless, or the place of an area. Where a higher slot only takes more creatures, the bar holds the slot level. The slot, the components and the concentration count once, after the server has taken the cast, and a refused cast costs nothing. What the sheet has no slot, sorcery points or material for is not sent. "Without target" casts as before, but not after a cast no answer came for: the same target counts that one once. Healing dice that count at their highest at 0 hit points follow the chosen creatures.
