@@ -81,7 +81,9 @@ function lay(root: HTMLElement) {
   // Counted in lines: the air between two paragraphs makes no column a line longer.
   if (best && Math.abs(lines.length - 2 * best.at) <= 1) {
     const start = lines[best.at]!.start!;
-    columns.append(part([src, 0], start), part(start, [src, src.childNodes.length]));
+    const first = part([src, 0], start);
+    if (lines[best.at - 1]!.para === lines[best.at]!.para) first.dataset.goesOn = '';
+    columns.append(first, part(start, [src, src.childNodes.length]));
     root.dataset.split = '';
   }
   src.style.width = '';

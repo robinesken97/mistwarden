@@ -107,6 +107,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the guides)
 - The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
 
+### Added (one line per feature)
+- **The printed sheet's running text is justified with hyphenation**: features, stories, traits and spell cards alike. The app's text stays flush left.
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
+- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
+
 ### Added (first the spell, then the target)
 - A bard, ranger, sorcerer or warlock can replace one spell it knows at each level-up, from the class list and undone with the level. Skills, tools, weapons and armor offered there and in the builder carry their symbols, and a rolled hit die can be typed.
 - In level-up every symbol of one place has one size, offered skills and proficiencies look as they do in the builder, and a feat's ability point shows in the level-up summary. A choice a feature gives stands under a group head, and the summary lists new features and proficiencies one under the other.
