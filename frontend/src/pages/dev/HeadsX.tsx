@@ -10,13 +10,22 @@
 //   aihelp     the AI help panel (backstory, session summary)
 //   tour       the table tour's step card
 //   rail       the map's rail cards as MapCanvas draws them (?old: the four that had no tile, without one)
-//   atmo       the Atmosphere panel (the music and the moods; nothing is played)
+//   atmo       the Atmosphere panel with a sample queue and playlists (nothing is played); &empty: nothing on, &yt
+//   player     the small player: the Sound on pill and the YouTube card
+//   info       the Campaign info window
+//   summary    Summarize session on a session note
 // ============================================
 
 import { useEffect, useRef } from 'react';
-import { Ghost, Layers, Pencil, Ruler, Sparkles, Zap } from 'lucide-react';
+import { Ghost, Info, Layers, Pencil, Ruler, Sparkles, Zap } from 'lucide-react';
 import { api } from '@/services/api';
 import { AiHelpPanel } from '@/components/ai/AiHelp';
+import SessionSummaryHelp from '@/components/ai/SessionSummaryHelp';
+import AtmospherePlayer from '@/components/campaign/AtmospherePlayer';
+import AtmosphereYouTube from '@/components/campaign/AtmosphereYouTube';
+import CampaignInfo from '@/components/campaign/CampaignInfo';
+import Modal from '@/components/ui/Modal';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import AtmospherePanel from '@/components/campaign/AtmospherePanel';
 import TableTour from '@/components/campaign/TableTour';
@@ -30,8 +39,25 @@ const KIND = new URLSearchParams(window.location.search).get('c') ?? 'aiwrite';
 // What these cards ask the server: nothing is sent.
 const stub = api as unknown as Record<string, unknown>;
 stub.getAiHelpStatus = async () => ({ serverEnabled: true, allowed: true, left: 8, limit: 10, used: 2 });
-stub.listMoods = async () => [];
 stub.getMusicQueue = async () => ({ items: [] });
+const Q = new URLSearchParams(window.location.search);
+const EMPTY = Q.has('empty');
+const mood = (id: string, name: string, hue: string, type: string | null, playlistId: string | null) => ({ id, name, hue, effect: type ? { type } : null, playlistId });
+stub.listMoods = async () => ({ moods: EMPTY ? [] : [mood('m1', 'Dusk harbour', '#8a5a3c', 'fog', 'pl1'), mood('m2', 'Sewer', '#3e5a47', null, 'pl2'), mood('m3', 'Storm at sea', '#3b4a6b', 'rain', null), mood('m4', 'Lantern night', '#6b5a2a', 'sparkles', null), mood('m5', 'Winter road', '#586a78', 'snow', 'pl3')] });
+const list = (id: string, name: string, n: number, seconds: number) => ({ id, name, shuffle: false, tracks: Array.from({ length: n }, (_, i) => ({ id: `${id}-${i}`, assetId: `${id}-a${i}`, name: `Track ${i + 1}`, durationSeconds: seconds })) });
+stub.listPlaylists = async () => ({ playlists: EMPTY ? [] : [list('pl1', 'Tavern Evenings', 5, 228), list('pl2', 'Crypt', 4, 210)] });
+stub.listOwnPlaylists = async () => ({ playlists: EMPTY ? [] : [list('pl3', 'Road Songs', 7, 274)] });
+if (!EMPTY && (KIND === 'atmo' || KIND === 'player')) {
+  const yt = KIND === 'player' || Q.has('yt');
+  useAtmosphereStore.getState().setNowPlaying({
+    version: 1, assetId: yt && KIND === 'player' ? null : 'a1', title: 'Lantern Quay', source: KIND === 'player' ? 'youtube' : 'playlist', videoId: KIND === 'player' ? 'Qw3dLp9x2aM' : null,
+    playlistId: 'pl1', playlistName: 'Tavern Evenings', trackId: 't1', order: ['t0', 't1', 't2', 't3', 't4'], trackIndex: 1, shuffle: false, nextAssetId: null, startedAt: Date.now() - 84000, pausedAt: null,
+    duration: 220, volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'dm', mood: { id: 'm1', hue: '#8a5a3c' }, fromQueue: false, resume: { playlistId: 'pl1', playlistName: 'Tavern Evenings' }, playersMayQueue: true,
+    queue: [{ id: 'q1', videoId: null, title: 'Rain on the Slates', addedBy: 'Ilse' }, { id: 'q2', videoId: 'Zz1', title: 'Shanty of the Ferrymen', addedBy: 'Tomas' }],
+  } as never, Date.now());
+  useAtmosphereStore.getState().setListeners({ listening: 3, notListening: 1 });
+  if (KIND === 'player') useAtmosphereStore.getState().setBlocked(true);
+}
 
 const STATUS = { serverEnabled: true, allowed: true, left: 8, limit: 10, used: 2 } as never;
 
@@ -80,6 +106,9 @@ export default function HeadsX() {
         )}
         {KIND === 'rail' && <Rail />}
         {KIND === 'atmo' && <Table><AtmospherePanel isOpen onClose={noop} /></Table>}
+        {KIND === 'player' && <Table><AtmospherePlayer /><AtmosphereYouTube fromGM /></Table>}
+        {KIND === 'info' && <Table><Modal icon={Info} open onClose={noop} title="Campaign info" size="sm"><CampaignInfo onLeft={noop} /></Modal></Table>}
+        {KIND === 'summary' && <Table><section className="mx-auto w-[24rem] max-w-full"><SessionSummaryHelp campaignId="dev" noteId="n1" beforeWrite={async () => {}} onAdd={noop} /></section></Table>}
       </main>
     </LayoutProvider>
   );
