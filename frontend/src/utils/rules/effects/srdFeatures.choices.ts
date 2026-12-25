@@ -135,8 +135,8 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:eldritch sight': atWill('Eldritch Sight', 'Detect Magic'),
   'class:*:fiendish vigor': atWill('Fiendish Vigor', 'False Life'),
   // Lifedrinker: "extra necrotic damage equal to your Charisma modifier (minimum 1)" with the pact weapon: offered on a damage roll.
-  // shortcut: the minimum of 1 is not held (a modifier of 0 or less adds nothing), and the roll menu cannot tell the pact weapon apart.
-  'class:*:lifedrinker': { rider: { bonus: { ability: 'cha' }, type: 'necrotic' } },
+  // shortcut: the roll menu cannot tell the pact weapon apart.
+  'class:*:lifedrinker': { rider: { bonus: { ability: 'cha', min: 1 }, type: 'necrotic' } },
   'class:*:mask of many faces': atWill('Mask of Many Faces', 'Disguise Self'),
   'class:*:master of myriad forms': atWill('Master of Myriad Forms', 'Alter Self'),
   'class:*:minions of chaos': oncePerLongRest,

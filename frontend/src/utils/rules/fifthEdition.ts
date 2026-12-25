@@ -22,7 +22,7 @@
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
 import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
-import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS, type ContextTag, type DamageType, type SheetTag, type StatTarget } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 import { carriedWeight, loadSpeedPenalty, type TableRules } from './tableRules';
 
@@ -2884,6 +2884,8 @@ export const costAmount = (cost: FeatureCost, data: unknown): number => Math.max
 
 /** The most dice a rider may add. */
 export const RIDER_DICE_MAX = 40;
+/** The highest least amount an ability's bonus may have. */
+export const RIDER_BONUS_MIN_MAX = 30;
 /** The dice a rider may roll. */
 export const RIDER_DIE_SIDES: readonly number[] = [4, 6, 8, 10, 12];
 /** The creature types a rider may name. */
@@ -2922,17 +2924,24 @@ export function creatureTypeWord(text: string | undefined): string | null {
  *
  *   Hunter's Mark: { dice: { count: 1, sides: 6 }, onlyMarked: true }
  *   Divine Favor:  { dice: { count: 1, sides: 4 }, type: 'radiant' }
+ *
+ * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags that must hold, else the
+ * rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
+ * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). Read on a feature's
+ * `rider` block, not on an effect's rider modifier.
  */
 export interface DamageRider {
   /** `sides` may follow a class's levels (a level formula with `steps`), the die stepping up at the levels listed: { class: 'rogue', steps: [{ level: 3, value: 6 }, { level: 9, value: 8 }] }. */
   dice?: { count: number | LevelFormula; sides: number | LevelFormula };
-  bonus?: number | LevelFormula | { ability: AbilityKey };
+  bonus?: number | LevelFormula | { ability: AbilityKey; min?: number };
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
   oncePer?: 'turn';
   type?: DamageType;
   onlyMarked?: true;
   oneHit?: true;
+  when?: SheetTag[];
+  always?: true;
 }
 
 /** A rider's die as stored: one of RIDER_DIE_SIDES, or a level formula whose `steps` each give one of them. */
@@ -2961,8 +2970,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     rider.dice = { count, sides };
   }
   if (r.bonus !== undefined) {
-    const ability = recOf(r.bonus).ability;
-    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
+    const { ability, min } = recOf(r.bonus);
+    if (min !== undefined && !wholeIn(min, 1, RIDER_BONUS_MIN_MAX)) return undefined;
+    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey, ...(min !== undefined && { min }) } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
     if (bonus === undefined) return undefined;
     rider.bonus = bonus;
   }
@@ -2985,7 +2995,32 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
   }
   if (r.onlyMarked === true) rider.onlyMarked = true;
   if (r.oneHit === true) rider.oneHit = true;
+  if (r.when !== undefined) {
+    if (!Array.isArray(r.when) || r.when.length === 0 || !r.when.every((tag) => (SHEET_TAGS as readonly unknown[]).includes(tag))) return undefined;
+    rider.when = [...r.when] as SheetTag[];
+  }
+  if (r.always === true) {
+    if (rider.slot || rider.oncePer) return undefined;
+    rider.always = true;
+  }
   return rider;
+}
+
+/**
+ * The rider of the feature `name` as the rules read it: a sheet's stored copy of an SRD block from before that block said its
+ * damage type (Divine Smite: radiant), when it holds (Rage), that it is always on (Improved Divine Smite) or an ability
+ * bonus's least amount (Lifedrinker) reads those from the SRD table. What the copy says itself stands.
+ */
+export function srdRider(name: string, rider: DamageRider): DamageRider {
+  const srd = srdFeatureBlocks(name)?.rider;
+  if (!srd) return rider;
+  const { type, when, always } = srd;
+  const [own, theirs] = [rider.bonus, srd.bonus];
+  const min = typeof own === 'object' && 'ability' in own && own.min === undefined && typeof theirs === 'object' && 'ability' in theirs && theirs.ability === own.ability ? theirs.min : undefined;
+  return {
+    ...(type && { type }), ...(when && { when }), ...(always && !rider.slot && !rider.oncePer && { always }), ...rider,
+    ...(min !== undefined && { bonus: { ...(own as { ability: AbilityKey }), min } }),
+  };
 }
 
 /** What a rider adds to one damage roll: the expression to append ("+3d6", "+2"), its dice, and what it spends. */
@@ -3015,13 +3050,13 @@ const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
  */
 export function riderDamage(
   name: string,
-  rider: DamageRider,
+  stored: DamageRider,
   data: unknown,
   options: { slotLevel?: number; targetType?: string; /** The player's switch: against such a creature or not, whatever `targetType` says. */ versus?: boolean } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
-  // A sheet's stored copy of an SRD block from before it named its damage type (Divine Smite: radiant) reads it from the SRD table.
-  const type = rider.type ?? srdFeatureBlocks(name)?.rider?.type;
+  const rider = srdRider(name, stored);
+  const { type } = rider;
   const sides = riderSides(rider, data);
   let dice = rider.dice && sides !== undefined ? numberOrFormula(rider.dice.count, data) : 0;
   if (rider.slot) {
@@ -3039,7 +3074,7 @@ export function riderDamage(
   }
   dice = Math.min(RIDER_DICE_MAX, dice);
   const bonus = rider.bonus === undefined ? 0
-    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)])
+    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? Math.max(rider.bonus.min ?? -Infinity, sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)]))
     : numberOrFormula(rider.bonus, data);
   if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
   const parts = [...(dice > 0 && sides !== undefined ? [`${dice}d${sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];

@@ -162,11 +162,14 @@ export function dieChoices(sheet: unknown, kind: string | null | undefined, whos
   });
 }
 
+/** What a reroll is for, in words: a save's comes after a failed one (Indomitable, Diamond Soul), which the player or the DM knows and the roll does not. */
+export const rerollText = (action: Pick<DieAction, 'on'>): string => (action.on.every((k) => k === 'save') ? 'Roll a failed save again' : 'Roll the d20 again');
+
 /** What a choice does, as a line for the roll menu or a hint: "Add d10 to the roll", "The d20 counts as 20", "Subtract d6 from the roll". */
 export function dieChoiceText(choice: Pick<DieChoice, 'action' | 'sides'>): string {
   const { action, sides } = choice;
   if (action.do === 'set20') return 'The d20 counts as 20';
-  if (action.do === 'reroll') return 'Roll the d20 again, the new roll counts';
+  if (action.do === 'reroll') return `${rerollText(action)}, the new roll counts`;
   return `${action.do === 'add' ? 'Add' : 'Subtract'} d${sides ?? '?'} ${action.do === 'add' ? 'to' : 'from'} the roll`;
 }
 

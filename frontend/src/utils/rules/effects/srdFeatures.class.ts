@@ -54,10 +54,15 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 20,
     effects: [{ name: 'Primal Champion', source: { kind: 'feature', name: 'Primal Champion' }, modifiers: [{ kind: 'bonus', target: 'ability.str', amount: 4 }, { kind: 'bonus', target: 'ability.con', amount: 4 }] }],
   },
-  // The count of rages is read from the class table the level-up reads (its "Rages" column; "Unlimited" gives none).
+  // The count of rages is read from the class table the level-up reads (its "Rages" column); "Unlimited" at 20th level: no count at all.
+  // While raging without heavy armor: advantage on Strength checks and saves, more damage on melee attacks with Strength, and the resistances (res.ts).
   'class:barbarian:rage': {
-    uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages' },
-    rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } },
+    uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages', unlimitedFrom: 20 },
+    rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] }, when: ['noHeavyArmor'] },
+    effects: [{
+      name: 'Rage', source: { kind: 'feature', name: 'Rage' },
+      modifiers: (['check', 'save'] as const).map((kind) => ({ kind: 'roll' as const, on: { kind, ability: 'str' as const }, mode: 'adv' as const, when: ['state:rage' as const, 'noHeavyArmor' as const] })),
+    }],
   },
   // Brutal Critical, from 9th level: one weapon damage die more on a critical hit with a melee attack, two from 13th, three from 17th (attacks.ts critDiceOf).
   'class:barbarian:brutal critical': {
@@ -166,20 +171,22 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 6,
     effects: [{ name: 'Ki-Empowered Strikes', source: { kind: 'feature', name: 'Ki-Empowered Strikes' }, modifiers: [{ kind: 'magicStrikes' }] }],
   },
-  // Diamond Soul, from 14th level: proficiency in all saving throws.
+  // Diamond Soul, from 14th level: proficiency in all saving throws, and "whenever you make a saving throw and fail, you can spend 1 ki point to reroll it and take the second result".
   'class:monk:diamond soul': {
     level: 14,
     effects: [{ name: 'Diamond Soul', source: { kind: 'feature', name: 'Diamond Soul' }, modifiers: [{ kind: 'proficiency', what: 'save', key: '*', level: 'proficient' }] }],
+    die: { do: 'reroll', on: ['save'], whose: 'own' },
+    cost: { from: ['Ki', 'Ki Points'], amount: 1 },
   },
   // Perfect Self, 20th level: "when you roll for initiative and have no ki points remaining, you regain 4 ki points."
   'class:monk:perfect self': {
     level: 20,
     effects: [{ name: 'Perfect Self', source: { kind: 'feature', name: 'Perfect Self' }, modifiers: [{ kind: 'turn', hook: { at: 'initiative', do: 'regain', pool: ['Ki', 'Ki Points'], amount: 4 } }] }],
   },
-  // Purity of Body, from 10th level: "immune to disease and poison", so poison damage too.
+  // Purity of Body, from 10th level: "immune to disease and poison": poison damage, the poisoned condition and disease.
   'class:monk:purity of body': {
     level: 10,
-    effects: [{ name: 'Purity of Body', source: { kind: 'feature', name: 'Purity of Body' }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
+    effects: [{ name: 'Purity of Body', source: { kind: 'feature', name: 'Purity of Body' }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }, { kind: 'conditionImmunity', conditions: ['poisoned', 'disease'] }] }],
   },
   'class:monk:ki': { uses: { max: { class: 'monk' }, recharge: 'short' }, pool: { max: { class: 'monk', fromLevel: 2 }, used: 0, recharge: 'short' } },
   // Unarmored Defense: 10 + DEX + WIS "while you are wearing no armor and not wielding a shield".
@@ -210,8 +217,8 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // Divine Sense: 1 + the Charisma modifier times.
   'class:paladin:divine sense': { uses: { max: { sum: [1, { ability: 'cha' }] }, recharge: 'long' } },
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 }, type: 'radiant' } },
-  // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
-  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 }, type: 'radiant' } },
+  // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice. On from the start (`always`).
+  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 }, type: 'radiant', always: true } },
   // Aura of Protection, from 6th level: the paladin and friendly creatures within 10 feet (30 from 18th) add the paladin's Charisma
   // modifier (at least +1) to saving throws, while the paladin is conscious. The map's zones work it out (services/areaZones.ts featureAuras).
   'class:paladin:aura of protection': {
