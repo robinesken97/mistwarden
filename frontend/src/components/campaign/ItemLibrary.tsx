@@ -18,9 +18,9 @@
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShoppingBag, Gift } from 'lucide-react';
+import { Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, ShieldHalf, Trash2, Weight, type LucideIcon } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -30,12 +30,18 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
 import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { FilterSelect, ItemRow, RarityRing, SourceFilter, SourceHint, metaNodes, useLibraryColumns } from './LibraryRow';
+import { FilterSelect, SourceFilter, metaNodes, useLibrarySources } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
-import { SymbolDisc } from './TokenSymbol';
+import { SymbolDisc, SymbolGlyph } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearch } from './LibraryControls';
-import { fromSources, itemDisplayName, itemMeta, itemSymbol, itemType, libraryItemFacts, type SourceGroup } from '@/utils/libraryRowContent';
+import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
+import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
+import ScenesMenu from './ScenesMenu';
+import SheetRow, { SheetRowButton, type SheetFact } from '@/components/sheet/SheetRow';
+import { RowGroup } from '@/components/ui/Row';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import type { MenuItem } from '@/components/ui/menu';
+import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -113,6 +119,8 @@ function ItemLibraryContent() {
   const [confirming, setConfirming] = useState<{ item: ItemSummary; reset: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
+  const { titles } = useLibrarySources(campaignId);
 
   // Read again each time the tab opens: no event says an item changed.
   useEffect(() => {
@@ -122,8 +130,6 @@ function ItemLibraryContent() {
   const items = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
   const rarities = useMemo(() => ITEM_RARITIES.filter((r) => items.some((i) => i.rarity === r)), [items]);
   const kinds = useMemo(() => ITEM_KINDS.filter((k) => items.some((i) => i.kind === k)), [items]);
-  // Every value the columns may show, so a search or SHOWN_MAX leaves them where they are.
-  const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [] });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     const origins = sources.filter((v) => !STATES.choices.some((c) => c.value === v));
@@ -201,9 +207,22 @@ function ItemLibraryContent() {
     });
   };
 
+  const menuItem = menu ? items.find((i) => i.id === menu.key) : undefined;
+  const menuFrom = menuItem ? itemOrigin(menuItem) : null;
+  const menuItems: MenuItem[] = menuItem ? [
+    { kind: 'command', id: 'edit', label: menuFrom === 'campaign' ? 'Edit' : 'Change', icon: Pencil, disabled: busy, run: () => void edit(menuItem) },
+    { kind: 'command', id: 'hide', label: menuItem.hidden ? 'Show' : 'Hide', icon: menuItem.hidden ? Eye : EyeOff, disabled: busy, run: () => setHidden(menuItem, !menuItem.hidden) },
+    ...(menuFrom === 'server' ? [] : [
+      { kind: 'separator' as const, id: 'sep' },
+      menuFrom === 'changed'
+        ? { kind: 'command' as const, id: 'reset', label: 'Reset', icon: RotateCcw, tone: 'danger' as const, disabled: busy, run: () => setConfirming({ item: menuItem, reset: true }) }
+        : { kind: 'command' as const, id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger' as const, disabled: busy, run: () => setConfirming({ item: menuItem, reset: false }) },
+    ]),
+  ] : [];
+
   return (
     <>
-      <SlideOverHeader icon={LIBRARY_ICONS.items} title="Item Library" count={shown.length} countLabel={`${shown.length} item${shown.length === 1 ? '' : 's'}`} />
+      <SlideOverHeader icon={LIBRARY_ICONS.items} title="Item Library" />
 
       <LibrarySearch noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }}
         filters={
@@ -221,71 +240,62 @@ function ItemLibraryContent() {
         }
       />
 
-      {message && (
-        <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
-      )}
+      <LibraryStatus message={message} />
 
-      <LibraryScroll>
-
-      <div ref={rowsRef} className="@container library-rows-item">
-        {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
-        {itemsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
-        {itemsQuery.isSuccess && shown.length === 0 && (
-          <LibraryEmpty icon={ShoppingBag} title={items.length === 0 ? 'No items yet. Add one of your own with + (New item).' : 'No items match.'} />
-        )}
-        <ul>
-          {shown.slice(0, SHOWN_MAX).map((i) => {
-            const from = itemOrigin(i);
-            const open = openId === i.id;
-            return (
-              <ItemRow
-                key={i.id}
-                name={itemDisplayName(i.name)}
-                parts={metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance }))}
-                rarity={itemType(i.rarity).label}
-                price={<Price costCp={i.costCp} />}
-                expanded={open}
-                onToggle={() => { setOpenId(open ? null : i.id); setVariant(PLAIN); }}
-                symbol={<RarityRing item={i} />}
-              >
-                {open && campaignId && (
-                  // In the text column, 12 px of ink under the row (index.css .library-row-details). Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
-                  <BlockStack className="library-row-details">
-                    <ItemDescription campaignId={campaignId} item={i} inRow showWeight={trackEncumbrance} />
-                    <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
-                    <Block>
-                      {/* Style B soft buttons, one row of equal columns filling the width; the short verb shown, the full meaning in the name. */}
-                      <div className="grid auto-cols-fr grid-flow-col gap-2">
-                        <Button variant="soft" className="px-0!" aria-label={from === 'server' ? 'Change for this campaign' : 'Edit'} onClick={() => void edit(i)} disabled={busy}>
-                          {from === 'server' ? 'Change' : 'Edit'}
-                        </Button>
-                        <Button variant="soft" className="px-0!" aria-label="Give to a character" onClick={() => setGiving({ item: i, variant })} disabled={busy}>Give</Button>
-                        <Button variant="soft" className="px-0!" aria-label={i.hidden ? 'Show to players' : 'Hide from players'} onClick={() => setHidden(i, !i.hidden)} disabled={busy}>
-                          {i.hidden ? 'Show' : 'Hide'}
-                        </Button>
-                        {from !== 'server' && (
-                          <Button variant="soft" className={cn('px-0!', from === 'campaign' && 'text-danger-ink!')} aria-label={from === 'changed' ? 'Reset to the server’s item' : 'Delete'}
-                            onClick={() => setConfirming({ item: i, reset: from === 'changed' })} disabled={busy}>
-                            {from === 'changed' ? 'Reset' : 'Delete'}
-                          </Button>
-                        )}
-                      </div>
-                      <Hint>{from === 'server' ? 'Change edits it for this campaign. ' : ''}Give puts a copy on a character. {i.hidden ? 'Show lets the players see it.' : 'Hide keeps it from the players.'}</Hint>
-                    </Block>
-                    {/* The source only here, as the open row's last line (mock itemvar 7). */}
-                    <SourceHint from={i} />
-                  </BlockStack>
-                )}
-              </ItemRow>
-            );
-          })}
-        </ul>
-        {shown.length > SHOWN_MAX && (
-          <p className="px-4 py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>
-        )}
-      </div>
+      <LibraryScroll className={LIST_SCROLL}>
+        <div {...menuHandlers}>
+          {itemsQuery.isLoading && <p className={NONE}>Loading items.</p>}
+          {itemsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
+          {itemsQuery.isSuccess && shown.length === 0 && (
+            <p className={NONE}>{items.length === 0 ? 'No items yet. Add one of your own with New item.' : 'No items match.'}</p>
+          )}
+          {shown.length > 0 && (
+            <RowGroup as="div" title={search.trim() ? 'Results' : 'All items'} count={shown.length}>
+              {shown.slice(0, SHOWN_MAX).map((i) => {
+                const open = openId === i.id;
+                const facts = libraryItemFacts(i);
+                const toggle = () => { setOpenId(open ? null : i.id); setVariant(PLAIN); };
+                return (
+                  <SheetRow
+                    key={i.id}
+                    menuKey={i.id}
+                    symbol={<SymbolGlyph src={itemSymbol(i.kind, i).src} className="size-5 text-ink" />}
+                    tone={i.kind === 'potion' && facts.useRoll ? 'helps' : undefined}
+                    title={itemDisplayName(i.name)}
+                    parts={itemLine(i, trackEncumbrance, open)}
+                    open={open}
+                    onToggle={toggle}
+                    trailing={open ? (
+                      <OpenedRowActions>
+                        <SheetRowButton aria-label="Give to a character" onClick={() => setGiving({ item: i, variant })} disabled={busy}>Give</SheetRowButton>
+                        <RowMore name={itemDisplayName(i.name)} menuKey={i.id} open={menu?.key === i.id} onPress={toggleMenu} />
+                      </OpenedRowActions>
+                    ) : undefined}
+                    details={{
+                      facts: open ? itemDetailFacts(i, trackEncumbrance) : [],
+                      // Not `details.text`: the row puts that in a <p>, which the library's Markdown may not be in.
+                      actions: open && campaignId ? (
+                        <BlockStack className="empty:hidden">
+                          <ItemText campaignId={campaignId} item={i} />
+                          <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
+                        </BlockStack>
+                      ) : undefined,
+                      // The SRD by its short name, as the sheet and the Spells tab write it.
+                      source: i.source === 'srd' && (i.campaignId === null || i.baseItemId) ? 'SRD 5.1' : itemSourceTitle(i, titles),
+                    }}
+                  />
+                );
+              })}
+            </RowGroup>
+          )}
+          {shown.length > SHOWN_MAX && <p className={NONE}>Showing the first {SHOWN_MAX}.</p>}
+        </div>
       </LibraryScroll>
 
+      {menu && menuItem && (
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${itemDisplayName(menuItem.name)}`} sheetTitle={itemDisplayName(menuItem.name)}
+          asPanel opened={menu} align={menu.align} onClose={() => setMenu(null)} items={menuItems} />
+      )}
       {editing && (
         <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance}
           onSave={save} onClose={() => setEditing(null)} />
@@ -343,27 +353,93 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
   return id;
 }
 
+/** The item with its text, under the key LibraryLink's details use, so a sheet and the library share what they read. */
+const useFullItem = (campaignId: string | null, item: ItemSummary) =>
+  useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
+
+/** An opened row's description. */
+function ItemText({ campaignId, item }: { campaignId: string; item: ItemSummary }) {
+  const full = useFullItem(campaignId, item);
+  if (full.isLoading) return <p className="text-ink-muted">Loading description.</p>;
+  return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown>{full.data.description}</Markdown></div> : null;
+}
+
+const WORD = '[text-box:trim-both_cap_alphabetic]';
+// A part with a symbol or coin: as tall as the capitals, the symbol over both edges, so its word stands on the other parts' line
+// (an inline-flex takes the symbol's bottom edge as its baseline and rose 2 px).
+const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
+/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
+const marked = (Icon: LucideIcon, word: ReactNode, size = 'size-4.5') => (
+  <span className={cn(ICON_PART, 'gap-1.5')}><Icon className={cn(size, 'shrink-0')} aria-hidden="true" /><span className={WORD}>{word}</span></span>
+);
+
 /**
- * An item's open details, each fact on its own line, then the description, 12 px apart ink to ink (Block, Hint). campaignId null: an
- * instance item, read outside any campaign (the builder). `inRow`: under an Item Library row, which already shows the kind, subtype, AC and
- * price, so the lines name only what it does not ("Requirement: Str 13"; mock filters, legend 14).
+ * A row's second line: its kind's facts (itemMeta), the price with its coin, and "Hidden". Opened, the line drops what the
+ * facts under it repeat (damage, AC, attunement, weight, price) and keeps at least the kind's word.
  */
-export function ItemDescription({ campaignId, item, inRow = false, showWeight = true }: { campaignId: string | null; item: ItemSummary; inRow?: boolean; /** Off where the campaign does not track encumbrance: no weight (mock itemvar 23). */ showWeight?: boolean }) {
-  // The key LibraryLink's details use, so a sheet and the library share what they read.
-  const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
-  // The exact cost only where the row's short form ("12.5k gp") is not already it.
+function itemLine(i: ItemSummary, showWeight: boolean, open: boolean): ReactNode[] {
+  const facts = libraryItemFacts(i);
+  if (open) {
+    const kept = itemMeta(facts).filter((p) => !(i.kind === 'weapon' && p.damageType) && !/^AC /.test(p.text) && p.text !== 'Attunement');
+    const line = kept.length ? kept : [{ text: itemKindWord(i.kind) }];
+    return metaNodes(line).map((node, n) => healing(i, line[n].text, node));
+  }
+  const meta = itemMeta(facts);
+  if (i.requiresAttunement && !meta.some((p) => p.text === 'Attunement')) meta.push({ text: 'Attunement' });
+  if (showWeight && facts.weightLb) meta.push({ text: pounds(facts.weightLb) });
+  return [
+    ...metaNodes(meta).map((node, n) => (/^AC \d/.test(meta[n].text) && i.kind === 'armor' ? marked(Shield, node) : healing(i, meta[n].text, node))),
+    ...(priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
+    ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5')] : []),
+  ];
+}
+
+/** A healing potion's dice carry the green heart (rules §5 "Dice terms"). */
+function healing(i: ItemSummary, text: string | null, node: ReactNode): ReactNode {
+  if (i.kind !== 'potion' || !text || text !== libraryItemFacts(i).useRoll) return node;
+  return <span className="whitespace-nowrap">{node}<Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></span>;
+}
+
+/** An opened row's facts, the calm list: only what this item has. */
+function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] {
+  const armor = (i.kind === 'armor' || i.kind === 'shield') && i.armorClass;
+  const dice = damageParts(i.damage);
+  const icon = (Icon: LucideIcon) => <Icon aria-hidden="true" />;
+  const rows: Array<[ReactNode, string, ReactNode]> = [
+    [icon(Info), 'Rarity', i.rarity && capital(i.rarity)],
+    [icon(Info), 'Attunement', i.requiresAttunement && (i.attunementNote ? `Required ${i.attunementNote}` : 'Required')],
+    [icon(Pencil), 'Changed here', itemOrigin(i) === 'changed' && 'Yes, by the DM'],
+    [icon(EyeOff), 'Hidden from players', i.hidden && 'Yes'],
+    // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+    [<SymbolGlyph src={itemSymbol('weapon', i).src} className="size-3.5" />, 'Damage', i.kind === 'weapon' && i.damage && (dice.length ? <span className="[&_[role=img]>svg]:size-3.5!"><DiceTerm groups={dice} size={18} /></span> : i.damage)],
+    [icon(Info), 'Properties', i.kind === 'weapon' && i.properties.join(', ')],
+    [icon(ShieldHalf), 'Armor Class', armor],
+    [icon(Info), 'Requirement', i.strengthReq && `STR ${i.strengthReq}`],
+    [icon(Info), 'Stealth', i.stealthDisadvantage && 'Disadvantage'],
+    [icon(Weight), 'Weight', showWeight && i.weightLb !== null && pounds(i.weightLb)],
+    [icon(Coins), 'Cost', i.costCp !== null && coinsInWords(i.costCp)],
+  ];
+  return rows.flatMap(([mark, label, value]) => (value ? [{ icon: mark, label, value }] : []));
+}
+
+/**
+ * An item's details where no row carries them (the builder), each fact on its own line, then the description, 12 px apart ink to ink
+ * (Block, Hint). campaignId null: an instance item, read outside any campaign.
+ */
+export function ItemDescription({ campaignId, item, showWeight = true }: { campaignId: string | null; item: ItemSummary; /** Off where the campaign does not track encumbrance: no weight (mock itemvar 23). */ showWeight?: boolean }) {
+  const full = useFullItem(campaignId, item);
   const cost = item.costCp !== null && coinsInWords(item.costCp);
   const extra = [
     item.campaignId !== null && item.baseItemId !== null && 'Changed here',
     item.hidden && 'Hidden from players',
-    !inRow && item.subtype,
+    item.subtype,
     item.requiresAttunement && (item.attunementNote ? `Requires attunement ${item.attunementNote}` : 'Requires attunement'),
     // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
     item.kind === 'weapon' && item.damage, item.kind === 'weapon' && item.properties.length > 0 && item.properties.join(', '),
-    !inRow && (item.kind === 'armor' || item.kind === 'shield') && item.armorClass && `AC ${item.armorClass}`,
+    (item.kind === 'armor' || item.kind === 'shield') && item.armorClass && `AC ${item.armorClass}`,
     item.strengthReq && `Requirement: Str ${item.strengthReq}`,
     item.stealthDisadvantage && 'Disadvantage on Stealth checks',
-    cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
+    cost,
     showWeight && item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
   const dice = damageParts(item.damage);

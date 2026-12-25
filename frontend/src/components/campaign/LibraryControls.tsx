@@ -131,6 +131,16 @@ export function LibraryEmpty({ icon: Icon, title, children }: { icon: LucideIcon
   );
 }
 
+/** What the last change did, or why it failed, on a line of its own over or under the search row. */
+export function LibraryStatus({ message }: { message: { ok: boolean; text: string } | null }) {
+  return message ? <p role="status" className={cn('mx-4 mt-3 text-sm', message.ok ? 'text-success-ink' : 'text-danger-ink')}>{message.text}</p> : null;
+}
+
+/** An opened row's action and its "...", at the row's end: side by side on a fill, 40 px as drawn (sketch bibliothek, .btn 54 x 40). */
+export function OpenedRowActions({ children }: { children: ReactNode }) {
+  return <span className="flex gap-2 [&>*]:h-10! [&>*]:min-h-0! [&>button:not([aria-haspopup])]:w-13.5! [&>[aria-haspopup=menu]]:size-10! [&>[aria-haspopup=menu]]:min-w-0! [&>[aria-haspopup=menu]]:bg-fill [&>[aria-haspopup=menu]]:text-ink">{children}</span>;
+}
+
 /** The id of the tabpanel `LibrarySegments` controls, for the list under it. */
 export const libraryPanelId = (switchId: string) => `${switchId}-panel`;
 

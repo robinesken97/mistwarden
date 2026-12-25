@@ -7,12 +7,14 @@
 //   /dev/library?tab=items    one tab alone, as tall as the window (spells, items, creatures, options, templates)
 //   /dev/library?few          five books instead of seventeen: the Source menu has no search field
 //   /dev/library?untitled     the books' titles and editions not loaded
+//   /dev/library?sketch       the items of the approved sketch (nacht/skizzen/bibliothek), weights on, for vergleich
+//   /dev/library?open=<name>  the row of that name opened and scrolled to
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
 //                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
 // Book names are invented, every other name is SRD 5.1's or invented.
 // ============================================
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dices, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
@@ -76,7 +78,19 @@ const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary
   attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null,
   stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: AT, ...over,
 });
-const ITEMS: ItemSummary[] = [
+// ?sketch: the rows of the approved sketch (lib.js IT).
+const SKETCH_ITEMS: ItemSummary[] = [
+  item('adamant', 'Adamantine Armor', { kind: 'armor', subtype: 'Medium armor', armorClass: '14', costCp: 55000, weightLb: 45 }),
+  item('arrows', 'Arrows (20)', { costCp: 100, weightLb: 1 }),
+  item('bag', 'Bag of Holding', { kind: 'wondrous', rarity: 'uncommon', costCp: 400_000, weightLb: 15 }),
+  item('flame', 'Flame Tongue', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', requiresAttunement: true, damage: '1d8 slashing; 2d6 fire', properties: ['Versatile (1d10)'], costCp: 500_000, weightLb: 3 }),
+  item('torch', 'Harbour Lantern', { costCp: 500, weightLb: 2, hidden: true, source: 'custom', campaignId: CAMPAIGN }),
+  item('plus2', 'Longsword +2', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', damage: '1d8 slashing', properties: ['Versatile (1d10)'], costCp: 800_000, weightLb: 3 }),
+  item('potion', 'Potion of Healing', { kind: 'potion', rarity: 'common', costCp: 5000, weightLb: 0.5, campaignId: CAMPAIGN, baseItemId: 'potion-base' }),
+  item('shield', 'Shield +1', { kind: 'shield', armorClass: '+3', costCp: 150_000, weightLb: 6 }),
+  item('wand', 'Wand of Magic Missiles', { kind: 'wand', rarity: 'uncommon', requiresAttunement: true, costCp: 800_000, weightLb: 1 }),
+];
+const SAMPLE_ITEMS: ItemSummary[] = [
   item('chain', 'Chain Mail', { kind: 'armor', subtype: 'Heavy armor', armorClass: '16', strengthReq: 13, stealthDisadvantage: true, costCp: 7500 }),
   item('long', 'Longsword', { kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'], costCp: 1500 }),
   item('holy', 'Holy Avenger', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'legendary', damage: '1d8 slashing', costCp: 2_500_000 }),
@@ -91,6 +105,7 @@ const ITEMS: ItemSummary[] = [
   item('bell', 'Table Bell', { costCp: 100, source: 'custom' }),
   ...SOURCES.map((s, i) => item(`book-${i}`, `Sample Trinket ${i + 1}`, { kind: i % 2 ? 'wondrous' : 'gear', rarity: i % 2 ? 'very rare' : null, costCp: 100 * (i + 1), source: s.tag })),
 ];
+const ITEMS = STATE.has('sketch') ? SKETCH_ITEMS : SAMPLE_ITEMS;
 
 // ── Creatures ──
 
@@ -161,7 +176,7 @@ Object.assign(api, {
 
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
-  viewedMap: null, trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
+  viewedMap: null, trackEncumbrance: STATE.has('sketch'), userRole: 'GM', refreshCampaign: async () => {},
 } as never;
 
 const noop = () => {};
@@ -193,6 +208,18 @@ export default function LibraryDev() {
   const client = useQueryClient();
   // Answered as /api/config would be, before a tab reads it.
   useState(() => client.setQueryData(['server-config'], {}));
+  useEffect(() => {
+    const name = STATE.get('open');
+    if (!name) return;
+    const timer = setInterval(() => {
+      const button = [...document.querySelectorAll<HTMLButtonElement>('[data-row-item] button[aria-expanded="false"]')].find((b) => b.textContent === name);
+      if (!button) return;
+      clearInterval(timer);
+      button.click();
+      button.closest('[data-row-item]')?.scrollIntoView({ block: 'start' });
+    }, 100);
+    return () => clearInterval(timer);
+  }, []);
   if (STATE.has('menus')) {
     return (
       <main className="min-h-page bg-canvas p-6 text-ink">

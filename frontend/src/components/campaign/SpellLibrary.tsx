@@ -37,7 +37,7 @@ import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText
 import { fromSources, itemSourceTitle, rangeInBrief, sortLibrary } from '@/utils/libraryRowContent';
 import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryFilterRow, LibrarySearch } from './LibraryControls';
+import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
@@ -118,7 +118,7 @@ function SpellLibraryContent() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState<SpellSummary | null>(null);
-  const { menu, setMenu, toggleMenu } = useRowMenu();
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -219,9 +219,7 @@ function SpellLibraryContent() {
     <>
       <SlideOverHeader icon={Sparkles} title="Spell Library" />
 
-      {message && (
-        <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
-      )}
+      <LibraryStatus message={message} />
       {draft ? (
         <SpellForm draft={draft} setDraft={setDraft} onSubmit={save} busy={busy} isAdmin={isAdmin} isGM={isGM} />
       ) : (
@@ -249,6 +247,7 @@ function SpellLibraryContent() {
           />
 
           <LibraryScroll ref={scrollRef} className={LIST_SCROLL}>
+            <div {...menuHandlers}>
             {spellsQuery.isLoading && <p className={NONE}>Loading spells.</p>}
             {spellsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
@@ -269,6 +268,7 @@ function SpellLibraryContent() {
                 ))}
               </RowGroup>
             )}
+            </div>
           {mayListSrd && (
             // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
             <div className="space-y-1 px-4 py-2 border-t border-hairline">
@@ -331,13 +331,14 @@ function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: s
   const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
   return (
     <SheetRow
+      menuKey={spell.id}
       symbol={<SpellSymbol row={{ spell, linked: spell } as unknown as SpellsRow} />}
       tone={ringOf(spell)}
       mark={markOf(spell.castingTime)}
       title={spell.name}
       // Opened, the facts below say the range.
       parts={[levelInWords(spell.level), ...(school ? [school] : []), ...(open ? [] : [rangeInBrief(spell.range)])].filter(Boolean)}
-      trailing={open ? more : undefined}
+      trailing={open && more ? <OpenedRowActions>{more}</OpenedRowActions> : undefined}
       open={open}
       onToggle={onToggle}
       details={{

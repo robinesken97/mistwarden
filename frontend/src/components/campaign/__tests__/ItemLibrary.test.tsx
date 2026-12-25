@@ -54,6 +54,13 @@ function renderLibrary(items: ItemSummary[]) {
 }
 
 const open = async (name: string) => fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
+/** The whole row by its item's name: the button that opens it holds only the name. */
+const rowOf = async (name: string) => (await screen.findByRole('button', { name: new RegExp(`^${name}`) })).closest<HTMLElement>('[data-row-item]')!;
+/** An entry of an opened row's "..." menu. */
+const pick = (name: string, label: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+  fireEvent.click(screen.getByRole('menuitem', { name: label }));
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -62,37 +69,26 @@ beforeEach(() => {
 });
 
 describe('Library › Items', () => {
-  it('lists each item with its kind first, its price in one slot and its rarity on the ring (no pill), and no source pill; the source is the last line once open', async () => {
-    renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', source: 'custom:vault', costCp: 1_250_000 }), WHISTLE]);
-    const letter = await screen.findByRole('button', { name: /^Sealed Letter/ });
-    expect(within(letter).getByText('Trade')).toBeInTheDocument();
-    // The ring is the rarity's mark: no pill, the word in the row's accessible name only.
-    expect(letter.querySelector('.library-row-type')).toBeNull();
-    expect(letter).toHaveAccessibleName(/^Sealed Letter.*Mundane/);
-    // No cost leaves the price slot empty.
-    expect(letter.querySelector('.library-row-price')).toBeEmptyDOMElement();
-    const charm = screen.getByRole('button', { name: /^Moon Charm/ });
-    expect(within(charm).getByText('Wondrous item')).toBeInTheDocument();
-    expect(charm.querySelector('.library-row-type')).toBeNull();
-    expect(charm).toHaveAccessibleName(/^Moon Charm.*Uncommon/);
-    expect(charm.querySelector('.library-row-price')).toHaveTextContent(/^12\.5k gp$/);
-    expect(within(charm).queryByText('VAULT')).not.toBeInTheDocument();
-    const whistle = screen.getByRole('button', { name: /^Tin Whistle/ });
-    expect(within(whistle).queryByText('Server')).not.toBeInTheDocument();
-    expect(whistle.querySelector('.library-row-price')).toHaveTextContent(/^2 sp$/);
+  it('lists each item with its kind first, then weight, price and "Hidden"; the facts and the source only once open', async () => {
+    renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', requiresAttunement: true, source: 'custom:vault', costCp: 1_250_000 })]);
+    const letter = await rowOf('Sealed Letter');
+    expect(letter.querySelector('.library-row-parts')).toHaveTextContent(/^TradeHidden$/);
+    const charm = await rowOf('Moon Charm');
+    expect(charm.querySelector('.library-row-parts')).toHaveTextContent(/^Attunement12\.5k gp$/);
     await open('Ferry Lantern');
-    // The row already says "5 gp": the open line names only the weight.
-    expect(await screen.findByText('2 lb')).toBeInTheDocument();
-    expect(screen.queryByText('5 gp')).not.toBeInTheDocument();
-    expect(screen.getByText('This campaign')).toBeInTheDocument();
+    const lantern = await rowOf('Ferry Lantern');
+    // Open, the line drops what the facts repeat.
+    expect(lantern.querySelector('.library-row-parts')).toHaveTextContent(/^Gear$/);
+    expect(lantern).toHaveTextContent('Weight2 lbCost5 gp');
+    expect(lantern).toHaveTextContent('Source: This campaign');
     await open('Moon Charm');
-    expect(await screen.findByText('The Vault Of Odds', { ignore: 'option' })).toBeInTheDocument();
-    expect(screen.getByText(/^Source:/)).toBeInTheDocument();
+    expect(charm).toHaveTextContent('RarityUncommonAttunementRequired');
+    expect(charm).toHaveTextContent('Source: The Vault Of Odds');
     await open('Sealed Letter');
-    expect(await screen.findByText('Hidden from players')).toBeInTheDocument();
+    expect(letter).toHaveTextContent('Hidden from playersYes');
   });
 
-  it('opens a row with nothing to read on its actions alone: no placeholder, no empty details block', async () => {
+  it('opens a row with nothing to read on its facts and actions alone: no placeholder', async () => {
     const bare = item({ weightLb: null });
     api.listCampaignItems.mockResolvedValue([bare]);
     api.getCampaignItem.mockResolvedValue({ ...bare, description: '' });
@@ -100,31 +96,31 @@ describe('Library › Items', () => {
     render(<QueryClientProvider client={client}><ItemLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
     await open('Tin Whistle');
     await waitFor(() => expect(api.getCampaignItem).toHaveBeenCalled());
-    const details = (await screen.findByRole('button', { name: 'Give to a character' })).closest('.library-row-details')!;
-    await waitFor(() => expect(screen.queryByText('Loading description')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Loading description.')).not.toBeInTheDocument());
     expect(screen.queryByText(/No description/)).not.toBeInTheDocument();
-    // No fact the row lacks (its price is the row's) and no description: the actions' block comes first.
-    expect(details.firstElementChild).toContainElement(screen.getByRole('button', { name: 'Give to a character' }));
+    expect(screen.getByRole('button', { name: 'Give to a character' })).toHaveTextContent(/^Give$/);
   });
 
   it("says in the open row that the campaign changed a server item", async () => {
     renderLibrary([OVERRIDE]);
-    const row = await screen.findByRole('button', { name: /^Tin Whistle/ });
-    fireEvent.click(row);
-    // (The Source filter's menu has a row of these words too.)
-    expect(await screen.findByText('Changed here', { ignore: 'option' })).toBeInTheDocument();
+    await open('Tin Whistle');
+    expect(await rowOf('Tin Whistle')).toHaveTextContent('Changed hereYes, by the DM');
   });
 
-  it("names an armor's Strength requirement in the open row, not the AC and subtype the row already shows", async () => {
+  it("names an armor's Strength requirement and Stealth in the open row, and drops the AC from its line", async () => {
     renderLibrary([item({ id: 'a1', name: 'Chain Mail', kind: 'armor', subtype: 'heavy', armorClass: '16', strengthReq: 13, stealthDisadvantage: true, costCp: 7500, weightLb: 55 })]);
-    const row = await screen.findByRole('button', { name: /^Chain Mail/ });
+    const row = await rowOf('Chain Mail');
     expect(within(row).getByText('AC 16')).toBeInTheDocument();
-    fireEvent.click(row);
-    expect(await screen.findByText('Requirement: Str 13')).toBeInTheDocument();
-    expect(screen.getByText('Requirement: Str 13').parentElement).toHaveTextContent(/^Requirement: Str 13Disadvantage on Stealth checks55 lb/);
-    // Each fact on its own line, then the actions as soft buttons with their full meaning as the name.
-    expect(screen.getByText('Requirement: Str 13').tagName).toBe('P');
-    expect(await screen.findByRole('button', { name: 'Give to a character' })).toHaveTextContent(/^Give$/);
+    await open('Chain Mail');
+    expect(within(row).queryByText('AC 16')).toBeNull();
+    expect(row).toHaveTextContent('Armor Class16RequirementSTR 13StealthDisadvantageWeight55 lbCost75 gp');
+  });
+
+  it('opens the menu of a closed row by right click', async () => {
+    renderLibrary([LANTERN]);
+    fireEvent.contextMenu(await rowOf('Ferry Lantern'));
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
   });
 
   it("saves a server item's new price as the campaign's own version of it", async () => {
@@ -132,7 +128,7 @@ describe('Library › Items', () => {
     api.updateCampaignItem.mockResolvedValue({});
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
-    fireEvent.click(screen.getByRole('button', { name: 'Change for this campaign' }));
+    pick('Tin Whistle', 'Change');
     const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
     fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -148,7 +144,7 @@ describe('Library › Items', () => {
     api.deleteCampaignItem.mockResolvedValue(undefined);
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
-    fireEvent.click(screen.getByRole('button', { name: 'Change for this campaign' }));
+    pick('Tin Whistle', 'Change');
     const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
     fireEvent.change(within(dialog).getByLabelText('Value, gp'), { target: { value: '1' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -189,7 +185,7 @@ describe('Library › Items', () => {
   it('says nothing changed, and makes no override, when a server item is saved as it was', async () => {
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
-    fireEvent.click(screen.getByRole('button', { name: 'Change for this campaign' }));
+    pick('Tin Whistle', 'Change');
     const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Nothing changed; Tin Whistle is still the server’s.')).toBeInTheDocument();
@@ -200,7 +196,7 @@ describe('Library › Items', () => {
     api.deleteCampaignItem.mockResolvedValue(undefined);
     renderLibrary([OVERRIDE]);
     await open('Tin Whistle');
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to the server’s item' }));
+    pick('Tin Whistle', 'Reset');
     const dialog = await screen.findByRole('dialog', { name: 'Reset item' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(api.deleteCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1'));
@@ -211,10 +207,10 @@ describe('Library › Items', () => {
     api.overrideCampaignItem.mockResolvedValue({});
     renderLibrary([LANTERN, WHISTLE]);
     await open('Ferry Lantern');
-    fireEvent.click(screen.getByRole('button', { name: 'Hide from players' }));
+    pick('Ferry Lantern', 'Hide');
     await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'c1', { hidden: true }));
     await open('Tin Whistle');
-    fireEvent.click(await screen.findByRole('button', { name: 'Hide from players' }));
+    pick('Tin Whistle', 'Hide');
     await waitFor(() => expect(api.overrideCampaignItem).toHaveBeenCalledWith('campaign-1', 'i1', { hidden: true }));
   });
 
@@ -310,7 +306,7 @@ describe('Library › Items', () => {
   it('offers no Give as for an item that takes no bonus', async () => {
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');
-    await screen.findByText('This campaign');
+    await waitFor(async () => expect(await rowOf('Ferry Lantern')).toHaveTextContent('Source: This campaign'));
     expect(screen.queryByText('Give as')).toBeNull();
   });
 
@@ -318,7 +314,7 @@ describe('Library › Items', () => {
     ctx.trackEncumbrance = false;
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');
-    await screen.findByText('This campaign');
+    await waitFor(async () => expect(await rowOf('Ferry Lantern')).toHaveTextContent('Source: This campaign'));
     expect(screen.queryByText('2 lb')).toBeNull();
   });
 });
