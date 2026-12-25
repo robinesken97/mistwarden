@@ -91,7 +91,7 @@ export interface AttackBlockProps {
 }
 
 /** The sketch's 40 px die: the soft fill, a 24 px drawing in ink. */
-const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-6!';
+const DIE = 'touch-hit size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-6!';
 const CRIT_WORD = 'Critical';
 const DIM = 'opacity-[.42]';
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
@@ -286,7 +286,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         </div>
       )}
       {switches && (
-      <div className="mt-2 -mb-2 flex flex-col gap-1">
+      <div className="mt-2 not-has-[.sheet-cast]:-mb-2 flex flex-col [&>[data-attack-switch]+[data-attack-switch]]:mt-2.5 [&>[data-attack-switch]+[data-attack-switch]]:pt-2.5!">
       {offers.map((o) => (
         <Switch key={o.name} name={o.name} quiet={quiet} dim={dim} symbol={<StateIcon name={o.reckless ? 'raging' : 'target'} size={20} />}
           line={[...optionParts(o), ...(o.reckless && (reckless!.held ? HELD : reckless!.refused) ? [<span key="off" className="text-warning-ink">{reckless!.held ? HELD : reckless!.refused}</span>] : [])]}>
@@ -325,9 +325,9 @@ export default function AttackBlock(p: AttackBlockProps) {
       {castable.map((extra) => (
         <CastRow key={extra.name} extra={extra} sheet={sheet!} casting={p.casting!} mods={mods} draw={(button, panel) => (
           <>
-            <Switch name={extra.name} quiet={quiet} dim={dim} symbol={<SpellMark name={extra.name} sheet={sheet} size="size-5" />}
+            <Switch name={extra.name} quiet={quiet} dim={dim} symbol={<SpellMark name={extra.name} sheet={sheet} size="block size-5" />}
               line={[<DiceTerm key="dice" groups={[{ expression: extra.dice, type: extra.type }]} size={18} tap={false} />, 'Not running']}>
-              <span className="contents [&>button]:h-9! [&>button]:text-sm!">{button}</span>
+              <span className="sheet-cast contents [&>button]:touch-hit [&>button]:h-9! [&>button]:text-sm!">{button}</span>
             </Switch>
             {panel}
           </>

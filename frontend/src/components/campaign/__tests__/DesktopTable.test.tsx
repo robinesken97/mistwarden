@@ -64,12 +64,13 @@ function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?
     onOpenShortcuts: vi.fn(),
     onLeft: vi.fn(),
   };
-  render(
+  const table = (as = layout) => (
     <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <div>Sheet part</div>, party: <div>Party part</div> }}>
-      <DesktopTable layout={layout} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
-    </TableHosts>,
+      <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
+    </TableHosts>
   );
-  return props;
+  const { rerender } = render(table());
+  return { ...props, turn: (as: 'phone' | 'tablet') => rerender(table(as)) };
 }
 
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
@@ -244,6 +245,20 @@ describe('the character sheet', () => {
     raise();
     expect(panel().dataset.dockSize).toBe('mid');
     expect(shown()).toBe(true);
+  });
+
+  it('stays shown as the tablet turns, and does not come up over a folded dock from Party', () => {
+    const { turn } = renderTable(FIFTH);
+    raise();
+    turn('tablet');
+    expect(shown()).toBe(true);
+    cleanup();
+    localStorage.clear();
+    const party = renderTable(FIFTH);
+    fireEvent.click(tab('Party'));
+    party.turn('tablet');
+    expect(shown()).toBe(false);
+    expect(panel().dataset.dockSize).toBe('folded');
   });
 
   it('shows for a reader without the tab, and the Log comes back without a sheet', () => {

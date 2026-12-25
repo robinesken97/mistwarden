@@ -17,15 +17,17 @@
 //                    (=many: six periods, =off: time of day off, =error: starting and ending a session fail)
 //   ?session=running|paused   an open session, the sketch's (number 13)
 //   ?press=a,b       presses those buttons, tabs or rows one after another (sessionSample.pressThrough)
+//   ?tab=sheet       the character sheet: Aldric, and Maren and Odo in the DM's chooser. &sheet=empty nobody's, =two a player with two,
+//                    =reader another player's, =spectator what a spectator opened from a menu, =down Aldric at 0
 //   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
 import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { CampaignRole, CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
-import { useCampaign } from '@/contexts/CampaignContext';
+import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
@@ -35,6 +37,8 @@ import type { ReactionOffer } from '@/types/economy';
 import { getThemeById, applyThemeColors, applyFont, getFontById, deriveReadableTokens, FONT_OPTIONS } from '@/themes';
 import DesktopTable from '@/components/campaign/DesktopTable';
 import { TableHosts, type TableParts } from '@/components/campaign/tableHosts';
+import SheetHost from '@/components/sheet/SheetHost';
+import { openSheet } from '@/stores/openSheetStore';
 import SessionPanels from '@/components/campaign/SessionPanels';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
 import TokenRoster from '@/components/campaign/TokenRoster';
@@ -56,6 +60,7 @@ import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/component
 import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { sampleEvents, sampleRolls } from './eventSample';
 import { Table, token, noop, CAMPAIGN_ID, PLAYER } from './panelHarness';
+import { EFFECTS, paladin, sheet as sampleSheet } from './sheet/aldric';
 import { listed, PEOPLE } from './handoutsSample';
 import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
 import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, sketchVibe, sketchDrafts } from './sessionSample';
@@ -75,6 +80,19 @@ const CASE = Q.get('sketch');
 const SESSION = Q.get('session') === 'running' || Q.get('session') === 'paused' ? sketchSession() : null;
 // The wide layout's saved choice: the panel open, on Party or on the session panel the page names.
 localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'log' && Q.get('tab') !== 'initiative' }));
+// ?tab=sheet: whose sheets there are, and the one last open here.
+const SHEET = TAB === 'sheet' ? Q.get('sheet') ?? 'own' : null;
+const hp = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 }, armorClass: 16 });
+const SHEETS = ([
+  [paladin(SHEET === 'down' ? 0 : 38), 'p1'],
+  [sampleSheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], hp(27, 31)), SHEET === 'two' ? 'p1' : 'p2'],
+  [sampleSheet('Odo', 'Rogue', 5, [10, 16, 12, 13, 11, 14], [1, 3], hp(9, 22)), 'p3'],
+] as const).map(([character, userId]) => ({ ...character, userId, campaignId: CAMPAIGN_ID, updatedAt: '1' }));
+if (SHEET) {
+  const key = `mistwarden.sheet.${CAMPAIGN_ID}.${PLAYER ? 'p1' : 'dm'}`;
+  if (SHEET === 'empty' || PLAYER) localStorage.removeItem(key);
+  else localStorage.setItem(key, JSON.stringify({ characterId: 'Aldric' }));
+}
 // Handouts as the sketch opens them: by folder, the last two folded.
 if (TAB === 'handouts') {
   localStorage.setItem(handoutFoldedKey(CAMPAIGN_ID), '["Chapel","Rules"]');
@@ -153,12 +171,15 @@ stub.getCampaignLog = async () => {
   return { items: items.sort((a, b) => (at(a) < at(b) ? 1 : -1)), pagination: { limit: items.length, hasMore: false, nextCursor: null } };
 };
 // ?conc=1: Aria is concentrating and owes the save, so the table asks for it.
-stub.getCharacter = async () => ({ character: { id: 'char-aria', name: 'Aria', userId: 'p1', gameSystem: 'FIFTH_EDITION', data: { inspiration: false, ...(Q.has('conc') && { concentration: { spell: 'Bless', pendingSaves: [{ dc: 10, damage: 9 }] } }) }, updatedAt: '' } });
+stub.getCharacter = async (id: string) => (SHEET ? { character: SHEETS.find((c) => c.id === id) } : { character: { id: 'char-aria', name: 'Aria', userId: 'p1', gameSystem: 'FIFTH_EDITION', data: { inspiration: false, ...(Q.has('conc') && { concentration: { spell: 'Bless', pendingSaves: [{ dc: 10, damage: 9 }] } }) }, updatedAt: '' } });
 
 // The reads the panels make that panelHarness's server does not answer yet.
-const ROSTER = [
+const ROSTER = (SHEET ? SHEETS.map((c) => {
+  const { hp } = c.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
+  return [c.userId, { p1: 'Ilse', p2: 'Tomas', p3: 'Mara' }[c.userId], c.id, c.name, hp.current, hp.maximum, hp.temporary];
+}) : [
   ['p1', 'Ilse', 'char-aria', 'Aria', 27, 31, 0], ['p2', 'Tomas', 'char-borin', 'Borin', 38, 44, 5], ['p3', 'Mara', 'char-cael', 'Cael', 6, 22, 0],
-].map(([userId, userName, id, name, current, max, temp]) => ({
+]).map(([userId, userName, id, name, current, max, temp]) => ({
   userId, userName, userAvatar: null, role: CampaignRole.PLAYER, joinedAt: '2026-12-01T00:00:00.000Z',
   characters: [{ id, name, tokenImageUrl: null, gameSystem: 'FIFTH_EDITION', userId, hp: { current, max, temp } }],
 }));
@@ -212,7 +233,7 @@ function SampleLibrary() {
 
 const tk = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, extra: Partial<Token> = {}) =>
   token(id, name, type, disposition, { position: { x, y }, showHpBar: true, ...extra } as Partial<Token>);
-const TOKENS: Token[] = [
+const TABLE_TOKENS: Token[] = [
   tk('aria', 'Aria', 5, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-aria', hp: { current: 27, max: 31, temp: 0 } } as Partial<Token>),
   tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
   tk('cael', 'Cael', 4, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-cael', conditions: ['Prone'], hp: { current: 6, max: 22, temp: 0 } } as Partial<Token>),
@@ -223,6 +244,13 @@ const TOKENS: Token[] = [
   tk('crate', 'Supply crate', 8, 10, TokenType.OBJECT, TokenDisposition.NEUTRAL, { showHpBar: false }),
   tk('wisp', 'Wisp', 13, 9, TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT, showHpBar: false }),
 ];
+/** ?tab=sheet: the three figures are the three sheets. */
+const TOKENS = !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
+  const its = SHEETS[i];
+  if (!its) return t;
+  const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
+  return { ...t, name: its.name, characterId: its.id, conditions: [], hp: { current: hp.current, max: hp.maximum, temp: hp.temporary } };
+});
 
 const area = (id: string, over: Partial<MapArea>): MapArea => ({
   id, authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 0, anchorY: 0, angle: 0, sizeFt: 15, widthFt: null,
@@ -232,7 +260,7 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = [
+const AREAS: MapArea[] = SHEET ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
@@ -270,16 +298,18 @@ const seed = () => {
       active: true, round: 2, currentTokenId: 'aria',
       combatants: TOKENS.filter((t) => t.hp).map((t, i) => ({
         tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: 20 - i, hp: t.hp, type: t.type === TokenType.PLAYER ? 'player' : 'npc', disposition: t.disposition, characterId: t.characterId,
-        economy: { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
+        economy: SHEET ? { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } : { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
       })),
     },
+    ...(SHEET && { effects: [...new Map(EFFECTS.map((e) => [e.id, e])).values()] }),
   } as never);
   useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
 
 function Inner() {
   const { showToast } = useToast();
-  const { campaign } = useCampaign();
+  const table = useCampaign();
+  const { campaign } = table;
   const bus = useContext(WebSocketContext);
   const layout = useTableLayout();
   const [ready, setReady] = useState(false);
@@ -302,13 +332,18 @@ function Inner() {
     const id = window.setTimeout(() => {
       for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
-      useGameStore.getState().selectToken('aria');
+      // Selecting an own token brings its sheet forward: another player's stays only without that.
+      if (SHEET !== 'reader') useGameStore.getState().selectToken('aria');
+      if (SHEET === 'reader' || SHEET === 'spectator') openSheet({ characterId: PLAYER ? 'Maren' : 'Aldric' });
     }, 600);
     // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
     const press = TAB === 'party' ? 0 : window.setTimeout(() => {
       const named = [...document.querySelectorAll<HTMLElement>('button')].filter((b) => b.getAttribute('aria-label')?.toLowerCase().startsWith(TAB) || b.textContent?.trim().toLowerCase() === TAB);
       // A tab of the bar before any other button of that name (a menu row, hidden).
-      const tab = named.find((b) => b.hasAttribute('aria-selected')) ?? named[0];
+      const tab = SHEET
+        // The table's own entry carries the ring's letter; the open sheet has a tab "Sheet" too.
+        ? [...document.querySelectorAll<HTMLElement>('[role="tab"]')].filter((b) => b.textContent?.endsWith('Sheet')).sort((a, b) => b.textContent!.length - a.textContent!.length)[0]
+        : named.find((b) => b.hasAttribute('aria-selected')) ?? named[0];
       // Pressing the tab already on show would fold the panel away (the Log is the tab a new visit opens).
       if (tab?.getAttribute('aria-selected') !== 'true') tab?.click();
     }, 300);
@@ -331,9 +366,10 @@ function Inner() {
     session: <SessionPanels />,
     party: <div className="space-y-4"><CampaignRoster /><TokenRoster onEditToken={noop} /></div>,
     library: <SampleLibrary />,
+    ...(SHEET && { sheet: <SheetHost /> }),
   }), []);
   if (!campaign || !ready) return null;
-  return (
+  const page = (
     <div data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
       <SpellAreaCampaign.Provider value={CAMPAIGN_ID}>
         <TableHosts parts={parts}>
@@ -350,6 +386,9 @@ function Inner() {
       {Q.has('video') && <WebSocketContext.Provider value={bus as never}><AtmosphereYouTube fromGM={false} /></WebSocketContext.Provider>}
     </div>
   );
+  return SHEET ? (
+    <CampaignContext.Provider value={{ ...table, campaign: { ...campaign, characters: (SHEET === 'empty' ? [] : SHEETS) as typeof campaign.characters }, ...(SHEET === 'spectator' && { userRole: CampaignRole.SPECTATOR }) }}>{page}</CampaignContext.Provider>
+  ) : page;
 }
 
 const LAYOUTS: TableLayout[] = ['wide', 'tablet', 'phone', 'phone-landscape'];
@@ -358,8 +397,15 @@ const pageLayout = (): TableLayout => {
   return !is(COMPACT_LAYOUT_QUERY) ? 'wide' : is(SIDEWAYS_QUERY) ? 'phone-landscape' : is(PHONE_QUERY) ? 'phone' : 'tablet';
 };
 
+const onResize = (changed: () => void) => {
+  window.addEventListener('resize', changed);
+  return () => window.removeEventListener('resize', changed);
+};
+
 export default function ThemesTable() {
-  const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? pageLayout();
+  // A turned iPad changes the arrangement, as at the table.
+  const picked = useSyncExternalStore(onResize, pageLayout);
+  const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? picked;
   return (
     <Table tokens={TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>

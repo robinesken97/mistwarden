@@ -295,10 +295,11 @@ export default function DesktopTable({
 
   // Turning between a panel beside the tabs and the dock with the keyboard
   // in the session panels, Party or the sheet shows that part, so the control stays in
-  // sight.
+  // sight. A sheet that shows stays shown, whatever the other layout had open.
   useEffect(() => {
     const focused = partHoldingFocus();
-    if ((focused === 'session' || focused === 'party' || focused === 'sheet') && !panel.open) panel.choose({ open: true, part: focused });
+    if (useTableChrome.getState().sheetShown && library === null) panel.choose({ open: true, part: 'sheet' });
+    else if ((focused === 'session' || focused === 'party' || focused === 'sheet') && !panel.open) panel.choose({ open: true, part: focused });
     // As the layout mounts, and as the panel moves between the side and the dock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
@@ -635,7 +636,7 @@ export default function DesktopTable({
         role="tabpanel"
         {...(hasSheet ? { 'aria-labelledby': 'session-tab-sheet' } : { 'aria-label': 'Sheet' })}
         data-tour="panel-sheet"
-        className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', part !== 'sheet' && 'invisible')}
+        className={cn('absolute inset-0', part !== 'sheet' && 'invisible')}
       />
     </div>
   );
@@ -711,8 +712,10 @@ export default function DesktopTable({
         e.preventDefault();
         toggleDockSize();
       }}
-      // 20 px in the sheet; a finger's 44 reach down over the header's middle, clear of its buttons.
-      className="relative z-10 mx-auto flex h-5 w-32 pointer-coarse:-mb-6 pointer-coarse:h-11 shrink-0 cursor-grab touch-none items-start justify-center pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+      // 20 px in the panel; a finger's 44 reach down over the header's middle, clear of its buttons.
+      // The character sheet's head stands 4 px lower than beside the map (bogen-final); its rings leave the grip 20 px, so it is wider.
+      className={cn('relative z-10 mx-auto flex h-5 shrink-0 cursor-grab touch-none items-start justify-center pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+        inSheet && library === null ? '-mb-4 w-48' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11')}
     >
       <span className="h-1 w-9 rounded-full bg-ink/30" aria-hidden="true" />
     </div>
