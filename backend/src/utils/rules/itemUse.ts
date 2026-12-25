@@ -49,6 +49,7 @@ import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
 import { ANTITOXIN, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
+import { withStoredTotals } from './storedTotals';
 import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
 
 /** What these rules read of an inventory row (validators/game-systems/fifthEdition.schema.ts inventoryItemSchema). */
@@ -434,11 +435,13 @@ const ABILITY_BOOKS: ReadonlyMap<string, FifthEditionAbilityName> = new Map([
 export const BOOK_RAISE = 2;
 /** The highest score a sheet holds (validators/game-systems/fifthEdition.schema.ts abilityScoreSchema). */
 export const SCORE_MAX = 30;
+const TOTAL_FIELDS = ['stats', 'savingThrows', 'skills', 'passivePerception', 'initiative', 'spellcasting'] as const;
 /** The ability a Manual or Tome raises, by the row's name; null for any other item. */
 export const abilityBookOf = (row: Pick<UseRow, 'name'>): FifthEditionAbilityName | null => ABILITY_BOOKS.get(gearKey(row.name)) ?? null;
 
 /**
- * What a Manual or Tome read makes of a sheet: the stored score 2 higher, past its usual maximum of 20. Constitution takes the hit
+ * What a Manual or Tome read makes of a sheet: the stored score 2 higher, past its usual maximum of 20, and the totals stored
+ * beside it (storedTotals.ts). `sheet` in the answer holds the fields that change. Constitution takes the hit
  * points of every level along, as a level-up does: the maximum by the stored score, on which what an item in use adds stands
  * (evaluate.ts hpMaxTerms), the current ones by the score as it counts, and none for the dead. Refused at the sheet's limit.
  */
@@ -449,12 +452,14 @@ export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName)
   if (before >= SCORE_MAX) return { ok: false, error: `The ${ability} score is ${before} already, the most a sheet holds` };
   const score = Math.min(SCORE_MAX, before + BOOK_RAISE);
   const raised = { ...stats, [ability]: { ...stats![ability], score, modifier: abilityModifier(score) } };
-  if (ability !== 'constitution' || typeof hp?.current !== 'number' || typeof hp.maximum !== 'number') return { ok: true, score, sheet: { stats: raised } };
+  const totals = withStoredTotals(sheet, { ...sheet, stats: raised }) as Record<string, unknown>;
+  const changed = Object.fromEntries(TOTAL_FIELDS.filter((field) => totals[field] !== undefined).map((field) => [field, totals[field]]));
+  if (ability !== 'constitution' || typeof hp?.current !== 'number' || typeof hp.maximum !== 'number') return { ok: true, score, sheet: changed };
   const level = sheetTotalLevel(sheet);
   const counts = (of: object, stored: number) => abilityModifier(sheetAbilityScore(of, ability, stored));
   const gained = (counts({ ...sheet, stats: raised }, score) - counts(sheet, before)) * level;
   const maximum = hp.maximum + (abilityModifier(score) - abilityModifier(before)) * level;
-  return { ok: true, score, sheet: { stats: raised, hp: { ...hp, maximum, current: hp.current + (sheetIsDead(sheet) ? 0 : gained) } } };
+  return { ok: true, score, sheet: { ...changed, hp: { ...hp, maximum, current: hp.current + (sheetIsDead(sheet) ? 0 : gained) } } };
 }
 
 /** What is left to use in the row: a kit's uses, those of its unopened kits too, else its pieces. */

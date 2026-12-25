@@ -507,6 +507,16 @@ export function sheetAbilityScore(data: unknown, name: string, stored: number): 
   return i < 0 ? stored : modifiedStat(data, `score.${ABILITY_KEYS[i]}`, stored);
 }
 
+/**
+ * What a total stored on the sheet (a skill's, a save's, initiative's) was worked out from: the scores and the proficiency
+ * bonus as typed. The items, features and effects that change them are read live and are in no stored total, so whatever
+ * reads an "Other" back out of one takes away these numbers and not the raised ones.
+ */
+export function sheetAsStored(data: unknown): Record<string, unknown> {
+  const { stats, level, proficiencyBonus, skills, savingThrows, spellcasting, initiative, initiativeBonus } = recOf(data);
+  return { stats, level, proficiencyBonus, skills, savingThrows, spellcasting, initiative, initiativeBonus };
+}
+
 /** The proficiency bonus a sheet records, falling back to the level-1 value, with the bonuses of items in use (an Ioun Stone of Mastery). */
 export function sheetProficiencyBonus(data: unknown): number {
   const sheet = data as Record<string, unknown> | null | undefined;
@@ -608,7 +618,7 @@ export function fifthEditionBackfilledSpellSaveDCBonus(data: unknown): number | 
   if (!spellcastingAbilityKey(spellcasting.ability)) return null;
 
   const derived =
-    SPELL_SAVE_DC_BASE + sheetProficiencyBonus(sheet) + spellcastingAbilityModifier(sheet);
+    SPELL_SAVE_DC_BASE + sheetProficiencyBonus(sheetAsStored(sheet)) + spellcastingAbilityModifier(sheetAsStored(sheet));
   return stored - derived;
 }
 
@@ -625,7 +635,7 @@ export function fifthEditionBackfilledSpellAttackBonus(data: unknown): number | 
   if (stored === 0) return null;
   if (!spellcastingAbilityKey(spellcasting.ability)) return null;
 
-  const derived = sheetProficiencyBonus(sheet) + spellcastingAbilityModifier(sheet);
+  const derived = sheetProficiencyBonus(sheetAsStored(sheet)) + spellcastingAbilityModifier(sheetAsStored(sheet));
   return stored - derived;
 }
 
@@ -1114,7 +1124,7 @@ export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods
     ...statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data),
   ];
   // "Other" is worked out with the skill's own ability, so a stored total keeps what it held; then the first term, the ability's, changes.
-  const own = otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey));
+  const own = otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey), sum(derivedSkillTerms(sheetAsStored(data), skillKey)));
   if (!used) return withTerms(own, extra);
   const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(used)];
   return breakdown([abilityTermOf(name, sheetAbilityModifier(data, name)), ...own.terms.slice(1), ...extra]);
@@ -1133,19 +1143,18 @@ export function fifthEditionSaveBreakdown(data: unknown, ability: string, mods: 
     ...(known ? grantedProficiencyTerms({ what: 'save', ability: key }, sheetEntry(data, 'savingThrows', ability)?.proficient === true ? 'proficient' : 'none', mods, data) : []),
     ...statTerms(known ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data),
   ];
-  return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability)), extra);
+  return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability), sum(derivedSaveTerms(sheetAsStored(data), ability))), extra);
 }
 
 /** A breakdown with more terms after its own; the same breakdown where there are none. */
 const withTerms = (b: Breakdown, extra: BreakdownTerm[]): Breakdown => (extra.length ? breakdown([...b.terms, ...extra]) : b);
 
-/** The derived terms plus the other bonus; a stored total from an older sheet shows as the difference. */
-function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[]): Breakdown {
-  const derived = sum(terms);
+/** The derived terms plus the other bonus; a stored total from an older sheet shows as its difference to `asStored`, what the terms come to on the sheet as stored (sheetAsStored). */
+function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[], asStored: number): Breakdown {
   const other = wholeNumber(entry?.otherBonus);
   if (other !== null) return breakdown([...terms, { label: 'Other', amount: other }]);
   const stored = wholeNumber(entry?.bonus);
-  return breakdown(stored === null ? terms : [...terms, { label: 'Other', amount: stored - derived }]);
+  return breakdown(stored === null ? terms : [...terms, { label: 'Other', amount: stored - asStored }]);
 }
 
 /**
@@ -1158,12 +1167,12 @@ function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: B
  * the editor itself worked out would turn a change of score into a bonus.
  */
 export function fifthEditionBackfilledSkillOtherBonus(data: unknown, skillKey: string): number | null {
-  return backfilledOther(sheetEntry(data, 'skills', skillKey), fifthEditionDerivedSkillBonus(data, skillKey));
+  return backfilledOther(sheetEntry(data, 'skills', skillKey), fifthEditionDerivedSkillBonus(sheetAsStored(data), skillKey));
 }
 
 /** The same for a saving throw. */
 export function fifthEditionBackfilledSaveOtherBonus(data: unknown, ability: string): number | null {
-  return backfilledOther(sheetEntry(data, 'savingThrows', ability), fifthEditionDerivedSaveBonus(data, ability));
+  return backfilledOther(sheetEntry(data, 'savingThrows', ability), fifthEditionDerivedSaveBonus(sheetAsStored(data), ability));
 }
 
 function backfilledOther(entry: Record<string, unknown> | undefined, derived: number): number | null {
