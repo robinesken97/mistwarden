@@ -145,7 +145,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
-  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), when: sheetOrStateWhen }),
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), when: sheetOrStateWhen }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
@@ -460,6 +460,8 @@ export const TokenDamageSchema = z.object({
   magical: traitFlag,
   silvered: traitFlag,
   adamantine: traitFlag,
+  /** False: no attack deals it (a fall, a trap's save), so a defense "from nonmagical attacks" does not hold. */
+  attack: traitFlag,
   /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
   attackerCharacterId: id.optional(),
 }).strict();

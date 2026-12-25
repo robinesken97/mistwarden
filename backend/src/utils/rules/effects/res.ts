@@ -14,6 +14,9 @@
  * magical; damage the caller does not call magical counts as nonmagical. With
  * `except` it does not hold against a silvered or an adamantine weapon either
  * (a stat block's "... from nonmagical attacks that aren't silvered").
+ * One against "nonmagical attacks" (`attacks`) does not hold against damage
+ * that no attack deals: a fall, or a trap that asks for a save. Stoneskin's
+ * "nonmagical ... damage" does.
  * Damage with no type is never changed: nothing here knows what it was.
  *
  * Also here: the effects a hand-added active effect gets by its name where it
@@ -47,8 +50,8 @@ export function readDamageType(raw: unknown): DamageType | null {
   return (DAMAGE_TYPES as readonly string[]).includes(text) ? (text as DamageType) : null;
 }
 
-/** What the hit is made with. A plain boolean is `magical` alone. */
-export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean }
+/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save). */
+export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean }
 const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hit === 'boolean' ? { magical: hit } : hit ?? {});
 
 /** Whether the modifier holds against a hit of this kind. */
@@ -64,6 +67,8 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   const missed: Array<{ m: Resist; name: string }> = [];
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'resist' || !m.damage.includes(type)) continue;
+    // Not got through by what the hit is made with: it was never against this.
+    if (m.attacks && traits.attack === false && !traits.magical) continue;
     if (!holds(m, type, traits)) { missed.push({ m, name: source.name }); continue; }
     held.push(m);
     if (!by[m.level].includes(source.name)) by[m.level].push(source.name);
@@ -199,7 +204,7 @@ export function parseDefenseText(text: unknown, level: DefenseLevel): { modifier
     if (!types.length || rest || (except && !nonmagical) || (nonmagical && !physical.length)) { unread.push(part); continue; }
     const plain = types.filter((t) => !physical.includes(t));
     if (plain.length) modifiers.push({ kind: 'resist', damage: plain, level });
-    if (physical.length) modifiers.push({ kind: 'resist', damage: physical, level, nonmagical: true, ...(except && { except }) });
+    if (physical.length) modifiers.push({ kind: 'resist', damage: physical, level, nonmagical: true, ...(except && { except }), ...(/\battacks?\b|\bweapons?\b/.test(lower) && { attacks: true as const }) });
   }
   return { modifiers, unread };
 }

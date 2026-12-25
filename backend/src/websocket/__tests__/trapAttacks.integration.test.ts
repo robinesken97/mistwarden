@@ -424,6 +424,47 @@ describe('a pit', () => {
     expect(await conditions()).toEqual([]);
   });
 
+  // A werewolf's immunity and a gargoyle's resistance, and Stoneskin's words in a stat block.
+  const FROM_ATTACKS = 'bludgeoning, piercing, and slashing from nonmagical attacks';
+  const STONESKIN = 'nonmagical bludgeoning, piercing, and slashing (from stoneskin)';
+  it.each([
+    ['an immunity to nonmagical attacks', { damageImmunities: `${FROM_ATTACKS} not made with silvered weapons` }, 4 + 11, true],
+    ['a resistance to nonmagical attacks', { damageResistances: FROM_ATTACKS }, 4 + 11, true],
+    ['a plain resistance to bludgeoning', { damageResistances: 'bludgeoning' }, 2 + 11, true],
+    ['a resistance to nonmagical damage', { damageResistances: STONESKIN }, 2 + 5, true],
+  ])('meets %s as damage no attack deals', async (_what, defense, lost, falls) => {
+    await setTokens([immune(defense)]);
+    const card = await fire(await pit({ fallFt: 10, extraDamage: '2d10', extraDamageType: 'piercing' }), 'goblin');
+    dice(d(10, 6, 5), d(6, 4));
+    await resolve(card);
+    await until(() => dealt().length === 1, 'the hit');
+    await until(async () => (await conditions()).includes('prone') === falls, 'prone');
+    expect(await hpOf('goblin')).toBe(60 - lost);
+    expect(dealt()[0]).toMatchObject({ magical: false, attack: false });
+  });
+
+  it('the save of a trap is no attack either, its attack roll is one', async () => {
+    await setTokens([immune({ damageImmunities: FROM_ATTACKS })]);
+    const roof = await fire(await trap({ damage: '2d10', damageType: 'bludgeoning', saveAbility: 'dex', saveDc: 15, magical: false }), 'goblin');
+    dice(d(10, 6, 5), d(20, 2));
+    await resolve(roof);
+    await until(() => dealt().length === 1, 'the roof');
+    expect(await hpOf('goblin')).toBe(60 - 11);
+    const blade = await fire(await trap({ attack: { bonus: 5, count: 1, targets: 'trigger' }, damage: '9', damageType: 'slashing', magical: false }), 'goblin');
+    dice(pick(0, 1), d(20, 15));
+    await resolve(blade);
+    await until(() => dealt().length === 2, 'the blade');
+    expect(await hpOf('goblin')).toBe(60 - 11);
+    expect(dealt()[1]).not.toHaveProperty('attack');
+  });
+
+  it('applied by hand, is told as no attack', async () => {
+    await setTokens([immune({ damageImmunities: FROM_ATTACKS })]);
+    const hit = (extra: object) => call(gm, 'token.damage', { mapId, tokenId: 'goblin', parts: [{ amount: 6, type: 'bludgeoning' }], magical: false, ...extra });
+    expect(await hit({})).toMatchObject({ ok: true, amount: 0 });
+    expect(await hit({ attack: false })).toMatchObject({ ok: true, amount: 6 });
+  });
+
   it('knocks prone once where a failed save would too', async () => {
     const card = await fire(await pit({ fallFt: 10, condition: 'prone', conditionLasts: 'removed', saveAbility: 'dex', saveDc: 15 }), 'goblin');
     dice(d(6, 3), d(20, 2));
@@ -444,7 +485,7 @@ describe('a pit', () => {
     await resolve(card);
     await until(() => said().length === 1, 'the proposal');
     expect(said()[0]).toBe('Pit: goblin, accept to make it prone.');
-    expect(dealt()[0]).toMatchObject({ mode: 'suggest', amount: 3, applied: false, magical: false });
+    expect(dealt()[0]).toMatchObject({ mode: 'suggest', amount: 3, applied: false, magical: false, attack: false });
     expect(await prisma.activeEffect.findMany({ where: { campaignId }, select: { pending: true } })).toEqual([{ pending: true }]);
     await setMode('manual');
     await resolve(await fire(id, 'far'));

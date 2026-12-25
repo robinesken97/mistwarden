@@ -496,6 +496,8 @@ export interface AreaDamageEvent {
   parts?: Array<{ dice: string; type: DamageType | null; onSave?: DamageOnSave; amount?: number }>;
   /** Only where a trap's damage is not magical, for the DM who applies it (`suggest`, `manual`); any other's is. */
   magical?: false;
+  /** Beside `magical` false, where no attack roll dealt it: a defense "from nonmagical attacks" does not hold against it. */
+  attack?: false;
   /** A trap's attack roll was a 20: applied to a character at 0 hit points, two failed death saves. */
   critical?: true;
 }
@@ -619,7 +621,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const gives = condition && !held ? condition : null;
   const base: AreaDamageEvent = {
     areaId: area.id, mapId: area.mapId, tokenId: token.id, ...(row.targetCharacterId && { characterId: row.targetCharacterId }),
-    name, when, mode, dice: rolls ?? '', damageType: type, ...partsTold(), ...(ability && { save: { ability, dc } }), applied: false, ...(parts.length > 0 && area.magical === false && { magical: false as const }), ...(critical && { critical: true as const }), ...(gives && { condition: gives }),
+    name, when, mode, dice: rolls ?? '', damageType: type, ...partsTold(), ...(ability && { save: { ability, dc } }), applied: false, ...(parts.length > 0 && area.magical === false && { magical: false as const, ...(!area.attack && { attack: false as const }) }), ...(critical && { critical: true as const }), ...(gives && { condition: gives }),
   };
   const owed = ability && `${ABILITY_LABELS[ability]} saving throw${dc === null ? ' against the spell save DC' : `, DC ${dc}`}`;
   const byHand = async () => {
@@ -662,21 +664,22 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     const amounts = takenOnSave(parts, rolledAmounts(parts, rolled.roll), outcome, onSuccess, await evadesSave(campaignId, token, ability));
     const amount = amounts.reduce((sum, n) => sum + n, 0);
     const hits = mergedByType(parts.map((p, i) => ({ amount: amounts[i], type: p.type })));
-    const magical = area.magical !== false;
+    // Only a trap's attack roll is an attack: a fall and a save meet no defense "from nonmagical attacks" (utils/rules/effects/res.ts).
+    const traits = { magical: area.magical !== false, ...(!area.attack && { attack: false }) };
     const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
     // Whether the fall itself hurts, asked before the hit: an immunity, or half of 1, leaves the creature standing.
     const fell = parts.findIndex((p) => p.fall);
-    prone = fell >= 0 && amounts[fell] > 0 && (await defend(campaignId, token, [{ amount: amounts[fell], type: 'bludgeoning' }], { magical }, acts, [])).amount > 0;
+    prone = fell >= 0 && amounts[fell] > 0 && (await defend(campaignId, token, [{ amount: amounts[fell], type: 'bludgeoning' }], traits, acts, [])).amount > 0;
     let applied = false;
     if (mode === 'auto' && amount > 0) {
       if (row.targetCharacterId) {
         // A zone that follows its caster (Spirit Guardians) is the caster's damage: a kill is theirs (services/featureKill.ts).
         const [{ type: only }] = hits;
         // Of two kinds, each meets its defenses and the sheet takes one total: one hit, one save for concentration.
-        const total = hits.length > 1 ? (await defend(campaignId, token, hits, { magical }, acts, [])).amount : amount;
-        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, magical } : undefined, follow?.characterId, critical));
+        const total = hits.length > 1 ? (await defend(campaignId, token, hits, traits, acts, [])).amount : amount;
+        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, follow?.characterId, critical));
       } else {
-        const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { magical, silvered: false, adamantine: false }, attackerCharacterId: follow?.characterId, critical });
+        const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { ...traits, silvered: false, adamantine: false }, attackerCharacterId: follow?.characterId, critical });
         applied = !('error' in hit);
       }
     }
