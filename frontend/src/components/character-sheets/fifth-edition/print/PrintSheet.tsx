@@ -16,6 +16,7 @@ import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
 import AbilityIcon from '@/components/ui/AbilityIcon';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { DieIcon } from '@/components/ui/DieButton';
 import ElementIcon from '@/components/ui/ElementIcon';
@@ -56,7 +57,7 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { ORDINAL } from '@/utils/featureUses';
 import { inspirationCount } from '@/utils/inspiration';
-import { attackFacts, listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { attackFacts, listedAttacks, sheetDerivedAttacks, type AttackRow } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
 import { otherCastingSheets } from '@/utils/printSpells';
 import type { DerivedAttack } from '@/utils/rules/effects';
@@ -82,14 +83,16 @@ function Ability({ name }: { name: string }) {
 }
 
 /** The dice as the app writes them, the damage type's symbol behind them; on paper its word stays, a tooltip does not print. */
+/** The type whose symbol says it all behind the dice; undefined where the word has to stand: a damage typed as words, or a type of the table's own. */
+const symbolType = (roll?: string, type?: string) => (roll && diceExpressionProblem(roll) === null ? readDamageType(type) ?? undefined : undefined);
+
 function Damage({ roll, type }: { roll?: string; type?: string }) {
   const dice = !!roll && diceExpressionProblem(roll) === null;
   return (
     <span className={dice || !roll ? 'pp-one' : undefined}>
       {/* A damage typed as words ("1d8 (1d10 two-handed)") prints as it stands, and may break. */}
       {roll && (dice ? <DiceTerm groups={[{ expression: roll, type: readDamageType(type) }]} size={12} tap={false} /> : roll)}
-      {roll && type && ' '}
-      {type}
+      {type && !symbolType(roll, type) && <>{roll && ' '}{type}</>}
     </span>
   );
 }
@@ -114,7 +117,7 @@ function FactIcon({ word }: { word: string }) {
 }
 
 /** An attack as its row prints it: properties that are a bare word are symbols beside the name (named under the table), a note that lists only such words too; a thrown distance takes the 5 ft's place. */
-function printedAttack(attack: DerivedAttack) {
+function printedAttack(attack: AttackRow) {
   const { distance, properties } = attackFacts(attack.range, attack.properties);
   const noted = (attack.notes ?? '').replace(/\.$/, '').split(',').map((word) => word.trim()).filter(Boolean);
   const bare = (word: string) => WEAPON_FACTS[word.toLowerCase()] !== undefined;
@@ -142,6 +145,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
   const passive = passiveScore(fifthEditionSkillBonus(data, 'perception') + (data.passivePerceptionBonus ?? 0));
   const attacks = listedAttacks(data, derived ?? sheetDerivedAttacks(data));
   const printed = attacks.map(printedAttack);
+  const types = [...new Set(attacks.flatMap((row) => [symbolType(row.damageRoll, row.damageType), ...(row.additionalDamage ?? []).map((extra) => symbolType(extra.damageRoll, extra.damageType))]).filter((type) => type !== undefined))];
   const named = [...new Set(printed.flatMap((row) => row.symbols))];
   const inventory = (data.inventory ?? []).flatMap((item, at) => (item && item.name ? [{ item, linked: linked?.[at] }] : []));
   const currency = data.currency;
@@ -296,7 +300,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                       <td>
                         {attack.damageRoll || attack.damageType ? <Damage roll={attack.damageRoll} type={attack.damageType} /> : '—'}
                         {(attack.additionalDamage ?? []).map((extra, i) => (
-                          <div key={i} className="pp-muted"><span className="whitespace-nowrap">+ <Damage roll={extra.damageRoll} type={extra.damageType} /></span>{extra.label && <>{' '}<span className="block">{extra.label}</span></>}</div>
+                          <div key={i} className="pp-muted"><span className="whitespace-nowrap">+ <Damage roll={extra.damageRoll} type={extra.damageType} /></span>{extra.label && <>{' '}<span className="block whitespace-nowrap">{extra.label}</span></>}</div>
                         ))}
                       </td>
                       <td className="whitespace-nowrap">{distance ?? '—'}</td>
@@ -304,6 +308,11 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                   ))}
                 </tbody>
               </table>
+              {types.length > 0 && (
+                <p className="pp-marks" aria-hidden="true">
+                  {types.map((type) => <span key={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
+                </p>
+              )}
               {named.length > 0 && (
                 <p className="pp-marks" aria-hidden="true">
                   {named.map((word) => <span key={word}><FactIcon word={word} />{word}{word === 'Thrown' && printed.some((row) => row.thrown) && ', or 5 ft in melee'}</span>)}

@@ -164,11 +164,11 @@ describe('the print view', () => {
     expect(await screen.findByText('Brann')).toBeInTheDocument();
     const rows = screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling!.querySelectorAll('tbody tr');
     expect([...rows].map((row) => [...row.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
-      ['Fist', '+5', '1d1 + 3 bludgeoning', '—'],
-      ['Shortsword ', '+5', '1d6 + 3 piercing', '5 ft'],
-      ['Dagger ', '+5', '1d4 + 3 piercing', '20/60 ft'],
-      ['Dagger (Off-hand) ', '+5', '1d4 piercing', '20/60 ft'],
-      ['Unarmed Strike', '+5', '4 bludgeoning', '5 ft'],
+      ['Fist', '+5', '1d1 + 3', '—'],
+      ['Shortsword ', '+5', '1d6 + 3', '5 ft'],
+      ['Dagger ', '+5', '1d4 + 3', '20/60 ft'],
+      ['Dagger (Off-hand) ', '+5', '1d4', '20/60 ft'],
+      ['Unarmed Strike', '+5', '4', '5 ft'],
     ]);
     expect([...rows].map((row) => row.querySelector('.pp-facts')?.getAttribute('aria-label'))).toEqual([undefined, 'Finesse, Light', 'Finesse, Light, Thrown', 'Finesse, Light, Thrown, Bonus action', undefined]);
   });
@@ -264,7 +264,7 @@ describe('the print view’s Form PDF', () => {
     expect(cells.find((r) => r[0] === 'Javelin')![3]).toBe('30/120 ft');
     expect(cells.some((r) => r[0]!.includes('Barbed'))).toBe(true);
     expect(cells.some((r) => r[0]!.includes('Light, chipped.'))).toBe(true);
-    expect([...container.querySelectorAll('.pp-values + .pp-marks > span')].map((s) => s.textContent)).toEqual(['Thrown, or 5 ft in melee', 'Versatile', 'Light', 'Finesse']);
+    expect([...container.querySelectorAll('.pp-values ~ .pp-marks > span')].map((s) => s.textContent)).toEqual(['Piercing', 'Thrown, or 5 ft in melee', 'Versatile', 'Light', 'Finesse']);
   });
 
   it('marks a proficient skill with a dot and an expert one with a square, each row bold', () => {

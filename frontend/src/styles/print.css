@@ -381,7 +381,7 @@ p > strong + .pp-parts {
 /* The symbols under each other at the left, the names on the column's middle; the column takes what the values leave. */
 .pp-table .pp-weapon {
   position: relative;
-  width: 100%;
+  width: 46%;
   padding-inline: 5.5mm;
   text-wrap: balance;
 }
