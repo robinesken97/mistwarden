@@ -31,6 +31,8 @@ interface Question {
   count: number;
   /** The app does not know the bonus: the player types the whole total. */
   whole?: boolean;
+  /** The least the d20 counts as (Reliable Talent). */
+  floor?: number;
   answer: (values: number[] | null) => void;
 }
 
@@ -85,13 +87,14 @@ export function useAskRoll() {
   /**
    * A d20 roll the server takes as typed (save, scroll check, initiative): the app adds the bonus and says the d20's own 1 or 20
    * where it can tell it (one d20, no other dice). `expression` null: the bonus is not known here, so the total is typed.
+   * `floor`: a lower d20 counts as this.
    */
-  const typedRoll = useCallback((expression: string | null, purpose: string, look: AskLook) =>
-    ask({ title: purpose, ...look, expression: expression ?? '1d20', count: 1, whole: expression === null }).then((values): TypedRoll | null => {
+  const typedRoll = useCallback((expression: string | null, purpose: string, look: AskLook, floor?: number) =>
+    ask({ title: purpose, ...look, expression: expression ?? '1d20', count: 1, whole: expression === null, floor }).then((values): TypedRoll | null => {
       if (!values) return null;
       const shown = values[0]!;
       if (expression === null) return { total: shown };
-      const total = shown + diceToType(expression).flat;
+      const total = Math.max(shown, floor ?? shown) + diceToType(expression).flat;
       const alone = /^(1d20|2d20k[hl]1)([+-]\d+)*$/i.test(expression.replace(/\s+/g, ''));
       return { total, ...(alone && (shown === 1 || shown === 20) && { natural: shown }) };
     }), [ask]);
@@ -134,7 +137,7 @@ export function useAskRoll() {
           })}
         </p>
         {/* 12 of ink to the field it explains, the form's own gap is wider by the note's descent. */}
-        <p className="-mb-1 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}</p>
+        <p className="-mb-1 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}{question.floor !== undefined && !question.whole && ` A d20 under ${question.floor} counts as ${question.floor}.`}</p>
         <div className="flex justify-center gap-2">
           {/* Not `autoFocus`: the window's focus trap would take the field for the opener and move the focus to the X a frame later. */}
           {typed.map((text, i) => (

@@ -14,6 +14,7 @@ import { toJson } from '../../utils/prisma-json';
 import { FACE_REFUSAL } from '../../services/typedRolls';
 import * as dice from '../../services/dice';
 import { clearRollRequests, NOT_ASKED, OPEN_REQUESTS_MAX, openRollRequests, REQUEST_TTL_MS, type CheckState } from '../../services/rollRequests';
+import { RateLimiter } from '../shared';
 
 jest.setTimeout(15000);
 
@@ -84,6 +85,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // The cases together ask more than one user is allowed at once, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   clearRollRequests();
   await automation({ conditionsOnRolls: 'auto' });
   await sheet(aliceId);
@@ -244,6 +247,30 @@ describe('answering', () => {
     const rolled = await answer('alice', request, aliceId, { face: 12 });
     expect(rolled.total).toBe(19);
     expect(await expressionOf(rolled)).toBe('1d20+7');
+  });
+
+  it('takes the total of real dice in every campaign, from the creature\'s player or the DM alone', async () => {
+    const request = await ask([{ characterId: aliceId }, { characterId: bobId }], FORCE, { dc: 15, showDc: true });
+    for (const typed of [{ total: 100 }, { total: -21 }, { total: 12.5 }, { total: 12, natural: 2 }, { total: 12, more: 1 }]) expect((await answer('alice', request, aliceId, { typed })).ok).toBe(false);
+    // One way of rolling at a time: no face, and no mode, beside a total.
+    expect((await answer('alice', request, aliceId, { typed: { total: 12 }, face: 3 })).ok).toBe(false);
+    expect((await answer('alice', request, aliceId, { typed: { total: 12 }, mode: 'advantage' })).ok).toBe(false);
+    expect(await answer('alice', request, bobId, { typed: { total: 12 } })).toEqual({ ok: false, error: NOT_ASKED });
+    expect((await answer('spec', request, aliceId, { typed: { total: 12 } })).ok).toBe(false);
+    // A sheet with no scores needs none: the player added their own.
+    await sheet(aliceId, { stats: {}, savingThrows: {} });
+    const rolled = await answer('alice', request, aliceId, { typed: { total: 21, natural: 20 } });
+    expect(rolled).toEqual({ ok: true, creatureId: aliceId, total: 21, success: true, rollId: expect.any(String) });
+    expect(await prisma.diceRoll.findUniqueOrThrow({ where: { id: rolled.rollId } })).toMatchObject({ expression: '21', purpose: 'Strength (Intimidation) Check (typed, natural 20)', kind: 'check', userId: ids.alice, secret: false });
+  });
+
+  it('takes a typed save below zero; a condition that fails it still does', async () => {
+    const save = { kind: 'save', ability: 'dex' };
+    const rolled = await answer('alice', await ask([{ characterId: aliceId }], save), aliceId, { typed: { total: -2 } });
+    expect(rolled.total).toBe(-2);
+    expect(await prisma.diceRoll.findUniqueOrThrow({ where: { id: rolled.rollId } })).toMatchObject({ purpose: 'Dexterity Save (typed)', kind: 'save' });
+    await sheet(aliceId, { conditions: ['paralyzed'] });
+    expect(await answer('alice', await ask([{ characterId: aliceId }], save), aliceId, { typed: { total: 25 } })).toEqual({ ok: true, creatureId: aliceId, total: null, success: false, automatic: true });
   });
 
   it('leaves the creature unanswered where the roll could not be made', async () => {

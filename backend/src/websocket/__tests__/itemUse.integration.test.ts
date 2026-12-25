@@ -17,6 +17,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { saveRoller, saveTags } from '../../services/effectClock';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, setState } from '../initiativeState';
+import { RateLimiter } from '../shared';
 
 jest.setTimeout(15000);
 
@@ -79,6 +80,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // The cases together ask more than one user is allowed at once, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   await automation({});
   await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, inventory: INVENTORY }) } });
 });

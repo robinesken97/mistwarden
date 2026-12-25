@@ -33,7 +33,7 @@ import type { AskedCheck, CheckAnswer, CheckClose, CheckRequest } from '../valid
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
-import { typedRefusal } from './typedRolls';
+import { typedExpression, typedRefusal, typedWords } from './typedRolls';
 import { rollForMember } from './dice';
 import { effectsOn, saveRoller, skillCheck } from './effectClock';
 import { seenBy, type Seen } from './effects';
@@ -333,18 +333,25 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   const row = { targetCharacterId: characterId, targetTokenId: characterId ? null : creature.tokenId };
   const missing = refuse(`${creature.name} has no bonus to read for this: the DM can give one`);
 
+  // Real dice: the total as typed is the roll. Who may answer was settled above; no bonus is read and no reroll rule finds a die.
+  const { typed } = data;
   const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   let expression: string;
   let floor: Awaited<ReturnType<typeof skillCheck>>['floor'];
   if (check.kind === 'save') {
     const roller = await saveRoller(campaignId, row, check.ability, data.mode ? [{ label: 'Chosen', effect: data.mode === 'advantage' ? 'adv' : 'dis' }] : [], hiddenToo);
     if (roller?.mode.autoFail || roller?.mode.autoSuccess) return { ok: true, total: null, passes: !roller.mode.autoFail };
-    // A sheet with neither the score nor a bonus of its own says nothing, as for a check: never +0.
-    const blank = !roller || (!!character && !formOf(character.data) && num(rec(rec(rec(character.data).stats)[nameOf(check.ability)]).score) === null && num(rec(rec(rec(character.data).savingThrows)[nameOf(check.ability)]).bonus) === null);
-    const bonus = blank ? data.bonus : roller.bonus;
-    if (bonus === undefined) return missing;
-    const kept = roller?.mode.mode === 'advantage' ? '2d20kh1' : roller?.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-    expression = roller ? `${kept}${roller.dice}${formatModifier(bonus + roller.mode.modifier)}` : `${d20}${formatModifier(bonus)}`;
+    if (typed) expression = typedExpression(typed);
+    else {
+      // A sheet with neither the score nor a bonus of its own says nothing, as for a check: never +0.
+      const blank = !roller || (!!character && !formOf(character.data) && num(rec(rec(rec(character.data).stats)[nameOf(check.ability)]).score) === null && num(rec(rec(rec(character.data).savingThrows)[nameOf(check.ability)]).bonus) === null);
+      const bonus = blank ? data.bonus : roller.bonus;
+      if (bonus === undefined) return missing;
+      const kept = roller?.mode.mode === 'advantage' ? '2d20kh1' : roller?.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+      expression = roller ? `${kept}${roller.dice}${formatModifier(bonus + roller.mode.modifier)}` : `${d20}${formatModifier(bonus)}`;
+    }
+  } else if (typed) {
+    expression = typedExpression(typed);
   } else {
     const bonus = await checkBonus(campaignId, character?.data, found?.token ?? null, row, check, hiddenToo) ?? data.bonus;
     if (bonus === undefined) return missing;
@@ -354,12 +361,12 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
   if (data.face !== undefined) expression = expression.replace(/^2d20k[hl]1/, '1d20');
   // Its reroll rules (Lucky), where the roller may use them; a d20 rolled at the table stands.
-  const ownRules = !!characterId && data.face === undefined && !(await spendRefusal(actor, characterId, 'reroll rules'));
+  const ownRules = !!characterId && data.face === undefined && !typed && !(await spendRefusal(actor, characterId, 'reroll rules'));
   const readers = players.filter((userId) => userId !== actor.userId);
   const rolled = await rollForMember(io, actor, {
     expression,
     characterName: character?.name ?? found!.token.name,
-    purpose: `${held.label}${/^2d20kh/.test(expression) ? ' (Advantage)' : /^2d20kl/.test(expression) ? ' (Disadvantage)' : ''}`,
+    purpose: `${held.label}${/^2d20kh/.test(expression) ? ' (Advantage)' : /^2d20kl/.test(expression) ? ' (Disadvantage)' : ''}${typed ? typedWords(typed) : ''}`,
     kind: check.kind === 'save' ? 'save' : 'check',
     ...(character ? { sheetId: character.id, ...(ownRules && { characterId: character.id }) } : { tokenId: found!.token.id, mapId: found!.mapId }),
     ...(!open && { secret: true }),

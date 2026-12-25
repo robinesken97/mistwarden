@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The payloads of the DM's roll requests (services/rollRequests.ts). */
 
+import { TypedRollSchema } from './typedRoll';
 import { z } from 'zod';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../utils/rules/fifthEdition';
 import { EffectApplySchema } from './effects';
@@ -30,16 +31,20 @@ export const CheckRequestSchema = z.object({
 export type CheckRequest = z.infer<typeof CheckRequestSchema>;
 
 /**
- * `check.answer`: one creature's roll, made by the server, or with `face`, the d20 rolled at the table. `mode` is what the
- * roller picked, for a roll in the app only; `bonus` the DM's alone, for a creature whose bonus the server cannot read.
+ * `check.answer`: one creature's roll, made by the server, with `face`, the d20 rolled at the table, or with `typed`, the
+ * total rolled with real dice (validators/typedRoll.ts). `mode` is what the roller picked, for a roll in the app only;
+ * `bonus` the DM's alone, for a creature whose bonus the server cannot read.
  */
 export const CheckAnswerSchema = z.object({
   requestId: id,
   creatureId: id,
   face: z.number().int().min(1).max(20).optional(),
+  typed: TypedRollSchema.optional(),
   mode: z.enum(['advantage', 'disadvantage'], { error: 'mode must be advantage or disadvantage' }).optional(),
   bonus: z.number().int().min(MIN_BONUS_OVERRIDE).max(MAX_BONUS_OVERRIDE).optional(),
-}).strict().refine((a) => a.face === undefined || !a.mode, { error: 'A d20 rolled at the table is the one that counts: advantage was rolled there' });
+}).strict()
+  .refine((a) => (a.face === undefined && !a.typed) || !a.mode, { error: 'A d20 rolled at the table is the one that counts: advantage was rolled there' })
+  .refine((a) => a.face === undefined || !a.typed, { error: 'Give the d20 or the total, not both' });
 export type CheckAnswer = z.infer<typeof CheckAnswerSchema>;
 
 /** `check.close`: the DM ends a request with what was rolled, or with `withdraw` as if it had not been asked. */
