@@ -87,6 +87,7 @@ import type { DiceRollInput } from '../validators/dice';
 import { sendChatMessage } from './chat';
 import { rollForMember } from './dice';
 import { addCombatant, setInitiative, startCombat } from './initiative';
+import { areaStored } from './mapAreas';
 import { clearState as clearCombatState } from '../websocket/initiativeState';
 import { sendSystemMessage } from '../websocket/utils';
 
@@ -723,7 +724,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
     if (prepared === courtyard) mapId = id;
     await tx.map.create({ data: { ...prepared.data, id, campaignId } });
     // The spell areas and drawings, the GM's, as an import gives the GM's share back to the importing GM.
-    await tx.mapArea.createMany({ data: prepared.areas.map(({ share: _share, ...area }) => ({ ...area, mapId: id, authorId: gmId })) });
+    await tx.mapArea.createMany({ data: prepared.areas.map(({ share: _share, ...area }) => ({ ...areaStored(area), mapId: id, authorId: gmId })) });
     await tx.mapDrawing.createMany({ data: prepared.drawings.map(({ share: _share, ...drawing }) => ({ ...drawing, mapId: id, authorId: gmId })) });
   }
 

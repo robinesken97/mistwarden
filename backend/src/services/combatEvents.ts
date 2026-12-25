@@ -389,7 +389,7 @@ export async function evadesSave(campaignId: string, token: Token, ability: Abil
  * (formSheetModifiers) as bonuses on a stat block: the sheet's armor, shield and items do not (null where the form's
  * creature is gone from the library: the GM's call).
  */
-async function armorClassOf(campaignId: string, token: Token): Promise<number | null> {
+export async function armorClassOf(campaignId: string, token: Token): Promise<number | null> {
   const held = (await heldOn(campaignId, token)).map((h) => h.effect);
   const sheet = await sheetOf(campaignId, token);
   if (sheet && formOf(sheet.data)) return (await formViewOf(sheet.data, held))?.ac ?? null;
@@ -428,7 +428,7 @@ export async function zeroRuleOf(campaignId: string, token: Token): Promise<Zero
  * (formSheetModifiers: its own active effects; in a Wild Shape its features, never its items). A form whose creature is
  * gone keeps the sheet's.
  */
-async function defend(campaignId: string, token: Token, parts: HitPart[], traits: HitTraits, acts: boolean, attacker: readonly SourcedModifier[]): Promise<{ amount: number; parts: PartDefense[]; unread: string[]; secret: boolean }> {
+export async function defend(campaignId: string, token: Token, parts: HitPart[], traits: HitTraits, acts: boolean, attacker: readonly SourcedModifier[]): Promise<{ amount: number; parts: PartDefense[]; unread: string[]; secret: boolean }> {
   const held = await heldOn(campaignId, token);
   const sheet = await sheetOf(campaignId, token);
   const form = sheet && formOf(sheet.data) ? await formCreatureOf(sheet.data) : null;

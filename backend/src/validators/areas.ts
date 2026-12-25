@@ -4,13 +4,14 @@
  */
 
 import { z } from 'zod';
-import { AREA_CONDITION_LASTS, AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
+import { AREA_CONDITION_LASTS, AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, DAMAGE_ON_SAVE, TRAP_ATTACK_TARGETS, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
 import { ABILITY_KEYS, CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import { DRAWING_AUDIENCES } from './drawingLimits';
 import { cleanLabel } from './drawings';
 import { geometryRegion, type MapExtent } from './maps';
 
+export { DAMAGE_ON_SAVE, TRAP_ATTACK_TARGETS } from './areaLimits';
 export { AREA_CONDITION_LASTS, AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
 
 export const AREA_SHAPE_REFUSAL = `An area must be one of: ${AREA_SHAPES.join(', ')}`;
@@ -49,6 +50,13 @@ export const TRIGGER_BURST_REFUSAL = `A trigger's burst is a whole number of fee
 export const TRIGGER_STORED_SPELL_REFUSAL = `The spell a glyph holds has a name of at most ${AREA_LIMITS.maxStoredSpellNameLength} characters and a level from ${AREA_LIMITS.minStoredSpellLevel} to ${AREA_LIMITS.maxStoredSpellLevel}, or up to the glyph's slot level when it is cast with a higher slot (${AREA_LIMITS.minGlyphSlotLevel} to ${AREA_LIMITS.maxGlyphSlotLevel})`;
 export const TRAP_DC_REFUSAL = `A trap's DC is a whole number from ${AREA_LIMITS.minTrapDc} to ${AREA_LIMITS.maxTrapDc}`;
 export const TRAP_DISPEL_REFUSAL = 'Only a magical trap has a DC to dispel it';
+export const TRAP_DAMAGE_REFUSAL = 'A trap\'s damage is dice such as 3d8 or 2d10+2, or a whole number from 1 to 99';
+export const TRAP_ON_SAVE_REFUSAL = `What a save leaves of a trap's damage is one of: ${DAMAGE_ON_SAVE.join(', ')}`;
+export const TRAP_EXTRA_REFUSAL = 'A damage type and what a save leaves need the damage they are for';
+export const TRAP_ATTACK_REFUSAL = `A trap's attack has a bonus from ${AREA_LIMITS.minAttackBonus} to ${AREA_LIMITS.maxAttackBonus}, makes 1 to ${AREA_LIMITS.maxAttacks} rolls, and picks its targets as one of: ${TRAP_ATTACK_TARGETS.join(', ')}`;
+export const TRAP_ATTACK_RANGE_REFUSAL = 'An attack on random creatures names its range in feet, any other none, and a trigger has it in place of a burst';
+export const TRAP_ALWAYS_REFUSAL = 'A trap\'s condition that no save prevents is another than the one a failed save gives';
+export const TRAP_ESCAPE_REFUSAL = 'Getting free takes an ability and a DC, and a condition to get free from';
 export const TRIGGER_SHAPE_REFUSAL = 'A trigger neither follows a token, nor blocks sight or movement, nor acts as a zone';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
 export const AREA_SHARE_FULL = {
@@ -59,6 +67,22 @@ export const AREA_SHARE_FULL = {
 /** Dice an area deals: up to 99 dice of one kind, and a flat part. */
 export const AREA_DICE = /^[1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?$/;
 
+/** What a trap deals: an area's dice, or a whole number. */
+const TRAP_DAMAGE = new RegExp(`${AREA_DICE.source}|^[1-9]\\d?$`);
+const trapDamage = z.string({ error: TRAP_DAMAGE_REFUSAL }).regex(TRAP_DAMAGE, { error: TRAP_DAMAGE_REFUSAL }).nullable().default(null);
+const onSave = z.enum(DAMAGE_ON_SAVE, { error: TRAP_ON_SAVE_REFUSAL }).nullable().default(null);
+
+/** The attack rolls a trap makes (services/trapAttacks.ts). */
+export const TrapAttackSchema = z.object({
+  bonus: z.number({ error: TRAP_ATTACK_REFUSAL }).int({ error: TRAP_ATTACK_REFUSAL }).min(AREA_LIMITS.minAttackBonus, { error: TRAP_ATTACK_REFUSAL }).max(AREA_LIMITS.maxAttackBonus, { error: TRAP_ATTACK_REFUSAL }),
+  count: z.number({ error: TRAP_ATTACK_REFUSAL }).int({ error: TRAP_ATTACK_REFUSAL }).min(1, { error: TRAP_ATTACK_REFUSAL }).max(AREA_LIMITS.maxAttacks, { error: TRAP_ATTACK_REFUSAL }),
+  targets: z.enum(TRAP_ATTACK_TARGETS, { error: TRAP_ATTACK_REFUSAL }),
+  rangeFt: z.number({ error: TRAP_ATTACK_RANGE_REFUSAL }).int({ error: TRAP_ATTACK_RANGE_REFUSAL })
+    .min(AREA_LIMITS.minSizeFt, { error: TRAP_ATTACK_RANGE_REFUSAL }).max(AREA_LIMITS.maxSizeFt, { error: TRAP_ATTACK_RANGE_REFUSAL }).optional(),
+}, { error: TRAP_ATTACK_REFUSAL }).strict()
+  .refine((a) => (a.targets === 'random') === (a.rangeFt !== undefined), { error: TRAP_ATTACK_RANGE_REFUSAL });
+export type TrapAttack = z.infer<typeof TrapAttackSchema>;
+
 const trapDc = z.number({ error: TRAP_DC_REFUSAL }).int({ error: TRAP_DC_REFUSAL })
   .min(AREA_LIMITS.minTrapDc, { error: TRAP_DC_REFUSAL }).max(AREA_LIMITS.maxTrapDc, { error: TRAP_DC_REFUSAL }).nullable().default(null);
 
@@ -67,6 +91,11 @@ const coordinate = z.number({ error: AREA_ANCHOR_REFUSAL }).finite({ error: AREA
 /** Whether an area says anything a trap alone has. */
 export const hasTrapFields = (a: { detectDc: number | null; disableDc: number | null; magical: boolean | null; dispelDc: number | null; disabled: boolean }): boolean =>
   a.detectDc !== null || a.disableDc !== null || a.magical !== null || a.dispelDc !== null || a.disabled;
+
+/** Whether an area says anything of what a trap alone does as it goes off. */
+export const hasAttackFields = (a: Record<'attack' | 'extraDamage' | 'extraDamageType' | 'damageOnSave' | 'extraDamageOnSave' | 'conditionAlways' | 'escapeDc' | 'escapeAbility', unknown>): boolean =>
+  a.attack !== null || a.extraDamage !== null || a.extraDamageType !== null || a.damageOnSave !== null || a.extraDamageOnSave !== null
+  || a.conditionAlways !== null || a.escapeDc !== null || a.escapeAbility !== null;
 
 /** An area as it is placed: everything but its id, author and time, which the server sets. */
 export const NewAreaSchema = z
@@ -97,7 +126,8 @@ export const NewAreaSchema = z
       remainingRounds: z.number({ error: AREA_ROUNDS_REFUSAL }).int({ error: AREA_ROUNDS_REFUSAL })
         .min(1, { error: AREA_ROUNDS_REFUSAL }).max(AREA_LIMITS.maxRounds, { error: AREA_ROUNDS_REFUSAL }).nullable().default(null),
       effect: z.enum(AREA_EFFECTS, { error: AREA_EFFECT_REFUSAL }).default('none'),
-      damage: z.string({ error: AREA_DAMAGE_REFUSAL }).regex(AREA_DICE, { error: AREA_DAMAGE_REFUSAL }).nullable().default(null),
+      // Dice; a trigger's may be a whole number (below).
+      damage: z.string({ error: AREA_DAMAGE_REFUSAL }).regex(TRAP_DAMAGE, { error: AREA_DAMAGE_REFUSAL }).nullable().default(null),
       damageType: z.enum(DAMAGE_TYPES, { error: AREA_DAMAGE_TYPE_REFUSAL }).nullable().default(null),
       saveAbility: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
       saveDc: z.number({ error: AREA_DC_REFUSAL }).int({ error: AREA_DC_REFUSAL })
@@ -149,6 +179,15 @@ export const NewAreaSchema = z
       magical: z.boolean().nullable().default(null),
       dispelDc: trapDc,
       disabled: z.boolean().default(false),
+      // What a trap does as it goes off (services/trapAttacks.ts, areaZones.ts zoneDamage).
+      attack: TrapAttackSchema.nullable().default(null),
+      extraDamage: trapDamage,
+      extraDamageType: z.enum(DAMAGE_TYPES, { error: AREA_DAMAGE_TYPE_REFUSAL }).nullable().default(null),
+      damageOnSave: onSave,
+      extraDamageOnSave: onSave,
+      conditionAlways: z.enum(EFFECT_CONDITIONS, { error: AREA_CONDITION_REFUSAL }).nullable().default(null),
+      escapeDc: trapDc,
+      escapeAbility: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
     },
     { error: 'Invalid area' }
   )
@@ -159,7 +198,12 @@ export const NewAreaSchema = z
     && (a.conditionLasts === 'rounds' ? a.conditionRounds !== null : a.conditionLasts === 'save' || a.conditionRounds === null), { error: AREA_CONDITION_FIELDS_REFUSAL })
   .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
   .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers
-    && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null && a.glyphSlotLevel === null && !hasTrapFields(a)), { error: TRIGGER_FIELDS_REFUSAL })
+    && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null && a.glyphSlotLevel === null && !hasTrapFields(a) && !hasAttackFields(a)), { error: TRIGGER_FIELDS_REFUSAL })
+  .refine((a) => a.kind === 'trigger' || a.damage === null || AREA_DICE.test(a.damage), { error: AREA_DAMAGE_REFUSAL })
+  .refine((a) => (a.extraDamage !== null || (a.extraDamageType === null && a.extraDamageOnSave === null)) && (a.damage !== null || a.damageOnSave === null), { error: TRAP_EXTRA_REFUSAL })
+  .refine((a) => a.attack?.targets !== 'random' || a.burstFt === null, { error: TRAP_ATTACK_RANGE_REFUSAL })
+  .refine((a) => a.conditionAlways === null || a.conditionAlways !== a.condition, { error: TRAP_ALWAYS_REFUSAL })
+  .refine((a) => (a.escapeDc !== null) === (a.escapeAbility !== null) && (a.escapeDc === null || a.condition !== null || a.conditionAlways !== null), { error: TRAP_ESCAPE_REFUSAL })
   .refine((a) => a.dispelDc === null || a.magical === true, { error: TRAP_DISPEL_REFUSAL })
   .refine((a) => (a.triggerOn === 'door') === (a.triggerDoorId !== null), { error: TRIGGER_DOOR_REFUSAL })
   .refine((a) => a.storedSpellName !== null || (a.storedSpellId === null && a.storedSpellLevel === null && a.glyphSlotLevel === null), { error: TRIGGER_STORED_SPELL_REFUSAL })

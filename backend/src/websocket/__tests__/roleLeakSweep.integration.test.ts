@@ -41,6 +41,7 @@ import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE } from '../../__tests__/helpers/srdCreatures';
@@ -1747,6 +1748,96 @@ describe('a hidden trap a player passes, then found', () => {
 });
 
 /**
+ * A trap the players have on their map shoots darts (services/trapAttacks.ts): one hits the orc everybody sees, one the hidden
+ * creature. Every die shows its highest face, so both are critical hits. The members are told of the orc's damage alone.
+ */
+describe('a shown trap whose darts hit a creature the players see and a hidden one', () => {
+  const LABEL = `Dart wall ${runId}`;
+  const BONUS = 19;
+  const SAVE_DC = 29;
+  const ESCAPE = 27;
+  const RULES: Forms = {
+    'an attack': /"attacks?":[[{]|"kind":"attack"|1d20\+19|"rangeFt"/, 'a bonus': new RegExp(`\\+${BONUS}\\b|"bonus":${BONUS}\\b`), 'a dc': new RegExp(`"(dc|saveDc|escapeDc)":(${SAVE_DC}|${ESCAPE})\\b|DC (${SAVE_DC}|${ESCAPE})\\b`),
+    'a field of it': /"(attack|extraDamage|extraDamageType|damageOnSave|extraDamageOnSave|conditionAlways|escapeDc|escapeAbility|escape|extra)":/,
+  };
+  const shot = {} as Record<Who, Array<[string, unknown]>>;
+  let trapId = '';
+  let history = '';
+  beforeAll(async () => {
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' } } });
+    // The orc beside the hidden creature, everyone else out of the darts' range.
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens().map((t) => ({ ...t, position: { orc: { x: 10, y: 9 }, [HIDDEN_TOKEN]: { x: 10, y: 10 }, pc: { x: 1, y: 1 }, bob: { x: 2, y: 1 } }[t.id] ?? t.position }))) } });
+    const { x, y } = tokenCentre({ position: { x: 9, y: 10 }, size: { width: 1, height: 1 } }, FRAME);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const placed = await ask('gm', 'area:add', { mapId, area: {
+      kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: x, anchorY: y, label: LABEL, onceOnly: false, magical: false, attack: { bonus: BONUS, count: 2, targets: 'random', rangeFt: 10 },
+      damage: '1d4', damageType: 'piercing', damageOnSave: 'full', extraDamage: '2d10', extraDamageType: 'poison', extraDamageOnSave: 'half', saveAbility: 'con', saveDc: SAVE_DC, conditionAlways: 'restrained', escapeDc: ESCAPE, escapeAbility: 'str',
+    } });
+    expect(placed).toMatchObject({ ok: true });
+    trapId = placed.id!;
+    expect(await ask('gm', 'trigger.fire', { mapId, areaId: trapId, tokenId: null })).toMatchObject({ ok: true });
+    await until(() => of('gm', 'trigger.fired').length === 1, 'the GM\'s card');
+    const real = Math.random;
+    let nth = 0;
+    const random = jest.spyOn(Math, 'random').mockImplementation(() => {
+      const caller = (new Error().stack ?? '').split('\n').slice(1).find((line) => !/jest-mock|integration\.test/.test(line)) ?? '';
+      return /trapAttacks\.ts/.test(caller) ? [0.1, 0.9][nth++ % 2] : /dice-parser/.test(caller) ? 0.9999 : real();
+    });
+    try {
+      expect(await ask('gm', 'trigger.resolve', { id: (of('gm', 'trigger.fired')[0] as { id: string }).id, choice: 'resolve' })).toMatchObject({ ok: true });
+      await until(() => of('gm', 'area.damage').length === 2, 'both hits');
+    } finally {
+      random.mockRestore();
+    }
+    for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
+    await barrier();
+    for (const who of WHO) shot[who] = [...heard[who]];
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('alice'), password: TEST_PASSWORD })).status).toBe(200);
+    history = JSON.stringify(((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body as { rolls: Array<{ purpose: string | null }> }).rolls.filter((r) => r.purpose?.includes(LABEL)));
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
+  });
+  afterAll(async () => {
+    await prisma.mapArea.deleteMany({ where: { id: trapId } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], equals: LABEL } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+  const rolls = (who: Who) => shot[who].filter(([e, p]) => e.startsWith('dice.rolled') && JSON.stringify(p).includes(LABEL)).map(([, p]) => p as { kind: string; characterName: string });
+
+  it('tells the GM of both attacks, so their absence below is meaningful', () => {
+    const resolved = shot.gm.find(([e]) => e === 'trigger.resolved')![1] as { attacks: Array<{ tokenId: string; outcome: string }> };
+    expect(resolved.attacks.map((a) => [a.tokenId, a.outcome]).sort()).toEqual([[HIDDEN_TOKEN, 'hit'], ['orc', 'hit']].sort());
+    expect(found(JSON.stringify(shot.gm), RULES)).toEqual(every(RULES));
+    expect(rolls('gm').filter((r) => r.kind === 'attack')).toHaveLength(2);
+  });
+
+  it.each(MEMBERS)('%s is told of one hit, and neither of an attack, a bonus, a DC nor the hidden creature', (who) => {
+    expect(rolls(who).filter((r) => r.kind === 'damage').map((r) => r.characterName)).toEqual(['Orc']);
+    expect(rolls(who).filter((r) => r.kind === 'attack')).toEqual([]);
+    // A page is sent the open combat events of the tests before again, attacks among them.
+    const telling = shot[who].filter(([e, p]) => e !== 'combat.event' && found(JSON.stringify(p), RULES).length > 0).map(([e, p]) => [e, found(JSON.stringify(p), RULES)]);
+    expect(telling).toEqual([]);
+    expect(JSON.stringify(shot[who].filter(([e]) => e === 'combat.event'))).not.toContain(LABEL);
+    expect(found(JSON.stringify(shot[who]), HIDDEN_FORMS)).toEqual([]);
+    expect(shot[who].filter(([e]) => e.startsWith('trigger.') || e === 'area.damage')).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s has the trap on the map by its place, shape, label and look', (who) => {
+    const areas = shot[who].flatMap(([e, p]) => (e === 'area:added' ? [(p as { area: { id: string } }).area] : e === 'areas:state' ? (p as { areas: Array<{ id: string }> }).areas : [])).filter((a) => a.id === trapId);
+    expect(areas.length).toBeGreaterThan(1);
+    for (const area of areas) expect(area).toMatchObject({ kind: 'trigger', label: LABEL, damage: null, damageType: null, saveAbility: null, saveDc: null });
+  });
+
+  it('is in Alice\'s dice history by the same one roll', () => {
+    expect(JSON.parse(history)).toHaveLength(1);
+    expect(found(history, RULES)).toEqual([]);
+    expect(found(history, HIDDEN_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * A locked secret door beside a plain wall of the same length (utils/spirit-layer.ts playersWall): Alice loads the map, tries to open
  * each, drags her wizard across each by socket and REST, casts Knock on each and names each as a glyph's door. All she gets of the
  * two is equal but for the id and the place. Then the GM changes its DC, shows it, hides it, opens it, and Alice shuts it.
@@ -2082,6 +2173,8 @@ describe('two characters with the same axe, one cursed', () => {
       const put = async (row: object, more: object = {}) => {
         const res = await agents[owner].put(`/api/characters/${OWNERS[owner]()}`).send({ data: { ...twin(), inventory: [row] }, ...more });
         answers[owner].push(res.status, res.body);
+        // The order goes out again in the background after a sheet change (services/movement.ts): each before the next save, for both.
+        await backgroundWork.finished();
         return res.status;
       };
       await barrier();
