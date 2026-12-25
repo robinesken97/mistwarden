@@ -2897,7 +2897,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     }
     // A bound token onto or off the map shown changes who reads its sheet's hit points, and a controlled one who reads it whole.
     for (const [characterId, sentBefore] of boundBefore) {
-      await bestEffort('sheet hit points after a token move', () => resendSheetHp(getSocketInstance(), campaignId, characterId, sentBefore));
+      await bestEffort('sheet hit points after a token move', () => resendSheetHp(getSocketInstance(), campaignId, characterId, sentBefore, moved));
       const playedBy = moved.find((t) => t.characterId === characterId && t.controlledBy)?.controlledBy;
       if (playedBy) await bestEffort('sheet readers after a token move', () => sheetControlChanged(getSocketInstance(), campaignId, characterId, playedBy));
     }
@@ -2983,7 +2983,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     await bestEffort('token deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
 
     // A bound token gone may take a player's right to the sheet's hit points with it (services/sheetHp.ts).
-    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore));
+    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore, [tokensArray[tokenIndex]]));
     const playedBy = tokensArray[tokenIndex]?.controlledBy;
     if (boundTo && playedBy) await bestEffort('sheet readers after a token was removed', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, playedBy));
 

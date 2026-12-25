@@ -265,8 +265,8 @@ export function tokenForRecipient(token: Token, userId: string | undefined, moun
   // Revealed: an obscured token the GM shows this one player as it is.
   const revealed = userId !== undefined && Array.isArray(token.revealedTo) && token.revealedTo.includes(userId);
   const own = userId !== undefined && token.controlledBy === userId;
-  const named = !!token.characterId && sheetIdSent(token.characterId);
-  const hp = !own && token.nameHidden === true && token.characterId && (named || token.showHpBar === true) ? sheetIdSent.hpOf?.(token.characterId) : null;
+  const named = !!token.characterId && sheetIdSent(token.characterId) && (sheetIdSent.owns?.(token.characterId) ? 'owner' : true);
+  const hp = !own && named !== 'owner' && token.nameHidden === true && token.characterId && (named || token.showHpBar === true) ? sheetIdSent.hpOf?.(token.characterId) : null;
   return tokenSentTo(hp ? { ...token, hp, showHpBar: true } : token, own, mountSent, revealed, named);
 }
 
@@ -277,6 +277,8 @@ export function tokenForRecipient(token: Token, userId: string | undefined, moun
  */
 export interface SheetIdSent {
   (characterId: string): boolean;
+  /** Whether the sheet is this recipient's own: then a hidden name does not keep the link from them. */
+  owns?: (characterId: string) => boolean;
   /** The hit points of a sheet a token with a hidden name is bound to, as the players are sent them (services/sheetHp.ts tokenSheetIdsSentTo). */
   hpOf?: (characterId: string) => CharacterHpInfo | null;
 }

@@ -53,6 +53,8 @@ import { clearTurnings } from '../../services/turnUndead';
 import { visibleLog } from '../../services/playerAi';
 import { promptDeathSave } from '../../services/deathSavePrompt';
 import { onReducedToZero } from '../../services/featureKill';
+import { zoneDamage } from '../../services/areaZones';
+import { emitTokensChanged } from '../../services/sheetHp';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
@@ -4158,7 +4160,9 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
   const rest = {} as Record<Who, { map: SentToken[]; log: string }>;
   const hits = {} as Record<Who, { shown: SentToken | undefined; kept: SentToken | undefined; down: SentToken | undefined }>;
   const quietHit = {} as Record<Who, string[]>;
-  let ownerOnly: Heard = [];
+  const handedOver = {} as Record<Who, Heard>;
+  const tokenChange = {} as Record<Who, Heard>;
+  const gone = {} as Record<Who, Heard>;
   const fights: string[] = [];
   let order: ReturnType<typeof getState>;
   let earlier = new Set<string>();
@@ -4221,6 +4225,14 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     await ask('alice', 'dice.roll', { expression: '1d20', kind: 'check', purpose: 'Athletics', characterName: 'Aldra', characterId: wizardId, tokenId: 'pc', mapId });
     await barrier();
 
+    // A cloud meets her: its damage and her save, public rolls both.
+    const cloud = { mapId, shape: 'sphere', anchorX: 75, anchorY: 75, angle: 0, sizeFt: 5, exact: true, label: 'Stinging Cloud', damage: '1d4', damageType: 'poison', saveAbility: 'con', saveDc: 10 };
+    const area = await prisma.mapArea.create({ data: { ...cloud, kind: 'zone', element: 'none' } });
+    const her = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'pc')!;
+    await zoneDamage(getSocketInstance(), campaignId, area, { targetCharacterId: wizardId, targetTokenId: null, hidden: false, effect: { name: 'Stinging Cloud' } }, her, undefined, 'enter', 'suggest');
+    await prisma.mapArea.delete({ where: { id: area.id } });
+    await barrier();
+
     // The hit points of both, shown: hers as every member's, the Warden's by its bar.
     const now = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number } }).hp.current;
     await hurt(wizardId, 211 - (await now(wizardId)));
@@ -4263,12 +4275,22 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     await promptDeathSave(getSocketInstance(), campaignId);
     const again = await ask('gm', 'check.request', { targets: [{ tokenId: 'pc' }], check: { kind: 'skill', skill: 'athletics', ability: 'str' }, dc: 10 }) as Reply & { request: { requestId: string } };
     expect(again).toMatchObject({ ok: true });
-    const late = await ask('gm', 'combat.request', attack('warden', 'pc', 2));
-    expect(late).toMatchObject({ ok: true });
     await loadPage('alice');
     await barrier();
-    // What she was told while she controlled it, a fight or an open card, is sent again as it was told then.
-    ownerOnly = heard.alice.filter(([e, p]) => e !== 'reaction.offer' && (e !== 'combat.event' || (p as CombatEventSent).id === late.eventId));
+    for (const who of WHO) handedOver[who] = [...heard[who]];
+
+    // Changes of the token itself, then its removal.
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`;
+    for (const who of WHO) heard[who] = [];
+    for (const change of [{ showHpBar: true }, { visible: false }, { visible: true }]) expect((await agent.put(url).send(change)).status).toBe(200);
+    await emitTokensChanged(getSocketInstance(), campaignId, { id: wizardId, userId: ids.alice });
+    await barrier();
+    for (const who of WHO) { tokenChange[who] = heard[who]; heard[who] = []; }
+    expect((await agent.delete(url)).status).toBe(200);
+    await barrier();
+    for (const who of WHO) gone[who] = heard[who];
     expect(await ask('gm', 'check.close', { requestId: again.request.requestId, withdraw: true })).toMatchObject({ ok: true });
   });
   afterAll(async () => {
@@ -4334,14 +4356,38 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     expect(drop('bob')).toEqual([{ attackerCharacterId: bobPcId, targetTokenId: 'pc', targetName: 'Unknown creature', hostile: false }]);
   });
 
-  it('asks her owner who does not control the token without naming it, and shows the hit points on it', () => {
-    const got = (event: string) => ownerOnly.filter(([e]) => e === event).map(([, p]) => p);
-    expect(got('deathSave.prompt')).toEqual([{ characterId: wizardId, round: 6 }]);
-    expect(got('combat.event').length).toBeGreaterThan(1);
-    expect(got('check.prompt')).toMatchObject([{ characterId: wizardId, tokenId: null, name: 'Aldra' }, { characterId: wizardId, tokenId: null }]);
-    expect(linked(ownerOnly, 'pc', PC())).toEqual([]);
+  it('keeps the link for her owner who does not control the token, so her death save can be rolled on its turn', () => {
+    const got = (event: string) => handedOver.alice.filter(([e]) => e === event).map(([, p]) => p);
+    expect(got('deathSave.prompt')).toEqual([{ characterId: wizardId, tokenId: 'pc', round: 6 }]);
+    expect(got('check.prompt')).toMatchObject([{ characterId: wizardId, tokenId: 'pc', name: 'Aldra' }, { characterId: wizardId, tokenId: 'pc' }]);
     const map = (got('map.changed').at(-1) as { mapData: { tokens: SentToken[] } }).mapData.tokens;
-    expect(map.find((t) => t.id === 'pc')).toMatchObject({ name: '', characterId: null, hp: { current: 0 } });
+    expect(map.find((t) => t.id === 'pc')).toMatchObject({ name: '', characterId: wizardId });
+    // What the page asks before it offers the save (useDeathSaves.ts).
+    const state = got('initiative.state').at(-1) as ReturnType<typeof getState>;
+    expect(state).toMatchObject({ active: true, currentTokenId: 'pc' });
+    expect(state.combatants.find((c) => c.tokenId === 'pc')).toMatchObject({ characterId: wizardId });
+    expect(state).not.toHaveProperty('deathSaveRolled');
+  });
+
+  it.each(OTHERS)('%s holds no link while her token is in the DM\'s hands either', (who) => {
+    expect(linked(handedOver[who], 'pc', PC())).toEqual([]);
+    expect(handedOver[who].some(([e]) => e === 'initiative.state')).toBe(true);
+  });
+
+  it.each(OTHERS)('%s is not told her sheet by a change or the removal of the token; the owner is', (who) => {
+    for (const list of [tokenChange, gone]) {
+      expect(JSON.stringify(list[who])).not.toContain(wizardId);
+      expect(list.alice.some(([e, p]) => e === 'character.hp.updated' && (p as { characterId: string }).characterId === wizardId)).toBe(true);
+    }
+    expect(tokenChange[who]).toContainEqual(['character.updated', { tokensChanged: true }]);
+    expect(tokenChange.alice).toContainEqual(['character.updated', { characterId: wizardId, tokensChanged: true }]);
+  });
+
+  it('names her on neither roll of a cloud she stands in, but the save to her player', () => {
+    const rolls = (who: Who) => all[who].filter(([e, p]) => e === 'dice.rolled' && JSON.stringify(p).includes('Stinging Cloud')).map(([, p]) => p as { kind: string; characterName: string });
+    for (const who of OTHERS) expect(rolls(who).map((r) => [r.kind, r.characterName])).toEqual([['damage', 'Unknown creature'], ['save', 'Unknown creature']]);
+    expect(rolls('alice').find((r) => r.kind === 'save')).toMatchObject({ characterName: 'Aldra' });
+    expect(rolls('gm').find((r) => r.kind === 'save')).toMatchObject({ characterName: 'Aldra' });
   });
 
   it('sends the same fields as of a creature without a sheet whose bar is on', () => {

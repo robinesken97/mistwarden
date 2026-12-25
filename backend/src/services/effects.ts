@@ -153,6 +153,8 @@ export interface Seen {
   controlled: Set<string>;
   /** The map's raw tokens by id, for who a token is (server side only). */
   raw: Map<string, Token>;
+  /** Of the sheets behind a hidden name (`nameHidden`), those this player owns: their own character, so the token may name it to them. */
+  owned?: ReadonlySet<string>;
   /** Every token sent to this player at all, masked as obscured included (a creature they may attack unseen). */
   sent: Set<string>;
 }
@@ -175,9 +177,11 @@ export function sentTokenHp(seen: Seen | undefined, tokenId: string): boolean {
   return tokenSentTo({ ...raw, hp: raw.hp ?? HP_PROBE }, seen.controlled.has(tokenId), false, true).hp != null;
 }
 
-/** Whether this token's name is hidden from the player `seen` is of (tokenSentTo `nameHidden`): then no payload names its sheet beside it either. */
-export const nameKept = (seen: Seen | null | undefined, tokenId: string): boolean =>
-  !!seen && seen.raw.get(tokenId)?.nameHidden === true && !seen.controlled.has(tokenId);
+/** Whether this token's name is hidden from the player `seen` is of (tokenSentTo `nameHidden`): then no payload names its sheet beside it either. Not from its controller, nor from the sheet's own owner. */
+export const nameKept = (seen: Seen | null | undefined, tokenId: string): boolean => {
+  const token = seen?.raw.get(tokenId);
+  return !!seen && token?.nameHidden === true && !seen.controlled.has(tokenId) && !(token.characterId && seen.owned?.has(token.characterId));
+};
 
 /** Whether every token bound to this sheet that they are sent keeps its name from them, so the sheet goes as such a token. */
 const sheetNameKept = (seen: Seen | null, characterId: string): boolean => {
@@ -248,8 +252,8 @@ export function levelTold(row: SourceIds, viewer: Viewer, seen: Seen | null, own
  *   the bound token they are sent in its place, as their map has the
  *   creature, so the badge, the link and the mark still find it (Mistwarden,
  *   2026-12-18). Left out, no sheet is named. The same where every such
- *   token they are sent has its name hidden, but for the sheet's owner, who
- *   keeps it by its id and is not told the token beside it (2026-12-25).
+ *   token they are sent has its name hidden, but for the sheet's owner
+ *   (2026-12-25).
  * - the level it was cast at (`spellLevel`) as a combat event's slot goes
  *   (combatEventView.ts): only where the source is one they are sent and its
  *   sheet is theirs to read whole (a PC's is everyone's), or they control its
@@ -355,8 +359,12 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
   const shown: MapTokenSight | null = map && await withMagicalDarkness({ ...map, globalIllumination: effectiveGlobalIllumination(map.globalIllumination, campaign) });
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
   const spirit = await getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId));
+  // Whose the sheets behind a hidden name are; asked only where there is one.
+  const behind = [...raw.values()].flatMap((t) => (t.nameHidden === true && t.characterId ? [t.characterId] : []));
+  const owners = await campaignCharacters(campaignId, behind);
   for (const { userId, role } of players) {
-    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set() };
+    const owned = new Set([...owners].flatMap(([id, owner]) => (owner === userId ? [id] : [])));
+    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set(), ...(owned.size > 0 && { owned }) };
     for (const t of shown ? tokensSentTo(shown, role, spirit.get(userId) ?? false, userId) : []) {
       seen.sent.add(t.id);
       const own = role === 'PLAYER' && t.controlledBy === userId;
@@ -511,6 +519,7 @@ async function campaignTokens(campaignId: string): Promise<Map<string, { charact
 
 /** Which of these characters belong to the campaign. */
 async function campaignCharacters(campaignId: string, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
   const found = await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, userId: true } });
   return new Map(found.map((c) => [c.id, c.userId]));
 }

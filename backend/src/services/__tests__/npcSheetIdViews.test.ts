@@ -35,6 +35,9 @@ describe('tokenSentTo: the sheet a token names', () => {
     expect(hidden).toEqual({ ...shown, name: '', characterId: null });
     expect(tokenSentTo(token({ nameHidden: true }), true)).toMatchObject({ name: 'Vizier', characterId: 'npc-sheet' });
   });
+  it('is kept beside a hidden name for the sheet\'s own owner', () => {
+    expect(tokenSentTo(token({ nameHidden: true }), false, false, false, 'owner')).toMatchObject({ name: '', characterId: 'npc-sheet' });
+  });
   it('leaves a token with no sheet as it is', () => {
     expect(tokenSentTo(token({ characterId: null }), false).characterId).toBeNull();
     expect(tokenSentTo(token({ characterId: undefined }), false).characterId).toBeUndefined();
@@ -159,16 +162,14 @@ describe('projectEffects: a sheet the player is not named', () => {
     // The GM reads the levels themselves.
     expect(projectEffects([strong, weak], { isGm: true, userId: 'g', role: 'GM' }, null, new Map()).some((r) => r.effect.outweighed)).toBe(false);
   });
-  it('names a PC sheet by its token where that keeps its name, but to the token\'s controller; its owner alone keeps the sheet, without the token beside it', () => {
+  it('names a PC sheet by its token where that keeps its name, but to the token\'s controller and the sheet\'s owner', () => {
     const raw = new Map([...seen.raw, ['pt', { ...seen.raw.get('pt')!, nameHidden: true }]]) as Seen['raw'];
     const on = row({ targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet', sourceTokenId: 'pt' });
     const sent = (over: Partial<Seen> = {}, owners = new Map<string, string>()) => projectEffects([on], viewer, { ...seen, raw, ...over }, owners, names)[0];
     expect(sent()).toMatchObject({ targetTokenId: 'pt', sourceTokenId: 'pt' });
     expect(JSON.stringify(sent())).not.toContain('pc-sheet');
     expect(sent({ controlled: new Set(['pt']) })).toMatchObject({ targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet', sourceTokenId: 'pt' });
-    const owner = sent({}, new Map([['pc-sheet', 'u1']]));
-    expect(owner).toMatchObject({ targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet' });
-    expect(JSON.stringify(owner)).not.toContain('"pt"');
+    expect(sent({ owned: new Set(['pc-sheet']) }, new Map([['pc-sheet', 'u1']]))).toMatchObject({ targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet', sourceTokenId: 'pt' });
   });
   it('gives the GM the stored row', () => {
     const [view] = projectEffects([row({ targetCharacterId: 'npc-sheet', sourceCharacterId: 'npc-sheet' })], { isGm: true, userId: 'g', role: 'GM' }, null, new Map());

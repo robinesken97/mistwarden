@@ -29,9 +29,6 @@ export interface DeathSavePrompt {
   round: number;
 }
 
-/** `beside`: the owner is sent the token beside their character's id; not where its name is hidden and somebody else, or nobody, controls it (utils/tokenMask.ts tokenSentTo). */
-interface FoundPrompt { prompt: DeathSavePrompt; ownerId: string; beside: boolean }
-
 /** Whether a stored 5E sheet makes a death save: at 0 hit points, neither dead (three failures, exhaustion 6) nor stable. */
 export function makesDeathSave(sheet: unknown): boolean {
   const s = sheet as { hp?: { current?: unknown; maximum?: unknown }; deathSaves?: DeathSaves; exhaustionLevel?: unknown } | null;
@@ -40,7 +37,7 @@ export function makesDeathSave(sheet: unknown): boolean {
 }
 
 /** The prompt for the combatant whose turn it is now, and who gets it; null when there is none to send. */
-async function promptForTurn(campaignId: string): Promise<FoundPrompt | null> {
+async function promptForTurn(campaignId: string): Promise<{ prompt: DeathSavePrompt; ownerId: string } | null> {
   const state = getCombatState(campaignId);
   if (!state.active || !state.currentTokenId) return null;
   const entry = state.combatants.find((c) => c.tokenId === state.currentTokenId);
@@ -67,7 +64,7 @@ async function promptForTurn(campaignId: string): Promise<FoundPrompt | null> {
     const spiritVisible = await getSpiritVisibility(campaignId, character.userId);
     if (filterTokensByRole([token], owner.role, spiritVisible, character.userId).length === 0) return null;
   }
-  return { prompt: { characterId: character.id, tokenId: token.id, round: state.round }, ownerId: character.userId, beside: token.nameHidden !== true || token.controlledBy === character.userId };
+  return { prompt: { characterId: character.id, tokenId: token.id, round: state.round }, ownerId: character.userId };
 }
 
 /**
@@ -89,8 +86,7 @@ export async function promptDeathSave(io: Server, campaignId: string, passed = f
     if (passed) oweDeathSave(campaignId, found.prompt.characterId);
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      const { tokenId, ...unlinked } = found.prompt;
-      if (role === 'GM' || userId === found.ownerId) s.emit('deathSave.prompt', role === 'GM' || found.beside ? { ...unlinked, tokenId } : unlinked);
+      if (role === 'GM' || userId === found.ownerId) s.emit('deathSave.prompt', found.prompt);
     }
   });
 }

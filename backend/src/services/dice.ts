@@ -319,6 +319,8 @@ export async function rollForMember(
   audience?: RollAudience,
   /** The least the d20 counts as (services/effectClock.ts skillCheck). */
   floor?: D20Floor,
+  /** Who may read the name of a public roll that carries no token, where the creature's token keeps its name (services/forcedMove.ts sightNamed). */
+  nameSentTo?: NamedTo,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -420,7 +422,7 @@ export async function rollForMember(
   // that is no combat roll goes out as the GM made it, but one from a sheet some member may not read.
   // A player character every member reads keeps its name where its token may be named in public (its sheet's name goes out).
   const pcByAll = !!token && !!sheetRow && !sheet && token.characterId === sheetRow.id && tokenPublicName(token) !== UNKNOWN_CREATURE;
-  const namedRead = !token && combat?.tokenId && !secret ? combat.audience.namedTo?.(combat.tokenId) ?? null : token && !secret && !pcByAll && (combat || sheet || roller.role !== 'GM')
+  const namedRead = !token && !secret && (nameSentTo || combat?.tokenId) ? nameSentTo ?? combat?.audience.namedTo?.(combat.tokenId!) ?? null : token && !secret && !pcByAll && (combat || sheet || roller.role !== 'GM')
     ? combat?.audience.namedTo?.(token.id) ?? (told ? namedIn(told) : await namedToOf(roller.campaignId, token.id))
     : null;
   // Stored even where every member is on it, for who joins later; sent to the room then.

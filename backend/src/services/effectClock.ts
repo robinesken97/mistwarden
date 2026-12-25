@@ -47,7 +47,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
-import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller } from './dice';
+import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller, type NamedTo } from './dice';
 import { firstDieIs } from '../utils/foretold';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
@@ -475,7 +475,7 @@ export async function rollRowSave(
    * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
    * `tags`: what the save is against (saveTags).
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
   const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, asked?.tags);
   let roller = await rollerWith(true);
@@ -521,7 +521,7 @@ export async function rollRowSave(
     ...(ownRules && { characterId: roller.characterId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...(secret && { secret: true }),
-  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience);
+  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience, undefined, asked?.namedTo);
   if (!rolled.ok) return null;
   return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret, ...(asked?.face === undefined ? { traits: roller.traits } : { traitsNotRolled: roller.traits }) };
 }
