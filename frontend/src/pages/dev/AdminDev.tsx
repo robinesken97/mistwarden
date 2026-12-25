@@ -159,6 +159,8 @@ Object.assign(api as unknown as Record<string, unknown>, {
     return at === 2 ? { warnings: ['rider: no damage type given, so its damage has the weapon\'s type'] } : {};
   },
   listCampaignClasses: answer({ classes: CLASSES, subclasses: [] }),
+  listCampaignCharacterOptions: answer({ species: [{ id: 's1', name: 'Elf', source: 'srd' }, { id: 's2', name: 'Moss Folk', source: 'custom:hog' }], backgrounds: [], feats: [{ id: 'f1', name: 'Grappler', source: 'srd', description: 'You grapple with ease.' }, { id: 'f2', name: 'Iron Vow', source: 'custom:hog' }] }),
+  setOptionIcon: ok,
   listAssets: answer({ assets: ASSETS, pagination: { total: EMPTY ? 0 : 87, page: 1, totalPages: EMPTY ? 1 : 15, limit: 6 } }),
   adminListAllCampaigns: answer({ campaigns: [{ id: 'hog', name: 'Harbour of Glass' }] }),
   listOrphanedFiles: answer(ORPHANS),

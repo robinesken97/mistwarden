@@ -16,6 +16,7 @@ import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects';
 import { rerollLogText } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
+import { rollName } from './log/eventEntry';
 import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts, damageTermTypes, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
 // Whole class names, so Tailwind finds them. Initiative, hit die and custom keep the neutral edge.
@@ -230,13 +231,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    */
   // A deleted account's rolls stay in the history with no one attached.
   const roller = userName ?? 'a deleted account';
-  // A GM's copy of a roll for a token kept from the table carries its own
+  // A GM's copy of a roll for a token kept from the table carries its real
   // name (`realName`, never in a player's copy): shown in place of the
-  // placeholder, marked "(hidden)". Keyed on the field alone, so a secret
-  // initiative roll that keeps the real name in `characterName` is unchanged.
-  const realName = roll.realName || null;
-  const subject = realName ?? (characterName || userName || 'A deleted account');
-  const hiddenMark = realName && <span className="font-normal text-ink-muted">{'\u00a0'}(hidden)</span>;
+  // placeholder and marked hidden (log/eventEntry.ts rollName).
+  const { text: subject, hidden } = rollName(roll);
+  const hiddenMark = hidden && <span className="font-normal text-ink-muted">{'\u00a0'}(hidden)</span>;
   const attribution = characterName
     // Once the heading is a character, "(You)" would read as *being* them, so
     // the tag names the action instead: who pressed the button, not who it is.

@@ -540,6 +540,10 @@ export const EffectMarkSchema = z.object({ id, target: creature }).strict();
 /** `effect.end`, `effect.accept` and `effect.giveBack`. */
 export const EffectIdSchema = z.object({ id }).strict();
 
+/** `effect.escape`: the creature on this token tries to get free of the effect (services/escape.ts). `requestId`: the client's own id of this try; sent again with it, nothing is rolled or spent twice. */
+export const EffectEscapeSchema = z.object({ effectId: id, tokenId: id, requestId: id }).strict();
+export type EffectEscape = z.infer<typeof EffectEscapeSchema>;
+
 /** `effect.hide`: the GM marks an effect DM only (`hidden: true`) or shows it to the table again. */
 export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
@@ -581,5 +585,7 @@ export const TokenDamageSchema = z.object({
   spell: traitFlag,
   /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
   attackerCharacterId: id.optional(),
+  /** The `shareId` of the `area.damage` this applies: dealt once. */
+  shareId: id.optional(),
 }).strict();
 export type TokenDamage = z.infer<typeof TokenDamageSchema>;

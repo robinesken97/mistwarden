@@ -2732,6 +2732,24 @@
       ]
     },
     {
+      "method": "PATCH",
+      "path": "/api/character-options/species/:id/icon",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/character-options/feats/:id/icon",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/character-options",
       "handlers": [

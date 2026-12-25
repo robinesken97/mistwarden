@@ -399,7 +399,7 @@ export default function NewCharacterModal({
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed">
             Cancel
           </Button>
-          <Button type="submit" form={FORM_ID} disabled={loading || !isFormValid} className="disabled:opacity-50 disabled:cursor-not-allowed">
+          <Button type="submit" form={FORM_ID} disabled={loading || !isFormValid}>
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" />

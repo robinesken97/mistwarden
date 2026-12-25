@@ -21,7 +21,7 @@ export function AssetDeleteDialog({ asset, onConfirm, onCancel }: { asset: Asset
   return (
     <ConfirmDialog
       isOpen={asset !== null}
-      title="Delete Asset"
+      title="Delete asset"
       icon={Trash2}
       message={asset ? 'The file is removed from the server. This cannot be undone.' : ''}
       confirmLabel="Delete"
@@ -56,7 +56,7 @@ export function RoleChangeDialog({ user, onConfirm, onCancel }: { user: User | n
   return (
     <ConfirmDialog
       isOpen={user !== null}
-      title={admin ? 'Remove Admin Rights' : 'Make Administrator'}
+      title={admin ? 'Remove admin rights' : 'Make administrator'}
       icon={admin ? ShieldOff : Shield}
       message={
         admin
@@ -107,7 +107,7 @@ export function SignInLockDialog({ user, until, isLoading, onConfirm, onCancel }
   return (
     <ConfirmDialog
       isOpen={user !== null}
-      title="Clear Sign-in Lock"
+      title="Clear sign-in lock"
       icon={LockOpen}
       message={user?.signInLockedUntil ? 'Once cleared, the next correct password signs in at once.' : ''}
       confirmLabel="Clear lock"
@@ -132,10 +132,10 @@ export function RestoreDialog({ isOpen, isLoading, onConfirm, onCancel }: { isOp
   return (
     <ConfirmDialog
       isOpen={isOpen}
-      title="Restore Backup"
+      title="Restore backup"
       icon={DatabaseBackup}
       message="The backup replaces the whole database. Changes made after it are gone from the app."
-      confirmLabel="Restore Backup"
+      confirmLabel="Restore backup"
       variant="danger"
       isLoading={isLoading}
       onConfirm={onConfirm}

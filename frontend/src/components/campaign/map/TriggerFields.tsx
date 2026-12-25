@@ -15,6 +15,8 @@
 // ============================================
 
 import { useEffect, useId, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { Row } from '@/components/ui/Row';
 import { CREATURE_TYPES } from '@/utils/rules/fifthEdition';
 import { Select } from '@/components/ui/Input';
 import { Block, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
@@ -24,6 +26,8 @@ import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { levelInWords } from '@/utils/spells';
 import SpellAreaPicker from './SpellAreaPicker';
+import TrapRulesWindow from './TrapRulesWindow';
+import { trapRulesLine } from './trapRules';
 import { Seg } from './cardParts';
 import { triggerParts } from './areaWords';
 import { DC_BOX, DICE_BOX, SaveRow, type AreaChoices } from './SpellAreaCard';
@@ -91,7 +95,8 @@ function DetectionFold({ choices }: { choices: AreaChoices }) {
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-export default function TriggerFields({ campaignId, choices }: { campaignId: string | undefined; choices: AreaChoices }) {
+export default function TriggerFields({ campaignId, choices, doors }: { campaignId: string | undefined; choices: AreaChoices; doors: ReadonlyArray<{ id: string; name: string }> }) {
+  const [rulesOpen, setRulesOpen] = useState(false);
   const roundsId = useId();
   const dice = choices.dice.trim();
   const level = choices.spell?.about?.level;
@@ -143,7 +148,11 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
       <SaveRow choices={choices} />
+      <Row as="button" onClick={() => setRulesOpen(true)} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={trapRulesLine(choices.trapRules, !!choices.saveAbility)} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />
     </BlockRows>
+    {rulesOpen && (
+      <TrapRulesWindow rules={choices.trapRules} card={{ deals: !!dice, saveAbility: choices.saveAbility, saveDc: choices.saveDc, fallFt: choices.fallFt }} doors={doors} onDone={choices.setTrapRules} onClose={() => setRulesOpen(false)} />
+    )}
     <DetectionFold choices={choices} />
     <Block>
       <FieldLabel as="div">Stays</FieldLabel>

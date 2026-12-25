@@ -196,56 +196,61 @@ export default function GmWallControls({
 
       {/* The selection: its type, when it is all one, and Delete, for any selection, as the Delete key. */}
       {wallMode === 'wall-select' && selectedCount > 0 && (<>
-        {selectedSegmentType != null && (
-          <CardSelect label="Type of the selected walls" value={selectedSegmentType} onChange={(v) => onSelectedTypeChange?.(v as WallType)}>
-            {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
-          </CardSelect>
-        )}
-        {/* One door: its lock (D3). The DC to pick or force it, and Arcane Lock, which adds 10 and lets its caster's named creatures pass. */}
-        {selectedDoorLock && (<>
-          <CardSelect
-            label="Lock DC"
-            value={selectedDoorLock.lockDc === null ? '' : String(selectedDoorLock.lockDc)}
-            onChange={(v) => onSelectedDoorLockChange?.({ lockDc: v === '' ? null : Number(v) })}
-          >
-            <option value="">No DC</option>
-            {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
-          </CardSelect>
-          <CardSelect
-            label="Break DC"
-            value={selectedDoorLock.breakDc === undefined ? '' : String(selectedDoorLock.breakDc)}
-            onChange={(v) => onSelectedDoorLockChange?.({ breakDc: v === '' ? null : Number(v) })}
-          >
-            <option value="">As the lock</option>
-            {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
-          </CardSelect>
+        {(selectedSegmentType != null || selectedDoorLock) && (
           <BlockRows ruleFirst>
-            <BlockRow
-              label="Arcane Lock"
-              hint={selectedDoorLock.arcaneLock
-                ? `${lockDcOf(selectedDoorLock) === null ? 'Adds 10 to the DC' : `DC ${lockDcOf(selectedDoorLock)} with the spell`}${selectedDoorLock.suppressedRounds ? `, Knock suppresses it ${selectedDoorLock.suppressedRounds} more rounds` : ''}`
-                : 'Locks the door to all but its caster and the creatures they name, and adds 10 to the DC'}
-            >
-              <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
-            </BlockRow>
-            <BlockRow label="Stuck" hint="Shuts and locks the door. Only you open it, and Knock frees it.">
-              <OnOff label="Stuck" checked={selectedDoorLock.stuck === true} onChange={(on) => onSelectedDoorLockChange?.({ stuck: on })} />
-            </BlockRow>
-            <BlockRow label="Secret" hint="A wall to the players while it is shut.">
-              <OnOff label="Secret" checked={selectedDoorLock.secret === true} onChange={(on) => onSelectedDoorLockChange?.({ secret: on })} />
-            </BlockRow>
+            {selectedSegmentType != null && (
+              <CardSelect label="Type of the selected walls" note="Applies to every selected wall." value={selectedSegmentType} onChange={(v) => onSelectedTypeChange?.(v as WallType)}>
+                {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
+              </CardSelect>
+            )}
+            {/* One door: its lock (D3). The DC to pick or force it, and Arcane Lock, which adds 10 and lets its caster's named creatures pass. */}
+            {selectedDoorLock && (<>
+              <CardSelect
+                label="Lock DC"
+                note="To pick or force the lock."
+                value={selectedDoorLock.lockDc === null ? '' : String(selectedDoorLock.lockDc)}
+                onChange={(v) => onSelectedDoorLockChange?.({ lockDc: v === '' ? null : Number(v) })}
+              >
+                <option value="">No DC</option>
+                {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+              </CardSelect>
+              <CardSelect
+                label="Break DC"
+                note="To force the door."
+                value={selectedDoorLock.breakDc === undefined ? '' : String(selectedDoorLock.breakDc)}
+                onChange={(v) => onSelectedDoorLockChange?.({ breakDc: v === '' ? null : Number(v) })}
+              >
+                <option value="">As the lock</option>
+                {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+              </CardSelect>
+              <BlockRow
+                label="Arcane Lock"
+                hint={selectedDoorLock.arcaneLock
+                  ? `${lockDcOf(selectedDoorLock) === null ? 'Adds 10 to the DC' : `DC ${lockDcOf(selectedDoorLock)} with the spell`}${selectedDoorLock.suppressedRounds ? `, Knock suppresses it ${selectedDoorLock.suppressedRounds} more rounds` : ''}.`
+                  : 'Locks the door to all but its caster and the creatures they name, and adds 10 to the DC.'}
+              >
+                <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
+              </BlockRow>
+              <BlockRow label="Stuck" hint="Shuts and locks the door. Only you open it, and Knock frees it.">
+                <OnOff label="Stuck" checked={selectedDoorLock.stuck === true} onChange={(on) => onSelectedDoorLockChange?.({ stuck: on })} />
+              </BlockRow>
+              <BlockRow label="Secret" hint="A wall to the players while it is shut.">
+                <OnOff label="Secret" checked={selectedDoorLock.secret === true} onChange={(on) => onSelectedDoorLockChange?.({ secret: on })} />
+              </BlockRow>
+              {selectedDoorLock.secret && (
+                <CardSelect
+                  label="Find DC"
+                  note="To notice the door."
+                  value={selectedDoorLock.findDc === undefined ? '' : String(selectedDoorLock.findDc)}
+                  onChange={(v) => onSelectedDoorLockChange?.({ findDc: v === '' ? null : Number(v) })}
+                >
+                  <option value="">No DC</option>
+                  {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+                </CardSelect>
+              )}
+            </>)}
           </BlockRows>
-          {selectedDoorLock.secret && (
-            <CardSelect
-              label="Find DC"
-              value={selectedDoorLock.findDc === undefined ? '' : String(selectedDoorLock.findDc)}
-              onChange={(v) => onSelectedDoorLockChange?.({ findDc: v === '' ? null : Number(v) })}
-            >
-              <option value="">No DC</option>
-              {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
-            </CardSelect>
-          )}
-        </>)}
+        )}
         <CardButton
           onClick={() => onDeleteSelected?.()}
           danger
@@ -258,7 +263,7 @@ export default function GmWallControls({
       {/* Shift's adding to the selection, for a finger or a pen. */}
       {wallMode === 'wall-select' && onAddToSelectionChange && (
         <BlockRows ruleFirst>
-          <BlockRow label="Add to selection" hint="A tap adds a wall, as Shift does">
+          <BlockRow label="Add to selection" hint="A tap adds a wall, as Shift does.">
             <OnOff label="Add to selection" checked={addToSelection} onChange={onAddToSelectionChange} />
           </BlockRow>
         </BlockRows>

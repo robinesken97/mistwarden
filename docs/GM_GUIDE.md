@@ -52,7 +52,7 @@ Once inside the campaign, choose **Settings** in the top bar (an icon on a table
 - **General** — the **Campaign Name** and **Description**, saved with **Save Changes**; **Players may draw**, on in every campaign until you turn it off and saved as soon as you switch it (see [Drawing on the map](#drawing-on-the-map)); **Creature size from stat block**, **Off** or **On**, off at first and saved as soon as you switch it (see [Creature size](#creature-size)); **Players may read imported spell texts**, **Off** or **On**, off at first and saved as soon as you switch it; and **Export Campaign** (see [Exporting a Campaign](#exporting-a-campaign))
 - **Chat** — **Enable message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Cooldown duration** you set (1 to 300 seconds). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message."
 - **Members** — everyone in the campaign, the players you have invited who have not answered yet (under **Invited**, each with the date it runs out and an **×** to withdraw it), with **Invite Player**, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), the crown that hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)) and the remove button (see [Removing a Player](#removing-a-player))
-- **Danger Zone** — **Delete Campaign**, shown only to the campaign's owner (whether or not they are still its DM) and to administrators, once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records; characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
+- **Danger Zone** — **Delete campaign**, shown only to the campaign's owner (whether or not they are still its DM) and to administrators, once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records; characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
 
 The **Rules** tab holds the rules of the table, each saved as soon as you change it. Among them:
 
@@ -660,6 +660,16 @@ On the token card, a disease or a poison has its next step on its row under **Ef
 
 **Movement** on the card also has **Fly** and **Burrow** for a creature with that speed. A player has them for their own character.
 
+### Placing Summoned and Raised Creatures
+
+In a 5E campaign, a cast of Conjure Animals, Conjure Celestial, Conjure Elemental, Conjure Fey, Conjure Minor Elementals, Conjure Woodland Beings, Animate Dead or Create Undead has **Place creatures** under its line in your log. The caster's right-click menu has it too and then also asks for the spell. Players never see either.
+
+1. Check the slot, then choose how many creatures and which. The window offers what the spell and its slot allow, from the campaign's Creature Library.
+2. Press a square on the map for each. The dashed ring is the spell's range. A square that is out of range, behind a wall or taken is marked in red with the reason. You may still use it. With the keyboard on the map, the arrow keys move a square and Enter takes it.
+3. **Undo last** takes the last square back. **Done** places all of them at once, and only then do the players see them. You may place fewer than the spell allows.
+
+Escape, or the **X** in the bar, drops the choice. The creatures belong to the player who controls the caster's token, and they leave with the spell. A caster who no longer concentrates on a conjuring spell cannot place its creatures.
+
 ### Obscuring a Token's Identity
 
 Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Players see → Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the players' dice log as *Unknown creature* (in yours under its own name, marked *(hidden)*); the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** (on the right-click menu, **Obscure Identity** again) puts everything back.
@@ -717,6 +727,8 @@ A description holds the words on the group first, then the kind, the creature it
 - **Match token pictures**, in the Creature Library's import menu, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
 
 ### Tables and rules of your own books
+
+**Administration › Library** also lists the classes, species and feats with their symbols; choose a row to pick another one. A feat without a pick shows its kind, read from the English words of its text.
 
 **Administration › Library › Tables and rules** takes what your own books bring beside their entries. Each is a JSON file:
 
@@ -931,7 +943,19 @@ Each item's row shows its kind and price (in its largest whole coin: **1,500 gp*
 - **Hide from players** and **Show to players**: a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
 - **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.
 
-A sheet's row from the library keeps a copy of the item's name, weight, value and attunement. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
+**Effects** at the end of an item's window say what the item does while it is equipped, and attuned where it asks for that: a bonus or a penalty, a value it sets, advantage or disadvantage, damage resistance, condition immunity or a sense. **Add effect** opens one window for each, and **When** lets it wait, for example for no armor. The sheet of a character that holds the item counts them. An item whose rules the app knows by its name, such as a Cloak of Protection, shows them as *Built in*. They apply only while the item has no effects of its own. The app reads no effects from an item's description, an imported book's included.
+
+A sheet's row from the library keeps a copy of the item's name, weight, value, attunement and effects. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
+
+## Roll Tables
+
+**Library › Options** has a category **Tables** for you alone: your campaign's random tables and those an administrator imported from a book. Players see no table and no roll you keep to yourself. A table opens in place with its rows, what each gives, and where it is from.
+
+- **Roll** shows the result to you alone. **Roll and tell** also posts the rolled text in the chat, without the table's name and its dice. The button decides it before the roll.
+- **+** (**Import a table**) adds a table from a JSON file with a `name`, a `die` such as `d100` or `2d6`, and `rows`. A row has `from`, `to` and `text`, and may name what it `gives`. The [API reference](API_REFERENCE.md#random-tables) has the whole shape. The server refuses a file whose rows do not cover the die, and says which totals are missing.
+- **...**, also by right click or long press, has **Download**, **Replace with a file** and **Delete** for your own tables, and **Copy to my tables** and **Download** for the library's. There is no editor: download a table, change the file and replace the table with it.
+
+**Treasure.** In a 5E campaign, a result with coins or items is given out in the same window. The coins are shared evenly among the characters whose switch is on, and what does not divide goes to the first of them. Each item goes to the character you choose, or to nobody. Nothing is on a sheet until you press **Give**, and then all of it is or none: if one sheet refuses, the window says why. Pressing **Give** again after a lost connection gives nothing twice. The SRD's cursed items cannot be given here, as they need an unidentified name: give them from **Library › Items**.
 
 ## Token Templates
 
@@ -1513,6 +1537,19 @@ The **...** menu at the foot of the **Initiative** tab has three more windows in
 
 Click **End combat** (the circled ✕ beside the round number) and confirm with **End Combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
 
+### A Day of Travel
+
+**Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
+
+1. Set the pace, the hours, **Difficult terrain** and **Hot weather** (a scene with that condition has it on already), and what each character gets to eat and drink. The window says the miles, and lists whose exhaustion or days without food would change, with the saves. **0 to 2** means that failed saves lead to 2.
+2. **Check** asks for a Wisdom (Survival) check to navigate or forage, with your DC and of those you choose. It goes out as the usual check request when you press **Travel**.
+3. **Travelers** says who comes along, and gives one character another ration than the rest. It counts the rations in each pack. Nothing is taken off a sheet.
+4. **Afterwards** lets the hours pass for effects and says the miles in the chat. Both are on to begin with.
+
+**Travel** rolls the saves. With the campaign's effects on automatic the levels are written at once. On suggest, the window shows them and **Apply** writes them. By hand, nothing is rolled or written, and the hours do not pass. Exhaustion 6 is death and always waits for **Apply**. If a sheet was changed in the meantime, its row says so and waits for you.
+
+If the connection is lost on the way, close the window or not: the day is kept, and pressing **Travel** again counts it once. **New day** starts another in its place. If the check could not be asked, **Ask again** sends it from the same window.
+
 ---
 
 ## Fog of War
@@ -1629,13 +1666,17 @@ Wall types are selected from the **Draw type** buttons in the Walls panel:
 
 **Secret and stuck doors.** The same rows make one door **Secret**: your players have it as a plain wall while it is shut, and your map marks it with an **S**. **Find DC** is the passive Perception that notices it. Right-click the door and choose **Who notices?** to see each character's passive Perception, the light and the distance, and whether they notice it. A card tells you unasked as a character ends a move near it. Your players are told nothing: open the door or switch **Secret** off to show it to them. **Stuck** shuts and locks the door, marked with two bars: only you open it, and Knock frees it. **Break DC** is the DC to force it, where it is not the lock's.
 
-**Glyph of Warding.** Open trigger cards are kept by the server, so a restart does not lose one: reopen the map and they come back. To set a trigger off yourself (a glyph on a chest or a book), select the creature that set it off, tap the area and press **Set off trigger** on its card; with no creature selected it goes off with nobody named. The server also knows a glyph set off by the door it wards being opened, explosive runes that deal their dice to every creature within their burst, a spell glyph whose card names the spell it holds for you to cast at the creature (a spell of 3rd level or lower, or up to the level of a higher slot the glyph is cast with), and a glyph a player places as its caster, hidden from every player, its caster included, until it goes off. Those have no buttons in the trigger panel yet: a script or a tool sets them (`triggerOn`, `burstFt` and `storedSpellName`, in the WebSocket guide).
+**Glyph of Warding.** Open trigger cards are kept by the server, so a restart does not lose one: reopen the map and they come back. To set a trigger off yourself (a glyph on a chest or a book), select the creature that set it off, tap the area and press **Set off trigger** on its card; with no creature selected it goes off with nobody named. The server also knows a glyph set off by the door it wards being opened, explosive runes that deal their dice to every creature within their burst, a spell glyph whose card names the spell it holds for you to cast at the creature (a spell of 3rd level or lower, or up to the level of a higher slot the glyph is cast with), and a glyph a player places as its caster, hidden from every player, its caster included, until it goes off. The door, the burst and the stored spell stand under **More trap rules**.
 
 **Traps: notice and disarm.** Placing a trigger, open **Detection and disarming** for what makes it a trap: the DC to notice it, the DC to disarm it, the feet it drops a creature, and whether it is mechanical or magical. A magical one also takes a DC against Dispel Magic, and Arcana can disarm it. Leave the fold shut for a trap that needs none of this. Tap the trap on the map for its card. **Show** and **Hide** decide whether players have it on their map, **Disable** and **Arm** whether it goes off. **Who notices** compares each character's passive Perception with the DC, the light counted. **Disarm** takes who tries, how, and the total of the check, and with **Failure sets it off** a failed check sets the trap off. When a character ends a move near a hidden trap it notices or may notice, a card tells you, and only you. While you look at the map as a player, these cards and the trigger cards step aside, and come back afterwards.
 
+**More trap rules.** The row **More trap rules** on the trigger card opens a window for the rest: what a made save leaves of the damage, attack rolls against the creature that set the trap off or against random ones near it, extra damage of a second type, a condition on a failed save or in any case with how long it lasts and the check to get free, what sets the trap off (a step, a door of this map, or you), a burst, and a stored spell. **Done** takes it over and the row says what is set. A door is named by its number and its square. A trap already on the map cannot be changed: end it and place it anew.
+
+**Breaking free.** An effect that a check ends, such as a net, and a grapple have **Escape** on their row: on the character sheet's Effects tab, in the creature block's Effects tab, and in a fight over the Actions. It takes the creature's action. The server rolls against the DC, or for a grapple the higher of Athletics and Acrobatics against the Athletics of the creature that holds it, where a tie changes nothing. A success ends the effect. The log shows the DC to players only while they see the target numbers. What a trap puts on a creature has **Escape** where the trap names a check to get free, and the player of that creature then sees its DC. What a spell's area puts on it has none: roll that check by hand and end the effect. An effect you keep hidden is yours alone to try, and so are its rolls.
+
 **Sense traps.** For Find Traps, open the token menu of the caster and choose **Sense traps**. The card has a line to read out, and under it the traps in range for you alone.
 
-**A trap that attacks.** A fired trap with several attacks, or with two kinds of damage, lists each after **Resolve**: the roll against Armor Class, hit or miss, the damage. With damage set to wait for you, each hit has its own **Apply**, which deals all of it as one hit and counts resistances. A condition the trap always gives stands beside it with the DC to get free. The attacks themselves have no fields in the editor yet.
+**A trap that attacks.** A fired trap with several attacks, or with two kinds of damage, lists each after **Resolve**: the roll against Armor Class, hit or miss, the damage. With damage set to wait for you, each hit has its own **Apply**, which deals all of it as one hit and counts resistances. A condition the trap always gives stands beside it with the DC to get free.
 
 Walls and lights can sit past the edge of the map, up to 500 grid squares beyond it, which is far more room than any drawing or imported map needs. One placed further out than that is refused with a message. Walls already further out, from before version 1.5.1, are kept and still save with the rest; only moving one of them somewhere still that far out is refused.
 

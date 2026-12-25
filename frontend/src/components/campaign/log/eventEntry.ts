@@ -10,6 +10,7 @@ import { combatEventRows, eventWord, notSetOn, rowCreature, type CombatEventHead
 import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
 import { spellKind } from '@/utils/spellKinds';
+import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogState } from './model';
 import { d20Middle, figureTypes, muted, naturalSave, rolledMiddle, rollLine, slotCaption } from './rollEntry';
 
@@ -24,6 +25,12 @@ export interface LogViewer {
 }
 
 export const nameOf = (c: Pick<RowCreature, 'name' | 'realName'>): LogName => (c.realName ? { text: c.realName, hidden: true } : { text: c.name });
+/** Whose a roll is. A real name marks a creature kept from the table; a group's "Wolf x3" over creatures the table reads is only its name. */
+export function rollName(roll: DiceRolledEvent): LogName {
+  const name = roll.characterName || roll.userName || 'A deleted account';
+  if (roll.kind === 'initiative' && name !== UNKNOWN_CREATURE && / x\d+$/.test(roll.realName ?? '')) return { text: roll.realName! };
+  return nameOf({ name, realName: roll.realName ?? null });
+}
 export const ringOf = (tokenId: string | null | undefined, viewer: LogViewer): LogRing => ({ kind: 'creature', token: (tokenId && viewer.lookup(tokenId)) || null });
 
 /** What it was done with: the entry's title over several targets, a part of the second line under a single one. */

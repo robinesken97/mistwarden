@@ -3,7 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
@@ -1228,6 +1228,11 @@ class SocketClient {
   /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
   startContest(data: ContestStartRequest): Promise<ContestAck> {
     return this.askFor<ContestAck>('contest.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** A creature spends its action on the check that frees it from an effect or a grapple; the server rolls, and a success ends the effect. */
+  escapeEffect(data: { effectId: string; tokenId: string; requestId: string }): Promise<EscapeAck> {
+    return this.askFor<EscapeAck>('effect.escape', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** One side's check, rolled on the server and logged as any roll. */

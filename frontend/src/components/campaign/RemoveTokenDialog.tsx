@@ -6,6 +6,7 @@
 // asks through this one dialog so the wording cannot drift.
 // ============================================
 
+import { Trash2 } from 'lucide-react';
 import { PictureGroup } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
@@ -29,6 +30,7 @@ export default function RemoveTokenDialog({ token, several = [], isLoading = fal
     <ConfirmDialog
       isOpen={token !== null}
       title={count > 1 ? `Remove ${count} tokens` : 'Remove token'}
+      icon={Trash2}
       message={count > 1
         ? `Remove ${count} tokens from this map? Hit points, conditions and notes go too. This cannot be undone.`
         : `Remove “${token?.name ?? ''}” from this map? The token is deleted along with its hit points, conditions and notes, and this cannot be undone.`}

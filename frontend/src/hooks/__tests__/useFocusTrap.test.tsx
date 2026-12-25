@@ -87,6 +87,21 @@ describe('one dialog over another', () => {
   });
 });
 
+describe('the first focus', () => {
+  it('leaves a field alone that was entered before the frame came', async () => {
+    render(<Dialog name="Base"><input aria-label="Base field" /></Dialog>);
+    screen.getByLabelText('Base field').focus();
+    await nextFrame();
+    expect(screen.getByLabelText('Base field')).toHaveFocus();
+  });
+
+  it('goes to the first control otherwise', async () => {
+    render(<Dialog name="Base"><input aria-label="Base field" /></Dialog>);
+    await nextFrame();
+    expect(screen.getByRole('button', { name: 'Close Base' })).toHaveFocus();
+  });
+});
+
 describe('Escape', () => {
   it('goes no further than the dialog it closes', async () => {
     const onWindowKey = vi.fn();

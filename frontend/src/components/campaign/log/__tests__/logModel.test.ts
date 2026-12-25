@@ -568,3 +568,21 @@ describe('a saved roll\'s symbol', () => {
     expect(symbolOf('Trap Damage', '4d10')).toEqual({ kind: 'die', faces: 10 });
   });
 });
+
+describe('a try to break free', () => {
+  const tried = (result: number, label: string, purpose = 'Escape (Strength)') => plain({
+    userId: 'u', userName: 'P', characterName: 'Maren', expression: '1d20+2', result, purpose, label, kind: 'check', timestamp: '2026-12-26T10:00:00.000Z',
+    breakdown: { expression: '1d20+2', total: result, formula: '', rolls: [{ type: 'dice', notation: '1d20', sides: 20, count: 1, results: [result - 2] }, { type: 'modifier', value: 2 }] },
+  } as unknown as DiceRolledEvent);
+
+  it('says Free or Held where the DC is told', () => {
+    expect(tried(16, 'Escape · DC 10')).toMatchObject({ name: { text: 'Escape' }, middle: { caption: { text: 'STR check' } }, result: { kind: 'word', word: 'Free', caption: 'DC 10' } });
+    expect(tried(10, 'Escape · DC 10').result).toMatchObject({ word: 'Free' });
+    expect(tried(7, 'Escape · DC 10').result).toMatchObject({ word: 'Held', tone: 'danger' });
+  });
+
+  it('is a check with its total where no DC is told, a grapple with its skill', () => {
+    expect(tried(7, 'Escape').result).toMatchObject({ kind: 'figure', value: 7, of: 'total' });
+    expect(tried(7, 'Escape', 'Escape (Athletics)')).toMatchObject({ ring: { symbol: { kind: 'skill', name: 'Athletics' } }, middle: { caption: { text: 'Athletics check' } } });
+  });
+});

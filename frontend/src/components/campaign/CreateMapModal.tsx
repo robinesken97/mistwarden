@@ -328,7 +328,7 @@ export default function CreateMapModal({
         onClick={handleSubmit}
         variant="soft-accent"
         disabled={!canSubmit}
-        className="sm:w-40 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="sm:w-40"
       >
         {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
         Create
