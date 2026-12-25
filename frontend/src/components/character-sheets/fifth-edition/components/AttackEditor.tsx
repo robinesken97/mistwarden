@@ -206,7 +206,7 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
             <TypeSymbol value={entry.damageType} />
             <div className="flex items-center gap-2 max-[389px]:flex-col max-[389px]:items-end max-[389px]:gap-0">
               <DamageTypeField aria-label={`Damage type of roll ${i + 1}`} value={entry.damageType ?? ''} maxLength={FIFTH_EDITION_DAMAGE_TYPE_MAX}
-                onChange={(v) => onChange(of('damageType'), v)} className="min-[390px]:flex-1 min-[390px]:gap-1.5! min-[390px]:pr-2.5!" />
+                onChange={(v) => onChange(of('damageType'), v)} className="min-[390px]:flex-1 min-[390px]:gap-1.5! min-[390px]:pr-1.5! min-[440px]:gap-2! min-[440px]:pr-3!" />
               <button type="button" aria-label={`Remove damage roll ${i + 1}`} title="Remove this damage roll." className={ICON_BUTTON}
                 onClick={() => onChange(at('additionalDamage'), extra.filter((_, j) => j !== i))}>
                 <X aria-hidden="true" className="size-5" />

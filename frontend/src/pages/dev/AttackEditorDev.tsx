@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 // /dev/attack-editor: the attack part of the sheet editor's Combat tab with the sketch's data (nacht/skizzen/bauen, editor2 A).
-// The card is the sketch's (456 px, 16 px at the sides). ?state=empty|own|error|full|many|long &theme=<id>. Fire Bolt is a fixture:
+// The card is the sketch's (28.5rem = 456 px, 16 px at the sides). ?state=empty|own|error|full|many|long &theme=<id>. Fire Bolt is a fixture:
 // deriveAttacks knows no cantrips.
 
 import { useState } from 'react';
@@ -39,7 +39,7 @@ export default function AttackEditorDev() {
   const [data, setData] = useState({ characterName: 'Elowen Vance', attacks: OWN, inventory: [{ name: 'Quarterstaff' }] } as unknown as FifthEditionCharacterData);
   return (
     <div className="min-h-screen bg-canvas sm:p-2">
-      <div className="mx-auto flow-root max-w-[456px] rounded-2xl bg-paper px-4" data-attack-editor="">
+      <div className="mx-auto flow-root max-w-[28.5rem] rounded-2xl bg-paper px-4" data-attack-editor="">
         <AttackEditor data={data} worked={STATE === 'empty' ? [] : WORKED} errors={STATE === 'error' ? { 'attacks.0.name': 'Name this attack, or remove it.' } : {}}
           newRow={(row) => row}
           onChange={(path, value) => setData((now) => {
