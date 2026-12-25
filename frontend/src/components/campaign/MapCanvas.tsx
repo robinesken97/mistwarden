@@ -5216,9 +5216,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // token's block or sheet (map/tokenPress.ts). After a mouse's press too, but
   // while it carries the token.
   // Hovering the selected token keeps its selection card (with its actions) rather than the hover card.
-  const hoverCardShown = !!hoverToken && hoverCoords !== null
+  // Not while targets are chosen: it would lie over the creatures beside it, or the spot an area is placed on.
+  const hoverCardShown = !choosing && !!hoverToken && hoverCoords !== null
     && !(selectedToken && hoverToken.id === selectedToken.id && selectionDetailsClosedFor !== selectedToken.id && !(lastPressKind === 'mouse' && draggedToken));
-  const drawnSelected = selectedToken && inputOwner !== 'target' && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
+  const drawnSelected = selectedToken && !choosing && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
     && !(lastPressKind === 'mouse' && draggedToken)
     ? drawnTokens.find((t) => t.id === selectedToken.id) ?? null
     : null;
@@ -5476,7 +5477,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const heldDistanceCard = heldDistanceText && (compact
     ? <div className="glass-panel px-3 py-1.5">{heldDistanceText}</div>
     : heldDistance.squares > 0 && <span className="rounded-full bg-ink/10 px-2 whitespace-nowrap">{heldDistanceText}</span>);
-  const detailsCardShown = (hoverToken !== null && hoverCoords !== null) || selectionDetails !== null;
+  const detailsCardShown = (!choosing && hoverToken !== null && hoverCoords !== null) || selectionDetails !== null;
   const cornerPanelShown = hoverCoordsShown || (heldDistance !== null && !detailsCardShown);
   const cornerPanelText = (
     <>

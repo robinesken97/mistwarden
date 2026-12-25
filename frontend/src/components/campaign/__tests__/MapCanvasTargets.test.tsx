@@ -232,6 +232,16 @@ describe('a press while targets are chosen', () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['bandit'], undefined, {}));
   });
 
+  it.each([{ kind: 'one' }, { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }] as const)('no details card lies over the map while $kind is chosen', (need) => {
+    render(<MapCanvas />);
+    show(actor, wolf);
+    mouse.move(surface(), at(3));
+    expect(screen.queryByText('Wolf')).not.toBeNull();
+    choose({ need });
+    mouse.move(surface(), at(3));
+    expect(screen.queryByText('Wolf')).toBeNull();
+  });
+
   it('empty ground and a drag that starts on a creature take nothing', () => {
     render(<MapCanvas />);
     show(actor, wolf);

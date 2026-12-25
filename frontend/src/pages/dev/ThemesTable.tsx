@@ -20,7 +20,7 @@
 //   ?press=a,b       presses those buttons, tabs or rows one after another (sessionSample.pressThrough)
 //   ?tab=sheet       the character sheet: Aldric, and Maren and Odo in the DM's chooser. &sheet=empty nobody's, =two a player with two,
 //                    =reader another player's, =spectator what a spectator opened from a menu, =down Aldric at 0
-//   ?target=one|several|rays|area   an action of Aria's whose targets are being chosen; &reach= its feet (5)
+//   ?target=one|several|rays|area   an action of Aria's whose targets are being chosen
 //   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
@@ -268,7 +268,7 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = SHEET ? [] : [
+const AREAS: MapArea[] = SHEET || Q.has('target') ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
@@ -315,16 +315,16 @@ const seed = () => {
 };
 
 /** ?target=: what the sheet hands over when an action is pressed, answered as sent. */
-const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed]> = {
-  one: ['Longsword', { kind: 'one' }],
-  several: ['Bless', { kind: 'several', max: 3 }],
-  rays: ['Scorching Ray', { kind: 'rays', count: 3 }],
-  area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }],
+const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number | null]> = {
+  one: ['Glaive', { kind: 'one' }, 10],
+  several: ['Bless', { kind: 'several', max: 3 }, 30],
+  rays: ['Scorching Ray', { kind: 'rays', count: 3 }, 120],
+  area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }, null],
 };
 const chooseSample = () => {
-  const [name, need] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
+  const [name, need, near] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
   if (!name || !need) return;
-  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: null }, need, reachFt: need.kind === 'area' ? null : { near: Number(Q.get('reach') ?? 5) }, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: noop });
+  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: null }, need, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: noop });
 };
 
 function Inner() {
