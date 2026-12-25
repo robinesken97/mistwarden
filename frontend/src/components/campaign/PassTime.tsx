@@ -17,7 +17,7 @@ import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { durationWords, restMinutes, tableRulesOf } from '@/utils/rules/tableRules';
 import { CampaignRole } from '@/types';
-import TravelDay from './TravelDay';
+import TravelDay, { newTravelDay } from './TravelDay';
 
 interface Step { title: string; line: string; icon: typeof Clock; said: string; request: TimePassRequest }
 
@@ -34,6 +34,9 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   // The server works a day of travel out in a 5E campaign only, and for its DM.
   const travels = userRole === CampaignRole.GM && campaign?.gameSystem === 'FIFTH_EDITION';
   const [travelling, setTravelling] = useState(false);
+  // Held here, as the window goes when it closes: a day whose answer did not come keeps its id and fields for the next opening.
+  const [day, setDay] = useState(() => newTravelDay());
+  const closeTravel = () => { setTravelling(false); setDay((was) => (was.unsure ? was : newTravelDay())); };
   // The rest variant (Rules tab) sets how long a rest takes: the server passes that much time.
   const variant = tableRulesOf(rules).restVariant;
   const takes = (kind: 'short' | 'long') => `Takes ${durationWords(restMinutes(variant, kind))}`;
@@ -74,7 +77,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
           {travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { setTravelling(true); onClose(); })]} />}
         </div>
       </Modal>
-      {travelling && <TravelDay onClose={() => setTravelling(false)} />}
+      {travelling && <TravelDay day={day} onDay={setDay} onClose={closeTravel} />}
     </>
   );
 }

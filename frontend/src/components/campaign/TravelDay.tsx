@@ -4,7 +4,8 @@
  * (travel/preview) as its fields change, rolls it (travel/apply) and writes it, at once or, as the campaign's effects say,
  * once the DM presses Apply (travel/confirm). Nothing here is counted by the client: the rows are the server's numbers.
  *
- * One window is one day (`dayId`): a second press or a lost answer never counts it twice.
+ * A day keeps its id and its fields (TravelDayState, held by PassTime) until the server has answered that it is done with: a second
+ * press, or a lost answer and the window opened again, never counts it twice.
  */
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -28,7 +29,7 @@ import { listed } from '@/components/campaign/combat/CombatCards';
 import { Change, ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
 import { CampaignRole } from '@/types';
 import type { Ration, TravelAfter, TravelApplied, TravelForecast, TravelPace, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
-import { apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { randomId } from '@/utils/uuid';
 
@@ -59,6 +60,11 @@ export interface TravelDraft {
   announce: boolean;
 }
 const USUAL: TravelDraft = { pace: 'normal', hours: 8, terrain: false, each: { pounds: 1, gallons: 1 }, own: {}, check: 'none', dc: 12, passTime: true, announce: true };
+
+/** The day the window is on. `unsure`: it was sent, and the group may have it on some of its sheets, so its id must not change by itself. */
+export interface TravelDayState { id: string; draft: TravelDraft; unsure: boolean }
+export const newTravelDay = (draft?: Partial<TravelDraft>): TravelDayState => ({ id: randomId(), draft: { ...USUAL, ...draft }, unsure: false });
+interface DayProps { day: TravelDayState; onDay: (change: (was: TravelDayState) => TravelDayState) => void; onClose: () => void }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const isReady = (c: TravelPreview['characters'][number]): c is TravelForecast => c.status === 'ready';
@@ -132,20 +138,20 @@ function ForecastGroups({ preview, request }: { preview: TravelPreview; request:
 }
 
 /** The window is the DM's: nobody else is shown it, and the server refuses anyone else. */
-export default function TravelDay({ onClose, initial }: { onClose: () => void; /** Sample settings (the dev page). */ initial?: Partial<TravelDraft> }) {
+export default function TravelDay(props: DayProps) {
   const { campaign, userRole } = useCampaign();
   if (!campaign || userRole !== CampaignRole.GM) return null;
-  return <TravelWindow campaignId={campaign.id} onClose={onClose} initial={initial} />;
+  return <TravelWindow campaignId={campaign.id} {...props} />;
 }
 
-function TravelWindow({ campaignId, onClose, initial }: { campaignId: string; onClose: () => void; initial?: Partial<TravelDraft> }) {
+function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaignId: string }) {
   const { socket } = useWebSocket();
   const people = useCampaignCharacters(campaignId);
-  const [draft, setDraft] = useState<TravelDraft>({ ...USUAL, ...initial });
-  const set = (change: Partial<TravelDraft>) => setDraft((was) => ({ ...was, ...change }));
-  const [dayId] = useState(randomId);
+  const { draft } = day;
+  const set = (change: Partial<TravelDraft>) => onDay((was) => ({ ...was, draft: { ...was.draft, ...change } }));
+  const setUnsure = (unsure: boolean) => onDay((was) => ({ ...was, unsure }));
   const [problem, setProblem] = useState<string | null>(null);
-  const [done, setDone] = useState<{ applied: TravelApplied; request: TravelRequest; preview: TravelPreview } | null>(null);
+  const [done, setDone] = useState<{ applied: TravelApplied; request: TravelRequest; preview: TravelPreview; checkRefused: string | null } | null>(null);
   const sending = usePending();
 
   const going = useMemo(() => people.characters.filter((c, i) => (draft.going ? draft.going.includes(c.id) : i < TRAVELLERS_MAX)), [people.characters, draft.going]);
@@ -175,27 +181,33 @@ function TravelWindow({ campaignId, onClose, initial }: { campaignId: string; on
   const shown = going.length > 0 ? query.data : undefined;
   const fresh = !!shown && settled === now && query.isSuccess && !query.isPlaceholderData && !query.isFetching;
 
+  /** The check of those who roll, by the check card's own request. It answers the refusal, or null. */
+  const ask = async (applied: TravelApplied): Promise<string | null> => {
+    const check = applied.check?.request;
+    const targets = check?.targets.filter((t) => 'characterId' in t && rollers.some((c) => c.id === t.characterId)) ?? [];
+    if (!check || targets.length === 0) return null;
+    const asked = await socket.requestCheck({ ...check, targets });
+    return asked.ok ? null : asked.error;
+  };
+
   const travel = () => void sending.run('', async () => {
     if (!shown || !fresh) return;
     const { request, preview } = shown;
     setProblem(null);
     let applied: TravelApplied;
+    setUnsure(true);
     try {
       // What was previewed, the weather it was counted with included.
-      applied = await api.applyTravel(campaignId, { ...request, hotWeather: preview.hotWeather, dayId, passTime: draft.passTime, announce: draft.announce });
+      applied = await api.applyTravel(campaignId, { ...request, hotWeather: preview.hotWeather, dayId: day.id, passTime: draft.passTime, announce: draft.announce });
     } catch (err) {
-      setProblem(apiErrorMessage(err) ?? 'No answer from the server. Press Travel again, the day counts once.');
+      setProblem((apiErrorStatus(err) === 409 ? 'This day is already written. Start a new one for other hours.' : apiErrorMessage(err)) ?? 'No answer from the server. Press Travel again, the day counts once.');
       return;
     }
-    setDone({ applied, request, preview });
-    const check = applied.check?.request;
-    const targets = check?.targets.filter((t) => 'characterId' in t && rollers.some((c) => c.id === t.characterId)) ?? [];
-    if (!check || targets.length === 0) return;
-    const asked = await socket.requestCheck({ ...check, targets });
-    if (!asked.ok) setProblem(asked.error);
+    setUnsure(partlyWritten(applied.characters));
+    setDone({ applied, request, preview, checkRefused: await ask(applied) });
   });
 
-  if (done) return <TravelOutcome campaignId={campaignId} {...done} after={{ passTime: draft.passTime, announce: draft.announce }} checkProblem={problem} onClose={onClose} />;
+  if (done) return <TravelOutcome campaignId={campaignId} {...done} after={{ passTime: draft.passTime, announce: draft.announce }} onAsk={() => ask(done.applied)} onUnsure={setUnsure} onClose={onClose} />;
 
   const refused = query.isError && settled === now ? apiErrorMessage(query.error) ?? 'The day could not be worked out.' : null;
   const changes = shown ? forecastRows(shown.preview, shown.request) : null;
@@ -220,6 +232,13 @@ function TravelWindow({ campaignId, onClose, initial }: { campaignId: string; on
         </>
       )}>
       <ListBody lead={<span role="status">{lead}</span>} problem={problem ?? refused}>
+        {day.unsure && !sending.pending() && (
+          <div className="mt-6">
+            <SettingsRow label="This day was sent before" hint="Its sheets may be written. Travel counts it once.">
+              <Button type="button" variant="soft" onClick={() => { setProblem(null); onDay((was) => newTravelDay(was.draft)); }}>New day</Button>
+            </SettingsRow>
+          </div>
+        )}
         <div className="mt-6">
           <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} />
         </div>
@@ -284,10 +303,20 @@ function TravelWindow({ campaignId, onClose, initial }: { campaignId: string; on
 
 const WRITTEN: ReadonlyArray<TravelResult['status']> = ['applied', 'already-applied'];
 const LEFT_OUT: ReadonlyArray<TravelResult['status']> = ['by-hand', 'dead', 'not-found'];
+const isOpen = (c: TravelResult) => !!c.after && (c.status === 'waiting' || c.status === 'changed');
+/** Some sheets have the day and others wait for it: under a new id those that have it would count it again. */
+const partlyWritten = (results: readonly TravelResult[]) => results.some(isOpen) && results.some((c) => WRITTEN.includes(c.status));
 
 /** What the day did, or, where it waits for the DM, what Apply writes. */
-export function TravelOutcome({ campaignId, applied, request, preview, after, checkProblem, onClose }: {
-  campaignId: string; applied: TravelApplied; request: TravelRequest; preview: TravelPreview; after: TravelAfter; checkProblem: string | null; onClose: () => void;
+export function TravelOutcome({ campaignId, applied, request, preview, after, checkRefused, onAsk, onUnsure, onClose }: {
+  campaignId: string; applied: TravelApplied; request: TravelRequest; preview: TravelPreview; after: TravelAfter;
+  /** Why the Survival check was not asked. */
+  checkRefused: string | null;
+  /** Asks for it again, and answers the refusal, or null. */
+  onAsk: () => Promise<string | null>;
+  /** Whether some of the sheets may have the day while others do not. */
+  onUnsure: (unsure: boolean) => void;
+  onClose: () => void;
 }) {
   const { showToast } = useToast();
   const [results, setResults] = useState(applied.characters);
@@ -295,12 +324,16 @@ export function TravelOutcome({ campaignId, applied, request, preview, after, ch
   const [timePassed, setTimePassed] = useState(applied.timePassed || (applied.characters.some((c) => c.status === 'applied') ? false : undefined));
   const [problem, setProblem] = useState<string | null>(null);
   const sending = usePending();
+  const [notAsked, setNotAsked] = useState(checkRefused);
+  const asking = usePending();
+  const askAgain = () => void asking.run('', async () => setNotAsked(await onAsk()));
   const manual = applied.mode === 'manual';
-  const open = results.filter((c) => c.after && (c.status === 'waiting' || c.status === 'changed'));
+  const open = results.filter(isOpen);
   const written = results.filter((c) => WRITTEN.includes(c.status));
 
   const confirm = () => void sending.run('', async () => {
     setProblem(null);
+    onUnsure(true);
     try {
       const answer = await api.confirmTravel(campaignId, {
         dayId: applied.dayId,
@@ -311,6 +344,7 @@ export function TravelOutcome({ campaignId, applied, request, preview, after, ch
       const next = results.map((c) => { const a = told.get(c.characterId); return a ? { ...c, status: a.status, present: a.present, reasons: a.reasons } : c; });
       const passed = timePassed || answer.timePassed || (answer.characters.some((c) => c.status === 'applied') ? false : timePassed);
       setResults(next);
+      onUnsure(partlyWritten(next));
       setTimePassed(passed);
       if (next.every((c) => WRITTEN.includes(c.status) || !told.has(c.characterId)) && !(after.passTime && passed === false && request.hours > 0)) {
         showToast('The travel day is on the sheets.', 'success');
@@ -366,7 +400,14 @@ export function TravelOutcome({ campaignId, applied, request, preview, after, ch
           <Button type="button" variant="soft-accent" onClick={confirm} loading={sending.pending()}>Apply</Button>
         </>
       ) : <Button type="button" variant="soft-accent" onClick={onClose}>Done</Button>}>
-      <ListBody lead={<span role="status">{lead}</span>} problem={problem ?? checkProblem}>
+      <ListBody lead={<span role="status">{lead}</span>} problem={problem}>
+        {notAsked && (
+          <div className="mt-6">
+            <SettingsRow label="The check was not asked" hint={<span role="alert" className="text-danger-ink">{notAsked}</span>}>
+              <Button type="button" variant="soft" onClick={askAgain} loading={asking.pending()}>Ask again</Button>
+            </SettingsRow>
+          </div>
+        )}
         {manual ? <ForecastGroups preview={preview} request={request} /> : (
           <>
             <ListGroup name="Exhaustion" rows={tired} />

@@ -9,7 +9,7 @@ const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean }> => Prom
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
 const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem }, userRole: seat.role }) }));
-vi.mock('../TravelDay', () => ({ default: () => <p>The travel window</p> }));
+vi.mock('../TravelDay', () => ({ default: () => <p>The travel window</p>, newTravelDay: () => ({ unsure: false }) }));
 
 const open = (rules?: unknown) => {
   const onClose = vi.fn();

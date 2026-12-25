@@ -174,8 +174,11 @@ describe('the treasure of a roll', () => {
     const dialog = await rollLoot();
     expect(dialog).toHaveTextContent('5 gp does not divide, one gets 1 gp more.');
     expect(dialog).toHaveTextContent('+3 gp');
+    expect(dialog).toHaveTextContent('Nobody gets 3 things.');
     chooseOption(within(dialog).getByRole('combobox', { name: 'Who gets Potion of Healing' }), 'maren');
+    expect(dialog).toHaveTextContent('Nobody gets 1 thing.');
     chooseOption(within(dialog).getByRole('combobox', { name: 'Who gets Azurite' }), 'tovi');
+    expect(dialog).not.toHaveTextContent('Nobody gets');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
     expect(api.giveLoot).toHaveBeenCalledExactlyOnceWith('c1', { requestId: expect.any(String), gives: [
       { characterId: 'maren', coins: { gp: 3 }, items: [{ itemId: 'i1', quantity: 2 }] },

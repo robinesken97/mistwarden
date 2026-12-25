@@ -1,7 +1,9 @@
 // Dev only. Flow 1: the travel day (components/campaign/TravelDay.tsx), each state from sample answers of /travel/preview, apply and confirm.
-//   /dev/flows?f=travel&s=   menu, usual, march, check, confirm, and beside the drawing: done, left (someone is left out), hand (effects by hand), refused
+//   /dev/flows?f=travel&s=   menu, usual, march, check, confirm, and beside the drawing: done, left (someone is left out), hand (effects by hand), refused,
+//                            again (sent before, its answer lost), nocheck (the check was refused)
+import { useState } from 'react';
 import PassTime from '@/components/campaign/PassTime';
-import TravelDay, { TravelOutcome, type TravelDraft } from '@/components/campaign/TravelDay';
+import TravelDay, { newTravelDay, TravelOutcome, type TravelDraft } from '@/components/campaign/TravelDay';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import api from '@/services/api';
@@ -72,14 +74,19 @@ const INITIAL: Record<string, Partial<TravelDraft>> = {
   check: { check: 'forage', dc: 12, rollers: ['tovi'] },
 };
 
+function Window({ state }: { state: string }) {
+  const [day, setDay] = useState(() => ({ ...newTravelDay(INITIAL[state]), unsure: state === 'again' }));
+  return <TravelDay day={day} onDay={setDay} onClose={nothing} />;
+}
+
 export default function Travel({ state }: { state: string }) {
   return (
     <CampaignContext.Provider value={CAMPAIGN}>
       <WebSocketContext.Provider value={SOCKET}>
         {state === 'menu' ? <PassTime open rules={{}} onClose={nothing} />
-          : ['confirm', 'done', 'hand'].includes(state)
-            ? <TravelOutcome campaignId="dev-travel" applied={APPLIED()} request={REQUEST} preview={previewOf(REQUEST)} after={{ passTime: true, announce: true }} checkProblem={null} onClose={nothing} />
-            : <TravelDay onClose={nothing} initial={INITIAL[state]} />}
+          : ['confirm', 'done', 'hand', 'nocheck'].includes(state)
+            ? <TravelOutcome campaignId="dev-travel" applied={APPLIED()} request={REQUEST} preview={previewOf(REQUEST)} after={{ passTime: true, announce: true }} checkRefused={state === 'nocheck' ? 'No answer from the server.' : null} onAsk={async () => null} onUnsure={nothing} onClose={nothing} />
+            : <Window state={state} />}
       </WebSocketContext.Provider>
     </CampaignContext.Provider>
   );

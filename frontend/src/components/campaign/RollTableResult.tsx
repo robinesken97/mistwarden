@@ -115,6 +115,8 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
     return coins.length + own.length === 0 ? [] : [{ characterId: c.id, ...(coins.length && { coins: Object.fromEntries(coins) }), ...(own.length && { items: own }) }];
   });
 
+  const nobodys = items.reduce((sum, item, i) => sum + (who[i] ? 0 : item.count), 0);
+
   const give = () => void giving.run('', async () => {
     setProblem(null);
     try {
@@ -155,7 +157,7 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
               ),
             }))} />
         )}
-        <ListGroup name="Items" rows={items.map((item, i) => ({
+        <ListGroup name="Items" note={nobodys > 0 ? `Nobody gets ${nobodys === 1 ? '1 thing' : `${nobodys.toLocaleString()} things`}.` : undefined} rows={items.map((item, i) => ({
           id: String(i),
           title: item.name,
           symbol: item.value === undefined ? <Package className="size-5" aria-hidden="true" /> : <Coins className="size-5" aria-hidden="true" />,

@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import TravelDay from '../TravelDay';
+import { useState } from 'react';
+import PassTime from '../PassTime';
+import TravelDay, { newTravelDay } from '../TravelDay';
 import type { TravelRequest } from '@/types/travel';
 
 const seat = vi.hoisted(() => ({ role: 'GM' }));
@@ -28,9 +30,25 @@ const march = { for: 'march', hour: 9, ability: 'con', dc: 11 };
 const waiting = (over = {}) => ({ characterId: 'a', name: 'Maren', status: 'waiting', reasons: [], saves: [{ ...march, total: 7, passed: false }], ...fed, before: n(0), after: n(1), ...over });
 const applied = (r: TravelRequest & { dayId: string }, characters: object[], over = {}) => ({ ...journey(r), dayId: r.dayId, mode: 'suggest', characters, timePassed: false, ...over });
 
+const Held = ({ initial, onClose }: { initial: object; onClose: () => void }) => {
+  const [day, setDay] = useState(() => newTravelDay(initial));
+  return <TravelDay day={day} onDay={setDay} onClose={onClose} />;
+};
+/** Pass time as the tracker has it: mounted all the time, opened by a button. */
+const Tracker = () => {
+  const [shown, setShown] = useState(false);
+  return <><button type="button" onClick={() => setShown(true)}>Pass time</button><PassTime open={shown} onClose={() => setShown(false)} /></>;
+};
+const openFromTracker = async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'Pass time' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Travel day/ }));
+};
+const cancel = () => userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+const sentDays = () => api.applyTravel.mock.calls.map((c) => c[1].dayId);
+
 const open = (initial = {}) => {
   const onClose = vi.fn();
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TravelDay onClose={onClose} initial={initial} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Held initial={initial} onClose={onClose} /></QueryClientProvider>);
   return onClose;
 };
 const travel = () => screen.getByRole('button', { name: 'Travel' });
@@ -145,6 +163,74 @@ describe('TravelDay', () => {
     expect(api.applyTravel.mock.calls[1][1].dayId).toBe(api.applyTravel.mock.calls[0][1].dayId);
   });
 
+  describe('closed and opened again', () => {
+    beforeEach(() => { render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Tracker /></QueryClientProvider>); });
+
+    it('keeps the day and its fields after a lost answer, and starts a new one once it was answered', async () => {
+      api.applyTravel.mockRejectedValueOnce(new Error('Network Error')).mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, [{ characterId: 'a', name: 'Maren', status: 'already-applied', reasons: [] }], { mode: 'auto' }));
+      await openFromTracker();
+      fireEvent.click(screen.getByRole('radio', { name: 'Slow' }));
+      await pressTravel();
+      await screen.findByRole('alert');
+      await cancel();
+      await openFromTracker();
+      expect(screen.getByRole('radio', { name: 'Slow' })).toBeChecked();
+      await pressTravel();
+      expect(await screen.findByText(/This day is already on the sheets\./)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await openFromTracker();
+      expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
+      await pressTravel();
+      const [first, second, third] = sentDays();
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
+    });
+
+    it('keeps the day after a refusal, says a used one in the DM’s words, and New day starts another', async () => {
+      api.applyTravel.mockRejectedValueOnce(refusal('That dayId was already rolled', 409)).mockRejectedValue(refusal('Failed to work out the day of travel.', 500));
+      await openFromTracker();
+      await pressTravel();
+      expect(await screen.findByRole('alert')).toHaveTextContent('This day is already written. Start a new one for other hours.');
+      await cancel();
+      await openFromTracker();
+      await pressTravel();
+      await waitFor(() => expect(sentDays()).toHaveLength(2));
+      await userEvent.click(await screen.findByRole('button', { name: 'New day' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      await pressTravel();
+      await waitFor(() => expect(sentDays()).toHaveLength(3));
+      const [first, second, third] = sentDays();
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
+    });
+
+    it('keeps the day after a lost Confirm', async () => {
+      api.applyTravel.mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, [waiting()]));
+      api.confirmTravel.mockRejectedValue(new Error('Network Error'));
+      await openFromTracker();
+      await pressTravel();
+      await userEvent.click(await screen.findByRole('button', { name: 'Apply' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Press Apply again');
+      await cancel();
+      await openFromTracker();
+      await pressTravel();
+      await waitFor(() => expect(sentDays()).toHaveLength(2));
+      expect(sentDays()[1]).toBe(sentDays()[0]);
+    });
+
+    it('keeps the day while part of the group has it and one still waits', async () => {
+      api.applyTravel.mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, [waiting({ status: 'applied' }), waiting({ characterId: 'b', name: 'Tovi', after: n(6) })], { mode: 'auto', timePassed: true }));
+      await openFromTracker();
+      await pressTravel();
+      await screen.findByText(/Tovi waits for Apply/);
+      await cancel();
+      await openFromTracker();
+      await pressTravel();
+      await waitFor(() => expect(sentDays()).toHaveLength(2));
+      expect(sentDays()[1]).toBe(sentDays()[0]);
+    });
+  });
+
   it('stays with a sheet that changed, and confirms against its present numbers', async () => {
     api.applyTravel.mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, [waiting()]));
     api.confirmTravel.mockResolvedValue({ dayId: 'd', characters: [{ characterId: 'a', name: 'Maren', status: 'changed', present: n(2), reasons: ['x'] }], timePassed: false });
@@ -157,7 +243,7 @@ describe('TravelDay', () => {
     expect(api.confirmTravel.mock.lastCall![1].characters).toEqual([{ characterId: 'a', ...n(1), before: n(2) }]);
   });
 
-  it('asks the check of those who roll, through the check card’s request, and shows its refusal', async () => {
+  it('asks the check of those who roll, through the check card’s request, shows its refusal, and asks again', async () => {
     requestCheck.mockResolvedValue({ ok: false, error: 'Too many open checks.' });
     api.applyTravel.mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, [waiting()]));
     open();
@@ -167,5 +253,10 @@ describe('TravelDay', () => {
     expect(api.applyTravel.mock.lastCall![1].check).toEqual({ purpose: 'forage', dc: 12 });
     expect(requestCheck).toHaveBeenCalledExactlyOnceWith({ targets: [{ characterId: 'b' }], check: { kind: 'skill', skill: 'survival' }, dc: 12 });
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many open checks.');
+    requestCheck.mockResolvedValue({ ok: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask again' })).toBeNull());
+    expect(requestCheck.mock.calls[1]).toEqual(requestCheck.mock.calls[0]);
+    expect(api.applyTravel).toHaveBeenCalledTimes(1);
   });
 });
