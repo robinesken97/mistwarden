@@ -44,7 +44,7 @@ export default function BreakFree({ state }: { state: string }) {
   return (
     <AuthContext.Provider value={{ user: { id: 'me' } } as never}>
       <WebSocketContext.Provider value={{ socket: SOCKET, connected: true, joinedEpoch: 1 } as never}>
-        <div className="mx-auto min-h-dvh w-full max-w-md bg-paper-white px-4 py-4">
+        <div className="mx-auto min-h-page w-full max-w-md bg-paper-white px-4 py-4">
           {state === 'turn' && <RowGroup title="Actions"><TurnActions characterId="maren" combatant={combatant} socket={SOCKET as never} /></RowGroup>}
           {state === 'log' && <LogStream blocks={[{ kind: 'group', key: 'g', head: { name: { text: 'Maren' }, ring: { kind: 'creature', token: MAREN }, at: '2026-12-01T20:14:00', dmOnly: false, sum: null }, entries: [tried('a', 5, 'Escape \u00b7 DC 10'), tried('b', 14, 'Escape \u00b7 DC 10'), tried('c', 9, 'Escape')] }]} />}
           {state === 'creature' && <EffectsSection token={OGRE} gmView interactive docked escapes effects={useGameStore.getState().effects.filter((e) => e.targetTokenId === 'ogre')} onEnd={() => {}} onHide={() => {}} />}
