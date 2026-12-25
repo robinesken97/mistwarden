@@ -108,7 +108,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
     />
   );
-  const standRow = prone && (
+  const standRow = canDash && prone && (
     <Row
       lead={<ActionDisc name="standUp" />}
       title="Stand up"
@@ -124,6 +124,8 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       trailing={<OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />}
     />
   );
+  // Who may not move the token sees what it is doing, never a switch it cannot press.
+  const shownModes = canDash ? ALWAYS_MODES : ALWAYS_MODES.filter((mode) => mode === moving);
   const problem = refused && <Hint className="text-danger-ink">{refused}</Hint>;
   if (!counted) {
     if (!standRow && !surprisedRow) return null;
@@ -159,17 +161,20 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       )}
       <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>
       {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note above (index.css .hint + .row-list). */}
-      <BlockRows>
-      {token.characterId && canDash
-        ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
-        : <DashRow {...dash} />}
-      {standRow}
-      {ALWAYS_MODES.map(modeRow)}
-      {canDash && (token.characterId && !formSpeeds
-        ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
-        : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
-      {surprisedRow}
-      </BlockRows>
+      {(canDash || dashed || surprisedRow || shownModes.length > 0) && (
+        <BlockRows>
+          {!canDash ? dashed && <DashRow {...dash} />
+            : token.characterId
+              ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
+              : <DashRow {...dash} />}
+          {standRow}
+          {shownModes.map(modeRow)}
+          {canDash && (token.characterId && !formSpeeds
+            ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
+            : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
+          {surprisedRow}
+        </BlockRows>
+      )}
       <div className={AFTER_ROWS}>
         {problem}
         <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>

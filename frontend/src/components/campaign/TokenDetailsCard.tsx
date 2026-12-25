@@ -204,7 +204,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
         <div className="flex items-center gap-3">
           {symbol('w-11 h-11')}
           <div className="min-w-0 flex-1">
-            <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
+            <div className="truncate text-base leading-5 font-semibold text-ink">{tokenDisplayName(token)}</div>
             <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
               {hp && (
                 <span className="whitespace-nowrap">
@@ -252,7 +252,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           <div className="min-w-0 flex-1">
             {/* The square under the name, so it does not stand apart in the row. */}
             <div className="mb-1.5">
-              <span className="block text-sm font-semibold text-brand-ink truncate">
+              <span className="block text-sm font-semibold text-ink truncate">
                 {tokenDisplayName(token)}
               </span>
               <span className="block text-xs text-stone-gray font-mono">
