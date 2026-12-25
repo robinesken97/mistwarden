@@ -121,8 +121,9 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
     const apply = () => {
       if (toApply === null || !outcome || !socket) return;
       const type = outcome.damageType ?? undefined;
-      if (outcome.characterId) socket.emitCharacterHpUpdate({ characterId: outcome.characterId, delta: -toApply, ...(type && { damageType: type }), magical: true });
-      else void socket.emitTokenDamage({ mapId: outcome.mapId, tokenId: outcome.tokenId, parts: [{ amount: toApply, ...(type && { type }) }], magical: true }).then((hit) => { if (!hit.ok) showToast(hit.error, 'error'); });
+      const share = outcome.shareId ? { shareId: outcome.shareId } : {};
+      if (outcome.characterId) socket.emitCharacterHpUpdate({ characterId: outcome.characterId, delta: -toApply, ...(type && { damageType: type }), magical: true, ...share });
+      else void socket.emitTokenDamage({ mapId: outcome.mapId, tokenId: outcome.tokenId, parts: [{ amount: toApply, ...(type && { type }) }], magical: true, ...share }).then((hit) => { if (!hit.ok) showToast(hit.error, 'error'); });
       onClose();
     };
     return (

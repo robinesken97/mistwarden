@@ -48,6 +48,7 @@ import { sendInitiativeState } from './initiative';
 import { getState as getCombatState } from '../initiativeState';
 import type { AuthenticatedFields } from '../auth';
 import type { ChangedOnly } from '../changedOnly';
+import { SHARE_DEALT, claimShare } from '../../services/areaZones';
 
 /** A hit's weapon from the Item Library, as `reader` may see it in the campaign: its damage type and traits. Null for an item not there for them. */
 export async function hitByItem(campaignId: string, reader: ItemReader, itemId: string): Promise<{ type: DamageType | null; traits: HitTraits; name: string } | null> {
@@ -281,15 +282,17 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = TokenDamageSchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not damage to apply');
       const campaignId = socket.campaignId;
-      const { mapId, tokenId, itemId, attackerCharacterId } = parsed.data;
+      const { mapId, tokenId, itemId, attackerCharacterId, shareId } = parsed.data;
       if (attackerCharacterId && !(await mayNameAttacker(campaignId, socket, attackerCharacterId))) return refuse('Attacker not found');
 
       const item = itemId ? await hitByItem(campaignId, { userId: socket.userId!, isGm: true }, itemId) : null;
       if (itemId && !item) return refuse('Item not found');
       const traits = withTraits(item?.traits, parsed.data);
       const parts = parsed.data.parts.map((p) => ({ amount: p.amount, type: p.type ?? item?.type ?? null }));
+      const release = shareId ? claimShare(campaignId, shareId) : undefined;
+      if (release === null) return refuse(SHARE_DEALT);
       const outcome = await damageToken(io, campaignId, { mapId, tokenId, parts, traits, attackerCharacterId }, (done) => ack?.({ ok: true, ...done }));
-      if ('error' in outcome) return refuse(outcome.error);
+      if ('error' in outcome) { release?.(); return refuse(outcome.error); }
     } catch (error) {
       logger.error('token.damage failed', { err: error });
       refuse('Failed to apply the damage');

@@ -245,6 +245,8 @@ export interface AreaDamageEvent {
   attack?: false;
   /** A trap's attack roll was a 20: applied to a character at 0 hit points, two failed death saves. */
   critical?: true;
+  /** A proposed amount's own id, sent back with the apply: of two DM windows the server deals it once. */
+  shareId?: string;
 }
 
 /**

@@ -465,6 +465,21 @@ describe('a pit', () => {
     expect(await hit({ attack: false })).toMatchObject({ ok: true, amount: 6 });
   });
 
+  it('takes a proposed hit once, however many DM windows apply it', async () => {
+    await setMode('suggest');
+    dice(d(6, 3));
+    await resolve(await fire(await pit({ fallFt: 10 }), 'goblin'));
+    await until(() => dealt().length === 1, 'the proposal');
+    const { shareId } = dealt()[0];
+    const apply = () => call(gm, 'token.damage', { mapId, tokenId: 'goblin', parts: [{ amount: 3, type: 'bludgeoning' }], magical: false, shareId });
+    expect((await Promise.all([apply(), apply()])).map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(await hpOf('goblin')).toBe(57);
+    // On a character's sheet too, over its own event.
+    const onSheet = () => call(gm, 'character.hp.update', { characterId: heroId, delta: -3, shareId: `${shareId}-hero` });
+    expect((await Promise.all([onSheet(), onSheet()])).map((a) => a.ok).sort()).toEqual([false, true]);
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data).toMatchObject({ hp: { current: 57 } });
+  });
+
   it('knocks prone once where a failed save would too', async () => {
     const card = await fire(await pit({ fallFt: 10, condition: 'prone', conditionLasts: 'removed', saveAbility: 'dex', saveDc: 15 }), 'goblin');
     dice(d(6, 3), d(20, 2));

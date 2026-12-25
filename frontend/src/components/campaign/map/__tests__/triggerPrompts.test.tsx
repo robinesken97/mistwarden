@@ -72,6 +72,14 @@ describe('the DM\'s trigger card', () => {
     expect(screen.queryByRole('region', { name: /Trigger Glyph of Warding/ })).toBeNull();
   });
 
+  it('sends the share\'s id back with Apply, so the server deals it once', async () => {
+    send('trigger.fired', fired);
+    send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
+    send('area.damage', { ...dealt, shareId: 's1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith(expect.objectContaining({ shareId: 's1' }));
+  });
+
   it('manual: the lead says what to roll, the save line holds the DC and the ability only', async () => {
     send('trigger.fired', { ...fired, mode: 'manual' });
     await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));

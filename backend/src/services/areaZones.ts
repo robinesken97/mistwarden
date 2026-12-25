@@ -474,6 +474,20 @@ export function followAnchor(token: Token, frame: GridFrame): { anchorX: number;
 
 // ── Damage ──
 
+// shortcut: in this process's memory and the last 1000 only, as long as one server runs a campaign and nobody applies an
+// older card a second time; store it with the card to change that.
+const dealtShares = new Set<string>();
+export const SHARE_DEALT = 'That damage is dealt already';
+
+/** Take a proposed share for dealing: how to give it back where the dealing fails, null where it is dealt already. */
+export function claimShare(campaignId: string, shareId: string): (() => void) | null {
+  const key = `${campaignId} ${shareId}`;
+  if (dealtShares.has(key)) return null;
+  dealtShares.add(key);
+  if (dealtShares.size > 1000) dealtShares.delete(dealtShares.values().next().value!);
+  return () => { dealtShares.delete(key); };
+}
+
 /** `area.damage`: to the GM alone, for each creature a zone's dice meet. */
 export interface AreaDamageEvent {
   areaId: string;
@@ -511,6 +525,8 @@ export interface AreaDamageEvent {
   attack?: false;
   /** A trap's attack roll was a 20: applied to a character at 0 hit points, two failed death saves. */
   critical?: true;
+  /** A proposed amount's own id, sent back with the DM's apply: of two DM windows one deals it (`claimShare`). */
+  shareId?: string;
 }
 
 /** The save DC of an area: its own, else the followed character's for the area's spell; a condition's, else its caster's. */
@@ -698,7 +714,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
         applied = !('error' in hit);
       }
     }
-    await tellGms(io, campaignId, { ...base, rolled: rolled.roll.result, amount, applied, ...partsTold(amounts), ...savedAs });
+    await tellGms(io, campaignId, { ...base, rolled: rolled.roll.result, amount, applied, ...partsTold(amounts), ...savedAs, ...(mode === 'suggest' && amount > 0 && { shareId: randomUUID() }) });
   } else if (condition || ability) {
     await tellGms(io, campaignId, { ...base, ...savedAs });
   }

@@ -137,6 +137,8 @@ export interface TokenDamageRequest {
   attack?: boolean;
   /** The character whose hit this is: a kill is told as `creature.reducedToZero` and its kill hooks act (backend services/featureKill.ts). */
   attackerCharacterId?: string;
+  /** The `shareId` of the `area.damage` this applies. */
+  shareId?: string;
 }
 
 /** What a hit on a token met: each typed part after the defenses, their result lines ("Resisted: piercing ×½ (10 → 5)"), and (GM only) stat block text the rules could not read. */
