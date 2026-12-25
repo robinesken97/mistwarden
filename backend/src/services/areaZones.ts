@@ -976,8 +976,10 @@ export async function aurasAfterCharacter(io: Server, campaignId: string, charac
  */
 export async function endOrphanedConditions(io: Server, campaignId: string): Promise<void> {
   const ended: EndedRow[] = [];
+  // The rows first: an area placed between the two reads is then known when its condition is judged.
+  const rows = await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId) });
   const areas = new Set((await prisma.mapArea.findMany({ where: { map: { campaignId } }, select: { id: true } })).map((a) => a.id));
-  const orphaned = (await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId) })).filter((r) => {
+  const orphaned = rows.filter((r) => {
     const from = readConditionSource(sourceArea(r));
     return !!from && from.bond !== 'free' && !areas.has(from.areaId);
   });

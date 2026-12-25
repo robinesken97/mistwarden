@@ -572,7 +572,8 @@ export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaCho
           />
         )}
         <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
-          <option value="">None</option>
+          {/* A condition spell's save cannot be switched off: the server fills it in. */}
+          {(!locked || !choices.saveAbility) && <option value="">None</option>}
           {/* The code, as the meta line writes the save, so Constitution and its DC leave "Half damage" one line at 360; the name in the menu. */}
           {ABILITY_KEYS.filter((k) => !locked || k === locked).map((k) => <option key={k} value={k} data-hint={ABILITY_LABELS[k]}>{k.toUpperCase()}</option>)}
         </Select>
