@@ -342,6 +342,28 @@
 .pp-mid .pp-parts > :first-child {
   border-left: 0;
 }
+/* Page one's Combat and Proficiencies: label | symbol | circles | whose. Words take all but the label. */
+.pp-crow {
+  display: grid;
+  grid-template-columns: 6.6em 3.6em 1fr auto;
+  align-items: center;
+  /* The Skills' row step, so the two columns' lines stand level. */
+  min-height: 1.35em;
+}
+.pp-crow > :nth-child(2):last-child {
+  grid-column: 2 / -1;
+}
+/* Where nobody is named, the circles may run into that column; many circles wrap. */
+.pp-crow .pp-circles {
+  flex-wrap: wrap;
+  justify-self: start;
+}
+.pp-crow > .pp-ico {
+  justify-self: start;
+}
+.pp-crow .pp-cross {
+  margin-left: 2.5mm;
+}
 /* The class and its slots on one line. */
 .pp-castline {
   display: flex;

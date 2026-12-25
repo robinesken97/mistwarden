@@ -585,6 +585,15 @@ describe('page one of the printed sheet', () => {
     expect(parts.map((part) => part.querySelectorAll('img, svg').length)).toEqual([1, 1]);
   });
 
+  it('sets the fight’s lines as a grid: a row each, label first, the hit dice named once', () => {
+    const container = printed({
+      classes: [{ name: 'Paladin', level: 7 }, { name: 'Sorcerer', level: 5 }],
+      hitDice: [{ die: 'd10', maximum: 7, remaining: 7, class: 'Paladin' }, { die: 'd6', maximum: 5, remaining: 5, class: 'Sorcerer' }],
+    });
+    const labels = [...container.querySelector('.pp-crow')!.parentElement!.children].map((row) => row.firstElementChild!.textContent);
+    expect(labels.slice(0, 5)).toEqual(['Hit dice', '', 'Death saves', 'Exhaustion', 'Inspiration']);
+  });
+
   it('puts race, class and the rest on one line and leaves fields to write into', () => {
     const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
     expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5', 'Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500']);
