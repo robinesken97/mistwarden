@@ -31,6 +31,16 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       { level: 17, spells: ['Commune', 'Flame Strike'] },
     ],
   },
+  // Channel Divinity: Sacred Weapon (Oath of Devotion, 3rd level): for 1 minute the Charisma modifier (at least +1) on attack rolls with
+  // one weapon, not on its damage. Over early where the paladin falls unconscious; the use of Channel Divinity is that feature's.
+  // shortcut: every weapon attack gets it, not only the imbued weapon's, and the player ends it when the weapon is let go; name the weapon once an effect can.
+  'subclass:oath of devotion:channel divinity: sacred weapon': {
+    effects: [{
+      name: 'Sacred Weapon', source: { kind: 'feature', name: 'Sacred Weapon' }, tone: 'beneficial',
+      state: { key: 'sacred-weapon', duration: { rounds: 10 }, ends: ['unconscious'] },
+      modifiers: (['attack.melee', 'attack.ranged'] as const).map((target) => ({ kind: 'bonus' as const, target, amount: { ability: 'cha' as const, min: 1 }, when: ['state:sacred-weapon' as const] })),
+    }],
+  },
   // Aura of Devotion (Oath of Devotion, 7th level): the paladin and friendly creatures within 10 feet (30 from 18th) can't be charmed,
   // while the paladin is conscious. A generic aura (effects/aura.ts): the map's zones work it out (services/areaZones.ts).
   'subclass:oath of devotion:aura of devotion': {
@@ -78,6 +88,14 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Superior Critical (Champion, 15th level): weapon attacks score a critical hit on a roll of 18-20.
   'subclass:champion:superior critical': {
     effects: [{ name: 'Superior Critical', source: { kind: 'feature', name: 'Superior Critical' }, modifiers: [{ kind: 'critRange', min: 18 }] }],
+  },
+  // Mindless Rage (Path of the Berserker, 6th level): can't be charmed or frightened while raging.
+  // shortcut: the condition is not set while raging; one held as the rage starts is the table's to suspend until it ends.
+  'subclass:path of the berserker:mindless rage': {
+    effects: [{
+      name: 'Mindless Rage', source: { kind: 'feature', name: 'Mindless Rage' },
+      modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], when: ['state:rage'] }],
+    }],
   },
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {

@@ -34,6 +34,7 @@ import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
+import { stateEffect, statesOn, whileInState } from './states';
 
 /** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
 export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
@@ -130,6 +131,48 @@ function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName
   ];
 }
 
+/** Each listed feature once, by name: the editor's field first, then the templates' (as collectSheetFeatures merges them). */
+function listedFeatures(data: unknown): Map<string, Record<string, unknown>> {
+  const sheet = rec(data);
+  const entries = new Map<string, Record<string, unknown>>();
+  for (const raw of [...list(sheet.featuresAndTraits), ...list(sheet.features)]) {
+    const entry = typeof raw === 'string' ? { name: raw } : rec(raw); // an older sheet lists a feature as its name alone
+    const name = typeof entry.name === 'string' ? baseFeatureName(entry.name.replace(/^fighting style:\s*/i, '')) : '';
+    if (name && !entries.has(name)) entries.set(name, entry);
+  }
+  return entries;
+}
+
+/** A listed feature's own effects: none (an empty list) where they were switched to manual, undefined where its mapping speaks. */
+const ownEffects = (entry: Record<string, unknown> | undefined): Effect[] | undefined =>
+  (entry ? readEffects(entry.effects) ?? (readBlocksMode(entry.blocksMode)?.effects === 'manual' ? [] : undefined) : undefined);
+
+/** The effects the sheet's features carry: the class features by its classes, then each listed feature's own or its SRD mapping's. */
+function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
+  const out: Effect[] = [];
+  for (const [key, mapping] of Object.entries(SRD_FEATURES)) {
+    if (!byClass(key) || !mapping.effects) continue;
+    const { owner, name } = mappingKeyParts(key);
+    const has = mapping.level === undefined ? sheetHasClass(data, owner) : sheetClassLevel(data, owner) >= mapping.level;
+    if (has && !ownEffects(entries.get(name))) out.push(...mapping.effects); // a listed entry with its own effects speaks below
+  }
+  for (const [name, entry] of entries) {
+    const mapped = srdMappingByName(name);
+    out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
+  }
+  return out;
+}
+
+/** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect }> {
+  const out = new Map<string, { key: string; name: string; effect: Effect }>();
+  for (const definition of featureEffects(data, listedFeatures(data))) {
+    const effect = definition.off ? undefined : stateEffect(definition);
+    if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, { key: effect.inState.key, name: effect.name, effect });
+  }
+  return [...out.values()];
+}
+
 /**
  * Every modifier the sheet carries, in this order: class features by the
  * sheet's classes, the listed features' own effects (or their SRD mapping),
@@ -144,30 +187,15 @@ function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName
  *
  * `mind` is a form's (Wild Shape 'own', Polymorph 'form'): of the sheet its active effects still count, with 'own' its
  * features too, never its items; all of `applied` does.
+ *
+ * A modifier that waits for a state (`when: ['state:rage']`) is in the list only while the creature is in it (states.ts).
  */
 export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[]; mind?: 'own' | 'form' }): SourcedModifier[] {
   const data = input.sheet;
   const sheet = rec(data);
-  // Each listed feature once, by name: the editor's field first, then the templates' (as collectSheetFeatures merges them).
-  const entries = new Map<string, Record<string, unknown>>();
-  for (const raw of [...list(sheet.featuresAndTraits), ...list(sheet.features)]) {
-    const entry = typeof raw === 'string' ? { name: raw } : rec(raw); // an older sheet lists a feature as its name alone
-    const name = typeof entry.name === 'string' ? baseFeatureName(entry.name.replace(/^fighting style:\s*/i, '')) : '';
-    if (name && !entries.has(name)) entries.set(name, entry);
-  }
-  const own = (entry: Record<string, unknown> | undefined) => (entry ? readEffects(entry.effects) ?? (readBlocksMode(entry.blocksMode)?.effects === 'manual' ? [] : undefined) : undefined);
-
-  const out: SourcedModifier[] = [];
-  for (const [key, mapping] of Object.entries(SRD_FEATURES)) {
-    if (!byClass(key) || !mapping.effects) continue;
-    const { owner, name } = mappingKeyParts(key);
-    const has = mapping.level === undefined ? sheetHasClass(data, owner) : sheetClassLevel(data, owner) >= mapping.level;
-    if (has && !own(entries.get(name))) out.push(...sourced(mapping.effects)); // a listed entry with its own effects speaks below
-  }
-  for (const [name, entry] of entries) {
-    const mapped = srdMappingByName(name);
-    out.push(...sourced(own(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined)));
-  }
+  const entries = listedFeatures(data);
+  const features = featureEffects(data, entries);
+  const out: SourcedModifier[] = sourced(features);
   const applied = counting(input.applied);
   out.push(...activeEffectModifiers(data, applied));
   for (const row of rowsInUse(data)) {
@@ -182,9 +210,9 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
-  if (dragonborn && !own(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
+  if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  return [...out.filter(counts), ...sourced(applied)];
+  return whileInState([...out.filter(counts), ...sourced(applied)], statesOn({ sheet: data, applied, defined: features }));
 }
 
 /**
@@ -204,7 +232,7 @@ export function defendedDamage(sheet: unknown, applied: readonly Effect[] | unde
  */
 export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | undefined, parts: readonly HitPart[], hit?: boolean | HitTraits): { amount: number; parts: PartDefense[]; unread: string[] } {
   const own = statBlockDefenses(statBlock);
-  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...sourced(counting(applied))]), unread: own.unread };
+  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...collectModifiers({ applied })]), unread: own.unread };
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
@@ -378,7 +406,8 @@ export function rollReasons(sel: RollSelector, mods: readonly SourcedModifier[],
 function sourcedReasons(sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>>, data?: unknown): Array<{ reason: RollModeReason; source: EffectSource }> {
   return mods.flatMap(({ source, modifier: m }): Array<{ reason: RollModeReason; source: EffectSource }> => {
     if ((m.kind !== 'roll' && m.kind !== 'minRoll') || !matches(sel, m.on)) return [];
-    const when = m.when ?? [];
+    // No state tag is left here: collectModifiers settled them (states.ts).
+    const when = (m.when ?? []) as Array<SheetTag | ContextTag>;
     if (when.some((tag) => ctx[tag] === false)) return [];
     const unknown = when.filter((tag) => ctx[tag] === undefined);
     const conditional = unknown.map((tag) => CONTEXT_WORDS[tag as ContextTag] ?? tag).join(' and ');

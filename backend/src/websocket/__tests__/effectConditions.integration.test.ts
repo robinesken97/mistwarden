@@ -22,6 +22,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { toJson } from '../../utils/prisma-json';
 import { conditionsThroughSheet, coupledCharacter } from '../../utils/sheetConditions';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { collectModifiers, deriveAttacks, readEffects, switchableStates, type Effect } from '../../utils/rules/effects';
 import { clearState } from '../initiativeState';
 
 jest.setTimeout(30000);
@@ -211,5 +212,61 @@ describe('condition immunity', () => {
     expect(await tokenConditions('golem')).toEqual([]);
     await apply([{ tokenId: 'golem' }], gives('Web', 'restrained'));
     expect(await tokenConditions('golem')).toEqual(['Restrained']);
+  });
+});
+
+// Mistwarden (2026-12-25): a feature's timed state (utils/rules/effects/states.ts), switched on by the player with effect.apply.
+describe('a feature\'s state', () => {
+  const features = [{ name: 'Mindless Rage', description: '' }, { name: 'Channel Divinity: Sacred Weapon', description: '' }];
+  type Sent = { effects: Array<{ id: string; remainingRounds: number | null; canEnd: boolean; effect: Effect }> };
+  const attackTerms = async () => {
+    const sheet = { ...(await sheetOf()), inventory: [{ name: 'Mace', equipped: true }], stats: { charisma: { score: 16 } } };
+    const applied = (await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: charA, pending: false } })).flatMap((r) => readEffects([r.effect]) ?? []);
+    return deriveAttacks(sheet, collectModifiers({ sheet, applied }))[0].toHit.terms.filter((t) => t.label === 'Sacred Weapon').map((t) => t.amount);
+  };
+
+  it('Mindless Rage: frightened is not set while a Rage is on the sheet, and is without one', async () => {
+    await setSheet({ featuresAndTraits: features, activeEffects: [{ id: 'r', name: 'Rage' }] });
+    const [id] = await apply([{ characterId: charA }], gives('Fear', 'frightened'));
+    expect((await sheetOf()).conditions).toEqual([]);
+    await end(id);
+    await setSheet({ featuresAndTraits: features });
+    await apply([{ characterId: charA }], gives('Fear', 'frightened', { duration: { rounds: 5 } }));
+    expect((await sheetOf()).conditions).toEqual(['frightened']);
+  });
+
+  it('Sacred Weapon: put on by its player, counted on the clock, gone after its minute or by hand', async () => {
+    await setSheet({ featuresAndTraits: features });
+    const [{ effect }] = switchableStates(await sheetOf());
+    const states = collect<Sent>(player, 'effects.state');
+    const switchOn = async () => {
+      const answer = await call(player, 'effect.apply', { targets: [{ characterId: charA }], sourceCharacterId: charA, effect });
+      expect(answer).toMatchObject({ ok: true, applied: [expect.any(String)] });
+      await sleep(250);
+      return answer.applied![0];
+    };
+    expect(await attackTerms()).toEqual([]);
+    const id = await switchOn();
+    expect(states.got.at(-1)!.effects).toEqual([expect.objectContaining({ id, remainingRounds: 10, canEnd: true, effect: expect.objectContaining({ name: 'Sacred Weapon', inState: { key: 'sacred-weapon', ends: ['unconscious'] } }) })]);
+    expect(await attackTerms()).toEqual([3]);
+    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+    await sleep(250);
+    expect(await prisma.activeEffect.count({ where: { id } })).toBe(0);
+    expect(await attackTerms()).toEqual([]);
+    const again = await switchOn();
+    expect(await call(player, 'effect.end', { id: again })).toMatchObject({ ok: true });
+    await sleep(250);
+    states.stop();
+    expect(await attackTerms()).toEqual([]);
+  });
+
+  it('a player may not switch one on on a creature they do not control beyond a proposal, and a state with a stray key is refused', async () => {
+    await setSheet({ featuresAndTraits: features });
+    const [{ effect }] = switchableStates(await sheetOf());
+    const answer = await call(player, 'effect.apply', { targets: [{ tokenId: 'gob' }], sourceCharacterId: charA, effect });
+    expect(answer.applied ?? []).toEqual([]);
+    expect(await prisma.activeEffect.count({ where: { campaignId, pending: false } })).toBe(0);
+    const stray = { ...effect, inState: { key: 'sacred-weapon', rounds: 5 } };
+    expect(await call(player, 'effect.apply', { targets: [{ characterId: charA }], sourceCharacterId: charA, effect: stray })).toMatchObject({ ok: false, error: expect.stringContaining('rounds') });
   });
 });
