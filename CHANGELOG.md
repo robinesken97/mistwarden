@@ -8,6 +8,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
 - A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.
 
+### Added (days and downtime)
+- The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
 
