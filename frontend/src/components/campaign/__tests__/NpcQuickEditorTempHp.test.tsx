@@ -38,6 +38,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitMapChange: vi.fn() } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', memberships: [] }, currentMap: { id: 'map-1', feetPerSquare: 5 }, viewedMap: { id: 'map-1', feetPerSquare: 5 } }),
+  useOptionalCampaign: () => null,
 }));
 vi.mock('@/services/api', () => {
   const client = { updateToken: (...args: unknown[]) => updateToken(...args), listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: {} }) };
@@ -74,45 +75,69 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-it('takes 1 damage off temporary hit points first', async () => {
+const type = (amount: string) => fireEvent.change(screen.getByRole('textbox', { name: 'Hit points' }), { target: { value: amount } });
+/** A choice behind the "..." of the hit points. */
+const choose = (name: string | RegExp) => {
+  fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+};
+const storedHp = () => useGameStore.getState().tokens.goblin?.hp;
+
+it('heals current hit points only', async () => {
   open();
-  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
+  type('1');
+  fireEvent.click(screen.getByRole('button', { name: 'Heal' }));
   await waitFor(() => expect(sent()).toHaveLength(1));
-  expect(sent()[0]).toEqual({ hpChange: { delta: -1 } });
-  await waitFor(() => expect(useGameStore.getState().tokens.goblin?.hp).toEqual({ current: 20, max: 30, temp: 7 }));
+  expect(sent()[0]).toEqual({ hpChange: { delta: 1 } });
+  await waitFor(() => expect(storedHp()).toEqual({ current: 21, max: 30, temp: 8 }));
 });
 
 it('sets current hit points to a typed number, keeping temporary hit points', async () => {
   open();
-  const field = screen.getByLabelText(/^Hit points of /);
-  fireEvent.focus(field);
-  fireEvent.change(field, { target: { value: '12' } });
-  fireEvent.blur(field);
+  type('12');
+  choose('Set hit points');
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0]).toEqual({ hpChange: { current: 12 } });
-  await waitFor(() => expect(useGameStore.getState().tokens.goblin?.hp).toEqual({ current: 12, max: 30, temp: 8 }));
+  await waitFor(() => expect(storedHp()).toEqual({ current: 12, max: 30, temp: 8 }));
 });
 
-it('heals current hit points only', async () => {
+it('holds a typed number at the maximum', async () => {
   open();
-  fireEvent.click(screen.getByRole('button', { name: /^One hit point more for / }));
+  type('99');
+  choose('Set hit points');
   await waitFor(() => expect(sent()).toHaveLength(1));
-  expect(sent()[0]).toEqual({ hpChange: { delta: 1 } });
-  await waitFor(() => expect(useGameStore.getState().tokens.goblin?.hp).toEqual({ current: 21, max: 30, temp: 8 }));
+  expect(sent()[0]).toEqual({ hpChange: { current: 30 } });
 });
 
-it('names its temporary hit points field for a screen reader', () => {
+it.each([['5', 5], ['', 0]])('gives temporary hit points from %j, so that nothing typed clears them', async (typed, temp) => {
   open();
-  expect(screen.getByRole('spinbutton', { name: 'Temp HP' })).toHaveValue(8);
+  type(typed);
+  choose('Temporary hit points');
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  expect(sent()[0]).toEqual({ hpChange: { temp } });
 });
 
-it('never sends the hit points whole for a step: a change made elsewhere meanwhile is kept', async () => {
+it('opens the damage form with half of what was typed, rounded down', () => {
+  open();
+  type('9');
+  choose('Half damage 4');
+  expect(document.getElementById('hp-amount-goblin')).toHaveDisplayValue('4');
+});
+
+it('offers no half of nothing', () => {
+  open();
+  fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+  expect(screen.getByRole('menuitem', { name: 'Half damage 0' })).toBeDisabled();
+});
+
+it('never sends the hit points whole for a change: one made elsewhere meanwhile is kept', async () => {
   open();
   // Another tab dealt 5 damage after this editor opened; the store here has not heard yet.
   updateToken.mockImplementationOnce((_c: string, _m: string, _id: string, { hpChange }: { hpChange: Change }) =>
     Promise.resolve({ token: { ...goblin, hp: applied({ current: 20, max: 30, temp: 3 }, hpChange) } }));
-  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
+  type('1');
+  fireEvent.click(screen.getByRole('button', { name: 'Heal' }));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0]).not.toHaveProperty('hp');
-  await waitFor(() => expect(useGameStore.getState().tokens.goblin?.hp).toEqual({ current: 20, max: 30, temp: 2 }));
+  await waitFor(() => expect(storedHp()).toEqual({ current: 21, max: 30, temp: 3 }));
 });

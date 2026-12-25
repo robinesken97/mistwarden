@@ -2,12 +2,12 @@
  * The quick editor reads the scale of the map on screen.
  *
  * While the GM prepares a map, the map on screen is not the table's, and its
- * feet per square can differ: a token's vision is shown in feet as that map
- * measures them.
+ * feet per square can differ: the senses are counted in squares of that map,
+ * named with its feet.
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 
@@ -54,7 +54,8 @@ beforeEach(() => {
   api.listAssets.mockResolvedValue({ assets: [], pagination: {} });
 });
 
-it("gives a token's vision in feet as the map on screen measures them", () => {
+it('names the feet of a square as the map on screen measures them', () => {
   render(<NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={onClose} onTokenUpdate={() => {}} />);
-  expect(screen.getByText(/12 is 120 ft on this map/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^Senses/ }));
+  expect(screen.getByText('In squares, 10 ft each.')).toBeInTheDocument();
 });

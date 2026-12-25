@@ -1,0 +1,71 @@
+// Added for Mistwarden on 2026-12-25.
+/** The stat block: one row with "..." (Edit, View, Remove), the viewer or the editor under it; "Add stat block" without one. */
+
+import { useEffect, useState, type FocusEvent, type ReactNode } from 'react';
+import { Ellipsis, ScrollText } from 'lucide-react';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { AddLine } from '@/components/sheet/tab-effects/AddRows';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { Row } from '@/components/ui/Row';
+import { MORE_DOTS } from './shared';
+
+export type StatBlockOpen = 'view' | 'edit' | null;
+
+interface StatBlockRowProps {
+  /** Whether the token has one. */
+  has: boolean;
+  /** The linked creature's name and the challenge rating, what is known of them. */
+  parts: string[];
+  open: StatBlockOpen;
+  onOpen: (open: StatBlockOpen) => void;
+  onAdd: () => void;
+  onRemove: () => void;
+  onLeave: (e: FocusEvent<HTMLDivElement>) => void;
+  children: ReactNode;
+}
+
+export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove, onLeave, children }: StatBlockRowProps) {
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => { if (!has) setRemoving(false); }, [has]);
+  if (!has) {
+    return (
+      <button type="button" onClick={onAdd} className="block w-full rounded-[10px] py-3 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+        <AddLine>Add stat block</AddLine>
+      </button>
+    );
+  }
+  const ring = 'grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary';
+  return (
+    <div>
+      <Row
+        lead={<span className={ring}><ScrollText className="size-5" aria-hidden="true" /></span>}
+        title="Stat block"
+        line={parts.length > 0 ? <span className="library-row-parts">{parts.map((p) => <span key={p}>{p}</span>)}</span> : undefined}
+        trailing={
+          <ScenesMenu
+            label="More for the stat block"
+            title="More for the stat block."
+            buttonClassName={MORE_DOTS}
+            asPanel
+            items={[
+              { kind: 'command', id: 'edit', label: 'Edit', run: () => onOpen(open === 'edit' ? null : 'edit') },
+              { kind: 'command', id: 'view', label: 'View', run: () => onOpen(open === 'view' ? null : 'view') },
+              { kind: 'command', id: 'remove', label: 'Remove stat block', tone: 'danger', run: () => setRemoving(true) },
+            ]}
+          >
+            <Ellipsis className="size-5" aria-hidden="true" />
+          </ScenesMenu>
+        }
+      />
+      {open && <div onBlur={onLeave}>{children}</div>}
+      <ConfirmDialog
+        isOpen={removing}
+        title="Remove stat block"
+        message="Remove the stat block from this token? This cannot be undone."
+        confirmLabel="Remove"
+        onConfirm={() => { setRemoving(false); onRemove(); }}
+        onCancel={() => setRemoving(false)}
+      />
+    </div>
+  );
+}
