@@ -121,7 +121,8 @@ describe('Own values, moved into the editor', () => {
     const { FifthEditionCharacterEditor } = await import('../FifthEditionCharacterEditor');
     render(<FifthEditionCharacterEditor character={fighter()} onSave={async () => {}} onCancel={() => {}} />);
     await userEvent.click(screen.getByRole('tab', { name: /Combat/ }));
-    const button = await screen.findByRole('button', { name: 'Own values for Unarmed Strike' });
+    await userEvent.click(await screen.findByRole('button', { name: 'More for Unarmed Strike' }));
+    const button = await screen.findByRole('menuitem', { name: /^Own values.*change by hand\.$/ });
     const before = document.querySelectorAll('input[value="Unarmed Strike"]').length;
     await userEvent.click(button);
     expect(document.querySelectorAll('input[value="Unarmed Strike"]').length).toBe(before + 1);

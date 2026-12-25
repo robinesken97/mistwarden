@@ -59,6 +59,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   row?: boolean;
   /** The menu's rows in two columns (short choices of one kind, the 13 damage types). */
   menuColumns?: 2;
+  /** A field of the menu's own under its rows (MenuPanel footer; two columns only). */
+  menuFooter?: React.ReactNode;
   /** A muted line at the foot of the menu (MenuPanel note). */
   note?: string;
   /** The menu's opt-in look (MenuPanel look; the pilot page). */
@@ -118,7 +120,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, note, menuLook, onPick, asButton, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, menuFooter, note, menuLook, onPick, asButton, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -297,7 +299,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         // Taken by the listener on the button below, before a dialog's.
         return;
       case 'Tab': {
-        const field = e.shiftKey ? null : panelRef.current?.querySelector<HTMLInputElement>('input[type=search]');
+        const field = e.shiftKey ? null : panelRef.current?.querySelector<HTMLInputElement>('input:not(:disabled)');
         if (!field) { close(); return; }
         e.preventDefault();
         e.stopPropagation(); // a dialog's focus trap would pull the focus back into the dialog
@@ -380,12 +382,19 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
           onKeyDown={(e) => {
             if (e.key !== 'Escape' && e.key !== 'Tab') return;
+            if (e.key === 'Tab') {
+              // Between the panel's own controls (a footer's field and its button) Tab stays in the menu.
+              const stops = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? []);
+              const next = stops[stops.indexOf(e.target as HTMLElement) + (e.shiftKey ? -1 : 1)];
+              if (next) { e.preventDefault(); e.stopPropagation(); next.focus(); return; }
+            }
             if (e.key === 'Escape' || e.shiftKey) e.preventDefault();
             e.stopPropagation();
             setOpen(false);
             buttonRef.current?.focus();
           }}
           columns={menuColumns}
+          footer={menuFooter}
           note={note}
           fit={asRow}
           look={menuLook}

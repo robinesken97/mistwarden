@@ -35,6 +35,8 @@ interface NumberFieldProps {
    * fields such as item weight.
    */
   integer?: boolean;
+  /** Shows a value of 0 or more with its sign ("+5"), as a bonus is written. A text box then, since a number box drops the plus. */
+  signed?: boolean;
   /**
    * Committed when the field is left empty or unparseable. Defaults to
    * `min ?? 0`. Null commits nothing and shows the committed value again, for
@@ -58,6 +60,7 @@ export default function NumberField({
   max,
   step,
   integer = true,
+  signed = false,
   fallback,
   className,
   placeholder,
@@ -70,14 +73,15 @@ export default function NumberField({
   // What the box shows. Tracks `value` except while the user is mid-edit, which
   // is the whole point — "" and "-" are valid things to be typing and neither is
   // a number yet.
-  const [text, setText] = useState<string>(value == null ? '' : String(value));
+  const format = (n: number | null | undefined) => (n == null ? '' : signed && n >= 0 ? `+${n}` : String(n));
+  const [text, setText] = useState<string>(format(value));
 
   // Follow the value when it changes from outside (a recalculation, a reset, or
   // switching to a different character), without fighting the user's typing.
   useEffect(() => {
     const asNumber = text === '' ? null : Number(text);
     if (asNumber !== value) {
-      setText(value == null ? '' : String(value));
+      setText(format(value));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on value only: reacting to text here would undo each keystroke as it is typed
   }, [value]);
@@ -104,10 +108,10 @@ export default function NumberField({
     // through a box is not an edit.
     if (text === '' || text === '-' || !Number.isFinite(Number(text))) {
       if (resolvedFallback === null) {
-        setText(value == null ? '' : String(value));
+        setText(format(value));
         return;
       }
-      setText(String(resolvedFallback));
+      setText(format(resolvedFallback));
       if (resolvedFallback !== value) onChange(resolvedFallback);
       return;
     }
@@ -117,13 +121,13 @@ export default function NumberField({
     if (min !== undefined && settled < min) settled = min;
     if (max !== undefined && settled > max) settled = max;
 
-    setText(String(settled));
+    setText(format(settled));
     if (settled !== value) onChange(settled);
   };
 
   return (
     <input
-      type="number"
+      type={signed ? 'text' : 'number'}
       inputMode="numeric"
       id={id}
       aria-label={ariaLabel}

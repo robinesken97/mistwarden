@@ -17,6 +17,7 @@ import { ChevronRight } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { moveFocus, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
+import { MenuNote } from '@/components/campaign/compact/SheetMenuRows';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
@@ -53,11 +54,13 @@ interface ScenesMenuProps {
   subCaption?: string;
   /** The action sheet's title; `label` by default. */
   sheetTitle?: string;
+  /** Drawn before the action sheet's title, such as what the menu is on. */
+  sheetLead?: ReactNode;
   /** The popover as the app's other open menus draw it (MenuPanel): 264 px, rows of 32 with 16 px words. */
   asPanel?: boolean;
 }
 
-export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, asPanel, opened: given, onClose }: ScenesMenuProps) {
+export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, sheetLead, asPanel, opened: given, onClose }: ScenesMenuProps) {
   const compact = useCompactLayout();
   const coarse = useCoarsePointer();
   const sheet = compact || coarse;
@@ -135,7 +138,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
         </button>
       )}
       {sheet ? (
-        open && <ActionSheet open title={sheetTitle ?? label} items={items} onClose={() => close()} />
+        open && <ActionSheet open title={sheetTitle ?? label} leading={sheetLead} items={items} onClose={() => close()} />
       ) : open && (
         <FloatingLayer>
           <div
@@ -172,11 +175,13 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   onKeyDown={(e) => {
                     if (item.children && e.key === 'ArrowRight') { e.preventDefault(); e.currentTarget.click(); }
                   }}
-                  className={cn(ROW, asPanel ? PANEL_ROW_SIZE : ROW_SIZE, item.tone === 'danger' && 'text-danger-ink!', opened && 'bg-brand/10 text-brand-ink')}
+                  className={cn(ROW, item.note ? (asPanel ? 'rounded-lg px-3 py-3 text-base' : 'px-4 py-3 text-sm') : asPanel ? PANEL_ROW_SIZE : ROW_SIZE, item.tone === 'danger' && 'text-danger-ink!', opened && 'bg-brand/10 text-brand-ink')}
                 >
                   {Icon && <Icon className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                   {/* The panel's words stand on their capitals, as the sketch's; its few labels are never cut. */}
-                  <span className={cn('flex-1', asPanel ? '[text-box:trim-both_cap_alphabetic]' : 'truncate')}>{busy ? item.busy?.label : item.label}</span>
+                  {item.note
+                    ? <MenuNote label={item.label} note={item.note} />
+                    : <span className={cn('flex-1', asPanel ? '[text-box:trim-both_cap_alphabetic]' : 'truncate')}>{busy ? item.busy?.label : item.label}</span>}
                   {item.children && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                 </button>
               );
