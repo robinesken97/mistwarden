@@ -115,6 +115,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMoveEnd: record('token.move.end'),
     emitInitiativeAdd: record('initiative.add'),
     emitInitiativeRoll: record('initiative.roll'),
+    rollInitiativeGroup: (payload: unknown) => { h.sent.push(['initiative.rollGroup', payload]); return Promise.resolve({ ok: true, rolls: [] }); },
     emitMapPing: record('map.ping'),
     knockDoor: (payload: unknown) => h.knock(payload),
     emitCharacterTemporaryHp: record('character.hp.temporary'),
@@ -322,6 +323,8 @@ const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Tu
 const TELEPORT = 'Teleport (accent)';
 /** Push or pull, for the GM on any creature, for a player with a creature of theirs to push it from (D2). */
 const PUSH = 'Push or pull...';
+/** A player's Height on their own token. */
+const HEIGHT = 'Height [On the ground]';
 /** The GM's turns, Teleport, Push or pull, and Size after them. */
 const GM_ROTATE = [...ROTATE, TELEPORT, PUSH, 'Size [1 × 1]'];
 /** Offered with another token on the map to ride (map/mounts.ts). */
@@ -330,6 +333,7 @@ const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 const GM_ITEMS = [
   'Edit Token (brand, bold)',
   'Add to Initiative (accent)',
+  'Affliction',
   'Duplicate Token',
   'Save as Template',
   'Hide from Players',
@@ -419,8 +423,8 @@ describe("the DM's token menu", () => {
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
 
-    // An object is never pushed (D2).
-    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
+    // An object is never pushed (D2), and has no afflictions.
+    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => r !== 'Affliction' && !r.startsWith('Send to Spirit Realm'))]);
   });
 
   it('on a token with no type: a creature without a character, a player with one', () => {
@@ -445,6 +449,7 @@ describe("the DM's token menu", () => {
       'Roll...',
       'Edit Token (brand, bold)',
       'Add to Initiative (accent)',
+      'Affliction',
       'Duplicate Token',
       'Save as Template',
       'Reveal to Players',
@@ -456,6 +461,25 @@ describe("the DM's token menu", () => {
       '---',
       'Remove from Map (danger)',
     ]);
+  });
+
+  it('on one of several selected creatures: keeps them selected, and rolls initiative for them as a group', () => {
+    render(<MapCanvas />);
+    show(goblin(), hero('char-alice', 'alice'));
+    act(() => { useGameStore.getState().selectTokens(['tok-goblin', 'tok-hero']); });
+    rightClick(2, 19);
+    expect(useGameStore.getState()).toMatchObject({ selectedTokenIds: ['tok-goblin', 'tok-hero'], selectedTokenId: 'tok-hero' });
+    fireEvent.click(within(theMenu()).getByRole('button', { name: 'Roll initiative as group' }));
+    expect(sentOf('initiative.rollGroup')).toEqual([{ mapId: 'map-a', tokenIds: ['tok-goblin', 'tok-hero'] }]);
+  });
+
+  it('on a token outside the selection: selects it alone, with no group to roll for', () => {
+    render(<MapCanvas />);
+    show(goblin(), hero('char-alice', 'alice'), token('tok-orc', 'Orc', 5, 19));
+    act(() => { useGameStore.getState().selectTokens(['tok-goblin', 'tok-hero']); });
+    rightClick(5, 19);
+    expect(useGameStore.getState().selectedTokenIds).toEqual(['tok-orc']);
+    expect(rows()).not.toContain('Roll initiative as group (accent)');
   });
 
   it('with no other map: no Move to Map…, and one rule above Remove from Map', () => {
@@ -519,7 +543,20 @@ describe("a player's token menu", () => {
     rightClick(2, 19);
 
     expect(theMenu().className).toBe(TOKEN_MENU);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, TELEPORT]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, TELEPORT, HEIGHT]);
+  });
+
+  it('sets the height of their own token, shown once the server has it', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    h.api.updateToken.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    render(<MapCanvas />);
+    show(hero('char-mine', 'me'));
+    rightClick(2, 19);
+    chooseOption(within(theMenu()).getByRole('combobox', { name: 'Height' }), '30');
+    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-hero', { elevation: 30 });
+    expect(rows()).toContain(HEIGHT);
+    await act(async () => { answer({}); });
+    expect(rows()).toContain('Height [30 ft]');
   });
 
   it('on a token of their own with no character: the turns and Teleport', () => {
@@ -527,7 +564,7 @@ describe("a player's token menu", () => {
     show(goblin({ controlledBy: 'me' }));
     rightClick(0, 19);
 
-    expect(rows()).toEqual([...ROTATE, TELEPORT]);
+    expect(rows()).toEqual([...ROTATE, TELEPORT, HEIGHT]);
   });
 
   it("on another player's character: the sheet only", () => {

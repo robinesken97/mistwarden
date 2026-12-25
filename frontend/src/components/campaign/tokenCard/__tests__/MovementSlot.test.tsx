@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { TokenLayer, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
+import { useSheetOf } from '@/hooks/useSheetOf';
 import MovementSlot from '../MovementSlot';
 
 const socketMock = vi.hoisted(() => ({
@@ -10,6 +11,8 @@ const socketMock = vi.hoisted(() => ({
   setEconomy: vi.fn(async () => ({ ok: true, economy: {} })),
 }));
 vi.mock('@/services/socket', () => ({ default: socketMock }));
+vi.mock('@/hooks/useSheetOf', () => ({ useSheetOf: vi.fn(), turnSheetKey: (id: string) => ['turn-sheet', id] }));
+vi.mock('@/components/character/useBonusMoves', () => ({ useBonusMoves: () => ({ moves: {}, take: vi.fn(), undo: vi.fn(), why: () => undefined }) }));
 const table = vi.hoisted(() => ({ automation: undefined as Record<string, string> | undefined }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ campaign: { id: 'c', automation: table.automation } }) }));
 
@@ -154,5 +157,52 @@ describe('with the campaign\'s Movement rule off', () => {
     fight({ movementFt: 0 });
     const { container } = render(<MovementSlot token={ogre} gmView={false} interactive mayMove docked={false} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('Fly and Burrow', () => {
+  beforeEach(() => { socketMock.setEconomy.mockClear(); });
+  afterEach(() => { cleanup(); fight(null); });
+  const sheetOf = vi.mocked(useSheetOf);
+  const modes = () => screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label')).filter((l) => l !== 'Surprised');
+
+  it('offers Fly and Burrow only to a creature with that speed, and sends the one chosen', async () => {
+    fight({ movementFt: 0 });
+    const { unmount } = render(<MovementSlot token={ogre} gmView interactive docked={false} />);
+    expect(modes()).toEqual(['Climb', 'Swim']);
+    unmount();
+    const dragon = { ...ogre, statBlock: { speed: '40 ft., fly 80 ft., burrow 30 ft.' } } as unknown as Token;
+    render(<MovementSlot token={dragon} gmView interactive docked={false} />);
+    expect(modes()).toEqual(['Climb', 'Swim', 'Fly', 'Burrow']);
+    fireEvent.click(screen.getByRole('switch', { name: 'Fly' }));
+    await waitFor(() => expect(socketMock.setEconomy).toHaveBeenCalledWith({ tokenId: 'tok-ogre', patch: { moving: 'fly' } }));
+  });
+
+  it("offers a character's player the speeds its sheet's features and the effects on it give", () => {
+    fight({ movementFt: 0 });
+    const hero = { ...ogre, characterId: 'char-1' } as Token;
+    sheetOf.mockReturnValue({ features: [{ name: 'Wings', effects: [{ name: 'Wings', source: { kind: 'feature', name: 'Wings' }, modifiers: [{ kind: 'set', target: 'speed.fly', value: 30 }] }] }] } as never);
+    const { unmount } = render(<MovementSlot token={hero} gmView={false} mayMove interactive docked={false} />);
+    expect(modes()).toEqual(['Climb', 'Swim', 'Fly']);
+    unmount();
+    sheetOf.mockReturnValue({} as never);
+    useGameStore.setState({ effects: [{ id: 'e', targetCharacterId: 'char-1', remainingRounds: 10, pending: false, effect: { name: 'Dig', source: { kind: 'spell', name: 'Dig' }, modifiers: [{ kind: 'set', target: 'speed.burrow', value: 20 }] } }] } as never);
+    render(<MovementSlot token={hero} gmView={false} mayMove interactive docked={false} />);
+    expect(modes()).toEqual(['Climb', 'Swim', 'Burrow']);
+    useGameStore.setState({ effects: [] });
+  });
+
+  it('offers neither to a player whose token it is not', () => {
+    fight({ movementFt: 0 });
+    render(<MovementSlot token={{ ...ogre, statBlock: { speed: 'fly 80 ft.' } } as unknown as Token} gmView={false} interactive docked={false} />);
+    expect(modes()).toEqual(['Climb', 'Swim']);
+  });
+
+  it('says a refusal of Fly', async () => {
+    fight({ movementFt: 0 });
+    socketMock.setEconomy.mockResolvedValueOnce({ ok: false, error: 'It is not your turn.' } as never);
+    render(<MovementSlot token={{ ...ogre, statBlock: { speed: 'fly 80 ft.' } } as unknown as Token} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Fly' }));
+    expect(await screen.findByText('It is not your turn.')).toBeInTheDocument();
   });
 });
