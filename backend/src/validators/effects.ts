@@ -464,8 +464,10 @@ export function asOneValue<T>(schema: z.ZodType<T>) {
   });
 }
 
-/** Spells a feature adds to a class's spell list, by name. */
-export const listSpellsSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(LIST_SPELLS_MAX);
+const spellName = z.string().trim().min(1).max(100);
+/** Spells a feature adds to a class's spell list, by name, or in groups that join from a class level on (utils/featureEntries.ts ListSpell). */
+export const listSpellsSchema = z.array(z.union([spellName, z.object({ level: whole(1, 20), spells: z.array(spellName).min(1).max(LIST_SPELLS_MAX) }).strict()])).min(1).max(LIST_SPELLS_MAX)
+  .refine((all) => all.reduce((n, s) => n + (typeof s === 'string' ? 1 : s.spells.length), 0) <= LIST_SPELLS_MAX, { message: `At most ${LIST_SPELLS_MAX} spells` });
 
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {

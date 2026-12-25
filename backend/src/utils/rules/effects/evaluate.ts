@@ -14,6 +14,7 @@
 
 import {
   ABILITY_KEYS,
+  ANY_CLASS,
   FIFTH_EDITION_ABILITY_NAMES,
   abilityTermOf,
   abilityModifier,
@@ -674,7 +675,7 @@ export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier
   return mods.reduce((total, { modifier: m }) => {
     if (m.kind !== 'bonus' || m.target !== 'hpMaxPerLevel' || m.amount === undefined) return total;
     const owner = readLevelFormula(m.amount)?.class;
-    if (owner && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
+    if (owner && owner !== ANY_CLASS && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
     return total + formulaValue(m.amount, data);
   }, 0);
 }

@@ -68,6 +68,13 @@ describe('optional features and spells that join a list', () => {
       expect(featureMappingSchema.safeParse({ listSpells: named(n) }).success).toBe(ok);
     }
   });
+
+  it('takes groups by class level, 60 spells in all', () => {
+    const group = (level: number, n: number) => ({ level, spells: Array.from({ length: n }, (_, i) => `Test Spell ${level}-${i}`) });
+    const ok = (listSpells: unknown) => featureMappingSchema.safeParse({ listSpells }).success;
+    expect(featureMappingSchema.parse({ listSpells: ['Light', group(3, 2)] })).toEqual({ listSpells: ['Light', group(3, 2)] });
+    expect([ok([group(3, 30), group(5, 30)]), ok([group(3, 30), group(5, 31)]), ok([group(3, 0)]), ok([group(21, 1)]), ok([{ ...group(1, 1), extra: 1 }])]).toEqual([true, false, false, false, false]);
+  });
 });
 
 describe('a mapping that lets a character learn spells', () => {
