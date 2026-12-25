@@ -435,8 +435,10 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       // A player whose walls are as they were, closed doors locked or
       // unlocked, is told nothing, and is not sent the map again.
       const { before, stored } = outcome.done;
+      // Without the sender's id where a door was freed, as wall:update: the page takes the list, not writing `stuck` back.
+      const asDrawn = stored.every((wall, i) => wall.stuck === next[i].stuck);
       await emitToMapReadersAs(io, campaignId, mapId, 'walls:replaced', (role) =>
-        wallsReplacedSentTo(role, mapId, before, stored, echoedOpId(data))
+        wallsReplacedSentTo(role, mapId, before, stored, asDrawn ? echoedOpId(data) : {})
       );
       if (wallListChangeReachesPlayers(before, stored)) resendSightAfterChange(io, campaignId, mapId);
       await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors(storedWalls(before), stored), null);

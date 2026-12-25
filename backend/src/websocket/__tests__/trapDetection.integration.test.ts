@@ -240,6 +240,48 @@ describe('a secret door', () => {
   });
 });
 
+describe('a report made out of sight', () => {
+  /** A wall across the map on the line between the squares 11 and 12, open below row 15; the trap and the door lie west of it. */
+  const wall = { id: randomUUID(), x1: 600, y1: 250, x2: 600, y2: 1000, type: 'wall' };
+  const DOOR = randomUUID();
+  const both = async (over: Record<string, unknown> = {}) => {
+    await setMap({ wallSegments: toJson([wall, { id: DOOR, x1: 450, y1: 450, x2: 450, y2: 500, type: 'door-closed', secret: true, findDc: 15 }]), tokens: toJson([pc('mira', 14, 9, 15)]), ...over });
+    await trap();
+  };
+  const said = (event: string) => of<TrapNoticedEvent | DoorNoticedEvent>(event).map((e) => [e.characters[0].notices, e.characters[0].inSight]);
+  const settled = async (count: number) => {
+    await until(() => said('trap.noticed').length >= count && said('door.noticed').length >= count, 'the reports');
+    await sleep(200);
+  };
+
+  it('is made once more as it first comes into sight, never a third time, for a trap and a door', async () => {
+    await both();
+    await move('mira', 13, 9);
+    await settled(1);
+    // Still behind the wall: nothing new.
+    await move('mira', 13, 10);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[true, false]]);
+    await move('mira', 10, 9);
+    await settled(2);
+    await move('mira', 13, 9);
+    await move('mira', 10, 11);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[true, false], [true, true]]);
+  });
+
+  it('made where nobody could say waits for sight too', async () => {
+    await both({ lightingEnabled: true });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([pc('mira', 14, 9, null)]) } });
+    await move('mira', 13, 9);
+    await settled(1);
+    await setMap({ globalIllumination: true, tokens: toJson([pc('mira', 13, 9, 15)]) });
+    await move('mira', 13, 10);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[null, false]]);
+    await move('mira', 10, 9);
+    await settled(2);
+    for (const event of ['trap.noticed', 'door.noticed']) expect(said(event)).toEqual([[null, false], [true, true]]);
+  });
+});
+
 describe('the report as a character passes', () => {
   const told = () => of<TrapNoticedEvent>('trap.noticed');
 
