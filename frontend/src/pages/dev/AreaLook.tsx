@@ -296,6 +296,10 @@ const LIGHT: Array<{ title: string; note: string; scene: Scene }> = [
   { title: 'Sicht der Spieler', note: 'Darkness und Fog Cloud decken ab, was in ihnen steht.', scene: { t: 3, dark: false, player: true, spells: [LASTING[1], OTHERS[0]], cast: null } },
 ];
 
+// A player's own area, as the Spell area tool places it (a token at Odo's feet, no GM marks).
+const MINE: typeof LIGHT = [
+  { title: 'Deine Karte', note: '', scene: { t: 3, dark: true, player: true, spells: [spell('spikeGrowth', 'Spike Growth', 'none', 'sphere', 4, 8, 10, { authorId: 'odo' })], cast: null } },
+];
 const BOLTS: typeof LIGHT = [
   { title: 'Lightning Bolt, 0.15 s', note: 'Der Blitz schlägt durch.', scene: { t: 3, dark: true, spells: [BOLT], cast: 0.15 } },
   { title: 'Lightning Bolt, 0.4 s', note: 'Helle Karte.', scene: { t: 3, dark: false, spells: [BOLT], cast: 0.4 } },
@@ -500,10 +504,10 @@ export default function AreaLook() {
   }
   if (view === 'film') return <main className="bg-canvas"><Film /></main>;
   if (view === 'builtFilm') return <main className="bg-canvas"><BuiltFilm /></main>;
-  if (view === 'built' || view === 'builtLight' || view === 'bolt') {
+  if (view === 'built' || view === 'builtLight' || view === 'bolt' || view === 'mine') {
     return (
       <main className="bg-canvas text-ink" style={{ width: CSS_W }}>
-        {(view === 'built' ? PANELS.slice(1) : view === 'bolt' ? BOLTS : LIGHT).map((p) => (
+        {(view === 'built' ? PANELS.slice(1) : view === 'bolt' ? BOLTS : view === 'mine' ? MINE : LIGHT).map((p) => (
           <section key={p.title}>
             <h2 className="px-4 pb-2 pt-4 font-sans text-base font-bold">{p.title}</h2>
             <Panel scene={p.scene} draw={paintBuiltStill} />
