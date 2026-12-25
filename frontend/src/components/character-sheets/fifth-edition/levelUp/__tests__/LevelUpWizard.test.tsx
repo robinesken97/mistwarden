@@ -139,6 +139,7 @@ describe('the level-up wizard', () => {
     await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
     await nextUntil('New features');
     const group = await screen.findByRole('group', { name: 'Lantern Drill: choose two skills' });
+    expect(screen.getByRole('heading', { level: 4, name: /^Skills.*0 of 2/ })).toBeInTheDocument();
     // The picker sits in the feature's own row, not in a second one.
     expect(screen.getAllByText('Lantern Drill')).toHaveLength(1);
     fireEvent.click(within(group).getByRole('button', { name: 'Arcana' }));

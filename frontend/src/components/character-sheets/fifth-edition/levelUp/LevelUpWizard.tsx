@@ -55,7 +55,7 @@ import { ORDINAL } from '@/utils/featureUses';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
-import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
+import { offerHead, offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import type { GrantWhat } from '@/utils/rules/effects';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
@@ -833,11 +833,12 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
   if (own.length + fromSub.length + fromFeat.length === 0 && offers.length === 0) {
     return <StepColumns><p className={PROSE}>No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p></StepColumns>;
   }
-  const picker = (o: GrantOffer) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />;
+  // Under a feature's row the row's own air is part of the 28 above the head, under an earlier pick's list nothing is.
+  const picker = (o: GrantOffer, i: number) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={i ? HEAD_UNDER_LIST : HEAD_UNDER_ROW} />;
   const row = (c: FeatureCard) => (
     // Open5e texts are Markdown (bold, tables), shown as the notes show it.
     <Entry key={c.key} peek title={c.name} lead={<ClassRing name={name} plain />} line={firstSentence(c.text?.replace(/[*_#]/g, '')) || undefined}
-      below={offersOf.get(c.key)!.length ? <div className="flex flex-col gap-4">{offersOf.get(c.key)!.map(picker)}</div> : undefined}>
+      below={offersOf.get(c.key)!.length ? offersOf.get(c.key)!.map(picker) : undefined}>
       <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown></div>
       {c.next && <span className="text-brand-ink">Chosen in the next step.</span>}
     </Entry>
@@ -853,26 +854,26 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
       <RowGroup title="From the class" icon={Shield}>
         <BlockRows>
           {own.map(row)}
-          {loose.map((o) => <Entry key={o.id} title={o.feature} lead={<ClassRing name={name} plain />} below={picker(o)} />)}
+          {loose.map((o) => <Entry key={o.id} title={o.feature} lead={<ClassRing name={name} plain />} below={picker(o, 0)} />)}
         </BlockRows>
       </RowGroup>
     </StepColumns>
   );
 }
 
+// What already stands above a picker's head, so that 28 is what one sees (index.css, .group-head).
+const HEAD_UNDER_ROW = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:var(--row-air)]!';
+const HEAD_UNDER_LIST = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:0rem]!';
+const HEAD_IN_GAP = '[&>.group-head]:[--sub-above:1rem]! [&>.group-head]:[--sub-air:0rem]!';
+
 /** A choice of proficiencies a feature gives, under the feature: pills up to five, else checked rows (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. */
-function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: string[]) => void }) {
+function GrantPicker({ offer, onPick, className }: { offer: GrantOffer; onPick: (names: string[]) => void; className: string }) {
   const full = offer.chosen.length >= offer.count;
   const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
   const label = `${offer.feature}: choose ${offerLabel(offer)}`;
   const Mark = offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2 text-sm">
-        <Mark className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
-        <span className={cn(CAP, 'font-semibold text-ink')}>Choose {offerLabel(offer)}</span>
-        <span className={cn(CAP, 'text-ink-muted')}>{offer.chosen.length} of {offer.count}</span>
-      </div>
+    <RowGroup as="div" headAs="h4" title={offerHead(offer)} icon={Mark} count={`${offer.chosen.length} of ${offer.count}`} note="Optional, you can also enter it on the sheet." className={className}>
       {!offer.from ? (
         <Input aria-label={label} className="h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
@@ -894,8 +895,7 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
           })}
         </div>
       )}
-      <p className={PROSE}>Optional, you can also enter it on the sheet.</p>
-    </div>
+    </RowGroup>
   );
 }
 
@@ -943,7 +943,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
           <>
             <FeatSelect feat={feat} feats={feats} onChange={onFeat} facts={facts} />
             <FeatDetails feat={feat} feats={feats} onChange={onFeat} />
-            {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />)}
+            {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={HEAD_IN_GAP} />)}
           </>
         ) : (
           <>
