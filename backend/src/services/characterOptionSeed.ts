@@ -32,7 +32,7 @@ const SRD_DOCUMENT = 'wotc-srd';
 const page = (list: string) => `${OPEN5E_ORIGIN}/v1/${list}/?format=json&limit=50&document__slug=${SRD_DOCUMENT}`;
 
 /** The SRD's standard and exotic languages. */
-const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc',
+export const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc',
   'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
 const COUNTS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
 const ABILITY_NAMES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;

@@ -71,6 +71,8 @@ const DAMAGE_TYPES = 'acid|bludgeoning|cold|fire|force|lightning|necrotic|pierci
 const DICE = String.raw`\d+d\d+(?:\s*[+-]\s*\d+)?`;
 const DAMAGE = new RegExp(String.raw`\b(${DICE})\s+(?:points\s+of\s+)?(${DAMAGE_TYPES})\s+damage\b`, 'gi');
 const ABILITY = SAVE_ABILITIES.join('|');
+// A second term of a type chosen from two, in the sentence of a typed first one: "…, as well as 2d6 cold or fire damage".
+const CHOSEN_TYPE = new RegExp(String.raw`\b${DICE}\s+(?:${DAMAGE_TYPES})\s+damage,?\s+(?:as\s+well\s+as|and|plus)\s+(${DICE})\s+((?:${DAMAGE_TYPES})\s+or\s+(?:${DAMAGE_TYPES}))\s+damage\b`, 'i');
 // Damage with no type of its own, read only where no typed damage is named.
 const UNTYPED = new RegExp(String.raw`\btak(?:es?|ing)\s+(?:an\s+extra\s+)?(${DICE})\s+damage\s+(?:of\s+the\s+(?:chosen(?:\s+damage)?\s+type|type\s+you\s+chose|triggering\s+type)\b|on\s+a\s+failed\s+(?:save|saving\s+throw)\b)`, 'gi');
 const SAVE = new RegExp(String.raw`\b(${ABILITY})\s+saving\s+throw|saving\s+throw\s+of\s+(${ABILITY})\b`, 'gi');
@@ -109,7 +111,8 @@ const MISS_HALF = /\bon\s+a\s+miss\b[^.]*\bhalf\s+as\s+much\b/i;
 // A pool of hit points the spell affects, lowest first: "Roll 5d8; the total is how many hit points of creatures this spell can affect" (Sleep).
 const HP_POOL = /\broll\s+(\d+d\d+)\s*[;,]\s*the\s+total\s+is\s+how\s+many\s+hit\s+points\s+of\s+creatures/i;
 // A success halves: "or half as much damage on a successful one", "On a successful save, the creature takes half as much damage", "takes half damage".
-const SAVE_HALF = /\bhalf\s+(?:as\s+much\s+)?damage\b[^.]*\bsuccessful\b|\bsuccessful\s+(?:save|one|saving\s+throw)\b[^.]*\bhalf\s+(?:as\s+much\s+)?damage\b/i;
+// Also the halving that names who "succeeds on" the save and goes on to what the success spares.
+const SAVE_HALF = /\bhalf\s+(?:as\s+much\s+)?damage\b[^.]*\bsuccessful\b|\b(?:successful\s+(?:save|one|saving\s+throw)|succeeds\s+on\s+(?:its|the|a|an)\s+(?:[a-z]+\s+)?(?:save|saving\s+throw))\b[^.]*\bhalf\s+(?:as\s+much\s+)?damage\b/i;
 // A success takes nothing: the damage is named only for a failure.
 // "or be <marked> … While <marked>, it takes" / "… A creature <marked> … takes": damage for those who failed.
 const ONLY_THE_FAILED = String.raw`\bsaving\s+throw\s+or\s+be\s+([a-z]+ed)\b[\s\S]*?\b(?:while|a\s+creature)\s+\1\b[^.]*?\btakes?\s+${DICE}`;
@@ -136,6 +139,10 @@ const NOT_ON_CAST = new RegExp([
   String.raw`\byou\s+gain\s+the\s+following\s+benefits\b`,
   String.raw`\bcan\s+take\s+${DICE}\s+[a-z]+\s+damage\s+per\s+round\b`,
   String.raw`\bit\s+bites\b`,
+  // Damage of the turns to come only: the words stand before any amount. "... and on each of your turns thereafter" begins with the cast.
+  String.raw`\bon\s+each\s+of\s+your\s+turns\b(?!\s+thereafter)`,
+  String.raw`\beach\s+round\s+on\s+your\s+turn\b`,
+  String.raw`\bat\s+the\s+start\s+of\s+(?:each\s+of\s+)?(?:your|its|the\s+[a-z]+['’]s)\s+(?:next\s+)?turns?\b`,
   // Healing each time someone enters.
   String.raw`\buntil\s+the\s+spell\s+ends,\s+whenever\b[^.]*\bmoves\s+into\b`,
   ONLY_THE_FAILED,
@@ -203,6 +210,8 @@ export function parseSpellMechanics(description: string, higherLevelText?: strin
     if (LATER.test(body.slice(m.index + m[0].length))) delayedDamage ??= entry;
     else if (!damages.includes(entry)) damages.push(entry);
   }
+  const chosen = CHOSEN_TYPE.exec(body);
+  if (chosen) damages.push(`${dice(chosen[1]).toLowerCase()} ${chosen[2].toLowerCase()}`);
   if (!damages.length) {
     for (const m of body.matchAll(UNTYPED)) if (!damages.includes(dice(m[1]).toLowerCase())) damages.push(dice(m[1]).toLowerCase());
   }
@@ -242,7 +251,7 @@ export function parseSpellMechanics(description: string, higherLevelText?: strin
     if (WEAPON_MADE.test(body) || (at >= 0 && (amount < 0 || at <= amount))) read.noCastDamage = true;
   }
   if (damages.length > 1) {
-    if (ONE_SUM.test(body)) read.damageAddsUp = true;
+    if (chosen || ONE_SUM.test(body)) read.damageAddsUp = true;
     const typed = read.higherLevel ? SCALED_TYPE.exec(higher) : null;
     if (typed) read.scaledDamage = [typed[1], typed[2]].filter(Boolean).join(', ').toLowerCase();
     else if (read.higherLevel && SCALED_ALL.test(text)) read.scaledDamage = 'all';
