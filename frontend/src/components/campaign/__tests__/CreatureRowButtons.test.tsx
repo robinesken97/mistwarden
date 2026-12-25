@@ -1,23 +1,19 @@
 /**
- * A Creature Library row is a button that opens it; the favourite star is a
- * button of its own among the open row's buttons (2026-12-05: the row has no
- * room for it).
+ * A Creature Library row is a button that opens it; "Place" and the "..." menu
+ * stand beside it, not inside it, and the same menu opens by right click.
+ * Sorted by challenge rating, the list stands in one group per rating.
  *
- * The star sat inside the row's button. A button inside a button is not valid
- * HTML: React warned about it in the console, and a screen reader read the
- * row and the star as one control. The row's button also did not say whether
- * the row was open.
- *
- * The star, and the creature form's button that removes a trait or an
- * action, showed only an icon; they are named as their tooltips are.
+ * The form's button that removes a trait or an action shows only an icon; it
+ * is named as its tooltip is.
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreatureTemplate } from '@/types';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: null }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
@@ -31,6 +27,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/api', () => ({ api, default: api }));
 
 import CreatureLibrary from '../CreatureLibrary';
+import { librarySortKey } from '../LibraryRow';
 
 const bat = {
   id: 'c1', name: 'Boss Bat', source: 'custom', challengeRating: '1', imageUrl: null,
@@ -46,8 +43,13 @@ beforeEach(() => {
   api.toggleCreatureFavorite.mockResolvedValue({ favorited: true });
 });
 
-/** The row's own button, open or not; Delete Boss Bat is another. */
-const row = (expanded: boolean) => screen.getByRole('button', { name: /Boss Bat/, expanded });
+/** The row's own button, open or not; "More for Boss Bat" is another. */
+const row = (expanded: boolean) => screen.getByRole('button', { name: /^(?!More).*Boss Bat/, expanded });
+
+async function pick(item: string) {
+  await userEvent.click(screen.getByRole('button', { name: 'More for Boss Bat' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: item }));
+}
 
 it('puts no button inside another', async () => {
   const { container } = render(<CreatureLibrary isOpen onClose={() => {}} />);
@@ -60,35 +62,47 @@ it('says whether the row is open', async () => {
   await screen.findByText('Boss Bat');
   await userEvent.click(row(false));
   expect(row(true)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Duplicate/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Place on map' })).toBeInTheDocument();
 });
 
-it('adds a favourite from the star in the open row', async () => {
+it("adds a favourite from the open row's menu", async () => {
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
   await userEvent.click(row(false));
-  await userEvent.click(screen.getByRole('button', { name: 'Add to favorites' }));
+  await pick('Add to favorites');
   await waitFor(() => expect(api.toggleCreatureFavorite).toHaveBeenCalledWith('campaign-1', 'c1'));
   // It is now listed under Favorites as well, open there too.
-  const rows = await screen.findAllByRole('button', { name: /Boss Bat/, expanded: true });
+  const rows = await screen.findAllByRole('button', { name: /^(?!More).*Boss Bat/, expanded: true });
   expect(rows).toHaveLength(2);
 });
 
-// The star failed silently: a refused favourite simply did not change.
+// A refused favourite once failed silently: it simply did not change.
 it('says why a favourite could not be changed', async () => {
   api.toggleCreatureFavorite.mockRejectedValue({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } });
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
   await userEvent.click(row(false));
-  await userEvent.click(screen.getByRole('button', { name: 'Add to favorites' }));
+  await pick('Add to favorites');
   expect(await screen.findByText('Too many requests, please slow down')).toBeInTheDocument();
 });
 
-it('names the star as its tooltip does', async () => {
+it('opens the row menu by right click on a closed row', async () => {
   render(<CreatureLibrary isOpen onClose={() => {}} />);
-  await screen.findByText('Boss Bat');
-  await userEvent.click(row(false));
-  expect(screen.getByTitle('Add to favorites')).toHaveAttribute('aria-label', 'Add to favorites');
+  fireEvent.contextMenu(await screen.findByText('Boss Bat'));
+  expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+});
+
+it('groups the list by challenge rating when sorted by it', async () => {
+  const made = (id: string, name: string, challengeRating: string) => ({ ...bat, id, name, challengeRating });
+  api.listCreatures.mockResolvedValue({ creatures: [made('a', 'Rat', '1/8'), made('b', 'Bat', '1'), made('c', 'Cat', '1')], total: 3 });
+  localStorage.setItem(librarySortKey('creatures'), 'up');
+  render(<CreatureLibrary isOpen onClose={() => {}} />);
+  await screen.findByText('Rat');
+  expect(screen.getByText('CR 1/8', { selector: 'h3, h3 *' })).toBeInTheDocument();
+  expect(screen.getByText('CR 1', { selector: 'h3, h3 *' })).toBeInTheDocument();
+  expect(screen.queryByText('All creatures')).not.toBeInTheDocument();
+  localStorage.clear();
 });
 
 it("names the form's button that removes a trait", async () => {
