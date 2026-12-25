@@ -407,7 +407,9 @@ describe('7. spells of each class', () => {
       for (const focus of new Set([FOCUS[c.name] ?? kinds[0], kinds[(kinds.indexOf(FOCUS[c.name]) + 1 + (totalLevelOf(mix) % 3)) % kinds.length]])) {
         const spell = { ...sheet.spellcasting!.spells!.find((s) => s.name === `${c.name} spell`)!, components: 'V, S, M (a feather)' };
         const missing = castMaterials({ ...bare(sheet), inventory: [{ name: focus, quantity: 1 }] }, spell, null, 'all').missing;
-        expect(missing === null, `${c.name} with ${focus}`).toBe(FOCUS[c.name] === focus);
+        // Archdruid (Druid 20): a druid spell asks for no material without a price, focus or not.
+        const free = c.name === 'Druid' && c.level >= 20;
+        expect(missing === null, `${c.name} with ${focus}`).toBe(free || FOCUS[c.name] === focus);
       }
     }
   }));
