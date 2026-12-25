@@ -52,7 +52,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (rolls typed by hand)
 - The server takes the total of a check or saving throw that is asked for, of a grapple or shove, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice, in every campaign. The log says that it was typed. The fields show with the sheet's switch for real dice.
-- With real dice, the number window for an asked check or save and for a grapple or shove asks for two d20 kept high or low where conditions, effects or 2024 exhaustion rule so, and names the number to add or take off. Only who rolls is told, and no reason is given.
+- With real dice, the number window for an asked check or save, a save asked in combat and a grapple or shove asks for two d20 kept high or low where conditions, effects or 2024 exhaustion rule so, and names the number to add or take off. Only who rolls is told, and no reason is given.
 
 ### Fixed (2024 exhaustion on saving throws the server rolls)
 - A saving throw that the server rolls for a character or a token now takes off the number of 2024 exhaustion, as checks and death saves already did.

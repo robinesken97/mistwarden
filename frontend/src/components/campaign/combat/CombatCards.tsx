@@ -36,6 +36,7 @@ import { cn } from '@/utils/cn';
 import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
+import { ruledD20 } from '@/components/sheet/askedRoll';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { CombatConsequence, CombatEventSent, CombatFollowUp, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
@@ -106,8 +107,9 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
   const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
   const withAbility = abilities && choice ? { ability: choice } : {};
   const byHand = async () => {
-    const expression = bonus === null ? null : `${prompt.disadvantage ? '2d20kl1' : '1d20'}${formatModifier(bonus)}${(ability && diceOf?.(ability)) || ''}`;
-    const rolled = await asked.typedRoll(expression, 'Saving throw', { icon: ShieldCheck });
+    const d20 = ability ? prompt.d20?.[ability] : undefined;
+    const expression = bonus === null ? null : ruledD20(`1d20${formatModifier(bonus)}${(ability && diceOf?.(ability)) || ''}`, d20);
+    const rolled = await asked.typedRoll(expression, 'Saving throw', { icon: ShieldCheck }, undefined, ruledD20('1d20', d20));
     if (rolled) onAnswer({ eventId, tokenId, choice: 'typed', ...rolled, ...withAbility });
   };
   const roll = () => (realDice ? void byHand() : onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility }));

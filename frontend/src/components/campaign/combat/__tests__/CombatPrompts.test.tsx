@@ -135,6 +135,18 @@ describe('the player\'s save prompt', () => {
       expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 17 });
     });
 
+    it('asks for two d20 as the server rules them for that ability, its flat number added', async () => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
+      store().reset();
+      store().promptArrived({ ...PROMPT, disadvantage: 'Heightened Spell', d20: { dex: { mode: 'advantage', modifier: -1 }, str: { mode: 'disadvantage' } } });
+      player();
+      await userEvent.click(button('Roll save'));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(screen.getByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the higher. 3 is added.');
+      await userEvent.type(dialog.getByRole('textbox', { name: 'Total rolled' }), '12{Enter}');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
+    });
+
     it('says the d20\'s own 1', async () => {
       asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
       player();
