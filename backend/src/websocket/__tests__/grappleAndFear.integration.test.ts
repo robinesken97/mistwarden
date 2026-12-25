@@ -377,7 +377,7 @@ describe('charmed: not against the charmer', () => {
     expect(await attack(gm, 'goblin')).toMatchObject({ ok: true, warning: expect.stringMatching(/brann is charmed by goblin/) });
     // Brann attacks again and again in one turn: his attacks are not counted here.
     await automation({ conditionsOnRolls: 'suggest', standardActions: 'manual' });
-    expect(await attack(player, 'goblin')).toMatchObject({ ok: true, warning: `${NO}.` });
+    expect(await attack(player, 'goblin')).toMatchObject({ ok: true, warning: NO });
     expect(notices('gm').some((t) => /brann is charmed by goblin/.test(t))).toBe(true);
     await automation({ conditionsOnRolls: 'manual', standardActions: 'manual' });
     heard.length = 0;
