@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-25: with `actions` two columns, Readability for every theme (Admin's Appearance).
 // Modified for Mistwarden on 2026-12-20: a retired theme is shown, and sent, as the one that took its place.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 /**
@@ -10,7 +11,7 @@
  * User.preferences).
  */
 
-import { BookOpen, Check, Palette, Plus, X } from 'lucide-react';
+import { BookOpen, Check, Eye, Palette, Plus, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Input';
@@ -23,6 +24,7 @@ import {
   currentThemeId,
   hexToRgbChannels,
   type FontOption,
+  type ThemeColors,
 } from '../../themes';
 import { contrastRatioChannels, AA_TEXT } from '../../utils/color';
 
@@ -48,6 +50,8 @@ interface ThemePickerProps {
   livePreview?: boolean;
   /** A line under the "Color theme" head: what the choice here does. */
   note?: ReactNode;
+  /** The page's buttons. With them the picker stands in two columns and shows Readability for every theme (Admin's Appearance). */
+  actions?: ReactNode;
 }
 
 export const DEFAULT_CUSTOM_COLORS: ThemePickerColors = {
@@ -57,6 +61,15 @@ export const DEFAULT_CUSTOM_COLORS: ThemePickerColors = {
   text: '#3A2E26',
 };
 
+/** The full palette four picked colors give. */
+const derive = (colors: ThemePickerColors) =>
+  buildCustomThemeColors({
+    primary: hexToRgbChannels(colors.primary),
+    accent: hexToRgbChannels(colors.accent),
+    background: hexToRgbChannels(colors.background),
+    text: hexToRgbChannels(colors.text),
+  });
+
 export default function ThemePicker({
   themeId: storedThemeId,
   fontId,
@@ -64,19 +77,13 @@ export default function ThemePicker({
   onChange,
   livePreview = true,
   note,
+  actions,
 }: ThemePickerProps) {
   // A retired theme's id is shown, and sent back with a new font, as the theme that took its place (themes.ts RETIRED_THEMES).
   const themeId = currentThemeId(storedThemeId);
   const previewCustom = (next: ThemePickerColors) => {
     if (!livePreview) return;
-    applyThemeColors(
-      buildCustomThemeColors({
-        primary: hexToRgbChannels(next.primary),
-        accent: hexToRgbChannels(next.accent),
-        background: hexToRgbChannels(next.background),
-        text: hexToRgbChannels(next.text),
-      })
-    );
+    applyThemeColors(derive(next));
   };
 
   const handlePreset = (id: string) => {
@@ -107,9 +114,10 @@ export default function ThemePicker({
     <span className="flex w-5 justify-center">{selected && <Check className="size-5 text-brand-ink" aria-hidden="true" />}</span>
   );
 
-  return (
-    // One child of the page's column, so the group break alone parts the groups.
-    <div>
+  const shownColors = themeId === 'custom' ? derive(customColors) : (PRESET_THEMES.find((t) => t.id === themeId) ?? PRESET_THEMES[0]).colors;
+
+  const colorGroups = (
+    <>
       <RowGroup title="Color theme" icon={Palette} headAs="h2" note={note}>
         {PRESET_THEMES.map(theme => (
           <Row
@@ -148,7 +156,6 @@ export default function ThemePicker({
       </RowGroup>
 
       {themeId === 'custom' && (
-        <>
           <RowGroup title="Custom colors" icon={Palette} headAs="h2">
             {([
               ['primary', 'Primary'],
@@ -173,52 +180,66 @@ export default function ThemePicker({
               />
             ))}
           </RowGroup>
-          <ContrastReport colors={customColors} />
-        </>
       )}
+    </>
+  );
+  const fontGroup = (
+    <RowGroup title="Font" icon={BookOpen} headAs="h2">
+      <Row
+        title="Font family"
+        trailing={(
+          <Select
+            aria-label="Font family"
+            value={font.id}
+            onChange={(e) => {
+              const next = FONT_OPTIONS.find((f) => f.id === e.target.value);
+              if (next) handleFont(next);
+            }}
+            // The closed select is taller than the title; it must not set the row height.
+            className="w-auto! -my-3.5!"
+          >
+            {FONT_OPTIONS.map((f) => <option key={f.id} value={f.id} data-short={f.name.split(' (')[0]}>{f.name}</option>)}
+          </Select>
+        )}
+      />
+      <p className="pt-5 text-xl leading-7 text-ink-secondary [text-box:trim-both_cap_alphabetic]" style={{ fontFamily: font.heading }}>
+        The quick brown fox jumps over the lazy dog.
+      </p>
+    </RowGroup>
+  );
+  const readability = <ContrastReport colors={shownColors} />;
 
-      <RowGroup title="Font" icon={BookOpen} headAs="h2">
-        <Row
-          title="Font family"
-          trailing={(
-            <Select
-              aria-label="Font family"
-              value={font.id}
-              onChange={(e) => {
-                const next = FONT_OPTIONS.find((f) => f.id === e.target.value);
-                if (next) handleFont(next);
-              }}
-              // The closed select is taller than the title; it must not set the row height.
-              className="w-auto! -my-3.5!"
-            >
-              {FONT_OPTIONS.map((f) => <option key={f.id} value={f.id} data-short={f.name.split(' (')[0]}>{f.name}</option>)}
-            </Select>
-          )}
-        />
-        <p className="pt-5 text-xl leading-7 text-ink-secondary [text-box:trim-both_cap_alphabetic]" style={{ fontFamily: font.heading }}>
-          The quick brown fox jumps over the lazy dog.
-        </p>
-      </RowGroup>
+  // One child of the page's column, so the group break alone parts the groups.
+  if (actions === undefined) {
+    return (
+      <div>
+        {colorGroups}
+        {themeId === 'custom' && readability}
+        {fontGroup}
+      </div>
+    );
+  }
+  return (
+    <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+      <div className="min-w-0">{colorGroups}</div>
+      <div className="min-w-0">
+        {fontGroup}
+        {readability}
+        {actions}
+      </div>
     </div>
   );
 }
 
 /**
- * Live readability check for custom colors.
+ * Live readability check (custom colors; Admin's Appearance shows it for every theme).
  *
  * Preset themes are verified by themes.contrast.test.ts, but custom colors are
  * whatever the user picks — this gives them the same feedback before they save
  * a combination nobody can read. Uses the same contrast helper as the test, so
  * the two can never disagree.
  */
-function ContrastReport({ colors }: { colors: ThemePickerColors }) {
-  const derived = buildCustomThemeColors({
-    primary: hexToRgbChannels(colors.primary),
-    accent: hexToRgbChannels(colors.accent),
-    background: hexToRgbChannels(colors.background),
-    text: hexToRgbChannels(colors.text),
-  });
-
+function ContrastReport({ colors: derived }: { colors: ThemeColors }) {
   const checks = [
     { label: 'Body text on background', fg: derived.ink, bg: derived.bgBase },
     { label: 'Muted text on background', fg: derived.inkMuted, bg: derived.bgBase },
@@ -229,13 +250,15 @@ function ContrastReport({ colors }: { colors: ThemePickerColors }) {
   const failing = checks.filter((c) => c.ratio < AA_TEXT);
 
   return (
-    <RowGroup title="Readability" headAs="h2">
+    <RowGroup title="Readability" icon={Eye} headAs="h2">
       <ul>
         {checks.map((check) => {
           const passes = check.ratio >= AA_TEXT;
           return (
             <li key={check.label} data-row="">
               <Row
+                // The mark keeps the ring's column, not its height: a one-line row counts its own ink.
+                className="[&>.row-ring]:h-0! [&>.row-ring]:content-center [&>.row-text]:min-h-0!"
                 lead={passes
                   ? <Check className="size-5 text-success-ink" role="img" aria-label="Readable" />
                   : <X className="size-5 text-danger-ink" role="img" aria-label="Too faint" />}
