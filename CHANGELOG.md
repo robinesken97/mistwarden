@@ -4,17 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 ### Fixed (hit points, exhaustion, armor and rest follow SRD 5.1)
 - Healing, Hit Dice, a level-up and a long rest no longer bring a dead character back; the DM may. Exhaustion 4 halves the hit point maximum everywhere, a Constitution item changes it for every level, and a long rest needs 1 hit point at its start.
 - Unarmored Defense from a second class does not count, a cleric's Channel Divinity grows at 6th and 18th level, the encumbrance variant ignores the armor's Strength column, weight over the carrying capacity leaves 5 feet of speed, and an item with quantity 0 weighs nothing. New 2014 campaigns use inspiration as advantage.
-=======
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
 
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
->>>>>>> origin/dev
 
 ### Added (a creature's traits count on their own)
 - Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
