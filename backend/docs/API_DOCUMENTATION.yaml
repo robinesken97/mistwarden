@@ -14152,7 +14152,10 @@ paths:
         A stat block is a `### Name` heading with a bold `**Armor Class**`
         field (or `- **Armor Class:**`), the six scores as a `| STR | ... |`
         table, traits and actions as `**Name.** text`, and sections as a bold
-        line or `####` heading. A block ends at the next heading, a page
+        line or `####` heading. An object's block may be one line without
+        bold marks (`Armor Class: 12 Hit Points: 40`), under a heading of any
+        level. A field that is a sentence where a number belongs is kept as a
+        trait, its number left empty, with a warning. A block ends at the next heading, a page
         marker `<!-- p. N -->`, a `---` rule or a lair section. A heading
         with no Armor Class, a `##` block in the older one-line format, and an
         Armor Class outside a heading are skipped and listed; a block the
@@ -15539,7 +15542,7 @@ paths:
       summary: Import feats from a book's Markdown
       description: |
         **Platform admins only** (Mistwarden). Reads the file's feats
-        (backend/src/services/optionMarkdown.ts): each heading at the level most headings have, an optional `*Prerequisite: …*` line first; "Increase your … score by 1" gives the ability bonus; a heading holding only `- **Name:** text` items is one feat per item. Each is checked and
+        (backend/src/services/optionMarkdown.ts): each heading at the level most headings have, an optional `*Prerequisite: …*` line first; "Increase your … score by 1" gives the ability bonus; a heading holding only `- **Name:** text` items is one feat per item. In a file with a line `**Feat: Name**` over a `*Prerequisite: …*` line, only such lines, and headings with a prerequisite of their own, are feats; the report then has `marked: true`. Each is checked and
         stored as `POST /api/classes/import` stores it, with no campaign under
         `custom:<sourceTag>`, the same name under the same tag updated in
         place, and the source recorded with its edition. Every heading the

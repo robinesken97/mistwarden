@@ -42,6 +42,14 @@
  * twice are fixed; a text that stops mid-sentence, a word split by a space or
  * stray characters are only said).
  *
+ * Added for Mistwarden on 2026-12-25: a field that is a sentence where a number
+ * belongs is kept as a trait and its number left empty (a leading number is
+ * taken); a name may end in "?" or "!" or hold a comma; "Juggler Actions" are
+ * ordinary actions; the options of a bonus action that stand under it as
+ * entries stay in it; fields may share a line; lore above the size line is
+ * description; and an object's fields may stand on one line without bold marks
+ * ("Armor Class: 12 Hit Points: 40"), under a heading of any level.
+ *
  * Nothing is dropped unsaid: every block comes back as a creature, as skipped
  * with the reason (a heading with no Armor Class, such as a template; a block
  * in an older one-line format with unbolded fields), or as refused with each
@@ -155,10 +163,16 @@ const ITALIC_LINE = /^[*_][^*_].*[*_]$/;
 const SIZE_FIRST = new RegExp(`^[*_]?(?:${Object.keys(SIZE_MAP).join('|')})\\b`, 'i');
 const FIELD_LABEL = '(?:Armor Class|Hit Points|Speed|Saving Throws|Skills|Damage (?:Threshold|Vulnerabilit(?:y|ies)|Resistances?|Immunit(?:y|ies))|Condition Immunit(?:y|ies)|Senses|Languages|Challenge(?: Rating)?|Proficiency Bonus)';
 /** A second field in bold on a field's line: "**Challenge** 5 (1,800 XP) **Proficiency Bonus** +3". */
-const NEXT_BOLD_FIELD = new RegExp(`[\\s,;|]*\\*\\*(${FIELD_LABEL}):?\\*\\*:?\\s*`);
+const NEXT_BOLD_FIELD = new RegExp(`\\*\\*(${FIELD_LABEL}):?\\*\\*:?\\s*`);
 /** The fields of an object's line, unbolded: "Armor Class: 12 Hit Points: 40"; in the second with a colon or without. */
-const COLON_FIELD = new RegExp(`(?:^|[\\s,;|]+)(${FIELD_LABEL}):\\s*`);
-const BARE_FIELD = new RegExp(`(?:^|[\\s,;|]+)(${FIELD_LABEL}):?\\s+`);
+const COLON_FIELD = new RegExp(`\\b(${FIELD_LABEL}):\\s*`);
+const BARE_FIELD = new RegExp(`\\b(${FIELD_LABEL}):?\\s+`);
+/** A field's value without the comma, semicolon or bar that parts it from the next; a loop, so that a long run costs no more than its length. */
+function withoutSeparator(text: string): string {
+  let to = text.length;
+  while (to > 0 && /[\s,;|]/.test(text[to - 1])) to--;
+  return text.slice(0, to);
+}
 const OBJECT_FIELDS = /^Armor Class(:?)\s+\d+\b.*?\bHit Points\1\s+\d/;
 const ATTACK = /^(?:Melee|Ranged)(?: or Ranged)? (?:Weapon |Spell )?Attack\b/i;
 /** An attack whose name has no bold: "Bolt. Ranged Weapon Attack: ...". */
@@ -335,10 +349,9 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   const readChallenge = (line: string) => {
     challengeLine = true;
     // The proficiency bonus may stand on the same line.
-    const rest = line.replace(/[\s,;|]*\bProficiency Bonus:?\s*\+?(\d+)/i, (_whole, bonus: string) => {
-      pb = Number(bonus);
-      return '';
-    }).trim();
+    const bonus = /\bProficiency Bonus:?\s*\+?(\d+)/i.exec(line);
+    if (bonus) pb = Number(bonus[1]);
+    const rest = bonus ? `${withoutSeparator(line.slice(0, bonus.index))}${line.slice(bonus.index + bonus[0].length)}`.trim() : line;
     // A dash means the book gives no rating (a sidekick, for one): the same as no Challenge line.
     if (/^[-—–]*$/.test(rest)) return;
     const cr = /^(\d+(?:\/\d+)?)\s*(?:\(\s*([\d,]+)\s*XP\s*\))?\s*(.*)$/i.exec(rest);
@@ -378,6 +391,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       const note = ac[2].replace(/^\((.*)\)$/, '$1').trim();
       if (note.length > STAT_BLOCK_LIMITS.maxDetailLength) readAs('Armor Class', ac[1], rest);
       else if (note) block.armorDescription = note;
+      if (/^(?:\+|plus\b|times\b|×|or\b)/i.test(note)) warnings.push(`Armor Class: a formula, read as ${ac[1]}, the rest kept beside it: "${rest}"`);
     } else if (key === 'hit points') {
       readHitPoints(rest);
     } else if (key === 'saving throws' || key === 'skills') {
@@ -412,7 +426,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     let [name, rest] = [label, text];
     for (;;) {
       const more = next.exec(rest);
-      readField(name, plainEmphasis(more ? rest.slice(0, more.index) : rest).trim());
+      readField(name, plainEmphasis(more ? withoutSeparator(rest.slice(0, more.index)) : rest).trim());
       if (!more) return;
       [name, rest] = [more[1], rest.slice(more.index + more[0].length)];
     }
@@ -600,8 +614,13 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
         continue;
       }
       if (TEXT_FIELDS[key] || OTHER_FIELDS.has(key)) readFields(label, written, NEXT_BOLD_FIELD);
+      // A row of a roll table in bold, "**11-14:** One leg is lost.", goes on with the entry that asks for the roll.
+      else if (at.last && at.inSection && /^\d/.test(label)) at.last.parts.push(`${label}: ${rest}`);
       // A name without its full stop: an entry of its section; before the scores, more likely a field of the book's own.
-      else if (at.last || section.list !== 'traits') addEntry(section.prefix + label, rest.replace(/^[.:]\s*/, ''));
+      else if (at.last || section.list !== 'traits') {
+        addEntry(section.prefix + label, rest.replace(/^[.:]\s*/, ''));
+        if (!label.includes(',')) warnings.push(`"${label}": a name without a full stop, read as an entry`);
+      }
       else readField(label, rest);
       continue;
     }
@@ -778,7 +797,7 @@ function sectionOf(label: string): Section | null {
   if (bracketed) return { list: SECTIONS[bracketed[1].toLowerCase()], label: bracketed[1], prefix: `${bracketed[2].trim()}: ` };
   if (COUNTED_LEGENDARY.test(text)) return { list: 'legendaryActions', label: text, prefix: '' };
   // Any other "… Actions" is a group of ordinary ones, unless its own words say otherwise.
-  const group = /^actions for (.+)$/i.exec(text) ?? /^(\S.*) actions$/i.exec(text);
+  const group = /^actions for (.+)$/i.exec(text) ?? /^(\S.*) actions(?:\s*\([^()]*\))?$/i.exec(text);
   return group ? { list: 'actions', label: text, prefix: `${group[1].trim()}: `, isGroup: true } : null;
 }
 

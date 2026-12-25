@@ -696,6 +696,12 @@ describe('readStatBlockMarkdown, shapes that were refused or misread', () => {
       expect(cr.warnings).toEqual([expect.stringMatching(/^Challenge: read as 2, the whole line kept as a trait/)]);
     });
 
+    it('takes the number an Armor Class formula starts with, keeps the rest beside it, and says so', () => {
+      const row = creature(GOBLIN.replace('**Armor Class** 15 (leather armor, shield)', '**Armor Class** 11 + the level of its lamp'));
+      expect(row.creature.statBlock).toMatchObject({ ac: 11, armorDescription: '+ the level of its lamp' });
+      expect(row.warnings).toEqual(['Armor Class: a formula, read as 11, the rest kept beside it: "11 + the level of its lamp"']);
+    });
+
     it('stores no 0 as hit points, and does not refuse hit dice too long for their field', () => {
       expect(creature(GOBLIN.replace(HP, '**Hit Points** 0')).creature.statBlock.hpMax).toBeUndefined();
       const dice = `7 (${'a number of d6s that grows '.repeat(3).trim()})`;
@@ -724,8 +730,16 @@ describe('readStatBlockMarkdown, shapes that were refused or misread', () => {
     expect(row.warnings).toEqual([]);
   });
 
+  it('keeps the bold rows of a roll with its entry, and an entry whose name has no full stop', () => {
+    const row = after('**Tumble.** Roll a d20 when it falls:', '**1-10:** Nothing else happens.', '**11-20:** One lamp breaks.', '**Dim** The lamp dims.');
+    expect(row.creature.statBlock.actions?.slice(2)).toEqual([
+      { name: 'Tumble', description: 'Roll a d20 when it falls:\n1-10: Nothing else happens.\n11-20: One lamp breaks.' }, { name: 'Dim', description: 'The lamp dims.' },
+    ]);
+    expect(row.warnings).toEqual(['"Dim": a name without a full stop, read as an entry']);
+  });
+
   describe('sections', () => {
-    it.each(['**Juggler Actions**', '#### Juggler Actions'])('reads the group line %s as ordinary actions', (group) => {
+    it.each(['**Juggler Actions**', '#### Juggler Actions', '**Juggler Actions (2/Turn)**'])('reads the group line %s as ordinary actions', (group) => {
       const row = after(group, '**Toss.** The juggler tosses a ball.');
       expect(names(row.creature.statBlock.actions)).toEqual(['Scimitar', 'Shortbow', 'Juggler: Toss']);
       expect(row.creature.statBlock).not.toHaveProperty('legendaryActions');

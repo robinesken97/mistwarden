@@ -4,7 +4,7 @@
  * the layouts books use, with text written for these tests.
  */
 
-import { readOptionMarkdown, SKIPPED_FEAT_LIST, SKIPPED_NOT_BACKGROUND, SKIPPED_NOT_SPECIES } from '../optionMarkdown';
+import { marksItsFeats, readOptionMarkdown, SKIPPED_BESIDE_FEAT, SKIPPED_FEAT_LIST, SKIPPED_NOT_BACKGROUND, SKIPPED_NOT_SPECIES } from '../optionMarkdown';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../../validators/characterOptions';
 import { HeadingNotFoundError } from '../statblockMarkdown';
 
@@ -439,7 +439,8 @@ describe('choices, penalties and variants, as printed', () => {
     const names = (...above: string[]) => species(`${above.join('\n\nLore.\n\n')}\n\n${block('### Testkin Traits', ...MEDIUM)}`).map((s) => s.name);
     expect(names('## Deep Testkin', '## Testkin')).toEqual(['Testkin']);
     expect(names('## Testkinfolk', '## Testkin Characters')).toEqual(['Testkin']);
-    expect(names('## Testkins', '### Testkin Names')).toEqual(['Testkins']);
+    // Plural: the traits heading has the singular (Mistwarden, 2026-12-25; it was "Testkins" before).
+    expect(names('## Testkins', '### Testkin Names')).toEqual(['Testkin']);
     expect(species(`# The Test Package: Testfolk Traits\n\n${block('## Testfolk Traits', ...MEDIUM)}`).map((s) => s.name)).toEqual(['Testfolk']);
   });
 
@@ -547,5 +548,148 @@ describe('subraces and listed choices, the second round', () => {
     const [only] = species(['## Testfolk Subraces', '### Subrace Traits', block('#### Test Line', 'Of the test line.', '**Ability Score Increase.** Your Charisma score increases by 2.')].join('\n\n'));
     expect(only.name).toBe('Testfolk');
     expect(only.warnings).toEqual([SUBRACES_ONLY]);
+  });
+});
+
+// Shapes of text a trial over many files showed: right, but refused or misread. Every name here is invented.
+describe('shapes that were refused or misread', () => {
+  const lines = (...parts: string[]) => parts.join('\n\n');
+  const MEDIUM = ['**Size.** Your size is Medium.', '**Speed.** Your base walking speed is 30 feet.'];
+  const species = (...parts: string[]) => entries(readOptionMarkdown('species', lines(...parts))).map((r) => ({ ...CreateSpeciesSchema.parse(r.entry), warnings: r.warnings }));
+  const skipped = (...parts: string[]) => readOptionMarkdown('species', lines(...parts)).flatMap((r) => (r.status === 'skipped' ? [r.name] : []));
+
+  it('reads a trait whose name ends in "?" or "!" or holds a comma', () => {
+    const [wisp] = species('## Wisp', '### Wisp Traits', ...MEDIUM, '***Lost, Friend?*** You point the way.', '- **Mind the Step!** You never trip.', '***Come, Sit*** You are at ease.');
+    expect(wisp.featureTexts).toEqual({ 'Lost, Friend?': 'You point the way.', 'Mind the Step!': 'You never trip.', 'Come, Sit': 'You are at ease.' });
+  });
+
+  describe('a feat marked by a line of its own', () => {
+    const KEEPER = ['**Feat: Lantern Keeper**', '*Prerequisite: Wisdom 13 or higher*', 'Increase your Wisdom score by 1.', 'You keep a lamp lit.'];
+    const feats = (...parts: string[]) => readOptionMarkdown('feat', lines(...parts));
+
+    it('is that one feat, and the headings beside and under it are none', () => {
+      const rows = feats('# The Lamp Road', 'Roads.', '## Keepers', 'They walk.', ...KEEPER, '### Oils', 'Three oils burn.', '## Inns', 'Inns are warm.', '## Weather', 'It rains.');
+      const [keeper, ...others] = entries(rows);
+      expect(others).toEqual([]);
+      expect(CreateFeatSchema.parse(keeper.entry)).toMatchObject({
+        name: 'Lantern Keeper', data: { prerequisite: 'Wisdom 13 or higher', abilityBonus: { value: 1, from: ['wisdom'] } },
+        description: 'Increase your Wisdom score by 1.\n\nYou keep a lamp lit.\n\n### Oils\n\nThree oils burn.',
+      });
+      expect(rows.flatMap((r) => (r.status === 'skipped' ? [[r.name, r.reason]] : []))).toEqual(['The Lamp Road', 'Keepers', 'Inns', 'Weather'].map((n) => [n, SKIPPED_BESIDE_FEAT]));
+      expect(marksItsFeats(lines('## Inns', ...KEEPER))).toBe(true);
+    });
+
+    it('is read without any heading, beside others, and beside a heading with a prerequisite of its own', () => {
+      expect(entries(feats(...KEEPER)).map((e) => e.name)).toEqual(['Lantern Keeper']);
+      expect(entries(feats('## Keepers', ...KEEPER, '**Feat: Quiet Step**', 'You walk softly.', '## Ember Craft', '*Prerequisite: Dexterity 13 or higher*', 'You fix things.', '## Feat: Deep Sleep', 'You sleep.')).map((e) => e.name)).toEqual(['Lantern Keeper', 'Quiet Step', 'Ember Craft', 'Deep Sleep']);
+    });
+
+    it('is no mark without a prerequisite below: a background may name its feat so', () => {
+      expect(marksItsFeats(lines('## Ferryhand', '**Feat: Lantern Keeper**', 'You row.'))).toBe(false);
+      expect(entries(feats('## Ferryhand', '**Feat: Lantern Keeper**', 'You row.')).map((e) => e.name)).toEqual(['Ferryhand']);
+    });
+  });
+
+  describe('subraces that take their species\' size, speed and traits', () => {
+    const WISP = ['## Wisp', 'Wisps glow.', '### Wisp Traits', ...MEDIUM, '**Glow.** You shed dim light.'];
+    const MIST = ['**Ability Score Increase.** Your Wisdom score increases by 1.', '**Mist Step.** You walk through mist.'];
+
+    it.each([
+      ['a traits heading under "… Subraces"', ['## Wisp Subraces', 'Two kinds are known.', '### Mistfolk Traits', 'Pale folk.', ...MIST]],
+      ['its own heading above its traits', ['## Wisp Subraces', 'Two kinds are known.', '### Mistfolk', 'Pale folk.', '#### Mistfolk Traits', ...MIST]],
+      ['a list under its own heading', ['## Wisp Subraces', 'Two kinds are known.', '### Mistfolk', 'Pale folk.', ...MIST]],
+    ])('join it from %s', (_what, section) => {
+      const all = species(...WISP, ...section);
+      expect(all.map((s) => s.name)).toEqual(['Wisp']);
+      expect(all[0].data).toMatchObject({ size: 'Medium', speed: 30, traits: ['Glow'], subspecies: [expect.objectContaining({ name: 'Mistfolk', abilityBonuses: [{ ability: 'wisdom', value: 1 }], traits: ['Mist Step'] })] });
+      expect(all[0].featureTexts).toMatchObject({ Mistfolk: 'Pale folk.', 'Mist Step': 'You walk through mist.' });
+      expect(all[0].description).toContain('Two kinds are known.');
+      expect(all[0].warnings).toEqual([]);
+      expect(skipped(...WISP, ...section)).toEqual([]);
+    });
+
+    it('join it by a sentence, wherever they stand', () => {
+      const all = species('## Mistfolk', 'Pale folk.', '### Mistfolk Traits', 'You have the wisp traits plus the traits below.', ...MIST, ...WISP);
+      expect(all.map((s) => [s.name, s.data.subspecies.map((x) => x.name)])).toEqual([['Wisp', ['Mistfolk']]]);
+      expect(all[0].featureTexts.Mistfolk).toBe('Pale folk.\n\nYou have the wisp traits plus the traits below.');
+    });
+
+    it('stand under their species\' name where the file does not hold it', () => {
+      const [wisp, ...rest] = species('## Wisp Subraces', 'Two kinds are known.', '### Mistfolk Traits', ...MIST, '### Dawnfolk Traits', '**Dawn Song.** You sing.');
+      expect(rest).toEqual([]);
+      expect(wisp).toMatchObject({ name: 'Wisp', description: 'Two kinds are known.' });
+      expect(wisp.warnings[0]).toBe(SUBRACES_ONLY);
+      expect(wisp.data.subspecies.map((s) => s.name)).toEqual(['Mistfolk', 'Dawnfolk']);
+    });
+
+    it('keep their own words on size and speed as text, and say so', () => {
+      const [wisp] = species(...WISP, '## Wisp Subraces', '### Mistfolk Traits', '**Speed.** Your base walking speed is 35 feet.', ...MIST);
+      expect(wisp.data.speed).toBe(30);
+      expect(wisp.featureTexts.Mistfolk).toBe('**Speed.** Your base walking speed is 35 feet.');
+      expect(wisp.warnings).toEqual(['Mistfolk: its own Speed is kept as text, the number is the species\'']);
+    });
+
+    it('are not read into a species that says "the following traits"', () => {
+      expect(species('## Wisp', '### Wisp Traits', 'You have the following traits, plus the ones below.', ...MEDIUM).map((s) => s.name)).toEqual(['Wisp']);
+    });
+  });
+
+  it('names a species by its traits heading where its own is a plural or a pair', () => {
+    const traits = (name: string, speed: number) => [`### ${name} Traits`, '**Size.** Your size is Small.', `**Speed.** Your base walking speed is ${speed} feet.`];
+    expect(species('## Glimmers', 'They glow.', ...traits('Glimmer', 30)).map((s) => s.name)).toEqual(['Glimmer']);
+    expect(species('## Reedwolves', 'They howl.', ...traits('Reedwolf', 30)).map((s) => s.name)).toEqual(['Reedwolf']);
+    expect(species('## Moths and Half-Moths', 'They fly.', ...traits('Half-Moth', 30)).map((s) => s.name)).toEqual(['Half-Moth']);
+    const both = species('## Moths and Half-Moths', 'They fly.', ...traits('Moth', 25), ...traits('Half-Moth', 30));
+    expect(both.map((s) => [s.name, s.data.speed])).toEqual([['Moth', 25], ['Half-Moth', 30]]);
+    for (const s of both) expect(s.description).toBe('They fly.\n\nYour size is Small.');
+  });
+
+  describe('traits as a list without a "… Traits" heading', () => {
+    const LIST = ['- **Ability Score Increase:** Your Wisdom score increases by 2.', '- **Size:** Your size is Small.', '- **Speed**: Your base walking speed is 25 feet.', '- **Glow:** You shed dim light.'].join('\n');
+
+    it('is read under the species\' heading, and under one that says only "Traits"', () => {
+      for (const file of [['# Peoples', '## Wisp', 'Wisps glow.', LIST, '### Wisp Names', 'Lum, Fen.'], ['# Peoples', '## Wisp', 'Wisps glow.', '### Racial Traits', LIST, '### Wisp Names', 'Lum, Fen.']]) {
+        const [wisp, ...rest] = species(...file);
+        expect(rest).toEqual([]);
+        expect(wisp).toMatchObject({ name: 'Wisp', data: { size: 'Small', speed: 25, abilityBonuses: [{ ability: 'wisdom', value: 2 }], traits: ['Glow'] }, featureTexts: { Glow: 'You shed dim light.' }, warnings: [] });
+        expect(wisp.description).toContain('Wisps glow.');
+        expect(wisp.description).toContain('Lum, Fen.');
+      }
+    });
+
+    it('is not a stat block\'s or a background\'s list', () => {
+      expect(species('### Pebble', '- **Armor Class:** 12\n- **Hit Points:** 4\n- **Speed:** 30 ft.\n- **Size:** Small')).toEqual([]);
+      expect(species('### Ferryhand', '- **Skill Proficiencies:** Athletics\n- **Languages:** Common\n- **Speed:** 30 feet\n- **Age:** any')).toEqual([]);
+    });
+  });
+
+  it.each([
+    ['You stand between 5 and 6 feet tall.', 'Medium', 'between 5 and 6 feet'], ['You are 4 to 5 feet tall.', 'Medium', '4 to 5 feet'], ['You stand about three feet tall and weigh 40 pounds.', 'Small', 'three feet'],
+    ['You stand 2 feet to 4 feet tall.', 'Small', '2 feet to 4 feet'], ['You stand over 6 feet tall.', 'Medium', '6 feet'],
+  ])('works a size out from the height: %s', (text, size, said) => {
+    const [wisp] = species('## Wisp', '### Wisp Traits', `**Size.** ${text}`, MEDIUM[1]);
+    expect(wisp.data.size).toBe(size);
+    expect(wisp.warnings).toEqual([expect.stringMatching(new RegExp(`^Size: none named, worked out as ${size} from ".*"$`))]);
+    expect(wisp.warnings[0]).toContain(said.replace('between ', ''));
+  });
+
+  it('works no size out where the words name one, or give none', () => {
+    const [named] = species('## Wisp', '### Wisp Traits', '**Size.** You stand 6 feet tall. Your size is small.', MEDIUM[1]);
+    expect([named.data.size, named.warnings]).toEqual(['Small', []]);
+    const [none] = species('## Wisp', '### Wisp Traits', '**Size.** You are as tall as a tower of 20 feet.', MEDIUM[1]);
+    expect([none.data.size, none.warnings]).toEqual([undefined, ['Size: none read in "You are as tall as a tower of 20 feet."']]);
+  });
+
+  it('cuts an overlong description to the text next to the traits, and keeps the species', () => {
+    const lore = Array.from({ length: 60 }, (_, i) => `Tale ${i}. ${'The wisps glow. '.repeat(30).trim()}`);
+    const [wisp] = species('## Wisp', ...lore, '### Wisp Traits', ...MEDIUM, '## Wisp Songs');
+    expect(wisp.description.length).toBeLessThanOrEqual(20_000);
+    expect(wisp.description.length).toBeGreaterThan(19_000);
+    expect(wisp.description).toContain('Tale 59.');
+    expect(wisp.description).not.toContain('Tale 1.');
+    expect(wisp.description).toMatch(/^Tale \d+\.[^]*Your size is Medium\.$/);
+    expect(wisp.warnings).toEqual([expect.stringMatching(/^Description: [\d,]+ characters, over the limit of 20,000: only the text next to the traits is kept, from "Tale/)]);
+    const [one] = species('## Wisp', 'glow '.repeat(5_000), '### Wisp Traits', ...MEDIUM);
+    expect(one.description.length).toBeLessThanOrEqual(20_000);
   });
 });

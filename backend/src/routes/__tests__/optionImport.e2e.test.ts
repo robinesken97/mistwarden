@@ -171,6 +171,23 @@ describe('a short line of its own ("In short")', () => {
   });
 });
 
+describe('a file that marks its feats', () => {
+  const importInto = (kind: string, markdown: string) => admin.post(`/api/character-options/${kind}/import-markdown`).send({ markdown, sourceTag: tag, edition: '2024', dryRun: true });
+  const KEEPER = `## Lamp Roads\nRoads.\n\n**Feat: Lantern Keeper ${run}**\n\n*Prerequisite: Wisdom 13 or higher*\n\nYou keep a lamp lit.\n\n## Inns\nInns are warm.`;
+
+  it('says so in the report, so that they can be told from headings', async () => {
+    const res = await importInto('feats', KEEPER);
+    expect(res.body).toMatchObject({ marked: true, counts: { imported: 1, skipped: 2 } });
+    expect((await importInto('feats', FEATS('You keep a lamp lit.'))).body).not.toHaveProperty('marked');
+  });
+
+  it('refuses no species for an overlong description', async () => {
+    const res = await importInto('species', `## Longkin ${run}\n\n${'They tell tales. '.repeat(2_000)}\n\nThey sleep late.\n\n### Longkin ${run} Traits\n\n**Speed.** Your base walking speed is 30 feet.`);
+    expect(res.body.counts).toMatchObject({ imported: 1, errors: 0 });
+    expect(res.body.rows[0].warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Description: .* over the limit/)]));
+  });
+});
+
 describe('species and backgrounds', () => {
   it('never replaces a full species with a section that holds only its subraces', async () => {
     const send = (markdown: string) => admin.post('/api/character-options/species/import-markdown').send({ markdown, sourceTag: tag, edition: '2024', replaceExisting: true });
