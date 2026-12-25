@@ -797,8 +797,12 @@ p.pp-marks-grid {
 .pp-card-line > [role='img'] .pp-ico {
   margin-right: 0;
 }
-.pp-card-cast { margin-bottom: 1.5mm; text-align: center; }
-.pp-card-cast .pp-parts { justify-content: center; }
+/* Centred as a whole, its parts from the left: the hairline a line starts with stays clipped off (.pp-parts). */
+.pp-card-cast {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.5mm;
+}
 /* A table in a text holds the narrowest card. */
 .pp-card-text table {
   width: 100%;
