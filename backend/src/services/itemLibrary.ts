@@ -2,8 +2,8 @@
  * The Item Library's writes, as spellLibrary.ts does spells: the instance's
  * own items (scope null, an administrator's) and a campaign's (its GM's),
  * each router confined to its scope. An instance item written by hand is
- * `custom`; an imported one (itemImport.ts) cannot be edited, only imported
- * again. A campaign's rows are all its GM's, overrides of an imported item
+ * `custom`; an imported one (itemImport.ts) or an SRD one (itemSeed.ts)
+ * cannot be edited, only imported again. A campaign's rows are all its GM's, overrides of an imported item
  * included: an override keeps its base's source, so the description gate
  * (libraryText.ts) holds for it too.
  *
