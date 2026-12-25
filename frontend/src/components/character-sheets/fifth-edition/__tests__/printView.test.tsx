@@ -612,7 +612,7 @@ describe('a sheet of many classes', () => {
     const rows = [...document.querySelector('.pp-casting')!.querySelectorAll('tbody tr')].map((row) => row.firstElementChild!.textContent);
     expect([...new Set(rows)].sort()).toEqual(['Cleric', 'Sorcerer', 'Wizard']);
     // d10, d8 and the two d6 together.
-    const circles = [...document.querySelectorAll('[aria-label="hit dice"]')].map((c) => c.childElementCount);
+    const circles = [...document.querySelectorAll('[aria-label$=" hit dice"]')].map((c) => c.childElementCount);
     expect([...new Set(circles)].sort()).toEqual([1, 2]);
   });
 });
