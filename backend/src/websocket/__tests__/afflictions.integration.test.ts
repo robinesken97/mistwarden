@@ -232,6 +232,19 @@ describe('affliction.advance', () => {
     expect(player.heard()).not.toContain('dice.rolled');
   });
 
+  it('names the token menu, not an event, on Cackle Fever\'s third failed save', async () => {
+    const gm = await seat('gm');
+    let id = await afflict(gm, 'cackle-fever');
+    let told = '';
+    for (let rest = 0; rest < 3; rest++) {
+      const answer = await call(gm.socket, 'affliction.advance', { id, result: 'failure' });
+      id = answer.id!;
+      told = (answer as unknown as { text: string[] }).text.join(' ');
+    }
+    expect(told).toContain('Put it on the creature with Affliction (Madness) in its token menu.');
+    expect(told).not.toContain('affliction.apply');
+  });
+
   it('works Sight Rot to blindness without a save', async () => {
     const gm = await seat('gm');
     let id = await afflict(gm, 'sight-rot');

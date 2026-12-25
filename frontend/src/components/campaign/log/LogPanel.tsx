@@ -4,7 +4,7 @@
 // Joins useLogStream with the log's parts; the head's eye and "..." go into the panel's header slot.
 // ============================================
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -17,6 +17,7 @@ import { CampaignRole, CampaignStatus } from '@/types';
 import { cn } from '@/utils/cn';
 import LogList from './LogList';
 import { useLogReroll } from './useLogReroll';
+import { useLogSummon } from './useLogSummon';
 import LogComposer, { type LogComposerHandle } from './foot/LogComposer';
 import LogFoot from './foot/LogFoot';
 import LogHeadActions from './foot/LogHeadActions';
@@ -30,7 +31,9 @@ export default function LogPanel() {
   // A paused table's players roll in this tab only, and a spectator not at all: neither rerolls.
   const off = userRole === CampaignRole.SPECTATOR || (campaign?.status === CampaignStatus.PAUSED && userRole !== CampaignRole.GM);
   const [flood, setFlood] = useState(false);
-  const under = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
+  const reroll = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
+  const summon = useLogSummon({ blocks: stream.blocks, campaign, role: userRole });
+  const under = useCallback((key: string) => reroll(key) ?? summon(key), [reroll, summon]);
   const panelHeader = useTableChrome((st) => st.panelHeader);
   const head = panelHeader?.tab === 'log' ? panelHeader.el : null;
   const compact = useCompactLayout();

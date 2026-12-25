@@ -21,7 +21,7 @@ export interface TitleTileProps {
 export default function TitleTile({ icon, className, ink = 'text-brand-ink' }: TitleTileProps) {
   const Icon = icon as LucideIcon;
   return (
-    <span aria-hidden="true" data-title-tile="" className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill [&>[data-symbol]]:size-[1.625rem]', ink, className)}>
+    <span aria-hidden="true" data-title-tile="" className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-fill [&>[data-symbol]]:size-[1.625rem]', ink, className)}>
       {isValidElement(icon) ? icon : <Icon className="w-5 h-5" />}
     </span>
   );

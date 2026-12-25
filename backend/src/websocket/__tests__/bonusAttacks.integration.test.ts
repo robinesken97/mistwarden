@@ -348,12 +348,14 @@ describe('after the Dash action', () => {
     expect(await lastDamage((await unlocked()).eventId!)).toMatchObject({ total: 5 });
   });
 
-  it('sends the order again after every move by hand, with no Dash too', async () => {
+  it('a move by hand that changes no copy of the order is told to the DM alone', async () => {
     await automation('auto', { movement: 'manual' });
     fight();
     for (const list of Object.values(orders)) list.length = 0;
     await drop(2, 5);
-    for (const who of ['gm', 'player', 'other'] as const) expect((await until(() => orders[who].length, (n) => n > 0))).toBeGreaterThan(0);
+    expect(await until(() => orders.gm.length, (n) => n > 0)).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 300));
+    expect({ player: orders.player.length, other: orders.other.length }).toEqual({ player: 0, other: 0 });
   });
 
   it.each([

@@ -7,6 +7,9 @@ import type { PartDefense } from '@/utils/rules/effects/res';
  * on the server): on a character or on a token that has none, with what is
  * left of its rounds. The GM's copy also says where it came from.
  */
+/** `effect.escape`: whether the creature is free, and the check's total against its `dc` (none for a grapple's contest). `local`: no answer came, so it may have been rolled. */
+export type EscapeAck = { ok: true; free: boolean; total: number; dc?: number; warning?: string } | { ok: false; error: string; local?: true };
+
 export interface EffectView {
   id: string;
   targetCharacterId?: string;
@@ -139,6 +142,8 @@ export interface TokenDamageRequest {
   attack?: boolean;
   /** The character whose hit this is: a kill is told as `creature.reducedToZero` and its kill hooks act (backend services/featureKill.ts). */
   attackerCharacterId?: string;
+  /** The `shareId` of the `area.damage` this applies. */
+  shareId?: string;
 }
 
 /** What a hit on a token met: each typed part after the defenses, their result lines ("Resisted: piercing ×½ (10 → 5)"), and (GM only) stat block text the rules could not read. */

@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CampaignRole, TokenDisposition, TokenLayer, TokenType, type CampaignMap, type Token, type UpdateTokenRequest } from '@/types';
 import type { DoorNoticer, WallSegment } from '@/types/walls';
+import { Layers } from 'lucide-react';
 import GmWallControls from '@/components/campaign/GmWallControls';
 import MapMenuRows from '@/components/campaign/MapMenuRows';
 import SceneLine from '@/components/campaign/SceneLine';
@@ -73,7 +74,7 @@ function Doors() {
   const [door, setDoor] = useState<WallSegment>({ ...DOORS[7], lockDc: 15 });
   return (
     <>
-      <RailCard title="DM tools" onClose={noop}>
+      <RailCard title="DM tools" icon={Layers} onClose={noop}>
         <GmWallControls wallMode="wall-select" onWallModeChange={noop} wallType="wall" onWallTypeChange={noop} snapToGrid onSnapToGridChange={noop} snapToEndpoint={false} onSnapToEndpointChange={noop}
           wallCount={9} onClearAll={noop} wallColor="#f97316" onWallColorChange={noop} selectedCount={1} selectedSegmentType={door.type} selectedDoorLock={doorLockOf(door)}
           onSelectedDoorLockChange={(change) => setDoor((d) => withDoorLock(d, change))} />

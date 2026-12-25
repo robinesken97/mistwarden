@@ -68,6 +68,7 @@ import { hitByItem, withTraits } from './damage';
 import { dieGiverName, emitHitPoints, emitToSheetHpReaders, hpMaxBonuses, knownCurrentHp, sheetReadByAll, withConcentrationSaveAsShown, withCurrentHp, withinMaximum, type HpMaxBonus } from '../../services/sheetHp';
 import { formDamage, formHealing } from '../../utils/rules/transform';
 import { formEnded, formOf, sheetHitAfterDefenses, type StoredForm } from '../../services/transform';
+import { SHARE_DEALT, claimShare } from '../../services/areaZones';
 
 /** A form's hit points as `character.hp.updated` carries them beside the character's own; nothing without one. */
 const formHp = (form: StoredForm | null): { form?: { current: number; max: number } } => (form ? { form: { current: form.current, max: form.maximum } } : {});
@@ -765,9 +766,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
   // A callback, where one is sent, is told whether the change was stored, and for a `delta` of healing what was `regained` of it
   // (told a player up to the maximum they are shown, services/sheetHp.ts hitPointsSent); the reason of a refusal is the `error` event's.
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; parts?: unknown; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; parts?: unknown; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; shareId?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
     let taken = false;
     let regained: number | undefined;
+    let release: (() => void) | null = null;
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -852,6 +854,14 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // The character's owner, or the GM.
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to update this character\'s HP');
       if (!character) return;
+      // A trap's proposed hit, applied by the DM: of two DM windows one deals it.
+      if (typeof data.shareId === 'string' && socket.role === 'GM') {
+        release = claimShare(socket.campaignId, data.shareId.slice(0, 100));
+        if (!release) {
+          socket.emit('error', { message: SHARE_DEALT });
+          return;
+        }
+      }
       const { mode, instantDeath } = await zeroRules(socket.campaignId, character.gameSystem);
       const buffers = !setting && delta < 0 && (await campaignBuffersMode(socket.campaignId, character.gameSystem));
 
@@ -926,6 +936,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP.' });
     } finally {
+      if (!taken) release?.();
       if (typeof ack === 'function') ack(taken ? { ok: true, ...(regained !== undefined && { regained }) } : { ok: false, error: 'The server refused the change of hit points.' });
     }
   });

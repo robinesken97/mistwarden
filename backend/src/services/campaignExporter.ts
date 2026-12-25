@@ -401,6 +401,7 @@ export async function prepareCampaignExport(
     strengthReq: item.strengthReq,
     bonus: item.bonus,
     stealthDisadvantage: item.stealthDisadvantage,
+    ...(item.effects !== null && { effects: item.effects }),
     material: item.material,
     weaponCategory: item.weaponCategory,
     weaponRange: item.weaponRange,

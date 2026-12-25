@@ -116,7 +116,7 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
   );
 }
 
-/** What stands under a box, for each of its entries (a reroll); the same function from one drawing to the next, or every group is drawn again. */
+/** What stands under a box, for each of its entries (a reroll), or under a message (a summoning cast's Place creatures); the same function from one drawing to the next, or every group is drawn again. */
 type Under = (entryKey: string) => ReactNode;
 
 /** The space over a block of its own: none at the top, less under a round head. */
@@ -166,7 +166,15 @@ export default function LogStream({ blocks, defaultOpen, under, onWhisperBack, o
       {blocks.map((block, i) => {
         if (block.kind === 'round') return <RoundHead key={block.key} round={block.round} />;
         const className = spaceOver(i === 0, blocks[i - 1]?.kind === 'round');
-        if (block.kind === 'message') return <Message key={block.key} block={block} className={className} onWhisperBack={onWhisperBack} onRetry={onRetry} onDiscard={onDiscard} />;
+        if (block.kind === 'message') {
+          const offer = under?.(block.key);
+          return (
+            <Fragment key={block.key}>
+              <Message block={block} className={className} onWhisperBack={onWhisperBack} onRetry={onRetry} onDiscard={onDiscard} />
+              {offer && <div className="flex justify-center gap-2 pt-2">{offer}</div>}
+            </Fragment>
+          );
+        }
         if (block.kind === 'system') return <System key={block.key} block={block} className={className} />;
         return <Group key={block.key} group={block} open={open} onToggle={toggle} className={className} under={under} />;
       })}

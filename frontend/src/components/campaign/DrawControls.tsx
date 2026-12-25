@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { DRAW_TOOL_KINDS, type DrawSettings, type DrawToolKind } from './map/tools/useDrawTool';
@@ -107,6 +107,7 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
       <ConfirmDialog
         isOpen={asking === 'all'}
         title="Clear every drawing on this map?"
+        icon={Trash2}
         message={`This erases all ${clearable === 1 ? '1 drawing' : `${clearable} drawings`} on this map, yours and the players', for everyone. It cannot be undone.`}
         confirmLabel="Clear drawings"
         onConfirm={() => {
@@ -118,6 +119,7 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
       <ConfirmDialog
         isOpen={member !== null}
         title={member ? `Clear ${drawingsOf(member)}?` : ''}
+        icon={Trash2}
         message={member
           ? `This erases ${member.name === null ? 'the' : `${member.name}'s`} ${howMany(member.count)}${member.name === null ? ' of someone who has left' : ''} on this map, for everyone. Nobody else's are touched. It cannot be undone.`
           : ''}

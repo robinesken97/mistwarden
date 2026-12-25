@@ -25,7 +25,7 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid } from 'lucide-react';
+import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { openSheet } from '@/stores/openSheetStore';
@@ -551,6 +551,7 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
       <ConfirmDialog
         isOpen={confirmRemove !== null}
         title="Remove from campaign"
+        icon={Trash2}
         message={`Remove ${removingName} from the campaign? They go back to their player's own list.`}
         confirmLabel="Remove"
         variant="danger"

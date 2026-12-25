@@ -4,7 +4,7 @@
 
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { X, AlertTriangle } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { useToast } from '@/contexts/ToastContext';
@@ -254,7 +254,8 @@ export default function CharacterSheetEditorModal({
         body after this dialog, so it is drawn over it. */}
     <ConfirmDialog
       isOpen={confirmClose}
-      title="Discard Changes?"
+      title="Discard changes?"
+      icon={AlertTriangle}
       message="Are you sure you want to cancel? Any unsaved changes will be lost."
       confirmLabel="Discard"
       cancelLabel="Keep Editing"

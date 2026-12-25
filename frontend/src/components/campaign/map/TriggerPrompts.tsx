@@ -102,7 +102,7 @@ function useDealing({ states, setStates, taken }: Dealt) {
     if (!socket.isConnected()) { showToast('Not connected to server', 'error'); return false; }
     taken.current.add(key);
     setStates((s) => ({ ...s, [key]: 'sending' }));
-    const made = { magical: outcome.magical !== false, ...(outcome.attack === false && { attack: false }), ...(spell && { spell }) };
+    const made = { magical: outcome.magical !== false, ...(outcome.attack === false && { attack: false }), ...(spell && { spell }), ...(outcome.shareId && { shareId: outcome.shareId }) };
     const typed = parts.map((p) => ({ amount: p.amount, ...(p.type && { type: p.type }) }));
     const answer: { ok: true } | { ok: false; error: string; local?: true } = outcome.characterId
       ? await socket.changeCharacterHp({ characterId: outcome.characterId, ...(typed.length > 1 ? { parts: typed } : { delta: -typed[0].amount, ...(typed[0].type && { damageType: typed[0].type }) }), ...made, ...(outcome.critical && { critical: true }) })
