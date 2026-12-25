@@ -35,7 +35,7 @@ import { abilityTermOf,
   type OtherSpeedKind,
 } from '@/utils/rules/fifthEdition';
 import { breakdownText } from '@/utils/breakdownText';
-import type { RollMode } from '@/utils/rollModes';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { conditionState, type TokenState } from '@/utils/tokenStates';
 import { stateRingKind, type RingKind } from '@/utils/spellKinds';
 import type { RollTest } from '@/components/character-sheets/useSheetRolls';
@@ -246,13 +246,17 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
     const counted = conditionsOnRollsMode(automation) === 'auto';
     const adv = counted ? advantage !== 'none' : advantage === 'advantage';
     const rollMode: RollMode = adv ? (input.rollMode === 'disadvantage' ? 'normal' : 'advantage') : (input.rollMode ?? 'normal');
-    const said = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : undefined;
+    const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, automation, rules, heavyLoad: heavy };
+    // Where the rules set the mode, the mark says what a click rolls: a heavy load and effects count too.
+    const ruled = counted ? applyRollMode('1d20', 'Initiative', adv ? 'advantage' : 'normal', 'FIFTH_EDITION', test).mode : undefined;
+    const stands = ruled ? ruled === 'advantage' : advantage === 'advantage';
+    const said = stands ? 'With advantage' : advantage !== 'none' ? 'Advantage cancelled' : undefined;
     const worked = workings(bonus, INITIATIVE_ROLL);
     const told = said ? { ...worked, hints: [`${said}.`, ...worked.hints] } : worked;
     const roll = !!input.onRoll && !locked ? {
       expression: `1d20${formatModifier(bonus.total)}`,
       purpose: 'Initiative',
-      test: { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, automation, rules, heavyLoad: heavy },
+      test,
       notes: notes(breakdownText(bonus), INITIATIVE_ROLL),
       workings: told,
       rollMode,
@@ -261,7 +265,7 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
       id: 'init', figure: shown(bonus.total), word: climb ? 'Init.' : 'Initiative',
       ...(roll ? { roll } : { parts: told }),
       ...(said && { note: said.toLowerCase() }),
-      ...(advantage === 'advantage' && { mark: 'advantage' as const }),
+      ...(stands && { mark: 'advantage' as const }),
     });
   }
   out.push({ id: 'prof', figure: shown(data.proficiencyBonus), word: 'Prof.' });

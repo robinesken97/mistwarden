@@ -191,6 +191,17 @@ describe('what the head tells of its figures', () => {
     expect(fact('Initiative').getAttribute('aria-label')).toBe('Initiative +0, advantage cancelled');
   });
 
+  it('says what the click rolls: an effect that hinders Dexterity cancels the advantage, stacking exhaustion does not', () => {
+    const sheet = { ...computed, initiativeAdvantage: true, conditions: [] };
+    useGameStore.setState({ effects: [effect('Hex', { effect: { name: 'Hex', source: { kind: 'spell', name: 'Hex' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex' }, mode: 'dis' }] } } as never)] });
+    const view = render(<Sheet character={character(sheet)} onRoll={vi.fn()} />);
+    expect(fact('Initiative').getAttribute('aria-label')).toBe('Initiative +0, advantage cancelled');
+    view.unmount();
+    useGameStore.setState({ effects: [] });
+    render(<Sheet character={character({ ...sheet, exhaustionLevel: 1 })} rollRules={{ rules: { exhaustion: '2024-stacking' } } as never} onRoll={vi.fn()} />);
+    expect(fact('Initiative').querySelector('[data-fact-mark="advantage"]')).toBeTruthy();
+  });
+
   it.each([
     ['with advantage', true, [], 'Advantage', '2d20kh1+0'],
     ['with advantage and Poisoned, which cancel', true, ['Poisoned'], 'Normal', '1d20+0'],
