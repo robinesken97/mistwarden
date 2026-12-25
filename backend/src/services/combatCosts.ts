@@ -30,6 +30,7 @@ import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
+import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
 import { getState, type CombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
@@ -43,7 +44,7 @@ import { giveBack, giveRayBack, takeTurn, type BonusAttack, type TurnCost } from
 import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
-export interface CostRow { level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
+export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -153,26 +154,52 @@ function castSlot(castingTime: string | null | undefined, quickened: boolean): '
   return /\b(?:minutes?|hours?)\b/i.test(castingTime ?? '') ? 'action' : null;
 }
 
+/**
+ * The attacks one cast makes: the library's count with its step per slot level, else one, and one more for Twinned Spell.
+ * Eldritch Blast's text counts its beams by the character's level (SRD 5.1: two at 5th, three at 11th, four at 17th), which no
+ * row holds; undefined for a caster without a sheet, whose level is not known.
+ */
+function raysOf(row: CostRow, spell: { slotLevel?: number }, sheet: unknown, twinned: boolean): number | undefined {
+  if (lower(row.name) === 'eldritch blast' && !row.projectiles) {
+    const level = sheetTotalLevel(sheet);
+    return sheet ? 1 + [5, 11, 17].filter((from) => level >= from).length : undefined;
+  }
+  return (row.projectiles ? row.projectiles + (row.projectilesPerSlot ?? 0) * Math.max(0, (spell.slotLevel ?? row.level) - row.level) : 1) + (twinned ? 1 : 0);
+}
+
 function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, row: CostRow | null, group: string | null): TurnCost {
   const own = sheet ? sheetSpellsNamed(sheet, spell).map(rec) : [];
   const castingTime = row?.castingTime ?? own.map((s) => s.castingTime).find((t): t is string => typeof t === 'string');
   const cantrip = row ? row.level === 0 : list(rec(rec(sheet).spellcasting).cantrips).some((name) => lower(name) === lower(spell.name));
-  const rays = request.kind === 'attack' && row?.projectiles ? row.projectiles + (row.projectilesPerSlot ?? 0) * Math.max(0, (spell.slotLevel ?? row.level) - row.level) : undefined;
+  const rays = request.kind === 'attack' && row ? raysOf(row, spell, sheet, request.casting?.metamagic?.includes('Twinned Spell') === true) : undefined;
   return {
     kind: 'cast', slot: castSlot(castingTime, request.casting?.metamagic?.includes('Quickened Spell') === true), cantrip,
     ...(group && { group }), ...(rays !== undefined && { rays }),
   };
 }
 
-/** Whether a spell runs on its caster: concentrated on (the sheet's, or a row it holds), or an effect of it on the caster (Spiritual Weapon). */
-async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { name: string }): Promise<boolean> {
+/**
+ * Whether a spell of its own runs on its caster: concentrated on (the sheet's, or a row it holds), or an effect of it on the
+ * caster (Spiritual Weapon) that no other creature put there. An effect the player keeps on the sheet names no caster: it counts for a
+ * spell the sheet lists.
+ */
+async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
   const name = lower(spell.name);
-  if (lower(rec(rec(sheet).concentration).spell) === name) return true;
-  if (list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === name)) return true;
+  const held = rec(rec(sheet).concentration);
+  if (lower(held.spell) === name || (!!spell.id && held.librarySpellId === spell.id)) return true;
+  const casting = rec(rec(sheet).spellcasting);
+  const known = [...list(casting.spells).map((s) => rec(s).name), ...list(casting.cantrips)].some((n) => lower(n) === name);
+  if (known && list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === name)) return true;
   const rows = await prisma.activeEffect.findMany({
-    where: { ...inForce(campaignId), OR: [{ concentrationOf: caster.characterId ?? caster.id }, caster.characterId ? { targetCharacterId: caster.characterId } : { targetTokenId: caster.id }] }, select: { effect: true },
+    where: { ...inForce(campaignId), OR: [{ concentrationOf: caster.characterId ?? caster.id }, caster.characterId ? { targetCharacterId: caster.characterId } : { targetTokenId: caster.id }] },
+    select: { effect: true, concentrationOf: true, sourceCharacterId: true, sourceTokenId: true },
   });
-  return rows.some((row) => readEffects([row.effect])?.some((e) => !e.off && e.source.kind === 'spell' && lower(e.source.name) === name));
+  const own = (row: (typeof rows)[number]) => {
+    if (row.concentrationOf) return row.concentrationOf === (caster.characterId ?? caster.id);
+    if (row.sourceCharacterId) return row.sourceCharacterId === caster.characterId;
+    return !row.sourceTokenId || row.sourceTokenId === caster.id;
+  };
+  return rows.some((row) => own(row) && readEffects([row.effect])?.some((e) => !e.off && e.source.kind === 'spell' && lower(e.source.name) === name));
 }
 
 // ── The claim ──
@@ -206,14 +233,17 @@ export async function turnClaim(
 
   if (request.spell) {
     if (rayOfThisTurn) return { ...claim, cost: { kind: 'ray', group: groupId! } };
+    const row = await spellRow();
     if (request.goesOn) {
-      if (await spellRuns(campaignId, actor, sheet, request.spell)) {
-        const slot = RUNNING_SPELLS[lower(request.spell.name)] ?? request.goesOn.slot;
+      // The library's row decides which spell is meant: the request's name is only its label.
+      if (await spellRuns(campaignId, actor, sheet, row ?? request.spell)) {
+        const slot = RUNNING_SPELLS[lower(row?.name ?? request.spell.name)] ?? request.goesOn.slot;
+        // Damage that comes by itself is asked for as a save and takes nothing; anything done with the spell takes something.
+        if (!slot && request.kind !== 'save' && request.kind !== 'cast') problem(`Name what going on with ${request.spell.name} takes: an action or a bonus action`);
         return { ...claim, cost: slot ? { kind: 'slot', slot, ...(groupId && { group: groupId }) } : null };
       }
       problem(`${request.spell.name} does not run on this creature`);
     }
-    const row = await spellRow();
     if (sheet) problem(preparedProblem(sheet, request.spell, row, request.castFrom));
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) claim.cost = castCost(request, request.spell, sheet, row, groupId);
     return claim;
@@ -280,19 +310,28 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
 
 // ── Help and Frenzy ──
 
+/** The effects of Help on `target` that name this ally. */
+async function helpRows(campaignId: string, ally: Pick<Token, 'id'>, target: Pick<Token, 'id' | 'characterId'>): Promise<string[]> {
+  if (modeOf((await campaignSettings(campaignId)).automation, 'standardActions') === 'manual') return [];
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }) }, select: { id: true, effect: true },
+  });
+  return rows.filter((row) => readEffects([row.effect])?.some((e) => e.name === HELPED_AGAINST && e.source.name === 'Help' && e.source.id === ally.id)).map((r) => r.id);
+}
+
+/** After a DM's secret attack, whose end of Help the table would see: what the DM is told to do, or null where there is none. */
+export const helpStands = async (campaignId: string, ally: Pick<Token, 'id'>, target: Pick<Token, 'id' | 'characterId'>): Promise<string | null> =>
+  ((await helpRows(campaignId, ally, target)).length > 0 ? 'The Help for this attack still stands, as the attack is secret: end it by hand' : null);
+
 /**
  * SRD 5.1, Help: "the first attack roll is made with advantage", so the effect is over once the ally it names has attacked
  * its target, whoever the attack hits or misses. Not where the campaign keeps standard actions by hand.
  */
 export async function endHelp(io: Server, campaignId: string, ally: Pick<Token, 'id'>, target: Pick<Token, 'id' | 'characterId'>): Promise<void> {
-  if (modeOf((await campaignSettings(campaignId)).automation, 'standardActions') === 'manual') return;
-  const rows = await prisma.activeEffect.findMany({
-    where: { ...inForce(campaignId), ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }) }, select: { id: true, effect: true },
-  });
-  const over = rows.filter((row) => readEffects([row.effect])?.some((e) => e.name === HELPED_AGAINST && e.source.name === 'Help' && e.source.id === ally.id));
+  const over = await helpRows(campaignId, ally, target);
   if (over.length === 0) return;
   const ended: EndedRow[] = [];
-  await endRows(prisma, { campaignId, id: { in: over.map((r) => r.id) } }, ended);
+  await endRows(prisma, { campaignId, id: { in: over } }, ended);
   await sendEffectsState(io, campaignId);
   await clearEffectConditions(ended);
 }

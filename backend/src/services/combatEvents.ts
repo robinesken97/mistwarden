@@ -144,7 +144,7 @@ import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
-import { endHelp, takeClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, helpStands, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -958,6 +958,8 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
     if (answer.ok && request.kind === 'attack' && actor) {
       if (!unseen) await bestEffort('combat.help', () => endHelp(io, campaignId, actor, targets[0].token));
       if (claim?.frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor, event.id));
+      const stands = unseen ? await helpStands(campaignId, actor, targets[0].token) : null;
+      if (stands) return { ...answer, warning: [...warnings, stands].join('. ') };
     }
     return answer;
   } finally {

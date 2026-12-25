@@ -433,6 +433,54 @@ describe('a cast', () => {
     expect((await on(`Blast ${runId}`, { goesOn: { slot: 'action' } })).ok).toBe(true);
   });
 
+  it('gone on with: names its slot where the spell is not known, is one attack a group, and the library\'s row says which spell it is', async () => {
+    const on = (name: string, extra: Extra = {}, socket = player) => swing({ weapon: undefined, weaponAttack: undefined, spell: { name }, goesOn: {}, ...extra }, socket);
+    const blast = `Blast ${runId}`;
+    await setSheet({ concentration: { spell: blast } });
+    const name = `Name what going on with ${blast} takes: an action or a bonus action`;
+    expect(await on(blast)).toEqual({ ok: false, error: name });
+    expect(await on(blast, {}, gm)).toMatchObject({ ok: true, warning: name });
+    const save = { kind: 'save', mapId, actorTokenId: 'brann', targetTokenIds: ['troll'], ability: 'wis', spell: { name: blast }, goesOn: {} };
+    expect(await call(gm, 'combat.request', { ...save, dc: 12 })).toEqual(expect.not.objectContaining({ warning: expect.anything() }));
+    expect(economy()?.counted).toBeUndefined();
+    // One attack each time.
+    const first = await on(blast, { goesOn: { slot: 'bonus' } });
+    expect((await on(blast, { goesOn: { slot: 'bonus' }, groupId: first.groupId })).error).toBe('Every ray of this cast is made');
+    // The running spell's name over another spell's row.
+    fight();
+    const bolt = await prisma.spellTemplate.findFirstOrThrow({ where: { campaignId, name: `Bolt ${runId}` } });
+    expect((await on(blast, { spell: { id: bolt.id, name: blast }, goesOn: { slot: 'bonus' } })).error).toBe(`${blast} does not run on this creature`);
+  });
+
+  it('that another creature cast on this one is not its own to go on with', async () => {
+    const weapon = { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } };
+    const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, sourceTokenId: 'mira', effect: weapon } });
+    const on = () => swing({ weapon: undefined, weaponAttack: undefined, spell: { name: 'Spiritual Weapon' }, goesOn: {} });
+    expect((await on()).error).toBe('Spiritual Weapon does not run on this creature');
+    await prisma.activeEffect.update({ where: { id: row.id }, data: { sourceTokenId: 'brann' } });
+    expect((await on()).ok).toBe(true);
+  });
+
+  it('that makes one attack has no second one in its group, but for Twinned Spell and the beams of Eldritch Blast', async () => {
+    const shot = (name: string, extra: Extra = {}) => swing({ weapon: undefined, weaponAttack: undefined, spell: { name }, ...extra });
+    const first = await shot(`Bolt ${runId}`);
+    expect((await shot(`Bolt ${runId}`, { groupId: first.groupId })).error).toBe('Every ray of this cast is made');
+    fight();
+    await setSheet({ ...classes('Sorcerer', 5), featuresAndTraits: [{ name: 'Metamagic (Twinned Spell)', description: '' }] });
+    const twin = { casting: { metamagic: ['Twinned Spell'] } };
+    const twinned = await shot(`Bolt ${runId}`, twin);
+    expect((await shot(`Bolt ${runId}`, { ...twin, groupId: twinned.groupId, targetTokenId: 'mira' })).ok).toBe(true);
+    expect((await shot(`Bolt ${runId}`, { ...twin, groupId: twinned.groupId })).ok).toBe(false);
+    await prisma.spellTemplate.create({ data: { campaignId, name: 'Eldritch Blast', level: 0, castingTime: '1 action', classes: ['Warlock'] } });
+    for (const [level, beams] of [[4, 1], [5, 2], [11, 3], [17, 4]] as const) {
+      fight();
+      await setSheet(classes('Warlock', level));
+      const cast = await shot('Eldritch Blast');
+      for (let i = 1; i < beams; i++) expect((await shot('Eldritch Blast', { groupId: cast.groupId })).ok).toBe(true);
+      expect((await shot('Eldritch Blast', { groupId: cast.groupId })).ok).toBe(false);
+    }
+  });
+
   it('of a spell that is not prepared is refused in auto, warned about in suggest and to the DM, left alone by hand', async () => {
     const wizard = (spells: Extra[], more = classes('Wizard', 5)) => setSheet({ ...more, spellcasting: { ability: 'intelligence', spells } });
     const row = (name: string, extra: Extra = {}) => ({ name: `${name} ${runId}`, level: 1, ritual: false, ...extra });
@@ -468,6 +516,9 @@ describe('Help and Frenzy', () => {
     // The DM's Mira attacks it herself, and Brann somebody else: it stands.
     await swing({ actorTokenId: 'mira', weapon: { name: 'Club' } }, gm);
     await swing({ targetTokenId: 'mira' });
+    expect(await effects()).toHaveLength(1);
+    // A DM's secret attack leaves it, and says so.
+    expect((await swing({ secret: true }, gm)).warning).toMatch(/Help for this attack still stands/);
     expect(await effects()).toHaveLength(1);
     await swing();
     expect(await effects()).toHaveLength(0);
