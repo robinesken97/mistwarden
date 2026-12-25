@@ -40,7 +40,14 @@ const until = async (ok: () => boolean | Promise<boolean>, ms = 5000) => {
 };
 type Reply = { ok: boolean; error?: string; amount?: number; hp?: { current: number }; creature?: { form: { current: string | null; unusable: unknown[] } } };
 const call = (event: string, payload: object) => new Promise<Reply>((resolve) => { gm.emit(event, { mapId, ...payload }, resolve); });
-const form = (tokenId: string, name: string | null) => call('token.creature.update', { tokenId, form: name });
+/** Again where the whole file's changes in one second pass the ceiling of 20 (websocket/shared.ts). */
+const form = async (tokenId: string, name: string | null): Promise<Reply> => {
+  for (;;) {
+    const reply = await call('token.creature.update', { tokenId, form: name });
+    if (!reply.error?.startsWith('Too many')) return reply;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+};
 const hit = (tokenId: string, amount: number, type: string, more: object = {}) => call('token.damage', { tokenId, parts: [{ amount, type }], ...more });
 const tok = (id: string, statBlock: object, extra: object = {}) => ({
   id, name: id, imageUrl: '', position: { x: 4, y: 4 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true,
