@@ -61,6 +61,7 @@ export const DEV_LIVE: Required<SheetLive> = {
   },
   rowSeen: () => undefined,
   setItemQuantity: log('setItemQuantity'),
+  markWeapon: log('markWeapon'),
   addItems: logTrue('addItems'),
   changeItem: logTrue('changeItem'),
   removeItem: logTrue('removeItem'),

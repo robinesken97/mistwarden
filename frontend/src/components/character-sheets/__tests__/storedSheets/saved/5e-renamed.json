@@ -346,6 +346,8 @@
       "hands": 2,
       "hand": "off",
       "ammoSpent": 4,
+      "pactWeapon": true,
+      "sacredWeapon": true,
       "curse": {
         "text": "text 5e curse",
         "bindsAttunement": true,
@@ -530,7 +532,14 @@
         },
         "whose": "other",
         "from": "from 3309",
-        "amount": 2
+        "amount": 2,
+        "or": {
+          "do": "hit",
+          "on": [
+            "attack"
+          ],
+          "whose": "own"
+        }
       },
       "cost": {
         "from": "from 3310",
@@ -619,6 +628,7 @@
         "when": [
           "noHeavyArmor"
         ],
+        "onWeapon": "pactWeapon",
         "always": true
       }
     }
@@ -707,6 +717,10 @@
         "fromChoice": {
           "feature": "from choice feature 3211",
           "option": "from choice option 3212"
+        },
+        "alwaysFrom": {
+          "feature": "from choice feature 3211 always",
+          "option": "from choice option 3212 always"
         }
       }
     ],
@@ -804,6 +818,7 @@
       "acBonus": 2,
       "acBase": 13,
       "fades": true,
+      "gaveCondition": "invisible",
       "modifiers": [
         {
           "kind": "roll",

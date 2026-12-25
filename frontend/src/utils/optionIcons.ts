@@ -171,7 +171,7 @@ function dragon(option: string): DiscSymbol | undefined {
 const FEATURES: Record<string, Own | ((option: string) => DiscSymbol | undefined)> = {
   'fighting style': FIGHTING_STYLE, 'additional fighting style': FIGHTING_STYLE,
   'eldritch invocations': INVOCATIONS, 'pact boon': PACT_BOONS, metamagic: METAMAGIC,
-  'favored enemy': FAVORED_ENEMY, 'natural explorer': NATURAL_EXPLORER,
+  'favored enemy': FAVORED_ENEMY, 'natural explorer': NATURAL_EXPLORER, 'circle spells': NATURAL_EXPLORER,
   'draconic ancestry': dragon, 'dragon ancestor': dragon,
 };
 

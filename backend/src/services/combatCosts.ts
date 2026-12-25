@@ -25,7 +25,7 @@ import { heldEffectsOn } from '../utils/sheetConditions';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { bonusHooks, opensBonus, type AttackFacts } from '../utils/rules/effects/bonusAttacks';
-import { attacksPerActionOf, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
+import { attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
@@ -69,16 +69,25 @@ export function multiattackCount(statBlock: unknown): number | null {
   return multi.steps.reduce((sum, s) => sum + (s.kind === 'attack' ? s.count : 0), 0) || null;
 }
 
-/** The attacks of the Attack action itself: Extra Attack's, in a form only where it keeps its mind; one for a creature without a sheet. */
-export async function attackActionCount(sheet: unknown, held: readonly Effect[]): Promise<number> {
+/**
+ * The attacks of the Attack action itself: Extra Attack's, in a form only where it keeps its mind; one for a creature without a sheet.
+ * With the name of the `weapon`, what a feature gives a marked one alone (Thirsting Blade) counts for that one.
+ */
+export async function attackActionCount(sheet: unknown, held: readonly Effect[], weapon?: string): Promise<number> {
   if (!sheet) return 1;
   const form = formOf(sheet);
-  return attacksPerActionOf(form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held }), sheet)?.count ?? 1;
+  const mods = form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held });
+  if (weapon === undefined) return attacksPerActionOf(mods, sheet)?.count ?? 1;
+  const name = lower(weapon.replace(OFF_HAND_NAME, ''));
+  const rows = list(rec(sheet).inventory).flatMap((row, index) => (lower(rec(row).name) === name ? [index] : []));
+  // Two rows of one name: the marked one, as the attack does not say which.
+  const marked = markedWeapons(sheet).pactWeapon;
+  return attacksPerActionOf(modsForWeapon(mods, sheet, rows.find((i) => i === marked) ?? rows[0]), sheet)?.count ?? 1;
 }
 
 /** The weapon attacks a creature makes with its action, and whether a Multiattack gives them (`multi`); null where its stat block does not say how many. */
-export async function attackCountOf(block: unknown, sheet: unknown, held: readonly Effect[]): Promise<{ count: number | null; multi?: true }> {
-  const own = await attackActionCount(sheet, held);
+export async function attackCountOf(block: unknown, sheet: unknown, held: readonly Effect[], weapon?: string): Promise<{ count: number | null; multi?: true }> {
+  const own = await attackActionCount(sheet, held, weapon);
   const count = block ? multiattackCount(block) : 1;
   return count === null || count > own ? { count, multi: true } : { count: own };
 }
@@ -307,7 +316,7 @@ export async function turnClaim(
   claim.hooks = bonusHooks(modifiersOf(sheet, held)).flatMap(({ feature, hook }) => (opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
   if (manual) return claim;
   claim.cost = {
-    kind: 'attack', ...await attackCountOf(block, sheet, held), light: facts.light, monk: facts.monk,
+    kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk,
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
   };
   return claim;

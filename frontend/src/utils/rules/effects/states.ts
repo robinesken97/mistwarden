@@ -22,7 +22,7 @@
 
 import { currentHpInPlay } from '../../characterHp';
 import type { SourcedModifier } from './evaluate';
-import type { Effect, Modifier, StateEnd, StateTag } from './model';
+import type { Effect, Modifier, StateEnd, StateTag, TurnHook } from './model';
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -43,19 +43,31 @@ export function unconscious(sheet: unknown): boolean {
   return (hp !== null && hp <= 0 && typeof block.maximum === 'number' && block.maximum > 0) || list(rec(sheet).conditions).some((c) => nameKey(c) === 'unconscious');
 }
 
+const INCAPACITATED = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+/** Whether the sheet or the table's effects on its creature say it cannot act: unconscious, or a condition that includes incapacitated. */
+const incapacitated = (sheet: unknown, applied: readonly Effect[]): boolean => unconscious(sheet)
+  || [...list(rec(sheet).conditions).map(nameKey), ...applied.flatMap((e) => (e.off ? [] : e.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition as string] : []))))].some((c) => INCAPACITATED.includes(c));
+/** Whether an effect is a Silence (SRD 5.1): what "silenced" can be read from. */
+export const isSilence = (effect: { name?: unknown }): boolean => nameKey(effect.name) === 'silence';
+
 /**
  * The effect that switches a definition's state on, for `effect.apply` on the holder: named after the feature, with the
- * state's duration and no modifiers of its own (the feature's wait for the state). At 0 hit points the holder's turn start
+ * state's duration and no modifiers of its own (the feature's wait for the state) but its `condition`. At 0 hit points the holder's turn start
  * says that it is over. Undefined for a definition without a state.
  */
 export function stateEffect(definition: Effect): Effect | undefined {
   const { state, name, source, tone } = definition;
   if (!state) return undefined;
+  const hooks: TurnHook[] = [
+    ...(state.ends?.includes('unconscious') ? [{ at: 'turnStart' as const, of: 'target' as const, atZeroHp: true as const, action: { prompt: 'is over, as its holder fell unconscious: end it' } }] : []),
+    ...(state.note ? [{ at: 'turnStart' as const, of: 'target' as const, action: { prompt: state.note } }] : []),
+    ...(state.turnEnd ? [{ at: 'turnEnd' as const, of: 'target' as const, action: { end: true as const } }] : []),
+  ];
   return {
-    name, source: { ...source }, modifiers: [], duration: { ...state.duration },
+    name, source: { ...source }, modifiers: state.condition ? [{ kind: 'condition', condition: state.condition }] : [], duration: { ...state.duration },
     inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }) },
     ...(tone && { tone }),
-    ...(state.ends?.includes('unconscious') && { hooks: [{ at: 'turnStart' as const, of: 'target' as const, atZeroHp: true as const, action: { prompt: 'is over, as its holder fell unconscious: end it' } }] }),
+    ...(hooks.length > 0 && { hooks }),
   };
 }
 
@@ -68,9 +80,13 @@ export function stateEffect(definition: Effect): Effect | undefined {
  */
 export function statesOn({ sheet, applied, defined }: { sheet?: unknown; applied?: readonly Effect[]; defined?: readonly Effect[] }): ReadonlySet<string> {
   const down = unconscious(sheet);
+  const out = incapacitated(sheet, applied ?? []);
+  const silenced = (applied ?? []).some((e) => !e.off && isSilence(e)) || list(rec(sheet).activeEffects).some((e) => isSilence(rec(e)));
   const on = new Set<string>();
   const add = (state: { key?: unknown; ends?: unknown } | undefined) => {
-    if (typeof state?.key === 'string' && !(down && (state.key === RAGE_STATE || list(state.ends).includes('unconscious' satisfies StateEnd)))) on.add(state.key);
+    const ends = (by: StateEnd) => list(state?.ends).includes(by);
+    if (typeof state?.key !== 'string' || (down && (state.key === RAGE_STATE || ends('unconscious'))) || (out && ends('incapacitated')) || (silenced && ends('silenced'))) return;
+    on.add(state.key);
   };
   for (const effect of applied ?? []) if (!effect.off) add(effect.inState);
   for (const raw of list(rec(sheet).activeEffects)) {
@@ -85,7 +101,7 @@ export function statesOn({ sheet, applied, defined }: { sheet?: unknown; applied
 
 /** Whether an effect on a creature is over once that creature is unconscious: a Rage by name, or a state that says so. */
 export const endsUnconscious = (effect: Pick<Effect, 'name' | 'inState'>): boolean =>
-  isRageName(effect.name) || effect.inState?.key === RAGE_STATE || list(effect.inState?.ends).includes('unconscious' satisfies StateEnd);
+  isRageName(effect.name) || effect.inState?.key === RAGE_STATE || list(effect.inState?.ends).some((end) => end === ('unconscious' satisfies StateEnd) || end === ('incapacitated' satisfies StateEnd));
 
 /** Whether every state `when` names is on; other tags are not asked here. */
 export const statesHold = (when: unknown, states: ReadonlySet<string>): boolean =>

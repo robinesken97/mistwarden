@@ -2294,7 +2294,10 @@ describe('two characters with the same axe, one cursed', () => {
         answers[owner].push(refused.map((r) => [r.status, r.body as unknown]));
       }
       await barrier();
-      answers[owner].push(['heard', sentSince(owner, start)]);
+      // The initiative order follows a save in its own time: as many of them, after the rest.
+      const sent = sentSince(owner, start) as Array<[string, ...unknown[]]>;
+      const order = ([event]: [string, ...unknown[]]) => event === 'initiative.state';
+      answers[owner].push(['heard', [...sent.filter((e) => !order(e)), ...sent.filter(order)]]);
     }
     for (const who of WHO) told[who] = [...heard[who]];
   });
@@ -3705,6 +3708,60 @@ describe('a feature\'s state, one hidden and one on a hidden creature', () => {
   it.each(MEMBERS)('%s is sent the shown one alone', (who) => {
     expect(keysOf(who)).toEqual(['shown-stance']);
     expect(JSON.stringify(stated[who])).not.toMatch(/(kept|unseen)-stance/);
+  });
+});
+
+/**
+ * Countercharm from a bard the players are not sent (SRD 5.1; rules/effects/srdFeatures.class.ts): an aura on their own characters
+ * beside it, which they are told of as of any aura from a holder they are not sent: "Aura" from "Unknown". Then the orc performs, in everyone's sight, so what is missing before is meaningful.
+ */
+describe('Countercharm by a hidden bard, and by a creature in sight', () => {
+  const COUNTER = /ountercharm/;
+  const heardThen = {} as Record<Who, string>;
+  const heardOpen = {} as Record<Who, string>;
+  let sheetBefore: Prisma.JsonValue;
+  const performance = { name: 'Countercharm', source: { kind: 'feature', name: 'Countercharm' }, modifiers: [], duration: { rounds: 2 }, inState: { key: 'countercharm', ends: ['incapacitated', 'silenced'] } };
+  const listen = async (into: Record<Who, string>, act: () => Promise<void>) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await act();
+    await barrier();
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of WHO) into[who] = JSON.stringify(heard[who]);
+  };
+  /** The characters the players are sent that stand in the hidden bard's aura. */
+  const reached = () => prisma.activeEffect.count({ where: { campaignId, targetCharacterId: { in: [wizardId, bobPcId] }, effect: { path: ['source', 'kind'], equals: 'area' } } });
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    sheetBefore = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(sheetBefore as object), classes: [{ name: 'Bard', level: 6 }], level: 6, hp: { current: 20, maximum: 20, temporary: 0 }, conditions: [] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await listen(heardThen, async () => {
+      expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect: performance })).toMatchObject({ ok: true });
+      expect(await reached()).toBe(2);
+    });
+    await listen(heardOpen, async () => {
+      expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: { ...performance, name: 'Countercharm (open)' } })).toMatchObject({ ok: true });
+    });
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheetBefore) } });
+  });
+
+  it('the GM is told both', () => {
+    expect(heardThen.gm).toMatch(COUNTER);
+    expect(heardOpen.gm).toMatch(/Countercharm \(open\)/);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of the hidden one, by name, place or effect, and the open one', (who) => {
+    expect(heardThen[who]).not.toMatch(COUNTER);
+    // As every aura: its rows alone, with neither name nor holder.
+    expect(heardThen[who]).toMatch(/"name":"Aura"/);
+    expect(found(heardThen[who], HIDDEN_FORMS)).toEqual([]);
+    expect(heardOpen[who]).toMatch(/Countercharm \(open\)/);
   });
 });
 

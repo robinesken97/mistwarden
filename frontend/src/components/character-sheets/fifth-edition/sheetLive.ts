@@ -13,6 +13,7 @@ import type { MaterialRow, MaterialSpell } from '@/utils/rules/effects/castMater
 import type { ComponentMode } from '@/utils/rules/spellComponents';
 import type { ItemActions } from '@/components/character/useItemActions';
 import type { DamageRollPart, DamageType, HitTraits, Metamagic } from '@/utils/rules/effects';
+import type { WeaponMark } from '@/utils/rules/effects/model';
 
 export interface CastRequest {
   name: string;
@@ -166,6 +167,8 @@ export interface SheetLive {
   items?: ItemActions;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number, seen?: RowSeen) => void;
+  /** The weapon a feature names marked, or its mark taken off (utils/sheetMechanics.ts markWeapon). */
+  markWeapon?: (index: number, name: string, mark: WeaponMark, on: boolean) => void;
   /** Rows of the inventory added, changed or removed (Mistwarden, 5d S6); absent, the sheet offers none of it. False when refused. */
   addItems?: (add: (inventory: FifthEditionInventoryItem[]) => FifthEditionInventoryItem[]) => Promise<boolean>;
   /** `was`: the row as it was opened; only what `edited` changes of it is written. */

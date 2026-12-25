@@ -152,6 +152,19 @@ export function spellClass(data: unknown, spell: AbilitySpell, lists?: Lists): s
   return named[0] ?? (lists ? listedClass(data, casting.map((c) => c.name), { name: spell.name ?? '', classes: lists }) : undefined);
 }
 
+/**
+ * Whether a spell row of the sheet is `className`'s: the class it names, else its choice's. One with an ability of its own (a feat's)
+ * is no class's. A row that says nothing is its only casting class's, else as `spellClass` reads it, else of the class the sheet names.
+ */
+export function isSpellOfClass(data: unknown, spell: AbilitySpell, className: string, lists?: Lists): boolean {
+  if (lower(spell.class)) return same(spell.class, className);
+  if (spell.fromChoice) return same(choiceClass(data, spell.fromChoice.feature), className);
+  if (isKey(spell.ability)) return false;
+  if (castingClasses(data).length < 2) return true;
+  const owner = spellClass(data, spell, lists) ?? rec(rec(data).spellcasting).class;
+  return !lower(owner) || same(owner, className);
+}
+
 /** The sheet with `ability` as its casting ability. */
 function withAbility<T>(data: T, ability: AbilityKey | undefined): T {
   if (!ability || ability === sheetSpellAbility(data)) return data;
