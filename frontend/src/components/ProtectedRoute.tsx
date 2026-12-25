@@ -128,10 +128,10 @@ function BackupCodesLeftBanner({ left, onDismiss }: { left: number; onDismiss: (
   const low = left <= 3;
   let text: React.ReactNode;
   if (left === 0) {
-    text = <>You signed in with your last backup code: make new ones from Backup codes on your {profileLink}.</>;
+    text = <>You signed in with your last backup code: make new ones with New backup codes on your {profileLink}.</>;
   } else if (low) {
     const codes = left === 1 ? '1 backup code is' : `${left} backup codes are`;
-    text = <>You signed in with a backup code. Only {codes} left: make new ones from Backup codes on your {profileLink}.</>;
+    text = <>You signed in with a backup code. Only {codes} left: make new ones with New backup codes on your {profileLink}.</>;
   } else {
     text = <>You signed in with a backup code. {left} backup codes are left.</>;
   }

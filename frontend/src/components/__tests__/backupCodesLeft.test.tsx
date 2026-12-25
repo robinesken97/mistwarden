@@ -99,7 +99,7 @@ describe('after a sign-in with a backup code', () => {
   it('warns when three or fewer are left, and points to where new ones are made', async () => {
     await signInWithBackupCode(2);
 
-    expect(screen.getByRole('status')).toHaveTextContent('You signed in with a backup code. Only 2 backup codes are left: make new ones from Backup codes on your Profile page.');
+    expect(screen.getByRole('status')).toHaveTextContent('You signed in with a backup code. Only 2 backup codes are left: make new ones with New backup codes on your Profile page.');
     expect(screen.getByRole('link', { name: 'Profile page' })).toHaveAttribute('href', '/profile');
   });
 
@@ -114,7 +114,7 @@ describe('after a sign-in with a backup code', () => {
   it('says when none are left', async () => {
     await signInWithBackupCode(0);
 
-    expect(screen.getByRole('status')).toHaveTextContent('You signed in with your last backup code: make new ones from Backup codes on your Profile page.');
+    expect(screen.getByRole('status')).toHaveTextContent('You signed in with your last backup code: make new ones with New backup codes on your Profile page.');
   });
 });
 
