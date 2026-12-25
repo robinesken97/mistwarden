@@ -50,6 +50,8 @@ export interface StepFrameProps {
   finish: string;
   finishing: string;
   busy?: boolean;
+  /** What went wrong: over the footer, where it is always seen. */
+  problem?: ReactNode;
   /** The step is not complete: Next (or the last button) is off. */
   nextDisabled?: boolean;
   onDraft?: () => void;
@@ -83,14 +85,14 @@ const LOW = {
  * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. In a low window `top` and the
  * columns scroll as one, by CSS alone: an on-screen keyboard makes a window low, and a field drawn anew would lose it.
  */
-export function StepColumns({ children, aside, top }: { children: ReactNode; aside?: ReactNode; top?: ReactNode }) {
+export function StepColumns({ children, aside, top, halves }: { children: ReactNode; aside?: ReactNode; top?: ReactNode; /** Two equal columns, not a list beside its detail. */ halves?: boolean }) {
   const phone = useMediaQuery('(max-width: 639px)');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   if (phone) return <Column>{top}{children}{aside}</Column>;
   return (
     <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? 'grid-cols-[minmax(0,1fr)_300px] gap-x-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8' : '', !!top && LOW.columns)}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? (halves ? 'grid-cols-[repeat(2,minmax(0,1fr))] gap-x-6 lg:gap-x-8' : 'grid-cols-[minmax(0,1fr)_300px] gap-x-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8') : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
         {aside && <Column>{aside}</Column>}
       </div>
@@ -110,7 +112,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -192,6 +194,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <h2 ref={heading} tabIndex={-1} data-autofocus className="sr-only">{step.title}</h2>
           <main className="flex min-h-0 flex-1 flex-col px-4">{children}</main>
 
+          {problem && <p role="alert" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-danger-ink">{problem}</p>}
           <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 max-sm:pt-2 max-sm:pb-3 sm:short:py-1.5">
             <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={!previous || busy}
               aria-label={previous ? `Back: ${previous.label}` : 'Back'} onClick={() => onStep(index - 1)}>

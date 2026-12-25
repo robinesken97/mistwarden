@@ -37,20 +37,23 @@ export const rowParts = (parts: Array<string | null | undefined | false>) => {
   return kept.length ? <span className="library-row-parts">{kept.map((p) => <span key={p}>{p}</span>)}</span> : undefined;
 };
 
-/** One ruled row: a press opens `children` below it; `control` stands at its end, beside the press. */
-export function Entry({ lead, title, line, control, children }: {
-  lead: ReactNode; title: string; line?: ReactNode; control?: ReactNode; children?: ReactNode;
+/** One ruled row: a press opens `children` below it; `control` stands at its end, beside the press, `below` stays under it. */
+export function Entry({ lead, title, line, control, children, below, peek }: {
+  lead: ReactNode; title: string; line?: ReactNode; control?: ReactNode; children?: ReactNode; below?: ReactNode;
+  /** The line is the start of what opens: gone while open. */
+  peek?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const shown = open && !!children;
   return (
     <div data-row-item="" data-open={shown ? '' : undefined} className={cn(shown && OPENED)}>
       <div className="flex items-center gap-2">
-        <Row {...BUTTON_ROW} aria-expanded={children ? open : undefined} onClick={() => setOpen(!open)} lead={lead} title={title} line={line}
+        <Row {...BUTTON_ROW} aria-expanded={children ? open : undefined} onClick={() => setOpen(!open)} lead={lead} title={title} line={peek && shown ? undefined : line}
           className="min-w-0 flex-1 text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
         {control}
       </div>
       {shown && <div className="ml-13 flex flex-col items-start gap-2 text-sm leading-5 text-ink-secondary empty:hidden">{children}</div>}
+      {below && <div className="ml-13 pb-3">{below}</div>}
     </div>
   );
 }
@@ -90,7 +93,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
 }
 
 /** A chosen spell: the row as the spell picker draws it; its check takes the pick back. */
-export function SpellEntry({ campaignId, spell, onRemove }: { campaignId: string | null; spell: BuilderSpell; onRemove: () => void }) {
+export function SpellEntry({ campaignId, spell, onRemove, removeLabel = `Remove ${spell.name}`, withLevel }: { campaignId: string | null; spell: BuilderSpell; onRemove: () => void; removeLabel?: string; /** Its level first on the line: a list not grouped by level. */ withLevel?: boolean }) {
   const list = useCampaignSpellsQuery(campaignId, true).data ?? [];
   const row = list.find((s) => s.id === spell.librarySpellId) ?? list.find((s) => s.name.toLowerCase() === spell.name.toLowerCase());
   // A normal action goes without saying; a longer casting time stays in words.
@@ -98,9 +101,9 @@ export function SpellEntry({ campaignId, spell, onRemove }: { campaignId: string
     ? [row.ritual ? 'Ritual' : row.school, row.castingTime && !/^1 action$/i.test(row.castingTime) && row.castingTime, row.range && rangeInBrief(row.range)]
     : [levelInWords(spell.level)];
   return (
-    <Entry title={spell.name} lead={<SymbolDisc {...spellSymbol(row ?? { name: spell.name })} className="size-10" />} line={rowParts(facts)}
+    <Entry title={spell.name} lead={<SymbolDisc {...spellSymbol(row ?? { name: spell.name })} className="size-10" />} line={rowParts(withLevel && row ? [levelInWords(spell.level), ...facts] : facts)}
       control={(
-        <button type="button" onClick={onRemove} aria-label={`Remove ${spell.name}`}
+        <button type="button" onClick={onRemove} aria-label={removeLabel}
           className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-brand-ink hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
           <Check className="size-5" aria-hidden="true" />
         </button>

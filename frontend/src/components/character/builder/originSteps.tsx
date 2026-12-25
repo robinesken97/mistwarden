@@ -25,7 +25,7 @@ import { featureText, type Ability } from '@/utils/levelUp';
 import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
 import { xpText } from '@/utils/sheetMechanics';
 import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
-import { PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
+import { MULTICLASS_PREREQUISITES } from '@/utils/rules/tableRules';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
@@ -37,7 +37,7 @@ export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX
 const terms = (text: string) => text ? <RuleText text={text} /> : undefined;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
-const firstSentence = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
+export const firstSentence = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -76,13 +76,13 @@ export const backgroundDisc = (className = 'size-10') => <SymbolDisc icon={BookO
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
 function primary(row: ClassListRow): Ability[] {
-  const p = PREREQUISITES[row.name.toLowerCase()];
+  const p = MULTICLASS_PREREQUISITES[row.name.toLowerCase()];
   if (p?.any) return [...p.any];
   if (p?.all) return [...p.all];
   return row.progression.spellcastingAbility ? [row.progression.spellcastingAbility] : [];
 }
 
-const abilityWords = (list: readonly Ability[]) => (
+export const abilityWords = (list: readonly Ability[]) => (
   <span className="flex flex-wrap items-center gap-x-4">{list.map((a) => <AbilityWord key={a} ability={a} inherit />)}</span>
 );
 const parts = (list: ReactNode[]) => <span className="library-row-parts">{list.filter(Boolean).map((p, i) => <span key={i}>{p}</span>)}</span>;
@@ -131,8 +131,8 @@ const Detail = ({ label, empty, children }: { label: string; empty: string; chil
 );
 
 // The sketch's calm list here: no lines, a row 20 px, 4 px between rows.
-const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
-const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
+export const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
+export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const [search, setSearch] = useState('');
@@ -216,7 +216,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   );
 }
 
-const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Half caster', third: 'Third caster', pact: 'Pact caster', none: 'None' } as const;
+export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Half caster', third: 'Third caster', pact: 'Pact caster', none: 'None' } as const;
 
 /** The starting level: minus, the number, plus, and what the level is worth. */
 function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
