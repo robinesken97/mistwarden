@@ -27,6 +27,9 @@ import authRoutes from './routes/auth';
 import campaignRoutes from './routes/campaigns';
 import campaignMacroRoutes from './routes/campaignMacros';
 import campaignXpRoutes from './routes/campaignXp';
+import campaignLootRoutes from './routes/campaignLoot';
+import campaignLibraryTableRoutes from './routes/campaignLibraryTables';
+import adminLibraryTableRoutes from './routes/adminLibraryTables';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import campaignGalleryRoutes from './routes/campaignGallery';
 import campaignPlaylistRoutes from './routes/campaignPlaylists';
@@ -262,11 +265,14 @@ export function createApp(options: AppOptions): express.Express {
   // Admin panel (requires ADMIN platform role)
   app.use('/api/admin', adminRoutes);
   app.use('/api/admin', adminStorageRoutes);
+  app.use('/api/admin/library-tables', adminLibraryTableRoutes);
 
   // Campaigns
   app.use('/api/campaigns', campaignRoutes);
   app.use('/api/campaigns', campaignMacroRoutes);
   app.use('/api/campaigns/:campaignId/xp', campaignXpRoutes);
+  app.use('/api/campaigns/:campaignId/loot', campaignLootRoutes);
+  app.use('/api/campaigns/:campaignId/library-tables', campaignLibraryTableRoutes);
   app.use('/api/campaigns', campaignDocumentRoutes);
   app.use('/api/campaigns', campaignGalleryRoutes);
   app.use('/api/campaigns', campaignPlaylistRoutes);

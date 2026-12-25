@@ -7,7 +7,7 @@
 
 import type { z } from 'zod';
 import { DiceParserError, parseDiceExpression, rollDice, type DiceRoll } from '../utils/dice-parser';
-import { MAX_ROW_BOUND, type TableRowSchema } from '../validators/randomTables';
+import { MAX_ROW_BOUND, type Amount, type Coin, type LibraryRef, type RowGives, type TableRowSchema } from '../validators/randomTables';
 
 export interface TableRow {
   from: number;
@@ -15,6 +15,10 @@ export interface TableRow {
   text: string;
   /** Another table of the same campaign that this row rolls on. */
   tableId?: string;
+  /** Or a table of the instance's library, by its source and key: it stays named while no such table is stored. */
+  libraryTable?: LibraryRef;
+  /** What the row gives beside its text. */
+  gives?: RowGives;
 }
 
 export type TableRowInput = z.infer<typeof TableRowSchema>;
@@ -24,10 +28,20 @@ export interface StoredTable {
   name: string;
   die: string;
   rows: TableRow[];
+  /** A library table's own reference. */
+  library?: LibraryRef;
 }
 
 /** The most tables one roll goes through, the first included; this ends a loop between tables. */
 export const MAX_TABLE_DEPTH = 5;
+/** The most rolls on tables one result takes, and the most different items, and creatures, it holds. */
+export const MAX_TABLE_ROLLS = 100;
+export const MAX_RESULT_ITEMS = 100;
+/** The most the rows of a table that gives something take as JSON, so that a campaign's tables fit its archive. */
+export const MAX_ROWS_BYTES = 90_000;
+
+/** A roll over one of the limits: refused as a whole. */
+export class TableLimitError extends Error {}
 
 type Checked<T> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -109,6 +123,43 @@ export function weightedRows<T extends { weight: number }>(die: string, min: num
   };
 }
 
+/** Why an amount cannot be rolled, or null. */
+const amountError = (amount: Amount | undefined): string | null => {
+  if (typeof amount !== 'string') return null;
+  const range = totalRange(amount);
+  return range.ok ? null : range.error;
+};
+
+/** Why what a row gives cannot be rolled, or null. */
+function givesError(row: Pick<TableRowInput, 'text' | 'gives'>): string | null {
+  const { coins = [], rolls = [], items = [], creatures = [] } = row.gives ?? {};
+  const error = [...coins.map((c) => c.dice), ...[...rolls, ...items, ...creatures].map((part) => part.count)].map(amountError).find((e) => e !== null);
+  return error ? `The row "${row.text}": ${error}` : null;
+}
+
+/** The library tables a table's rows name. */
+export const libraryRefs = (rows: readonly TableRow[]): LibraryRef[] =>
+  rows.flatMap((row) => [...(row.libraryTable ? [row.libraryTable] : []), ...(row.gives?.rolls ?? []).flatMap((r) => (r.libraryTable ? [r.libraryTable] : []))]);
+/** The campaign's tables a table's rows name, by id. */
+export const tableIds = (rows: readonly TableRow[]): string[] =>
+  rows.flatMap((row) => [...(row.tableId ? [row.tableId] : []), ...(row.gives?.rolls ?? []).flatMap((r) => (r.tableId ? [r.tableId] : []))]);
+export const refKey = ({ source, key }: LibraryRef): string => `${source}/${key}`;
+
+/** The rows with each tableId as `to` turns it; one it answers undefined for is taken off, and a further roll on it with it. */
+export function mapTableIds(rows: readonly TableRow[], to: (id: string) => string | undefined): TableRow[] {
+  return rows.map(({ tableId, gives, ...row }) => {
+    const named = tableId ? to(tableId) : undefined;
+    const { rolls, ...parts } = gives ?? {};
+    const kept = (rolls ?? []).flatMap((r) => {
+      if (!r.tableId) return [r];
+      const id = to(r.tableId);
+      return id ? [{ ...r, tableId: id }] : [];
+    });
+    const given = { ...parts, ...(kept.length && { rolls: kept }) };
+    return { ...row, ...(named && { tableId: named }), ...(Object.keys(given).length && { gives: given }) };
+  });
+}
+
 /** A table's rows as they are stored, lowest first, or why the die and rows cannot be. */
 export function prepareRows(die: string, input: readonly TableRowInput[]): Checked<{ rows: TableRow[]; min: number; max: number }> {
   const range = totalRange(die);
@@ -127,10 +178,14 @@ export function prepareRows(die: string, input: readonly TableRowInput[]): Check
     ranged = input;
   }
   const rows: TableRow[] = [];
-  for (const { from, to, text, tableId } of ranged) {
+  for (const { from, to, text, tableId, libraryTable, gives } of ranged) {
     if (from === undefined || to === undefined) return { ok: false, error: 'Every row needs a from and a to, or a weight' };
-    rows.push({ from, to, text, ...(tableId ? { tableId } : {}) });
+    if (tableId && libraryTable) return { ok: false, error: `The row "${text}" names two tables: give it a tableId or a libraryTable` };
+    const refused = givesError({ text, gives });
+    if (refused) return { ok: false, error: refused };
+    rows.push({ from, to, text, ...(tableId ? { tableId } : {}), ...(libraryTable ? { libraryTable } : {}), ...(gives ? { gives } : {}) });
   }
+  if (rows.some((row) => row.gives) && Buffer.byteLength(JSON.stringify(rows)) > MAX_ROWS_BYTES) return { ok: false, error: `The rows are too large together: at most ${MAX_ROWS_BYTES.toLocaleString('en-US')} bytes` };
   const error = coverageError(die, min, max, rows);
   return error ? { ok: false, error } : { ok: true, rows: rows.sort((a, b) => a.from - b.from), min, max };
 }
@@ -192,13 +247,35 @@ export interface TableStep {
   /** With the dice in it rolled. */
   result: string;
   dice: TextRoll[];
+  /** The library table's reference, where it was one. */
+  library?: LibraryRef;
+  /** What the row gave, its amounts rolled; `rolls` are how often it went on to a further table. */
+  given?: {
+    coins?: Array<{ coin: Coin; amount: number }>;
+    items?: RolledItem[];
+    creatures?: RolledCreature[];
+    rolls?: Array<{ count: number; tableId?: string; libraryTable?: LibraryRef }>;
+  };
 }
+
+export interface RolledItem { name: string; count: number; /** In gold pieces, of an item that is not the library's. */ value?: number }
+export interface RolledCreature { name: string; count: number }
 
 export interface TableResult {
   steps: TableStep[];
   /** The last row named a further table, which the depth limit left unrolled. */
   truncated: boolean;
+  /** What the rows gave together; each left out where there is none. */
+  coins?: Partial<Record<Coin, number>>;
+  items?: RolledItem[];
+  creatures?: RolledCreature[];
+  /** Library tables a row named that are not stored: nothing was rolled there. */
+  missing?: LibraryRef[];
 }
+
+/** An amount rolled, never below 0. */
+const rollAmount = (amount: Amount | undefined, random: () => number): number =>
+  amount === undefined ? 1 : typeof amount === 'number' ? amount : Math.max(0, rollDice(amount, random).total);
 
 /**
  * Roll on the table `tableId`, and on each table a rolled row names, at most
@@ -206,15 +283,79 @@ export interface TableResult {
  * that is not among them ends the roll there.
  */
 export function rollOnTables(tables: ReadonlyMap<string, StoredTable>, tableId: string, random: () => number = Math.random): TableResult {
+  const table = tables.get(tableId);
+  return table ? rollFrom(table, tables, new Map(), random) : { steps: [], truncated: false };
+}
+
+/**
+ * Roll on `start` and on what its rows name: the next table (tableId, of
+ * `tables`, or libraryTable, of `library` by refKey), and the further rolls
+ * they give. A chain of tableIds ends at MAX_TABLE_DEPTH, truncated; past it
+ * by any other way, or over the rolls or items of one result, the whole roll
+ * is refused (TableLimitError).
+ */
+export function rollFrom(start: StoredTable, tables: ReadonlyMap<string, StoredTable>, library: ReadonlyMap<string, StoredTable>, random: () => number = Math.random): TableResult {
   const steps: TableStep[] = [];
-  let table = tables.get(tableId);
-  while (table && steps.length < MAX_TABLE_DEPTH) {
+  let truncated = false;
+  const coins = new Map<Coin, number>();
+  const items = new Map<string, RolledItem>();
+  const creatures = new Map<string, RolledCreature>();
+  const missing = new Map<string, LibraryRef>();
+  const add = <T extends { count: number }>(to: Map<string, T>, key: string, part: T, what: string) => {
+    if (part.count === 0) return;
+    const held = to.get(key);
+    if (!held && to.size >= MAX_RESULT_ITEMS) throw new TableLimitError(`The result would hold more than ${MAX_RESULT_ITEMS} different ${what}`);
+    to.set(key, held ? { ...held, count: held.count + part.count } : { ...part });
+  };
+  const inLibrary = (ref: LibraryRef): StoredTable | undefined => {
+    const table = library.get(refKey(ref));
+    if (!table) missing.set(refKey(ref), ref);
+    return table;
+  };
+  const deeper = (depth: number): number => {
+    if (depth >= MAX_TABLE_DEPTH) throw new TableLimitError(`The tables lead on to each other more than ${MAX_TABLE_DEPTH} deep`);
+    return depth + 1;
+  };
+
+  const roll = (table: StoredTable, depth: number): void => {
+    if (steps.length >= MAX_TABLE_ROLLS) throw new TableLimitError(`The result would take more than ${MAX_TABLE_ROLLS} rolls on tables`);
     const { total, rolls } = rollDice(table.die, random);
     const row = table.rows.find((r) => total >= r.from && total <= r.to);
-    if (!row) break;
+    if (!row) return;
     const { text, dice } = rollTextDice(row.text, random);
-    steps.push({ tableId: table.id, tableName: table.name, die: table.die, roll: total, rolls, from: row.from, to: row.to, text: row.text, result: text, dice });
-    table = row.tableId ? tables.get(row.tableId) : undefined;
-  }
-  return { steps, truncated: table !== undefined };
+    const step: TableStep = { tableId: table.id, tableName: table.name, die: table.die, roll: total, rolls, from: row.from, to: row.to, text: row.text, result: text, dice, ...(table.library && { library: table.library }) };
+    steps.push(step);
+    if (row.gives) {
+      const { gives } = row;
+      step.given = {
+        ...(gives.coins && { coins: gives.coins.map((c) => ({ coin: c.coin, amount: rollAmount(c.dice, random) * (c.times ?? 1) })) }),
+        ...(gives.items && { items: gives.items.map((i) => ({ name: i.name, count: rollAmount(i.count, random), ...(i.value !== undefined && { value: i.value }) })) }),
+        ...(gives.creatures && { creatures: gives.creatures.map((c) => ({ name: c.name, count: rollAmount(c.count, random) })) }),
+        ...(gives.rolls && { rolls: gives.rolls.map((r) => ({ ...r, count: rollAmount(r.count, random) })) }),
+      };
+      for (const c of step.given.coins ?? []) if (c.amount > 0) coins.set(c.coin, (coins.get(c.coin) ?? 0) + c.amount);
+      for (const i of step.given.items ?? []) add(items, `${i.name.toLowerCase()}\n${i.value ?? ''}`, i, 'items');
+      for (const c of step.given.creatures ?? []) add(creatures, c.name.toLowerCase(), c, 'creatures');
+      for (const r of step.given.rolls ?? []) {
+        const next = r.libraryTable ? inLibrary(r.libraryTable) : tables.get(r.tableId!);
+        if (next) for (let n = 0; n < r.count; n++) roll(next, deeper(depth));
+      }
+    }
+    if (row.libraryTable) {
+      const next = inLibrary(row.libraryTable);
+      if (next) roll(next, deeper(depth));
+    } else if (row.tableId) {
+      const next = tables.get(row.tableId);
+      if (next && depth >= MAX_TABLE_DEPTH) truncated = true;
+      else if (next) roll(next, depth + 1);
+    }
+  };
+  roll(start, 1);
+  return {
+    steps, truncated,
+    ...(coins.size && { coins: Object.fromEntries(coins) }),
+    ...(items.size && { items: [...items.values()] }),
+    ...(creatures.size && { creatures: [...creatures.values()] }),
+    ...(missing.size && { missing: [...missing.values()] }),
+  };
 }

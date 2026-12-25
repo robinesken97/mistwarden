@@ -732,7 +732,27 @@ The DM's alone (`403` for players and spectators). Writes and rolls share the ta
 | `DELETE /api/campaigns/:campaignId/tables/:tableId` | | `204` |
 | `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share? }` | `200 { steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat |
 
-A campaign export carries the tables.
+A row may also name `libraryTable: { source, key }`, a table of the instance's library, in place of `tableId`, and may have `gives`, with 1 to 10 things in all:
+
+- `coins`: `{ dice, times?, coin }`, such as `{ dice: '2d10', times: 10, coin: 'gp' }`
+- `rolls`: `{ count, tableId }` or `{ count, libraryTable }`, further rolls on a table
+- `items`: `{ name, count? }`, looked up in the campaign's Item Library when rolled, or `{ name, count?, value }`, an item of its own worth `value` gp
+- `creatures`: `{ name, count? }`, looked up in the creature library
+
+An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) and `missing`, the library tables that are not stored; each only where there is any. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
+
+A campaign export carries the tables with all of this, and leaves the library's own tables out: a row that names one keeps the name.
+
+**The library's tables.** An administrator stores them; the app ships none. All but the first route are the DM's alone, and the rolls, copies and gifts share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, … }`; the list replaces the source's tables, and `400` stores nothing. Administrators only |
+| `GET /api/campaigns/:campaignId/library-tables` | | `200 { tables }`, without rows, of the sources the campaign lists |
+| `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
+| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds }`; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift) |
 
 ### Your own playlists
 

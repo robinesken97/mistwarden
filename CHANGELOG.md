@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (library tables and treasure, server only)
+- An administrator can store random tables under a library source. Every DM can roll them, copy them into a campaign and name them in the rows of the campaign's own tables. The app ships none. No screen uses it yet.
+- A table's row can give coins, items, creatures and further rolls. The result sums them, links what the campaign's library has, and the DM can give coins and items to several characters at once.
+
 ### Added (lairs and lore of imported creatures)
 - The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
 

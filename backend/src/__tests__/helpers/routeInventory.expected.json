@@ -463,6 +463,15 @@
       ]
     },
     {
+      "method": "PUT",
+      "path": "/api/admin/library-tables",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/left",
       "handlers": [
@@ -1112,6 +1121,59 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/loot/give",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/library-tables",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/library-tables/:source/:key",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/library-tables/:source/:key/roll",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/library-tables/:source/:key/copy",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -2995,6 +3057,11 @@
     },
     {
       "name": "router",
+      "path": "/api/admin/library-tables",
+      "route": false
+    },
+    {
+      "name": "router",
       "path": "/api/campaigns",
       "route": false
     },
@@ -3006,6 +3073,16 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/xp",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/loot",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/library-tables",
       "route": false
     },
     {

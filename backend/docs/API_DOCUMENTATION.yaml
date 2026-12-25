@@ -4580,6 +4580,192 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/library-tables:
+    get:
+      tags:
+        - Campaigns
+      summary: List the library's random tables
+      description: |
+        GM only: the tables an administrator stored, of the sources the campaign lists,
+        without their rows.
+      operationId: listLibraryTables
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The tables.
+          content:
+            application/json:
+              schema: { type: object, properties: { tables: { type: array, items: { $ref: '#/components/schemas/LibraryTable' } } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/library-tables/{source}/{key}:
+    get:
+      tags:
+        - Campaigns
+      summary: Read a library table with its rows
+      description: |
+        GM only, whether the campaign lists the source or not.
+      operationId: getLibraryTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - { name: source, in: path, required: true, description: 'The source''s tag, custom:<tag>.', schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The table.
+          content:
+            application/json:
+              schema: { type: object, properties: { table: { $ref: '#/components/schemas/LibraryTable' } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/library-tables/{source}/{key}/roll:
+    post:
+      tags:
+        - Campaigns
+      summary: Roll on a library table
+      description: |
+        GM only, as a roll on a campaign's table.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: rollLibraryTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - { name: source, in: path, required: true, description: 'The source''s tag, custom:<tag>.', schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                share: { type: boolean }
+      responses:
+        '200':
+          description: The roll.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RandomTableRoll' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/library-tables/{source}/{key}/copy:
+    post:
+      tags:
+        - Campaigns
+      summary: Copy a library table into the campaign
+      description: |
+        GM only. The copy is a table of the campaign's own.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: copyLibraryTable
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - { name: source, in: path, required: true, description: 'The source''s tag, custom:<tag>.', schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: The new table.
+          content:
+            application/json:
+              schema: { type: object, properties: { table: { $ref: '#/components/schemas/RandomTable' } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/loot/give:
+    post:
+      tags:
+        - Campaigns
+      summary: Give coins and items to several characters
+      description: |
+        GM only. Every sheet in one transaction, or none. The same `requestId` sent again
+        within an hour gives nothing more (kept in memory); with another gift it is 409.
+        Each changed sheet goes out as `character.updated`.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: giveLoot
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, gives]
+              properties:
+                requestId: { type: string, maxLength: 100 }
+                gives:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [characterId]
+                    properties:
+                      characterId: { type: string }
+                      coins: { type: object, description: 'Any of cp, sp, ep, gp and pp, whole numbers.' }
+                      items: { type: array, maxItems: 100, items: { type: object }, description: '`{ itemId, quantity?, bonus?, baseItemId? }` from the Item Library, or `{ name, quantity?, value? }`.' }
+      responses:
+        '200':
+          description: `message` and `characterIds`.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: That requestId was used for another gift
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/tables:
     get:
       tags:
@@ -4725,6 +4911,8 @@ paths:
       summary: Roll on a random table
       description: |
         GM only. A row that names another table rolls on it too, five tables in all.
+        A result over 100 rolls, 100 different items or five tables deep by what rows
+        give or by library tables is refused with 400.
         Dice in a row's text are rolled. Without `share` the result is in this answer
         alone: nothing is stored or sent over the socket. `share: true` sends the
         rolled texts (no table name) as a chat message of the GM's, under the chat
@@ -17783,6 +17971,46 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/admin/library-tables:
+    put:
+      tags:
+        - Admin
+      summary: Store the random tables of a library source
+      description: |
+        Administrator only. The list replaces every table of the source: one left out is
+        deleted, and an empty list deletes them all. Everything is checked first; one wrong
+        table refuses the whole request. `dryRun` answers the counts and stores nothing.
+      operationId: storeLibraryTables
+      security:
+        - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceTag, edition, tables]
+              properties:
+                sourceTag: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,31}$' }
+                edition: { type: string, enum: ['2014', '2024'] }
+                name: { type: string, maxLength: 100 }
+                dryRun: { type: boolean }
+                tables:
+                  type: array
+                  maxItems: 100
+                  description: Each a RandomTableInput with a `key`, whose rows name library tables only.
+                  items: { type: object }
+      responses:
+        '200':
+          description: `sourceTag`, `source`, `edition`, `dryRun`, `counts` (`imported`, `updated`, `unchanged`, `deleted`) and `missing`, the references that lead to no stored table.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/admin/library:
     get:
       tags: [Admin]
@@ -17792,7 +18020,7 @@ paths:
         and each imported book, `custom:<tag>`) with its `name` (null until
         set), `edition`, `builtIn`, `importedAt` and `counts` of the server's
         rows per kind (creatures, spells, items, classes, subclasses,
-        species, backgrounds, feats); and `duplicates`: each name two or more
+        species, backgrounds, feats, tables); and `duplicates`: each name two or more
         sources of one kind share, with `sources` and the ones a list
         `shown` (for classes, subclasses, species, backgrounds and feats the
         book's over the SRD's; creatures, spells and items list each).
@@ -17857,7 +18085,7 @@ paths:
       description: >-
         **Platform admins only** (Mistwarden). Deletes, in one transaction,
         every server row (no campaign's) of the source across creatures,
-        spells, items, classes, subclasses, species, backgrounds and feats,
+        spells, items, classes, subclasses, species, backgrounds, feats and random tables,
         the source itself and the campaigns' choices for it. As the per-kind
         `…/imported/{sourceTag}` deletes do: a sheet or token keeps what it
         copied, its link to a deleted row finds nothing, and a campaign's
@@ -17869,7 +18097,7 @@ paths:
         - cookieAuth: []
       responses:
         '200':
-          description: '`{ tag, deleted: { creatures, spells, items, classes, subclasses, species, backgrounds, feats } }`'
+          description: '`{ tag, deleted: { creatures, spells, items, classes, subclasses, species, backgrounds, feats, tables } }`'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -19726,6 +19954,18 @@ components:
               weight: { type: integer, minimum: 1 }
               text: { type: string, minLength: 1, maxLength: 300 }
               tableId: { type: string, format: uuid, nullable: true }
+              libraryTable: { type: object, nullable: true, description: 'A table of the library to roll on next, in place of tableId: `{ source, key }`.' }
+              gives: { type: object, nullable: true, description: 'What the row gives, 1 to 10 things: `coins` (`{ dice, times?, coin }`), `rolls` (`{ count, tableId | libraryTable }`), `items` (`{ name, count?, value? }`) and `creatures` (`{ name, count? }`). An amount is dice or a whole number.' }
+    LibraryTable:
+      type: object
+      properties:
+        source: { type: string, example: 'custom:my-book' }
+        key: { type: string }
+        name: { type: string }
+        die: { type: string }
+        min: { type: integer }
+        max: { type: integer }
+        rows: { type: array, items: { $ref: '#/components/schemas/RandomTableRow' }, description: 'Left out of the list.' }
     RandomTableRoll:
       type: object
       properties:
@@ -19745,6 +19985,10 @@ components:
               result: { type: string, description: 'With its dice rolled.' }
               dice: { type: array, items: { type: object } }
         truncated: { type: boolean, description: 'The depth limit left a further table unrolled.' }
+        coins: { type: object, description: 'What the rows gave, summed by kind of coin; this and the three below only where there is any.' }
+        items: { type: array, items: { type: object }, description: '`{ name, count, value?, itemId? }`; `itemId` where the campaign''s Item Library has the name.' }
+        creatures: { type: array, items: { type: object }, description: '`{ name, count, creatureId?, challengeRating? }`' }
+        missing: { type: array, items: { type: object }, description: 'Library tables a row named that are not stored.' }
         shared: { type: boolean }
         shareError: { type: string, description: 'Why the chat message was refused.' }
     InitiativeState:

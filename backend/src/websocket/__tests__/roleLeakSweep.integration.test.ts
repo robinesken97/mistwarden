@@ -1203,6 +1203,69 @@ describe('a roll on the DM\'s random table', () => {
 });
 
 /**
+ * A library table rolled by the DM and what it gave put on a player's and an NPC's sheet (services/libraryTables.ts,
+ * loot.ts): no member is sent a table, a roll or a creature of it, only the changed sheets each of them reads.
+ */
+describe('a library table, its roll and the gift of it', () => {
+  const SOURCE = `custom:sweep-${runId}`;
+  const TABLE = `Hoard table ${runId}`;
+  const TEXT = `Chest of ${runId}`;
+  const GEM = `Blue stone ${runId}`;
+  const SECRETS = new RegExp([SOURCE, TABLE, TEXT, `Beast of ${runId}`].join('|'));
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const refused = {} as Record<Member, Array<{ status: number; body: unknown }>>;
+  const before = new Map<string, Prisma.JsonValue>();
+  let rolled: Record<string, unknown>;
+
+  beforeAll(async () => {
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    for (const id of [wizardId, npcId]) before.set(id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data);
+    await prisma.libraryTable.create({ data: { source: SOURCE, key: 'hoard', name: TABLE, die: 'd10', rows: [{ from: 1, to: 10, text: TEXT, gives: { coins: [{ dice: 10, coin: 'gp' }], items: [{ name: GEM, value: 10 }], creatures: [{ name: `Beast of ${runId}` }] } }] } });
+    const url = (rest: string) => `/api/campaigns/${campaignId}${rest}`;
+    const table = `/library-tables/${encodeURIComponent(SOURCE)}/hoard`;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await agents.gm.get(url('/library-tables'))).status).toBe(200);
+    const res = await agents.gm.post(url(`${table}/roll`)).send({});
+    expect(res.status).toBe(200);
+    rolled = res.body;
+    const gives = [wizardId, npcId].map((characterId) => ({ characterId, coins: { gp: 10 }, items: [{ name: GEM, value: 10 }] }));
+    expect((await agents.gm.post(url('/loot/give')).send({ requestId: `gift-${runId}`, gives })).status).toBe(200);
+    for (const who of MEMBERS) {
+      refused[who] = [
+        await agents[who].get(url('/library-tables')), await agents[who].get(url(table)), await agents[who].post(url(`${table}/roll`)).send({ share: true }),
+        await agents[who].post(url(`${table}/copy`)).send({}), await agents[who].post(url('/loot/give')).send({ requestId: 'theirs', gives }),
+      ];
+    }
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    for (const [id, data] of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.libraryTable.deleteMany({ where: { source: SOURCE } });
+  });
+
+  it('answers the DM with all of it, so its absence below is meaningful', () => {
+    expect(rolled).toMatchObject({ steps: [{ tableName: TABLE, result: TEXT }], coins: { gp: 10 }, items: [{ name: GEM }], creatures: [{ name: `Beast of ${runId}` }] });
+    expect(live.gm.filter(([e]) => e === 'character.updated')).toHaveLength(2);
+  });
+
+  it.each(MEMBERS)('%s is refused each route, and is sent the PC\'s sheet alone', (who) => {
+    expect(refused[who].map((r) => r.status)).toEqual([403, 403, 403, 403, 403]);
+    const text = JSON.stringify([live[who], refused[who].map((r) => r.body)]);
+    expect(text).not.toMatch(SECRETS);
+    expect(text).not.toContain(npcId);
+    // The order goes out again after any change of a combatant's sheet.
+    const events = live[who].filter(([e]) => e !== 'dice.rolled' && e !== 'initiative.state');
+    expect(events.map(([e, p]) => [e, (p as { characterId: string }).characterId])).toEqual([['character.updated', wizardId]]);
+  });
+});
+
+/**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. Only the
  * owner and the GM may revert it (`canRevert`); a member who sees only the NPC's token learns nothing of its form.
