@@ -2488,6 +2488,81 @@ describe('the round and turn a roll carries', () => {
 });
 
 /**
+ * A hidden creature sneaks up on the players (services/stealth.ts): the GM rolls its Stealth, compares it and asks who is
+ * surprised. No member is sent anything of it, live, in an answer, in the history or in the players' AI summary; Alice's own
+ * Stealth is hers and the GM's.
+ */
+describe('the Stealth of a hidden creature near the players', () => {
+  const made4 = { hidden: '', alice: '' };
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  type Hidden = { tokenId: string; opponents: Array<{ tokenId: string; passive: number | null }> };
+  let compared: Reply & { hidden?: Hidden[] };
+  let suggested: Reply & { surprised?: string[]; unknown?: string[] };
+  let before: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null });
+    setState(campaignId, { ...before, combatants: ['pc', 'bob', HIDDEN_TOKEN].map(place) });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const roll = async (who: Who, tokenId: string) => {
+      const answer = await ask(who, 'stealth.roll', { tokenId }) as Reply & { rollId?: string };
+      expect(answer).toMatchObject({ ok: true });
+      return answer.rollId!;
+    };
+    made4.hidden = await roll('gm', HIDDEN_TOKEN);
+    made4.alice = await roll('alice', 'pc');
+    compared = await ask('gm', 'stealth.compare', {}) as typeof compared;
+    suggested = await ask('gm', 'surprise.suggest', {}) as typeof suggested;
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await ask('gm', 'stealth.clear', {});
+    setState(campaignId, before);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  const rollsIn = (who: Who) => live[who].filter(([e]) => e.startsWith('dice.rolled')).map(([, p]) => (p as { id: string }).id).filter((id) => Object.values(made4).includes(id));
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(rollsIn('gm').sort()).toEqual(Object.values(made4).sort());
+    expect(JSON.stringify(live.gm)).toContain(HIDDEN_TOKEN);
+    expect(compared.hidden!.find((h) => h.tokenId === HIDDEN_TOKEN)!.opponents).toEqual([
+      expect.objectContaining({ tokenId: 'pc', passive: 11 }), expect.objectContaining({ tokenId: 'bob', passive: 11 }),
+    ]);
+    expect(suggested).toMatchObject({ ok: true, unknown: [] });
+  });
+
+  it.each(MEMBERS)('%s is sent nothing but the barrier, and Alice her own total', (who) => {
+    const rest = live[who].filter(([e, p]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')));
+    expect(rest.map(([e]) => e).sort()).toEqual(who === 'alice' ? ['ack:stealth.roll', 'dice.rolled'] : []);
+    expect(rollsIn(who)).toEqual(who === 'alice' ? [made4.alice] : []);
+    if (who === 'alice') expect(paths(rest.find(([e]) => e === 'ack:stealth.roll')![1]).sort()).toEqual(['ok', 'rollId', 'tokenId', 'total']);
+    expect(found(JSON.stringify(live[who]), HIDDEN_FORMS)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s reads no roll of it in the history or the AI summary', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const body = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ id: string }> };
+    expect(body.rolls.map((r) => r.id).filter((id) => Object.values(made4).includes(id))).toEqual(who === 'alice' ? [made4.alice] : []);
+    expect(found(await visibleLog(campaignId, ids[who], false, new Date(0), new Date()), HIDDEN_FORMS)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s asking is refused in the same words whether the creature is there or not', async (who) => {
+    for (const event of ['stealth.roll', 'stealth.clear']) {
+      const there = await ask(who, event, { tokenId: HIDDEN_TOKEN });
+      expect(there.ok).toBe(false);
+      expect(await ask(who, event, { tokenId: `nobody-${runId}` })).toEqual(there);
+    }
+    for (const event of ['stealth.compare', 'surprise.suggest']) expect(await ask(who, event, {})).toEqual({ ok: false, error: expect.stringMatching(/^Only the DM/) });
+  });
+});
+
+/**
  * The mode arrow (`roll.mode`, #470): an attack rolled as 2d20kh1. It is part of the roll, so it goes only where the roll
  * goes: the GM, and each member who is sent the event (the actor masked for those sent the target only); a secret event
  * (the GM's and the actor's controller's alone) reaches no member. A copy with a `mode` but no roll total is a leak.
