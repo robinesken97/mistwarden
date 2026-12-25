@@ -13,6 +13,8 @@
  * ("aware of it", "of the dragon's choice"), comes back as `unread` text for
  * the DM to judge. Never a guess.
  *
+ * `when` marks the entries that act by themselves at a moment (services/monsterTraits.ts runs a trait's).
+ *
  * An attack's extra damage ("plus 7 (2d6) fire damage") is given here and is
  * also one of the sheet row's `damageParts` (rules/transform.ts formAttacks):
  * whoever runs the riders must not roll it twice.
@@ -59,6 +61,14 @@ export interface CreatureRider {
   /** Where breaking free is a check of one ability (a web), not a grapple escape. */
   escapeAbility?: AbilityKey;
   hpMaxReduction?: { by: 'damageTaken'; type?: DamageType; until?: 'longRest' | 'manual'; diesAtZero?: true };
+  /** The moment the save is asked: as a creature's turn starts in the area (Stench, a gaze), or as the creature whose entry this is dies (Death Burst). */
+  when?: 'turnStart' | 'death';
+  /** With `when`: the creature may force the save, or not (a gaze). */
+  forces?: true;
+  /** With `when`: what must hold besides, in the text's words, for the DM to judge; each stands in `unread` too. */
+  provisos?: string[];
+  /** With `when`: a creature that succeeds is safe from this entry of this creature that many rounds. */
+  immuneRounds?: number;
 }
 
 export interface RidersRead { riders: CreatureRider[]; unread: string[] }
@@ -163,12 +173,17 @@ function readPart(name: string, text: string): RidersRead {
     Object.assign(d.rider, fields);
     d.from.push(sentence);
   };
-  const leftOver = (...parts: Array<string | undefined>): void => {
-    for (const p of parts) {
-      const clause = p?.replace(/^[\s,]+(?:and )?/, '').replace(/\.$/, '').trim();
-      if (clause) unread.push(clause);
-    }
+  const leftOver = (...parts: Array<string | undefined>): string[] => {
+    const clauses = parts.flatMap((p) => p?.replace(/^[\s,]+(?:and )?/, '').replace(/\.$/, '').trim() || []);
+    unread.push(...clauses);
+    return clauses;
   };
+  /** The save just drafted is asked at this moment, with what the DM judges of it. */
+  const markWhen = (when: NonNullable<CreatureRider['when']>, provisos: string[], forces = false): void => {
+    Object.assign(drafts[drafts.length - 1].rider, { when, ...(forces && { forces }), ...(provisos.length > 0 && { provisos }) });
+  };
+  /** "When the mephit dies, it explodes ...": the saves after it are asked as it dies. `said` until one is. */
+  let dying: { said: string | null } | null = null;
 
   /** The save of an area or of one target, with what failing it gives. */
   const saveDraft = (sentence: string, ability: string, dc: string, rest: string, fields: Partial<CreatureRider>): boolean => {
@@ -201,8 +216,16 @@ function readPart(name: string, text: string): RidersRead {
 
   let conditional = false;
   const readSentence = (sentence: string): boolean => {
-    const s = sentence.replace(/\.$/, '');
+    let s = sentence.replace(/\.$/, '');
     let m: RegExpExecArray | null;
+
+    // ── The moment of its death, alone or ahead of the save ("When the balor dies, it explodes, and each creature ...") ──
+    m = /^When the [a-z' -]+? dies, it explodes(?: in an? [a-z ]+)?(?:$|, and (each creature .*)$)/i.exec(s);
+    if (m) {
+      dying = { said: m[1] ? null : sentence };
+      if (!m[1]) return true;
+      s = capital(m[1].slice(0, 4)) + m[1].slice(4);
+    }
 
     // ── An area's shape, ahead of the sentence that asks the save ──
     if ((/^The [a-z' -]+? (?:exhales|spits) /i.test(s) || /^An? \d+-foot(?:-radius cloud| radius of) .* extends out from /i.test(s)) && !/\bDC\b/.test(s)) {
@@ -232,7 +255,13 @@ function readPart(name: string, text: string): RidersRead {
         area.used = true;
         drafts[drafts.length - 1].from.push(area.sentence);
       }
-      leftOver(choice, hostile, turnStart, extra?.replace(/(?: and)? that isn't an? [a-z]+/i, ''), unless);
+      const provisos = leftOver(choice, hostile, extra?.replace(/(?: and)? that isn't an? [a-z]+/i, ''), unless);
+      if (turnStart) markWhen('turnStart', provisos);
+      else if (dying) {
+        markWhen('death', provisos);
+        if (dying.said) drafts[drafts.length - 1].from.push(dying.said);
+        dying.said = null;
+      }
       return true;
     }
     // A gaze (Basilisk).
@@ -240,7 +269,7 @@ function readPart(name: string, text: string): RidersRead {
     if (m) {
       const [, feet, sight, dc, ability, proviso] = m;
       saveDraft(sentence, ability, dc, '', { area: { shape: 'radius', feet: Number(feet) } });
-      leftOver('If a creature starts its turn there', sight, proviso);
+      markWhen('turnStart', leftOver(sight, proviso), true);
       return true;
     }
 
@@ -249,7 +278,7 @@ function readPart(name: string, text: string): RidersRead {
     if (m) {
       const [, feet, dc, ability, proviso] = m;
       saveDraft(sentence, ability, dc, '', { area: { shape: 'radius', feet: Number(feet) } });
-      leftOver("When a creature that can see the eyes starts its turn there", proviso);
+      markWhen('turnStart', leftOver('that can see the eyes', proviso), true);
       return true;
     }
 
@@ -317,6 +346,13 @@ function readPart(name: string, text: string): RidersRead {
       extend(saved, sentence, { repeatSave: { at: 'turnEnd', once: true, ...(m[1] && { onFail: 'petrified' as const }) } });
       return true;
     }
+    // Safe from it after a success: kept only where the server asks the save (`when`); else the DM reads it.
+    const asked = last((r) => r.when !== undefined);
+    m = /^(?:On a successful saving throw|If a creature's saving throw is successful), the creature is immune to the [a-z' -]+? for (?:the next )?24 hours$/i.exec(s);
+    if (m && asked) {
+      extend(asked, sentence, { immuneRounds: 14400 });
+      return true;
+    }
     const again = last((r) => !!r.repeatSave?.once);
     if (again && /^On a success, the effect ends(?: on the target)?$/i.test(s)) {
       again.from.push(sentence);
@@ -376,6 +412,8 @@ function readPart(name: string, text: string): RidersRead {
     if (!readSentence(sentence)) unread.push(sentence);
     conditional ||= /^(?:If|When|Whenever) /.test(sentence);
   }
+  const unsaid = (dying as { said: string | null } | null)?.said;
+  if (unsaid) unread.push(unsaid);
   const unused = area as { sentence: string; used: boolean } | null;
   if (unused && !unused.used) unread.push(unused.sentence);
   for (const d of drafts) if (!gives(d.rider)) unread.push(...d.from);

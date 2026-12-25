@@ -125,7 +125,7 @@ export function actionFollowUps(statBlock: unknown, name: string | undefined, af
       effect, clock: riderClock(rider),
       // A failed save's damage is the request's own.
       damage: after === 'hit' && rider.save ? damage : [], plain: after === 'hit' && !rider.save ? damage : [],
-      notes: [...hpMaxNote(rider), ...(rider.repeatSave?.once && rider.save ? [`The saving throw it repeats once: DC ${rider.save.dc}`] : [])].map(cut),
+      notes: [...(rider.when === 'turnStart' ? ['For a creature that starts its turn there'] : []), ...hpMaxNote(rider), ...(rider.repeatSave?.once && rider.save ? [`The saving throw it repeats once: DC ${rider.save.dc}`] : [])].map(cut),
     };
     return { ...plan, does: wordsOf(plan) };
   });

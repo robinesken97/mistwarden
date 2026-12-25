@@ -84,6 +84,8 @@ import { tickControl } from './effectControl';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
+// A cycle as well (it saves through areaZones.ts), used at call time only.
+import { onTraitTurn } from './monsterTraits';
 import { sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
@@ -639,6 +641,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await onFeatureTurn(io, campaignId, change);
     // A stat block creature's recharges, legendary actions and turn-start heals (services/creatureCombat.ts).
     await onCreatureTurn(io, campaignId, change);
+    // What stands near the new combatant asks of it as its turn starts (Stench, a gaze: services/monsterTraits.ts).
+    await onTraitTurn(io, campaignId, change);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
