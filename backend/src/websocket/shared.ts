@@ -448,6 +448,11 @@ export const SOCKET_CEILINGS = {
   'economy.equip': gmEvent('equipment changes'),
   'contest.start': gmEvent('contests'),
   'contest.roll': gmEvent('contest rolls'),
+  // Hiding and surprise (services/stealth.ts).
+  'stealth.roll': gmEvent('Stealth rolls'),
+  'stealth.clear': gmEvent('Stealth totals cleared'),
+  'stealth.compare': gmEvent('Stealth comparisons'),
+  'surprise.suggest': gmEvent('surprise checks'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
   // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read.

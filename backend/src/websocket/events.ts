@@ -32,6 +32,7 @@ import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
 import { registerEconomyHandlers } from './handlers/economy';
+import { registerStealthHandlers } from './handlers/stealth';
 import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
@@ -369,6 +370,7 @@ export function registerEventHandlers(io: Server): void {
     registerAreaHandlers(io, socket);
     registerEffectHandlers(io, socket);
     registerEconomyHandlers(io, socket);
+    registerStealthHandlers(io, socket);
     registerItemUseHandlers(io, socket);
     registerDamageHandlers(io, socket);
     // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
