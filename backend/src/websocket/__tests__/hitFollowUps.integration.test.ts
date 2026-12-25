@@ -1,0 +1,451 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What a hit or a failed save causes besides (services/hitFollowUps.ts), end to end over real sockets: SRD creatures'
+ * attacks on creatures and characters, a feature's trigger, in the three settings of `automation.effects`; and a rage that
+ * ends as its bearer drops (services/unconsciousStates.ts). The save bonuses are out of any die's reach, so a save here
+ * always passes or always fails.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createTestUser } from '../../__tests__/helpers/db';
+import { refuseEventWrites } from '../../__tests__/helpers/refuseEventWrites';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { clearOffers, grapplesAfterMove } from '../../services/reactions';
+import { onTurnChange } from '../../services/effectClock';
+import { getSocketInstance } from '../utils';
+import type { CombatEvent, CombatFollowUp } from '../../utils/rules/effects/combatEvent';
+import type { Effect, Trigger } from '../../utils/rules/effects/model';
+
+jest.setTimeout(60000);
+
+const runId = randomUUID().slice(0, 8);
+type Who = 'gm' | 'alice' | 'bob';
+const WHO: Who[] = ['gm', 'alice', 'bob'];
+let server: WsTestServer;
+let campaignId: string, mapId: string, heroId: string, bobId: string;
+const ids = {} as Record<Who, string>;
+const sockets = {} as Record<Who, ClientSocket>;
+const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [] };
+
+// SRD 5.1.
+const action = (name: string, description: string) => ({ name, description });
+const WOLF = [action('Bite', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.')];
+const GHOUL = [
+  action('Bite', 'Melee Weapon Attack: +2 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) piercing damage.'),
+  action('Claws', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) slashing damage. If the target is a creature other than an elf or undead, it must succeed on a DC 10 Constitution saving throw or be paralyzed for 1 minute. The target can repeat the saving throw at the end of each of its turns, ending the effect on itself on a success.'),
+];
+const SPIDER = [action('Bite', 'Melee Weapon Attack: +5 to hit, reach 5 ft., one creature. Hit: 7 (1d8 + 3) piercing damage, and the target must make a DC 11 Constitution saving throw, taking 9 (2d8) poison damage on a failed save, or half as much damage on a successful one. If the poison damage reduces the target to 0 hit points, the target is stable but poisoned for 1 hour, even after regaining hit points, and is paralyzed while poisoned in this way.')];
+const MUMMY = [
+  action('Rotting Fist', 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) bludgeoning damage plus 10 (3d6) necrotic damage. If the target is a creature, it must succeed on a DC 12 Constitution saving throw or be cursed with mummy rot.'),
+  action('Dreadful Glare', 'The mummy targets one creature it can see within 60 ft. of it. If the target can see the mummy, it must succeed on a DC 11 Wisdom saving throw against this magic or become frightened until the end of the mummy\'s next turn. If the target fails the saving throw by 5 or more, it is also paralyzed for the same duration.'),
+];
+const SNAKE = [action('Constrict', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 6 (1d8 + 2) bludgeoning damage, and the target is grappled (escape DC 14). Until this grapple ends, the creature is restrained, and the snake can\'t constrict another target.')];
+
+const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false, type: 'npc', disposition: 'hostile', controlledBy: null as string | null };
+const hp = (current: number, max = current) => ({ current, max, temp: 0 });
+const saves = (bonus: number) => ({ str: bonus, dex: bonus, con: bonus, wis: bonus });
+const WEAK = { ac: 10, creatureType: 'Medium humanoid (any race)', savingThrows: saves(-50) };
+const monster = (id: string, x: number, actions: object[]) => ({ ...base, id, name: id, position: { x, y: 1 }, hp: hp(50), statBlock: { ac: 12, creatureType: 'Medium beast', actions } });
+const tokens = () => [
+  monster('wolf', 1, WOLF), monster('ghoul', 1, GHOUL), monster('spider', 1, SPIDER), monster('mummy', 1, MUMMY), monster('snake', 1, SNAKE),
+  { ...base, id: 'guard', name: 'Guard', position: { x: 2, y: 1 }, disposition: 'friendly', hp: hp(100), statBlock: WEAK },
+  { ...base, id: 'hero', name: 'Hero', position: { x: 2, y: 2 }, type: 'player', disposition: 'friendly', characterId: heroId, controlledBy: ids.alice, hp: null },
+  { ...base, id: 'bobs', name: 'Brannoc', position: { x: 5, y: 5 }, type: 'player', disposition: 'friendly', characterId: bobId, controlledBy: ids.bob, hp: null },
+];
+const place = (changes: Record<string, object> = {}) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...changes[t.id] }))) } });
+const hero = (more: object = {}) => ({
+  characterName: 'Hero', classes: [{ name: 'Barbarian', level: 5 }], level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'manual', armorClass: 10,
+  stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((k) => [k, { score: 10, modifier: 0 }])),
+  hp: { maximum: 60, current: 60, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, conditions: [], ...more,
+});
+const sheet = (more: object = {}) => prisma.character.update({ where: { id: heroId }, data: { data: toJson(hero(more)) } });
+const heroNow = async () => (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { hp: { current: number }; conditions: string[]; activeEffects?: unknown[] };
+const automation = (rules: object) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'manual', ...rules } } });
+const combatant = (tokenId: string, characterId: string | null = null): CombatantEntry => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: null, characterId });
+
+type Answer = { ok: boolean; error?: string; eventId?: string };
+const ask = async (event: string, payload: unknown, who: Who = 'gm'): Promise<Answer> => {
+  const answer = await sockets[who].timeout(10000).emitWithAck(event, payload) as Answer;
+  if (!answer.error?.startsWith('Too many')) return answer;
+  await new Promise((r) => setTimeout(r, 1000));
+  return ask(event, payload, who);
+};
+const until = async <T>(read: () => T | undefined | false, what: string): Promise<T> => {
+  for (let i = 0; i < 100; i++) {
+    const got = read();
+    if (got) return got;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+};
+const last = (id: string, who: Who = 'gm') => heard[who].flatMap(([e, p]) => (e === 'combat.event' && (p as CombatEvent).id === id ? [p as CombatEvent] : [])).at(-1);
+const eventAt = (id: string, stage: string) => until(() => { const e = last(id); return e?.stage === stage && e; }, `${stage} of ${id}`);
+/** An attack that hits with 1 damage of the entry's own type and the name of the entry. */
+const strike = async (actor: string, entry: string, over: Record<string, unknown> = {}, who: Who = 'gm') => {
+  const answer = await ask('combat.request', {
+    kind: 'attack', mapId, actorTokenId: actor, targetTokenId: 'guard', roll: { expression: '1d1+29', settled: true }, weapon: { name: entry },
+    damage: { expression: '1', parts: [{ expression: '1', type: 'slashing' }] }, ...over,
+  }, who);
+  expect(answer).toMatchObject({ ok: true });
+  return answer.eventId!;
+};
+const rows = async () => (await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } })).map((r) => ({ ...r, effect: r.effect as unknown as Effect }));
+const tokenNow = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!;
+const followUps = (event: CombatEvent): CombatFollowUp[] => event.targets[0].followUps ?? [];
+const saveRolls = () => prisma.diceRoll.findMany({ where: { campaignId, kind: 'save' } });
+const quiet = () => new Promise((r) => setTimeout(r, 300));
+
+beforeAll(async () => {
+  for (const who of WHO) ids[who] = (await createTestUser({ email: `follow-${who}-${runId}@test.mistwarden.local`, displayName: `Follow ${who}` })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Follow ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  heroId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: toJson(hero()) } })).id;
+  bobId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(hero()) } })).id;
+  await prisma.campaignMembership.createMany({ data: [{ userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [heroId] }, { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [bobId] }] });
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  for (const who of WHO) {
+    sockets[who] = await server.connectAndAuth(await server.loginAs(ids[who]), campaignId);
+    sockets[who].onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
+  }
+});
+
+afterAll(async () => {
+  for (const who of WHO) sockets[who]?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+});
+
+beforeEach(async () => {
+  clearState(campaignId);
+  clearOffers();
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await place();
+  await sheet();
+  await automation({});
+  for (const who of WHO) heard[who] = [];
+});
+
+describe('a stat block action that hits', () => {
+  it('knocks prone on a failed save (wolf), and not on a passed one', async () => {
+    const event = await eventAt(await strike('wolf', 'Bite'), 'applied');
+    const [row] = await rows();
+    expect(row).toMatchObject({ targetTokenId: 'guard', sourceTokenId: 'wolf', pending: false, hidden: false, effect: { name: 'Prone' } });
+    expect(followUps(event)).toMatchObject([{ name: 'Bite', result: 'takes', save: { ability: 'str', dc: 11, roll: { face: expect.any(Number) } } }]);
+    expect(event.targets[0].consequences).toEqual([{ kind: 'condition', condition: 'prone', status: 'applied', effectId: row.id, followUp: 0 }]);
+    expect((await tokenNow('guard')).conditions).toEqual(['Prone']);
+    expect(event.targets[0].damage).toMatchObject({ amount: 1, applied: true });
+
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await place({ guard: { statBlock: { ...WEAK, savingThrows: saves(50) } } });
+    const held = await eventAt(await strike('wolf', 'Bite'), 'applied');
+    expect(followUps(held)).toMatchObject([{ result: 'saved' }]);
+    expect(await rows()).toEqual([]);
+  });
+
+  it('paralyzes with the repeat save in the effect (ghoul), but no elf, no undead and none immune', async () => {
+    const event = await eventAt(await strike('ghoul', 'Claws'), 'applied');
+    expect(followUps(event)[0].result).toBe('takes');
+    expect(await rows()).toMatchObject([{ remainingRounds: 10, clockTokenId: 'ghoul', effect: { name: 'Paralyzed', hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 10 }, onSuccess: 'end' } }] } }]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    for (const [statBlock, result] of [
+      [{ ...WEAK, creatureType: 'Medium humanoid (elf)' }, 'notFor'], [{ ...WEAK, creatureType: 'Medium undead' }, 'notFor'],
+      [{ ...WEAK, conditionImmunities: 'charmed, paralyzed' }, 'immune'], [{ ac: 10, savingThrows: saves(-50) }, 'byHand'],
+    ] as const) {
+      await place({ guard: { statBlock } });
+      const spared = await eventAt(await strike('ghoul', 'Claws'), 'applied');
+      expect([followUps(spared)[0].result, spared.targets[0].consequences]).toEqual([result, undefined]);
+    }
+    expect(await rows()).toEqual([]);
+    // Nobody was asked for a save that could do nothing.
+    expect(await saveRolls()).toEqual([]);
+  });
+
+  it('spares an elf by the sheet\'s race, and no half-elf', async () => {
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: ids.gm, effect: toJson({ name: 'Weak', source: { kind: 'manual', name: 'Weak' }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: -50 }] }) } });
+    for (const [race, result] of [['High Elf', 'notFor'], ['Half-Elf', 'takes']]) {
+      await sheet({ race });
+      expect(followUps(await eventAt(await strike('ghoul', 'Claws', { targetTokenId: 'hero' }), 'applied'))[0].result).toBe(result);
+    }
+    expect((await heroNow()).conditions.map((c) => c.toLowerCase())).toEqual(['paralyzed']);
+  });
+
+  it('deals the poison behind the save with the bite, as one hit (giant spider)', async () => {
+    const event = await eventAt(await strike('spider', 'Bite'), 'applied');
+    const [poison] = followUps(event);
+    const dealt = poison.damage!.parts[0].amount;
+    expect(dealt).toBeGreaterThanOrEqual(2);
+    expect(event.damage).toMatchObject({ total: 1 + dealt, parts: [{ amount: 1, type: 'slashing' }, { amount: dealt, type: 'poison' }] });
+    expect((await tokenNow('guard')).hp!.current).toBe(99 - dealt);
+    expect(poison.notes).toEqual([expect.stringMatching(/stable but poisoned for 1 hour/)]);
+
+    // Half on a success, nothing of it against an immunity.
+    await place({ guard: { statBlock: { ...WEAK, savingThrows: saves(50), damageImmunities: 'poison' } } });
+    const half = await eventAt(await strike('spider', 'Bite'), 'applied');
+    const [saved] = followUps(half);
+    const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: saved.damage!.rollId! } });
+    expect(roll).toMatchObject({ secret: true });
+    expect([saved.result, saved.damage!.parts[0].amount]).toEqual(['saved', Math.floor(roll.result / 2)]);
+    expect((await tokenNow('guard')).hp!.current).toBe(99);
+  });
+
+  it('does not roll twice what the attack\'s roll holds, rolls what it leaves out, and says the curse to the DM (mummy)', async () => {
+    const parts = [{ expression: '1', type: 'bludgeoning' }, { expression: '2', type: 'necrotic' }];
+    const whole = await eventAt(await strike('mummy', 'Rotting Fist', { damage: { expression: '1+2', parts } }), 'applied');
+    expect(whole.damage).toMatchObject({ total: 3 });
+    expect(followUps(whole)).toMatchObject([{ name: 'Rotting Fist', notes: [expect.stringMatching(/cursed with mummy rot/)] }]);
+    const lacking = await eventAt(await strike('mummy', 'Rotting Fist', { damage: { expression: '1', parts: [parts[0]] } }), 'applied');
+    expect(lacking.damage!.parts.map((p) => p.type)).toEqual(['bludgeoning', 'necrotic']);
+    expect(lacking.damage!.total).toBeGreaterThanOrEqual(4);
+    expect(await rows()).toEqual([]);
+  });
+
+  it('grapples with its escape DC until the target is out of reach (constrictor snake)', async () => {
+    await strike('snake', 'Constrict', { targetTokenId: 'hero' }).then((id) => eventAt(id, 'applied'));
+    const [row] = await rows();
+    expect(row).toMatchObject({ targetCharacterId: heroId, sourceTokenId: 'snake', effect: { name: 'Grappled', escape: { dc: 14 } } });
+    expect((await heroNow()).conditions.map((c) => c.toLowerCase()).sort()).toEqual(['grappled', 'restrained']);
+    // Again from the same snake: one grapple, the newer, once the repeat window is over.
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { createdAt: new Date(Date.now() - 60_000) } });
+    await strike('snake', 'Constrict', { targetTokenId: 'hero' }).then((id) => eventAt(id, 'applied'));
+    const again = await rows();
+    expect([again.length, again[0].id === row.id]).toEqual([1, false]);
+    await quiet();
+    expect((await heroNow()).conditions.map((c) => c.toLowerCase()).sort()).toEqual(['grappled', 'restrained']);
+
+    await place({ hero: { position: { x: 6, y: 6 } } });
+    expect(await grapplesAfterMove(getSocketInstance(), { campaignId, mapId, tokenId: 'hero', from: { x: 2, y: 2 }, to: { x: 6, y: 6 }, kind: 'move' } as never)).toBe(1);
+    expect(await rows()).toEqual([]);
+    expect((await heroNow()).conditions).toEqual([]);
+    // The DC of the escape: to the creature's own player, not to another.
+    const escapes = (who: Who) => heard[who].some(([e, p]) => e === 'effects.state' && JSON.stringify(p).includes('"escape"'));
+    expect([escapes('alice'), escapes('bob')]).toEqual([true, false]);
+  });
+
+  it('follows once the damage of a hit that waited for it is asked, however often it is', async () => {
+    const id = await strike('mummy', 'Rotting Fist', { stopAfterHit: true });
+    expect((await eventAt(id, 'rolled')).targets[0].followUps).toBeUndefined();
+    const answers = await Promise.all([1, 2].map(() => ask('combat.damage', { eventId: id, additions: [] })));
+    expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
+    const event = await eventAt(id, 'applied');
+    expect(event.damage!.parts.map((p) => p.type)).toEqual(['slashing', 'necrotic']);
+    const bite = await strike('wolf', 'Bite', { stopAfterHit: true });
+    expect(await rows()).toEqual([]);
+    await Promise.all([1, 2].map(() => ask('combat.damage', { eventId: bite, additions: [] })));
+    await eventAt(bite, 'applied');
+    expect([(await rows()).length, (await saveRolls()).length]).toEqual([1, 1]);
+  });
+
+  it('changes nothing where the entry has no rider, or none is named', async () => {
+    for (const over of [{}, { weapon: undefined }]) {
+      const event = await eventAt(await strike('ghoul', 'Bite', over), 'applied');
+      expect(event.targets[0]).not.toHaveProperty('followUps');
+      expect(event.targets[0]).not.toHaveProperty('consequences');
+      expect(event.damage).toMatchObject({ total: 1 });
+    }
+    expect([await rows(), await saveRolls()]).toEqual([[], []]);
+  });
+
+  it('causes nothing on a miss, on a creature it killed, nor on one dead already', async () => {
+    const missed = await eventAt(await strike('wolf', 'Bite', { roll: { expression: '1d1-20', settled: true } }), 'applied');
+    expect(missed.targets[0]).toMatchObject({ outcome: 'miss' });
+    await place({ guard: { hp: hp(1, 20) } });
+    const killed = await eventAt(await strike('wolf', 'Bite'), 'applied');
+    expect(killed.targets[0].consequences).toEqual([{ kind: 'killed', status: 'applied' }]);
+    const corpse = await eventAt(await strike('wolf', 'Bite'), 'applied');
+    for (const event of [missed, killed, corpse]) expect(event.targets[0].followUps).toBeUndefined();
+    // Killed by the poison behind the save: nothing else goes on it.
+    await place({ guard: { hp: hp(3, 20) } });
+    expect((await eventAt(await strike('spider', 'Bite'), 'applied')).targets[0].consequences).toEqual([{ kind: 'killed', status: 'applied' }]);
+    expect(await rows()).toEqual([]);
+  });
+});
+
+describe('a save a stat block action asks for', () => {
+  const glare = (over: object = {}) => ask('combat.request', { kind: 'save', mapId, actorTokenId: 'mummy', targetTokenIds: ['guard'], ability: 'wis', dc: 11, action: { name: 'Dreadful Glare' }, ...over });
+
+  it('frightens who fails it until the end of the mummy\'s next turn, with no second save', async () => {
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'mummy', combatants: [combatant('mummy'), combatant('guard')] });
+    const event = await eventAt((await glare()).eventId!, 'applied');
+    expect(event).toMatchObject({ action: { name: 'Dreadful Glare' }, targets: [{ outcome: 'fail', followUps: [{ result: 'takes' }] }] });
+    expect(await saveRolls()).toHaveLength(1);
+    expect((await tokenNow('guard')).conditions).toEqual(['Frightened']);
+    const io = getSocketInstance();
+    const turn = (prev: string, next: string, roundWrapped = false) => onTurnChange(io, campaignId, { prev, next, roundWrapped });
+    // The turn it was used in, the guard's, the mummy's next one as it starts: still on.
+    await turn('mummy', 'guard');
+    await turn('guard', 'mummy', true);
+    expect(await rows()).toMatchObject([{ remainingRounds: 1 }]);
+    await turn('mummy', 'guard');
+    expect(await rows()).toEqual([]);
+    expect((await tokenNow('guard')).conditions).toEqual([]);
+  });
+
+  it('does nothing to who passes, nor where no entry is named', async () => {
+    const plain = await eventAt((await glare({ action: undefined })).eventId!, 'applied');
+    expect(plain.targets[0].followUps).toBeUndefined();
+    await place({ guard: { statBlock: { ...WEAK, savingThrows: saves(50) } } });
+    const passed = await eventAt((await glare()).eventId!, 'applied');
+    expect(passed.targets[0].followUps).toBeUndefined();
+    expect(await rows()).toEqual([]);
+  });
+
+  it('waits for a player\'s answer, and counts a second answer for nothing', async () => {
+    const { eventId } = await glare({ targetTokenIds: ['hero'] });
+    expect(await rows()).toEqual([]);
+    const answers = await Promise.all([1, 2].map(() => ask('combat.save', { eventId, tokenId: 'hero', choice: 'fail' }, 'alice')));
+    expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
+    await eventAt(eventId!, 'applied');
+    expect(await rows()).toHaveLength(1);
+    expect((await heroNow()).conditions).toEqual(['frightened']);
+  });
+});
+
+describe('the automation settings', () => {
+  it('suggest: one event with what would happen, put on once by the DM\'s apply', async () => {
+    await automation({ effects: 'suggest' });
+    const id = await strike('ghoul', 'Claws');
+    const event = await eventAt(id, 'resolved');
+    expect(followUps(event)).toMatchObject([{ result: 'takes', does: expect.stringContaining('paralyzed') }]);
+    expect(event.targets[0].consequences).toEqual([{ kind: 'condition', condition: 'paralyzed', status: 'proposed', followUp: 0 }]);
+    expect(await rows()).toEqual([]);
+    const answers = await Promise.all([1, 2].map(() => ask('combat.apply', { eventId: id })));
+    expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(await rows()).toHaveLength(1);
+    expect((await tokenNow('guard')).hp!.current).toBe(99);
+  });
+
+  it('suggest: nothing goes on a target that died or left, or from an attacker that left, while the event waited', async () => {
+    await automation({ effects: 'suggest' });
+    for (const gone of ['dead', 'guard', 'ghoul']) {
+      await place();
+      const id = await strike('ghoul', 'Claws');
+      await eventAt(id, 'resolved');
+      if (gone === 'dead') await place({ guard: { hp: hp(0, 100) } });
+      else await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== gone)) } });
+      expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+      expect(await rows()).toEqual([]);
+    }
+  });
+
+  it('manual: rolls and puts on nothing, and says it in the event', async () => {
+    await automation({ effects: 'manual' });
+    const event = await eventAt(await strike('spider', 'Bite'), 'resolved');
+    expect(followUps(event)).toMatchObject([{ result: 'byHand', does: 'Constitution saving throw, DC 11: 2d8 poison damage, half on a success', save: { dc: 11 } }]);
+    expect(event.targets[0].consequences).toBeUndefined();
+    expect(event.damage).toMatchObject({ total: 1 });
+    const fist = await eventAt(await strike('mummy', 'Rotting Fist'), 'resolved');
+    expect(fist.damage).toMatchObject({ total: 1 });
+    expect([await rows(), await saveRolls()]).toEqual([[], []]);
+  });
+
+  it('leaves the damage behind a save to the table where attack damage is rolled by hand', async () => {
+    await automation({ attackDamage: 'manual' });
+    const event = await eventAt(await strike('spider', 'Bite'), 'applied');
+    expect(event.damage).toBeUndefined();
+    expect(followUps(event)[0]).toMatchObject({ result: 'byHand', notes: ['Roll its damage by hand', expect.any(String)] });
+  });
+
+  it('a damage that could not be stored takes the follow-up back with it, and the next apply lands both once', async () => {
+    const lift = await refuseEventWrites(campaignId, `NEW.data->'targets'->0->'damage'->>'applied' = 'true'`);
+    let id: string;
+    try {
+      id = await strike('wolf', 'Bite');
+      expect(last(id) ?? await eventAt(id, 'resolved')).toMatchObject({ stage: 'resolved', targets: [{ damage: { applied: false }, consequences: [{ status: 'proposed' }] }] });
+      expect([await rows(), (await tokenNow('guard')).hp!.current]).toEqual([[], 100]);
+    } finally {
+      await lift();
+    }
+    expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    expect([(await rows()).length, (await tokenNow('guard')).hp!.current, (await saveRolls()).length]).toEqual([1, 99, 1]);
+  });
+});
+
+describe('a feature with a trigger on a hit', () => {
+  const strikes = (trigger: Partial<Trigger>): object => ({ featuresAndTraits: [{ name: 'Test Strike', effects: [{ name: 'Test Strike', source: { kind: 'feature', name: 'Test Strike' }, modifiers: [], trigger: { on: 'hit', action: { modifiers: [{ kind: 'condition', condition: 'poisoned' }] }, ...trigger } }] }] });
+
+  it('goes the same way: saved against the sheet\'s DC, waiting for the DM in a player\'s attack', async () => {
+    await sheet(strikes({ save: { ability: 'con', dc: { sum: [8, { proficiency: true }] } }, duration: { rounds: 10 } }));
+    const id = await strike('hero', 'Club', {}, 'alice');
+    const event = await eventAt(id, 'resolved');
+    expect(followUps(event)).toMatchObject([{ name: 'Test Strike', from: 'feature', result: 'takes', save: { ability: 'con', dc: 11 } }]);
+    expect(await rows()).toEqual([]);
+    expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    expect(await rows()).toMatchObject([{ sourceCharacterId: heroId, targetTokenId: 'guard', remainingRounds: 10, effect: { name: 'Poisoned' } }]);
+    // The table reads the condition; the feature's name and the rest are the DM's.
+    await until(() => last(id, 'bob')?.stage === 'applied', 'the other player\'s copy');
+    expect(last(id, 'bob')!.targets[0].consequences).toEqual([{ kind: 'condition', condition: 'poisoned', status: 'applied' }]);
+    expect(JSON.stringify([heard.alice, heard.bob].map((h) => h.filter(([e]) => e !== 'character:updated')))).not.toMatch(/followUp|saving throw, DC/);
+  });
+
+  it('adds its damage to the hit, and waits for a rage', async () => {
+    const fire = strikes({ action: { damage: { count: 1, sides: 4 }, type: 'fire' }, when: ['state:rage'] });
+    await sheet(fire);
+    expect((await eventAt(await strike('hero', 'Club'), 'applied')).damage!.parts).toHaveLength(1);
+    await sheet({ ...fire, activeEffects: [{ id: 'r', name: 'Rage' }] });
+    expect((await eventAt(await strike('hero', 'Club'), 'applied')).damage!.parts.map((p) => p.type)).toEqual(['slashing', 'fire']);
+  });
+});
+
+describe('an attacker that ignores a resistance', () => {
+  it('deals its full damage to a creature and a character, by attack and by spell', async () => {
+    const pierce = { name: 'Test Pierce', source: { kind: 'manual', name: 'Test Pierce' }, modifiers: [{ kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance' }] };
+    await place({ guard: { statBlock: { ...WEAK, damageResistances: 'fire' } } });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: ids.gm, effect: toJson({ name: 'Ward', source: { kind: 'manual', name: 'Ward' }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] }) } });
+    const damage = { expression: '10', parts: [{ expression: '10', type: 'fire' }] };
+    const taken = async (over: object) => (await eventAt(await strike('ghoul', 'Bite', { damage, ...over }), 'applied')).targets[0].damage!.amount;
+    const spell = async () => {
+      const { eventId } = await ask('combat.request', { kind: 'save', mapId, actorTokenId: 'ghoul', targetTokenIds: ['guard'], ability: 'dex', dc: 15, damage, spell: { name: 'Burning Hands', slotLevel: 1 } });
+      return (await eventAt(eventId!, 'applied')).targets[0].damage!.amount;
+    };
+    expect([await taken({}), await taken({ targetTokenId: 'hero' }), await spell()]).toEqual([5, 5, 5]);
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'ghoul', appliedById: ids.gm, effect: toJson(pierce) } });
+    const before = (await tokenNow('guard')).hp!.current;
+    expect([await taken({}), await taken({ targetTokenId: 'hero' }), await spell()]).toEqual([10, 10, 10]);
+    expect((await tokenNow('guard')).hp!.current).toBe(before - 20);
+  });
+});
+
+describe('a rage whose bearer drops to 0 hit points', () => {
+  const rage = (hidden = false) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: ids.gm, hidden, remainingRounds: 10, effect: toJson({ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }], duration: { rounds: 10 } }) } });
+  const change = (delta: number) => sockets.gm.timeout(10000).emitWithAck('character.hp.update', { characterId: heroId, delta });
+  const said = (who: Who) => heard[who].flatMap(([e, p]) => (e === 'effect.hook' ? [(p as { text: string }).text] : []));
+
+  it('is over at that moment, on the table and on the sheet, and does not come back with healing', async () => {
+    await sheet({ activeEffects: [{ id: 'r', name: 'Rage' }, { id: 'b', name: 'Bless' }] });
+    await rage();
+    await change(-20);
+    expect(await rows()).toHaveLength(1);
+    await change(-40);
+    await change(5);
+    await until(() => said('alice').includes('Rage: is over: its holder fell unconscious'), 'the notice');
+    expect(await rows()).toEqual([]);
+    expect(await heroNow()).toMatchObject({ hp: { current: 5 }, activeEffects: [{ id: 'b', name: 'Bless' }] });
+    expect(said('alice')).toHaveLength(1);
+    expect(said('bob')).toEqual([]);
+  });
+
+  it('ends by a hit as well, and says nothing of one the DM hides', async () => {
+    await sheet({ hp: { maximum: 60, current: 1, temporary: 0 } });
+    await rage(true);
+    await eventAt(await strike('ghoul', 'Bite', { targetTokenId: 'hero', damage: { expression: '5' } }), 'applied');
+    await until(() => said('gm').some((t) => t.startsWith('Rage: is over')), 'the notice');
+    expect(await rows()).toEqual([]);
+    expect(said('alice')).toEqual([]);
+  });
+});
+

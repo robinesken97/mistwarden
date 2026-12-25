@@ -219,7 +219,10 @@
         }
       ]
     },
-    "onSuccess": "half"
+    "onSuccess": "half",
+    "action": {
+      "name": "Fire Breath"
+    }
   },
   "spellSave": [
     {

@@ -82,6 +82,8 @@ const TEN_ROUNDS = { duration: { rounds: 10 }, repeatSave: { at: 'turnEnd' as co
 /** Made up: no SRD stat block puts a condition behind "plus ... damage". The red dragon's Bite with one added. */
 const conditionalBite = (tail: string): NameDescription => ({ name: 'Bite', description: dragon('Bite').description.replace(/\.$/, ` ${tail}.`) });
 
+const DREADFUL_GLARE = { name: 'Dreadful Glare', description: 'The mummy targets one creature it can see within 60 ft. of it. If the target can see the mummy, it must succeed on a DC 11 Wisdom saving throw against this magic or become frightened until the end of the mummy\'s next turn. If the target fails the saving throw by 5 or more, it is also paralyzed for the same duration.' };
+
 const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
   ["a wolf's Bite", WOLF_BITE, [rider('Bite', 'hit', { save: save('str', 11), targetFilter: { is: 'creature' }, conditions: ['prone'] })], []],
   ["a ghoul's Claws", GHOUL_CLAWS, [rider('Claws', 'hit', { save: save('con', 10), targetFilter: { is: 'creature', not: ['elf', 'undead'] }, conditions: ['paralyzed'], ...TEN_ROUNDS })], []],
@@ -105,6 +107,13 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
       "The cursed target can't regain hit points, and its hit point maximum decreases by 10 (3d6) for every 24 hours that elapse.",
       "If the curse reduces the target's hit point maximum to 0, the target dies, and its body turns to dust.",
       'The curse lasts until removed by the remove curse spell or other magic.',
+    ]],
+  ["a mummy's Dreadful Glare (one target, that must see it)", DREADFUL_GLARE,
+    [rider('Dreadful Glare', 'failedSave', { save: save('wis', 11), conditions: ['frightened'], duration: { until: 'turnEnd', of: 'source' } })],
+    [
+      'The mummy targets one creature it can see within 60 ft. of it.',
+      'If the target can see the mummy',
+      'If the target fails the saving throw by 5 or more, it is also paralyzed for the same duration.',
     ]],
   ["a wight's Life Drain", LIFE_DRAIN,
     [rider('Life Drain', 'hit', { save: save('con', 13), hpMaxReduction: { by: 'damageTaken', until: 'longRest', diesAtZero: true } })],

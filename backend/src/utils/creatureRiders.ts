@@ -253,10 +253,17 @@ function readPart(name: string, text: string): RidersRead {
 
     // ── The target of the attack, or of the action ──
     // Outside an attack only "The target ...", and not after a condition ("If the boar moves ..."): it would be that one's target.
-    const named = !!attack || (/^The target /i.test(s) && !conditional);
-    const { who, rest } = named ? targetPrefix(s) : { who: {}, rest: '' };
+    // A gaze at one target: "If the target can see the mummy, it must succeed on ...". Whether it can is the DM's to say.
+    const sight = /^If the target can see (?:it|the [a-z' -]+?)(?=, )/i.exec(s)?.[0];
+    const named = !!attack || ((!!sight || /^The target /i.test(s)) && !conditional);
+    const { who, rest } = named ? targetPrefix(sight ? s.slice(sight.length + 2) : s) : { who: {}, rest: '' };
     m = re(`^${SUBJECT} (?:must succeed on|must make) (?:on )?a DC (\\d+) ${ABILITY} saving throw(.*)$`).exec(rest);
-    if (m) return saveDraft(sentence, m[2], m[1], m[3], who);
+    if (m) {
+      if (!saveDraft(sentence, m[2], m[1], m[3], who)) return false;
+      leftOver(sight);
+      return true;
+    }
+    if (sight) return false;
     m = re(`^${SUBJECT} is (?:also )?grappled \\(escape DC (\\d+)\\)( and restrained until the grapple ends)?$`).exec(rest);
     if (m) {
       draft(sentence, { ...who, conditions: m[2] ? ['grappled', 'restrained'] : ['grappled'], escapeDc: Number(m[1]), duration: { until: 'grappleEnds' } });
