@@ -598,9 +598,9 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
       <EditorField label="Image">
         <div className="flex items-center gap-8">
           {imageUrl ? (
-            <FramedPicture src={api.storedAssetSrc(imageUrl, 'tokens')} alt="Token" className="size-22 shrink-0 rounded-full object-cover border border-ink/20" />
+            <FramedPicture src={api.storedAssetSrc(imageUrl, 'tokens')} alt="Token" className="size-24 shrink-0 rounded-full object-cover border border-ink/20" />
           ) : (
-            <div className="flex size-22 shrink-0 items-center justify-center rounded-full border border-dashed border-ink/20 bg-fill">
+            <div className="flex size-24 shrink-0 items-center justify-center rounded-full border border-dashed border-ink/20 bg-fill">
               <ImageIcon aria-hidden="true" className="size-5 text-ink-muted" />
             </div>
           )}

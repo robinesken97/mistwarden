@@ -19,6 +19,7 @@ import { ItemForm } from '@/components/campaign/ItemEditor';
 import { SpellForm, type SpellDraft } from '@/components/campaign/SpellLibrary';
 import { CreatureForm } from '@/components/campaign/CreatureLibrary';
 import { GameSystem } from '@/types';
+import { CampaignContext } from '@/contexts/CampaignContext';
 import { TemplateForm } from '@/components/campaign/TokenTemplateLibrary';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import type { ItemSummary } from '@/types/items';
@@ -80,7 +81,9 @@ export default function ItemEditorPage() {
   if (query.has('template')) {
     return (
       <main className="min-h-page bg-canvas">
-        <TemplateForm campaignId="dev" editingTemplate={null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+        <CampaignContext.Provider value={{ campaign: { id: 'dev', name: 'Harbour of Glass', gameSystem: GameSystem.FIFTH_EDITION } } as never}>
+          <TemplateForm campaignId="dev" editingTemplate={null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+        </CampaignContext.Provider>
       </main>
     );
   }
