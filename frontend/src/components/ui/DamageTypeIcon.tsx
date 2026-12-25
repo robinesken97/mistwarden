@@ -58,5 +58,7 @@ export interface DamageTypeIconProps {
 }
 
 export default function DamageTypeIcon({ type, size = 16, named = false, className }: DamageTypeIconProps) {
+  // A sheet's damage type is free text in the data: a value that is not one of the 13 has no symbol.
+  if (!DAMAGE_GLYPHS[type]) return null;
   return <GlyphIcon glyph={DAMAGE_GLYPHS[type]} size={size} label={named ? damageTypeName(type) : undefined} className={cn(DAMAGE_COLOUR[type], className)} />;
 }
