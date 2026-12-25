@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the creature's stat block in the new look)
+- A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
+- Lair actions and regional effects show in the block, in the library's viewer and in the stat block editor. Hovering or long pressing a skill or a save shows its parts. XP of five digits has a point.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.
