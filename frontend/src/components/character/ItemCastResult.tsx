@@ -60,7 +60,7 @@ export default function ItemCastResult({ view, lines, campaignId, characterLevel
   const healed = view.cast && linked?.healing ? spellHealing({ healing: linked.healing, higherLevel: linked.higherLevel, spellLevel: linked.level, slotLevel: level }) : null;
   const mod = healed?.addsAbilityMod ? view.abilityModifier ?? 0 : 0;
   const healRoll = healed && `${healed.expression}${mod ? signed(mod) : ''}`;
-  const damage = view.cast && linked?.damage ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: linked.level, slotLevel: level, characterLevel }) : [];
+  const damage = view.cast && linked?.damage ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: linked.level, slotLevel: level, characterLevel }) : [];
 
   // The sections are a ruled list of rows (index.css [data-row]): 12 px of ink on both sides of each hairline.
   return (

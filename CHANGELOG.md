@@ -28,6 +28,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the token editor)
 - **Edit Token** is a panel beside the map, in one order: hit points, initiative and flying height, disposition, stat block, conditions, what players see, then the folded groups Senses, Light and facing and Token, DM notes and Remove from map. Damage asks for type and weapon, so the creature's defenses act; Half damage, Temporary hit points and Set hit points are behind **⋯**. Conditions are picked in a window with Cancel and Done. It closes when the map changes or its token is removed, and on a phone by Back or a bottom tab.
 
+### Changed (spell and feat import reads more)
+- Imported and stored spells are read for more wordings (cantrip growth, uneven slot steps, damage without a named type, healing), and a spell's entry now says whether casting rolls its damage, whether several damages add up and which of them a higher slot grows. An import warns where it could not read what a passed save does. A feat file that is mostly something else is warned about, and a prerequisite keeps its closing bracket. For spells already stored, run `backfillSpellMechanics` once (and seed the SRD spells again): it only fills empty fields.
+
 ### Added (water and unseen creatures in an attack)
 - The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
 - A shot from within 5 feet at a paralyzed or unconscious creature is an automatic critical hit too, and a hostile creature beside a ranged attacker counts only if it can act and see them.
