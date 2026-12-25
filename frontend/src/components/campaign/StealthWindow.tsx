@@ -32,10 +32,10 @@ export function noticedBy({ opponents }: HiddenCreature): string {
   ].filter(Boolean).join(' ');
 }
 
-/** What one opponent's passive Perception is and counts. */
+/** What one opponent's passive Perception is and counts; nothing where it is unknown, which noticedBy says. */
 export function perceptionOf({ name, passive, mode, unaware, byHearingOnly, reasons }: StealthOpponent): string {
   if (unaware) return `${name} is unaware.`;
-  if (passive === null) return `${name} has no passive Perception to read.`;
+  if (passive === null) return '';
   const counted = [mode !== 'normal' && mode, ...(reasons ?? []), byHearingOnly && 'by hearing only'].filter(Boolean);
   return `${name} ${passive}${counted.length ? ` (${counted.join(', ')})` : ''}.`;
 }
@@ -97,7 +97,7 @@ export default function StealthWindow({ onClose }: { onClose: () => void }) {
               id: h.tokenId,
               lead: token ? <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative /> : undefined,
               title: h.name,
-              line: <>{noticedBy(h)} {h.opponents.map(perceptionOf).join(' ')}</>,
+              line: <>{noticedBy(h)} {h.opponents.map(perceptionOf).filter(Boolean).join(' ')}</>,
               trailing: (
                 <>
                   <Value>{h.total}</Value>
@@ -107,7 +107,7 @@ export default function StealthWindow({ onClose }: { onClose: () => void }) {
             };
           })}
         />
-        {answer?.ok && answer.hints?.map((hint) => <Hint key={hint} className="mt-4">{hint.replace(/\.?$/, '.')}</Hint>)}
+        {answer?.ok && answer.hints?.map((hint) => <Hint key={hint} className="mt-4 mb-2">{hint.replace(/\.?$/, '.')}</Hint>)}
       </ListScroll>
       {refused && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{refused}</p>}
     </Modal>

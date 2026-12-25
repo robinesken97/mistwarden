@@ -32,7 +32,7 @@ it('says what a passive Perception counts', () => {
   expect(perceptionOf(ILSE.opponents[0])).toBe('Ogre 8 (disadvantage, Heavy rain).');
   expect(perceptionOf(watcher('Wolf', true, { byHearingOnly: true }))).toBe('Wolf 12 (by hearing only).');
   expect(perceptionOf(watcher('Wolf', false, { unaware: true }))).toBe('Wolf is unaware.');
-  expect(perceptionOf(watcher('Bat', null))).toBe('Bat has no passive Perception to read.');
+  expect(perceptionOf(watcher('Bat', null))).toBe('');
 });
 
 it('lists each with its total, and forgets one or all, reading the list again', async () => {
