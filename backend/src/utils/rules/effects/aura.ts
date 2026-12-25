@@ -32,7 +32,7 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   const modifiers: Modifier[] = [];
   const hooks: TurnHook[] = [];
   const holderHooks: TurnHook[] = [];
-  if (grants.resist?.length) modifiers.push({ kind: 'resist', damage: [...grants.resist], level: 'resistance' });
+  if (grants.resist?.length) modifiers.push({ kind: 'resist', damage: [...grants.resist], level: 'resistance', ...(grants.fromSpells && { fromSpells: true as const }) });
   if (grants.conditionImmunity?.length) modifiers.push({ kind: 'conditionImmunity', conditions: [...grants.conditionImmunity] });
   const adv = grants.saveAdvantage;
   if (adv === 'all') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', ...(grants.heard && { when: ['hears'] }) });

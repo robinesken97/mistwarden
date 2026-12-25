@@ -60,7 +60,7 @@ import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
 import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type ContextTag, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
-import { defenseLines } from '../utils/rules/effects/res';
+import { defenseLines, type HitTraits } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
 import type { Token } from '../websocket/shared';
 import { currentHpInPlay } from '../utils/characterHp';
@@ -196,18 +196,18 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
   // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it.
-  const magical = await sourceIsMagical(campaignId, effect.source);
+  const traits = { magical: await sourceIsMagical(campaignId, effect.source), ...(effect.source.kind === 'spell' && { spell: true }) };
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
   const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
     // A damage hook's kill is its source's, where a character put the effect on (services/featureKill.ts).
-    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical }, row.sourceCharacterId)
+    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, ...traits }, row.sourceCharacterId)
     : false;
   // A token without a sheet keeps its hit points on the token: healed there, by the same setting (handlers/damage.ts healToken).
   const tokenHealed = healing && !changed && !row.targetCharacterId && row.targetTokenId && (await clockWritesSheets(campaignId))
     ? await healToken(io, campaignId, row.targetTokenId, amount)
     : null;
   if (healing) return tellIt(changed && changed.dead ? DEAD_HEALS_NOTHING : changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
-  if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);
+  if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, traits)} (apply it by hand)`);
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
   const defense = changed && changed.defense?.applied && !changed.secret ? defenseLines([{ type: a.type, level: changed.defense.level, from: amount, amount: changed.taken }]) : [];
   const taken = changed && changed.defense?.applied ? changed.taken : amount;
@@ -604,13 +604,13 @@ async function sourceIsMagical(campaignId: string, source: Effect['source']): Pr
  * sheet: its stat block's defenses and the table's effects on it, worked out
  * for the GM, who applies it. Stat block text the rules cannot read is named.
  */
-async function npcDamageText(campaignId: string, tokenId: string, amount: number, type: DamageType, magical: boolean): Promise<string> {
+async function npcDamageText(campaignId: string, tokenId: string, amount: number, type: DamageType, traits: HitTraits): Promise<string> {
   const [maps, rows] = await Promise.all([
     prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }),
     prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
   ]);
   const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
-  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token))], [{ amount, type }], magical, { conditions: token?.conditions });
+  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token))], [{ amount, type }], traits, { conditions: token?.conditions });
   const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
   return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }

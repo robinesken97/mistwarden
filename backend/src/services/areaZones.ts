@@ -680,7 +680,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     const amount = amounts.reduce((sum, n) => sum + n, 0);
     const hits = mergedByType(parts.map((p, i) => ({ amount: amounts[i], type: p.type })));
     // Only a trap's attack roll is an attack: a fall and a save meet no defense "from nonmagical attacks" (utils/rules/effects/res.ts).
-    const traits = { magical: area.magical !== false, ...(!area.attack && { attack: false }) };
+    const traits = { magical: area.magical !== false, ...(!area.attack && { attack: false }), ...(area.spellId && { spell: true }) };
     const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
     // Whether the fall itself hurts, asked before the hit: an immunity, or half of 1, leaves the creature standing.
     const fell = parts.findIndex((p) => p.fall);

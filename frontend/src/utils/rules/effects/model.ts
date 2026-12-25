@@ -152,8 +152,8 @@ export type Modifier =
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
-  /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; ofAncestry?: true; when?: Array<SheetTag | StateTag> }
+  /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall; `fromSpells`: only against a spell's damage. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; fromSpells?: true; ofAncestry?: true; when?: Array<SheetTag | StateTag> }
   | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
@@ -275,7 +275,7 @@ export type AuraSaveCondition = keyof typeof AURA_SAVE_CONDITIONS;
 export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
 /**
  * What a generic aura gives each creature it reaches, as data (aura.ts auraGrantEffect turns it into modifiers and hooks):
- * - `resist`: resistance to these damage types;
+ * - `resist`: resistance to these damage types, with `fromSpells` only where a spell deals them;
  * - `conditionImmunity`: it can't be given these conditions;
  * - `saveAdvantage`: advantage on every saving throw, on those against spells, or on those against the listed conditions;
  * - `healPrompt`: said to the holder as its turn starts: with an action or a bonus action, one creature in the aura regains `dice` hit points;
@@ -286,6 +286,7 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  */
 export interface AuraGrants {
   resist?: DamageType[];
+  fromSpells?: true;
   conditionImmunity?: EffectCondition[];
   saveAdvantage?: 'all' | 'spells' | AuraSaveCondition[];
   healPrompt?: { dice: DiceFormula; action: 'action' | 'bonus' };

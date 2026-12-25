@@ -170,6 +170,7 @@ const saveAttack = z.object({
 /** A generic aura's grants (model.ts AuraGrants): at least one. */
 const auraGrants = z.object({
   resist: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(),
+  fromSpells: z.literal(true).optional(),
   conditionImmunity: z.array(z.enum(EFFECT_CONDITIONS)).min(1).max(EFFECT_CONDITIONS.length).optional(),
   saveAdvantage: z.union([z.literal('all'), z.literal('spells'), z.array(z.enum(Object.keys(AURA_SAVE_CONDITIONS) as [AuraSaveCondition, ...AuraSaveCondition[]])).min(1).max(Object.keys(AURA_SAVE_CONDITIONS).length)]).optional(),
   healPrompt: z.object({ dice: diceFormula, action: z.enum(['action', 'bonus']) }).strict().optional(),
@@ -180,7 +181,7 @@ const auraGrants = z.object({
   zeroHpRegain: formulaSchema.optional(),
   hpMaxKept: z.literal(true).optional(),
   heard: z.literal(true).optional(),
-}).strict().refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
+}).strict().refine((g) => !g.fromSpells || !!g.resist, { path: ['fromSpells'], message: 'Only a resistance is limited to spells' }).refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
 /** Only where another creature is attacked: there is nobody else to share it. */
 const unlessShared = { unlessShared: z.literal(true).optional() };
@@ -209,7 +210,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
-  z.object({ kind: z.literal('resist'), damage: z.array(damageType).max(DAMAGE_TYPES.length), ofAncestry: z.literal(true).optional(), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), when: sheetOrStateWhen })
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).max(DAMAGE_TYPES.length), ofAncestry: z.literal(true).optional(), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), fromSpells: z.literal(true).optional(), when: sheetOrStateWhen })
     .refine((m) => m.damage.length > 0 || m.ofAncestry === true, { path: ['damage'], message: 'A resistance names a damage type' }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS), sleep: z.literal(true).optional() }).strict(),
@@ -562,6 +563,8 @@ export const TokenDamageSchema = z.object({
   adamantine: traitFlag,
   /** False: no attack deals it (a fall, a trap's save), so a defense "from nonmagical attacks" does not hold. */
   attack: traitFlag,
+  /** A spell deals it, so a resistance to damage from spells holds. */
+  spell: traitFlag,
   /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
   attackerCharacterId: id.optional(),
 }).strict();

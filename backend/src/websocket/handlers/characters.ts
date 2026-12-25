@@ -443,7 +443,7 @@ async function applyDeathSave(
 }
 
 /** A hit of one damage type, as the sender names it: `magical` says it is not a nonmagical attack (Stoneskin does not hold against it); `silvered` and `adamantine` get through a stat block's "nonmagical attacks that aren't silvered/adamantine". */
-interface TypedHit { type: DamageType; magical: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a save). */ attack?: boolean }
+interface TypedHit { type: DamageType; magical: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a save). */ attack?: boolean; /** A spell deals it. */ spell?: boolean }
 
 /** What a typed hit met on its way in: the sheet's and the table's defenses against its type. */
 export interface HitDefense {
@@ -733,7 +733,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
   // A callback, where one is sent, is told whether the change was stored, and for a `delta` of healing what was `regained` of it
   // (told a player up to the maximum they are shown, services/sheetHp.ts hitPointsSent); the reason of a refusal is the `error` event's.
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
     let taken = false;
     let regained: number | undefined;
     try {
@@ -771,7 +771,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: `damageType must be one of ${DAMAGE_TYPES.join(', ')}` });
         return;
       }
-      for (const key of ['magical', 'silvered', 'adamantine', 'attack'] as const) {
+      for (const key of ['magical', 'silvered', 'adamantine', 'attack', 'spell'] as const) {
         if (data[key] !== undefined && typeof data[key] !== 'boolean') {
           socket.emit('error', { message: `${key} must be true or false` });
           return;
@@ -799,7 +799,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const type = typeof data.damageType === 'string' ? data.damageType as DamageType : item?.type ?? null;
       const hit: TypedHit | null = !setting && delta < 0 && type
-        ? { type, ...withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true, attack: data.attack !== false }) } as TypedHit
+        ? { type, ...withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true, attack: data.attack !== false, spell: data.spell === true }) } as TypedHit
         : null;
 
       // The character's owner, or the GM.
