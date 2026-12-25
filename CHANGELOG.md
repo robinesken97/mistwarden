@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a day of travel)
+- The server works out a day of travel for a group by SRD 5.1: the miles, a Constitution save for each hour beyond eight, food, water and the exhaustion that follows. The DM looks first, then applies it. No screen uses it yet.
+- A long rest no longer takes off exhaustion that came from hunger or thirst until the character has had a day with full food and water. The food count on a sheet is its owner's and the DM's to read.
+
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
 - A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.
