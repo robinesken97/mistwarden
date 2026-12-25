@@ -11,6 +11,9 @@
  * event, under the sheet's lock, and given back where the attack or the healing could then not be rolled, as the turn is;
  * in `manual` nothing is taken. The answer goes to the asker alone and names the spell's
  * text, never an item. A creature without a 5E sheet is not asked, nor a cast from an item or a scroll (SRD 5.1, Magic Items).
+ *
+ * Verbal components (SRD 5.1, Components: "a character who is gagged or in an area of silence ... can't cast a spell with a
+ * verbal component"), of every creature: voiceOf reads whether it can speak, spokenProblem what that does to the cast.
  */
 
 import type { Character, Prisma } from '@prisma/client';
@@ -22,6 +25,12 @@ import { sheetSpellsNamed } from '../utils/rules/spellAbility';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import type { CastFrom } from '../validators/combatEvent';
 import { NotPaid } from './featureSave';
+import { heldEffectsOn } from '../utils/sheetConditions';
+import { areaHitFor, areaHitsToken, areaPath, type AreaFrame } from '../utils/areaGeometry';
+import type { Token } from '../websocket/shared';
+import { entriesOf } from '../utils/creatureActions';
+import { areaSentTo, followSentTo, followSight } from './mapAreas';
+import { areaSpellName } from './areaConditions';
 
 export interface CastComponentsAsk {
   sheet: { id: string; data: unknown };
@@ -78,4 +87,55 @@ export function castComponents({ sheet, spell, row, rules, effects, gm, anyway, 
     }, rowsOf(now));
     return save(tx, { ...now, inventory });
   }) };
+}
+
+// ── Verbal components ──
+
+/** What marks a creature that cannot speak: a condition typed on its token, or an effect on it, of one of these names. */
+const VOICELESS = new Set(['silence', 'silenced', 'gagged', 'mute', 'muted', 'unable to speak', 'cannot speak', "can't speak"]);
+const isVoiceless = (name: unknown): boolean => typeof name === 'string' && VOICELESS.has(name.trim().toLowerCase().replace(/[‘’ʼ]/g, "'"));
+
+/** Whether a component line ("V, S, M (a feather)") names a verbal one: the letters stand before the parentheses. */
+export const isVerbal = (components: unknown): boolean => typeof components === 'string' && /\bV\b/.test(components.split('(')[0]);
+
+/** Whether a stat block's Spellcasting trait gives it this spell "requiring no components": it needs no voice then. */
+export function castsWithoutComponents(statBlock: unknown, spell: string): boolean {
+  const name = new RegExp(`(?<![a-z])${spell.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z])`, 'i');
+  return entriesOf(statBlock, 'traits').some((t) => /^(?:innate\s+)?spellcasting\b/i.test(t.name.trim()) && /\brequir(?:ing|es) no components\b/i.test(t.description) && name.test(t.description));
+}
+
+/** Whether a creature is kept from speaking: `shown` by something its players are sent, `kept` by something only the DM knows of. */
+export interface Voice { shown: boolean; kept: boolean }
+
+/** Read from the token's conditions, the effects on the creature, those its sheet keeps, and the areas of Silence it stands in. `reader`: the player whose answer it is; an area that follows a token they are not sent is one they do not know of. */
+export async function voiceOf(campaignId: string, mapId: string, token: Token, sheet: unknown, frame: AreaFrame, reader: string | null): Promise<Voice> {
+  const [held, areas] = await Promise.all([
+    heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }),
+    prisma.mapArea.findMany({ where: { mapId, kind: 'area' } }),
+  ]);
+  const hidden = new Set((token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
+  const by: boolean[] = [
+    ...(token.conditions ?? []).filter(isVoiceless).map((c) => !hidden.has(c.trim().toLowerCase())),
+    ...held.filter(({ effect }) => !effect.off && isVoiceless(effect.name)).map((h) => !h.hidden),
+  ];
+  const own = (sheet as { activeEffects?: unknown } | null)?.activeEffects;
+  if (Array.isArray(own) && own.some((e) => isVoiceless((e as { name?: unknown } | null)?.name))) by.push(true);
+  for (const area of areas) {
+    if (!areaHitsToken(areaPath(area, frame).outline, frame, token, areaHitFor(area, frame)) || !isVoiceless(await areaSpellName(prisma, area))) continue;
+    const sight = reader ? await followSight(campaignId, [area], { userId: reader, role: 'PLAYER' }) : null;
+    by.push(areaSentTo('PLAYER', area) && (!reader || followSentTo('PLAYER', reader, area, sight)));
+  }
+  return { shown: by.includes(true), kept: by.includes(false) };
+}
+
+/**
+ * What a verbal component does to the cast of a creature that cannot speak, by the `effects` automation: a player is refused
+ * in `auto` and warned in `suggest`, the DM is warned. The words never say what keeps it from speaking. What only the DM
+ * knows of changes nothing for a player, whose answer would tell of it: the DM is told instead (`forDm`).
+ */
+export function spokenProblem(spell: string, { shown, kept }: Voice, { effects, gm }: Pick<CastComponentsAsk, 'effects' | 'gm'>): { refusal?: string; warning?: string; forDm?: true } {
+  if (effects === 'manual' || !(shown || kept)) return {};
+  if (!gm && !shown) return { forDm: true };
+  const words = `${spell} has a verbal component, and the caster cannot speak now`;
+  return gm || effects === 'suggest' ? { warning: words } : { refusal: words };
 }

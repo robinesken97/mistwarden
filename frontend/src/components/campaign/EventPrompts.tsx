@@ -32,6 +32,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import type { Ability } from '@/utils/levelUp';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { FIELD_BOX, SELECT_BOX } from './npcEditor/shared';
+import { nameOption } from '@/components/ui/nameSymbol';
 
 const WHEN: Record<PromptWhen, { label: string; icon: LucideIcon }> = {
   half: { label: 'Half hit points', icon: HeartCrack },
@@ -252,7 +253,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
           {(saves || draft.ability !== '') && (
             <Field label="Saving throw" hint="Named on the card for you to ask for.">
               {(control) => (
-                <Select {...control} className={SELECT_BOX} value={draft.ability} onChange={(e) => set({ ability: e.target.value as AbilityKey | '' })}>
+                <Select {...control} className={SELECT_BOX} value={draft.ability} onChange={(e) => set({ ability: e.target.value as AbilityKey | '' })} optionIcon={nameOption('ability')}>
                   <option value="">None</option>
                   {ABILITY_KEYS.map((a) => <option key={a} value={a}>{ABILITY_LABELS[a]}</option>)}
                 </Select>

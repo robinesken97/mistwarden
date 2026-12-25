@@ -16,6 +16,7 @@ import { qoiDecodeInto, qoiEncode } from '../qoi';
 import { memoryDraftStore } from '@/test/memoryDraftStore';
 import { fakeIndexedDb, type FakeIndexedDb } from '@/test/fakeIndexedDb';
 import { tilesTouching } from '../paintHistory';
+import { dayText } from '@/utils/format';
 
 /** A 2D context over real pixels, for the two calls a draft makes of it and the one it puts back with. */
 function pixelContext(width: number, height: number) {
@@ -143,7 +144,7 @@ describe('when a draft was written', () => {
     const earlier = new Date(2026, 10, 2, 14, 5).getTime();
     const yesterday = new Date(2026, 10, 1, 14, 5).getTime();
     expect(draftTime(earlier, now)).toBe(new Date(earlier).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
-    expect(draftTime(yesterday, now)).toContain(new Date(yesterday).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+    expect(draftTime(yesterday, now)).toContain(dayText(yesterday, new Date(now)));
   });
 });
 

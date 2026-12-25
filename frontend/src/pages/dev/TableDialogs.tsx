@@ -23,6 +23,7 @@ import { TokenDisposition, TokenLayer, TokenType, type CampaignMap, type Charact
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import TokenTransferConfirmation from '@/components/campaign/TokenTransferConfirmation';
 import InvitationModal from '@/components/campaign/InvitationModal';
+import AskCheckDialog from '@/components/campaign/AskCheckDialog';
 import StatBlockCards from '@/components/campaign/map/StatBlockCards';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
@@ -206,6 +207,7 @@ const INDEX: Array<[string, string]> = [
   ['transfer', '?c=transfer'], ['transfer, all', '?c=transfer&state=all'], ['transfer, long', '?c=transfer&state=long'], ['transfer, switching', '?c=transfer&state=switching'], ['transfer, in the dialog', '?c=transfer&state=modal'],
   ['invite', '?c=invite'], ['invite, empty', '?c=invite&state=empty'], ['invite, error', '?c=invite&state=error'], ['invite, loading', '?c=invite&state=loading'], ['invite, long', '?c=invite&state=long'], ['invite, processing', '?c=invite&state=processing'],
   ['invite, many', '?c=invite&state=many'], ['rows', '?c=rows'],
+  ['ask for a check', '?c=check'],
   ['cards', '?c=cards'], ['cards, one', '?c=cards&state=one'], ['cards, pinned', '?c=cards&state=pinned'], ['strip', '?c=strip'],
 ];
 
@@ -214,6 +216,7 @@ export default function TableDialogs() {
     <Table>
       <Page title="Table dialogs (dev)">
         {WHICH === 'hp' && <Hp />}
+        {WHICH === 'check' && <AskCheckDialog onClose={noop} />}
         {WHICH === 'transfer' && <Transfer />}
         {WHICH === 'invite' && <Invite />}
         {WHICH === 'rows' && <Rows />}

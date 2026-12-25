@@ -66,7 +66,7 @@ describe("the roster's groups", () => {
     render(<TokenRoster />);
     // A group's sub-header is the folding button and its count beside it.
     const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Party1', 'Friendly1', 'Neutral2', 'Hostile1', 'Objects1']);
+    expect(headings).toEqual(['Token roster6', 'Party1', 'Friendly1', 'Neutral2', 'Hostile1', 'Objects1']);
   });
 });
 

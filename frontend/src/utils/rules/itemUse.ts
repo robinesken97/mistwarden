@@ -524,7 +524,7 @@ export const BURNING_EFFECT = {
   duration: { until: 'manual' },
   hooks: [
     { at: 'turnStart', of: 'target', action: { damage: { count: 1, sides: 4 }, type: VIALS.alchemistsFire.damage.type } },
-    { at: 'turnStart', of: 'target', action: { prompt: `Alchemist's Fire: you may use your action for a DC ${VIALS.alchemistsFire.extinguish.dc} Dexterity check; on a success the flames are out` } },
+    { at: 'turnStart', of: 'target', action: { prompt: `Alchemist's Fire: you may use your action for a DC ${VIALS.alchemistsFire.extinguish.dc} Dexterity check. On a success the flames are out` } },
   ],
   tone: 'harmful',
 } satisfies Effect;
@@ -601,7 +601,7 @@ export function secondCopyAttuned(before: unknown, after: unknown): string | nul
 }
 
 /** Why a second copy is refused. */
-export const secondCopyReason = (name: string): string => `Already attuned to ${name}: a creature can't attune to more than one copy of an item. The DM may allow it; outside a campaign, tick Attuned in the sheet's editor.`;
+export const secondCopyReason = (name: string): string => `Already attuned to ${name}: a creature can't attune to more than one copy of an item. The DM may allow it. Outside a campaign, tick Attuned in the sheet's editor.`;
 
 /** Whether `after` attunes more items than `max` and more than `before` did (SRD 5.1: "no more than three magic items at a time"). More than that stored before stay. */
 export function overAttuned(before: unknown, after: unknown, max: number): boolean {
@@ -610,7 +610,7 @@ export function overAttuned(before: unknown, after: unknown, max: number): boole
 }
 
 /** Why one more attunement is refused. */
-export const attunementFullReason = (max: number): string => `Attuned to ${max} ${max === 1 ? 'item' : 'items'} already: end an attunement first. The DM may allow it; outside a campaign, tick Attuned in the sheet's editor.`;
+export const attunementFullReason = (max: number): string => `Attuned to ${max} ${max === 1 ? 'item' : 'items'} already: end an attunement first. The DM may allow it. Outside a campaign, tick Attuned in the sheet's editor.`;
 
 // ---------------------------------------------------------------------------
 // Curses

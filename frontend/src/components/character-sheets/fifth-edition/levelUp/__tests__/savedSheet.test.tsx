@@ -173,7 +173,7 @@ describe('what the level-up saves', () => {
     click(/^Hex/);
     fireEvent.click(await screen.findByRole('button', { name: 'Add Misty Step' }));
     expect(screen.queryByRole('button', { name: 'Add Magic Missile' })).not.toBeInTheDocument();
-    expect(screen.getByText('Hex → Misty Step')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep Hex' }).closest('[data-row-item]')).toHaveTextContent('Hex → Misty Step');
     await nextUntil('Summary');
     expect(screen.getByText('Replaced spell')).toBeInTheDocument();
     const saved = await save(4);

@@ -39,7 +39,7 @@ export const rowParts = (parts: Array<string | null | undefined | false>) => {
 
 /** One ruled row: a press opens `children` below it; `control` stands at its end, beside the press, `below` stays under it. */
 export function Entry({ lead, title, line, control, children, below, peek }: {
-  lead: ReactNode; title: string; line?: ReactNode; control?: ReactNode; children?: ReactNode; below?: ReactNode;
+  lead: ReactNode; title: ReactNode; line?: ReactNode; control?: ReactNode; children?: ReactNode; below?: ReactNode;
   /** The line is the start of what opens: gone while open. */
   peek?: boolean;
 }) {

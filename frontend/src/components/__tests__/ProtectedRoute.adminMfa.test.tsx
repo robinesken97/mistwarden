@@ -19,6 +19,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 import { useAuth } from '@/contexts/AuthContext';
+import { dayText } from '@/utils/format';
 
 const mockUseAuth = useAuth as ReturnType<typeof vi.fn>;
 
@@ -61,7 +62,7 @@ describe('the administrator two-factor banner', () => {
 
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent(/administrator accounts must use two-factor authentication/i);
-    expect(banner).toHaveTextContent(new Date(deadline).toLocaleDateString());
+    expect(banner).toHaveTextContent(dayText(deadline));
     expect(screen.getByRole('link', { name: /set it up now/i })).toHaveAttribute('href', '/auth/mfa-setup');
     expect(screen.getByText('the page')).toBeInTheDocument();
   });

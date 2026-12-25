@@ -3195,7 +3195,7 @@ export interface FeatureBlocks {
  * Read from the SRD mapping table (effects/srdFeatures.ts).
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
-  const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
+  const mapping = srdMappingByName(name)?.mapping;
   const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }), ...(mapping?.cost && { cost: mapping.cost }) };
   return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

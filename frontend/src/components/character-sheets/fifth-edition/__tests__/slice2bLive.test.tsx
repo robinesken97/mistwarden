@@ -107,7 +107,7 @@ describe('Arcane Recovery', () => {
     await openRecovery();
     const panel = document.querySelector('[data-recover-picker]') as HTMLElement;
     await userEvent.click(within(panel).getByRole('button', { name: 'Recover a pact slot (level 2), 0 of 1 spent chosen' }));
-    expect(panel).toHaveTextContent('2 of 5 slot levels');
+    expect(panel).toHaveTextContent('Slot levels2 of 5'); // the group head and its count
     await userEvent.click(within(panel).getByRole('button', { name: 'Recover' }));
     expect(l.recoverSlots).toHaveBeenCalledWith(['pact']);
   });

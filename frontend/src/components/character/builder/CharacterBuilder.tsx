@@ -11,7 +11,7 @@
  * chosen so far; closing with something chosen asks first.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Sparkles, User } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -34,6 +34,8 @@ import { BackgroundStep, ClassRing, ClassStep, SpeciesStep, backgroundDisc, spec
 import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep, type SheetGets } from './gearSteps';
 import { openChoices } from './openChoices';
+import { leftOutNote, withPicks } from '@/utils/featureChoices';
+import { sheetChoices } from '@/utils/rules/effects';
 import { PROSE } from './lists';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { withSubclassCasting } from '@/utils/levelUp';
@@ -111,6 +113,10 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     species: speciesRow, background: backgroundRow, cls: detail, subclass: detail?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
   }), [state, speciesRow, backgroundRow, detail, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data]);
   const grantOffers = preview.offers;
+  // The sheet's choices the features bring, on the sheet with the picks so far (utils/featureChoices).
+  const mappingList = mappingsQuery.data ?? [];
+  const made = withPicks(preview.sheet, mappingList, state.choicePicks ?? {});
+  const choices = made.sheet ? sheetChoices(made.sheet, mappingList) : [];
   const featFacts = { sheet: preview.sheet, species: speciesNamesOf(optionsQuery.data?.species ?? []), holdsChoice: true };
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
@@ -141,7 +147,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
         species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
       });
-      const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
+      const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData, ...(made.changes.length && { choiceChanges: made.changes }) });
       onCreated(character);
     } catch (err) {
       setProblem(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'The character could not be created. Try again.'));
@@ -170,18 +176,21 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     ...(state.spells.length ? [{ key: 'sp', lead: disc(Sparkles), title: 'Spells', text: state.spells.length === 1 ? '1 spell' : `${state.spells.length} spells` }] : []),
   ];
 
-  const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0));
+  const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons);
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
   const facts = [state.name.trim(), species || 'No species yet', state.cls ? `${state.cls.name} ${state.cls.level}` : 'No class yet', state.background?.name || 'No background yet'].filter((f): f is string => !!f);
+  // Text typed for the AI writing help, or its draft, is in no choice yet and goes with the builder too.
+  const writing = useRef(false);
+  const onWritten = useCallback((written: boolean) => { writing.current = written; }, []);
   // The free feat's empty slot, which the Abilities step adds by itself, is nothing chosen.
-  const chosen = () => !!pictureFile || rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
+  const chosen = () => !!pictureFile || writing.current || rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
   const close = () => { if (saving) return; if (chosen()) setLeaving(true); else onClose(); };
 
   return (
     <>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
         open={{ 4: open.skills, 6: open.spells }} facts={facts} phoneFact={0} onStep={go} onNext={next} onSkip={skip}
-        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close}>
+        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (
@@ -194,10 +203,10 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                     speciesBase={numbers.abilityBonuses.length - (speciesRow?.data.subspecies.find((s) => s.name === state.species?.subspecies)?.abilityBonuses.length ?? 0)} subspecies={state.species?.subspecies}
                     className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} facts={featFacts} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} featsAllowed={optionalRulesOf(campaign?.optionalRules).feats} freeFeat={tableRulesOf(campaign?.rules).freeFeatAtLevel1} />
                 )}
-                {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName={species ?? ''} background={backgroundRow} prog={prog} offers={grantOffers} />}
+                {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName={species ?? ''} background={backgroundRow} prog={prog} offers={grantOffers} choices={choices} picks={made.kept} sheet={made.sheet} rows={mappingList} campaignId={campaignId} />}
                 {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} showWeight={showsItemWeight(campaign)} />}
                 {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} lessons={preview.lessons} />}
-                {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} />}
+                {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} onWritten={onWritten} />}
               </>
             )}
         {problem && <p role="alert" className="shrink-0 pb-2 text-sm text-danger-ink">{problem}</p>}

@@ -2,14 +2,19 @@
 // Formatting Utilities
 // ============================================
 
-export function formatDate(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return d.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * The one way the app writes a day: "6 Sep", with the year when it is not this one, or always (`withYear`). Its own month names, not the
+ * browser's: the interface is English, and en-GB writes "Sept".
+ */
+export function dayText(date: string | number | Date, now: Date = new Date(), withYear = false): string {
+  const d = new Date(date);
+  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return withYear || d.getFullYear() !== now.getFullYear() ? `${day} ${d.getFullYear()}` : day;
 }
+
+export const formatDate = (date: string | Date): string => dayText(date);
 
 export function formatDateTime(date: string | Date): string {
   const d = typeof date === 'string' ? new Date(date) : date;

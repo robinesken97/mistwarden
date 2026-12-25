@@ -5,6 +5,7 @@
  */
 
 import type { NpcStatBlock } from '@/types';
+import type { Identity } from '@/components/campaign/identityParts';
 import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
 import type { Turn } from '@/components/sheet-head/turnState';
 import type { TurnEconomy } from '@/types/economy';
@@ -97,6 +98,8 @@ export interface HeadModel {
   name: string;
   /** Race, each class, alignment. */
   type: string[];
+  /** The same, for the symbols; none for a form. */
+  identity?: Identity;
   rings: HeadRing[];
   /** Heroic inspiration: the count, shown as one while points are off. */
   inspiration: number;
@@ -116,6 +119,8 @@ export interface HeadInput extends Pick<SheetProps, 'onRoll' | 'rollMode' | 'rol
   gameSystem: string | null;
   /** The character's own name, which the form's replaces. */
   characterName: string;
+  /** The campaign whose library picks a species' drawing. */
+  campaignId?: string | null;
 }
 
 const ABILITIES: readonly [Ability, string][] = [['strength', 'Strength'], ['dexterity', 'Dexterity'], ['constitution', 'Constitution'], ['intelligence', 'Intelligence'], ['wisdom', 'Wisdom'], ['charisma', 'Charisma']];
@@ -126,6 +131,11 @@ function classLine(data: SheetCore['data']): string[] {
     : [[data.class, data.level].filter(Boolean).join(' ')];
   // One part each, as HeadName sets them apart.
   return [data.race ?? '', ...classes, data.alignment ?? ''].filter(Boolean);
+}
+
+function identityOf(data: SheetCore['data'], campaignId: string | null | undefined): Identity {
+  const classes = data.classes?.length ? data.classes : [{ name: data.class, level: data.level }].filter((c) => c.name || c.level);
+  return { species: data.race, classes, alignment: data.alignment, ...(campaignId && { campaignId }) };
 }
 
 /** The type line of a form: the creature, its size and kind, its challenge rating. */
@@ -329,6 +339,7 @@ export function headModel(core: SheetCore, input: HeadInput): HeadModel {
   return {
     name: data.characterName || input.characterName,
     type: form ? formLine(core) : classLine(data),
+    ...(!form && { identity: identityOf(data, input.campaignId) }),
     rings: stateRings(core),
     inspiration: down ? 0 : input.inspirationAsPoints ? inspiration : Math.min(1, inspiration),
     hp: hitPoints(core),

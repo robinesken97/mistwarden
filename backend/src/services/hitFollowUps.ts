@@ -212,7 +212,7 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   let passed = false;
   if (plan.save) {
     const saved = await rollSaveOf(io, campaignId, event, token, plan);
-    if (!saved || saved.passed === null) return nothing('byHand', 'Its saving throw could not be rolled: roll it by hand');
+    if (!saved || saved.passed === null) return nothing('byHand', 'Its saving throw could not be rolled: roll it by hand.');
     passed = saved.passed;
     if (saved.rollId && saved.total !== null) said.save!.roll = { rollId: saved.rollId, total: saved.total, face: saved.face ?? null, ...(saved.secret && { secret: true as const }) };
   }
@@ -321,7 +321,7 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     hit, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell,
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
-  })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
+  })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}.`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
   if (plans.length === 0) return;

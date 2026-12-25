@@ -172,7 +172,8 @@ describe('real dice at a table', () => {
     // The sweep reached the rows that would roll.
     for (const name of [/Longsword/, /Grapple/, /Initiative/, /Spend one hit die/, /Use Second Wind/]) expect([...pressed].some((n) => name.test(n))).toBe(true);
     expect(rolled()).toEqual([]);
-  }, 30_000); // presses every control of the sheet
+    // It presses every control of every tab: close to 5 s on a CI runner.
+  }, 20_000);
 
   it('would send them with the switch off', async () => {
     table();
@@ -180,7 +181,7 @@ describe('real dice at a table', () => {
     await screen.findByText('Hit Dice');
     await pressEverything();
     expect(rolled()).toContain('rollDice');
-  }, 30_000); // presses every control of the sheet
+  });
 
   it('asks for Second Wind\'s die, adds the level itself, and spends the use only with a number', async () => {
     realDice();

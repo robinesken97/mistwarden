@@ -66,7 +66,7 @@ import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawi
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
-import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
+import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterWalls } from '../services/areaZones';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -3346,6 +3346,7 @@ router.put('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Resp
     // map; a player whose walls are as they were is told nothing.
     const { before, stored } = outcome.done;
     await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, before, stored));
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     if (wallListChangeReachesPlayers(before, stored)) resendSightAfterChange(getSocketInstance(), campaignId, id);
     await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors(storedWalls(before), stored), null);
     return res.status(200).json({ segments: stored });
@@ -3397,6 +3398,7 @@ router.post('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Res
     await tellMapReadersAs(campaignId, id, 'wall:added', (role) => ({
       event: 'wall:added', data: { mapId: id, segment: wallSentTo(role, segment) },
     }));
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     resendSightAfterChange(getSocketInstance(), campaignId, id);
     return res.status(201).json({ segment, total: outcome.done });
   } catch (error) {
@@ -3480,6 +3482,7 @@ router.post('/:id/walls/batch', campaignGM, async (req: AuthenticatedRequest, re
       // lock, or give the stored list a version a page can compare and refuse
       // an older list by.
       await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, before, after));
+      void zonesAfterWalls(getSocketInstance(), campaignId, id);
       resendSightAfterChange(getSocketInstance(), campaignId, id);
     }
     const answer: WallsAdded = { added, skipped, total: after.length };
@@ -3514,6 +3517,7 @@ router.delete('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, r
     if (!('done' in outcome)) return sendRefusal(res, outcome);
 
     await tellMapReaders(campaignId, id, 'wall:removed', { mapId: id, segmentId: sid });
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     resendSightAfterChange(getSocketInstance(), campaignId, id);
     return res.status(200).json({ message: 'Wall segment deleted' });
   } catch (error) {
@@ -3559,6 +3563,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
     // is, is told nothing, and is not sent the map again.
     const { before, after } = outcome.done;
     await tellMapReadersAs(campaignId, id, 'wall:updated', (role) => wallChangeSentTo(role, id, before, after));
+    void zonesAfterWalls(getSocketInstance(), campaignId, id);
     if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(getSocketInstance(), campaignId, id);
     await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors([before], [after]), null);
     return res.status(200).json({ segment: after });
