@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
+import { useHidden } from '@/components/sheet/tab-sheet/hiding';
 import { useTableCards } from '@/stores/tableCardsStore';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
@@ -34,7 +35,7 @@ const client = {
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
   ...Object.fromEntries(Object.entries({
     onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
-    onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
+    onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitReactionsRequestState: vi.fn(() => {
@@ -232,6 +233,16 @@ describe('the table\'s other cards', () => {
     expect(cards().turned).toHaveLength(1);
     rerender({ id: 'c2' });
     expect(cards().turned).toEqual([]);
+  });
+});
+
+describe('hiding', () => {
+  it('that an attack or a spell ended goes from the sheet, whether or not one is open; another token\'s stays', () => {
+    renderHook(() => useCombatEventsSync('c1'));
+    useHidden.setState({ pc: { mapId: 'm', total: 17 }, cat: { mapId: 'm', total: 9 } }, true);
+    push('stealth.ended', { tokenId: 'pc' });
+    expect(useHidden.getState()).toEqual({ cat: { mapId: 'm', total: 9 } });
+    useHidden.setState({}, true);
   });
 });
 

@@ -75,7 +75,7 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
           value={newSkill}
           maxLength={STAT_BLOCK_LIMITS.maxBonusKeyLength}
           disabled={full}
-          placeholder="Add a skill…"
+          placeholder="Add a skill"
           onChange={(e) => setNewSkill(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {

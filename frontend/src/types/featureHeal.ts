@@ -21,7 +21,7 @@ export interface FeatureHealRequest {
 /** `feature.chance`: one use of a feature that works by a percentile roll (backend services/featureChance.ts). */
 export type FeatureChanceRequest = Pick<FeatureHealRequest, 'requestId' | 'characterId' | 'featureIndex' | 'featureName' | 'spend'>;
 /** `atMost`: the highest roll that is a success; no `rolled` where it needs none. */
-export type FeatureChanceAck = { ok: true; success: boolean; rolled?: number; atMost: number; warning?: string } | { ok: false; error: string };
+export type FeatureChanceAck = { ok: true; success: boolean; rolled?: number; atMost: number; warning?: string; /** Answered from memory: the earlier use counted. */ repeated?: true } | { ok: false; error: string };
 
 /** `gained` only where the sender reads that creature's hit points. `ask`: nothing was spent; `anyway` goes on. */
 export type FeatureHealAck =

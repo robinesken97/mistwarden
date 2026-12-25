@@ -48,9 +48,9 @@ export default function VibeTracker() {
     }
   };
 
-  const symbol = (name: string) => {
+  const symbol = (name: string, closed?: boolean) => {
     const Icon = periodIcon(name);
-    return <Icon className="size-4 shrink-0" aria-hidden="true" />;
+    return <Icon className={closed ? 'size-3.5 shrink-0' : 'size-4 shrink-0'} aria-hidden="true" />;
   };
 
   return (
@@ -61,7 +61,7 @@ export default function VibeTracker() {
             aria-label="Time of day"
             className="-ml-2 min-h-11 w-max gap-1.5! pl-2! text-sm font-semibold [&>svg:first-child]:text-brand-ink [&>svg:last-child]:ml-0"
             value={currentVibe ?? ''}
-            optionIcon={(name) => (name ? symbol(name) : null)}
+            optionIcon={(name, closed) => (name ? symbol(name, closed) : null)}
             disabled={isSwitching}
             onChange={(e) => change(e.target.value)}
           >

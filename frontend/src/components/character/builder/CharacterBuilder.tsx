@@ -11,7 +11,7 @@
  * chosen so far; closing with something chosen asks first.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Sparkles, User } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -179,8 +179,11 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices);
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
   const facts = [state.name.trim(), species || 'No species yet', state.cls ? `${state.cls.name} ${state.cls.level}` : 'No class yet', state.background?.name || 'No background yet'].filter((f): f is string => !!f);
+  // Text typed for the AI writing help, or its draft, is in no choice yet and goes with the builder too.
+  const writing = useRef(false);
+  const onWritten = useCallback((written: boolean) => { writing.current = written; }, []);
   // The free feat's empty slot, which the Abilities step adds by itself, is nothing chosen.
-  const chosen = () => !!pictureFile || rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
+  const chosen = () => !!pictureFile || writing.current || rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
   const close = () => { if (saving) return; if (chosen()) setLeaving(true); else onClose(); };
 
   return (
@@ -203,7 +206,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                 {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName={species ?? ''} background={backgroundRow} prog={prog} offers={grantOffers} choices={choices} picks={made.kept} sheet={made.sheet} rows={mappingList} campaignId={campaignId} />}
                 {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} showWeight={showsItemWeight(campaign)} />}
                 {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} lessons={preview.lessons} />}
-                {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} />}
+                {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} onWritten={onWritten} />}
               </>
             )}
         {problem && <p role="alert" className="shrink-0 pb-2 text-sm text-danger-ink">{problem}</p>}

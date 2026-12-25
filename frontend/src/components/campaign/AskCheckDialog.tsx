@@ -28,6 +28,7 @@ import { ABILITY_KEYS, ABILITY_LABELS, FIFTH_EDITION_SKILLS, type AbilityKey } f
 import { CHIP } from './EffectTargets';
 import { EditorSwitch } from './EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+import { nameOption } from '@/components/ui/nameSymbol';
 
 /** The server's limits (validators/rollRequests.ts, effects.ts). */
 const TARGETS_MAX = 20;
@@ -142,20 +143,20 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
             <>
               <Field label="Skill">
                 {(control) => (
-                  <Select {...control} className={SELECT_BOX} value={skill} onChange={(e) => { setSkill(e.target.value); setWithAbility(''); }}>
+                  <Select {...control} className={SELECT_BOX} value={skill} onChange={(e) => { setSkill(e.target.value); setWithAbility(''); }} optionIcon={nameOption('skill')}>
                     {FIFTH_EDITION_SKILLS.map((s) => <option key={s.key} value={s.key} data-hint={s.ability.toUpperCase()}>{s.label}</option>)}
                   </Select>
                 )}
               </Field>
               <Field label="With">
                 {(control) => (
-                  <Select {...control} className={SELECT_BOX} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)}>{abilities}</Select>
+                  <Select {...control} className={SELECT_BOX} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)} optionIcon={nameOption('ability')}>{abilities}</Select>
                 )}
               </Field>
             </>
           ) : (
             <Field label="Ability">
-              {(control) => <Select {...control} className={SELECT_BOX} value={ability} onChange={(e) => setAbility(e.target.value as AbilityKey)}>{abilities}</Select>}
+              {(control) => <Select {...control} className={SELECT_BOX} value={ability} onChange={(e) => setAbility(e.target.value as AbilityKey)} optionIcon={nameOption('ability')}>{abilities}</Select>}
             </Field>
           )}
           <Field label="DC" error={badDc ? `A whole number from 1 to ${DC_MAX}.` : null}

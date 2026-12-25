@@ -62,7 +62,7 @@ export default function AssetPicker({
   campaignId,
   campaignOption,
   allowUpload = true,
-  searchPlaceholder = 'Search assets...',
+  searchPlaceholder = 'Search assets',
   emptyMessage,
   columns = 3,
   tile = false,

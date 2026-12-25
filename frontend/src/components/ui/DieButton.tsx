@@ -48,6 +48,9 @@ export function DieIcon({ face, size = 20, label, className }: DieIconProps) {
   return <SmallDie face={face} size={size} label={label} className={cn('text-accent-ink', className)} />;
 }
 
+/** A die's symbol before "d6" in a select; none for "None". */
+export const dieOption = (value: string, closed?: boolean) => (value ? <DieIcon face={Number(value.slice(1)) as DieFace} size={closed ? 14 : 16} /> : null);
+
 interface DieButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
   /** The roll's formula as `1d20+7`; it picks the die and names the button. */
   expression: string;

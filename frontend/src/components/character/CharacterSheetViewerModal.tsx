@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Shield, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { DialogHeading } from '@/components/ui/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { type Campaign, type Character, type CampaignMembership, type DiceRollEvent } from '@/types';
 import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems';
@@ -143,7 +144,7 @@ export default function CharacterSheetViewerModal({
             mode beside it when there is one. Escape and the button close it. */}
         <div className="sr-only">
           <h2 id="character-sheet-viewer-title">{character.name}</h2>
-          <p><span>Player: {ownerName}</span> • <span>{gameSystemName(character.gameSystem)}</span></p>
+          <p><span>Player: {ownerName}</span>, <span>{gameSystemName(character.gameSystem)}</span></p>
         </div>
         {/* A strip of its own above the scrolling sheet, so the close button
             never lies over the sheet's boxes or the scrollbar. No rule or tint:
@@ -177,21 +178,8 @@ export default function CharacterSheetViewerModal({
             order they are seen. */}
         <div data-sheet-shell="header" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-3 sm:p-6 short:p-3 border-b border-hairline bg-parchment/30">
           <div className={`min-w-0 ${offersRollMode ? 'sm:row-span-2' : ''}`}>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 rounded-full bg-moss-green/10">
-                <UserIcon className="w-5 h-5 text-brand-ink" />
-              </div>
-              <div>
-                <h2 id="character-sheet-viewer-title" className="text-2xl font-bold text-brand-ink">
-                  {character.name}
-                </h2>
-                <div className="flex flex-wrap items-center gap-x-3 text-sm text-warm-gray">
-                  <span>Player: {ownerName}</span>
-                  <span>•</span>
-                  <span>{gameSystemName(character.gameSystem)}</span>
-                </div>
-              </div>
-            </div>
+            <DialogHeading icon={UserIcon} titleId="character-sheet-viewer-title" title={character.name}
+              subtitle={[`Player: ${ownerName}`, gameSystemName(character.gameSystem)]} />
 
             {/* GM Edit Banner */}
             {isGMEditingOtherCharacter && (

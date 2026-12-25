@@ -259,6 +259,9 @@ describe('Divine Intervention', () => {
     expect(showToast).toHaveBeenLastCalledWith('Divine Intervention: no success, 63 on 10 or lower.', 'info');
     await userEvent.click(button('Use Divine Intervention'));
     expect(showToast).toHaveBeenLastCalledWith('Divine Intervention: success, 4 on 10 or lower.', 'info');
+    socket.chanceByFeature.mockResolvedValueOnce({ ok: true, success: true, rolled: 4, atMost: 10, repeated: true });
+    await userEvent.click(button('Use Divine Intervention'));
+    expect(showToast).toHaveBeenLastCalledWith('Your earlier use counted. Divine Intervention: success, 4 on 10 or lower.', 'info');
     expect(setUses).not.toHaveBeenCalled();
   });
 

@@ -55,6 +55,7 @@ export const RulesSchema = z.object({
   coinWeight: z.boolean({ error: 'coinWeight must be true or false' }).optional(),
   areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
   lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
+  wallsStopAreas: z.boolean({ error: 'wallsStopAreas must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 

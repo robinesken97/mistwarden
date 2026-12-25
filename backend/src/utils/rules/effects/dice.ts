@@ -65,7 +65,7 @@ function charge(features: readonly FeatureEntry[], payer: { at: number; name: st
   }
   const uses = readFeatureUses(entry.uses);
   if (uses) {
-    if (uses.max - uses.used < amount) return { problem: amount === 1 ? `No uses of ${payer.name} left` : `${payer.name} has ${uses.max - uses.used} uses left, and this costs ${amount}` };
+    if (uses.max - uses.used < amount) return { problem: amount === 1 ? `No uses of ${payer.name} left` : `${payer.name} has ${uses.max - uses.used} ${uses.max - uses.used === 1 ? 'use' : 'uses'} left, and this costs ${amount}` };
     return { ...entry, uses: { ...uses, used: uses.used + amount } };
   }
   return null;

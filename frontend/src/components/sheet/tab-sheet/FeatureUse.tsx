@@ -8,6 +8,7 @@
  * once and only on an answer that says it was used.
  */
 
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useSheetView } from '../useSheetView';
 import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
@@ -91,10 +92,11 @@ export function useFeatureTable(characterId: string, campaignId: string | null, 
   const socket = useOptionalWebSocket()?.socket;
   const campaign = useOptionalCampaign();
   const own = useOwnToken(characterId);
+  const previewing = useTableChrome((s) => s.playerPreview);
   const { realDice } = useSheetView(characterId);
   const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === characterId));
   if (!socket || !campaignId || !may) return null;
-  return { characterId, campaignId, socket, realDice: !!realDice, isGm: campaign?.userRole === 'GM', own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
+  return { characterId, campaignId, socket, realDice: !!realDice, isGm: campaign?.userRole === 'GM' && !previewing, own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
 }
 
 interface UseProps {
@@ -199,7 +201,7 @@ function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) 
     const answer = await table.socket.chanceByFeature({ requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name });
     kept.answered({ lost: !answer.ok && 'local' in answer && !!answer.local, taken: answer.ok });
     if (!answer.ok) return refused(answer.error);
-    told([`${feature.name}: ${answer.success ? 'success' : 'no success'}${answer.rolled === undefined ? '' : `, ${answer.rolled} on ${answer.atMost} or lower`}`, answer.warning].filter(Boolean).join('. '));
+    told([answer.repeated && EARLIER_COUNTED, `${feature.name}: ${answer.success ? 'success' : 'no success'}${answer.rolled === undefined ? '' : `, ${answer.rolled} on ${answer.atMost} or lower`}`, answer.warning].filter(Boolean).join('. '));
   });
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
 }

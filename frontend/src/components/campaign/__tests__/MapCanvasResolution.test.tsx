@@ -541,7 +541,7 @@ describe('a new picture for the map on screen', () => {
     act(() => { h.set({ currentMap: mapWith({ imageUrl: NEW }) }); });
     await nextFrame();
 
-    expect(screen.queryByText('Loading map...')).toBeNull();
+    expect(screen.queryByText('Loading map.')).toBeNull();
     expect(picturesIn(drawing.take(terrain))).toEqual([old]);
     expect(tokenCircles(drawing.take(tokensLayer))).toBeGreaterThan(0);
 
@@ -549,13 +549,13 @@ describe('a new picture for the map on screen', () => {
     pictureAt(NEW).load();
     await nextFrame();
     expect(picturesIn(drawing.take(terrain))).not.toContain(pictureAt(NEW));
-    expect(screen.queryByText('Loading map...')).toBeNull();
+    expect(screen.queryByText('Loading map.')).toBeNull();
 
     await pictureAt(NEW).decoded();
     await nextFrame();
 
     expect(picturesIn(drawing.take(terrain))).toEqual([pictureAt(NEW)]);
-    expect(screen.queryByText('Loading map...')).toBeNull();
+    expect(screen.queryByText('Loading map.')).toBeNull();
   });
 
   it('leaves the view and a carried token as they were', async () => {
@@ -604,14 +604,14 @@ describe('a new picture for the map on screen', () => {
     act(() => { h.set({ currentMap: mapWith({ id: 'map-b', name: 'Map B', imageUrl: NEW }) }); });
     await nextFrame();
 
-    expect(screen.getByText('Loading map...')).toBeInTheDocument();
+    expect(screen.getByText('Loading map.')).toBeInTheDocument();
     expect(picturesIn(drawing.take(terrain))).toEqual([]);
     expect(tokenCircles(drawing.take(tokensLayer))).toBe(0);
 
     pictureAt(NEW).load();
     await nextFrame();
 
-    expect(screen.queryByText('Loading map...')).toBeNull();
+    expect(screen.queryByText('Loading map.')).toBeNull();
     expect(picturesIn(drawing.take(terrain))).toEqual([pictureAt(NEW)]);
   });
 
@@ -623,7 +623,7 @@ describe('a new picture for the map on screen', () => {
     act(() => { h.set({ currentMap: mapWith({ id: 'map-b', name: 'Map B' }) }); });
     await nextFrame();
 
-    expect(screen.queryByText('Loading map...')).toBeNull();
+    expect(screen.queryByText('Loading map.')).toBeNull();
     expect(picturesIn(drawing.take(terrain))).toEqual([old]);
   });
 
@@ -642,7 +642,7 @@ describe('a new picture for the map on screen', () => {
     const drawn = picturesIn(drawing.take(layers()[0]));
     expect(drawn).not.toContain(pending);
     expect(drawn).toEqual([pictureAt(OTHER)]);
-    expect(screen.queryByText('Loading map...')).toBeNull();
+    expect(screen.queryByText('Loading map.')).toBeNull();
   });
 
   it('ends a second change of picture made before the first is ready on the second', async () => {
@@ -681,7 +681,7 @@ describe('a new picture for the map on screen', () => {
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Zoom in' })); });
     await nextFrame();
     expect(srcs()).toEqual([`${OLD}?size=4096`]);
-    expect(screen.queryByText('Loading map...')).toBeNull();
+    expect(screen.queryByText('Loading map.')).toBeNull();
   });
 
   // A decoding that never ends must not keep the old picture for good.
