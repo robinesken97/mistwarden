@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (flasks thrown and basic poison)
+- **Acid, alchemist's fire, holy water and oil** a character carries stand among its attacks: Dexterity without proficiency, up to 20 feet, the action and one flask on a hit or a miss. Holy water hurts only fiends and undead, alchemist's fire burns until a check puts it out, and the next fire that hits a creature covered in oil deals 5 more. A stored attack row of the same name stays as it is.
+- **Basic poison** coats a slashing or piercing weapon or three pieces of ammunition for a minute, on the server: a hit asks for a DC 10 Constitution save or deals 1d4 poison damage. No screen offers it yet.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 
