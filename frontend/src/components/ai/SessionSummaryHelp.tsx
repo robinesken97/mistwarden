@@ -4,10 +4,13 @@
 // Add to notes. The server reads only what the player could see (routes/campaignAi.ts).
 
 import { useId, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { FileText, MessagesSquare, Sparkles } from 'lucide-react';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import Modal from '@/components/ui/Modal';
+import { Row } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 import { AiHelpPanel, AiOffNotice, unavailableReason, useAiHelpStatus } from './AiHelp';
 
 interface Props {
@@ -30,36 +33,32 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
 
   return (
     <div className="flex flex-col gap-3">
-      {!open && (
-        <Button variant="soft" icon={Sparkles} className="mt-4 w-full [&>svg]:size-[1.125rem] [&>svg]:text-brand-ink" disabled={!status || off !== null} aria-expanded={false} aria-describedby={off ? offId : undefined} onClick={() => setOpen(true)}>
-          Summarize session
-        </Button>
-      )}
+      <Button variant="soft" icon={Sparkles} className="mt-4 w-full [&>svg]:size-[1.125rem]" disabled={!status || off !== null} aria-haspopup="dialog" aria-describedby={off ? offId : undefined} onClick={() => setOpen(true)}>
+        Summarize session
+      </Button>
       <AiOffNotice status={status} id={offId} />
-      {open && status && status.serverEnabled && status.allowed && (
-        <AiHelpPanel
-          inline
-          title="Summarize session"
-          status={status}
-          writeLabel="Write summary"
-          canWrite={useNotes || useLog}
-          write={async () => { await beforeWrite(); return api.summarizeSession(campaignId, { noteId, useNotes, useLog }); }}
-          onDrafted={afterDraft}
-          useLabel="Add to notes"
-          useHint="Add to notes puts the summary at the end of this note. Nothing is saved until you press it."
-          onUse={(text) => { onAdd(text); setOpen(false); }}
-          onClose={() => setOpen(false)}
-          privacy="the text of your notes for this session and the chat and dice log lines you could see, as switched on above. Nothing else."
-        >
-          <div className="row-list">
-            <SettingsRow label="Your notes for this session" hint="What you wrote in this note.">
-              <OnOff label="Your notes for this session" checked={useNotes} onChange={setUseNotes} />
-            </SettingsRow>
-            <SettingsRow label="Chat and dice log you could see" hint="Only what was visible to you, no DM secrets.">
-              <OnOff label="The session's chat and dice log you could see" checked={useLog} onChange={setUseLog} />
-            </SettingsRow>
-          </div>
-        </AiHelpPanel>
+      {status && status.serverEnabled && status.allowed && (
+        <Modal open={open} onClose={() => setOpen(false)} title="Summarize session" icon={Sparkles} size="sm">
+          <AiHelpPanel
+            inline
+            title="Summarize session"
+            status={status}
+            writeLabel="Write summary"
+            canWrite={useNotes || useLog}
+            write={async () => { await beforeWrite(); return api.summarizeSession(campaignId, { noteId, useNotes, useLog }); }}
+            onDrafted={afterDraft}
+            useLabel="Add to notes"
+            useHint="Add to notes puts the summary at the end of this note. Nothing is saved until you press it."
+            onUse={(text) => { onAdd(text); setOpen(false); }}
+            onClose={() => setOpen(false)}
+            privacy="the text of your notes for this session and the chat and dice log lines you could see, as switched on above. Nothing else."
+          >
+            <Row lead={<RingSymbol><FileText aria-hidden="true" /></RingSymbol>} title="Your notes for this session" line="What you wrote in this note."
+              trailing={<OnOff label="Your notes for this session" checked={useNotes} onChange={setUseNotes} />} />
+            <Row lead={<RingSymbol><MessagesSquare aria-hidden="true" /></RingSymbol>} title="Chat and dice log you could see" line="Only what was visible to you, no DM secrets."
+              trailing={<OnOff label="The session's chat and dice log you could see" checked={useLog} onChange={setUseLog} />} />
+          </AiHelpPanel>
+        </Modal>
       )}
     </div>
   );

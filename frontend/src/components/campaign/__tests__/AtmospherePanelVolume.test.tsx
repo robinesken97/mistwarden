@@ -95,8 +95,12 @@ describe('the Now playing card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Previous track' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next track' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Crossfade 4 s/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Shuffle/ }));
+    const fromMore = (name: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: 'More for the music' }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
+    };
+    fromMore(/Crossfade 4 s/);
+    fromMore(/Shuffle/);
     expect(emitAtmosphereControl.mock.calls.map(([event]) => event)).toEqual([
       { action: 'previous' },
       { action: 'pause' },
@@ -109,7 +113,8 @@ describe('the Now playing card', () => {
   it('stops the table and clears its queue in one press, without asking', () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
     const dialogs = screen.getAllByRole('dialog').length;
-    fireEvent.click(screen.getByRole('button', { name: 'Stop and clear queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More for the music' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop and clear queue' }));
     expect(emitAtmosphereControl.mock.calls.map(([event]) => event)).toEqual([{ action: 'stop' }]);
     // The panel is the only dialog: no confirmation opened.
     expect(screen.getAllByRole('dialog')).toHaveLength(dialogs);
@@ -117,12 +122,12 @@ describe('the Now playing card', () => {
 
   it('offers no stop to a player', () => {
     render(<NowPlayingCard readOnly />);
-    expect(screen.queryByRole('button', { name: 'Stop and clear queue' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More for the music' })).toBeNull();
   });
 
   it('says how many players hear it', () => {
     useAtmosphereStore.getState().setListeners({ listening: 2, notListening: 1 });
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent("2 listening · 1 hasn't tapped Sound on yet");
+    expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent('2 listening. 1 has not tapped Sound on yet.');
   });
 });

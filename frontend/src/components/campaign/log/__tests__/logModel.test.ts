@@ -62,6 +62,12 @@ describe('an attack', () => {
     });
   });
 
+  it('names the effects whose dice the server added, and none the viewer is not told of', () => {
+    const roll = { rollId: null, total: 20, face: 15, dice: [{ name: 'Bless', dice: '1d4', total: 3 }, { name: 'Bane', dice: '-1d4', total: -2 }, { dice: '1d4', total: 1 }] };
+    const { details } = eventEntry('k', event({ roll, targets: [target('bandit', { outcome: 'hit' })] }), [], PLAYER).rows[0];
+    expect(details?.kind === 'attack' && details.toHit?.added.map((a) => a.text)).toEqual(['Bless +3', 'Bane -2']);
+  });
+
   it('opens to a ledger whose dice are the equation, a dropped die marked', () => {
     const row = one(attack({ ac: 15, outcome: 'hit', damage: { amount: 14, applied: true, defenses: [] } }), rolls);
     expect(row.details).toMatchObject({

@@ -45,9 +45,6 @@ import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, 
 
 const NAME_CAP = 12;
 const params = new URLSearchParams(window.location.search);
-/** ?role=plain: the role without its pill; ?role=pill-baseline: the pill's word on the label's baseline; ?role=pill-up1 / pill-up2: the pill 1 / 2 px higher. */
-const ROLE_LOOKS = ['plain', 'pill-baseline', 'pill-up1', 'pill-up2'] as const;
-const ROLE_LOOK = ROLE_LOOKS.find((look) => look === params.get('role')) ?? 'pill';
 /** ?n=24: that many fighters, whatever the state holds. */
 const COUNT = Number(params.get('n')) || 0;
 /** ?pics: every other fighter (the second, the one in turn, included) has a picture (a drawn disc) instead of the token's symbol. */
@@ -196,7 +193,7 @@ function Tools() {
 function Info() {
   return (
     <Modal icon={InfoIcon} open onClose={noop} title="Campaign info" size="sm">
-      <CampaignInfo onLeft={noop} roleLook={ROLE_LOOK} />
+      <CampaignInfo onLeft={noop} />
     </Modal>
   );
 }

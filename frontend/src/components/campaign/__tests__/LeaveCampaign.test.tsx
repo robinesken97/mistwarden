@@ -103,13 +103,13 @@ describe('who is offered it', () => {
     me = 'owner-1';
     renderAlone(CampaignRole.PLAYER);
     expect(screen.queryByRole('button', { name: 'Leave campaign' })).toBeNull();
-    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Owner Settings');
+    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Delete campaign');
   });
 
   it('the owner in the DM seat is told about owning it', () => {
     me = 'owner-1';
     renderAlone(CampaignRole.GM);
-    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Campaign Settings');
+    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Delete campaign');
     expect(screen.queryByText(/hand the DM seat/)).toBeNull();
   });
 });

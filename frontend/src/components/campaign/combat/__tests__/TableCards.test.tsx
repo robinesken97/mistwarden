@@ -1,0 +1,312 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * The table's other cards: each sends the payload the server takes, is absent for the wrong role, says a refusal and stays, shows nothing
+ * the event did not carry, and goes away when it is closed elsewhere. What comes again after a rejoin does not stand twice.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import ToastContainer from '@/components/common/ToastContainer';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { useGameStore } from '@/stores/gameStore';
+import { useTableCards } from '@/stores/tableCardsStore';
+import type { Token } from '@/types';
+import type { CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/types/tableCards';
+
+const rollCampaignTable = vi.hoisted(() => vi.fn());
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable } }));
+
+import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
+
+type Answer = { ok: true; [key: string]: unknown } | { ok: false; error: string };
+const send = () => vi.fn(async (..._: unknown[]): Promise<Answer> => ({ ok: true }));
+const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send() };
+const store = () => useTableCards.getState();
+const show = (isGm: boolean, dice: 'app' | 'table' = 'app') => render(
+  <ToastProvider><ToastContainer /><TableNoticeHost /><TableCards socket={socket as unknown as TableCardSocket} isGm={isGm} campaignId="c1" automation={{ dice }} /></ToastProvider>,
+);
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const cards = () => screen.queryAllByRole('region');
+
+const PROMPT: CheckPrompt = { requestId: 'q1', creatureId: 'brann', characterId: 'brann', tokenId: null, name: 'Brann', check: { kind: 'skill', ability: 'str', skill: 'athletics' }, label: 'Strength (Athletics) Check' };
+const REQUEST: CheckState = {
+  requestId: 'q1', check: { kind: 'ability', ability: 'dex' }, label: 'Dexterity Check', dc: 12, showDc: false, status: 'open', successes: 1, missing: ['ogre'], verdict: null,
+  creatures: [{ creatureId: 'brann', characterId: 'brann', tokenId: null, name: 'Brann', result: { total: 17, success: true } }, { creatureId: 'ogre', characterId: null, tokenId: 'ogre', name: 'Ogre', result: null }],
+};
+const LAIR: LairNotice = {
+  round: 2, held: true,
+  lairs: [{ tokenId: 'wyrm', mapId: 'm1', name: 'Emberwyrm', used: null, usedLast: 'smoke fills the hall.', lairActions: [{ name: 'Lair Actions', description: 'One of these:\n- Smoke fills the hall.\n- The floor shakes.' }] }],
+};
+const TURNING: UndeadTurnCard = {
+  id: 'u1', mode: 'suggest', mapId: 'm1', clericTokenId: 'cleric', clericName: 'Ilse', dc: 14,
+  targets: [{ tokenId: 'skeleton', name: 'Skeleton', challengeRating: '1/4', destroyedOnFail: true }, { tokenId: 'wight', name: 'Wight', challengeRating: '3', destroyedOnFail: false }],
+};
+
+beforeEach(() => {
+  for (const mock of Object.values(socket)) { mock.mockReset(); mock.mockResolvedValue({ ok: true }); }
+  rollCampaignTable.mockReset();
+  store().reset(true);
+  useGameStore.getState().clearGameState();
+  useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'npc' } as unknown as Token, cleric: { id: 'cleric', name: 'Ilse', type: 'player' } as unknown as Token } });
+});
+
+describe('a check the DM asks for', () => {
+  it('is rolled by the asked player with one press, and names no DC the event did not carry', async () => {
+    store().checkAsked(PROMPT);
+    show(false);
+    const card = screen.getByRole('region', { name: 'Check' });
+    expect(card).toHaveTextContent('You are asked for a Strength (Athletics) Check');
+    expect(card).not.toHaveTextContent('DC');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    socket.answerCheck.mockResolvedValue({ ok: true, creatureId: 'brann', total: 14 });
+    await press('Roll');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann' });
+    expect(cards()).toHaveLength(0);
+    // The server kept the outcome: nothing is said of it.
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('takes the d20 of real dice, 1 to 20, with the DC where it is sent, and says how it went', async () => {
+    store().checkAsked({ ...PROMPT, dc: 13, check: { kind: 'save', ability: 'dex' }, label: 'Dexterity Save' });
+    show(false, 'table');
+    expect(screen.getByRole('region', { name: 'Saving throw' })).toHaveTextContent(/DC 13/);
+    const field = screen.getByRole('textbox', { name: 'd20 rolled by hand' });
+    await userEvent.type(field, '21');
+    expect(screen.getByRole('button', { name: 'Roll' })).toBeDisabled();
+    await userEvent.clear(field);
+    socket.answerCheck.mockResolvedValue({ ok: true, creatureId: 'brann', total: 16, success: true });
+    await userEvent.type(field, '15{Enter}');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', face: 15 });
+    expect(screen.getByRole('alert')).toHaveTextContent('Brann: Dexterity Save, 16, success.');
+  });
+
+  it('says a refusal and stays; it goes once it is answered or ended elsewhere, and stands once though it is sent twice', async () => {
+    store().checkAsked(PROMPT);
+    show(false);
+    socket.answerCheck.mockResolvedValue({ ok: false, error: 'Brann has no bonus to read for this: the DM can give one' });
+    await press('Roll');
+    expect(screen.getByRole('alert')).toHaveTextContent('Brann has no bonus to read');
+    act(() => store().checkAsked(PROMPT));
+    expect(cards()).toHaveLength(1);
+    act(() => store().checkAnswered('q1', 'brann'));
+    expect(cards()).toHaveLength(0);
+    act(() => { store().checkAsked(PROMPT); store().checkAsked({ ...PROMPT, creatureId: 'odo', name: 'Odo' }); });
+    expect(document.querySelectorAll('[data-check-prompt]')).toHaveLength(2);
+    act(() => store().checkOver('q1'));
+    expect(document.querySelectorAll('[data-check-prompt]')).toHaveLength(0);
+  });
+
+  it('goes when the server says it is no longer asked', async () => {
+    store().checkAsked(PROMPT);
+    show(false);
+    socket.answerCheck.mockResolvedValue({ ok: false, error: 'No check is asked of that creature of yours now' });
+    await press('Roll');
+    expect(cards()).toHaveLength(0);
+  });
+});
+
+describe('the DM\'s running request', () => {
+  it('lists who has rolled, rolls for one, ends and withdraws', async () => {
+    store().requestArrived(REQUEST);
+    show(true);
+    const card = screen.getByRole('region', { name: 'Dexterity Check, asked' });
+    expect(card).toHaveTextContent('1 of 2 have rolled, 1 with success. Waiting for Ogre.');
+    expect(card).toHaveTextContent('Rolled 17');
+    await press('Roll for Ogre');
+    expect(socket.answerCheck).toHaveBeenCalledWith({ requestId: 'q1', creatureId: 'ogre' });
+    await press('End');
+    expect(socket.closeCheck).toHaveBeenLastCalledWith('q1');
+    await press('Withdraw');
+    expect(socket.closeCheck).toHaveBeenLastCalledWith('q1', true);
+    act(() => store().requestArrived({ ...REQUEST, status: 'withdrawn' }));
+    expect(cards()).toHaveLength(0);
+  });
+
+  it.each(['End', 'Withdraw', 'Roll for Ogre'])('%s takes the card away when the server has dropped the request', async (button) => {
+    store().requestArrived(REQUEST);
+    show(true);
+    for (const send of [socket.closeCheck, socket.answerCheck]) send.mockResolvedValue({ ok: false, error: 'That request is over' });
+    await press(button);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('asks the DM for a bonus the server cannot read', async () => {
+    store().requestArrived(REQUEST);
+    show(true);
+    socket.answerCheck.mockResolvedValueOnce({ ok: false, error: 'Ogre has no bonus to read for this: the DM can give one' });
+    await press('Roll for Ogre');
+    const field = screen.getByLabelText('Bonus of Ogre');
+    await userEvent.clear(field);
+    await userEvent.type(field, '4');
+    await press('Roll');
+    expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q1', creatureId: 'ogre', bonus: 4 });
+  });
+
+  it('shows the group\'s verdict once all have rolled, until Done', async () => {
+    store().requestArrived({ ...REQUEST, status: 'done', missing: [], successes: 1, verdict: 'success', creatures: [REQUEST.creatures[0], { ...REQUEST.creatures[1], result: { total: 5, success: false } }] });
+    show(true);
+    expect(screen.getByRole('region')).toHaveTextContent('The group succeeds');
+    expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
+    await press('Done');
+    expect(cards()).toHaveLength(0);
+  });
+});
+
+describe('a moment of the DM\'s own rules', () => {
+  const card = { id: 'p1', labels: ['Lingering injury'], who: { name: 'Brann', characterId: 'brann' }, save: { ability: 'con' as const, dc: 15 }, tableId: 't1', note: 'Mind the leg.' };
+
+  it('asks for the save, rolls on the table and closes for every DM', async () => {
+    store().eventArrived(card);
+    show(true);
+    expect(screen.getByRole('region', { name: 'Reminder for Brann' })).toHaveTextContent('Brann: Lingering injury');
+    await press('Ask for the save');
+    expect(socket.requestCheck).toHaveBeenCalledExactlyOnceWith({ targets: [{ characterId: 'brann' }], check: { kind: 'save', ability: 'con' }, dc: 15 });
+    expect(screen.getByRole('button', { name: 'Asked' })).toBeDisabled();
+    rollCampaignTable.mockResolvedValue({ steps: [{ tableName: 'Injuries', roll: 4, result: 'A limp for 3 days' }], truncated: false });
+    await press('Roll on table');
+    expect(rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1');
+    expect(await screen.findByText('Injuries, 4: A limp for 3 days')).toBeInTheDocument();
+    await press('Close');
+    expect(socket.closeEventPrompt).toHaveBeenCalledExactlyOnceWith('p1');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('gives each of several entries its own, a creature without a sheet by its token, and says a table that was not rolled', async () => {
+    store().eventArrived({ ...card, labels: ['Injury', 'Morale'], who: { name: 'Ogre', tokenId: 'ogre', mapId: 'm1' }, entries: [{ label: 'Injury', tableId: 't1' }, { label: 'Morale', save: { ability: 'wis' } }] });
+    show(true);
+    await press('Ask for the save');
+    expect(socket.requestCheck).toHaveBeenCalledWith({ targets: [{ tokenId: 'ogre' }], check: { kind: 'save', ability: 'wis' } });
+    rollCampaignTable.mockRejectedValue(new Error('gone'));
+    await press('Roll on table');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The table was not rolled.');
+  });
+
+  it('a known id takes the card\'s place, and one closed by another DM goes', () => {
+    store().eventArrived({ id: 'rest', labels: [], who: null, more: 1 });
+    show(true);
+    expect(screen.getByRole('region')).toHaveTextContent('1 more reminder at once');
+    act(() => store().eventArrived({ id: 'rest', labels: [], who: null, more: 3 }));
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByRole('region')).toHaveTextContent('3 more reminders at once');
+    act(() => store().eventClosed('rest'));
+    expect(cards()).toHaveLength(0);
+  });
+});
+
+describe('a lair and the legendary actions', () => {
+  it('reads the actions of a text without names, and a named one with its words', () => {
+    expect(lairOptions(LAIR.lairs[0].lairActions)).toEqual({ intro: ['One of these:'], options: [{ action: 'Smoke fills the hall.', title: 'Smoke fills the hall.' }, { action: 'The floor shakes.', title: 'The floor shakes.' }] });
+    expect(lairOptions([{ name: 'Tremor', description: 'The floor shakes.' }]).options).toEqual([{ action: 'Tremor', title: 'Tremor', line: 'The floor shakes.' }]);
+    expect(lairOptions([{ name: '', description: 'x'.repeat(300) }]).options[0].action).toHaveLength(200);
+  });
+
+  it('marks the last round\'s action, sends the picked one, and says the server\'s warning', async () => {
+    store().lairArrived(LAIR, 't1');
+    show(true);
+    expect(screen.getByRole('radio', { name: /Smoke fills the hall\..*Last round/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('radio', { name: /Smoke/ }));
+    socket.markLairAction.mockResolvedValue({ ok: true, warning: 'It was used last round too' });
+    await press('Use');
+    expect(socket.markLairAction).toHaveBeenCalledExactlyOnceWith('wyrm', 'Smoke fills the hall.');
+    expect(screen.getByRole('alert')).toHaveTextContent('It was used last round too.');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('takes the DM\'s own words where the lair lists nothing', async () => {
+    store().lairArrived({ ...LAIR, lairs: [{ ...LAIR.lairs[0], lairActions: [], usedLast: null }] }, 't1');
+    show(true);
+    await userEvent.type(screen.getByRole('textbox', { name: 'What the lair does' }), 'The torches go out');
+    await press('Use');
+    expect(socket.markLairAction).toHaveBeenCalledExactlyOnceWith('wyrm', 'The torches go out');
+  });
+
+  it('goes when the action is marked elsewhere and when the turn passes; a later round\'s card comes up though the last was let pass', async () => {
+    store().lairArrived(LAIR, 't1');
+    show(true);
+    act(() => useGameStore.setState((s) => ({ combat: { ...s.combat, lairs: { wyrm: { used: [{ round: 2, action: 'The floor shakes.' }] } } } })));
+    expect(cards()).toHaveLength(0);
+    act(() => { useGameStore.setState((s) => ({ combat: { ...s.combat, lairs: { wyrm: {} } } })); store().turnIs('t1'); });
+    expect(cards()).toHaveLength(1);
+    await press('Let pass');
+    expect(cards()).toHaveLength(0);
+    act(() => store().lairArrived({ ...LAIR, round: 3 }, 't9'));
+    expect(cards()).toHaveLength(1);
+    act(() => store().turnIs('t10'));
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('says in one line who has legendary actions left, as the creature\'s state changes', async () => {
+    store().legendaryArrived({ creatures: [{ tokenId: 'wyrm', mapId: 'm1', name: 'Emberwyrm', left: 3 }, { tokenId: 'vampire', mapId: 'm1', name: 'Vampire', left: 1 }] }, 't1');
+    show(true);
+    expect(screen.getByText('Legendary actions left: Emberwyrm 3, Vampire 1')).toBeInTheDocument();
+    act(() => { store().legendaryLeft('wyrm', 2); store().legendaryLeft('vampire', 0); });
+    await press('Legendary actions left: Emberwyrm 2. Close');
+    expect(screen.queryByText(/Legendary/)).toBeNull();
+  });
+});
+
+describe('Turn Undead', () => {
+  it('has every creature checked, leaves out the ones unchecked, and goes when the server closes it', async () => {
+    store().turningArrived(TURNING);
+    show(true);
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes.every((b) => (b as HTMLInputElement).checked)).toBe(true);
+    await userEvent.click(screen.getByRole('checkbox', { name: /Wight/ }));
+    expect(screen.getByRole('region')).toHaveTextContent('1 creature to roll for.');
+    await press('Roll saves');
+    expect(socket.resolveTurning).toHaveBeenCalledExactlyOnceWith('u1', 'resolve', ['wight']);
+    await press('Let pass');
+    expect(socket.resolveTurning).toHaveBeenLastCalledWith('u1', 'skip', []);
+    act(() => store().turningClosed('u1'));
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('with nothing to answer only names them; the cleric\'s next card takes its place', async () => {
+    store().turningArrived({ ...TURNING, id: null, mode: 'manual', feature: 'Turn the Unholy' });
+    show(true);
+    expect(screen.getByRole('region', { name: 'Turn the Unholy' })).toHaveTextContent('Roll these saves by hand.');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    act(() => store().turningArrived(TURNING));
+    expect(cards()).toHaveLength(1);
+    act(() => { store().turningClosed('u1'); store().turningArrived({ ...TURNING, id: null, targets: [] }); });
+    expect(screen.getByRole('region')).toHaveTextContent('No creature it affects is within 30 feet.');
+    await press('Close');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('tells a player the result by the tokens they see, with no DC and no total', async () => {
+    store().turnedArrived({ mapId: 'm1', clericTokenId: 'cleric', results: [{ tokenId: 'wight', outcome: 'turned' }] });
+    show(false);
+    const card = screen.getByRole('region', { name: 'Turn Undead, result' });
+    expect(within(card).getByText('Wight')).toBeInTheDocument();
+    expect(card).toHaveTextContent('Turned');
+    expect(card).not.toHaveTextContent(/DC|Rolled/);
+    await press('Done');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('tells the DM every save', () => {
+    store().turnedArrived({ mapId: 'm1', clericTokenId: 'cleric', dc: 14, results: [{ tokenId: 'skeleton', name: 'Skeleton', outcome: 'destroyed', total: 6 }, { tokenId: 'wight', name: 'Wight', outcome: 'stands', total: 17 }] });
+    show(true);
+    expect(screen.getByRole('region')).toHaveTextContent(/DC 14.*Skeleton.*Rolled 6.*Destroyed.*Wight.*Rolled 17.*Stands/);
+  });
+});
+
+describe('who sees what', () => {
+  it('draws no DM\'s card for a player, and no player\'s prompt for the DM', () => {
+    store().requestArrived(REQUEST);
+    store().eventArrived({ id: 'p1', labels: ['Injury'], who: { name: 'Brann', characterId: 'brann' } });
+    store().lairArrived(LAIR, 't1');
+    store().legendaryArrived({ creatures: [{ tokenId: 'wyrm', mapId: 'm1', name: 'Emberwyrm', left: 3 }] }, 't1');
+    store().turningArrived(TURNING);
+    const { unmount } = show(false);
+    expect(document.querySelectorAll('[data-table-card]')).toHaveLength(0);
+    unmount();
+    store().reset(true);
+    store().checkAsked(PROMPT);
+    show(true);
+    expect(document.querySelectorAll('[data-table-card]')).toHaveLength(0);
+  });
+});

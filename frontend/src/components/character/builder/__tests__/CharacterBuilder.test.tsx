@@ -249,7 +249,7 @@ describe('New character', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
     const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
     await userEvent.click(within(row).getByRole('button', { name: 'Choose a feat' }));
-    const toggle = await screen.findByRole('button', { name: 'Show description of Test Feat' });
+    const toggle = await screen.findByRole('button', { name: 'Test Feat' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Whistles at dusk.')).toBeNull();
     await userEvent.click(toggle);

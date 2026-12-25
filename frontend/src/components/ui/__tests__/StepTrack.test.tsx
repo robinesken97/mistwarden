@@ -13,3 +13,9 @@ describe('StepTrack', () => {
     expect(onBack).toHaveBeenCalledWith(0);
   });
 });
+
+it('shows the flow\'s own name and no way back where it cannot jump', () => {
+  render(<StepTrack name="DM tour" labels={['a', 'b', 'c']} current={2} />);
+  expect(screen.getByRole('group', { name: 'Step 3 of 3' })).toHaveTextContent('DM tour3 of 3');
+  expect(screen.queryByRole('button')).toBeNull();
+});

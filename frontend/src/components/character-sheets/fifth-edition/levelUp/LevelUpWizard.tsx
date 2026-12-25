@@ -63,7 +63,7 @@ import {
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionClassLevel } from '@/types/game-systems/fifthEdition';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
-import { SpellPicker } from '../components/LibraryPicker';
+import { pickerSubtitle, SpellPicker } from '../components/LibraryPicker';
 import ListChoice from '../components/ListChoice';
 import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
 import { feat as featEntry, featBonus, type BuilderFeat } from '@/utils/characterBuilder';
@@ -559,6 +559,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           {spellsBefore && campaignId && (
             <SpellPicker
               campaignId={campaignId}
+              subtitle={pickerSubtitle(name, sheet)}
               phoneSheetHandle={false}
               maxLevel={pickerLevel}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}

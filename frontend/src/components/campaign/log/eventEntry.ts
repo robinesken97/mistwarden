@@ -188,7 +188,10 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     if (attack) {
       const state = row.outcome === 'hit' && row.critical ? 'critical' : row.outcome === 'miss' && (row.critical || head.roll?.face === 1) ? 'fumble' : null;
       const caption: LogCaption = state === 'critical' ? { text: 'Critical', tone: 'critical' } : state === 'fumble' ? { text: 'Natural 1', tone: 'danger' } : slot ?? muted('to hit');
-      const toHit = lineOf(rolls, head.roll, state);
+      const line = lineOf(rolls, head.roll, state);
+      // The effects whose dice the server added, those this viewer is told of: "Bless +3".
+      const dice = (event.roll?.dice ?? []).flatMap((d) => (d.name ? [{ text: `${d.name} ${d.total < 0 ? '-' : '+'}${Math.abs(d.total)}`, tone: 'brand' as const }] : []));
+      const toHit = line && { ...line, added: [...line.added, ...dice] };
       const damage = lineOf(rolls, head.damage);
       return {
         ...common,
