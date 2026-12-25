@@ -33,6 +33,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { ChoiceGlyph, choiceDisc } from '@/components/campaign/OptionIcon';
 import type { ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
+import type { SpellSummary } from '@/types/spells';
 import { PickerDialog, SpellPicker } from './LibraryPicker';
 
 /** From this many options the search field is drawn (rules §4: a search from about 8). */
@@ -85,7 +86,7 @@ const plus = <T,>(set: ReadonlySet<T>, id: T) => new Set([...set, id]);
 // ── The spells an option lets the character pick ──
 
 /** A spell draft over the spells learned through the option: names (lower case) going out, and coming in with their library id. */
-interface SpellDraft { out: ReadonlySet<string>; in: ReadonlyMap<string, string> }
+export interface SpellDraft { out: ReadonlySet<string>; in: ReadonlyMap<string, string> }
 const NO_SPELLS: SpellDraft = { out: new Set(), in: new Map() };
 const low = (s: string) => s.trim().toLowerCase();
 const spellChanges = (draft: SpellDraft, saved: readonly string[], of: { feature: string; option: string }): ChoiceChange[] => [
@@ -94,13 +95,14 @@ const spellChanges = (draft: SpellDraft, saved: readonly string[], of: { feature
 ];
 
 /** The shared spell picker over the campaign's library, up to the level the server gives (0: cantrips only) and on the list it names (any where none), over a draft. */
-function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaignId, busy, problem, onClose, onDone }: {
-  choice: ChoiceView; option: string; name: string;
+/** The library picker a lesson's spells are chosen in: a choice option's on the sheet, a species' or a feat's in the builder (`onSpell` hands it the spell picked). */
+export function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaignId, busy, problem, onClose, onDone, onSpell }: {
+  choice: Pick<ChoiceView, 'className' | 'feature'>; option: string; name: string;
   learn: NonNullable<ChoiceOptionView['learn']>;
   /** The spells the sheet has from this option. */
   saved: readonly string[];
   draft: SpellDraft; onDraft: (draft: SpellDraft) => void;
-  campaignId: string | null; busy: boolean; problem?: string; onClose: () => void; onDone: () => void;
+  campaignId: string | null; busy?: boolean; problem?: string; onClose: () => void; onDone: () => void; onSpell?: (spell: SpellSummary) => void;
 }) {
   const countId = useId();
   const chosen = new Set([...saved.map(low).filter((n) => !draft.out.has(n)), ...draft.in.keys()]);
@@ -118,6 +120,7 @@ function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaig
       icon={<ChoiceGlyph className={choice.className} feature={choice.feature} option={option} />}
       onPick={(spell) => {
         const id = low(spell.name);
+        onSpell?.(spell);
         onDraft(draft.out.has(id) ? { ...draft, out: without(draft.out, id) } : { ...draft, in: new Map(draft.in).set(id, spell.id) });
         return '';
       }}

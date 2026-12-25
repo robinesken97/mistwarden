@@ -7,12 +7,14 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
-import { spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { spellsByLevel, type BuilderState } from '@/utils/characterBuilder';
+import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
+import { spellsByLevel, type BuilderState, type Lesson } from '@/utils/characterBuilder';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
+import ListChoice from '@/components/character-sheets/fifth-edition/components/ListChoice';
 import { CARD, CARD_TITLE, DotList } from './ui';
 import { Aside } from './originSteps';
 import BackstoryHelp from '@/components/ai/BackstoryHelp';
@@ -111,7 +113,40 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
   );
 }
 
-export function SpellsStep({ state, set, campaignId, prog, className, edition }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string }) {
+/** What the species or a feat teaches: the spells picked for it, in the picker a choice's option has on the sheet. */
+function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Lesson }) {
+  const [draft, setDraft] = useState<SpellDraft | null>(null);
+  /** The spells picked in the open picker, by lower-cased name. */
+  const [found] = useState(() => new Map<string, BuilderState['spells'][number]>());
+  const mine = state.lessons?.[lesson.key];
+  const spells = mine?.spells ?? [];
+  const pick = lesson.pick!;
+  const write = (next: { list?: string; spells: BuilderState['spells'] }) => set({ lessons: { ...state.lessons, [lesson.key]: next } });
+  return (
+    <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
+      <div className={CARD_TITLE}>{lesson.feature}</div>
+      <p className="text-[13px] text-ink-muted">{offerLine(lesson.owner, pick)}.</p>
+      {pick.lists && <ListChoice label={`${lesson.feature}: spell list`} value={pick.list!} options={pick.lists} onChange={(list) => write({ list, spells: [] })} />}
+      {spells.length > 0 && (
+        <EntryList campaignId={campaignId} kind="spells">
+          {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} origin={lesson.from === 'species' ? 'species' : 'extra'} onRemove={() => write({ ...mine, spells: spells.filter((x) => x !== s) })} />)}
+        </EntryList>
+      )}
+      <Button type="button" variant="secondary" icon={Library} onClick={() => setDraft({ out: new Set(), in: new Map() })} className="h-11 justify-center rounded-[10px]">Choose {pick.level === 0 ? (pick.count === 1 ? 'a cantrip' : 'cantrips') : 'spells'}</Button>
+      {draft && (
+        <SpellStep choice={{ feature: lesson.feature }} option={lesson.feature} name={lesson.feature} learn={pick} saved={spells.map((s) => s.name)} draft={draft} onDraft={setDraft} campaignId={campaignId}
+          onSpell={(s) => found.set(s.name.trim().toLowerCase(), { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })}
+          onClose={() => setDraft(null)}
+          onDone={() => {
+            write({ ...mine, spells: [...spells.filter((s) => !draft.out.has(s.name.trim().toLowerCase())), ...[...draft.in.keys()].flatMap((n) => found.get(n) ?? [])] });
+            setDraft(null);
+          }} />
+      )}
+    </div>
+  );
+}
+
+export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [] }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[] }) {
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
   const [level, setLevel] = useState(0);
@@ -150,6 +185,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
             </div>
           ))}
         </div>
+        {lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}
       </section>
       <Aside label="Add spells">
         <div className={CARD_TITLE}>Add spells</div>

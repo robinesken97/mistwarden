@@ -10,9 +10,9 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 
 const spell = (name: string, over: Record<string, unknown> = {}) => ({ name, level: 1, prepared: false, ritual: false, concentration: false, ...over });
-function open(classes: Array<{ name: string; level: number }>, spells: object[]) {
+function open(classes: Array<{ name: string; level: number }>, spells: object[], features: object[] = []) {
   const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
-  const character = fifthEditionCharacter({ class: classes[0].name, level: 6, classes, spellcasting: { class: classes[0].name, ability: 'Wisdom', cantrips: [], spells } });
+  const character = fifthEditionCharacter({ class: classes[0].name, level: 6, classes, featuresAndTraits: features as never, spellcasting: { class: classes[0].name, ability: 'Wisdom', cantrips: [], spells } });
   render(<FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={vi.fn()} />);
   fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
   return async () => {
@@ -37,6 +37,16 @@ describe('the class of a spell in the editor', () => {
     const saved = await save();
     expect(saved.map((s) => s.class)).toEqual(['Wizard', undefined, 'Wizard', undefined]);
     expect(saved[2].ability).toBeUndefined();
+  });
+
+  it('offers the species, whose cantrip has its own ability', async () => {
+    const save = open([{ name: 'Cleric', level: 3 }, { name: 'Sorcerer', level: 3 }], [spell('Fire Bolt', { level: 0 }), spell('Light', { level: 0, ability: 'int' })],
+      [{ name: 'Cantrip', origin: { kind: 'species', owner: 'High Elf' } }]);
+    expect(optionLabels(choice(1))).toEqual(['No class', 'Species (Intelligence)', 'Cleric', 'Sorcerer']);
+    chooseOption(choice(1), 'Species (Intelligence)');
+    chooseOption(choice(2), 'Sorcerer');
+    const saved = await save();
+    expect(saved.map((s) => [s.class, s.ability])).toEqual([[undefined, 'int'], ['Sorcerer', undefined]]);
   });
 
   it('is not asked with one casting class', () => {

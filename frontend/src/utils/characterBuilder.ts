@@ -29,7 +29,7 @@ import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 import { applyGrants, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { ASI_FEATURE, addSpells, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+import { ASI_FEATURE, addSpells, offerFromList, offersOf, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
@@ -91,6 +91,8 @@ export interface BuilderState {
   extras: BuilderExtra[];
   /** Languages chosen for the species' and background's free picks. */
   languages: string[];
+  /** The spells picked for a lesson of the species or a feat, and the class list chosen where it offers several, by the lesson's key. */
+  lessons?: Record<string, { list?: string; spells: NonNullable<LevelUpChoices['spells']> }>;
   /** Picks for the proficiencies and expertise the features give, by offer id (grantOffersForBuild, utils/profGrants.ts). */
   grantPicks?: GrantPicks;
   /** Per starting-equipment line, the option taken; a missing entry is the first. */
@@ -423,11 +425,14 @@ export function grantOffersForBuild(state: BuilderState, ctx: BuildContext): Gra
 }
 
 /** The sheet the choices make so far, on a blank of the builder's own, with the offers. */
-export function previewBuild(state: BuilderState, ctx: BuildContext): { sheet?: FifthEditionCharacterData; offers: GrantOffer[] } {
-  try { return build(PREVIEW_STARTER, state, ctx); } catch { return { offers: [] }; }
+export function previewBuild(state: BuilderState, ctx: BuildContext): { sheet?: FifthEditionCharacterData; offers: GrantOffer[]; lessons: Lesson[] } {
+  try { return build(PREVIEW_STARTER, state, ctx); } catch { return { offers: [], lessons: [] }; }
 }
 
-function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): { sheet: FifthEditionCharacterData; offers: GrantOffer[] } {
+/** A spell lesson of the species or a feat (`key`: owner and feature). */
+export type Lesson = LearnOffer & { key: string; owner: string; from: 'species' | 'feat' };
+
+function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): { sheet: FifthEditionCharacterData; offers: GrantOffer[]; lessons: Lesson[] } {
   const numbers = speciesNumbers(ctx.species, state.species?.subspecies);
   const totals = startingScores(state, numbers, ctx.feats);
   const species = ctx.species;
@@ -491,12 +496,16 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     currency: { cp: 0, sp: 0, ep: 0, pp: 0, ...starter.currency, gp: gold },
   };
 
+  // Whose features may teach a spell: the species' and the feats', those of an improvement added below.
+  const teachers = features.map((f, i) => ({ name: f.name, origin: featureOrigins[i] })).filter((t) => t.origin.kind === 'species' || t.origin.kind === 'feat');
+
   // The class: each level through the level-up engine, the first at the die's maximum, the rest at its average.
   const level = Math.max(1, Math.min(20, state.cls?.level ?? 1));
   if (ctx.cls && state.cls) {
     const improvements = chosenImprovements(state, ctx.cls.progression);
     for (let i = 1; i <= level; i++) {
       const improvement = improvements.find((x) => x.level === i);
+      if (improvement?.feat) { const name = improvement.feat.name.trim(); teachers.push({ name, origin: { kind: 'feat', owner: name } }); }
       const choices: LevelUpChoices = {
         cls: ctx.cls,
         hp: i === 1 ? { roll: ctx.cls.progression.hitDie } : 'average',
@@ -536,6 +545,19 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   // Without a library class no level-up has written the spells.
   if (!(ctx.cls && state.cls) && state.spells.length) sheet.spellcasting = addSpells(sheet.spellcasting, state.spells);
 
+  // What the species and the feats teach: the cantrips given outright and the spells picked, with the lesson's ability.
+  const lessons: Lesson[] = teachers.flatMap((t) => offersOf([t], ctx.mappings ?? []).map((o) => {
+    const key = `${t.origin.owner}:${t.name}`;
+    return { ...offerFromList(o, state.lessons?.[key]?.list, true), key, owner: t.origin.owner!, from: t.origin.kind as Lesson['from'] };
+  }));
+  for (const lesson of lessons) {
+    const known = new Set([...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).map((s) => s.name)].map((n) => n.trim().toLowerCase()));
+    const picked = lesson.pick ? (state.lessons?.[lesson.key]?.spells ?? []).slice(0, lesson.pick.count) : [];
+    const spells = [...(lesson.cantrips ?? []).map((name) => ({ name, level: 0 })), ...picked]
+      .filter((s) => !known.has(s.name.trim().toLowerCase())).map((s) => ({ ...s, ...(lesson.ability && { ability: lesson.ability }) }));
+    if (spells.length) sheet.spellcasting = addSpells(sheet.spellcasting, spells);
+  }
+
   // Proficiencies and every total that follows from them, written once.
   const pb = proficiencyBonusForLevel(sheet.level);
   const saves = new Set(prog?.savingThrows ?? []);
@@ -573,5 +595,5 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     sheet.baseSpeed = numbers.speed;
     sheet.speedMode = 'computed';
   }
-  return { sheet, offers };
+  return { sheet, offers, lessons };
 }
