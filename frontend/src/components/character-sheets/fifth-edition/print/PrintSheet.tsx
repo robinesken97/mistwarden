@@ -124,7 +124,7 @@ function printedAttack(attack: AttackRow) {
   const words = [...properties, ...(noted.every(bare) ? noted : [])].map((word) => word.replace(/^./, (letter) => letter.toUpperCase()));
   const thrown = distance === '5 ft' ? words.map((word) => /^Thrown (\d+\/\d+ ft)$/.exec(word)?.[1]).find(Boolean) : undefined;
   const facts = [...new Set(thrown ? words.map((word) => (word.startsWith('Thrown ') ? 'Thrown' : word)) : words)];
-  return { attack, distance: thrown ?? distance, thrown: !!thrown, symbols: facts.filter(bare), rest: facts.filter((word) => !bare(word)), note: noted.every(bare) ? '' : attack.notes };
+  return { attack, distance: thrown ?? distance, symbols: facts.filter(bare), rest: facts.filter((word) => !bare(word)), note: noted.every(bare) ? '' : attack.notes };
 }
 
 function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
@@ -144,7 +144,13 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
   const customSkills = readCustomSkills(data);
   const passive = passiveScore(fifthEditionSkillBonus(data, 'perception') + (data.passivePerceptionBonus ?? 0));
   const attacks = listedAttacks(data, derived ?? sheetDerivedAttacks(data));
-  const printed = attacks.map(printedAttack);
+  const rows = attacks.map(printedAttack);
+  // The off-hand attack directly under its weapon's own row: "Off-hand", marked with what that row has not (the bonus action).
+  const printed = rows.map((row, i) => {
+    const main = rows[i - 1];
+    const name = itemDisplayName(row.attack.name);
+    return main && row.attack.name === `${main.attack.name} (Off-hand)` ? { ...row, name: 'Off-hand', symbols: row.symbols.filter((word) => !main.symbols.includes(word)) } : { ...row, name };
+  });
   const types = [...new Set(attacks.flatMap((row) => [symbolType(row.damageRoll, row.damageType), ...(row.additionalDamage ?? []).map((extra) => symbolType(extra.damageRoll, extra.damageType))]).filter((type) => type !== undefined))];
   const named = [...new Set(printed.flatMap((row) => row.symbols))];
   const inventory = (data.inventory ?? []).flatMap((item, at) => (item && item.name ? [{ item, linked: linked?.[at] }] : []));
@@ -287,11 +293,11 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
               <table className="pp-table pp-values">
                 <thead><tr><th>Weapon</th><th>Hit</th><th>Damage</th><th>Range</th></tr></thead>
                 <tbody>
-                  {printed.map(({ attack, distance, symbols, rest, note }, idx) => (
+                  {printed.map(({ attack, name, distance, symbols, rest, note }, idx) => (
                     <tr key={idx}>
                       <td className="pp-weapon">
                         <PrintPicture src={attackGlyph(attack.name, undefined, data.inventory ?? [], linked, attack.properties)} />
-                        <span className="inline-block">{itemDisplayName(attack.name)}</span>
+                        <span className="inline-block">{name}</span>
                         {symbols.length > 0 && <>{' '}<span className="pp-facts" role="img" aria-label={symbols.join(', ')}>{symbols.map((word) => <FactIcon key={word} word={word} />)}</span></>}
                         {rest.length > 0 && <div className="pp-muted">{rest.join(', ')}</div>}
                         {note && <div className="pp-muted">{note}</div>}
@@ -308,48 +314,44 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                   ))}
                 </tbody>
               </table>
-              {types.length > 0 && (
-                <p className="pp-marks" aria-hidden="true">
+              {types.length + named.length > 0 && (
+                <p className="pp-marks pp-marks-grid" aria-hidden="true">
                   {types.map((type) => <span key={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
-                </p>
-              )}
-              {named.length > 0 && (
-                <p className="pp-marks" aria-hidden="true">
-                  {named.map((word) => <span key={word}><FactIcon word={word} />{word}{word === 'Thrown' && printed.some((row) => row.thrown) && ', or 5 ft in melee'}</span>)}
+                  {named.map((word) => <span key={word}><FactIcon word={word} />{word}</span>)}
                 </p>
               )}
               </>
             ) : (
               <p className="pp-muted">None recorded</p>
             )}
-            {caster && (
-              <>
-                <h2 className="pp-h print-heading">Spellcasting</h2>
-                <div className="print-keep pp-mid">
-                  {[
-                    { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data, extra: others.length === 0 && prepared },
-                    ...others.map((other) => ({ ...other, extra: false as const })),
-                  ].map(({ name, ability, sheet, extra }) => (
-                    <p key={name ?? ''}>
-                      {name && <strong className="block"><PrintPicture src={classPicture({ name })} />{name}</strong>}{' '}
-                      <Parts parts={[
-                        <>Ability <Ability name={ability} /></>,
-                        <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
-                        <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
-                      ]} />
-                      {extra && <span className="block">{extra}</span>}
-                    </p>
-                  ))}
-                  {/* The count is of all classes together. */}
-                  {others.length > 0 && prepared && <p>{prepared}</p>}
-                  {slots.length > 0 && (
-                    <p className="pp-slots"><strong className="block">Slots</strong><Parts parts={slots.map(([level, total]) => `${level}: ${'○'.repeat(Math.min(total, 9))}`)} /></p>
-                  )}
-                </div>
-              </>
-            )}
           </div>
         </div>
+        {caster && (
+          <>
+            <h2 className="pp-h print-heading">Spellcasting</h2>
+            <div className="print-keep pp-mid">
+              {[
+                { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data, extra: others.length === 0 && prepared },
+                ...others.map((other) => ({ ...other, extra: false as const })),
+              ].map(({ name, ability, sheet, extra }) => (
+                <p key={name ?? ''}>
+                  {name && <strong className="block"><PrintPicture src={classPicture({ name })} />{name}</strong>}{' '}
+                  <Parts parts={[
+                    <>Ability <Ability name={ability} /></>,
+                    <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
+                    <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
+                    extra,
+                  ]} />
+                </p>
+              ))}
+              {/* The count is of all classes together. */}
+              {others.length > 0 && prepared && <p>{prepared}</p>}
+              {slots.length > 0 && (
+                <p className="pp-slots"><strong className="block">Slots</strong><Parts parts={slots.map(([level, total]) => `${level}: ${'○'.repeat(Math.min(total, 9))}`)} /></p>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       <section className="print-page print-paper" data-print-part="sheet">

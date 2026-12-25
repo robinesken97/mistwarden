@@ -167,10 +167,10 @@ describe('the print view', () => {
       ['Fist', '+5', '1d1 + 3', '—'],
       ['Shortsword ', '+5', '1d6 + 3', '5 ft'],
       ['Dagger ', '+5', '1d4 + 3', '20/60 ft'],
-      ['Dagger (Off-hand) ', '+5', '1d4', '20/60 ft'],
+      ['Off-hand ', '+5', '1d4', '20/60 ft'],
       ['Unarmed Strike', '+5', '4', '5 ft'],
     ]);
-    expect([...rows].map((row) => row.querySelector('.pp-facts')?.getAttribute('aria-label'))).toEqual([undefined, 'Finesse, Light', 'Finesse, Light, Thrown', 'Finesse, Light, Thrown, Bonus action', undefined]);
+    expect([...rows].map((row) => row.querySelector('.pp-facts')?.getAttribute('aria-label'))).toEqual([undefined, 'Finesse, Light', 'Finesse, Light, Thrown', 'Bonus action', undefined]);
   });
 
   it('keeps a damage typed as words as it stands, and lets a long list of conditions break', async () => {
@@ -264,7 +264,7 @@ describe('the print view’s Form PDF', () => {
     expect(cells.find((r) => r[0] === 'Javelin')![3]).toBe('30/120 ft');
     expect(cells.some((r) => r[0]!.includes('Barbed'))).toBe(true);
     expect(cells.some((r) => r[0]!.includes('Light, chipped.'))).toBe(true);
-    expect([...container.querySelectorAll('.pp-values ~ .pp-marks > span')].map((s) => s.textContent)).toEqual(['Piercing', 'Thrown, or 5 ft in melee', 'Versatile', 'Light', 'Finesse']);
+    expect([...container.querySelectorAll('.pp-values ~ .pp-marks > span')].map((s) => s.textContent)).toEqual(['Piercing', 'Thrown', 'Versatile', 'Light', 'Finesse']);
   });
 
   it('marks a proficient skill with a dot and an expert one with a square, each row bold', () => {
