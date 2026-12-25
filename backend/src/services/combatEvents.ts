@@ -943,8 +943,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (counted.undo) await resendInitiativeState(io, campaignId);
   const warnings = [...[warning, charm.warning, raging, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
-  // The use is paid in the step that makes the card; over an empty area alone, as nothing says that it was empty.
-  let paid = false;
+  // The use is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
+  let spent = false;
   if (ask) {
     try {
       const written = await prisma.$transaction(async (tx) => {
@@ -952,7 +952,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         if (!empty) await storeEvent(campaignId, event, tx);
         return sheet;
       });
-      paid = true;
+      spent = true;
       if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
     } catch (error) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);
@@ -973,7 +973,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (request.kind === 'cast') event.stage = 'applied';
   let stands = false;
   try {
-    if (!paid) await storeEvent(campaignId, event);
+    if (!spent) await storeEvent(campaignId, event);
     // A save answered at once must not be overwritten by this request's later, older copy.
     const answer = await oneAtATime(event.id, async () => {
       if (request.kind === 'cast') {
@@ -997,7 +997,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       else if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast);
       return { ok: true as const, eventId: event.id, groupId: event.groupId, ...told };
     }).catch(async (err) => {
-      if (!paid) throw err;
+      if (!spent) throw err;
       await leaveToDm(io, campaignId, event, err);
       return { ok: true as const, eventId: event.id, groupId: null, ...told };
     });
@@ -1021,7 +1021,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   }
 }
 
-/** A feature whose use is paid could not be resolved to the end: the request stands all the same, or sent again it would pay again, and what is open waits for the DM (`combat.resolve`, `combat.apply`). */
+/** A feature whose use is taken could not be resolved to the end: the request stands all the same, or sent again it would cost another, and what is open waits for the DM (`combat.resolve`, `combat.apply`). */
 async function leaveToDm(io: Server, campaignId: string, event: CombatEvent, err: unknown): Promise<void> {
   logger.error('combat event: a feature was left to the DM', { err, campaignId, eventId: event.id });
   if (event.stage !== 'rolled') return;

@@ -88,7 +88,7 @@ describe('Intimidating Presence', () => {
 describe('the modifier\'s limits', () => {
   const good = { kind: 'saveAttack', area: { shape: 'cone', feet: 15 }, ability: 'dex', dc: 13, damage: { dice: { count: 2, sides: 6 }, type: 'fire' }, half: true, action: 'action' };
   const reads = (change: object) => modifierSchema.safeParse({ ...good, ...change }).success;
-  it('takes the SRD rows and a repeat save against the class\'s DC paid by another feature', () => {
+  it('takes the SRD rows and a repeat save against the class\'s DC at another feature\'s cost', () => {
     for (const key of ['species:dragonborn:breath weapon', 'subclass:path of the berserker:intimidating presence']) expect(modifierSchema.safeParse(SRD_FEATURES[key].effects![0].modifiers[0]).success).toBe(true);
     expect(reads({ dc: 'spellDC', class: 'Cleric', cost: { from: 'Channel Divinity' }, condition: { gives: 'charmed', rounds: 10, repeat: true }, only: ['humanoid'], notCharmImmune: true })).toBe(true);
     expect(saveAttackEffect('X', { attack: { condition: { gives: 'charmed', rounds: 10, repeat: true } } as FeatureSaveAttack, ability: 'wis', dc: 15 })!.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 15 }, onSuccess: 'end' } }]);

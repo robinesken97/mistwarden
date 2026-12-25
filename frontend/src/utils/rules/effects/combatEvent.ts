@@ -506,7 +506,7 @@ export interface CombatSaveRequest {
   /**
    * The save is asked by a feature of the actor's sheet (saveAttack.ts), by its place in the list and its name. The server reads
    * the DC, ability, dice, area, whom it leaves out and its cost off the stored sheet, and the request may carry none of them: only
-   * the one creature named, or `place`. Needs a `requestId`: a use is paid once for it.
+   * the one creature named, or `place`. Needs a `requestId`: a use is taken once for it.
    */
   feature?: { index: number; name: string };
   /** With `feature`: where its cone or line leaves the user (a point in the user's space, and the angle), or the centre of a sphere that is placed. Map pixels, radians. */

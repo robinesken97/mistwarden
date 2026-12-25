@@ -174,7 +174,7 @@ describe('Breath Weapon', () => {
     expect(await used()).toBe(0);
   });
 
-  it('is paid once for one request, also at once, and one use is never paid twice', async () => {
+  it('takes one use for one request, also at once, and never the same use twice', async () => {
     const requestId = randomUUID();
     const same = await Promise.all([1, 2, 3].map(() => breathe({ requestId })));
     expect(new Set(same.map((a) => a.eventId)).size).toBe(1);
@@ -214,7 +214,7 @@ describe('Breath Weapon', () => {
     expect(getState(campaignId).combatants[0].economy).toMatchObject({ action: true, bonus: false });
   });
 
-  it('stands and stays paid once where the saves break off: the DM resolves it', async () => {
+  it('stands and costs one use where the saves break off: the DM resolves it', async () => {
     jest.spyOn(effectClock, 'rollRowSave').mockRejectedValueOnce(new Error('broken'));
     const requestId = randomUUID();
     const answer = await breathe({ requestId });

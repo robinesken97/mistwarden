@@ -238,7 +238,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
         // The DM is told, never refused.
         if (actor.role !== 'GM') { asked.delete(key); return answer(refuse(spent.error)); }
         warning = `${spent.error}: no use of Channel Divinity was taken`;
-      } else await bestEffort('undead.turn.paid', () => emitCharacterUpdated(campaignId, spent.character, { characterId: spent.character.id, userId: actor.userId, tokensChanged: false }));
+      } else await bestEffort('undead.turn.spent', () => emitCharacterUpdated(campaignId, spent.character, { characterId: spent.character.id, userId: actor.userId, tokensChanged: false }));
     } catch (error) {
       asked.delete(key);
       throw error;
