@@ -594,6 +594,15 @@ describe('page one of the printed sheet', () => {
     expect(labels.slice(0, 5)).toEqual(['Hit dice', '', 'Death saves', 'Exhaustion', 'Inspiration']);
   });
 
+  it('sets several traits of a tile one under the other, from the left once they are long', () => {
+    const container = printed({ personality: { traits: 'I hum.\n\nI count steps.', ideals: 'Charity.', bonds: 'x '.repeat(80), flaws: '' } });
+    const [traits, ideals, bonds] = [...container.querySelectorAll('.pp-quad .pp-text')];
+    expect([...traits!.children].map((entry) => entry.textContent)).toEqual(['I hum.', 'I count steps.']);
+    expect(traits).not.toHaveAttribute('data-long');
+    expect(ideals).not.toHaveAttribute('data-long');
+    expect(bonds).toHaveAttribute('data-long');
+  });
+
   it('puts race, class and the rest on one line and leaves fields to write into', () => {
     const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
     expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5', 'Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500']);

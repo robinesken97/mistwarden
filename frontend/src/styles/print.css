@@ -483,6 +483,10 @@ p.pp-marks.pp-marks-left {
 .pp-md p:first-of-type {
   display: inline;
 }
+/* A boxed story has nothing before its words: every paragraph a block, so that a column's first one keeps its gap too. */
+.pp-box.pp-md p:first-of-type {
+  display: block;
+}
 .pp-md :is(ul, ol) {
   margin: 0 0 1mm;
   padding-left: 5mm;
@@ -561,6 +565,13 @@ p > strong + .pp-parts {
 }
 .pp-text {
   white-space: pre-line;
+}
+
+.pp-quad .pp-text > div + div {
+  margin-top: 1mm;
+}
+.pp-quad .pp-text[data-long] {
+  text-align: left;
 }
 
 /* Boxes and grids. */

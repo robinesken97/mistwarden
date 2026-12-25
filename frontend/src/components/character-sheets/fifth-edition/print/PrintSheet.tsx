@@ -406,9 +406,16 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
     section('traits', 'Personality', traits.length > 0 ? [
       <div key="traits" className="pp-quad print-keep">
-        {traits.map(([key, label, Glyph]) => (
-          <div key={key} className="pp-box pp-tile"><div className="pp-label"><Glyph aria-hidden="true" />{label}</div><div className="pp-text">{data.personality![key]}</div></div>
-        ))}
+        {traits.map(([key, label, Glyph]) => {
+          // Several entries, one under the other; more than about two lines of a tile read from the left.
+          const entries = data.personality![key]!.split(/\n+/).filter((entry) => entry.trim());
+          return (
+            <div key={key} className="pp-box pp-tile">
+              <div className="pp-label"><Glyph aria-hidden="true" />{label}</div>
+              <div className="pp-text" data-long={entries.length > 2 || entries.join('').length > 110 || undefined}>{entries.map((entry, i) => <div key={i}>{entry}</div>)}</div>
+            </div>
+          );
+        })}
       </div>,
     ] : []),
     section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : []),
