@@ -21,6 +21,7 @@ import Button from '@/components/ui/Button';
 import Markdown from '@/components/common/Markdown';
 import RuleText from '@/components/ui/RuleText';
 import { RULE_TEXTS } from './ruleTextSamples';
+import '@/styles/note-markdown.css';
 import Price from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import AutomationHint from '@/components/ui/AutomationHint';
