@@ -21,10 +21,13 @@ import { storedCreatureState, withDamageTaken } from '../../utils/creatureState'
 import { defendedNpcHit } from '../../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
+import { fortitudeDc } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects';
 import { controlSavesOnDamage } from '../../services/effectControl';
+// A cycle (effectClock.ts heals through healToken), used at call time only.
+import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
@@ -81,26 +84,55 @@ async function sendTokenDamaged(io: Server, campaignId: string, payload: { token
 
 export interface TokenDamageOutcome { hp: { current: number; max: number; temp: number }; amount: number; applied: boolean; defense: TokenDefense }
 
+const UNDEAD_FORTITUDE = 'Undead Fortitude';
+/** A row for the trait's save and notice: hidden, so both are the GMs' alone, a controlling player never told the trait. */
+const fortitudeRow = (tokenId: string): HookRow => ({ id: `statblock:${tokenId}:${UNDEAD_FORTITUDE}`, targetTokenId: tokenId, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: true });
+
+/** The Constitution save of Undead Fortitude, a secret roll of the GM's; no total and no result where it could not be rolled. */
+async function rollFortitude(io: Server, campaignId: string, tokenId: string, dc: number): Promise<{ total: number | null; passed: boolean | null }> {
+  try {
+    const saved = await rollRowSave(io, campaignId, fortitudeRow(tokenId), 'con', UNDEAD_FORTITUDE, dc);
+    return { total: saved?.total ?? null, passed: saved?.passed ?? null };
+  } catch (err) {
+    // The damage goes on all the same.
+    logger.warn('undead fortitude not rolled', { err, campaignId, tokenId });
+    return { total: null, passed: null };
+  }
+}
+
+/** What the GMs are told of that save: owed (not rolled, or by hand), failed, or passed and who sets the 1 hit point. */
+async function tellFortitude(io: Server, campaignId: string, tokenId: string, dc: number, saved: Awaited<ReturnType<typeof rollFortitude>> | null, kept: boolean): Promise<void> {
+  const text = saved?.passed == null
+    ? `make a Constitution saving throw, DC ${dc}. A success leaves it at 1 hit point.${saved ? ' (roll it by hand)' : ''}`
+    : `Constitution saving throw, DC ${dc}: ${saved.total ?? (saved.passed ? 'succeeds' : 'fails')}, ${!saved.passed ? 'a failure.' : kept ? 'a success. It stays at 1 hit point.' : 'a success: set it to 1 hit point.'}`;
+  await tell(io, campaignId, fortitudeRow(tokenId), { name: UNDEAD_FORTITUDE, source: { kind: 'feature', name: UNDEAD_FORTITUDE }, modifiers: [] }, `${UNDEAD_FORTITUDE}: ${text}`, null);
+}
+
 /**
  * A typed hit on a token without a sheet, as `token.damage` deals it: its
  * stat block's defenses and the table's effects on it act unless the campaign
  * keeps effects by hand (`applied: false`); temporary hit points go first.
  * The table is told (`token.damaged`) and sent the map and order again. Also
  * the damage of a zone in `auto` (services/areaZones.ts).
+ *
+ * Undead Fortitude (utils/rules/creatureTraits.ts) on a creature the hit takes to 0 follows the same setting: `auto` rolls
+ * its save before the hit is written, a success leaving 1 hit point; `suggest` rolls it after, `manual` only says it is
+ * owed, and both leave the 1 hit point to the GM.
  */
 export async function damageToken(
   io: Server,
   campaignId: string,
   /** `attackerCharacterId`: the character whose hit it is, checked by the caller; a kill is theirs (services/featureKill.ts). */
-  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null },
+  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
-  /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). */
-  within?: (tx: Prisma.TransactionClient, amount: number) => Promise<void>,
+  /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). `keptBy`: the trait that left it at 1 hit point. */
+  within?: (tx: Prisma.TransactionClient, amount: number, keptBy: string | null) => Promise<void>,
 ): Promise<{ error: string } | TokenDamageOutcome> {
   const { mapId, tokenId, parts, traits } = hit;
-  const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
-  const written = await withMapsLocked([mapId], async (tx) => {
+  const mode = await campaignEffectsMode(campaignId);
+  const acts = mode !== 'manual';
+  const write = (saved: Awaited<ReturnType<typeof rollFortitude>> | null) => withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     if (!map) return { error: 'Map not found' } as const;
     const tokens = readTokens(map.tokens);
@@ -114,7 +146,13 @@ export async function damageToken(
     const hitBy = defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits);
     const sent = parts.reduce((sum, p) => sum + p.amount, 0);
     const amount = acts ? hitBy.amount : sent;
-    const next = applyHitPointChange(hp, -amount);
+    const after = applyHitPointChange(hp, -amount);
+    const dc = droppedToZero(hp.current, after.current)
+      ? fortitudeDc(token.statBlock, hitBy.parts.map((p) => ({ amount: acts ? p.amount : p.from, type: p.type ?? null })), hit.critical === true) : null;
+    // Rolled outside the lock, whose transaction must not wait for another connection; then all is read again.
+    if (dc !== null && mode === 'auto' && !saved) return { owes: dc } as const;
+    const kept = dc !== null && !!saved && (saved.total !== null ? saved.total >= dc : saved.passed === true);
+    const next = kept ? { ...after, current: 1 } : after;
     // The types it took, for a trait that stops on them (Regeneration; services/creatureCombat.ts).
     const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
     tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
@@ -123,10 +161,17 @@ export async function damageToken(
     const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
     const secret = hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
-    await within?.(tx, amount);
-    return { hp: next, amount, token, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret, killed };
+    await within?.(tx, amount, kept ? UNDEAD_FORTITUDE : null);
+    return { hp: next, amount, dc, kept, token, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret, killed };
   });
+  let saved: Awaited<ReturnType<typeof rollFortitude>> | null = null;
+  let written = await write(null);
+  if ('owes' in written) {
+    saved = await rollFortitude(io, campaignId, tokenId, written.owes as number);
+    written = await write(saved);
+  }
   if ('error' in written) return { error: written.error as string };
+  if ('owes' in written) throw new Error('a hit was not written');
   const outcome: TokenDamageOutcome = { hp: written.hp, amount: written.amount, applied: acts, defense: written.defense };
   answer?.(outcome);
   await sendTokenDamaged(io, campaignId, { tokenId, mapId, amount: written.amount, applied: acts }, written.defense, written.secret);
@@ -137,6 +182,10 @@ export async function damageToken(
     if (map) await broadcastMapData(io, campaignId, map);
   }
   if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
+  if (written.dc !== null) {
+    if (mode === 'suggest') saved = await rollFortitude(io, campaignId, tokenId, written.dc);
+    await tellFortitude(io, campaignId, tokenId, written.dc, saved, written.kept);
+  }
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });

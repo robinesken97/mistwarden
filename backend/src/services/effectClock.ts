@@ -45,6 +45,7 @@ import { rollDice } from '../utils/dice-parser';
 import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
+import { traitReasons } from '../utils/rules/creatureTraits';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { gmRoller, rollForMember, type CombatRoll, type DiceRoller } from './dice';
 import { firstDieIs } from '../utils/foretold';
@@ -78,7 +79,7 @@ import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
-import { formOf, formViewOf } from './transform';
+import { formCreatureOf, formOf, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -224,6 +225,7 @@ async function saveDc(campaignId: string, row: HookRow, dc: SaveAction['save']['
 interface SaveRoller {
   bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string;
   /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
+  /** The stat block traits among the mode's reasons (creatureTraits.ts), the token's own or its form's: names for the GMs alone. */ traits: string[];
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
   /**
    * A plain creature's (a stat block, no sheet): its roll tells its save bonus, so it is the GM's and its controller's
@@ -278,11 +280,14 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     // A heavy load under the campaign's encumbrance variant (utils/rules/tableRules.ts): disadvantage on Strength, Dexterity and Constitution saves.
     const table = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, trackEncumbrance: true } });
     const strength = sheet?.stats?.strength?.score;
+    const given = [...sheetRollReasons(sheet, sel, mods, tags), ...more];
+    // The form's own traits count, as its Evasion does (services/combatEvents.ts evadesSave).
+    const byTrait = inForm ? traitReasons((await formCreatureOf(sheet))?.statBlock, sel, tags, given) : [];
     const mode = rollModeFor({
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
       heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
-      extra: [...sheetRollReasons(sheet, sel, mods, tags), ...more],
+      extra: [...given, ...byTrait],
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
     const form = inForm ? await formViewOf(sheet) : null;
@@ -291,7 +296,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
       ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)!.value
       : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total;
     return {
-      bonus, dice, mode, characterName: character.name, characterId: character.id,
+      bonus, dice, mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id,
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }
@@ -303,9 +308,11 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const mods = collectModifiers({ applied: live });
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
-    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...rollReasons(sel, mods, tags), ...more] });
+    const given = [...rollReasons(sel, mods, tags), ...more];
+    const byTrait = traitReasons(token.statBlock, sel, tags, given);
+    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...given, ...byTrait] });
     return {
-      bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
+      traits: byTrait.map((r) => r.label), bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
       statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null },
     };
   }
@@ -406,7 +413,7 @@ export async function rollRowSave(
    * `tags`: what the save is against (saveTags).
    */
   asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
-): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean } | null> {
+): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[] } | null> {
   const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : [], hiddenToo, asked?.tags);
   let roller = await rollerWith(true);
   if (!roller) return null;
@@ -433,6 +440,8 @@ export async function rollRowSave(
   if (!campaign) return null;
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
   const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  // A trait is named only where the roll reaches the GMs alone: a stat block is never sent to a player, nor its controller.
+  const byTrait = secret && by.role === 'GM' && !audience && !asked?.combat && roller.traits.length > 0 ? `: ${roller.traits.join(', ')}` : '';
   // The DC is named in the label only where the roll reaches the GMs alone, or the campaign shows players the target
   // numbers (playersSeeTargetNumbers): the label goes to every member the roll goes to.
   const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
@@ -442,7 +451,7 @@ export async function rollRowSave(
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
     characterName: roller.characterName,
-    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${cover ? ` (${cover.label})` : ''}${roller.mode.mode === 'advantage' ? ' (Advantage)' : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
+    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${cover ? ` (${cover.label})` : ''}${roller.mode.mode === 'advantage' ? ` (Advantage${byTrait})` : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
     kind: 'save',
     label: `${effectName} · ${dcText}`,
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
@@ -451,7 +460,7 @@ export async function rollRowSave(
     ...(secret && { secret: true }),
   }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience);
   if (!rolled.ok) return null;
-  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret };
+  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret, traits: roller.traits };
 }
 
 /**
