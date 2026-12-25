@@ -606,11 +606,11 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImageUpload} className="hidden" />
-            <Button variant="soft" onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="w-full">
+            <Button type="button" variant="soft" onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="w-full">
               {isUploading ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Upload aria-hidden="true" className="size-4" />}
               {imageUrl ? 'Change' : 'Upload'}
             </Button>
-            {imageUrl && <Button variant="soft" onClick={() => setImageUrl('')} className="w-full text-danger-ink!">Remove</Button>}
+            {imageUrl && <Button type="button" variant="soft" onClick={() => setImageUrl('')} className="w-full text-danger-ink!">Remove</Button>}
           </div>
         </div>
       </EditorField>
@@ -663,6 +663,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
       {type === 'npc' && (
         <Block className="min-w-0">
           <Button
+            type="button"
             variant="soft"
             className="w-full"
             aria-expanded={showStatBlock}
@@ -677,7 +678,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
           {showStatBlock && statBlock && (
             <div className="pt-3">
               <StatBlockEditor statBlock={statBlock} onChange={setStatBlock} gameSystem={playedGameSystem(campaign?.gameSystem)} />
-              <Button variant="soft" className="mt-2 w-full text-danger-ink!" onClick={() => { setStatBlock(null); setShowStatBlock(false); }}>
+              <Button type="button" variant="soft" className="mt-2 w-full text-danger-ink!" onClick={() => { setStatBlock(null); setShowStatBlock(false); }}>
                 <Trash2 aria-hidden="true" className="size-4" /> Clear stat block
               </Button>
             </div>

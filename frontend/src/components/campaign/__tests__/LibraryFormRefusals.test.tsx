@@ -141,6 +141,18 @@ describe('the Creature Library', () => {
     expect(maxLength(within(traits).getByPlaceholderText('Description'))).toBe(STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
   });
 
+  it('saves by no button but Save: adding or removing a trait keeps the window open', async () => {
+    await openBat();
+    await pickCreature('Edit');
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced stats' }));
+    const dialog = screen.getByRole('dialog', { name: /Edit creature/ });
+    const traits = within(dialog).getByText('Traits').parentElement!.parentElement!;
+    await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
+    await userEvent.click(within(traits).getByRole('button', { name: 'Remove' }));
+    expect(api.updateCreature).not.toHaveBeenCalled();
+    expect(dialog.querySelectorAll('form button:not([type="button"])')).toHaveLength(0);
+  });
+
   it('stops adding traits at the most a list may hold', async () => {
     api.listCreatures.mockResolvedValue({
       creatures: [{ ...bat, statBlock: { ...statBlock, traits: Array.from({ length: STAT_BLOCK_LIMITS.maxListEntries }, (_, i) => ({ name: `Trait ${i}`, description: '' })) } }],
@@ -238,5 +250,21 @@ describe('the stat block editor', () => {
     render(<StatBlockEditor statBlock={{ ...statBlock, traits }} onChange={() => {}} gameSystem={null} />);
     await userEvent.click(screen.getByRole('button', { name: 'Traits' }));
     expect((screen.getByRole('button', { name: /Add entry/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('the Token Templates form', () => {
+  it('saves by no button but Save: the picture and the stat block have their own', async () => {
+    render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+    await waitForDialogFocus();
+    await userEvent.click(await screen.findByText('Goblin'));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit template' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Stat block/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear stat block' }));
+    expect(api.updateTokenTemplate).not.toHaveBeenCalled();
+    expect(dialog.querySelectorAll('form button:not([type="button"])')).toHaveLength(0);
   });
 });

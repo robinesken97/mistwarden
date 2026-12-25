@@ -283,7 +283,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
 
   return (
     <EditorWindow icon={Package} title={item ? 'Edit item' : 'New item'} subtitle={item ? item.name : campaignName} verb={item ? 'Save' : 'Create'}
-      values={draft} canSubmit={draft.name.trim() !== ''} busy={saving} onSubmit={() => void submit()} onClose={onClose}>
+      values={draft} canSubmit={draft.name.trim() !== ''} error={error} busy={saving} onSubmit={() => void submit()} onClose={onClose}>
       {origin !== 'campaign' && (
         <p className="text-sm text-ink-secondary">
           {origin === 'server'
@@ -395,7 +395,6 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       <EditorHead>Players</EditorHead>
       <EditorSwitch label="Hidden from players" hint="Players see it once a character of theirs holds it." checked={draft.hidden} onChange={(v) => set('hidden', v)} />
 
-      {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
       {extra?.({ name: draft.name, effects: draft.effects, setEffects: (effects) => set('effects', effects) })}
     </EditorWindow>
   );

@@ -716,14 +716,14 @@ function NameDescriptionList({
           <div key={i} className="space-y-2">
             <div className="flex items-center gap-2">
               <input type="text" value={item.name} onChange={(e) => change(i, 'name', e.target.value)} placeholder="Name" aria-label={`${label}: name`} maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength} className={cn(FIELD_BOX, 'flex-1')} />
-              <Button variant="soft" onClick={() => onChange(items.filter((_, idx) => idx !== i))} title="Remove" aria-label="Remove" className="size-11 shrink-0 p-0!">
+              <Button type="button" variant="soft" onClick={() => onChange(items.filter((_, idx) => idx !== i))} title="Remove" aria-label="Remove" className="size-11 shrink-0 p-0!">
                 <Trash2 aria-hidden="true" className="size-4.5 text-danger-ink" />
               </Button>
             </div>
             <textarea value={item.description} onChange={(e) => change(i, 'description', e.target.value)} placeholder="Description" aria-label={`${label}: description`} maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength} rows={2} className={AREA_BOX} />
           </div>
         ))}
-        <Button variant="soft" onClick={() => onChange([...items, { name: '', description: '' }])} disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries} className="w-full">
+        <Button type="button" variant="soft" onClick={() => onChange([...items, { name: '', description: '' }])} disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries} className="w-full">
           <Plus aria-hidden="true" className="size-4" /> {add}
         </Button>
       </div>
