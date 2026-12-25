@@ -28,6 +28,7 @@ import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
 import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
+import { RateLimiter } from '../shared';
 
 jest.setTimeout(30000);
 
@@ -261,6 +262,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
   await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
