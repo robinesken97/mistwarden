@@ -528,6 +528,30 @@ describe('with real dice', () => {
     expect(roll.record).toHaveBeenCalledTimes(2);
   });
 
+  it('smites again in the same turn with one more slot, asks anew, and off gives back only that one', async () => {
+    fight();
+    draw({ start: paladin, realDice: true });
+    const again = () => screen.queryByRole('button', { name: 'Divine Smite again on Longsword' });
+    expect(again()).toBeNull();
+    await userEvent.click(smite());
+    await userEvent.click(screen.getByRole('switch', { name: 'Undead or fiend' }));
+    expect(screen.queryByRole('button', { name: 'Slot level for Divine Smite' })).toBeNull();
+    await userEvent.click(again()!);
+    expect(roll.record.mock.calls.map(([uses]) => uses[0].spend)).toEqual([1, 1]);
+    expect(roll.record.mock.calls[1]![0][0].id).not.toBe(roll.record.mock.calls[0]![0][0].id);
+    expect(screen.getByRole('switch', { name: 'Undead or fiend' })).not.toBeChecked();
+    await userEvent.click(smite());
+    expect(screen.getByRole('button', { name: 'Slot level for Divine Smite' }).title).toBe('3 slots left');
+  });
+
+  it('has no second smite where the level chosen is out of slots and no other is left', async () => {
+    fight();
+    const last = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 } } as never } };
+    draw({ start: last, realDice: true });
+    await userEvent.click(smite());
+    expect(screen.getByRole('button', { name: 'Divine Smite again on Longsword' })).toBeDisabled();
+  });
+
   it('asks about Undead or Fiend under the switch, without a window, and leaves the slot as it was', async () => {
     fight();
     draw({ start: paladin, realDice: true });

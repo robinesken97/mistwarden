@@ -201,9 +201,10 @@ export default function AttackBlock(p: AttackBlockProps) {
     // Real dice: which kind of slot is settled now, so that the same one can be given back.
     const pool = byHand && slot?.spend && slot.level !== undefined && sheet ? (spendsPact(sheet, { level: slot.level, pool: slot.pool }) ? 'pact' as const : slot.level) : slot?.pool;
     const pick: Pick_ = { name: option.name, id: randomId(), ...slot, ...(pool !== undefined && { pool }), ...(byHand && { turn: turnKey }) };
+    const before = pickOf(option.name); // a second smite: stays where its own slot is not saved
     setAdded([...added.filter((a) => a.name !== option.name), pick]);
     const uses = byHand ? riderSpends([{ option, pick }], turnKey) : [];
-    if (uses.length) void live!.recordRiders!(uses).then((saved) => { if (!saved) setAdded((now) => now.filter((a) => a.id !== pick.id)); });
+    if (uses.length) void live!.recordRiders!(uses).then((saved) => { if (!saved) setAdded((now) => [...now.filter((a) => a.id !== pick.id), ...(before ? [before] : [])]); });
   };
   /** Off again. With app dice the pick is kept for its id, with real dice what it spent comes back within its turn. */
   const undoPick = (name: string) => {
@@ -543,6 +544,14 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
     onAdd({ level: state.level, spend: !!levels && mode === 'spend', ...(open?.[0]?.pool !== undefined && { pool: open[0].pool }) });
   };
   const warning = state.warning;
+  // Real dice, the slot gone with the switch: a second smite (Extra Attack) spends one more of the same level.
+  const again = atOnce && slot && state.on && state.spent && !used;
+  const left = (l: { left: number; pool?: number | 'pact' }) => l.left > 0 && (l.pool === undefined || l.pool === pick?.pool);
+  const smiteAgain = () => {
+    justShown();
+    if (levels?.some((l) => l.level === pick!.level && left(l))) onAdd({ level: pick!.level, spend: true, pool: pick!.pool });
+    else { setByHand(pick?.versus); setAsking(true); } // none left of that level: the level is chosen anew
+  };
   return (
     <>
       <Switch name={option.name} quiet={quiet} dim={dim} symbol={<Glyph name={option.name} />}
@@ -551,7 +560,8 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
           ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : said ? [said] : !slot && state.fact ? [state.fact] : state.spent ? ['Slot already spent'] : []),
         ]}>
         <span className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
-          {slot && state.level !== undefined && !used && (
+          {again && <SheetRowButton aria-label={`${option.name} again on ${attackName}`} onClick={smiteAgain} disabled={locked || !levels?.some((l) => l.left > 0)}>Again</SheetRowButton>}
+          {slot && state.level !== undefined && !used && !again && (
             <button ref={anchor} type="button" disabled={!levels || state.noSlot || state.spent || locked} title={state.fact}
               aria-label={`Slot level for ${option.name}`} onClick={() => { setByHand(pick?.versus); setAsking(true); }}
               className="touch-target -mr-1 flex h-9 items-center gap-1 rounded-lg pr-1 pl-2 text-sm text-ink-secondary hover:bg-hover disabled:hover:bg-transparent">
