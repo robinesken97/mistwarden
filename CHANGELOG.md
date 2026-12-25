@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (spell and feat import reads more)
+- Imported and stored spells are read for more wordings (cantrip growth, uneven slot steps, damage without a named type, healing), and a spell's entry now says whether casting rolls its damage, whether several damages add up and which of them a higher slot grows. An import warns where it could not read what a passed save does. A feat file that is mostly something else is warned about, and a prerequisite keeps its closing bracket. For spells already stored, run `backfillSpellMechanics` once (and seed the SRD spells again): it only fills empty fields.
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
 

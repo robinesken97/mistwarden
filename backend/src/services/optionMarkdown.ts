@@ -344,14 +344,18 @@ function featBonus(text: string): { value: number; from: string[] } | undefined 
 /** A prerequisite line ("*Prerequisite: …*", "**Prerequisite:** …", "*General Feat (Prerequisite: …)*"): the prerequisite, or null for a category line without one. */
 function prerequisiteLine(line: string): string | null | undefined {
   const plain = line.trim();
-  const m = /^\*{0,2}\(?Prerequisites?:\*{0,2}\s*(.+?)\)?\*{0,2}$/i.exec(plain);
-  if (m) return m[1].replace(/\*+$/, '').trim();
+  const m = /^\*{0,2}(\()?Prerequisites?:\*{0,2}\s*(.+?)\*{0,2}$/i.exec(plain);
+  if (m) {
+    const words = m[2].replace(/\*+$/, '').trim();
+    // The closing bracket is the line's only where the line opened one; else it is the prerequisite's own.
+    return m[1] ? words.replace(/\)$/, '') : words;
+  }
   const category = /^\*[^*]*\bFeat\b(?:\s*\(Prerequisites?:\s*(.+?)\))?\*$/i.exec(plain);
   if (category) return category[1]?.trim() ?? null;
   return undefined;
 }
 
-function feat(name: string, body: string[], line: number, doc: DocWords, heldPrerequisite?: string): OptionBlockRow {
+function feat(name: string, body: string[], line: number, doc: DocWords, heldPrerequisite: string | undefined, bare: OptionBlockRow[]): OptionBlockRow {
   const first = body.findIndex((l) => l.trim() && !NOISE.test(l));
   const read = first >= 0 ? prerequisiteLine(body[first]) : undefined;
   const warnings: string[] = [];
@@ -366,7 +370,10 @@ function feat(name: string, body: string[], line: number, doc: DocWords, heldPre
     featureTexts: {},
   };
   warnings.push(...entryTextWarnings(entry, doc, true));
-  return { status: 'entry', line, name, entry, warnings };
+  const row: OptionBlockRow = { status: 'entry', line, name, entry, warnings };
+  // Nothing marks it as a feat: no prerequisite, no ability increase, no category line.
+  if (!prerequisite && !abilityBonus && read === undefined) bare.push(row);
+  return row;
 }
 
 const readFeats: Reader = (lines, headings, end, _ownEnd, doc) => {
@@ -376,6 +383,7 @@ const readFeats: Reader = (lines, headings, end, _ownEnd, doc) => {
   // The most headings' level; of two as many, the deeper one.
   const level = [...byLevel].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
   const rows: OptionBlockRow[] = [];
+  const bare: OptionBlockRow[] = [];
   for (const h of headings) {
     if (h.level !== level) continue;
     const body = lines.slice(h.at + 1, end(h));
@@ -385,12 +393,17 @@ const readFeats: Reader = (lines, headings, end, _ownEnd, doc) => {
       rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason: SKIPPED_FEAT_LIST });
       body.forEach((l, i) => {
         const m = LIST_FEAT.exec(l);
-        if (m) rows.push(feat(plainName(m[1]), [m[3]], h.at + 2 + i, doc, m[2]?.trim()));
+        if (m) rows.push(feat(plainName(m[1]), [m[3]], h.at + 2 + i, doc, m[2]?.trim(), bare));
       });
       continue;
     }
     const heading = /^(.*?)\s*\((?:Prerequisites?:\s*)(.+)\)$/i.exec(h.text);
-    rows.push(feat((heading?.[1] ?? h.text).replace(/^Feat:\s*/i, ''), body, h.at + 1, doc, heading?.[2]));
+    rows.push(feat((heading?.[1] ?? h.text).replace(/^Feat:\s*/i, ''), body, h.at + 1, doc, heading?.[2], bare));
+  }
+  // A file of something else reads as feats all the same: said once, nothing refused. Real feat files have many with neither mark.
+  const entries = rows.filter((r) => r.status === 'entry');
+  if (entries.length >= 3 && bare.length * 3 > entries.length * 2) {
+    entries[0].warnings.unshift(`${bare.length} of ${entries.length} entries have neither a prerequisite nor an ability increase: check that this file holds feats`);
   }
   return rows;
 };
