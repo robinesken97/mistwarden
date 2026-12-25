@@ -61,14 +61,26 @@ const TARRASQUE_PRESENCE = { name: 'Frightful Presence', description: 'Each crea
 /** Boar. */
 const BOAR_CHARGE = { name: 'Charge', description: 'If the boar moves at least 20 ft. straight toward a target and then hits it with a tusk attack on the same turn, the target takes an extra 3 (1d6) slashing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' };
 
+/** Medusa. */
+const MEDUSA_GAZE = { name: 'Petrifying Gaze', description: 'When a creature that can see the medusa\'s eyes starts its turn within 30 ft. of the medusa, the medusa can force it to make a DC 14 Constitution saving throw if the medusa isn\'t incapacitated and can see the creature. If the saving throw fails by 5 or more, the creature is instantly petrified. Otherwise, a creature that fails the save begins to turn to stone and is restrained. The restrained creature must repeat the saving throw at the end of its next turn, becoming petrified on a failure or ending the effect on a success. The petrification lasts until the creature is freed by the greater restoration spell or other magic.\nUnless surprised, a creature can avert its eyes to avoid the saving throw at the start of its turn. If the creature does so, it can\'t see the medusa until the start of its next turn, when it can avert its eyes again. If the creature looks at the medusa in the meantime, it must immediately make the save.\nIf the medusa sees itself reflected on a polished surface within 30 ft. of it and in an area of bright light, the medusa is, due to its curse, affected by its own gaze.' };
+
+/** Dretch. */
+const FETID_CLOUD = { name: 'Fetid Cloud (1/Day)', description: 'A 10-foot radius of disgusting green gas extends out from the dretch. The gas spreads around corners, and its area is lightly obscured. It lasts for 1 minute or until a strong wind disperses it. Any creature that starts its turn in that area must succeed on a DC 11 Constitution saving throw or be poisoned until the start of its next turn. While poisoned in this way, the target can take either an action or a bonus action on its turn, not both, and can\'t take reactions.' };
+
+/** Dust Mephit. */
+const DUST_BURST = { name: 'Death Burst', description: 'When the mephit dies, it explodes in a burst of dust. Each creature within 5 ft. of it must then succeed on a DC 10 Constitution saving throw or be blinded for 1 minute. A blinded creature can repeat the saving throw on each of its turns, ending the effect on itself on a success.' };
+
 const EXCERPTS: NameDescription[] = [
-  WOLF_BITE, GHOUL_CLAWS, SPIDER_BITE, SPIDER_WEB, VAMPIRE_BITE, ROTTING_FIST, LIFE_DRAIN, TENDRIL, CONSTRICT, PETRIFYING_GAZE, ANKHEG_BITE, BEHIR_CONSTRICT, PIT_FIEND_BITE, SILVER_BREATH, TARRASQUE_PRESENCE, BOAR_CHARGE,
+  WOLF_BITE, GHOUL_CLAWS, SPIDER_BITE, SPIDER_WEB, VAMPIRE_BITE, ROTTING_FIST, LIFE_DRAIN, TENDRIL, CONSTRICT, PETRIFYING_GAZE, ANKHEG_BITE, BEHIR_CONSTRICT, PIT_FIEND_BITE, SILVER_BREATH, TARRASQUE_PRESENCE, BOAR_CHARGE, MEDUSA_GAZE, FETID_CLOUD, DUST_BURST,
 ];
 
 const dragon = (name: string): NameDescription => ADULT_RED_DRAGON.actions.find((a) => a.name.startsWith(name))!;
 const rider = (name: string, trigger: CreatureRider['trigger'], rest: Partial<CreatureRider> = {}): CreatureRider => ({ name, trigger, conditions: [], damage: [], ongoingDamage: [], ...rest });
 const save = (ability: NonNullable<CreatureRider['save']>['ability'], dc: number, half = false) => ({ ability, dc, half });
 const TEN_ROUNDS = { duration: { rounds: 10 }, repeatSave: { at: 'turnEnd' as const } };
+
+/** Made up: no SRD stat block puts a condition behind "plus ... damage". The red dragon's Bite with one added. */
+const conditionalBite = (tail: string): NameDescription => ({ name: 'Bite', description: dragon('Bite').description.replace(/\.$/, ` ${tail}.`) });
 
 const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
   ["a wolf's Bite", WOLF_BITE, [rider('Bite', 'hit', { save: save('str', 11), targetFilter: { is: 'creature' }, conditions: ['prone'] })], []],
@@ -154,6 +166,31 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
       rider('Paralyzing Breath', 'failedSave', { save: save('con', 20), area: { shape: 'cone', feet: 60 }, conditions: ['paralyzed'], ...TEN_ROUNDS }),
     ],
     ['The dragon uses one of the following breath weapons.']],
+  ['extra damage with "if" behind it (all of it stays unread)', conditionalBite('if the target is grappled'), [], ['plus 7 (2d6) fire damage if the target is grappled.']],
+  ['extra damage with "against" behind it', conditionalBite('against undead'), [], ['plus 7 (2d6) fire damage against undead.']],
+  ["a medusa's Petrifying Gaze", MEDUSA_GAZE,
+    [rider('Petrifying Gaze', 'failedSave', { save: save('con', 14), area: { shape: 'radius', feet: 30 }, conditions: ['restrained'], repeatSave: { at: 'turnEnd', once: true, onFail: 'petrified' } })],
+    [
+      'When a creature that can see the eyes starts its turn there',
+      "if the medusa isn't incapacitated and can see the creature",
+      'If the saving throw fails by 5 or more, the creature is instantly petrified.',
+      'The petrification lasts until the creature is freed by the greater restoration spell or other magic.',
+      'Unless surprised, a creature can avert its eyes to avoid the saving throw at the start of its turn.',
+      "If the creature does so, it can't see the medusa until the start of its next turn, when it can avert its eyes again.",
+      'If the creature looks at the medusa in the meantime, it must immediately make the save.',
+      'If the medusa sees itself reflected on a polished surface within 30 ft. of it and in an area of bright light, the medusa is, due to its curse, affected by its own gaze.',
+    ]],
+  ["a dretch's Fetid Cloud (its radius is the area)", FETID_CLOUD,
+    [rider('Fetid Cloud', 'failedSave', { save: save('con', 11), area: { shape: 'radius', feet: 10 }, conditions: ['poisoned'], duration: { until: 'turnStart', of: 'target' } })],
+    [
+      'The gas spreads around corners, and its area is lightly obscured.',
+      'It lasts for 1 minute or until a strong wind disperses it.',
+      'that starts its turn',
+      "While poisoned in this way, the target can take either an action or a bonus action on its turn, not both, and can't take reactions.",
+    ]],
+  ["a dust mephit's Death Burst (a save repeated \"on each of its turns\")", DUST_BURST,
+    [rider('Death Burst', 'failedSave', { save: save('con', 10), area: { shape: 'radius', feet: 5 }, conditions: ['blinded'], ...TEN_ROUNDS })],
+    ['When the mephit dies, it explodes in a burst of dust.']],
   ["a boar's Charge (what follows a condition that is not read stays unread)", BOAR_CHARGE, [], [
     'If the boar moves at least 20 ft. straight toward a target and then hits it with a tusk attack on the same turn, the target takes an extra 3 (1d6) slashing damage.',
     'If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.',

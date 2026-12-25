@@ -187,7 +187,8 @@ function readPart(name: string, text: string): RidersRead {
     const base = re(`^${PART}(?:,? or ${PART} if used with two hands(?: to make a melee attack)?)?`).exec(body);
     if (base) {
       body = body.slice(base[0].length);
-      const extra = re(`^(?:,? plus ${PART})+`).exec(body);
+      // Only where nothing hangs on it: "... damage if the target is grappled" is not read, and stays whole.
+      const extra = re(`^(?:,? plus ${PART})+(?=$|\\.|, and )`).exec(body);
       if (extra) {
         draft(extra[0], { damage: damageIn(extra[0]) });
         body = body.slice(extra[0].length);
@@ -202,12 +203,12 @@ function readPart(name: string, text: string): RidersRead {
     let m: RegExpExecArray | null;
 
     // ── An area's shape, ahead of the sentence that asks the save ──
-    if ((/^The [a-z' -]+? (?:exhales|spits) /i.test(s) || /^An? \d+-foot-radius cloud .* extends out from /i.test(s)) && !/\bDC\b/.test(s)) {
+    if ((/^The [a-z' -]+? (?:exhales|spits) /i.test(s) || /^An? \d+-foot(?:-radius cloud| radius of) .* extends out from /i.test(s)) && !/\bDC\b/.test(s)) {
       const [main, proviso] = s.split(', provided that ');
       // Not after a digit and a space: "a 1 5-foot cone" is a broken 15, not a 5.
       const line = /(?<!\d )\b(\d+)-foot line that is (\d+) (?:ft\.|feet) wide/i.exec(main) ?? /\bline (?:of [a-z]+ )?that is (\d+) (?:ft\.|feet) long and (\d+) (?:ft\.|feet) wide/i.exec(main);
       const cone = /(?<!\d )\b(\d+)-? ?foot cone\b/i.exec(main);
-      const radius = /(?<!\d )\b(\d+)-foot-radius cloud\b/i.exec(main);
+      const radius = /(?<!\d )\b(\d+)-foot(?:-radius cloud| radius of)\b/i.exec(main);
       const shape: RiderArea | null = line ? { shape: 'line', feet: Number(line[1]), width: Number(line[2]) }
         : cone ? { shape: 'cone', feet: Number(cone[1]) }
           : radius ? { shape: 'radius', feet: Number(radius[1]) } : null;
@@ -238,6 +239,15 @@ function readPart(name: string, text: string): RidersRead {
       const [, feet, sight, dc, ability, proviso] = m;
       saveDraft(sentence, ability, dc, '', { area: { shape: 'radius', feet: Number(feet) } });
       leftOver('If a creature starts its turn there', sight, proviso);
+      return true;
+    }
+
+    // A gaze (Medusa).
+    m = re(`^When a creature that can see the [a-z']+? eyes starts its turn within (\\d+) ${FEET} of the [a-z -]+?, the [a-z -]+? can force it to make a DC (\\d+) ${ABILITY} saving throw( if [^.]+)?$`).exec(s);
+    if (m) {
+      const [, feet, dc, ability, proviso] = m;
+      saveDraft(sentence, ability, dc, '', { area: { shape: 'radius', feet: Number(feet) } });
+      leftOver("When a creature that can see the eyes starts its turn there", proviso);
       return true;
     }
 
@@ -276,15 +286,15 @@ function readPart(name: string, text: string): RidersRead {
       if (!ongoing) leftOver(m[3]);
       return true;
     }
-    m = /^(?:The|A) (?:poisoned |frightened )?(?:target|creature) can repeat the saving throw at the (start|end) of each of its turns, (?:(with disadvantage if the [a-z -]+? is within line of sight), )?ending the (?:effect|frightened condition) on itself (?:on a success|with a successful save)$/i.exec(s);
+    m = /^(?:The|A) (?:poisoned |frightened |blinded )?(?:target|creature) can repeat the saving throw (?:at the (start|end) of|on) each of its turns, (?:(with disadvantage if the [a-z -]+? is within line of sight), )?ending the (?:effect|frightened condition) on itself (?:on a success|with a successful save)$/i.exec(s);
     const saved = last((r) => !!r.save && r.conditions.length > 0);
     if (m && saved) {
-      extend(saved, sentence, { repeatSave: { at: m[1].toLowerCase() === 'start' ? 'turnStart' : 'turnEnd' } });
+      extend(saved, sentence, { repeatSave: { at: m[1]?.toLowerCase() === 'start' ? 'turnStart' : 'turnEnd' } });
       leftOver(m[2]);
       return true;
     }
     // A save that asked for no more in its own sentence ("On a failed save, ...").
-    m = re(`^On a (?:failed save|failure), (?:the creature|a target|the target) (?:magically )?(?:begins to turn to stone and is (restrained)|is (${CONDS})(${DURATION})?)$`).exec(s);
+    m = re(`^(?:On a (?:failed save|failure), (?:the creature|a target|the target)|Otherwise, a creature that fails the save) (?:magically )?(?:begins to turn to stone and is (restrained)|is (${CONDS})(${DURATION})?)$`).exec(s);
     const pending = last((r) => !!r.save && !gives(r));
     if (m && pending) {
       const duration = m[3] ? durationOf(m[3]) : undefined;
@@ -292,8 +302,9 @@ function readPart(name: string, text: string): RidersRead {
       extend(pending, sentence, { conditions: conditionsIn(m[1] ?? m[2]), ...(duration && { duration }) });
       return true;
     }
-    if (/^(?:It|The restrained (?:creature|target)) must repeat the saving throw at the end of its next turn$/i.test(s) && saved) {
-      extend(saved, sentence, { repeatSave: { at: 'turnEnd', once: true } });
+    m = /^(?:It|The restrained (?:creature|target)) must repeat the saving throw at the end of its next turn(, becoming petrified on a failure or ending the effect on a success)?$/i.exec(s);
+    if (m && saved) {
+      extend(saved, sentence, { repeatSave: { at: 'turnEnd', once: true, ...(m[1] && { onFail: 'petrified' as const }) } });
       return true;
     }
     const again = last((r) => !!r.repeatSave?.once);
