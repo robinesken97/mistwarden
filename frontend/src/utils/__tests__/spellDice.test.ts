@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDice, cantripSteps, damageParts, readHigherLevel, spellDamage } from '../spellDice';
+import { addDice, cantripSteps, damageAddsUp, damageParts, noDamageOnCast, readHigherLevel, spellDamage } from '../spellDice';
 import { diceExpressionProblem } from '../diceExpression';
 
 const FIREBALL = { damage: '8d6 fire', higherLevel: '1d6', spellLevel: 3, characterLevel: 9 };
@@ -94,5 +94,30 @@ describe('a flat higher-level step (a healing spell\'s)', () => {
   it('reads as a step but changes no damage dice', () => {
     expect(readHigherLevel('10')).toEqual({ kind: 'slot', dice: '10', every: 1 });
     expect(spellDamage({ damage: '8d6 fire', higherLevel: '10', spellLevel: 6, slotLevel: 8, characterLevel: 15 })[0].expression).toBe('8d6');
+  });
+});
+
+describe('which of several entries grow', () => {
+  const TWO = { damage: '2d8 fire; 4d6 cold', higherLevel: '1d8', spellLevel: 1, slotLevel: 3, characterLevel: 5 };
+  const grown = (input: Partial<Parameters<typeof spellDamage>[0]>) => spellDamage({ ...TWO, ...input }).map((p) => p.expression);
+  it('grows the first where the row says nothing', () => expect(grown({})).toEqual(['4d8', '4d6']));
+  it('grows the entry of the type the row names, else the first', () => {
+    expect(grown({ scaledDamage: 'cold' })).toEqual(['2d8', '4d6+2d8']);
+    expect(grown({ scaledDamage: 'radiant' })).toEqual(['4d8', '4d6']);
+  });
+  it('grows every alternative where the row says all', () => {
+    expect(grown({ scaledDamage: 'all' })).toEqual(['4d8', '4d6+2d8']);
+    expect(grown({ damage: '1d8 necrotic; 1d12 necrotic', higherLevel: 'cantrip:die', spellLevel: 0, scaledDamage: 'all' })).toEqual(['2d8', '2d12']);
+  });
+  it('adds uneven steps from their slot level on', () => {
+    const at = (slotLevel: number) => grown({ damage: '2d8 force', higherLevel: 'steps:3=1d8,5=2d8,7=3d8', slotLevel })[0];
+    expect([2, 3, 4, 5, 7, 9].map(at)).toEqual(['2d8', '3d8', '3d8', '4d8', '5d8', '5d8']);
+  });
+});
+
+describe('a row\'s flags before the SRD names', () => {
+  it('reads the name only where the row says nothing', () => {
+    expect([damageAddsUp('Flame Strike'), damageAddsUp('Flame Strike', false), damageAddsUp('Twin Blast', true), damageAddsUp('Twin Blast', null)]).toEqual([true, false, true, false]);
+    expect([noDamageOnCast('Web'), noDamageOnCast('Web', false), noDamageOnCast('Twin Blast', true), noDamageOnCast('Twin Blast', null)]).toEqual([true, false, true, false]);
   });
 });

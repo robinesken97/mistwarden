@@ -236,6 +236,7 @@ import { PICTURE_SIZE_LIMITS } from '../validators/pictureSizeLimits';
 import { FIFTH_EDITION_CHECK_DISADVANTAGE_CONDITIONS } from '../utils/rules/initiative';
 import { HORROR_D100_FIXED_SKILLS, HORROR_D100_SPECIALISED_SKILLS } from '../utils/rules/horrorD100';
 import { HorrorD100SheetSchema } from '../validators/game-systems/horrorD100Sheet.schema';
+import { SRD_SPELL_OVERRIDES } from '../services/spellSeed';
 
 const root = path.resolve(__dirname, '../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -1558,4 +1559,14 @@ describe('the spell areas', () => {
       expect(fieldsOf(types, name)).toEqual(fieldsOf(read('backend/src/services/mapAreas.ts'), name));
     },
   );
+});
+
+it('seeds the SRD spells the sheet names with the same columns', () => {
+  const source = read('frontend/src/utils/spellDice.ts');
+  const names = (text: string) => [...text.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const flagged = Object.entries(SRD_SPELL_OVERRIDES).filter(([, o]) => o.noCastDamage).map(([name]) => name);
+  expect(flagged.sort()).toEqual(names(source.match(/NO_DAMAGE_ON_CAST[^=]*= new Set\(\[([^\]]*)\]/)![1]).sort());
+  const summed = Object.entries(SRD_SPELL_OVERRIDES).filter(([, o]) => o.damageAddsUp).map(([name, o]) => [name.toLowerCase(), o.scaledDamage?.split(', ') ?? []]);
+  const listed = [...source.match(/ADDITIVE_SPELLS[^=]*= new Map\((.*)\);/)![1].matchAll(/\['([^']+)', \[([^\]]*)\]\]/g)].map((m) => [m[1], names(m[2])]);
+  expect(summed.sort()).toEqual(listed.sort());
 });

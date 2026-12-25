@@ -48,6 +48,9 @@ export interface SpellMechanics {
   missEffect?: 'half';
   hpPool?: string;
   saveEffect?: typeof SAVE_EFFECTS[number];
+  noCastDamage?: true;
+  damageAddsUp?: true;
+  scaledDamage?: string;
 }
 
 
@@ -162,9 +165,10 @@ export function parseSpellMechanics(description: string, higherLevelText?: strin
   return read;
 }
 
-/** The fields read from the text whose value is a number; every other one is text. */
+/** The fields read from the text whose value is a number or a yes; every other one is text. */
 type CountKey = 'projectiles' | 'projectilesPerSlot';
-type Explicit = Partial<Record<Exclude<keyof SpellMechanics, CountKey>, string | null>> & Partial<Record<CountKey, number | null>>;
+type FlagKey = 'noCastDamage' | 'damageAddsUp';
+type Explicit = Partial<Record<Exclude<keyof SpellMechanics, CountKey | FlagKey>, string | null>> & Partial<Record<CountKey, number | null>> & Partial<Record<FlagKey, boolean | null>>;
 
 /**
  * A spell's fields with its mechanics filled in: each one left out read from
@@ -186,12 +190,15 @@ export function withSpellMechanics<T extends Explicit & { description?: string |
     missEffect: spell.missEffect !== undefined ? spell.missEffect : read.missEffect ?? null,
     hpPool: spell.hpPool !== undefined ? spell.hpPool : read.hpPool ?? null,
     saveEffect: spell.saveEffect !== undefined ? spell.saveEffect : read.saveEffect ?? null,
+    noCastDamage: spell.noCastDamage !== undefined ? spell.noCastDamage : read.noCastDamage ?? null,
+    damageAddsUp: spell.damageAddsUp !== undefined ? spell.damageAddsUp : read.damageAddsUp ?? null,
+    scaledDamage: spell.scaledDamage !== undefined ? spell.scaledDamage : read.scaledDamage ?? null,
     castingTimeKind: spell.castingTime ? spellCostKind(spell.castingTime) : null,
   };
 }
 
-const MECHANICS_KEYS = ['damage', 'saveAbility', 'attackType', 'higherLevel', 'healing', 'projectiles', 'projectilesPerSlot', 'delayedDamage', 'missEffect', 'hpPool', 'saveEffect'] as const satisfies ReadonlyArray<keyof SpellMechanics>;
-export type SpellMechanicsPatch = Partial<Record<Exclude<keyof SpellMechanics, CountKey> | 'castingTimeKind', string>> & Partial<Record<CountKey, number>>;
+const MECHANICS_KEYS = ['damage', 'saveAbility', 'attackType', 'higherLevel', 'healing', 'projectiles', 'projectilesPerSlot', 'delayedDamage', 'missEffect', 'hpPool', 'saveEffect', 'noCastDamage', 'damageAddsUp', 'scaledDamage'] as const satisfies ReadonlyArray<keyof SpellMechanics>;
+export type SpellMechanicsPatch = Partial<Record<Exclude<keyof SpellMechanics, CountKey | FlagKey> | 'castingTimeKind', string>> & Partial<Record<CountKey, number>> & Partial<Record<FlagKey, boolean>>;
 
 /**
  * What a stored spell lacks that its text gives: only columns now null, so a
@@ -204,7 +211,7 @@ export type SpellMechanicsPatch = Partial<Record<Exclude<keyof SpellMechanics, C
  */
 export function missingSpellMechanics(row: SpellMechanicsRow): SpellMechanicsPatch {
   const read = parseSpellMechanics(row.description ?? '');
-  const patch: Record<string, string | number> = {};
+  const patch: Record<string, string | number | boolean> = {};
   for (const key of MECHANICS_KEYS) {
     const value = read[key];
     if (row[key] === null && value !== null && value !== undefined) patch[key] = value;
@@ -230,4 +237,7 @@ export interface SpellMechanicsRow {
   missEffect?: string | null;
   hpPool?: string | null;
   saveEffect?: string | null;
+  noCastDamage?: boolean | null;
+  damageAddsUp?: boolean | null;
+  scaledDamage?: string | null;
 }

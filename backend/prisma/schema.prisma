@@ -1364,6 +1364,12 @@ model SpellTemplate {
   missEffect      String?
   /// Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel
   hpPool          String?
+  /// Damage (and healing) that casting does not roll: a rider, retaliation, a later turn. Null keeps the reading by SRD name
+  noCastDamage    Boolean?
+  /// The damage entries are one sum (true) or alternatives (false). Null keeps the reading by SRD name
+  damageAddsUp    Boolean?
+  /// The damage entries higherLevel grows: "all", or damage types (the first entry of one); null grows the first
+  scaledDamage    String?
   /// What a successful saving throw leaves of the damage: "half" or "none"; null keeps half
   saveEffect      String?
   /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)

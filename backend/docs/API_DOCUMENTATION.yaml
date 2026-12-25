@@ -19561,7 +19561,7 @@ components:
         higherLevel:
           type: string
           nullable: true
-          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10"); a healing spell may give a flat step ("10"); read from the description when left out.'
+          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10", "cantrip:die" for one more of the entry''s own die), or uneven steps from a slot level on ("steps:3=1d8,5=2d8"); a healing spell may give a flat step ("10"); read from the description when left out.'
         healing:
           type: string
           nullable: true
@@ -19596,6 +19596,18 @@ components:
           enum: [half, none]
           nullable: true
           description: 'What a successful saving throw leaves of the damage: half or none; null keeps half; read from the description when left out.'
+        noCastDamage:
+          type: boolean
+          nullable: true
+          description: 'Casting rolls none of the damage or healing (a rider, retaliation, a later turn); null keeps the reading by SRD name; read from the description when left out.'
+        damageAddsUp:
+          type: boolean
+          nullable: true
+          description: 'The damage entries are one sum rather than alternatives; null keeps the reading by SRD name; read from the description when left out.'
+        scaledDamage:
+          type: string
+          nullable: true
+          description: 'Which damage entries higherLevel grows: "all", or damage types ("cold", "fire, radiant": the first entry of one); null grows the first; read from the description when left out.'
     SpellSummary:
       type: object
       properties:
@@ -19683,6 +19695,18 @@ components:
           enum: [half, none]
           nullable: true
           description: 'What a successful saving throw leaves of the damage; see SpellInput.'
+        noCastDamage:
+          type: boolean
+          nullable: true
+          description: 'Casting rolls none of the damage or healing (a rider, retaliation, a later turn); null keeps the reading by SRD name; read from the description when left out.'
+        damageAddsUp:
+          type: boolean
+          nullable: true
+          description: 'The damage entries are one sum rather than alternatives; null keeps the reading by SRD name; read from the description when left out.'
+        scaledDamage:
+          type: string
+          nullable: true
+          description: 'Which damage entries higherLevel grows: "all", or damage types ("cold", "fire, radiant": the first entry of one); null grows the first; read from the description when left out.'
         castingTimeKind:
           type: string
           nullable: true
