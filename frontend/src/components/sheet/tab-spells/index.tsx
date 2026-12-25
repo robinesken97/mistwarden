@@ -151,7 +151,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const picked = recover.reduce<number>((sum, pool) => sum + pick(pool), 0);
 
   return (
-    <div ref={setRoot} data-spells-tab="" className="[&_.group-head+[data-open]]:mt-4 [&_.row-group:has(>[data-open]:last-child)]:pb-1">
+    <div ref={setRoot} data-spells-tab="">
       {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
 

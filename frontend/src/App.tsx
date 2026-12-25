@@ -41,6 +41,7 @@ const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 // The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 const Pilot            = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pilot')) : null;
+const CreatureBlock    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CreatureBlock')) : null;
 const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
 const RollPopups       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RollPopups')) : null;
 const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AuraZone')) : null;
@@ -66,6 +67,7 @@ const SpellsTab        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Sp
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
+const DashboardDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DashboardDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
@@ -83,6 +85,7 @@ const TransformDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/T
 const SpellIcons       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellIcons')) : null;
 const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetPick')) : null;
 const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
+const FeatsDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Feats')) : null;
 const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ThemesTable')) : null;
 const SheetHeadDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetHeadDev')) : null;
 const SheetDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetDev')) : null;
@@ -242,6 +245,7 @@ function App() {
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {Pilot && <Route path="/dev/pilot" element={<Pilot />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
+          {CreatureBlock && <Route path="/dev/creature" element={<CreatureBlock />} />}
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
           {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
           {AreaHits && <Route path="/dev/area-hits" element={<AreaHits />} />}
@@ -266,6 +270,7 @@ function App() {
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
+          {DashboardDev && <Route path="/dev/dashboard" element={<DashboardDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}
@@ -283,6 +288,7 @@ function App() {
           {SpellIcons && <Route path="/dev/spell-icons" element={<SpellIcons />} />}
           {TargetPick && <Route path="/dev/target-pick" element={<TargetPick />} />}
           {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
+          {FeatsDev && <Route path="/dev/feats" element={<FeatsDev />} />}
           {ThemesTable && <Route path="/dev/themes-table" element={<ThemesTable />} />}
           {SheetHeadDev && <Route path="/dev/sheet-head" element={<SheetHeadDev />} />}
           {SheetDev && <Route path="/dev/sheet" element={<SheetDev />} />}

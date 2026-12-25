@@ -84,6 +84,13 @@ beforeEach(() => {
 });
 
 describe('weaponAttackRequest carries what the attack list rolls', () => {
+  it('reads a type typed behind the dice, as the sheet does', () => {
+    for (const row of [{ damageRoll: '1d8 + 3 slashing' }, { additionalDamage: [{ label: 'Blade', damageRoll: '1d8 + 3 slashing damage' }] }]) {
+      expect(weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2, ...row }))
+        .toMatchObject({ ok: true, request: { damage: { expression: '1d8 + 3', parts: [{ expression: '1d8 + 3', type: 'slashing' }] } } });
+    }
+  });
+
   it('a Greatsword: the same bonus, dice and types', async () => {
     const { attack, roll, damage } = await rolledByList(fighter, 'Greatsword');
     const built = weaponAttackRequest(ctx, 'tok-orc', attack);

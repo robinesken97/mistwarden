@@ -1,20 +1,19 @@
 // Added for Mistwarden on 2026-12-23.
 /** What the sheet tab's attacks derive, copied from AttacksList's private AttackEntry, OptionRow, RiderRow and AddRow. */
 
-import clawSlashes from './claw-slashes.svg?url';
-import fangs from './fangs.svg?url';
+import { creatureGlyph } from './creatureGlyph';
 import sword from './sword.svg?url';
 import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
-import { carriedSymbol, classPicture, itemSymbol } from '@/utils/libraryRowContent';
+import { carriedGlyph, classPicture, itemSymbol } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
 import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
-import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
+import { TWO_HANDED_LINE, twoHandedMelee, typedDamage } from '@/utils/combatRequests';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import { castLevels, spendsOnCast } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
-import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, readDamageType, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
+import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -63,32 +62,25 @@ export function attackGlyph(name: string, index: number | undefined, inventory: 
   const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
   const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
   const at = found >= 0 ? found : inventory.findIndex(named);
-  if (/^bite\b/i.test(name)) return fangs;
-  if (/^claws?\b/i.test(name)) return clawSlashes;
+  // A carried item is no creature's attack, whatever it is called ("Horn Bow").
+  const own = at >= 0 ? undefined : creatureGlyph(name);
+  if (own) return own;
   if (/^multiattack\b/i.test(name)) return classPicture({ name: 'fighter' })!;
+  // A carried item shows what the Inventory shows. A row that says no kind (typed, unlinked) would show its bag: before
+  // an attack it is a weapon, drawn by its name.
+  if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedGlyph(inventory[at]!, linked?.[at]);
   if (/sword\b|scimitar|rapier/i.test(name)) return sword;
   if (/javelin|spear\b/i.test(name)) return spear;
-  // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
-  if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]).src!;
   return isUnarmed(name) ? classPicture({ name: 'monk' })! : itemSymbol('weapon', { name, properties }).src!;
 }
 
 export interface DamageLine { roll: string; label?: string; type?: string }
 
-/** A damage typed with its type word ("1d8 + 3 slashing", as old sheets have it): the dice roll and the word is the symbol. A word that is not
- *  the stored type, and a slash before dice ("1d8/1d10", two grips and no division), stay text: they would roll something else. */
-function typed(text: string, type: string | undefined): { roll: string; type?: string } {
-  const m = /^(.*?\S)\s+([a-z]+)(?:\s+damage)?$/i.exec(text.trim());
-  const word = m && readDamageType(m[2]);
-  const clear = word && (!type?.trim() || readDamageType(type) === word) && !/\/\s*\d*d\d/i.test(m[1]!);
-  return clear && diceExpressionProblem(m[1]!) === null ? { roll: m[1]!, type: type || word } : { roll: text.trim(), type };
-}
-
 /** The attack's damage lines: its own, then the named ones (two-handed, thrown, extra dice). */
 export function damageLines(attack: Pick<FifthEditionAttack, 'damageRoll' | 'damageType' | 'additionalDamage'>): DamageLine[] {
   return [
-    ...(attack.damageRoll ? [typed(attack.damageRoll, attack.damageType)] : []),
-    ...(attack.additionalDamage ?? []).filter((e) => e.damageRoll?.trim()).map((e) => ({ label: e.label?.trim() || 'Alternate', ...typed(e.damageRoll!, e.damageType) })),
+    ...(attack.damageRoll ? [typedDamage(attack.damageRoll, attack.damageType)] : []),
+    ...(attack.additionalDamage ?? []).filter((e) => e.damageRoll?.trim()).map((e) => ({ label: e.label?.trim() || 'Alternate', ...typedDamage(e.damageRoll!, e.damageType) })),
   ];
 }
 

@@ -551,6 +551,10 @@ describe('filterMapData on a whole map', () => {
 
   const row: MapRow = {
     difficultCells: [],
+    sceneConditions: [
+      { id: 'ash', label: 'Ashfall', shown: true, effects: ['sightPerceptionDisadvantage'] },
+      { id: 'probe', label: 'Hidden Heat', shown: false, effects: ['hotWeather'] },
+    ],
     id: 'map-1',
     campaignId: 'campaign-1',
     name: 'The Crypt',
@@ -601,6 +605,8 @@ describe('filterMapData on a whole map', () => {
     folder: null,
     sortIndex: null,
     pinnedAt: null,
+    // The shown one, and not that it is the DM's to hide.
+    sceneConditions: [{ id: 'ash', label: 'Ashfall', effects: ['sightPerceptionDisadvantage'] }],
   };
 
   it('sends the DM the stored map, without its annotations', () => {

@@ -45,9 +45,9 @@ const client = {
       id: 'e1', kind: 'save', stage: 'rolled', groupId: null, actor: { tokenId: 'orc', mapId: r.mapId, name: 'Orc' },
       targets: [{ creature: { tokenId: 'pc', mapId: r.mapId, name: 'Aldra' }, pending: true }],
       // A player is not sent the GM's DC on the event; their prompt carries it (their own save).
-      against: { kind: 'dc', ability: r.ability }, round: 3, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z',
+      against: { kind: 'dc', ability: r.ability! }, round: 3, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z',
     };
-    server.prompt = { eventId: 'e1', tokenId: 'pc', mapId: r.mapId, name: 'Aldra', ability: r.ability, dc: 15, by: 'Orc', spell: 'Fireball' };
+    server.prompt = { eventId: 'e1', tokenId: 'pc', mapId: r.mapId, name: 'Aldra', ability: r.ability!, dc: 15, by: 'Orc', spell: 'Fireball' };
     server.send();
     push('combat.save.prompt', server.prompt);
     return { ok: true as const, eventId: 'e1', groupId: null };

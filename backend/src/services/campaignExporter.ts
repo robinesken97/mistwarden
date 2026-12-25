@@ -285,6 +285,7 @@ export async function prepareCampaignExport(
       globalIllumination: map.globalIllumination,
       explorationEnabled: map.explorationEnabled,
       difficultCells: map.difficultCells || [],
+      sceneConditions: map.sceneConditions || [],
       lights: map.lights || [],
     });
   }

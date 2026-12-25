@@ -3,6 +3,7 @@
  * The new sheet's Effects tab (components/sheet/tab-effects): what the old sheet's ActiveEffects, Inspiration and
  * concentration did, on the new rows. A reader without `live` and without a connection has nothing to press.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ import { forgetCasts, noteDispelCast } from '@/utils/spellTurn';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import Sheet from '../Sheet';
 import { effectSummary } from '../tab-effects/model';
+import { api } from '@/services/api';
 import type { SheetProps } from '../types';
 import { aldric, bear, character } from './fixtures';
 
@@ -34,7 +36,11 @@ const caster = (spellcasting: object = {}) => ({ ...aldric, class: 'Wizard', cla
 
 function show(data: object = aldric, props: Partial<SheetProps> = {}, over: object | null = live()) {
   // The first tab, which this does not look at, needs more around it.
-  render(<Sheet character={character(data)} live={(over ?? undefined) as never} content={{ sheet: () => null }} {...props} />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Sheet character={character(data)} live={(over ?? undefined) as never} content={{ sheet: () => null }} {...props} />
+    </QueryClientProvider>,
+  );
   fireEvent.click(screen.getByRole('tab', { name: /Effects/ }));
   return within(screen.getByRole('tabpanel'));
 }
@@ -328,5 +334,32 @@ describe('the second line', () => {
     const bane = { kind: 'minusDice', dice: { count: 1, sides: 4 } };
     expect(of([{ ...bane, target: 'attack' }, { ...bane, target: 'save' }])).toEqual(['−1d4', 'Attacks and saves']);
     expect(effectSummary({ modifiers: [], hooks: [{ action: { tempHp: 5 } }] } as never)).toEqual([{ heart: true, text: 'Temp HP each turn' }]);
+  });
+});
+
+describe('a spell that is not on the sheet', () => {
+  const theirs = { id: 's1', name: 'Shield of Faith', source: 'srd', campaignId: null };
+  const fx = () => useGameStore.setState({ effects: [shield] });
+
+  it('opens with the library\'s text and its source', async () => {
+    vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([theirs] as never);
+    vi.spyOn(api, 'getCampaignSpell').mockResolvedValue({ ...theirs, description: 'A shimmering field surrounds a creature.' } as never);
+    fx();
+    const panel = show(aldric, { character: character(aldric, { campaignId: 'k1' }) });
+    await userEvent.click(await panel.findByRole('button', { name: /^Shield of Faith/, expanded: false }));
+    const opened = row(panel, 'Shield of Faith');
+    expect(await within(opened).findByText('A shimmering field surrounds a creature.')).toBeTruthy();
+    expect(opened.textContent).toContain('Source: SRD 5.1');
+    // The row keeps its End.
+    expect(within(opened).getByRole('button', { name: 'End Shield of Faith' })).toBeTruthy();
+  });
+
+  it('says where the text is only the DM\'s, and never shows it', async () => {
+    vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([theirs] as never);
+    vi.spyOn(api, 'getCampaignSpell').mockResolvedValue({ ...theirs, description: null } as never);
+    fx();
+    const panel = show(aldric, { character: character(aldric, { campaignId: 'k1' }) });
+    await userEvent.click(await panel.findByRole('button', { name: /^Shield of Faith/, expanded: false }));
+    expect(await panel.findByText('Description available to the DM.')).toBeTruthy();
   });
 });

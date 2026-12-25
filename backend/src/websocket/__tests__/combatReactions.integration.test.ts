@@ -148,6 +148,20 @@ beforeEach(async () => {
 });
 
 describe('Shield', () => {
+  it.each([['use', ['attackAction']], ['skip', ['attackAction', 'hit']]] as const)('a hit opens a bonus action attack only once the window is closed, and not where it became a miss (%s)', async (choice, on) => {
+    const effect = { name: 'Test Boon', source: { kind: 'feature', name: 'Test Boon' }, modifiers: [{ kind: 'bonusAttack', hook: { on: 'hit', unlock: { do: 'attack' } } }], duration: { until: 'manual' } };
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect })).toMatchObject({ ok: true });
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(economy('orc')!.events).toMatchObject([{ id: eventId, on: ['attackAction'] }]);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    await quiet();
+    expect(economy('orc')!.events![0].on).toEqual(on);
+    const again = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: '1d1' }, bonus: 'unlocked' }) as { warning?: string };
+    expect(again.warning).toBe(choice === 'use' ? 'Nothing this turn has opened that bonus action' : undefined);
+  });
+
   it('turns a hit into a miss: the reaction marked, the slot spent, the effect on, nothing applied', async () => {
     const { eventId } = await orcAttack('pc', AC);
     await until(() => offersTo('alice').length === 1, "Aldra's card");

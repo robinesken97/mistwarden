@@ -27,6 +27,7 @@ import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
 import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import { readDamageType } from '@/utils/rules/effects/res';
 import { knownStateIcon } from '@/utils/tokenStates';
 import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -143,8 +144,8 @@ export function TermName({ term }: { term: BreakdownTerm }) {
     const rest = term.label.toLowerCase().startsWith(term.key) ? term.label.slice(term.key.length) : '';
     return <span data-term="ability" className="whitespace-nowrap"><AbilityWord ability={term.key as Ability} inherit />{rest}</span>;
   }
-  // Dice are written as dice, with no symbol before them.
-  if (term.kind === 'die') return <span data-term="die" className="whitespace-nowrap"><DiceTerm groups={[{ expression: term.label }]} /></span>;
+  // Dice are written as dice, with no symbol before them; a die's key may be its size instead of a damage type.
+  if (term.kind === 'die') return <span data-term="die" className="whitespace-nowrap"><DiceTerm groups={[{ expression: term.label, type: readDamageType(term.key) }]} /></span>;
   return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
 }
 

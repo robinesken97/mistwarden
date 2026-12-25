@@ -47,18 +47,26 @@ export function trapChecks(magical: boolean | null | undefined): string[] {
 export interface TrapNature {
   damage?: string | null;
   damageType?: string | null;
+  extraDamage?: string | null;
+  extraDamageType?: string | null;
   condition?: string | null;
+  conditionAlways?: string | null;
+  /** Its attack rolls, where it makes any. */
+  attack?: unknown;
   magical?: boolean | null;
   storedSpellName?: string | null;
   spellId?: string | null;
 }
 
-/** The general nature of the danger a trap poses, as Find Traps tells it: its damage type, else its condition, else magic; "danger" where the trap says none. */
+/** The general nature of the danger a trap poses, as Find Traps tells it: its damage type, else its condition, else magic, else that it deals damage or attacks; "danger" where the trap says none. */
 export function trapNature(trap: TrapNature): string {
   if (trap.damage && trap.damageType) return `${trap.damageType} damage`;
-  if (trap.condition) return trap.condition;
+  if (trap.extraDamage && trap.extraDamageType) return `${trap.extraDamageType} damage`;
+  const condition = trap.conditionAlways ?? trap.condition;
+  if (condition) return condition;
   if (trap.magical || trap.storedSpellName || trap.spellId) return 'magic';
-  return trap.damage ? 'damage' : 'danger';
+  if (trap.damage || trap.extraDamage) return 'damage';
+  return trap.attack ? 'attack' : 'danger';
 }
 
 /** What Find Traps says, for the DM to read out: that a trap is there and each general nature once, with no count, distance or place. */

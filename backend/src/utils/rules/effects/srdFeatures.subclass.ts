@@ -135,6 +135,19 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], when: ['state:rage'] }],
     }],
   },
+  // Intimidating Presence (Path of the Berserker, 10th level): an action, one creature within 30 feet that can see or hear the berserker, Wisdom
+  // against 8 + proficiency bonus + Charisma modifier; frightened until the end of the berserker's next turn, an action on a later turn extends it,
+  // over where it ends its turn out of line of sight or more than 60 feet away. One that succeeds is safe from it for 24 hours.
+  'subclass:path of the berserker:intimidating presence': {
+    effects: [{
+      name: 'Intimidating Presence', source: { kind: 'feature', name: 'Intimidating Presence' },
+      modifiers: [{
+        kind: 'saveAttack', area: { shape: 'one', feet: 30 }, ability: 'wis', dc: { sum: [8, { proficiency: true }, { ability: 'cha' }] },
+        condition: { gives: 'frightened', rounds: 1, untilTurnEnd: true, endsApart: { feet: 60, outOfSight: true }, extend: true },
+        senses: 'seeOrHear', immuneRounds: 14400, action: 'action', atWill: true,
+      }],
+    }],
+  },
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {
     effects: [{

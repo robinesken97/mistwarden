@@ -22,11 +22,13 @@
  *
  * Only the kinds `bonus`, `set`, `roll`, `minRoll`, `proficiency`, `minusDice`, `acFloor`, `speedScale`, `aura` and `hpMaxKept` are evaluated so far (evaluate.ts),
  * `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts), `noReactions` (services/reactions.ts),
+ * `bonusAttack` and `bonusAction` (bonusAttacks.ts),
  * and `critRange`, `critDice`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
 import type { FeatureAttack } from './attacks';
+import type { BonusActionMove, BonusAttackHook } from './bonusAttacks';
 import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
 
 export type { AbilityKey };
@@ -193,6 +195,8 @@ export type Modifier =
   | { kind: 'spellMod'; mod: SpellMod; when?: StateTag[] }
   /** Hit points the feature gives when its holder uses it (heal.ts; the server heals, services/featureHeal.ts). */
   | ({ kind: 'heal' } & FeatureHeal)
+  /** What the feature asks others to save against (saveAttack.ts; the server resolves it as a spell's save, services/featureSave.ts). */
+  | ({ kind: 'saveAttack' } & FeatureSaveAttack)
   /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). */
   | { kind: 'critRange'; min: number; when?: StateTag[] }
   /**
@@ -222,6 +226,10 @@ export type Modifier =
    * three-quarters cover count for nothing (total cover still stops the attack).
    */
   | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] }
+  /** A bonus action attack, shove or grapple that something its holder did this turn opens, once a turn (bonusAttacks.ts; the server counts it, services/turnCosts.ts). */
+  | { kind: 'bonusAttack'; hook: BonusAttackHook }
+  /** Standard actions the holder may take as a bonus action (Dash, Disengage, Hide), at no other cost. */
+  | { kind: 'bonusAction'; does: BonusActionMove[] }
   /**
    * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
    * is ignored, or an `immunity` counts as a resistance.
@@ -279,7 +287,7 @@ export interface AuraGrants {
   hpMaxKept?: true;
   heard?: true;
 }
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction', 'noReactions', 'defensePierce'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'kill', 'reaction', 'noReactions', 'defensePierce'];
 
 /**
  * A spell modifier, by what it does:
@@ -326,6 +334,64 @@ export interface FeatureHeal {
   action: 'action' | 'bonus';
   cost?: FeatureCost;
   cure?: number | CureCondition[];
+}
+
+/** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
+export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;
+/**
+ * Where a feature's save reaches: `feet` is a cone's and a line's length, a sphere's radius, or how far off the one creature may
+ * be; `widthFt` a line's width; `range` how far off a sphere's centre may lie (absent: the sphere is about the user, who is not in it).
+ */
+export interface SaveAttackArea { shape: (typeof SAVE_ATTACK_SHAPES)[number]; feet: number; widthFt?: number; range?: number }
+/** What a creature must be able to do for the feature to work on it. */
+export const SAVE_ATTACK_SENSES = ['see', 'hear', 'seeOrHear'] as const;
+/** What may decide a feature's area, its ability and its damage type: `ancestry`, the Dragonborn's Draconic Ancestry (res.ts). */
+export const SAVE_ATTACK_BY = ['ancestry'] as const;
+
+/**
+ * What a failed save against a feature leaves: `gives` for `rounds` on the user's clock; with `untilTurnEnd` those are the user's
+ * turns still to come, and it ends as the last of them ends ("until the end of your next turn": 1). `repeat`: the creature makes
+ * the save again as each of its turns ends, a success ending it. `endsApart`: over once the creature ends its turn farther than
+ * `feet` from the user, or out of its line of sight. `extend`: used again on a creature that has it, the feature asks no save
+ * and lasts anew.
+ */
+export interface SaveAttackCondition {
+  gives: EffectCondition;
+  rounds: number;
+  untilTurnEnd?: true;
+  repeat?: true;
+  endsApart?: Apart;
+  extend?: true;
+}
+/** How far apart two creatures must be, or `outOfSight` of each other, for something to end (either is enough). */
+export interface Apart { feet?: number; outOfSight?: true }
+
+/**
+ * A feature that asks others for a saving throw. `area` and `ability`, or `by` what decides them; `dc` a formula, or `'spellDC'`
+ * the spell save DC of class `class` (the sheet's own where absent). `damage` once for all, `type` left to `by` where absent;
+ * `half` of it on a success, else none. `condition` on a failure. Left out: `allies` the user's side, creatures not of
+ * the types in `only` or of those in `notOn`, those without `senses`, those immune to being charmed (`notCharmImmune`).
+ * `immuneRounds`: a creature that succeeds is safe from this user's feature that long. `action`: what it takes of the turn. A use
+ * costs `cost` where given, else one of the feature's own uses; `atWill`: nothing.
+ */
+export interface FeatureSaveAttack {
+  area?: SaveAttackArea;
+  ability?: AbilityKey;
+  by?: (typeof SAVE_ATTACK_BY)[number];
+  dc: Formula | 'spellDC';
+  class?: string;
+  damage?: { dice: DiceFormula; type?: DamageType };
+  half?: true;
+  condition?: SaveAttackCondition;
+  allies?: true;
+  only?: string[];
+  notOn?: string[];
+  senses?: (typeof SAVE_ATTACK_SENSES)[number];
+  notCharmImmune?: true;
+  immuneRounds?: number;
+  action: 'action' | 'bonus';
+  cost?: FeatureCost;
+  atWill?: true;
 }
 
 /**
@@ -383,7 +449,9 @@ export type HookAction =
    * The effect is over: "until the end of the wolf's next turn" is `{ rounds: 2 }` on that creature's clock with this at its
    * turn's end, which waits until the clock has counted that turn (its last round), so the turn it was put on in does not end it.
    */
-  | { end: true };
+  | { end: true }
+  /** The effect is over where the creature and the effect's source are that far apart at that moment (services/effectClock.ts). */
+  | { endApart: Apart };
 /** `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
 

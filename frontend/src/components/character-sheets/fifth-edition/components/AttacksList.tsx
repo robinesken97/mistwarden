@@ -22,7 +22,7 @@
 
 import React from 'react';
 import { ChevronDown, Play, Sword } from 'lucide-react';
-import { DiceFigure, FactsLine, Parts, addableRiders, castableExtras, type CastableExtra, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms } from './attackParts';
+import { DiceFigure, FactsLine, Parts, addableRiders, castableExtras, type CastableExtra, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms, typedWeaponAttack } from './attackParts';
 import { PartsLine, WeaponFact } from '@/components/ui/TermParts';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
@@ -455,7 +455,8 @@ const AttackEntry: React.FC<{
   const isOn = (r: AttackRider) => (switched[r.effectId!]?.against === against(r) ? switched[r.effectId!].on : r.on);
   // The class features the roll menu adds that this weapon allows, with the ones the player pressed Add on: their dice go on the next damage roll of this weapon (any line), then the buttons read Add again.
   const riderSheet = sheet as FifthEditionCharacterData | undefined;
-  const menu = derived && !derived.spellAttack ? addableRiders(derived, riderSheet) : [];
+  const weapon = derived ?? typedWeaponAttack(attack.name);
+  const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, riderSheet) : [];
   // Improved Divine Smite is on without a press (alwaysPicks); taken off, it stays off until it is added again.
   const added = alwaysPicks(picked, menu);
   const pickOf = (o: RiderOption) => added.find((a) => a.name === o.name && !a.undone);

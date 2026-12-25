@@ -20,5 +20,5 @@ setup('a fresh instance makes its first administrator through the setup wizard',
   await page.getByRole('button', { name: 'Complete Setup' }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole('heading', { name: 'Your Campaigns' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your campaigns' })).toBeVisible();
 });

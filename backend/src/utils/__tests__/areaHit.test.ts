@@ -34,6 +34,7 @@ const area = (over: Partial<MapArea>): MapArea => ({
   triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
+  attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null,
   movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
 });
 const count = (outline: AreaOutline, shape: string, hit: 'touch' | 'centre', frame: AreaFrame = touch) => hitCells(outline, frame, shape, hit).length;

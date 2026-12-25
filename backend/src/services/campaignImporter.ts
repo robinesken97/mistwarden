@@ -85,6 +85,7 @@ import { startsWithMp3Header } from '../middleware/fileValidation';
 import { isPictureAssetType, pictureLimitProblem } from '../utils/pictureLimits';
 import { getCampaignArchiveSizeLimit, megabytes } from '../utils/campaignArchiveSize';
 import logger from '../utils/logger';
+import { areaStored } from './mapAreas';
 
 // Unresolved: the paths built from it are stored (utils/fileUtils.ts).
 const UPLOADS_BASE = uploadsDirectorySetting();
@@ -980,7 +981,7 @@ export async function importCampaign(
             if (prepared.areas.length > 0) {
               await tx.mapArea.createMany({
                 data: prepared.areas.map(({ share, ...area }, n) => ({
-                  ...area, mapId, authorId: share === 'GM' ? importingUserId : null, createdAt: new Date(importedAt + n),
+                  ...areaStored(area), mapId, authorId: share === 'GM' ? importingUserId : null, createdAt: new Date(importedAt + n),
                 })),
               });
             }

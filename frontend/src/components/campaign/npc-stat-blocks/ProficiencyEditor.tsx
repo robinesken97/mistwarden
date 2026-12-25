@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheckBig, Pencil, TriangleAlert, X } from 'lucide-react';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
-import { workingsAttribute, type RollWorkings } from '@/components/character-sheets/RollWorkings';
+import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { useRollPartsTip } from '@/components/character-sheets/useRollPartsTip';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -22,12 +22,12 @@ import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import {
-  ABILITY_LABELS, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, abilityModifier, abilityTermOf, derivedBonus,
+  ABILITY_LABELS, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, abilityModifier, derivedBonus,
   formatModifier, skillLabel, type AbilityKey,
 } from '@/utils/rules/fifthEdition';
 import {
   getProficiencyBonus, hasProficiencyOverride, readSaveRows, readSkillRows, removeCustomSkill,
-  setBonusOverride, setProficiencyBonusOverride, setProficiencyLevel, type ProficiencyKind, type ProficiencyRow,
+  proficiencyWorkings, setBonusOverride, setProficiencyBonusOverride, setProficiencyLevel, type ProficiencyKind, type ProficiencyRow,
 } from './statBlockProficiency';
 
 /** The proficiency bonus typed by hand. */
@@ -176,18 +176,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
   const rowName = (kind: ProficiencyKind, row: ProficiencyRow) =>
     kind === 'saves' && row.ability ? `${short(row.ability)} save` : row.isCustomSkill ? skillLabel(row.key) : row.label;
 
-  const workingsOf = (kind: ProficiencyKind, row: ProficiencyRow): RollWorkings => {
-    const lead = { label: rowName(kind, row), amount: row.bonus, kind: kind === 'saves' ? 'save' as const : 'skill' as const, key: row.key };
-    if (row.level === 'custom') {
-      const untouched = row.ability ? abilityTermOf(row.ability, worked(row)) : undefined;
-      return { lead, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
-    }
-    const terms = row.ability ? [abilityTermOf(row.ability, modifierOf(row.ability))] : [];
-    if (row.level !== 'none') {
-      terms.push({ label: row.level === 'expertise' ? 'Expertise' : 'Proficiency', amount: derivedBonus(0, pb, row.level), kind: row.level === 'expertise' ? 'expertise' : 'proficiency' });
-    }
-    return { lead, terms, notes: [], hints: [] };
-  };
+  const workingsOf = (kind: ProficiencyKind, row: ProficiencyRow) => proficiencyWorkings(statBlock, kind, row);
 
   const pipPress = (kind: ProficiencyKind, row: ProficiencyRow) => () => {
     hideTip();

@@ -83,6 +83,8 @@ export interface ContextMap {
   gridOffsetY?: number;
   tokens: readonly ContextToken[];
   wallSegments?: readonly MapWall[];
+  /** The scene's conditions; one with `shown` false is held by the DM alone. */
+  sceneConditions?: ReadonlyArray<{ label: string; shown?: boolean; effects: readonly string[] }>;
 }
 
 /** An effect of the table as the client holds it (EffectView); only `condition` modifiers on the target are read. */
@@ -320,7 +322,7 @@ function hostileTo(attacker: ContextToken, other: ContextToken): boolean {
 export interface AttackSituation {
   /** Thrown or fired: a ranged attack. A melee weapon with the thrown property is thrown at a target beyond its reach. */
   ranged: boolean;
-  /** Disadvantage at long range, from a hostile beside a ranged attacker; advantage from flanking; what water and sight give (AttackSurroundings). Each a reason the roll counts; a `fail` is a miss. */
+  /** Disadvantage at long range, from a hostile beside a ranged attacker, from the scene's conditions; advantage from flanking; what water and sight give (AttackSurroundings). Each a reason the roll counts; a `fail` is a miss. */
   reasons: RollModeReason[];
   /** The cover the map gives the target (Cover on, a square grid); null where none is worked out. */
   cover: CoverLevel | null;
@@ -328,7 +330,7 @@ export interface AttackSituation {
   flankedWith: ContextToken | null;
   /** Why the attack cannot be made at all from the map's side ("Out of range: 700 ft, long range 600 ft"); null where it can. */
   outOfRange: string | null;
-  /** What the attack's features set aside here, with the feature ("No long-range disadvantage (Sharpshooter)"); for the menu to say. */
+  /** What the attack's features set aside here, with the feature ("No long-range disadvantage (Sharpshooter)"), and what a scene condition only the DM knows of would do; for the menu to say. */
   ignored: string[];
 }
 
@@ -479,6 +481,12 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
       return !theirs.some((c) => c === 'blinded' || INCAPACITATING.has(c)) && (!sees || sees(t, attacker));
     });
     if (near) reasons.push({ label: 'Hostile within 5 ft', effect: 'dis' });
+    // The roll names its reasons to the table: a condition the players do not know of is told to the DM and not counted.
+    for (const scene of outOfRange ? [] : map.sceneConditions ?? []) {
+      if (!scene.effects.includes('rangedDisadvantage')) continue;
+      if (scene.shown === false) ignored.push(`${scene.label} would give disadvantage`);
+      else reasons.push({ label: scene.label, effect: 'dis' });
+    }
   }
   // Beyond long range the attack cannot be made: nothing more is said of it.
   if (water && !outOfRange) reasons.push(water);

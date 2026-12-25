@@ -35,7 +35,7 @@ export interface BlockHeaderProps {
   /** A value at the header's right end, 14/600 (on a group head: beside the words, muted); it wraps to a line of its own, as a whole, when the line is too short. */
   end?: ReactNode;
   /** The heading element; a `label` names a field. */
-  as?: 'h3' | 'h4' | 'div' | 'label' | 'p';
+  as?: 'h2' | 'h3' | 'h4' | 'div' | 'label' | 'p';
   /** 'sub': a group head over rows or controls, between two hairlines; 'menu': a group head inside a menu. */
   tone?: 'sub' | 'menu';
   htmlFor?: string;

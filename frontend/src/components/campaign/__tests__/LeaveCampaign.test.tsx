@@ -122,7 +122,7 @@ describe('asking first', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Leave The Sunken Crown?')).toBeInTheDocument();
     expect(dialog).toHaveTextContent('Back to My Characters');
-    expect(dialog).toHaveTextContent('Notes From Campaigns You Have Left');
+    expect(dialog).toHaveTextContent('Campaigns you have left');
     expect(dialog).toHaveTextContent('the DM has to invite you again');
   });
 

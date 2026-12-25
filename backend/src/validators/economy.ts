@@ -92,7 +92,10 @@ export const ContestStartSchema = z.object({
   kind: z.enum(['grapple', 'shove']),
   shove: z.enum(['prone', 'push']).optional(),
   spend: z.boolean().optional(),
-}).strict();
+  /** As the bonus action that something done this turn opened (`economy.open`), by the feature named where several did. */
+  slot: z.literal('bonus').optional(),
+  feature: z.string().min(1).max(200).optional(),
+}).strict().refine((d) => !d.feature || d.slot === 'bonus', { error: 'Only a bonus action names the feature that opened it' });
 export type ContestStart = z.infer<typeof ContestStartSchema>;
 
 /**

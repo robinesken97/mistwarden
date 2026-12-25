@@ -29,6 +29,8 @@ const speciesNumbers = {
   flexibleAbilities: z.boolean().optional(),
   skills: z.array(shortName).max(18).default([]),
   skillChoices: count(18),
+  /** The skills `skillChoices` are picked from (any skill without it). */
+  skillsFrom: z.array(shortName).max(18).optional(),
   languages: z.array(shortName).max(12).default([]),
   languageChoices: count(12),
   /** Weapons, armour and tools, as written: "Battleaxe, handaxe, light hammer, and warhammer". */
