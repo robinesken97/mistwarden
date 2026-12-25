@@ -13,7 +13,7 @@
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, useImperativeHandle, type Ref } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { moveFocus, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
@@ -165,7 +165,8 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                 <button
                   key={item.id}
                   type="button"
-                  role="menuitem"
+                  role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                  aria-checked={item.checked}
                   title={item.title}
                   disabled={busy || item.disabled || undefined}
                   aria-haspopup={item.children ? 'menu' : undefined}
@@ -187,6 +188,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   {item.note
                     ? <MenuNote label={item.label} note={item.note} />
                     : <span className={cn('flex-1', asPanel ? '[text-box:trim-both_cap_alphabetic]' : 'truncate')}>{busy ? item.busy?.label : item.label}</span>}
+                  {item.checked && <Check className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />}
                   {item.children && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                 </button>
               );

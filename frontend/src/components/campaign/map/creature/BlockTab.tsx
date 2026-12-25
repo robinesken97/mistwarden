@@ -16,6 +16,7 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ElementIcon from '@/components/ui/ElementIcon';
 import ProficiencyPip from '@/components/ui/ProficiencyPip';
+import { Select } from '@/components/ui/Select';
 import Markdown from '@/components/common/Markdown';
 import SheetRow from '@/components/sheet/SheetRow';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
@@ -106,6 +107,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
       ...(counted?.steps ?? []),
       cost !== undefined && `Costs ${cost}`,
       !counted?.spent && recharges && `Recharge ${recharges.replace('-', '\u2013')}`,
+      counted?.otherForm && <span className="text-warning-ink">Not in this form</span>,
       counted?.spent && <span className="text-warning-ink">Spent</span>,
       reach.reach && <span><ArrowRightFromLine aria-hidden="true" className={REACH} />{reach.reach}</span>,
       reach.range && <span><Ruler aria-hidden="true" className={INLINE} />{reach.range}</span>,
@@ -149,7 +151,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
         tone={/^legendary resistance/i.test(item.name) ? 'helps' : save && !rolls.attack ? 'harms' : undefined}
         title={title}
         parts={parts.length ? parts : undefined}
-        dim={counted?.spent}
+        dim={counted?.spent || counted?.otherForm}
         trailing={rest.length > 0 ? (
           <span className="flex items-center gap-2">
             {rest.map((b, i) => (b.disabled && undoable && !undo(b) ? null : undo(b) ? (
@@ -189,8 +191,20 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
       : <span key={sense.label} title={sense.title}>{capital(sense.label)} {sense.value}</span>)) },
   ].filter((row) => row.parts.length > 0);
 
+  const forms = creature?.forms;
   return (
     <>
+      {forms && (
+        <div className="flex min-h-11 items-center gap-3 pt-2">
+          <span className="text-base font-bold">Form</span>
+          <Select aria-label="Form" value={forms.current ?? ''} onChange={(e) => forms.change(e.target.value || null)} className="ml-auto w-auto text-base">
+            <option value="">True form</option>
+            {forms.options.map(({ name, size }) => <option key={name} value={name} data-hint={size ?? undefined}>{capital(name)}</option>)}
+            {/* The stat block was changed since: the form it is in still has a name, and a way back. */}
+            {forms.current && !forms.options.some((o) => o.name === forms.current) && <option value={forms.current}>{capital(forms.current)}</option>}
+          </Select>
+        </div>
+      )}
       {group('Attacks', 'actions', attacks)}
       {(others.length > 0 || standard) && (
         <RowGroup title="Actions">

@@ -58,6 +58,7 @@ export const DEV_LIVE: Required<SheetLive> = {
     fire: log('items.fire'),
     table: { read: log('items.read'), cast: log('items.cast'), recover: log('items.recover'), noSearch: null },
   },
+  rowSeen: () => undefined,
   setItemQuantity: log('setItemQuantity'),
   addItems: logTrue('addItems'),
   changeItem: logTrue('changeItem'),

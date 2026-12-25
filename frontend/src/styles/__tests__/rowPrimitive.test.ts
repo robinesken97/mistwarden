@@ -38,12 +38,11 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 
 /** Hand-built rows that stay for now, each with why (Waves 2 and 3 of the row unification take them). */
 const HAND_ROWS: Record<string, [number, string]> = {
-  '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
   '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
+  '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
   '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
-  '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 3'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
   '/src/pages/ProfilePage.tsx': [1, 'the profile form footer: Wave 3 (profile and MFA)'],
   '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
@@ -63,7 +62,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/ui.tsx': [1, 'builder Segmented: Wave 3 (onto ChoiceSegments)'],
-  '/src/components/documents/NewDocumentDialog.tsx': [2, 'document kind and template cards (radiogroups of cards)'],
 };
 
 /** A sub-header spaced by hand (tone="sub"): its own bottom margin in numbers, a margin on what follows it, or its group's line at another distance than 16. */

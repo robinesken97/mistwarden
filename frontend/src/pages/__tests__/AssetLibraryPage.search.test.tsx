@@ -3,7 +3,7 @@
  *
  * They ran in the browser on the one page of 24 the server had sent, so an
  * asset on another page could not be found and Sort by Name sorted 24. Both
- * now go to the server, from the first page. The tag chips still come from
+ * now go to the server, from the first page. The tags menu still comes from
  * the page on screen, and say so.
  */
 import { it, expect, vi, beforeEach } from 'vitest';
@@ -73,12 +73,16 @@ it('sends the search to the server, from the first page', async () => {
 
 it('sends the sort to the server', async () => {
   renderPage();
-  chooseOption(screen.getAllByRole('combobox').find((box) => box.textContent === 'Sort by Date')!, 'name');
+  chooseOption(screen.getByRole('combobox', { name: 'Sort' }), 'name');
   await waitFor(() => expect(lastAsked()).toMatchObject({ sort: 'name', page: 1 }));
 });
 
-it('says the tag chips are the tags on this page', () => {
+it('says the tags it filters by are the tags on this page, and clears them', () => {
   renderPage();
-  expect(screen.getByText('Tags on this page:')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'underground' })).toBeInTheDocument();
+  const tags = screen.getByRole('combobox', { name: 'Tags on this page' });
+  expect(tags).toHaveTextContent('Tags');
+  chooseOption(tags, 'underground');
+  expect(tags).toHaveTextContent('1 tag');
+  chooseOption(tags, 'Clear tags');
+  expect(tags).toHaveTextContent('Tags');
 });

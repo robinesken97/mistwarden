@@ -18,6 +18,7 @@ import DocumentsPage from '../DocumentsPage';
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', platformRole: 'USER', globalAssetManager: false } }),
 }));
+vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '' }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/components/assets/AssetUploadModal', () => ({ default: () => null }));
 // Opening a PDF here must not start the real PDF.js (its worker cannot load in jsdom).
@@ -41,10 +42,11 @@ const handout: Asset = {
 };
 
 vi.mock('@/hooks/queries', () => ({
-  useAssetsQuery: () => ({
-    data: { assets: [handout], pagination: { page: 1, limit: 24, total: 1, totalPages: 1 } },
-    isLoading: false,
-  }),
+  // The page asks for one scope at a time.
+  useAssetsQuery: ({ scope }: { scope: string }) => {
+    const assets = [handout].filter((a) => a.scope === scope);
+    return { data: { assets, pagination: { page: 1, limit: 24, total: assets.length, totalPages: 1 } }, isLoading: false };
+  },
 }));
 const api = vi.hoisted(() => ({
   deleteAsset: vi.fn(),
@@ -70,10 +72,11 @@ it('labels and opens a PDF stored from a file named .txt as a PDF', async () => 
       </MemoryRouter>
     </QueryClientProvider>
   );
-  expect(screen.getByText(/^PDF · 4 KB/)).toBeInTheDocument();
+  expect(screen.getByText('PDF')).toBeInTheDocument();
+  expect(screen.getByText('4 KB')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^edit/i })).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole('button', { name: 'Read' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Read Handout' }));
 
   expect((await screen.findByTitle('Handout')).tagName).toBe('IFRAME');
   expect(globalThis.fetch).not.toHaveBeenCalled();

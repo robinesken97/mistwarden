@@ -1,0 +1,724 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * Reactions a feature written as data can give (rules/effects/model.ts ReactionHook, OpportunityRule), over real sockets, in a
+ * fight, each with the feature and without it. The feature is invented ("Test Ward"); no SRD feature uses any of this.
+ * - Opportunity attacks: Disengage does not protect, one on entering a reach, a hit that stops the target, none from a creature
+ *   attacked in melee this turn, a spell in the attack's place.
+ * - A finesse weapon wielded; a melee attack in answer to an attack on another or to a spell; no damage on a save that halves;
+ *   one more d20 against an attack, the higher or the lower.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import * as dice from '../../services/dice';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createTestUser } from '../../__tests__/helpers/db';
+import { toJson } from '../../utils/prisma-json';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
+import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
+
+jest.setTimeout(40000);
+
+const runId = randomUUID().slice(0, 8);
+type Who = 'gm' | 'alice' | 'bob';
+const WHO: Who[] = ['gm', 'alice', 'bob'];
+let server: WsTestServer;
+const ids = {} as Record<Who, string>;
+let campaignId: string, mapId: string, aliceId: string, bobId: string;
+const sockets = {} as Record<Who, ClientSocket>;
+const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [] };
+
+const stats = {
+  strength: { score: 10, modifier: 0 }, dexterity: { score: 16, modifier: 3 }, constitution: { score: 14, modifier: 2 },
+  intelligence: { score: 16, modifier: 3 }, wisdom: { score: 12, modifier: 1 }, charisma: { score: 16, modifier: 3 },
+};
+const base5e = { level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'manual', armorClass: 14, stats, hp: { maximum: 300, current: 300, temporary: 0 }, deathSaves: { successes: 0, failures: 0 } };
+const guard = () => ({
+  ...base5e, classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [{ name: 'Fighting Style: Protection' }],
+  inventory: [{ id: 'shield', name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } }],
+});
+const plain = () => ({ ...base5e, classes: [{ name: 'Fighter', level: 5 }] });
+
+const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false };
+const KNIGHT = {
+  ac: 18, actions: [{ name: 'Greatsword', description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) slashing damage.' }],
+  reactions: [{ name: 'Parry', description: 'The knight adds 2 to its AC against one melee attack that would hit it. To do so, the knight must see the attacker and be wielding a melee weapon.' }],
+};
+type Tok = Record<string, unknown> & { id: string };
+/** The guard dog stands next to both characters; the orc 10 to 20 feet away; the knight beside the orc. */
+const tokens = (): Tok[] => [
+  { ...base, id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, characterId: aliceId, controlledBy: ids.alice, type: 'player', hp: null },
+  { ...base, id: 'bob', name: 'Brannoc', position: { x: 3, y: 1 }, characterId: bobId, controlledBy: ids.bob, type: 'player', hp: null },
+  { ...base, id: 'dog', name: 'Mastiff', position: { x: 2, y: 1 }, controlledBy: null, type: 'npc', disposition: 'friendly', hp: { current: 200, max: 200, temp: 0 }, statBlock: { ac: 12, savingThrows: { dex: 0, wis: 0 } } },
+  { ...base, id: 'orc', name: 'Orc', position: { x: 5, y: 1 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 200, max: 200, temp: 0 }, statBlock: { ac: 13, savingThrows: { dex: 0 } } },
+  { ...base, id: 'knight', name: 'Knight', position: { x: 4, y: 1 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 200, max: 200, temp: 0 }, statBlock: KNIGHT },
+];
+const combatant = (tokenId: string, type: 'player' | 'npc', onMap = mapId): CombatantEntry => ({
+  tokenId, mapId: onMap, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: null,
+});
+/** The orc's turn in round 1; the order bob, then pc. */
+const fight = (currentTokenId = 'orc') => setState(campaignId, {
+  active: true, round: 1, currentTokenId, turnId: randomUUID(), combatants: [combatant('orc', 'npc'), combatant('bob', 'player'), combatant('pc', 'player'), combatant('dog', 'npc'), combatant('knight', 'npc')],
+});
+const economy = (tokenId: string) => getState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
+
+const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; eventId?: string; groupId?: string }>;
+const copies = (who: Who, id?: string) => heard[who].filter(([e, p]) => e === 'combat.event' && (!id || (p as CombatEventSent).id === id)).map(([, p]) => p as CombatEventSent);
+const last = (who: Who, id: string) => copies(who, id).at(-1);
+const offersTo = (who: Who) => heard[who].filter(([e]) => e === 'reaction.offer').map(([, p]) => p as ReactionOffer);
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+const quiet = () => new Promise((resolve) => setTimeout(resolve, 300));
+const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as typeof base5e).hp.current;
+const setSheet = (id: string, data: object) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+const setTokens = (change: (t: Tok) => Tok) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map(change)) } });
+const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
+
+/** The orc casts Fireball (3rd level unless `slotLevel`) on the dog: 28 fire damage. */
+const fireball = (extra: Record<string, unknown> = {}, slotLevel = 3, name = 'Fireball') => ask('gm', 'combat.request', {
+  kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['dog'], ability: 'dex', dc: 30, damage: { expression: '1d1+27', parts: [{ expression: '1d1+27', type: 'fire' }] }, spell: { name, slotLevel }, ...extra,
+});
+/** The orc attacks `targetTokenId`: `total` without a d20, 20 damage. */
+const orcAttack = (targetTokenId: string, extra: Record<string, unknown> = {}, expression = '1d1+29') => ask('gm', 'combat.request', {
+  kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId, roll: { expression }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] }, ...extra,
+});
+const dogHp = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string; hp: { current: number } | null }>).find((t) => t.id === 'dog')!.hp!.current;
+
+beforeAll(async () => {
+  for (const who of WHO) ids[who] = (await createTestUser({ email: `reaction-data-${who}-${runId}@test.mistwarden.local`, displayName: `More ${who}` })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Reaction data ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  const make = async (userId: string, name: string) => (await prisma.character.create({ data: { userId, campaignId, name, gameSystem: 'FIFTH_EDITION', npc: false, data: toJson(plain()) } })).id;
+  aliceId = await make(ids.alice, 'Aldra');
+  bobId = await make(ids.bob, 'Brannoc');
+  await prisma.campaignMembership.createMany({
+    data: [
+      { userId: ids.gm, campaignId, role: 'GM', characterIds: [] },
+      { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [aliceId] },
+      { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [bobId] },
+    ],
+  });
+  const map = (name: string, toks: unknown) => prisma.map.create({
+    data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(toks) },
+  });
+  mapId = (await map('Hall', tokens())).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  for (const who of WHO) {
+    sockets[who] = await server.connectAndAuth(await server.loginAs(ids[who]), campaignId);
+    sockets[who].onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
+  }
+});
+
+afterAll(async () => {
+  for (const s of Object.values(sockets)) s?.disconnect();
+  await server?.close();
+  clearOffers();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+});
+
+beforeEach(async () => {
+  clearOffers();
+  clearState(campaignId);
+  fight();
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await setTokens((t) => t);
+  await setSheet(aliceId, plain());
+  await setSheet(bobId, plain());
+  await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto' } } });
+  await quiet();
+  for (const who of WHO) heard[who] = [];
+});
+
+const NAME = 'Test Ward';
+/** A sheet with the invented feature: these modifiers, and what else its effect and its entry hold. */
+const ward = (modifiers: unknown[], sheet: object = plain(), more: { effect?: object; entry?: object } = {}) => ({
+  ...sheet, featuresAndTraits: [{ name: NAME, effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers, ...more.effect }], ...more.entry }],
+});
+const reaction = (hook: object) => ({ kind: 'reaction', reaction: hook });
+const opportunity = (rule: object) => ({ kind: 'opportunity', rule });
+const armed = (name: string, more: object = {}) => ({ id: name, name, quantity: 1, equipped: true, ...more });
+const at = (id: string, x: number, y = 1, more: object = {}) => (t: Tok): Tok => (t.id === id ? { ...t, position: { x, y }, ...more } : t);
+const move = (tokenId: string, x: number, y = 1) => { sockets.gm.emit('token.move.end', { tokenId, mapId, x, y }); };
+const cardsOf = (who: Who) => offersTo(who).map((o) => [o.reactorTokenId, o.text]);
+const use = (who: Who, option?: string, choice = 'use') => ask(who, 'reaction.resolve', { id: offersTo(who).at(-1)!.id, choice, ...(option && { option }) });
+const mark = (tokenId: string, change: object) => {
+  const state = getState(campaignId);
+  const entry = state.combatants.find((c) => c.tokenId === tokenId)!;
+  entry.economy = { action: false, bonus: false, reaction: false, movementFt: 0, ...entry.economy, ...change };
+  setState(campaignId, state);
+};
+const clear = () => { clearOffers(); for (const who of WHO) heard[who] = []; };
+const settled = async (id: string) => { await until(() => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? ''), 'the event'); await quiet(); };
+
+describe('an opportunity attack against a creature that disengaged', () => {
+  it('is offered by the one whose feature says so, not by the other beside it', async () => {
+    await setSheet(aliceId, ward([opportunity({ do: 'ignoreDisengage' })]));
+    // The orc stands between both characters and walks away from both.
+    await setTokens((t) => at('orc', 2, 2)(at('dog', 9, 9)(t)));
+    mark('orc', { disengaged: true });
+    move('orc', 2, 6);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    await quiet();
+    expect(cardsOf('gm')).toEqual([['pc', 'Orc leaves your reach.']]);
+    expect(offersTo('alice')[0]).not.toHaveProperty('options');
+  });
+
+  it('is offered by nobody without it', async () => {
+    await setTokens((t) => at('orc', 2, 2)(at('dog', 9, 9)(t)));
+    mark('orc', { disengaged: true });
+    move('orc', 2, 6);
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+describe('an opportunity attack on a creature that comes into reach', () => {
+  const guardian = (weapon = 'Glaive', more: object = {}) => ward([opportunity({ do: 'onEnter', wields: 'reach' })], { ...plain(), inventory: [armed(weapon, more)] });
+
+  it('is offered with a weapon of the property in use, at its reach of 10 feet, once a round', async () => {
+    await setSheet(aliceId, guardian());
+    await setTokens(at('orc', 1, 5));
+    move('orc', 1, 3);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc enters your reach.', options: [{ key: 'attack', name: 'Attack with Glaive' }] });
+    expect(await use('alice')).toEqual({ ok: true });
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    clear();
+    await setTokens(at('orc', 1, 5));
+    move('orc', 1, 3);
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+  });
+
+  it('is not offered without the feature, the weapon in use, or the property, inside the reach already, to a foe that disengaged, or for one it does not see', async () => {
+    const nobody = async (sheet: object, from = 5, more: object = {}) => {
+      clear();
+      await setSheet(aliceId, sheet);
+      await setTokens((t) => at('orc', 1, from, more)(at('dog', 9, 9)(t)));
+      move('orc', 1, 3);
+      await quiet();
+      expect(offersTo('gm')).toEqual([]);
+    };
+    await nobody({ ...plain(), inventory: [armed('Glaive')] });
+    await nobody(guardian('Glaive', { equipped: false }));
+    await nobody(guardian('Longsword'));
+    await nobody(guardian(), 2);
+    await nobody(guardian(), 5, { conditions: ['invisible'] });
+    await nobody(guardian(), 5, { visible: false });
+    mark('orc', { disengaged: true });
+    await nobody(guardian());
+  });
+});
+
+describe('the hit of an opportunity attack that stops its target', () => {
+  const stopper = () => ward([], plain(), { effect: { trigger: { on: 'hit', opportunity: true, action: { modifiers: [{ kind: 'speedScale', factor: 0 }] }, duration: { rounds: 1 }, hooks: [{ at: 'turnEnd', of: 'target', action: { end: true } }] } } });
+  const strike = (total = 30) => ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: `1d1+${total - 1}` }, damage: { expression: '1d1' }, weapon: { name: 'Longsword' }, weaponAttack: { range: 5 } });
+  const rows = () => prisma.activeEffect.count({ where: { campaignId, targetTokenId: 'orc' } });
+
+  it('leaves its speed at 0 until the end of the turn, and no longer', async () => {
+    await setSheet(aliceId, stopper());
+    await automation({ effects: 'auto', movement: 'auto' });
+    await setTokens(at('orc', 1, 2, { statBlock: { ac: 13, speed: '30 ft.' } }));
+    move('orc', 1, 4);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled((await strike()).eventId!);
+    expect(await rows()).toBe(1);
+    move('orc', 1, 6);
+    await quiet();
+    const where = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string; position: { y: number } }>).find((t) => t.id === 'orc')!.position.y;
+    expect(await where()).toBe(4);
+    sockets.gm.emit('initiative.next', { skipCards: true });
+    await until(() => getState(campaignId).currentTokenId !== 'orc', 'the turn passed');
+    await quiet();
+    expect(await rows()).toBe(0);
+  });
+
+  it('does nothing on a miss, on an attack that is none, nor for one without the feature', async () => {
+    const opened = async () => {
+      clear();
+      fight();
+      await setTokens(at('orc', 1, 2));
+      move('orc', 1, 4);
+      await until(() => offersTo('alice').length === 1, 'the card');
+      expect(await use('alice')).toEqual({ ok: true });
+    };
+    await setSheet(aliceId, stopper());
+    await opened();
+    await settled((await strike(2)).eventId!);
+    // The chance went with the miss: this is an attack as any other.
+    await settled((await strike()).eventId!);
+    expect(await rows()).toBe(0);
+    await setSheet(aliceId, plain());
+    await opened();
+    await settled((await strike()).eventId!);
+    expect(await rows()).toBe(0);
+  });
+});
+
+describe('no opportunity attack from a creature attacked in melee this turn', () => {
+  const swing = (range: number) => ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: '1d1+1' }, weapon: { name: range > 10 ? 'Longbow' : 'Longsword' }, weaponAttack: { range } });
+  // Between the orc and the knight; walks away from both.
+  const place = (t: Tok) => at('bob', 5, 5)(at('orc', 4, 5)(at('knight', 6, 5)(t)));
+
+  it('holds for that creature alone, hit or miss, is never sent, and is over with the turn', async () => {
+    await setSheet(bobId, ward([opportunity({ do: 'notFromAttacked' })]));
+    fight('bob');
+    await setTokens(place);
+    await settled((await swing(5)).eventId!);
+    expect(economy('bob')).toMatchObject({ struck: ['orc'] });
+    move('bob', 5, 9);
+    await until(() => offersTo('gm').length > 0, "the knight's card");
+    await quiet();
+    expect(cardsOf('gm')).toEqual([['knight', 'Brannoc leaves your reach.']]);
+    for (const who of WHO) expect(JSON.stringify(heard[who])).not.toContain('struck');
+    sockets.gm.emit('initiative.next', { skipCards: true });
+    await until(() => getState(campaignId).currentTokenId !== 'bob', 'the turn passed');
+    expect(economy('bob')).not.toHaveProperty('struck');
+  });
+
+  it('asks for a melee attack and the feature', async () => {
+    for (const [sheet, range] of [[ward([opportunity({ do: 'notFromAttacked' })]), 150], [plain(), 5]] as const) {
+      clear();
+      await setSheet(bobId, sheet);
+      fight('bob');
+      await setTokens(place);
+      await settled((await swing(range)).eventId!);
+      expect(economy('bob')).not.toHaveProperty('struck');
+      move('bob', 5, 9);
+      await until(() => offersTo('gm').length === 2, 'both cards');
+    }
+  });
+});
+
+describe('a spell in place of an opportunity attack', () => {
+  const caster = () => ward([opportunity({ do: 'spell' })], { ...plain(), classes: [{ name: 'Wizard', level: 5 }], spellcasting: { ability: 'intelligence', slots: { 2: { total: 2, expended: 0 } }, spells: [] } });
+  const spell = (name: string, targetTokenIds = ['orc'], extra: object = {}) => ask('alice', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds, ability: 'wis', spell: { name, slotLevel: 2 }, ...extra });
+  const opened = async () => {
+    clear();
+    fight();
+    await setTokens(at('orc', 1, 2));
+    move('orc', 1, 4);
+    await until(() => offersTo('alice').length === 1, 'the card');
+  };
+  beforeAll(async () => {
+    const row = { source: 'homebrew', campaignId, level: 2, school: 'evocation', description: 'Test', classes: ['Wizard'], components: 'V', duration: 'Instantaneous', range: '60 feet' };
+    await prisma.spellTemplate.createMany({ data: [{ ...row, name: 'Test Bolt', castingTime: '1 action' }, { ...row, name: 'Test Word', castingTime: '1 bonus action' }] });
+  });
+  afterAll(async () => { await prisma.spellTemplate.deleteMany({ where: { campaignId } }); });
+
+  it('is one of the card\'s two options, and may be cast at the mover alone, with 1 action', async () => {
+    await setSheet(aliceId, caster());
+    await opened();
+    expect(offersTo('alice')[0].options?.map((o) => o.key)).toEqual(['attack', 'spell']);
+    expect(await use('alice', 'dance')).toEqual({ ok: false, error: 'Pick one of the reactions offered' });
+    expect(await use('alice', 'spell')).toEqual({ ok: true });
+    expect(await spell('Test Word')).toEqual({ ok: false, error: 'In place of an opportunity attack a spell needs a casting time of 1 action' });
+    const alone = { ok: false, error: 'In place of an opportunity attack a spell targets that creature alone' };
+    expect(await spell('Test Bolt', ['knight'])).toEqual(alone);
+    expect(await spell('Test Bolt', ['orc', 'knight'])).toEqual(alone);
+    expect(await spell('Test Bolt', ['orc'], { area: { shape: 'sphere', anchorX: 75, anchorY: 225, sizeFt: 5 } })).toEqual(alone);
+    expect(await spell('Test Bolt')).toMatchObject({ ok: true });
+    // Its one cast is made: the next is judged as any cast is.
+    expect(await spell('Test Bolt', ['knight'])).toMatchObject({ ok: true });
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('is not on the card without the feature', async () => {
+    await opened();
+    expect(offersTo('alice')[0]).not.toHaveProperty('options');
+    expect(await use('alice')).toEqual({ ok: true });
+  });
+});
+
+describe('a finesse weapon wielded', () => {
+  const parry = (inventory: object[]) => ward([reaction({ on: 'hit', do: 'ac', amount: { proficiency: true }, attack: 'melee', wields: 'finesse' })], { ...plain(), inventory });
+  const hit = (weaponAttack = { range: 5 }) => orcAttack('pc', { weapon: { name: 'Longsword' }, weaponAttack }, '1d1+15');
+
+  it('adds the proficiency bonus, 3, to AC 14 against one attack of 16', async () => {
+    await setSheet(aliceId, parry([armed('Rapier')]));
+    const { eventId } = await hit();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'miss', ac: 17 });
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('is asked for: none in hand, or another weapon, offers nothing', async () => {
+    for (const inventory of [[], [armed('Rapier', { equipped: false })], [armed('Greatsword')]]) {
+      await setSheet(aliceId, parry(inventory));
+      await settled((await hit()).eventId!);
+    }
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+describe('a melee attack in answer', () => {
+  const sentinel = (hook: object = {}) => ward([reaction({ on: 'allyAttacked', do: 'attack', feet: 5, unlessShared: true, ...hook })]);
+  // The orc next to Aldra; the dog, its target, 15 feet away.
+  const place = (t: Tok) => at('orc', 1, 2)(at('dog', 4, 2)(t));
+
+  it('to an attack on another: the reaction is spent, the attack goes on, the answer is an attack of its own', async () => {
+    await setSheet(aliceId, sentinel());
+    await setTokens(place);
+    const { eventId } = await orcAttack('dog');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc attacks Mastiff next to you.', options: [{ key: 'feature:test ward', name: NAME }] });
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit' });
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    expect(await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, weapon: { name: 'Longsword' }, weaponAttack: { range: 5 } })).toMatchObject({ ok: true });
+    clear();
+    await settled((await orcAttack('dog')).eventId!);
+    expect(offersTo('gm')).toEqual([]);
+  });
+
+  it('is not offered against an attacker farther than 5 feet, nor where the creature attacked has the same feature', async () => {
+    await setSheet(aliceId, sentinel());
+    await setTokens((t) => at('orc', 1, 4)(t));
+    await settled((await orcAttack('dog')).eventId!);
+    await setTokens((t) => at('orc', 1, 2)(at('bob', 2, 2)(t)));
+    await setSheet(bobId, sentinel());
+    await settled((await orcAttack('bob')).eventId!);
+    expect(offersTo('gm')).toEqual([]);
+    await setSheet(bobId, plain());
+    await orcAttack('bob');
+    await until(() => offersTo('alice').length === 1, 'the card once it lacks it');
+  });
+
+  it('stands on one card with disadvantage, and either is taken', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'allyAttacked', do: 'attack', feet: 5 })], guard()));
+    const sheet = await prisma.character.findUniqueOrThrow({ where: { id: aliceId } });
+    const data = sheet.data as unknown as { featuresAndTraits: object[] };
+    await setSheet(aliceId, { ...data, featuresAndTraits: [...data.featuresAndTraits, { name: 'Fighting Style: Protection' }] });
+    await setTokens((t) => at('orc', 1, 2)(t));
+    const { eventId } = await orcAttack('dog', {}, '1d20+40');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].options?.map((o) => o.key).sort()).toEqual(['feature:protection', 'feature:test ward']);
+    expect(await use('alice', 'feature:protection')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)?.roll?.mode).toBe('disadvantage');
+  });
+
+  it('to a spell cast within 5 feet, which goes on; not farther, not without the feature', async () => {
+    const mageSlayer = ward([reaction({ on: 'castSpell', do: 'attack', feet: 5 })]);
+    await setSheet(aliceId, mageSlayer);
+    await setTokens(place);
+    const { eventId } = await fireball();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].text).toBe('Orc casts a spell.');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)).not.toHaveProperty('reactions');
+    expect(await dogHp()).toBe(172);
+    clear();
+    fight();
+    await setTokens((t) => at('orc', 1, 4)(t));
+    await settled((await fireball()).eventId!);
+    await setSheet(aliceId, plain());
+    await setTokens(place);
+    await settled((await fireball()).eventId!);
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+describe('no damage on a Dexterity save that halves', () => {
+  const shielded = (equipped = true) => ward([reaction({ on: 'saved', do: 'evade', shield: true })], { ...plain(), inventory: [armed('Shield', { equipped, armor: { kind: 'shield', base: 2 } })] });
+  const blast = async (outcome: 'success' | 'fail', ability = 'dex') => {
+    const { eventId } = await fireball({ targetTokenIds: ['pc'], dc: outcome === 'success' ? 1 : 40, ability });
+    await until(() => heard.gm.some(([e]) => e === 'combat.save.prompt'), 'the prompt');
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toEqual({ ok: true });
+    return eventId!;
+  };
+
+  it('is taken with the reaction: 28 fire damage, half of it 14, becomes 0', async () => {
+    await setSheet(aliceId, shielded());
+    const eventId = await blast('success');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0]).toMatchObject({ text: "You made the save against Orc's Fireball: half the damage.", triggerTokenId: 'orc' });
+    expect(offersTo('gm')[0].text).toBe("Aldra made the save against Orc's Fireball: half the damage.");
+    // The others read no more than that the event is not over.
+    expect(last('bob', eventId)?.stage).toBe('rolled');
+    expect(await hpOf(aliceId)).toBe(300);
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId);
+    expect(last('gm', eventId)?.targets[0]).toMatchObject({ outcome: 'success', damage: { amount: 0 }, reactions: [{ name: NAME, damage: 'none' }] });
+    expect(await hpOf(aliceId)).toBe(300);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('is left at half where it is skipped, and spends nothing', async () => {
+    await setSheet(aliceId, shielded());
+    const eventId = await blast('success');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice', undefined, 'skip')).toEqual({ ok: true });
+    await settled(eventId);
+    expect(await hpOf(aliceId)).toBe(286);
+    expect(economy('pc')?.reaction ?? false).toBe(false);
+  });
+
+  it('is not offered on a failed save, another ability\'s, without the shield or the feature, or where the DM resolves at once', async () => {
+    const nobody = async (sheet: object, outcome: 'success' | 'fail', ability?: string) => {
+      clear();
+      await setSheet(aliceId, sheet);
+      await settled(await blast(outcome, ability));
+      expect(offersTo('gm')).toEqual([]);
+    };
+    await nobody(shielded(), 'fail');
+    await nobody(shielded(), 'success', 'con');
+    await nobody(shielded(false), 'success');
+    await nobody(plain(), 'success');
+    clear();
+    await setSheet(aliceId, shielded());
+    const { eventId } = await fireball({ targetTokenIds: ['pc'], dc: 1 });
+    await until(() => heard.gm.some(([e]) => e === 'combat.save.prompt'), 'the prompt');
+    expect(await ask('gm', 'combat.resolve', { eventId })).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+describe('one more d20 against an attack', () => {
+  const lucky = (used = 0) => ward([reaction({ on: 'attacked', do: 'd20' })], plain(), { entry: { uses: { max: 3, used, recharge: 'long' } } });
+  const usedNow = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: aliceId } })).data as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+  // The orc's 1d20+5 against AC 14.
+  it.each(['lower', 'higher'] as const)('chosen before the roll: the %s of the two dice counts, with the attack\'s own bonus', async (pick) => {
+    await setSheet(aliceId, lucky());
+    const { eventId } = await orcAttack('pc', {}, '1d20+5');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    const card = offersTo('alice')[0];
+    expect(card).toMatchObject({ text: 'Orc attacks you.', options: [{ key: 'feature:test ward:higher', name: `${NAME}: the higher d20` }, { key: 'feature:test ward:lower', name: `${NAME}: the lower d20` }] });
+    // Nothing is rolled yet, so there is no number to tell.
+    expect(await prisma.diceRoll.count({ where: { combatEventId: eventId } })).toBe(0);
+    expect(copies('alice')).toEqual([]);
+    expect(await use('alice')).toEqual({ ok: false, error: 'Pick one of the reactions offered' });
+    expect(await use('alice', `feature:test ward:${pick}`)).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the attack');
+    const event = last('gm', eventId!)!;
+    const rolled = async (id: string | null | undefined) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id: id! } })).result;
+    const [own, extra] = [await rolled(event.roll!.rollId) - 5, await rolled(event.targets[0].reactions![0].rollId)];
+    const face = pick === 'higher' ? Math.max(own, extra) : Math.min(own, extra);
+    expect(event).toMatchObject({ roll: { face, total: face + 5 }, targets: [{ outcome: face !== 1 && (face === 20 || face + 5 >= 14) ? 'hit' : 'miss', reactions: [{ name: NAME, d20: pick }] }] });
+    expect(await usedNow()).toBe(1);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('costs nothing where it is skipped, and is not offered with no use left, without the feature, or of an attacker not seen', async () => {
+    await setSheet(aliceId, lucky());
+    const { eventId } = await orcAttack('pc');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice', undefined, 'skip')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(await usedNow()).toBe(0);
+    clear();
+    await setTokens(at('orc', 5, 1, { conditions: ['invisible'] }));
+    await settled((await orcAttack('pc')).eventId!);
+    await setTokens((t) => t);
+    await settled((await orcAttack('pc', { secret: true })).eventId!);
+    await setSheet(aliceId, lucky(3));
+    await settled((await orcAttack('pc')).eventId!);
+    await setSheet(aliceId, plain());
+    await settled((await orcAttack('pc')).eventId!);
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+describe('several cards at once', () => {
+  const answers = (on: string) => ward([reaction({ on, do: 'attack' })]);
+  const cardOf = (who: Who) => offersTo(who).at(-1)!.id;
+  const both = () => until(() => offersTo('alice').length === 1 && offersTo('bob').length === 1 && offersTo('gm').length === 2, 'both cards');
+
+  it('a disadvantage taken first leaves the other\'s attack in answer open, and the attack waits for it', async () => {
+    await setSheet(aliceId, guard());
+    await setSheet(bobId, answers('allyAttacked'));
+    const { eventId } = await orcAttack('dog', {}, '1d20+40');
+    await both();
+    expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice'), choice: 'use' })).toEqual({ ok: true });
+    await quiet();
+    expect(heard.bob.filter(([e]) => e === 'reaction.resolved')).toEqual([]);
+    expect(last('gm', eventId!)?.roll).toBeUndefined();
+    expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob'), choice: 'use' })).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)?.roll?.mode).toBe('disadvantage');
+    expect([economy('pc')?.reaction, economy('bob')?.reaction]).toEqual([true, true]);
+  });
+
+  it('of a card with both, only the attack is left then', async () => {
+    await setSheet(aliceId, guard());
+    await setSheet(bobId, { ...guard(), featuresAndTraits: [...guard().featuresAndTraits, ...answers('allyAttacked').featuresAndTraits] });
+    const { eventId } = await orcAttack('dog');
+    await both();
+    expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice'), choice: 'use' })).toEqual({ ok: true });
+    expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob'), choice: 'use', option: 'feature:protection' })).toEqual({ ok: false, error: 'That is settled already: only the attack is left' });
+    expect(economy('bob')?.reaction ?? false).toBe(false);
+    expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob'), choice: 'skip' })).toEqual({ ok: true });
+    await settled(eventId!);
+  });
+
+  it('a spell countered leaves the other\'s attack in answer open; the spell has failed all the same', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'castSpell', do: 'counter', level: 9 })], { ...plain(), classes: [{ name: 'Wizard', level: 5 }], spellcasting: { ability: 'intelligence' } }));
+    await setSheet(bobId, answers('castSpell'));
+    const { eventId } = await fireball();
+    await both();
+    expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice'), choice: 'use' })).toEqual({ ok: true });
+    await quiet();
+    expect(heard.bob.filter(([e]) => e === 'reaction.resolved')).toEqual([]);
+    expect(copies('bob')).toEqual([]);
+    expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob'), choice: 'use' })).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)?.reactions).toEqual([expect.objectContaining({ cancels: true })]);
+    expect(await dogHp()).toBe(200);
+  });
+
+  it('two creatures a foe comes near to, and two that made one save, answer each for itself', async () => {
+    const guardian = ward([opportunity({ do: 'onEnter', wields: 'reach' })], { ...plain(), inventory: [armed('Glaive')] });
+    await setSheet(aliceId, guardian);
+    await setSheet(bobId, guardian);
+    await setTokens((t) => at('orc', 2, 6)(at('dog', 9, 9)(t)));
+    move('orc', 2, 3);
+    await both();
+    expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice'), choice: 'use' })).toEqual({ ok: true });
+    await quiet();
+    expect(heard.bob.filter(([e]) => e === 'reaction.resolved')).toEqual([]);
+
+    clear();
+    fight();
+    const evader = ward([reaction({ on: 'saved', do: 'evade' })]);
+    await setSheet(aliceId, evader);
+    await setSheet(bobId, evader);
+    const { eventId } = await fireball({ targetTokenIds: ['pc', 'bob'], dc: 1 });
+    await until(() => heard.gm.filter(([e]) => e === 'combat.save.prompt').length === 2, 'the prompts');
+    for (const [who, tokenId] of [['alice', 'pc'], ['bob', 'bob']] as const) expect(await ask(who, 'combat.save', { eventId, tokenId, choice: 'roll' })).toEqual({ ok: true });
+    await both();
+    expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice'), choice: 'use' })).toEqual({ ok: true });
+    expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob'), choice: 'skip' })).toEqual({ ok: true });
+    await settled(eventId!);
+    expect([await hpOf(aliceId), await hpOf(bobId)]).toEqual([300, 286]);
+  });
+});
+
+describe('the time over, a restart, and by hand', () => {
+  const all = () => ward([
+    reaction({ on: 'castSpell', do: 'counter', level: 9 }), reaction({ on: 'attacked', do: 'd20' }), reaction({ on: 'hit', do: 'halve' }),
+    reaction({ on: 'damaged', do: 'save', ability: 'dex', dice: { count: 1, sides: 6 }, type: 'fire' }),
+  ], { ...plain(), classes: [{ name: 'Wizard', level: 5 }], spellcasting: { ability: 'intelligence' } }, { entry: { uses: { max: 3, used: 0, recharge: 'long' } } });
+  const usesSpent = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: aliceId } })).data as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+
+  it('a card whose time is over spends neither the use nor the reaction, and the attack goes on', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'attacked', do: 'd20' })], plain(), { entry: { uses: { max: 3, used: 0, recharge: 'long' } } }));
+    await automation({ effects: 'auto', reactionTimeout: '30s' });
+    const timers = jest.spyOn(global, 'setTimeout');
+    try {
+      const { eventId } = await orcAttack('pc');
+      await until(() => offersTo('alice').length === 1, 'the card');
+      (timers.mock.calls.find(([, ms]) => ms === 30_000)?.[0] as () => void)();
+      await settled(eventId!);
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit' });
+    } finally {
+      timers.mockRestore();
+    }
+    expect(await usesSpent()).toBe(0);
+    expect(economy('pc')?.reaction ?? false).toBe(false);
+  });
+
+  it('after a restart an attack that waited goes on without the d20, and spends nothing', async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'attacked', do: 'd20' })], plain(), { entry: { uses: { max: 3, used: 0, recharge: 'long' } } }));
+    const { eventId } = await orcAttack('pc');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    clearOffers();
+    sockets.alice.emit('reactions.request_state');
+    await settled(eventId!);
+    expect(last('gm', eventId!)?.targets[0]).not.toHaveProperty('reactions');
+    expect(await usesSpent()).toBe(0);
+  });
+
+  it('opens none of them where reactions are by hand, and no card on entering where opportunity attacks are', async () => {
+    await automation({ effects: 'auto', reactions: 'manual', opportunityAttacks: 'manual' });
+    await setSheet(aliceId, all());
+    await settled((await orcAttack('pc', { spell: { name: 'Fire Bolt' } })).eventId!);
+    await setSheet(aliceId, ward([opportunity({ do: 'onEnter', wields: 'reach' })], { ...plain(), inventory: [armed('Glaive')] }));
+    await setTokens((t) => at('orc', 1, 5)(at('dog', 9, 9)(t)));
+    move('orc', 1, 3);
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+  });
+
+  it('skips five windows of one attack for the DM who passes the turn', async () => {
+    await setSheet(aliceId, all());
+    await setSheet(bobId, guard());
+    // Aldra is the one attacked, Brannoc beside her.
+    await setTokens((t) => at('bob', 1, 2)(t));
+    const { eventId } = await orcAttack('pc', { spell: { name: 'Fire Bolt' } });
+    await until(() => offersTo('gm').length === 1, 'the first card');
+    sockets.gm.emit('initiative.next', { skipCards: true });
+    await until(() => getState(campaignId).currentTokenId !== 'orc', 'the turn passed');
+    await until(() => offersTo('gm').length === 5, 'five cards');
+    expect(offersTo('gm').map((o) => o.reactorTokenId)).toEqual(['pc', 'bob', 'pc', 'pc', 'pc']);
+    expect(heard.gm.filter(([e]) => e === 'reaction.resolved')).toHaveLength(5);
+    expect(last('gm', eventId!)?.stage).toBe('applied');
+    expect(await hpOf(aliceId)).toBe(280);
+  });
+});
+
+describe('the mark of an opportunity attack', () => {
+  const stops = { trigger: { on: 'hit', opportunity: true, action: { modifiers: [{ kind: 'speedScale', factor: 0 }] }, duration: { rounds: 1 } } };
+  const strike = (extra: object = {}) => ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1' }, weapon: { name: 'Longsword' }, weaponAttack: { range: 5 }, ...extra });
+  const stopped = () => prisma.activeEffect.count({ where: { campaignId, targetTokenId: 'orc' } });
+  const opened = async () => {
+    await setSheet(aliceId, ward([], plain(), { effect: stops }));
+    await setTokens((t) => at('orc', 1, 2)(at('dog', 9, 9)(t)));
+    move('orc', 1, 4);
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+  };
+
+  it('is kept where the attack could not be rolled', async () => {
+    await opened();
+    const roll = jest.spyOn(dice, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'No dice' });
+    try { expect(await strike()).toEqual({ ok: false, error: 'The attack could not be rolled' }); } finally { roll.mockRestore(); }
+    await settled((await strike()).eventId!);
+    expect(await stopped()).toBe(1);
+  });
+
+  it('is not taken by a legendary action on the same creature', async () => {
+    await opened();
+    await setTokens((t) => at('orc', 1, 4)(t.id === 'pc' ? { ...t, characterId: null, statBlock: { legendaryActions: [{ name: 'Tail Attack', description: 'It makes a tail attack.' }] } } : t));
+    await settled((await strike({ weapon: { name: 'Tail Attack' } })).eventId!);
+    await setTokens((t) => at('orc', 1, 4)(t));
+    await settled((await strike()).eventId!);
+    expect(await stopped()).toBe(1);
+  });
+
+  it('follows an attack asked for as a reaction by hand, and stands in no player\'s copy', async () => {
+    await automation({ effects: 'auto', opportunityAttacks: 'manual' });
+    await setSheet(aliceId, ward([], plain(), { effect: stops }));
+    const { eventId } = await strike({ reaction: true });
+    await settled(eventId!);
+    expect(await stopped()).toBe(1);
+    expect(last('gm', eventId!)).toMatchObject({ opportunity: true });
+    for (const who of ['alice', 'bob'] as const) {
+      expect(last(who, eventId!)).toBeDefined();
+      expect(JSON.stringify(copies(who))).not.toContain('"opportunity"');
+    }
+  });
+});

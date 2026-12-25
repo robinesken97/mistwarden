@@ -237,8 +237,8 @@ describe('a controlled creature', () => {
     useGameStore.getState().setCombatState({ active: true, round: 3, currentTokenId: null, combatants: [entry('ilse', 'Ilse', 18), entry('captain', 'Bandit Captain', 13)] });
     useGameStore.setState({ effects: [dominated()] });
     render(<InitiativeTracker />);
-    expect(screen.getByText('Odo')).toBeInTheDocument();
+    expect(screen.getByText('Controlled by Odo')).toBeInTheDocument();
     useGameStore.setState({ effects: [dominated({ control: { controlledBy: null, remainingRounds: null, endsOnDamage: false } })] });
-    expect(await screen.findByText(CAMPAIGN_ROLE_SHORT[CampaignRole.GM])).toBeInTheDocument();
+    expect(await screen.findByText(`Controlled by ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`)).toBeInTheDocument();
   });
 });

@@ -24,6 +24,7 @@ export const BONUS_ACTION_MOVES = ['dash', 'disengage', 'hide'] as const;
 export type BonusActionMove = (typeof BONUS_ACTION_MOVES)[number];
 /** SRD 5.1's weapon properties a match can ask for. */
 export const WEAPON_PROPERTIES = ['ammunition', 'finesse', 'heavy', 'light', 'loading', 'reach', 'special', 'thrown', 'two-handed', 'versatile'] as const;
+export type WeaponProperty = (typeof WEAPON_PROPERTIES)[number];
 export const STRAIGHT_FT = 10;
 
 /**

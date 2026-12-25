@@ -91,6 +91,6 @@ describe('the Admin Panel asset table', () => {
 
   it('offers the leftover files check', async () => {
     await openAssets();
-    expect(screen.getByRole('button', { name: 'Check for Leftover Files' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check for leftover files' })).toBeInTheDocument();
   });
 });
