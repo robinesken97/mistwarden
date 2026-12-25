@@ -93,6 +93,12 @@ describe('the import', () => {
     expect(await stored()).toEqual({ uses: { max: 5, recharge: 'long' }, listSpells: ['Light'] });
   });
 
+  it('leaves a feature the SRD table knows to the table', async () => {
+    const levelsOf = levels.map((l, i) => (i === 0 ? { features: ['Bardic Inspiration'] } : l));
+    const out = await importClasses({ ...source, dryRun: true, classes: [{ name: 'Bard', progression: { hitDie: 8, subclassLevel: 3, levels: levelsOf }, featureTexts: { 'Bardic Inspiration': '**Uses:** 9 per long rest' } }] });
+    expect(rowsOf(out)[0].warnings).toEqual(['"Bardic Inspiration": the app has rules for this feature already: kept as text only']);
+  });
+
   it('reads a feat\'s Markdown and a weapon\'s', async () => {
     await importOptionMarkdown('feat', { ...source, markdown: `## Feats\n\n### ${names.feat}\n\nYou know lamps.\n\n**Uses:** PB per long rest\n`, onlyUnderHeading: 'Feats' });
     expect((await prisma.featureMapping.findFirst({ where: { kind: 'feat', name: names.feat.toLowerCase() } }))?.mapping).toEqual({ uses: { max: { proficiency: true }, recharge: 'long' } });

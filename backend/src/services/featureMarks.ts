@@ -16,14 +16,15 @@
  *   **On a natural 1:** 1d4 fire damage                          an item's drawback on its holder (itemMarkdown.ts); other words are said as they stand
  *
  * Nothing is guessed and nothing is lost: the paragraph stays in the text, and one that does not read is named in the
- * import's warnings. A mapping that is there already keeps every block it has (`storeMarks`): a hand has written it.
+ * import's warnings. A mapping that is there already keeps every block it has (`storeMarks`): a hand has written it. A feature
+ * the SRD table knows keeps the table's rules.
  */
 
 import type { Prisma } from '@prisma/client';
 import type { ListSpell } from '../utils/featureEntries';
 import { readFormulaText } from '../utils/formulaText';
 import { toJson } from '../utils/prisma-json';
-import { baseFeatureName, type FeatureKind, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { SRD_FEATURES, baseFeatureName, type FeatureKind, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { DAMAGE_TYPES, type DamageType, type DiceFormula, type Effect, type FeatureHeal, type Formula, type OncePer } from '../utils/rules/effects/model';
 import type { LevelFormula } from '../utils/rules/fifthEdition';
 import { featureMappingSchema } from '../validators/featureMappings';
@@ -195,6 +196,11 @@ export async function storeMarks(db: Prisma.TransactionClient, source: string, f
     if (!owner || !name || owner.includes(':') || name.includes(':')) { warnings.push(`"${feature.name}": a name with a colon has no rules of its own: kept as text only`); continue; }
     const key = { kind: feature.kind, owner, name };
     const found = await db.featureMapping.findUnique({ where: { kind_owner_name: key } });
+    // An instance's mapping speaks instead of the SRD table's, whole: one block of a mark would switch the others off.
+    if (!found && (SRD_FEATURES[`${key.kind}:${owner}:${name}`] ?? SRD_FEATURES[`${key.kind}:*:${name}`])) {
+      warnings.push(`"${feature.name}": the app has rules for this feature already: kept as text only`);
+      continue;
+    }
     const had = (found?.mapping ?? {}) as Record<string, unknown>;
     const fresh = Object.fromEntries(Object.entries(read.mapping).filter(([block]) => had[block] === undefined));
     const kept = blocks.filter((block) => !(block in fresh) && JSON.stringify(featureMappingSchema.safeParse(had).data?.[block as keyof FeatureMapping]) !== JSON.stringify(read.mapping[block as keyof FeatureMapping]));

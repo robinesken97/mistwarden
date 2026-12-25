@@ -376,13 +376,7 @@
               "kind": "item",
               "name": "imbued source"
             },
-            "modifiers": [
-              {
-                "kind": "bonus",
-                "target": "save.all",
-                "amount": 1
-              }
-            ]
+            "modifiers": []
           }
         ]
       },
