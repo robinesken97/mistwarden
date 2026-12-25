@@ -467,7 +467,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               <p className="text-xs text-stone-gray">Token image (optional)</p>
               <IconButton
                 icon={isUploading ? Loader2 : Upload}
-                label={isUploading ? 'Uploading…' : 'Upload'}
+                label={isUploading ? 'Uploading.' : 'Upload'}
                 showLabel
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
@@ -825,7 +825,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                         {isMovingTokenMap ? (
                           <div className="flex items-center gap-u8 text-stone-gray text-xs py-u4">
                             <Loader2 className="w-3 h-3 animate-spin" />
-                            Moving token…
+                            Moving token.
                           </div>
                         ) : (
                           <div className="space-y-u4">

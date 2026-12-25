@@ -882,8 +882,8 @@ export default function ProfilePage() {
                 </p>
                 <p className="pb-6 text-sm leading-6 text-ink-muted">
                   Character templates you published stay in the shared library, and token templates and creatures
-                  you made stay in their campaigns, no longer linked to you; delete any you want gone first.
-                  A campaign you own passes to whoever is running it as DM; one you run yourself has to be handed
+                  you made stay in their campaigns, no longer linked to you. Delete any you want gone first.
+                  A campaign you own passes to whoever is running it as DM. One you run yourself has to be handed
                   to another DM, or deleted, first.
                 </p>
                 {deleteError && <p role="alert" className="pb-6 text-sm text-danger-ink">{deleteError}</p>}

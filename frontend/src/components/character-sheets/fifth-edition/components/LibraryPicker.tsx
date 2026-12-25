@@ -51,7 +51,7 @@ import type { SpellSummary } from '@/types/spells';
 // shortcut: the first 200 matches are drawn, so an imported library of thousands stays light on an old iPad; a virtual list if that is ever too few.
 /** Who a pick is for, under the dialog's title: ["Jonas", "Paladin 5"]. */
 export const pickerSubtitle = (name: string, data: unknown): string[] =>
-  [name, sheetClassLevels(data).map((c) => `${c.name} ${c.level}`).join(' / ')].filter(Boolean);
+  [name, ...sheetClassLevels(data).map((c) => `${c.name} ${c.level}`)].filter(Boolean);
 
 const SHOWN_MAX = 200;
 /** The least height (px) of a picker's search field, count and list together, for a list of one or two, or none. */

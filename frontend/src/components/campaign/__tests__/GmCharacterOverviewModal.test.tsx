@@ -318,6 +318,18 @@ describe('GmCharacterOverviewModal', () => {
     expect(onOpenCharacter).toHaveBeenCalledWith('char-1');
   });
 
+  it('keeps a press on the short class line to itself, the sheet staying closed', async () => {
+    const user = userEvent.setup();
+    const onOpenCharacter = vi.fn();
+    const base = makeCharacter();
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [makeCharacter({ data: { ...base.data, classes: [{ name: 'Fighter', level: 3 }, { name: 'Rogue', level: 2 }, { name: 'Wizard', level: 1 }] } as never })] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} onOpenCharacter={onOpenCharacter} />);
+
+    await user.click(await screen.findByText('Fighter 3, Rogue 2, Wizard 1'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Wizard 1');
+    expect(onOpenCharacter).not.toHaveBeenCalled();
+  });
+
   it('toggles inspiration through the existing character update path', async () => {
     const user = userEvent.setup();
     const bram = makeCharacter();

@@ -106,8 +106,8 @@ export default function GmFogControls({
             {fogShape === 'brush'
               ? <>Paint over the map to {verb} what the brush touches.</>
               : fogShape === 'lasso'
-                ? <>Draw round an area; letting go {fogMode === 'fog-reveal' ? 'reveals' : 'hides'} what is inside.</>
-                : <>Drag a box over the map. The selection snaps to whole squares; click a single square to {verb} just that one.</>}
+                ? <>Draw round an area. Letting go {fogMode === 'fog-reveal' ? 'reveals' : 'hides'} what is inside.</>
+                : <>Drag a box over the map. The selection snaps to whole squares. Click a single square to {verb} just that one.</>}
             {' '}Esc or right-drag cancels.
           </Hint>
         )}

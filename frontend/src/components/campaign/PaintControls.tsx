@@ -49,13 +49,13 @@ const HINTS: Record<PaintTool, string> = {
   line: 'Drag from one end to the other. Shift, or 15 degree steps, keeps it to 15 degree steps.',
   rect: 'Drag from one corner to the other.',
   ellipse: 'Drag across the box it fills.',
-  polygon: 'Click or tap each corner; click the first again, or press Enter, to close it. Backspace takes a corner back, Esc drops it.',
-  curve: 'Drag from one end to the other, then drag again to bend it; Enter paints it as it is, Esc drops it.',
+  polygon: 'Click or tap each corner. Click the first again, or press Enter, to close it. Backspace takes a corner back, Esc drops it.',
+  curve: 'Drag from one end to the other, then drag again to bend it. Enter paints it as it is, Esc drops it.',
   stamp: 'Tap a square to paint the stamp. On touch, slide, then lift.',
   room: 'Drag from one corner of the grid to another: a floor in the second colour, outlined in the colour, and its four walls, which are added to the map when you save.',
   fill: 'Click or tap an area to fill it with the colour. A finger\'s drag moves the map.',
   text: 'Click or tap where the line of text goes, type it, then press Enter. Its size follows the width.',
-  eyedropper: 'Click or tap the picture to take its colour there; the tool before comes back.',
+  eyedropper: 'Click or tap the picture to take its colour there. The tool before comes back.',
 };
 
 const STYLES: SegOption<ShapeStyle>[] = [{ value: 'outline', label: 'Outline' }, { value: 'fill', label: 'Filled' }, { value: 'both', label: 'Both' }];
@@ -148,7 +148,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
           { id: 'download', label: 'Download picture', run: onDownload },
           ...(drag?.reset ? [{ id: 'reset', label: 'Reset position', run: drag.reset }] : []),
         ]} />}>
-          <CardButton onClick={onClose} label="Done painting" title="Put Mapmaker away; what is not saved stays on the map.">Done</CardButton>
+          <CardButton onClick={onClose} label="Done painting" title="Put Mapmaker away. What is not saved stays on the map.">Done</CardButton>
           <CardButton onClick={onSave} disabled={!unsaved || saving} primary label={saving ? 'Saving' : undefined} title={saving ? 'Saving' : 'Save the picture as the map\'s'}>
             {saving ? <Loader2 className="mx-auto size-5 animate-spin" aria-hidden="true" /> : 'Save'}
           </CardButton>

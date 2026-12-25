@@ -97,7 +97,7 @@ export function ConcentrationHint({ check, live, holding, byHand }: {
         <b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
-            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
+            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b>. Constitution save {result.total}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
           : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.{byHand && dc === undefined && ' Tell the DM your total.'}</span>}

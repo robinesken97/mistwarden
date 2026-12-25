@@ -174,9 +174,9 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }),
     };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
-    if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction');
+    if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction.');
     const dc = t.save ? dcOf(t.save.dc, sheet, applied === true) : null;
-    if (t.save && dc === null) return byHand(`${ABILITY_LABELS[t.save.ability]} saving throw`, 'Its DC is not known: roll it by hand');
+    if (t.save && dc === null) return byHand(`${ABILITY_LABELS[t.save.ability]} saving throw`, 'Its DC is not known: roll it by hand.');
     const save = t.save && dc !== null ? { save: { ability: t.save.ability, dc, half: t.save.half === true } } : {};
     const a = t.action;
     if ('damage' in a) {
@@ -205,10 +205,10 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       const lost = (t.hooks?.length ?? 0) - hooks.length;
       // What is said at its turns is said with the hit too: by hand nothing goes on, and nothing would say it.
       const said = hooks.flatMap((h) => ('prompt' in h.action ? [cut(h.action.prompt)] : []));
-      return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand'] : [])] };
+      return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand.'] : [])] };
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
-    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand' : 'Run it by hand'] };
+    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand.' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand.' : 'Run it by hand.'] };
   }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 

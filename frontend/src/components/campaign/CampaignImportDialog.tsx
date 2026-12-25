@@ -29,7 +29,7 @@ import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
-import { formatFileSize } from '@/utils/format';
+import { formatFileSize, dayText } from '@/utils/format';
 import { groupThousands } from '@/utils/itemCost';
 import { FIELD, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
@@ -48,7 +48,7 @@ type ImportStep = 'upload' | 'preview' | 'importing' | 'done' | 'error';
  * message of the server's to show.
  */
 const TOO_LARGE_FOR_SERVER =
-  'This archive is larger than the server accepts. Whoever runs the server can raise the size limit for campaign imports on the web proxy in front of Mistwarden; the deployment guide explains how.';
+  'This archive is larger than the server accepts. Whoever runs the server can raise the size limit for campaign imports on the web proxy in front of Mistwarden. The deployment guide explains how.';
 
 /** Each kind of thing an import can leave out, as the done screen names it. */
 const SKIPPED_KIND: Record<CampaignImportSkipped['kind'], string> = {
@@ -291,7 +291,7 @@ export default function CampaignImportDialog({
               </FactTiles>
               <Hint>
                 {counted(preview.tokenCount, 'token')}, {counted(preview.assetCount, 'file')}, {formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}. Exported from{' '}
-                {preview.exportedFrom} on {new Date(preview.exportedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.
+                {preview.exportedFrom} on {dayText(preview.exportedAt, new Date(), true)}.
               </Hint>
             </Block>
 
