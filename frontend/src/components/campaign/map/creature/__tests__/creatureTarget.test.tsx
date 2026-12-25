@@ -155,6 +155,14 @@ describe('a creature\'s action with a target on the map', () => {
     expect(useTargets.getState().choice).toBeNull();
   });
 
+  it('rolls as before in the DM\'s Player Preview, so nothing of the creature goes out', () => {
+    useTableChrome.setState({ playerPreview: true });
+    card();
+    press(/^To hit \+4/);
+    expect(onRoll).toHaveBeenCalledWith(expect.anything(), '1d20+4', 'Bite Attack');
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
   it('keeps the choice while the block is closed, its bar then where the table has a place', () => {
     const slot = document.body.appendChild(document.createElement('div'));
     useTableChrome.setState({ targetFootSlot: slot });
