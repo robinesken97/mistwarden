@@ -22,6 +22,7 @@ import {
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
+import RaiseTiles from '@/components/character/RaiseTiles';
 import { Input, Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
@@ -32,7 +33,7 @@ import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInt
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
-import { abilityModifier, fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
+import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
@@ -926,7 +927,6 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, 
   featsAllowed?: boolean;
 }) {
   const score = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
-  const perScore = mode === 'one' ? 2 : 1;
   const segments: Array<[ImprovementMode, string, string]> = [['two', '+1 to two scores', '+1 to two'], ['one', '+2 to one score', '+2 to one'], ...(featsAllowed ? [['feat', 'A feat instead', 'A feat'] as [ImprovementMode, string, string]] : [])];
   return (
     <>
@@ -953,34 +953,15 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, 
         </>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-[0.625rem] sm:grid-cols-3">
-            {ABILITIES.map((a) => {
-              const add = points[a] ?? 0;
-              const was = score(a);
-              const total = Math.min(20, was + add);
-              // +2 to one score: once a score has a point, the others take none.
-              const canRaise = add < perScore && placed < 2 && was + add < 20 && (mode === 'two' || add > 0 || placed === 0);
-              const set = (n: number) => onPoints({ ...points, [a]: n });
-              const Icon = ABILITY_ICONS[a];
-              return (
-                <div key={a} className={cn(OPTION, add ? OPTION_ON : OPTION_OFF, 'flex flex-col gap-u8 p-u8 sm:p-u12')}>
-                  <div className={cn(CAP, 'flex min-w-0 items-center justify-center gap-1')}>{/* No room beside "Constitution · CON" on a phone. */}<Icon className={cn(LABEL_ICON, 'max-sm:hidden')} aria-hidden="true" /><span className="truncate">{capital(a)} · {SHORT[a]}</span></div>
-                  <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-u4 sm:gap-u8">
-                    <button type="button" className={STEP_BUTTON} aria-label={`Lower ${a}`} disabled={add === 0} onClick={() => set(add - 1)}>
-                      <Minus className="size-[1.125rem]" aria-hidden="true" />
-                    </button>
-                    <span className="text-center font-heading text-[2.125rem] font-bold leading-[2.75rem] sm:text-[2.5rem]" aria-live="polite">{total}</span>
-                    <button type="button" className={STEP_BUTTON} aria-label={`Raise ${a}`} disabled={!canRaise} onClick={() => set(add + 1)}>
-                      <Plus className="size-[1.125rem]" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <div className="truncate text-center text-[0.8125rem] leading-[1.125rem] text-ink-muted">
-                    modifier <b className="text-brand-ink">{signed(abilityModifier(total))}</b> · was {was}{add ? <> · <b className="text-brand-ink">+{add}</b></> : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <RaiseTiles
+            scores={Object.fromEntries(ABILITIES.map((a) => [a, score(a)])) as Record<Ability, number>}
+            // In the order pressed, so a new pick takes the older one's place.
+            picked={(Object.keys(points) as Ability[]).filter((a) => points[a])}
+            places={mode === 'one' ? 1 : 2}
+            label={`Level ${sheet.level + 1}`}
+            whole
+            onPick={(picked) => onPoints(Object.fromEntries(picked.map((a) => [a, mode === 'one' ? 2 : 1])))}
+          />
           <p role="status" className="text-[0.8125rem] leading-[1.125rem] text-ink-muted">{placed} of 2 points placed. No score goes above 20.</p>
         </>
       )}

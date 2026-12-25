@@ -242,20 +242,19 @@ describe('the level-up wizard', () => {
 
     const next = screen.getByRole('button', { name: /^Next/ });
     expect(next).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Raise strength' }));
-    expect(screen.getByRole('button', { name: 'Raise strength' })).toBeDisabled();
+    const tile = (name: string) => screen.getByRole('button', { name: `Level 4: ${name}` });
+    fireEvent.click(tile('+1 to strength'));
     expect(next).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Raise dexterity' }));
+    fireEvent.click(tile('+1 to dexterity'));
     expect(screen.getByText('2 of 2 points placed. No score goes above 20.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Raise constitution' })).toBeDisabled();
     expect(next).toBeEnabled();
 
-    // +2 to one score: the point goes to one score only.
+    // +2 to one score: a second pick moves it, so it stays on one score.
     fireEvent.click(screen.getByRole('radio', { name: '+2 to one score' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
-    expect(screen.getByRole('button', { name: 'Raise strength' })).toBeDisabled();
     expect(next).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
+    fireEvent.click(tile('+2 to strength'));
+    fireEvent.click(tile('+2 to wisdom'));
+    expect(tile('+2 to strength')).toHaveAttribute('aria-pressed', 'false');
     expect(next).toBeEnabled();
   });
 
