@@ -7,6 +7,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
 
+### Fixed (Divine Smite keeps its die)
+- Divine Smite no longer loses its extra die against Undead and Fiends when the target is picked after the smite, or when slots are taken off by hand and none is left to ask about at the hit.
+
+### Changed (the old 5E sheet goes)
+- A 5E sheet opened in its window is the new sheet. It asks about Undead or Fiend for a smite against a target of unknown kind, saves fewer prepared spells than the maximum, and closes a concentration save in every mode.
+
+### Added (the new character sheet)
+- In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
+
 ### Fixed (asked once, told only what changed)
 - A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After ten minutes, when the server no longer knows the first use, it counts as a new one.
 - A net thrown after another weapon in the same Attack action is no longer taken silently: a player is asked, the DM is told.

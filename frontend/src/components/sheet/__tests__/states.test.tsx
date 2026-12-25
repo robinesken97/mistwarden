@@ -60,6 +60,7 @@ describe('a sheet at 0 hit points', () => {
     fireEvent.click(button('Revive'));
     const spells = screen.getByRole('group', { name: 'Revival spells' });
     expect(spells.textContent).toContain('\u22124 penalty');
+    expect(document.body.textContent).toContain('The penalty counts for attacks, saves and checks.');
     fireEvent.click(within(spells).getByRole('button', { name: 'Revive with Raise Dead' }));
     expect(revive).toHaveBeenCalledWith('Raise Dead');
   });
@@ -337,6 +338,19 @@ describe('a character in a form', () => {
     expect(screen.getByText(/While you are a Brown Bear, its AC, Speed, Initiative/)).toBeTruthy();
     fireEvent.click(button('Revert from Brown Bear'));
     expect(onRevert).toHaveBeenCalled();
+  });
+
+  it('says on the form\'s page whose the six abilities are', () => {
+    const view = render(<Sheet character={inForm()} form={bear} />);
+    const said = () => view.container.querySelector('[data-form-switch]')!.textContent;
+    expect(said()).toContain('STR, DEX and CON are the Brown Bear\'s, INT, WIS and CHA are Aldric\'s own.');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Which sheet' })).getByRole('button', { name: /^Aldric, 38 / }));
+    expect(said()).not.toContain('are Aldric\'s own');
+    view.unmount();
+    const polymorphed = inForm();
+    const data = polymorphed.data as { hp: { form: { mind: string } } };
+    const changed = render(<Sheet character={{ ...polymorphed, data: { ...data, hp: { ...data.hp, form: { ...data.hp.form, mind: 'form' } } } as never }} form={bear} />);
+    expect(changed.container.textContent).toContain('none are Aldric\'s own.');
   });
 
   it('lists the form\'s own senses and traits, on its page only', () => {

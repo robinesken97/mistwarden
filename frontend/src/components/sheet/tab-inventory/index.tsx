@@ -8,10 +8,10 @@
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
  */
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hand, Hash, Heart, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -30,9 +30,11 @@ import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { BlockHeader, Hint } from '@/components/ui/Block';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import Button from '@/components/ui/Button';
 import type { MenuItem } from '@/components/ui/menu';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
@@ -482,6 +484,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       const bonus = /\s*[+-]\s*\d+$/.exec(damage ?? '')?.[0] ?? '';
       if (damage) out.push({ icon: <Sword aria-hidden="true" />, label: 'Damage', value: factDice(damage, fact?.damageType) });
       if (weapon.versatile) out.push({ icon: <Hand aria-hidden="true" />, label: 'Versatile', value: factDice(`${weapon.versatile}${bonus}`, fact?.damageType) });
+      // Also for a weapon still in the pack: the Attacks list shows only those in hand.
+      if (weapon.properties.length) out.push({ icon: <Info aria-hidden="true" />, label: 'Properties', value: weapon.properties.join(', ') });
     } else if (fact && /^AC | AC$/.test(fact.text)) {
       out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: fact.text.replace(/^AC | AC$/g, '') });
     }
@@ -502,6 +506,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     // A quantity nothing changes is a fact like any other.
     const quantity = row.quantity ?? 1;
     if (!counts(group, index) && !live?.setItemQuantity && quantity !== 1) out.push({ icon: <Hash aria-hidden="true" />, label: 'Quantity', value: quantity });
+    if (link?.requiresAttunement && link.attunementNote) out.push({ icon: <Info aria-hidden="true" />, label: 'Attunement', value: `Requires attunement ${link.attunementNote}.` });
     if (row.requiresAttunement || row.attuned) out.push({ icon: <FlameKindling aria-hidden="true" />, label: row.attuned ? 'Unattune' : 'Attune', value: 'Takes a short rest.' });
     return out;
   };
@@ -519,7 +524,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const spent = row.ammoSpent ?? 0;
     const ammo = items && (ammoKindOf(row) || spent > 0);
     const scales = !!live && !!charges && !!row.useRoll && !!row.useRollPerCharge;
-    const spells = table ? itemSpellsOf(row)?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
+    const itemSpells = live ? itemSpellsOf(row) : undefined;
+    const spells = table ? itemSpells?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
     const max = chargesOf(row);
     const left = max ? max.max - max.used : 0;
     const { spots, current } = spotsOf(inventory, index, linked, attacks);
@@ -570,6 +576,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
             </li>
           ))}
         </ul>
+      ),
+      // What the die below casts and the DC to save against it: its Cast rows are left out.
+      scales && !spells.length && itemSpells?.saveDc !== undefined && (
+        <Hint key="scales-save">
+          {itemSpells.spells.map((spell) => <Fragment key={spell.name}><span className="whitespace-nowrap"><CastSymbol name={spell.name} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />{spell.name}</span>, </Fragment>)}
+          save <DcPart save dc={itemSpells.saveDc} />.
+        </Hint>
       ),
       scales && <ChargeSpend key="scales" item={row} index={index} charges={charges!} live={live!} />,
       areaCampaign && makesArea(name) && <div key="area" className="empty:hidden"><PlaceItemArea name={name} symbol={carriedSymbol(row, link)} /></div>,

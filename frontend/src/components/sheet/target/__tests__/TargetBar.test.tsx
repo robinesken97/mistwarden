@@ -255,6 +255,45 @@ describe('what a hit may use, and only a hit', () => {
     expect(smiteOn()).toBe(true);
   });
 
+  it('asks about undead at the switch where the hit will not ask: by hand, the last slot already marked off', async () => {
+    slots.mode = 'manual';
+    sheet.now = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended: 4 } } as never } };
+    draw();
+    await smiteInRow();
+    expect(screen.getByRole('switch', { name: 'Undead or fiend' })).toBeInTheDocument();
+  });
+
+  it('switching it on asks nothing about undead while a target can still be chosen', async () => {
+    draw();
+    await smiteInRow();
+    expect(smiteOn()).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    sheet.now = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } } as never } };
+    draw();
+    await smiteInRow();
+    expect(screen.getByRole('dialog', { name: 'Divine Smite' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Undead or fiend' })).toBeNull();
+  });
+
+  it.each([
+    ['No', 'No', '1d8+3+2d8'],
+    ['Yes', 'Yes, +1d8', '1d8+3+3d8'],
+  ])('Without target: the kind is asked at the damage roll, one roll and one slot: %s', async (_, answer, dice) => {
+    draw();
+    await smiteInRow();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await userEvent.click(button('Without target'));
+    await userEvent.click(button(/^Roll Longsword: damage/));
+    expect(roll.damage).not.toHaveBeenCalled();
+    expect(spent).toEqual([]);
+    await userEvent.click(button(answer));
+    expect(roll.damage).toHaveBeenCalledTimes(1);
+    expect(roll.damage.mock.lastCall![0]).toBe(dice);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 1 })]);
+    expect(smiteOn()).toBe(false);
+  });
+
   it('a refusal costs nothing', async () => {
     socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Total cover' } as never);
     draw();

@@ -12,6 +12,7 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { Character, CampaignMembership } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
+import { inQueryClient } from './queryClient';
 import { fifthEditionCharacter } from '../../character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 import { fantasyD20Character } from '../../character-sheets/fantasy-d20/__tests__/fantasyD20Fixture';
 import { horrorD100Character } from '../../character-sheets/horror-d100/__tests__/sheetFixture';
@@ -19,7 +20,6 @@ import { horrorD100Character } from '../../character-sheets/horror-d100/__tests_
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 const showToast = vi.fn();
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
@@ -31,7 +31,7 @@ const player = { userId: 'owner', campaignId: 'camp-1', role: 'PLAYER', characte
 const mine = (character: Character): Character => ({ ...character, userId: 'owner', campaignId: 'camp-1' }) as Character;
 
 function open(character: Character) {
-  render(<CharacterSheetViewerModal character={mine(character)} campaignId="camp-1" membership={player} onClose={() => {}} />);
+  render(<CharacterSheetViewerModal character={mine(character)} campaignId="camp-1" membership={player} onClose={() => {}} />, inQueryClient);
 }
 
 beforeEach(() => {
@@ -40,11 +40,12 @@ beforeEach(() => {
 });
 
 it("says why a 5E attack's damage does not roll, and sends nothing", async () => {
-  open(fifthEditionCharacter({ attacks: [{ name: 'Longsword', attackBonus: 5, damageRoll: '1d8 slashing', damageType: '', range: 5, properties: [], notes: '' }] }));
-  fireEvent.click(screen.getByText('1d8 slashing'));
+  // A damage type typed after the dice ("1d8 slashing") is read as the type and rolls; any other word stays text.
+  open(fifthEditionCharacter({ attacks: [{ name: 'Longsword', attackBonus: 5, damageRoll: '1d8 sharp', damageType: '', range: 5, properties: [], notes: '' }] }));
+  fireEvent.click(screen.getByText('1d8 sharp'));
 
   await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(
-    'Roll not made: Invalid dice expression: Missing an operator between "1d8" and "slashing"', 'error'
+    'Roll not made: Invalid dice expression: Missing an operator between "1d8" and "sharp"', 'error'
   ));
   expect(rollDice).not.toHaveBeenCalled();
 });
