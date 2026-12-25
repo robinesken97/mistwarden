@@ -1104,6 +1104,43 @@ describe('the names of the DM\'s folders', () => {
 });
 
 /** A random table and its roll are the DM's (routes/campaignTables.ts); a shared roll is a chat message of its results. */
+describe('the tags of the DM\'s asset', () => {
+  // The names of an imported ZIP's folders are stored as tags.
+  const TAG = `Betrayers ${runId}`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  let assetId: string;
+
+  /** The asset in the campaign's list, alone, and what a search for its tag answers. */
+  const reads = async (who: Who) => {
+    const list = await agents[who].get('/api/assets').query({ campaignId });
+    const search = await agents[who].get('/api/assets').query({ campaignId, search: TAG });
+    const alone = await agents[who].get(`/api/assets/${assetId}`);
+    return { listed: (list.body.assets as Array<{ id: string; tags: string[] }>).find((a) => a.id === assetId), alone: alone.body.asset as { tags: string[] }, found: search.body.pagination.total as number };
+  };
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    assetId = (await prisma.asset.create({ data: {
+      type: 'TOKEN', scope: 'CAMPAIGN', campaignId, uploadedById: ids.gm, filename: 'baker.png', originalName: 'baker.png',
+      mimeType: 'image/png', fileSize: 1, filePath: '/nonexistent/baker.png', name: 'Baker', tags: [TAG],
+    } })).id;
+  });
+  afterAll(async () => { await prisma.asset.deleteMany({ where: { id: assetId } }); });
+
+  it('are in what the GM reads, so their absence below is meaningful', async () => {
+    expect(await reads('gm')).toMatchObject({ listed: { tags: [TAG] }, alone: { tags: [TAG] }, found: 1 });
+  });
+
+  it.each(MEMBERS)('%s reads the asset without them, and does not find it by them', async (who) => {
+    const got = await reads(who);
+    expect(got).toMatchObject({ listed: { tags: [] }, alone: { tags: [] }, found: 0 });
+    expect(JSON.stringify(got)).not.toContain(TAG);
+  });
+});
+
 describe('a roll on the DM\'s random table', () => {
   const TABLE = `Wolf table ${runId}`;
   const RESULT = `A wolf howls ${runId}`;
