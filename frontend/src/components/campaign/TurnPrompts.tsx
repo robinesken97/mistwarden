@@ -163,7 +163,10 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       if (struck) {
         const sent = await struck;
         // The reaction is spent: what is refused is rolled plainly, what the server may have taken is not.
-        if (!sent.ok && !sent.lost) return roll();
+        if (!sent.ok && !sent.lost) {
+          showToast(sent.error, 'info');
+          return roll();
+        }
         const said = sent.ok ? sent.warning : sent.error;
         if (said) showToast(said, sent.ok ? 'info' : 'error');
         return;
@@ -172,7 +175,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       const action = reactor?.characterId ? undefined : reactor?.statBlock?.actions?.find((a) => a.name === weapon.name);
       const key = `reaction:${offer.id}`;
       const entry = action && offer.triggerTokenId
-        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" />, passed: true })
+        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" />, passed: offer.triggerTokenId, refused: (reason) => showToast(reason, 'info') })
         : null;
       if (!entry) return roll();
       entry.start(roll);
@@ -191,7 +194,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // No slot: the rem grid of slotted rows, so the ring and the text grow together on a wide screen.
       slots={[]}
       symbol={<SymbolDisc ring={GREY_RING} className="size-10"><Sword className="size-5" strokeWidth={1.75} /></SymbolDisc>}
-      name={weapon?.name ?? 'Melee attack'}
+      // Of several the segments above name them: not a second time.
+      name={weapons.length > 1 ? 'Melee attack' : weapon?.name ?? 'Melee attack'}
       parts={[
         ...(weapon ? [`Reach ${weapon.reach} ft`] : []),
         ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink">{formatModifier(weapon.bonus)} to hit</span>] : []),
@@ -246,7 +250,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
           )}
         </>
       )}
-      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) }}
+      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && melee.unread) }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
       <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : hit ? 'reactions' : 'standardActions'}>Asked by the app.</AutomationHint>

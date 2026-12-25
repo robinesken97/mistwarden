@@ -39,7 +39,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
   );
   // With its campaign, so that a form counts (sheetForm.ts heldForm): the form's page is read as the sheet reads it.
   const character = useMemo(() => ({ id: characterId, campaignId: campaign?.id, data: sheet ?? {} }) as unknown as Character, [characterId, campaign?.id, sheet]);
-  const { form } = useSheetForm({ character, socket, canEdit: false, effects, reload: nothing, warn: nothing });
+  const { form, reading: unread } = useSheetForm({ character, socket, canEdit: false, effects, reload: nothing, warn: nothing });
   const core = useMemo(() => (characterId && sheet ? sheetCore({ character, form, rollRules }, effects) : null), [characterId, sheet, character, form, rollRules, effects]);
   const place = useAimPlace({ character: { id: characterId }, rollRules, realDice }, core);
   // In a form the creature's attacks alone, as on the sheet (useSheetAttacks); none until its page is read, never the character's own.
@@ -90,5 +90,6 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     })([targetId]);
   };
 
-  return { weapons, strike };
+  // `unread`: a form's page is under way, so its attacks are not known yet.
+  return { weapons, strike, unread };
 }

@@ -100,6 +100,12 @@ describe('an opportunity attack on a mover past the reach', () => {
     expect(before).toMatchObject({ blocked: false, mode: 'normal', reasons: [] });
     expect(before.situation).toEqual({ mode: 'normal' });
   });
+
+  it('keeps the darkness that lies on the attacker: unseen in it, it keeps that advantage', () => {
+    const own = { id: 'd', shape: 'sphere', anchorX: 25, anchorY: 24975, angle: 0, sizeFt: 5, widthFt: null, exact: false, effect: 'magicalDarkness', audience: 'ALL' };
+    const before = judge(table([token('orc', 3)], { optionalRules: rules }), 'orc', { reach: null, around: { areas: [own], weapon: null } as never, passed: true });
+    expect(before.reasons.map((r) => r.label)).toContain('Unseen by the target');
+  });
 });
 
 describe('hidden information', () => {

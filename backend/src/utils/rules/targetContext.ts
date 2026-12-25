@@ -394,7 +394,7 @@ export interface AttackSurroundings {
 }
 
 /** The map as the areas' geometry reads it; null where the map's frame is not known. */
-function areaFrameOf(map: ContextMap, rules: Pick<TableRules, 'areaHit' | 'lineHit'>): AreaFrame | null {
+export function areaFrameOf(map: ContextMap, rules: Pick<TableRules, 'areaHit' | 'lineHit'>): AreaFrame | null {
   if (!map.gridSize || !map.width || !map.height) return null;
   return {
     width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,

@@ -5,7 +5,7 @@
  * member rolls for with its bonus; the reaction card spends the reaction and rolls the weapon's attack.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, within, cleanup } from '@testing-library/react';
+import { act, render, screen, waitFor, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList, orList } from '../components/AttacksList';
@@ -13,6 +13,7 @@ import { ContestCard, MoveRefusedCard, ReactionCard, TableTurnPrompts } from '@/
 import { turnSheetKey } from '@/hooks/useSheetOf';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { ToastProvider } from '@/contexts/ToastContext';
+import ToastContainer from '@/components/common/ToastContainer';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import type { Contest, ReactionOffer, TurnEconomy } from '@/types/economy';
@@ -26,8 +27,8 @@ const socket = {
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
   rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), viewForm: vi.fn(async (): Promise<unknown> => ({ ok: false, error: 'none' })), emitEffectEnd: vi.fn(), emitTokenMoveEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
 };
-const table = vi.hoisted(() => ({ automation: {} as Record<string, string>, map: undefined as { id: string; gridSize: number } | undefined }));
-vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => ({ campaign: { id: 'camp', automation: table.automation }, userRole: 'PLAYER', viewedMap: table.map }) }));
+const table = vi.hoisted(() => ({ automation: {} as Record<string, string>, optionalRules: undefined as Record<string, boolean> | undefined, map: undefined as { id: string; gridSize: number; [key: string]: unknown } | undefined }));
+vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => ({ campaign: { id: 'camp', automation: table.automation, optionalRules: table.optionalRules }, userRole: 'PLAYER', viewedMap: table.map }) }));
 const heard: Record<string, (data: unknown) => void> = {};
 const listen = (event: string) => (cb: (data: never) => void) => { heard[event] = cb as (data: unknown) => void; };
 const listening = {
@@ -48,7 +49,7 @@ function fight(economy: TurnEconomy) {
 const wrap = (ui: React.ReactNode, sheet: FifthEditionCharacterData = SHEET) => {
   const client = new QueryClient();
   client.setQueryData(turnSheetKey('char-brann'), sheet);
-  return render(<QueryClientProvider client={client}><ToastProvider>{ui}</ToastProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ToastProvider>{ui}<ToastContainer /></ToastProvider></QueryClientProvider>);
 };
 const sheetList = () => <AttacksList attacks={[]} turn={{ data: SHEET, characterId: 'char-brann', target: { tokenId: 'fanatic', name: 'Cult Fanatic' } }} />;
 
@@ -56,6 +57,7 @@ beforeEach(() => {
   cleanup();
   for (const f of Object.values(socket)) f.mockClear();
   table.map = undefined;
+  table.optionalRules = undefined;
   // A card reads its sheet anew: no answer here, so the one set into the cache stands.
   vi.spyOn(api, 'getCharacter').mockReturnValue(new Promise(() => {}));
   useGameStore.getState().clearGameState();
@@ -177,6 +179,19 @@ describe('the contest and reaction cards', () => {
     expect(ok).not.toHaveBeenCalled();
   });
 
+  it('counts no wall between the reactor and the one that has left its reach', async () => {
+    table.map = { id: 'm1', gridSize: 50, width: 10, height: 10, feetPerSquare: 5, gridType: 'square', wallSegments: [{ x1: 100, y1: 350, x2: 100, y2: 500, type: 'wall' }] };
+    table.optionalRules = { cover: true };
+    useGameStore.setState({ tokens: {
+      brann: token('brann', 'Brann', { characterId: 'char-brann', controlledBy: 'u1', size: { width: 1, height: 1 } }),
+      fanatic: token('fanatic', 'Cult Fanatic', { position: { x: 3, y: 0 }, size: { width: 1, height: 1 } }),
+    } });
+    wrap(<ReactionCard offer={passing} isGm={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
+    expect(socket.requestCombat).toHaveBeenCalledOnce();
+    expect(ok).not.toHaveBeenCalled();
+  });
+
   it('offers the melee weapons as the choice where there are several, never a bow', async () => {
     table.map = { id: 'm1', gridSize: 50 };
     wrap(<ReactionCard offer={passing} isGm={false} />, { ...SHEET, attacks: [...SHEET.attacks!,
@@ -200,6 +215,7 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     expect(socket.requestCombat).toHaveBeenCalledOnce();
     expect(ok).toHaveBeenCalledTimes(rolls);
+    expect(await screen.findByText(answer.error)).toBeTruthy();
   });
 
   it('offers a form\'s own melee attacks, never the character\'s weapons', async () => {
@@ -212,9 +228,17 @@ describe('the contest and reaction cards', () => {
     expect(screen.queryByText('Longsword')).toBeNull();
   });
 
+  it('spends nothing while the form\'s page is under way', async () => {
+    socket.viewForm.mockReturnValueOnce(new Promise(() => {}));
+    wrap(<ReactionCard offer={passing} isGm={false} />, { ...SHEET, hp: { form: { creatureId: 'bear', name: 'Brown Bear' } } } as unknown as FifthEditionCharacterData);
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Attack' })).disabled).toBe(true);
+  });
+
   it('offers no weapon while the form\'s page is not read', async () => {
     wrap(<ReactionCard offer={passing} isGm={false} />, { ...SHEET, hp: { form: { creatureId: 'bear', name: 'Brown Bear' } } } as unknown as FifthEditionCharacterData);
     expect(await screen.findByText('Melee attack')).toBeTruthy();
+    // The page could not be read: the plain card, which answers.
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Attack' }).disabled).toBe(false));
     expect(screen.queryByText('Longsword')).toBeNull();
   });
 

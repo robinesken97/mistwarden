@@ -33,8 +33,10 @@ export interface AimedEntry {
   symbol: ReactNode;
   /** After an ok answer, once: what goes with the entry as after today's roll (Recharge). */
   sent?: () => void;
-  /** An opportunity attack on a mover that has left the reach (reach.ts `passed`); a refused strike is then the plain roll. */
-  passed?: boolean;
+  /** An opportunity attack on a mover that has left the reach (reach.ts `passed`): its token id, and it counts for that one
+   * alone. A refused strike at it is then the plain roll, and `refused` says the server's reason. */
+  passed?: string;
+  refused?: (reason: string) => void;
 }
 
 /** Null: this entry asks for no target (no attack or save, or one this viewer only rolls). */
@@ -61,8 +63,8 @@ export function useCreaturePlace(tokenId: string | undefined) {
     mapId, attacker, chosen, secret, socket,
     ctx: { mapId, actorTokenId: attacker.id, secret, gm: role === 'GM' },
     // Only from the creatures drawn for this viewer; the attacker's own conditions are counted by the judge.
-    situationOf: (reach: AttackReach | null, passed?: boolean) => (targetId: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
-      reach, automation, picked, passed,
+    situationOf: (reach: AttackReach | null, passed?: string) => (targetId: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
+      reach, automation, picked, passed: targetId === passed,
       around: surroundings ? { ...surroundings, effects, weapon: null } : undefined,
     })?.situation,
     decide: (press: Pressed | NoPress) => decidePress({ gameSystem, role, automation, onMap: true }, press),
@@ -75,7 +77,7 @@ export function useCreatureAim(tokenId: string | undefined): CreatureAim | null 
   if (!place) return null;
   const { mapId, attacker, chosen, secret, ctx, ask } = place;
 
-  return ({ key, name, description, symbol, sent, passed }) => {
+  return ({ key, name, description, symbol, sent, passed, refused }) => {
     const reach = actionReach(description);
     const press = actionPress(ctx, { name, description }, place.situationOf(reach, passed));
     const decision = place.decide(press);
@@ -96,7 +98,9 @@ export function useCreatureAim(tokenId: string | undefined): CreatureAim | null 
           // The reaction is spent: what is refused is rolled plainly (targetStore), what the server may have taken is not.
           send: !passed ? send : async (...args) => {
             const answer = await send(...args);
-            return answer.ok || answer.lost ? answer : { ok: false, error: answer.error, plain: true };
+            if (answer.ok || answer.lost || args[0][0] !== passed) return answer;
+            refused?.(answer.error);
+            return { ok: false, error: answer.error, plain: true };
           },
         });
       },

@@ -18,7 +18,10 @@ import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { attackSituation, autoCritReason, coverOnAttack, targetContext, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
+import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
+import { tokenCentre } from '@/utils/tokenCentre';
 
 /** `far`: as far as it goes at all, with disadvantage past `near`. */
 export interface ReachFt { near: number; far?: number }
@@ -119,6 +122,13 @@ export function reachOfAll(table: Pick<RollTable, 'attacker' | 'map'>, reach: At
     .map((t) => [t.id, inReach(tokenDistanceFt(table.attacker, t, table.map), reach)]));
 }
 
+/** For a mover past the reach (`passed`): of the darkness and fog only what lies on the attacker is left, which still hides it. */
+function hidingAttacker({ areas, rules = TABLE_RULE_DEFAULTS }: NonNullable<JudgeInput['around']>, attacker: RollTable['attacker'], map: RollTable['map']) {
+  const frame = areaFrameOf(map, rules);
+  return areas.filter((a) => (a.effect !== 'heavilyObscured' && a.effect !== 'magicalDarkness')
+    || (!!frame && pointInArea(areaPath(areasAtTokens([a], map.tokens, frame)[0], frame).outline, tokenCentre(attacker, frame))));
+}
+
 /**
  * An attack by `table.attacker` on a drawn creature; null for one that is not drawn.
  *
@@ -133,7 +143,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
   const attacker = { ...table.attacker, statBlock: undefined, formStatBlock: undefined };
   const ctx = targetContext(attacker, target, map, effects);
   const placed = attackSituation(attacker, target, map, reach ?? undefined, table.optionalRules ?? OPTIONAL_RULE_DEFAULTS,
-    passed && around ? { ...around, areas: around.areas.filter((a) => a.effect !== 'heavilyObscured' && a.effect !== 'magicalDarkness') } : around);
+    passed && around ? { ...around, areas: hidingAttacker(around, attacker, map) } : around);
   const cover = passed ? null : placed.cover;
   const told = Object.fromEntries(ctx.tags.map((tag) => [tag, true]));
   const sheet = own && rollModeFor({

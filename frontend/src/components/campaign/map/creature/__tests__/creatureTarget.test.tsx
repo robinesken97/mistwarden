@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
+import ToastContainer from '@/components/common/ToastContainer';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cancelTargets, pressTarget, useTargets } from '@/stores/targetStore';
@@ -188,7 +189,7 @@ describe('an opportunity attack from the turn prompt', () => {
   const offer = { id: 'o1', kind: 'opportunityAttack' as const, reactorTokenId: 'drake', mapId: 'm', reactorName: 'Drake', triggerTokenId: 'orc', triggerName: 'Orc', text: 'Orc leaves your reach.', mode: 'auto' as const, expiresAt: null };
   const answer = async (drake: Partial<Token> = {}) => {
     place(drake);
-    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ReactionCard offer={offer} isGm /></ToastProvider></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ReactionCard offer={offer} isGm /><ToastContainer /></ToastProvider></QueryClientProvider>);
     await act(async () => press('Attack'));
   };
 
@@ -208,6 +209,18 @@ describe('an opportunity attack from the turn prompt', () => {
     socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Total cover. It cannot be targeted.' } as never);
     await answer();
     expect(socket.rollDice).toHaveBeenCalledOnce();
+    expect(screen.getByText('Total cover. It cannot be targeted.')).toBeTruthy();
+  });
+
+  it('after a lost answer, holds another creature pressed to the usual rules', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true } as never);
+    useGameStore.getState().setTokens([token('drake', 1, { statBlock: block } as Partial<Token>), token('orc', 2), token('imp', 3)]);
+    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ReactionCard offer={offer} isGm /><ToastContainer /></ToastProvider></QueryClientProvider>);
+    await act(async () => press('Attack'));
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Out of reach.' } as never);
+    await choose('imp');
+    expect(socket.rollDice).not.toHaveBeenCalled();
+    expect(useTargets.getState().refusal?.text).toBe('Out of reach.');
   });
 
   it('rolls nothing of what the server may have taken', async () => {
