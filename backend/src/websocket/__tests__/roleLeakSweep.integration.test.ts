@@ -34,6 +34,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
 import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
@@ -1584,6 +1585,57 @@ describe('a lit map with a creature only Bob is sent', () => {
     const naming = lit[who].filter(([e, p]) => e !== 'initiative.state' && /"orc"|"Orc"/.test(JSON.stringify(p))).map(([e]) => e);
     if (who === 'bob') expect(naming).not.toEqual([]);
     else expect(naming).toEqual([]);
+  });
+});
+
+/**
+ * Help, Grapple and Shove that name a creature (services/turnEconomy.ts), on the lit map above: Alice is sent neither the
+ * orc nor the hidden creature, and no refusal tells her of one, its distance or its size.
+ */
+describe('a player\'s Help and contest against what they are not sent', () => {
+  let before: { tokens: Prisma.InputJsonValue };
+  beforeAll(async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } });
+    before = { tokens: map.tokens as Prisma.InputJsonValue };
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 1], warden: [1, 2], orc: [7, 6] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson(tokens().map((t) => ({
+          ...t,
+          ...(at[t.id] && { position: { x: at[t.id][0], y: at[t.id][1] } }),
+          ...(t.id === 'warden' && { statBlock: { creatureType: 'Huge giant' } }),
+        }))),
+      },
+    });
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['source', 'name'], equals: 'Help' } } });
+    await prisma.map.update({ where: { id: mapId }, data: before });
+  });
+
+  it('answers "Token not found" for one, in reach or not', async () => {
+    const gone = { ok: false, error: 'Token not found' };
+    for (const target of ['orc', HIDDEN_TOKEN]) {
+      expect(await ask('alice', 'contest.start', { tokenId: 'pc', targetTokenId: target, mapId, kind: 'grapple' })).toEqual(gone);
+      expect(await ask('alice', 'economy.use', { tokenId: 'pc', action: 'help', help: 'check', targetTokenId: target })).toEqual(gone);
+      expect(await ask('alice', 'economy.use', { tokenId: 'pc', action: 'help', help: 'attack', targetTokenId: target, allyTokenId: 'bob' })).toEqual(gone);
+      expect(await ask('alice', 'economy.use', { tokenId: 'pc', action: 'help', help: 'attack', targetTokenId: 'warden', allyTokenId: target })).toEqual(gone);
+    }
+  });
+
+  it('says only that a creature they see is too large', async () => {
+    expect(await ask('alice', 'contest.start', { tokenId: 'pc', targetTokenId: 'warden', mapId, kind: 'shove' })).toEqual({ ok: false, error: 'The target is too large to shove' });
+  });
+
+  it('keeps a hidden ally\'s token out of the effect the DM\'s Help puts on a player', async () => {
+    const from = heard.alice.length;
+    expect(await ask('gm', 'economy.use', { tokenId: 'warden', action: 'help', help: 'attack', targetTokenId: 'pc', allyTokenId: HIDDEN_TOKEN, spend: false })).toMatchObject({ ok: true });
+    await barrier();
+    const got = JSON.stringify(heard.alice.slice(from));
+    expect(got).toContain('Helped against');
+    expect(got).not.toContain(HIDDEN_TOKEN);
   });
 });
 
