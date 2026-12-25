@@ -296,7 +296,9 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     // Help's `source.id` is the ally's token (services/turnEconomy.ts): named only to who is sent it.
     const allyHidden = effect.source.name === 'Help' && !!effect.source.id && !seen.tokenIds.has(effect.source.id);
     const canEnd = player && !byArea && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
-    const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, ...shown } = effect;
+    const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = effect;
+    // The DC of an escape: their own creature's, else as any target number.
+    const escapeTold = !!escape && (levels.numbers || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
     // The mark only where its creature is one they are sent.
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     // A marked sheet they are not named goes as its token they are sent.
@@ -309,7 +311,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, ...target, canEnd, canAccept: false,
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),

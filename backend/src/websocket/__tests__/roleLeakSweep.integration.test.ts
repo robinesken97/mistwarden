@@ -3234,6 +3234,79 @@ describe('a creature\'s stat block action named by the action, one secret, one b
 });
 
 /**
+ * What a hit causes besides (services/hitFollowUps.ts): the orc's open hits on Bob (a grapple) and on the warden (a save), a
+ * hidden creature's on Bob. Nobody but the GM reads a follow-up's text, its result or its save's DC; the hidden creature's
+ * action, name and effect reach no member; the DC of the escape goes to Bob alone, for his own character.
+ */
+describe('what follows a creature\'s hit, one by a creature the players are not sent', () => {
+  const OPEN = `Barbed coil ${runId}`;
+  const JAB = `Barbed jab ${runId}`;
+  const UNSEEN = `Cold tendril ${runId}`;
+  const LEFTOVER = `The barbs drip ${runId}`;
+  const TEXT_FORMS: Forms = { followUps: /followUp/, 'its words': /saving throw, DC|escape DC/, 'its text': new RegExp(LEFTOVER), 'the save\'s DC': /"dc":26\b|DC 26\b/ };
+  const UNSEEN_FORMS: Forms = { ...HIDDEN_FORMS, 'the action': new RegExp(UNSEEN) };
+  const hit = 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) piercing damage';
+  const actions = [
+    { name: OPEN, description: `${hit}, and the target is grappled (escape DC 28). ${LEFTOVER}.` },
+    { name: UNSEEN, description: `${hit}, and the target is grappled (escape DC 28) and restrained until the grapple ends. ${LEFTOVER}.` },
+    { name: JAB, description: `${hit}. If the target is a creature, it must succeed on a DC 26 Constitution saving throw or be poisoned for 1 minute. ${LEFTOVER}.` },
+  ];
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made5 = { open: '', jab: '', unseen: '' };
+  let bobBefore: object = {};
+  let from = new Date();
+
+  beforeAll(async () => {
+    const armed = { statBlock: { ...block, actions } };
+    bobBefore = (await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data as object;
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...armed } : t.id === HIDDEN_TOKEN ? { ...t, ...armed, characterId: null, hp: { current: 20, max: 20, temp: 0 } } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'manual' } } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    for (const [key, actor, target, name] of [['open', 'orc', 'bob', OPEN], ['jab', 'orc', 'warden', JAB], ['unseen', HIDDEN_TOKEN, 'bob', UNSEEN]] as const) {
+      const asked = await ask('gm', 'combat.request', attack(actor, target, 300, { weapon: { name } }));
+      expect(asked).toMatchObject({ ok: true });
+      made5[key] = asked.eventId!;
+      await until(() => last('gm', made5[key])?.stage === 'applied', `the ${key} hit applied`);
+    }
+    await barrier();
+    await reload(made5.open);
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    // The conditions the grapples set go with them: the blocks below roll his saves.
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: bobBefore } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    expect(found(JSON.stringify(acted.gm), TEXT_FORMS)).toEqual(every(TEXT_FORMS));
+    expect(last('gm', made5.unseen)).toMatchObject({ secret: true, weapon: { name: UNSEEN }, targets: [{ followUps: [{ name: UNSEEN, result: 'takes' }] }] });
+    expect(last('gm', made5.jab)!.targets[0].followUps![0].save).toMatchObject({ dc: 26, roll: { secret: true } });
+  });
+
+  it.each(MEMBERS)('%s reads no follow-up\'s text and nothing of the hidden creature: live, in the history, the re-send, the AI summary', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    for (const text of [JSON.stringify(acted[who]), await historyText(agent), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who])), await visibleLog(campaignId, ids[who], false, from, new Date())]) {
+      expect(found(text, TEXT_FORMS)).toEqual([]);
+      expect(found(text, UNSEEN_FORMS)).toEqual([]);
+    }
+    expect(combatEvents(acted[who], made5.unseen)).toEqual([]);
+    expect(acted[who].some(([, p]) => JSON.stringify(p).includes('"escape"'))).toBe(who === 'bob');
+    // Its effect is named after the condition, as the table sees it, never after the action.
+    const effects = acted[who].flatMap(([e, p]) => (e === 'effects.state' ? (p as { effects: Array<{ effect: { name: string } }> }).effects.map((x) => x.effect.name) : []));
+    expect([...new Set(effects)].every((name) => ['Grappled', 'Poisoned'].includes(name))).toBe(true);
+  });
+});
+
+/**
  * The traits of a stat block (utils/rules/creatureTraits.ts) on an orc Alice controls, whose stat block she is not sent:
  * its attack with an ally beside the target, its save against a spell, its save at 0 hit points, then a hit by hand.
  */

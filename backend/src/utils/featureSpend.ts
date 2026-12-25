@@ -17,8 +17,8 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
-import { addGrantedDie, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, sameGrantedDie, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
-import { dieCostAfter, spellDie } from './rules/effects/dice';
+import { addGrantedDie, costAmount, costPayerNames, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
+import { dieCostAfter, namedCostAfter, spellDie } from './rules/effects/dice';
 import type { AutomationMode } from './rules/hitPoints';
 
 export type Refusal = { ok: false; status: 400 | 404; error: string };
@@ -125,6 +125,19 @@ export async function takeExtraD20Use(tx: Prisma.TransactionClient, characterId:
   });
   if (typeof data === 'string') return refused(data);
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }) };
+}
+
+/**
+ * Spends what a feature costs from the feature that pays for it (its pool, else its uses), under the row's lock and read
+ * afresh: refused where that one is not on the sheet, counts nothing or has too little left. The caller has checked who may.
+ */
+export async function takeNamedCost(tx: Prisma.TransactionClient, characterId: string, cost: FeatureCost): Promise<Spent> {
+  const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
+  if (!fresh) return notHere;
+  const sheet = sheetOf(fresh);
+  const charged = namedCostAfter(collectSheetFeatures(sheet), costPayerNames(cost), costAmount(cost, sheet), sheet);
+  if ('problem' in charged) return refused(charged.problem);
+  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, charged.features)) } }) };
 }
 
 /** Campaign.automation.slotsOnCast; `auto` where the campaign never set it (as the frontend's slotsOnCastMode). */

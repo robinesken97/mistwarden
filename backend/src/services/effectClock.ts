@@ -89,7 +89,7 @@ export interface TurnChange {
 }
 
 /** What a hook reads of the row it is on. A stat block's own trait has no row: services/creatureCombat.ts gives one of these. */
-export type HookRow = Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId' | 'sourceTokenId' | 'hidden'>;
+export type HookRow = Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId' | 'sourceTokenId' | 'hidden'> & Partial<Pick<ActiveEffect, 'remainingRounds'>>;
 
 export interface Hooked { row: HookRow; effect: Effect; hook: TurnHook }
 
@@ -168,6 +168,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
   const a = hook.action;
   if ('prompt' in a) return tellIt(a.prompt);
+  if ('end' in a) return endHook(io, campaignId, row);
   if ('tempHp' in a) {
     // "Your spellcasting ability modifier": the source's sheet where there is one.
     const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true } }) : null;
@@ -196,6 +197,18 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+/**
+ * An effect that ends with a creature's turn ("until the end of its next turn"; model.ts HookAction `end`): over once its
+ * clock is in its last round. The clock counts as that creature's turn starts, so the turn the effect was put on in passes by.
+ */
+async function endHook(io: Server, campaignId: string, row: HookRow): Promise<void> {
+  if ((row.remainingRounds ?? 0) > 1) return;
+  const ended: EndedRow[] = [];
+  if ((await prisma.$transaction((tx) => endRows(tx, { id: row.id, campaignId, pending: false }, ended))) === 0) return;
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
 }
 
 /** Whether a creature has 0 hit points: a character's sheet, else a token's own (one that keeps none is never at 0). */
