@@ -61,7 +61,6 @@ import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
 import { getSocketInstance } from '../utils';
-import { onTurnChange } from '../../services/effectClock';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(120000);
