@@ -100,7 +100,7 @@ export default function NewDocumentDialog({
 
   return (
     <>
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={requestClose}
       title="New document"

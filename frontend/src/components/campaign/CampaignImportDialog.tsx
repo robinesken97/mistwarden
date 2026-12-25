@@ -221,7 +221,7 @@ export default function CampaignImportDialog({
   // none of which work while the import runs: the request carries on without
   // the window, and closing would leave no sign of whether a campaign was made.
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
       title={step === 'done' ? 'Import complete' : step === 'error' ? 'Import failed' : 'Import campaign'}

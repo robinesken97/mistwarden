@@ -64,7 +64,7 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
 
   return (
     <>
-      <Modal open={open} onClose={close} title="Saved rolls" icon={List} panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
+      <Modal mid open={open} onClose={close} title="Saved rolls" icon={List} panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
         fitContent
         footer={(
           // Add and Done stay in sight; the rolls and the form scroll above them.
@@ -122,7 +122,7 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
             <div className="flex flex-col gap-6">
               {FIELDS.map((f) => (
                 <label key={f.key} className="flex flex-col gap-3">
-                  <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">
+                  <span className="text-center text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">
                     {f.label}{f.optional && <span className="font-normal text-ink-muted"> (optional)</span>}
                   </span>
                   <Input

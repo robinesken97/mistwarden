@@ -56,7 +56,7 @@ function OffsetBox({ label, value, onChange }: { label: string; value: number; o
         onChange(next);
       }}
       onBlur={() => setText(String(value))}
-      className={cn(NUMBER_BOX, 'w-18!')}
+      className={cn(NUMBER_BOX, 'w-full')}
     />
   );
 }
@@ -93,7 +93,7 @@ export default function MapGridShapeFields({
 
       <Block>
         <FieldLabel as="div">Grid offset (px)</FieldLabel>
-        <div className="flex gap-2">
+        <div className="field-row grid grid-cols-2 gap-x-2">
           <OffsetBox label="Grid offset X" value={offsetX} onChange={onOffsetX} />
           <OffsetBox label="Grid offset Y" value={offsetY} onChange={onOffsetY} />
         </div>

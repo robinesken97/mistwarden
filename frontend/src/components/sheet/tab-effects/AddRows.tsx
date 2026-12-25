@@ -64,7 +64,7 @@ export function AddEffect({ onAdd }: { onAdd: (name: string, until: HandEffectUn
           </button>
         ) : (
           // Fields as in every dialog: a label over each, 24 px between them and 16 above the buttons, which fill the narrow panel.
-          <div className="flex flex-col gap-6 py-3">
+          <div className="fields-mid flex flex-col gap-6 py-3">
             <Field label="Name" error={error || undefined}>
               {(field) => (
                 <Input {...field} autoFocus placeholder="Mage Armor" maxLength={200} value={name}
