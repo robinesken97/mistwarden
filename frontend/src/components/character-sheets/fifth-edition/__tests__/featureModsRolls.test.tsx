@@ -5,9 +5,9 @@
  * roll that holds only in a context the sheet cannot know.
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import { getCharacterRolls } from '@/utils/characterRolls';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
@@ -16,7 +16,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const view = (overrides: Record<string, unknown>, automation: unknown = {}) => {
   const onRoll = vi.fn();
-  render(<FifthEditionCharacterView character={fifthEditionCharacter(overrides)} onRoll={onRoll} rollRules={{ automation, rules: {}, tokenConditions: [] }} />);
+  render(<WideSheet character={fifthEditionCharacter(overrides)} onRoll={onRoll} rollRules={{ automation, rules: {}, tokenConditions: [] }} />);
   return onRoll;
 };
 const bard = { class: 'Bard', level: 5, proficiencyBonus: 3, classes: [{ name: 'Bard', level: 5 }] };
@@ -42,18 +42,18 @@ describe('the dice effects add to a d20 test', () => {
 
   it('a save rolls the die of Bless and the minus die of Bane', () => {
     const onRoll = view(charm(die('save.all'), { kind: 'minusDice', target: 'save.wis', dice: { count: 1, sides: 4 } }));
-    const wis = screen.getByRole('button', { name: /^Wisdom Save/ });
+    const wis = screen.getByRole('button', { name: /^Wisdom saving throw/ });
     fireEvent.click(wis);
     expect(onRoll.mock.calls[0][0]).toMatch(/^1d20\+1d4-1d4[+-]\d+$/);
-    fireEvent.click(screen.getByRole('button', { name: /^Strength Save/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Strength saving throw/ }));
     expect(onRoll.mock.calls[1][0]).toMatch(/^1d20\+1d4[+-]\d+$/);
   });
 
   it('an ability check and a skill roll a die on checks, a save does not', () => {
     const onRoll = view(charm(die('check.all')));
     fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
-    fireEvent.click(screen.getByTitle('Wisdom').closest('button')!);
-    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom check/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom saving throw/ }));
     expect(onRoll.mock.calls.map((c) => /1d4/.test(c[0]))).toEqual([true, true, false]);
   });
 });
@@ -71,12 +71,12 @@ describe('a GM-only effect of the table', () => {
     const effect = { id: 'e1', targetCharacterId: sheet.id, pending: false, ...(hidden && { hidden: true }), effect: { name: 'Hex', source: { kind: 'spell', name: 'Hex' }, modifiers } };
     useGameStore.setState({ effects: [effect as unknown as EffectView] });
     const onRoll = vi.fn();
-    const { unmount } = render(<FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
-    const save = screen.getByRole('button', { name: /^Wisdom Save/ });
-    fireEvent.click(screen.getByTitle('Wisdom').closest('button')!);
+    const { unmount } = render(<WideSheet character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
+    const save = screen.getByRole('button', { name: /^Wisdom saving throw/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom check/ }));
     fireEvent.click(save);
     fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
-    fireEvent.click(screen.getByRole('button', { name: /Roll initiative/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Init/ }));
     const said = JSON.parse(save.getAttribute('data-roll-parts')!).hints as string[];
     unmount();
     return { rolls: onRoll.mock.calls.map((c) => c.slice(0, 2).join(' ')), said };
@@ -107,9 +107,9 @@ describe('a spell on the sheet by hand that also runs on the table', () => {
     const row = { id: 'e1', targetCharacterId: sheet.id, pending: false, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, concentration: true, modifiers } };
     useGameStore.setState({ effects: onTable ? [row as unknown as EffectView] : [] });
     const onRoll = vi.fn();
-    const { unmount } = render(<FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
-    const tiles = ['AC', 'HP'].map((name) => screen.getByText(name, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement!.textContent);
+    const { unmount } = render(<WideSheet character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom saving throw/ }));
+    const tiles = [/^AC /, /^Hit points/].map((name) => (screen.queryByLabelText(name) ?? screen.getByRole('button', { name })).getAttribute('aria-label') ?? '');
     unmount();
     return [onRoll.mock.calls[0][0], ...tiles];
   };
@@ -140,7 +140,7 @@ describe('the dice effects add to an attack roll', () => {
   // A spell's attack chip comes from its library link.
   beforeEach(() => {
     vi.spyOn(libraryLink, 'useLibraryReadable').mockReturnValue(true);
-    vi.spyOn(libraryLink, 'useLinkedSpells').mockReturnValue({ linked: [{ attackType: 'ranged' }] } as unknown as ReturnType<typeof libraryLink.useLinkedSpells>);
+    vi.spyOn(libraryLink, 'useLinkedSpells').mockReturnValue({ linked: [{ source: 'srd', attackType: 'ranged', classes: [] }] } as unknown as ReturnType<typeof libraryLink.useLinkedSpells>);
   });
   afterEach(() => { vi.restoreAllMocks(); useGameStore.setState(initial, true); });
   const sheet = fifthEditionCharacter({
@@ -150,16 +150,17 @@ describe('the dice effects add to an attack roll', () => {
   });
   const die = { count: 1, sides: 4 };
   const onTable = (name: string, kind: 'bonus' | 'minusDice', hidden = false) => ({ id: name, targetCharacterId: sheet.id, pending: false, ...(hidden && { hidden: true }), effect: { name, source: { kind: 'spell', name }, modifiers: [{ kind, target: 'attack.all', dice: die }] } }) as unknown as EffectView;
+  // The inventory's row offers its Attack on a sheet at the table only, which is where a sheet that rolls stands.
+  const live = { slotsOnCast: 'manual', concentrationMode: 'manual', pendingHeal: null, concentrationCheck: null } as never;
   /** What the to-hit of the rows and the inventory's Attack button send. */
   const sent = (effects: EffectView[]) => {
     useGameStore.setState({ effects });
     const onRoll = vi.fn();
-    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} /></QueryClientProvider>);
-    for (const button of screen.getAllByRole('button', { name: /^To hit/ })) fireEvent.click(button);
-    fireEvent.click(screen.getByRole('button', { name: 'Details of Rope, in use' }));
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><WideSheet character={sheet} onRoll={onRoll} live={live} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} /></QueryClientProvider>);
+    for (const button of screen.getAllByRole('button', { name: /^Roll .*: to hit/ })) fireEvent.click(button);
+    fireEvent.click(within(document.querySelector<HTMLElement>('[data-inventory-tab]')!).getByRole('button', { name: 'Rope' }));
     fireEvent.click(screen.getByRole('button', { name: 'Attack with Rope' }));
-    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Fire Bolt/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fire Bolt' }));
     fireEvent.click(screen.getByRole('button', { name: /^Roll spell attack for Fire Bolt/ }));
     unmount();
     return onRoll.mock.calls.map((c) => c[0] as string);
@@ -180,8 +181,8 @@ describe('the dice effects add to an attack roll', () => {
   it('a hidden one left out of an open roll is said in the attack\'s roll menu, as with saves', () => {
     const said = (hidden: boolean, secret?: boolean) => {
       useGameStore.setState({ effects: [onTable('Bane', 'minusDice', hidden)] });
-      const { unmount } = render(<QueryClientProvider client={new QueryClient()}><FifthEditionCharacterView character={sheet} onRoll={vi.fn()} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} /></QueryClientProvider>);
-      const hints = JSON.parse(screen.getAllByRole('button', { name: /^To hit/ })[0].getAttribute('data-roll-parts') ?? '{"hints":[]}').hints as string[];
+      const { unmount } = render(<QueryClientProvider client={new QueryClient()}><WideSheet character={sheet} onRoll={vi.fn()} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} /></QueryClientProvider>);
+      const hints = JSON.parse(screen.getAllByRole('button', { name: /^Roll .*: to hit/ })[0].getAttribute('data-roll-parts') ?? '{"hints":[]}').hints as string[];
       unmount();
       return hints;
     };
@@ -213,7 +214,7 @@ describe('the roll menu draws the numbers as parts', () => {
 
   it('a save: what a feature says that the dice do not count is a feature part and its words', () => {
     view({ featuresAndTraits: [{ name: 'Brave', description: '' }] });
-    const save = screen.getByRole('button', { name: /^Wisdom Save/ });
+    const save = screen.getByRole('button', { name: /^Wisdom saving throw/ });
     expect(JSON.parse(save.getAttribute('data-roll-parts')!).notes).toEqual([{ term: { label: 'Brave', amount: 0, kind: 'feature', key: 'species' }, text: 'Advantage against being frightened' }]);
     fireEvent.contextMenu(save);
     expect(document.querySelector('[data-roll-workings]')).toHaveTextContent('BraveAdvantage against being frightened');
@@ -223,13 +224,13 @@ describe('the roll menu draws the numbers as parts', () => {
 describe('the rolls', () => {
   it('Initiative rolls with advantage from Feral Instinct and says so', () => {
     const onRoll = view({ class: 'Barbarian', level: 7, classes: [{ name: 'Barbarian', level: 7 }] });
-    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label] span' }).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /^Init/ }));
     expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Initiative (Advantage: Feral Instinct)');
   });
 
   it('a save a feature helps in a context the sheet cannot know rolls as it is, and its breakdown says the "if"', () => {
     const onRoll = view({ featuresAndTraits: [{ name: 'Brave', description: '' }] });
-    const save = screen.getByRole('button', { name: /^Wisdom Save/ });
+    const save = screen.getByRole('button', { name: /^Wisdom saving throw/ });
     expect(save.getAttribute('data-roll-breakdown')).toContain('Advantage against being frightened: Brave');
     fireEvent.click(save);
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Wisdom Save');
@@ -240,12 +241,12 @@ describe('a campaign that keeps conditions on rolls by hand (Table)', () => {
   const manual = { conditionsOnRolls: 'manual' };
   it('rolls initiative as one d20 whatever Feral Instinct says', () => {
     const onRoll = view({ class: 'Barbarian', level: 7, classes: [{ name: 'Barbarian', level: 7 }] }, manual);
-    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label] span' }).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /^Init/ }));
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Initiative');
   });
 
   it('says nothing of a feature in the breakdown of a save, and still shows the number terms', () => {
     view({ featuresAndTraits: [{ name: 'Brave', description: '' }] }, manual);
-    expect(screen.getByRole('button', { name: /^Wisdom Save/ }).getAttribute('data-roll-breakdown')).not.toContain('Brave');
+    expect(screen.getByRole('button', { name: /^Wisdom saving throw/ }).getAttribute('data-roll-breakdown')).not.toContain('Brave');
   });
 });
