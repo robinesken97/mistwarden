@@ -33,8 +33,12 @@ export interface TurnEconomy {
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it or the next turn starts. */
   readied?: { trigger: string };
-  /** The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts). Absent: not chosen. */
-  moving?: MoveMode;
+  /**
+   * The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts). Absent: not chosen.
+   * The server also takes and sends the other kinds (MoveMode); widen this with the control that offers them, together with
+   * AttackSurroundings.moving in utils/rules/targetContext.ts.
+   */
+  moving?: 'climb' | 'swim';
   /** This turn's weapon changes that were free (`economy.equip`); the GM and the token's player see it. Absent for none; cleared with the turn. */
   weaponChanges?: number;
   /** Each Dash and Disengage taken this turn, in order (`economy.set` `undo` takes the last back); the GM and the token's player see it. */
