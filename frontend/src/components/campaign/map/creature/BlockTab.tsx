@@ -15,7 +15,8 @@ import ElementIcon from '@/components/ui/ElementIcon';
 import ProficiencyPip from '@/components/ui/ProficiencyPip';
 import { Select } from '@/components/ui/Select';
 import Markdown from '@/components/common/Markdown';
-import SheetRow from '@/components/sheet/SheetRow';
+import SheetRow, { type SheetRowProps } from '@/components/sheet/SheetRow';
+import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { DamageWords, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
@@ -24,6 +25,7 @@ import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEdit
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
 import { entrySymbol, INLINE, REACH, saveMark } from './entryParts';
+import type { CreatureAim } from './useCreatureAim';
 
 interface Entry { name: string; description: string }
 
@@ -34,6 +36,8 @@ interface Props {
   onRoll?: (expression: string, purpose: string) => void;
   /** Dash, Disengage, Dodge and the rest, under the entries of "Actions". */
   standard?: ReactNode;
+  /** "First the attack, then the target" (useCreatureAim); null where every entry rolls as before. */
+  aim?: CreatureAim | null;
 }
 
 /** The attack rows' die buttons (sheet/tab-sheet/fight/AttackBlock). */
@@ -56,7 +60,21 @@ function Pips({ left, max, word, head }: { left: number; max: number; word?: str
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll, standard }: Props) {
+/** A row whose name starts its action: holding it, a right click or Shift+Enter opens it; marked while its targets are chosen. */
+function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void; aiming: boolean }) {
+  const toggle = row.onToggle!;
+  const hold = useHoldToOpen(toggle, true);
+  return (
+    <SheetRow
+      {...row}
+      openHint={`Shift+Enter or a right click ${row.open ? 'closes' : 'opens'} the details.`}
+      onToggle={row.open ? toggle : start}
+      rowProps={{ ...hold, className: aiming && !row.open ? '-mx-2 mt-2 mb-1 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!' : undefined }}
+    />
+  );
+}
+
+export default function BlockTab({ statBlock, creature, onRoll, standard, aim }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
 
@@ -68,7 +86,14 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
     const reach = reachParts(item.description);
     const save = saveOf(item.description);
     const cost = list === 'legendaryActions' ? Number(/\(Costs (\d+)/i.exec(item.name)?.[1] ?? 1) : undefined;
-    const roll = (option: RollOption) => { onRoll?.(option.expression, option.purpose); if (list !== 'lairActions' && list !== 'regionalEffects') creature?.rolled(list, item); };
+    const used = () => { if (list !== 'lairActions' && list !== 'regionalEffects') creature?.rolled(list, item); };
+    const roll = (option: RollOption) => { onRoll?.(option.expression, option.purpose); used(); };
+    // The attack first, the target on the map: the name and the die start it. A second die stays damage only.
+    const target = onRoll && aim && list !== 'regionalEffects'
+      ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), sent: used })
+      : null;
+    // Without a target it is today's press: the attack's die, or the damage of a save.
+    const start = target && (() => target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null));
     const buttons = counted?.buttons ?? [];
     const recharge = buttons.find((b) => b.die);
     const rest = buttons.filter((b) => !b.die);
@@ -103,13 +128,13 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
       <div className="flex flex-wrap items-center gap-x-[1.0625rem] gap-y-2 [clip-path:inset(-0.25rem)]">
         {rolls.attack && (
           <div className="flex min-h-10 items-center gap-3">
-            <DieButton expression={rolls.attack.expression} symbol aria-label={`To hit ${rolls.attack.expression.slice(4)}`} onClick={() => roll(rolls.attack!)} className={DIE} />
+            <DieButton expression={rolls.attack.expression} symbol aria-label={`To hit ${rolls.attack.expression.slice(4)}`} onClick={start ?? (() => roll(rolls.attack!))} className={DIE} />
             <span className={TEXT}>{rolls.attack.expression.slice(4)}</span>
           </div>
         )}
         {groups.length > 0 && (
           <div className={cn('flex min-h-10 min-w-0 flex-wrap items-center', rolls.attack ? 'gap-2' : 'gap-3', rolls.attack && HAIR)}>
-            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol aria-label={`Damage ${option.expression}`} onClick={() => roll(option)} className={DIE} />)}
+            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
             <DiceTerm groups={groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
           </div>
         )}
@@ -126,32 +151,29 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
         )}
       </div>
     );
-    return (
-      <SheetRow
-        key={key}
-        symbol={entrySymbol(item.name, !!rolls.attack)}
-        tone={/^legendary resistance/i.test(item.name) ? 'helps' : save && !rolls.attack ? 'harms' : undefined}
-        title={title}
-        parts={parts.length ? parts : undefined}
-        dim={counted?.spent || counted?.otherForm}
-        trailing={rest.length > 0 ? (
-          <span className="flex items-center gap-2">
-            {rest.map((b, i) => (b.disabled && undoable && !undo(b) ? null : undo(b) ? (
-              <button key={i} type="button" aria-label={undoName(b.name)} title={b.name?.split(':')[0]} onClick={b.onClick} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5')}>
-                <Undo2 aria-hidden="true" className="size-4" />Undo
-              </button>
-            ) : (
-              <button key={i} type="button" aria-label={b.name} disabled={b.disabled} onClick={b.onClick} className={cn(BUTTON, 'w-18 bg-fill text-ink hover:bg-hover')}>Use</button>
-            )))}
-          </span>
-        ) : undefined}
-        details={{ text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> }}
-        open={open === key}
-        onToggle={toggle(key)}
-      >
-        {dice || extra ? <div className="pb-3">{dice}{extra}</div> : null}
-      </SheetRow>
-    );
+    const row: SheetRowProps = {
+      symbol: entrySymbol(item.name, !!rolls.attack),
+      tone: /^legendary resistance/i.test(item.name) ? 'helps' : save && !rolls.attack ? 'harms' : undefined,
+      title,
+      parts: parts.length ? parts : undefined,
+      dim: counted?.spent || counted?.otherForm,
+      trailing: rest.length > 0 ? (
+        <span className="flex items-center gap-2">
+          {rest.map((b, i) => (b.disabled && undoable && !undo(b) ? null : undo(b) ? (
+            <button key={i} type="button" aria-label={undoName(b.name)} title={b.name?.split(':')[0]} onClick={b.onClick} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5')}>
+              <Undo2 aria-hidden="true" className="size-4" />Undo
+            </button>
+          ) : (
+            <button key={i} type="button" aria-label={b.name} disabled={b.disabled} onClick={b.onClick} className={cn(BUTTON, 'w-18 bg-fill text-ink hover:bg-hover')}>Use</button>
+          )))}
+        </span>
+      ) : undefined,
+      details: { text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> },
+      open: open === key,
+      onToggle: toggle(key),
+      children: dice || extra ? <div className="pb-3">{dice}{extra}</div> : null,
+    };
+    return target && start ? <AimedRow key={key} {...row} start={start} aiming={target.aiming} /> : <SheetRow key={key} {...row} />;
   };
 
   const actions = statBlock.actions ?? [];

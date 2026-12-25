@@ -28,10 +28,18 @@ it('opens the sheet it belongs to and asks for the damage again', () => {
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('asks in the creature\'s own bar where it has no sheet, opening none', () => {
+  useOpenSheet.setState({ asked: null });
+  show(hit(), null);
+  fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+  expect(useTargets.getState()).toMatchObject({ result: { source: { sheet: 'pc' }, eventIds: ['e1'] } });
+  expect(useOpenSheet.getState().asked).toBeNull();
+});
+
 it.each([
   ['the question is not this viewer\'s', hit({ damageQuestion: undefined }), 'c1'],
   ['who attacked is not known', hit({ actor: { masked: true } }), 'c1'],
-  ['the creature has no character sheet', hit(), null],
+  ['the attacker is not on the map', hit({ actor: { tokenId: 'gone', mapId: 'm', name: 'Gone' } }), null],
 ])('is not there where %s', (_, event, characterId) => {
   show(event, characterId);
   expect(screen.queryByRole('button')).toBeNull();

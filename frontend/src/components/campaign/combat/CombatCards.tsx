@@ -10,10 +10,11 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Dices, ShieldCheck, Sword, WandSparkles } from 'lucide-react';
+import { ChevronDown, Dices, ShieldCheck, Sparkles, Sword, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import { StateDisc } from '@/components/campaign/tokenCard/stateTone';
+import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
@@ -33,9 +34,10 @@ import { TokenType, type Token } from '@/types';
 import type { AutomationMode } from '@/types/librarySources';
 import { cn } from '@/utils/cn';
 import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
+import { spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import type { CombatConsequence, CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatConsequence, CombatEventSent, CombatFollowUp, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey } from '@/utils/rules/effects/model';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
@@ -199,6 +201,57 @@ export function SavesCard({ event, busy = false, folded = false, onLater, onRoll
   );
 }
 
+/** An attack that hit and whose damage nobody has rolled yet: the GM may have the server roll it. */
+export function WaitingHitCard({ event, busy = false, onLater, onResolve }: GmCardProps & { onResolve: () => void }) {
+  const title = eventTitle(event);
+  const weapon = event.weapon?.name ?? 'An attack';
+  return (
+    <PromptCard
+      title={title}
+      icon={eventIcon(event)}
+      lead={<span className={CAP}><What>{weapon}</What> hit <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>.</span>}
+      note="Waiting for the damage."
+      primary={{ label: 'Resolve', onClick: onResolve, disabled: busy, soft: true }}
+      secondary={onLater && { label: 'Later', onClick: onLater }}
+      aria-label={`${title}, waiting for the damage`}
+      className={cn(PLACE, 'max-w-[36rem]')}
+    />
+  );
+}
+
+/** What a hit or a failed save causes besides (CombatFollowUp, the DM's alone), one row each: what Apply puts on, or what is only told. */
+function FollowUps({ event }: { event: CombatEventSent }) {
+  const rows = event.targets.flatMap((t) => (t.followUps ?? []).map((followUp, at) => ({
+    followUp, at, creature: gmName(t.creature), condition: t.consequences?.flatMap((c) => (c.followUp === at && c.kind === 'condition' ? [c.condition] : []))[0],
+  })));
+  if (rows.length === 0) return null;
+  return (
+    <ul className="border-t border-hairline pb-3" data-follow-ups="">
+      {rows.map(({ followUp, at, creature, condition }) => (
+        <StaticLibraryRow
+          key={`${creature}:${at}`}
+          slots={[]}
+          symbol={condition ? <StateDisc icon={condition} kind="harms" /> : <SymbolDisc ring={spellSymbol(null).ring} className="size-10">{followUp.from === 'feature' ? <Sparkles className="size-5" strokeWidth={1.75} /> : <Sword className="size-5" strokeWidth={1.75} />}</SymbolDisc>}
+          name={followUp.name}
+          parts={[
+            ...(event.targets.length > 1 ? [creature] : []),
+            ...(followUp.save ? [<DcPart save dc={followUp.save.dc} ability={abilityOf(followUp.save.ability)} />] : []),
+            ...[followUpDoes(followUp)].filter(Boolean),
+            ...(FOLLOW_UP_SAID[followUp.result] ? [FOLLOW_UP_SAID[followUp.result]] : []),
+            ...(followUp.notes ?? []),
+          ]}
+        />
+      ))}
+    </ul>
+  );
+}
+/** The server's words without the save its DcPart shows already (utils/hitFollowUps.ts wordsOf), as a part's first word. */
+function followUpDoes({ does, save }: CombatFollowUp): string {
+  const rest = save ? does.replace(/^.*? saving throw, DC \d+(: )?/, '') : does;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+const FOLLOW_UP_SAID: Partial<Record<CombatFollowUp['result'], string>> = { saved: 'Passed the save', immune: 'Immune', notFor: 'Does nothing to it' };
+
 /** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
 export function TargetList({ children }: { children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
@@ -289,7 +342,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
       note={note}
-      row={<TargetList><EventTargets className={ROWS} event={event} /></TargetList>}
+      row={<TargetList><EventTargets className={ROWS} event={event} /><FollowUps event={event} /></TargetList>}
       ruled
       primary={applied ? { label: 'Done', onClick: onDone } : { label: verb, onClick: onApply, disabled: busy }}
       secondary={applied || !onLater ? undefined : { label: 'Later', onClick: onLater, disabled: busy }}

@@ -17,7 +17,7 @@
  * A hit that waits for its damage (`awaitsDamage`) spends the same way: `damageWithAdditions` sends what is added to it
  * first, and the sheet spends its slots and uses only on an ok answer.
  *
- * Called by components/sheet/target/request.ts sendPress (castWithTargets); no screen calls either yet.
+ * Called by components/sheet/target/request.ts sendPress.
  */
 
 import type { CombatRequestAck } from '@/services/socket';

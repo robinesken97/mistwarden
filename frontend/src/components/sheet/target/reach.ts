@@ -50,9 +50,9 @@ export function actionReach(description: string): AttackReach | null {
   return { ...(reach && { reach: Number(reach[1]) }), ...(range && { range: { normal: Number(range[1]), long: Number(range[2] ?? range[1]) } }) };
 }
 
-/** The one area a creature's action names ("a 60-foot cone", "a 100-foot line that is 5 feet wide", "a 20-foot-radius sphere"); null for none, or several. */
+/** The one area a creature's action names ("a 60-foot cone", "a 100-foot line that is 5 feet wide", "a 20-foot-radius sphere", "a 20-foot-radius, 40-foot-high cylinder"); null for none, or several. */
 export function actionArea(description: string): SpellArea | null {
-  const found = [...description.matchAll(/\b(\d+)-foot(?:-radius)?[\s,-]+(cone|line|cube|sphere|cylinder)\b/gi)];
+  const found = [...description.matchAll(/\b(\d+)-foot(?:-radius)?[\s,-]+(?:\d+-foot-(?:high|tall)[\s,-]+)?(cone|line|cube|sphere|cylinder)\b/gi)];
   if (found.length !== 1) return null;
   const shape = found[0][2].toLowerCase() as SpellArea['shape'];
   const width = shape === 'line' ? /\b(\d+)\s+(?:feet|foot|ft\.?)\s+wide\b/i.exec(description) : null;

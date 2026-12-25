@@ -227,6 +227,37 @@ describe('the GM\'s cards', () => {
     expect(button('Apply 12 healing')).toBeEnabled();
   });
 
+  it('a hit that waits for its damage: who hit whom, Resolve has the server roll it, Later keeps it as one button', async () => {
+    store().eventArrived(event({ kind: 'attack', spell: undefined, damage: undefined, against: { kind: 'ac' }, weapon: { name: 'Bite' }, awaitsDamage: true, targets: [{ creature: creature('imp', 'Imp'), outcome: 'hit' }] as CombatTargetSent[] }));
+    gm();
+    const card = screen.getByRole('region', { name: 'Attack, waiting for the damage' });
+    expect(card).toHaveTextContent('Bite hit Imp.');
+    expect(card).toHaveTextContent('Waiting for the damage.');
+    await userEvent.click(button('Later'));
+    await userEvent.click(button('Attack waits for its damage'));
+    await userEvent.click(button('Resolve'));
+    expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
+  });
+
+  it('says what a hit brings besides, one row each, Apply putting it on and a told one bringing no button', async () => {
+    store().eventArrived(resolved({ targets: [{
+      creature: creature('imp', 'Imp'), outcome: 'fail', consequences: [{ kind: 'condition', condition: 'restrained', status: 'proposed', followUp: 0 }],
+      followUps: [
+        { name: 'Net', from: 'action', result: 'takes', does: 'Strength saving throw, DC 11: Restrained', save: { ability: 'str', dc: 11 } },
+        { name: 'Grapple', from: 'action', result: 'byHand', does: 'takes a reaction' },
+      ],
+    }] as CombatTargetSent[] }));
+    gm();
+    const rows = document.querySelector<HTMLElement>('[data-follow-ups]')!;
+    // The DC and the ability stand once, in their own part.
+    expect(rows).not.toHaveTextContent('saving throw');
+    expect(rows).toHaveTextContent(/DC 11.*STR.*Restrained/i);
+    expect(rows).toHaveTextContent('GrappleTakes a reaction');
+    expect(within(rows).queryByRole('button')).toBeNull();
+    await userEvent.click(button('Apply Restrained'));
+    expect(socket.applyCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
+  });
+
   it('Later puts a result away as one button that brings it back', async () => {
     store().eventArrived(resolved());
     gm();

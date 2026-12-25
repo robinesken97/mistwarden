@@ -6,7 +6,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
+import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles, Grid3x3 } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap, CreateMapRequest } from '@/types';
@@ -337,7 +337,7 @@ export default function CreateMapModal({
   );
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title={start === 'drawing' ? 'Blank scene' : 'Create scene'} subtitle={campaignName} icon={MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : (start === 'drawing' ? 'Blank scene' : 'Create scene')} subtitle={aligning ? undefined : campaignName} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}

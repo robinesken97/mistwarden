@@ -17,7 +17,7 @@
 // ============================================
 
 import { useEffect, useRef } from 'react';
-import { Ghost, Info, Layers, Pencil, Ruler, Sparkles, Zap } from 'lucide-react';
+import { Ghost, Info, Layers, Pencil, Ruler, Sparkles, Zap, BrickWall, CloudFog, Lightbulb } from 'lucide-react';
 import { api } from '@/services/api';
 import { AiHelpPanel } from '@/components/ai/AiHelp';
 import SessionSummaryHelp from '@/components/ai/SessionSummaryHelp';
@@ -70,7 +70,7 @@ function Rail() {
   const ic = (i: typeof Zap) => (OLD ? undefined : i);
   return (
     <div className="flex max-w-[48rem] flex-wrap items-start gap-u24">
-      <RailCard title="DM tools" icon={ic(Layers)} onClose={noop} tabs={<CardTabs label="DM tools" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls', count: 4 }, { value: 'lights', label: 'Lights' }]} />}>
+      <RailCard title="DM tools" icon={ic(Layers)} onClose={noop} tabs={<CardTabs label="DM tools" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall, count: 4 }, { value: 'lights', label: 'Lights', icon: Lightbulb }]} />}>
         <p className="text-sm text-ink-muted">Reveal and hide the map.</p>
       </RailCard>
       <RailCard title="Draw" icon={ic(Pencil)} label="Drawing tools" closeLabel="Put the drawing tools away" onClose={noop}><p className="text-sm text-ink-muted">Pick a pen.</p></RailCard>

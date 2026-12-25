@@ -36,14 +36,14 @@ export interface RollTable {
   optionalRules?: OptionalRules;
 }
 
-/** The table, for the character's token on the map on screen; null without a campaign, a map or that token. */
-export function useRollTable(characterId: string | undefined): RollTable | null {
+/** The table, for the character's token (or `tokenId`, a creature's) on the map on screen; null without a campaign, a map or that token. */
+export function useRollTable(characterId: string | undefined, tokenId?: string): RollTable | null {
   const campaignContext = useOptionalCampaign();
   const viewedMap = campaignContext?.viewedMap ?? null;
   const tokens = useTokenList();
   const effects = useGameStore((s) => s.effects);
-  if (!characterId || !viewedMap) return null;
-  const attacker = tokens.find((t) => t.characterId === characterId && (t.layer ?? 'token') === 'token');
+  if (!(characterId || tokenId) || !viewedMap) return null;
+  const attacker = tokens.find((t) => (tokenId ? t.id === tokenId : t.characterId === characterId && (t.layer ?? 'token') === 'token'));
   if (!attacker) return null;
   // shortcut: the walls are the map's as it was loaded; a wall drawn since counts once the map is read again.
   return { attacker, map: { ...viewedMap, tokens }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };

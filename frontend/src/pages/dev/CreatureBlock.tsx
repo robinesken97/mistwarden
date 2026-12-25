@@ -1,11 +1,18 @@
 // Added for Mistwarden on 2026-12-25.
 // Dev page: a creature's stat block card with SRD 5.1 creatures, the content of nacht/skizzen/karte and statblock-5.
 //   /dev/creature?c=bandit|dragon|vampire&form=mist&fight=1&tab=Info|Effects&spent=1&sketch=1
+//   &aim=choice|result: on a map, its first attack pressed (result: at the Cleric too), the bar at the block's foot
 import { useEffect, useState } from 'react';
 import { GameSystem, TokenDisposition, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import StatBlockCards from '@/components/campaign/map/StatBlockCards';
+import CreatureBar from '@/components/campaign/map/creature/CreatureBar';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { pressTarget } from '@/stores/targetStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import TargetFoot from '@/components/campaign/TargetFoot';
+import { TABLE_CARD } from '@/constants/layout';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
@@ -15,7 +22,11 @@ import { CAMPAIGN_ID, noop, token, useWide } from './panelHarness';
 const QUERY = new URLSearchParams(location.search);
 // The library creature behind the token: its description and source, as the Info tab reads them.
 api.getCreature = async () => ({ source: 'srd', statBlock: {} }) as never;
-const CAMPAIGN = { campaign: { id: CAMPAIGN_ID, automation: { movement: 'auto' } }, userRole: 'GM' } as unknown as React.ContextType<typeof CampaignContext>;
+const AIM = QUERY.get('aim');
+const CAMPAIGN = {
+  campaign: { id: CAMPAIGN_ID, gameSystem: GameSystem.FIFTH_EDITION, automation: { movement: 'auto', ...(AIM && { attackDamage: 'auto' }) } }, userRole: 'GM',
+  ...(AIM && { viewedMap: { id: 'map', gridSize: 50, width: 1000, height: 1000 } }),
+} as unknown as React.ContextType<typeof CampaignContext>;
 
 const BANDIT = {
   creatureType: 'Medium humanoid (any race)', challengeRating: '1/8', alignment: 'Any non-lawful alignment', xp: 25,
@@ -93,6 +104,8 @@ function dragonView() {
   };
 }
 
+const headSlot = (el: HTMLDivElement | null) => useTableChrome.setState({ noticeHeadSlot: el });
+
 export default function CreatureBlock() {
   const wide = useWide();
   useState(() => {
@@ -103,20 +116,43 @@ export default function CreatureBlock() {
       creatureTemplateId: 'srd',
       hp: dragon ? { current: 119, max: 195, temp: 0 } : vampire ? { current: 96, max: 144, temp: 0 } : { current: 11, max: 11, temp: 0 },
     });
-    useGameStore.setState({ tokens: { c: t }, tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
+    const cleric: Token = token('pc', 'Cleric', TokenType.PLAYER, TokenDisposition.FRIENDLY, { position: { x: t.position.x + t.size.width, y: t.position.y } });
+    useGameStore.setState({ tokens: AIM ? { c: t, pc: cleric } : { c: t }, ...(AIM && { tokenOrder: ['c', 'pc'] }), tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
     useStatBlockCards.setState({ slots: 2, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });
     return null;
   });
   useEffect(() => {
     const tab = QUERY.get('tab');
     if (tab) setTimeout(() => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes(tab))?.click(), 100);
+    if (AIM) setTimeout(() => {
+      const attack = QUERY.get('c') === 'dragon' ? 'Bite' : 'Scimitar';
+      [...document.querySelectorAll('[data-row-item]')].find((row) => row.textContent?.includes(attack))?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click();
+      if (AIM !== 'result') return;
+      setTimeout(() => {
+        pressTarget('pc');
+        setTimeout(() => useCombatEvents.setState({ events: { e1: {
+          id: 'e1', kind: 'attack', stage: 'resolved', groupId: null, actor: { tokenId: 'c', mapId: 'map', name: 'Bandit' }, against: { kind: 'ac' },
+          round: 1, turn: null, secret: false, createdAt: '2026-12-25T20:00:00.000Z', weapon: { name: 'Scimitar' }, roll: { rollId: 'hit', total: 17, face: 14 },
+          damage: { rollId: 'dmg', total: 5, parts: [{ amount: 5, type: 'slashing' }] },
+          targets: [{ creature: { tokenId: 'pc', mapId: 'map', name: 'Cleric' }, outcome: 'hit', damage: { amount: 5, applied: false, defenses: [] } }],
+        } as never } }), 100);
+      }, 100);
+    }, 400);
   }, []);
   return (
     <ToastProvider>
       <CampaignContext.Provider value={CAMPAIGN}>
-      <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, getCreature: async () => ({ ok: true, creature: dragonView() }) }, joinedEpoch: 0 } as never}>
+      <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, requestCombat: async () => ({ ok: true, eventId: 'e1' }), getCreature: async () => ({ ok: true, creature: dragonView() }) }, joinedEpoch: 0 } as never}>
         <div className="relative h-screen overflow-hidden bg-canvas">
           <StatBlockCards phone={!wide} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={noop} />
+          {AIM && <CreatureBar />}
+          {/* A phone's head and the bar over its tabs, where DesktopTable has them. */}
+          {AIM && !wide && (
+            <div className="absolute inset-x-2 bottom-2 flex flex-col gap-2">
+              <div ref={headSlot} />
+              <TargetFoot className={`${TABLE_CARD} overflow-hidden`} />
+            </div>
+          )}
         </div>
       </WebSocketContext.Provider>
       </CampaignContext.Provider>

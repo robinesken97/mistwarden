@@ -3,7 +3,7 @@
 // The combat event cards at the table, in the table notices' place (TableNotice), read from stores/combatEventsStore:
 // - CombatSavePrompts: the saves asked of this member's creatures (combat.save.prompt), on the table page and on a character's play page.
 // - GmCombatCards: the events that wait for the GM, one at a time: a result to apply, an applied one whose effect was not set, the saves
-//   still to come. Later puts a card away; with every card put away one button says what waits and brings them back.
+//   still to come, a hit whose damage nobody has rolled. Later puts a card away; with every card put away one button says what waits and brings them back.
 // The server decides who may answer and what is already answered; its refusal is said by the socket's `error` listeners (TableRefusals), never
 // here (the play page has no such listener and passes onRefused). After a reload or a rejoin the server sends what is open again, so an answered prompt does not come back.
 // ============================================
@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
-import { eventTitle, notSet, ResultCard, SavePromptCard, SavesCard } from '@/components/campaign/combat/CombatCards';
+import { eventTitle, notSet, ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
 import Button from '@/components/ui/Button';
 import { useSheetOf } from '@/hooks/useSheetOf';
 import { allEvents, eventsAwaitingApply, eventsInProgress, promptKey, targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
@@ -92,7 +92,8 @@ export function GmCombatCards({ socket, automation }: Props) {
   const refused = allEvents(slice).filter((e) => e.stage === 'applied' && !closed.includes(e.id) && notSet(e).size > 0);
   // shortcut: an attack whose reaction cards a server restart dropped has no card here (it would flash before each reaction card), and nothing else resolves it: the GM's Next does not skip it either (it only sees the cards in memory). Resolving such an event on the GM's reload is not built.
   const saving = eventsInProgress(slice).filter((e) => e.targets.some((t) => t.pending));
-  const cards = [...results, ...refused, ...saving];
+  const waiting = eventsInProgress(slice).filter((e) => e.awaitsDamage && e.stage === 'rolled' && !saving.includes(e));
+  const cards = [...results, ...refused, ...saving, ...waiting];
   if (cards.length === 0) return null;
 
   const act = async (work: Promise<DoneAck>) => {
@@ -105,7 +106,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   const event = cards.find((e) => !later.has(keyOf(e)));
   if (!event) {
     const toApply = results.length;
-    const words = cards.length === 1 ? `${eventTitle(cards[0])} waits for ${toApply ? 'your Apply' : 'saves'}` : `${cards.length} results and saves wait`;
+    const words = cards.length === 1 ? `${eventTitle(cards[0])} waits for ${toApply ? 'your Apply' : waiting.length ? 'its damage' : 'saves'}` : `${cards.length} results and saves wait`;
     return <TableNotice data-combat-waiting><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice>;
   }
   const putAway = () => setLater(new Set(later).add(keyOf(event)));
@@ -118,6 +119,7 @@ export function GmCombatCards({ socket, automation }: Props) {
     <TableNotice key={keyOf(event)} data-combat-card>
       {event.stage === 'resolved' || event.stage === 'applied'
         ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={close} onLater={putAway} />
+        : waiting.includes(event) ? <WaitingHitCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))} />
         : (
           <SavesCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))}
             onRoll={(tokenId) => void act(socket.answerSave({ eventId: event.id, tokenId, choice: 'roll' }))} />

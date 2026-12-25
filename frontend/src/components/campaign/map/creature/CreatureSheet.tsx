@@ -40,6 +40,8 @@ import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import { useCreatureParts } from '../creatureParts';
+import { CreatureFoot } from './CreatureBar';
+import { useCreatureAim } from './useCreatureAim';
 import BlockTab from './BlockTab';
 import InfoTab from './InfoTab';
 import { ABILITY_OF, immuneTypes, initiativeBonus, speedFacts, typeParts } from './model';
@@ -103,6 +105,7 @@ function CreatureTurn({ token }: { token: Token }) {
 export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, buttons, square, onApply, grip }: Props) {
   const [tab, setTab] = useState<Tab>('block');
   const creature = useCreatureParts(token, gameSystem);
+  const aim = useCreatureAim(token.id);
   const effects = useEffectsOfToken(token);
   const socket = useOptionalWebSocket()?.socket;
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === token.id) : undefined));
@@ -200,7 +203,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       <HeadTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
         {tab === 'block' && (
-          <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll}
+          <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} aim={aim}
             // As the character sheet: buttons in a fight, else the one line to read.
             standard={combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
         )}
@@ -221,6 +224,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
           </>
         )}
       </div>
+      <CreatureFoot tokenId={token.id} />
       {tip && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
     </div>
   );

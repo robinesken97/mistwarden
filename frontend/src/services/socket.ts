@@ -101,7 +101,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -706,10 +706,10 @@ class SocketClient {
    * answer, or with a refusal saying `noAnswer` when none comes in time, or
    * at once with no connection.
    */
-  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string; local?: true }> {
+  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string; local?: true; unsent?: true }> {
     const socket = this.socket;
     // `local`: this refusal is not the server's (no connection, no answer), so a caller may offer a retry.
-    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server', local: true });
+    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server', local: true, unsent: true });
     return new Promise((resolve) => {
       const answered = (err: Error | null, answer?: T) => resolve(err || !answer ? { ok: false, error: noAnswer, local: true } : answer);
       if (data === undefined) socket.timeout(timeoutMs).emit(event, answered);
