@@ -30,3 +30,9 @@ export const InitiativeEndTurnSchema = z.object({
   skipCards: z.boolean().optional(),
 }).strict();
 export type InitiativeEndTurn = z.infer<typeof InitiativeEndTurnSchema>;
+
+/** `initiative.lair.set`: the GM says that a creature of the order is in its lair, or is not (services/lairTurn.ts). */
+export const InitiativeLairSetSchema = z.object({ tokenId: id, inLair: z.boolean() }).strict();
+
+/** `initiative.lair.use`: the lair action used on count 20, in the GM's words: an import keeps a lair's actions as one text without names. */
+export const InitiativeLairUseSchema = z.object({ tokenId: id, action: z.string().trim().min(1).max(200) }).strict();

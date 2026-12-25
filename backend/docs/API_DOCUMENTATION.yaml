@@ -5133,7 +5133,9 @@ paths:
         Pass the turn as the socket's `initiative.next` does (GM only); after the
         last combatant a new round begins at the top. REST and the socket act on
         the same order, so turns passed either way follow each other. 409 when
-        combat is not active.
+        combat is not active. Where a creature marked as in its lair may act on
+        initiative count 20 first, the turn is held instead: the state answered
+        has `lairStop` and a new `turnId`, and the next request passes the turn.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: nextInitiativeTurn
@@ -20156,6 +20158,27 @@ components:
         active: { type: boolean }
         round: { type: integer }
         currentTokenId: { type: string, nullable: true, description: The acting combatant's token. }
+        turnId: { type: string, description: "The id a request to pass the turn names; to a GM the stop's while the turn is held at initiative count 20." }
+        lairs:
+          type: object
+          description: GM only. The creatures marked as in their lair, by token id, each with the lair actions marked as used.
+          additionalProperties:
+            type: object
+            properties:
+              used:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    round: { type: integer }
+                    action: { type: string }
+        lairStop:
+          type: object
+          description: GM only. The turn is held at initiative count 20 of `round`; the next pass goes on.
+          properties:
+            turnId: { type: string }
+            round: { type: integer }
+            ofTurn: { type: string, description: The turn's own id. }
         combatants:
           type: array
           description: Highest initiative first, the unrolled last.
