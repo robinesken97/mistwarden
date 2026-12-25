@@ -826,7 +826,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.form.view` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `character.form.options` | 5 a second | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide` | 50 a second, each | `error` once; through the acknowledgement when there is one |
-| `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `check.roll`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
@@ -1472,6 +1472,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `character.hp.temporary` | GM, or the character's owner, never a spectator | CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit points in place of any it has. |
 | `character.hp.update` | GM, or the character's owner, never a spectator | — |
 | `chat.message` | Any member | User sends chat message. |
+| `check.roll` | GM and players | a skill check for a token, rolled on the server for its player or the DM; for Perception, `targetTokenId` counts the light on that token's square (CheckRollSchema); answered with `total`, `rollId`, `mode` and `reasons`. |
 | `combat.apply` | GM only | the GM accepts a resolved event: its damage goes on (CombatEventIdSchema). |
 | `combat.damage` | GM and players | the damage of a hit that stopped before it (`stopAfterHit`), with what is added to it, by the actor's player or the GM; answered once (CombatDamageAnswerSchema). |
 | `combat.request` | GM and players | an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); answered `{ ok, eventId, groupId }`. |
@@ -1541,7 +1542,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |
 | `spirit_layer.token.toggle` | GM only | GM toggles visibility of a specific token. |
 | `stealth.clear` | GM and players | a token hides no longer: its total is forgotten, by its player or the DM; the DM without `tokenId` clears every one (StealthClearSchema). |
-| `stealth.compare` | GM only | each hidden token's total against the passive Perception of every opponent on the map shown (PerceptionSchema); only answers. |
+| `stealth.compare` | GM only | each hidden token's total against the passive Perception of every opponent on the map shown, the light on it as that opponent sees it counted (PerceptionSchema); only answers. |
 | `stealth.roll` | GM and players | a token's Dexterity (Stealth) check, rolled on the server for its player or the DM, always secret, and its total kept for the comparison (StealthRollSchema); answered with `total` and `rollId`. |
 | `surprise.suggest` | GM only | the combatants that notice no opponent, as `initiative.start` takes them in `surprised`, and those whose passive Perception is unknown (PerceptionSchema); only answers. |
 | `time.pass` | GM only | the GM lets time pass outside a fight. |

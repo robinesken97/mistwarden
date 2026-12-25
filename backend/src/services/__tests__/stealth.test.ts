@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The numbers of hiding and surprise (services/stealth.ts), without a database. */
 
-import { blockPassive, blockStealth, notices, opposed, passivePerception, sensesPassive, stealthSide, surprisedOf, type Side, type Watcher } from '../stealth';
+import { blockPassive, blockSenses, blockSkill, notices, opposed, passivePerception, sensesPassive, stealthSide, surprisedOf, type Side, type Watcher } from '../stealth';
 import { withD20Floor } from '../dice';
 import { rollDice } from '../../utils/dice-parser';
 import type { Effect } from '../../utils/rules/effects/model';
@@ -31,6 +31,8 @@ describe('noticing', () => {
     expect(notices({ score: null, unaware: true }, 1)).toBe(false);
   });
 });
+
+const blockStealth = (statBlock: unknown) => blockSkill(statBlock, { key: 'stealth', ability: 'dex' });
 
 describe('a stat block', () => {
   it.each([

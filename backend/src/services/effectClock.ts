@@ -345,8 +345,9 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
  * dice effects add, and where `conditionsOnRolls` is auto the advantage or disadvantage of conditions, effects, exhaustion
  * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects and conditions only the GM knows of do not count,
  * unless `hiddenToo`: a roll the GMs alone read. `floor` is the least its d20 counts as (Reliable Talent), for rollForMember.
+ * `more`: reasons only the caller knows of (the light on what is looked at), weighed with the others; `ruled` is what came of them all, absent where nothing counts.
  */
-export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false): Promise<{ expression: string; floor?: D20Floor }> {
+export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = []): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult }> {
   const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
   if (!picked) return { expression };
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
@@ -364,13 +365,14 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
   const conditions = sheet ? sheet.conditions : (token.conditions ?? []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
   const strength = sheet?.stats?.strength?.score;
-  const { mode, modifier } = rollModeFor({
+  const ruled = rollModeFor({
     kind: 'check', ability: abilityName(ability), conditions: Array.isArray(conditions) ? conditions : [], exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
     chosenMode: /kh/i.test(picked) ? 'advantage' : /kl/i.test(picked) ? 'disadvantage' : 'normal',
     heavyLoad: !!sheet && !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
-    extra: reasons,
+    extra: [...reasons, ...more],
   });
-  return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor };
+  const { mode, modifier } = ruled;
+  return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor, ruled };
 }
 
 /**

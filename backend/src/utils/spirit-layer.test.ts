@@ -6,7 +6,8 @@
  * raycasting visibility polygon (or tokens controlled by the player themselves).
  */
 
-import { filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap } from './spirit-layer';
+import { filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
+import { darknessOutlines } from './areaGeometry';
 import type { WallSegment } from '../types/walls';
 import type { Map as MapRow } from '@prisma/client';
 
@@ -679,5 +680,52 @@ describe('carried lights', () => {
     const bearer = { ...makeToken('bearer', 12, 10, 'user2'), light: torch };
     const sight = playerSightOnLitMap([viewer, bearer], 'user1', corner, { ...FRAME, width: W, height: H }, [], false);
     expect(sight.seesToken(bearer)).toBe(false);
+  });
+});
+
+describe('tokenSightOnLitMap: how one creature sees one place', () => {
+  // 10×10 squares of 100 px; the viewer stands on (1, 5), the place is the centre of (6, 5): five squares off.
+  const viewer = (extra: object = {}) => ({ ...makeToken('goblin', 1, 5), ...extra });
+  const place = { x: 650, y: 450 };
+  const lamp = (brightRadius: number, dimRadius: number) => [{ id: 'l', x: 750, y: 450, brightRadius, dimRadius, enabled: true }];
+  const wall = [makeWall('w', 400, 0, 400, 1000)];
+  const darkness = { ...FRAME, magicalDarkness: darknessOutlines([{ shape: 'circle', effect: 'magicalDarkness', audience: 'ALL', anchorX: 650, anchorY: 450, sizeFt: 10, widthFt: 5, angle: 0, exact: true }], { ...FRAME, feetPerSquare: 5, coneRule: 'width-equals-distance' }) };
+  type Setup = { eyes?: object; others?: Array<ReturnType<typeof makeToken> & { light?: object }>; walls?: WallSegment[]; map?: Parameters<typeof tokenSightOnLitMap>[3]; lights?: unknown; global?: boolean };
+  const seen = ({ eyes, others = [], walls = NO_WALLS, map = FRAME, lights = [], global = false }: Setup) =>
+    tokenSightOnLitMap(viewer(eyes), [viewer(eyes), ...others] as never, walls, map, lights, global)(place);
+  const torch = (id: string, x: number) => ({ ...makeToken(id, x, 5), light: { enabled: true, brightRadius: 0, dimRadius: 2 } });
+
+  it.each<[string, Setup, string]>([
+    ['no light is darkness', {}, 'dark'],
+    ['a dim light', { lights: lamp(0, 3) }, 'dim'],
+    ['a bright light', { lights: lamp(2, 4) }, 'clear'],
+    ['Global light', { global: true }, 'clear'],
+    ['darkvision sees darkness as dim light', { eyes: { sightRadius: 12 } }, 'dim'],
+    ['darkvision sees dim light as bright', { eyes: { sightRadius: 12 }, lights: lamp(0, 3) }, 'clear'],
+    ['darkvision too short', { eyes: { sightRadius: 4 }, lights: lamp(0, 3) }, 'dim'],
+    ['a carried light', { others: [torch('bearer', 7)] }, 'dim'],
+    ['an area\'s light', { map: { ...FRAME, areaLights: lamp(0, 3) } as never }, 'dim'],
+    ['a wall in between, though the place is lit', { walls: wall, lights: lamp(2, 4) }, 'blocked'],
+    ['a wall in between and no light', { walls: wall }, 'blocked'],
+    ['magical darkness, whatever light', { map: darkness, global: true, lights: lamp(2, 4) }, 'dark'],
+    ['magical darkness against darkvision', { map: darkness, eyes: { sightRadius: 12 } }, 'dark'],
+    ['truesight in darkness', { eyes: { truesightRadius: 6 } }, 'clear'],
+    ['truesight in dim light and magical darkness', { eyes: { truesightRadius: 6 }, map: darkness, lights: lamp(0, 3) }, 'clear'],
+    ['truesight too short', { eyes: { truesightRadius: 4 } }, 'dark'],
+    ['truesight behind a wall', { eyes: { truesightRadius: 6 }, walls: wall }, 'blocked'],
+    ['blindsight in darkness', { eyes: { blindsightRadius: 6 } }, 'clear'],
+    ['blindsight behind a wall', { eyes: { blindsightRadius: 6 }, walls: wall }, 'clear'],
+    ['blindsight too short', { eyes: { blindsightRadius: 4 }, lights: lamp(0, 3) }, 'dim'],
+    ['a token its player does not look through', { eyes: { visionEnabled: false }, lights: lamp(0, 3) }, 'dim'],
+  ])('%s', (_name, setup, expected) => { expect(seen(setup)).toBe(expected); });
+
+  it('is the viewer\'s own: another token of the same player with darkvision does not help', () => {
+    expect(seen({ eyes: { controlledBy: 'user1' }, others: [makeToken('elf', 5, 5, 'user1', 12)] })).toBe('dark');
+  });
+
+  it('judges the viewer\'s own square by its light', () => {
+    const own = { x: 150, y: 450 };
+    expect(tokenSightOnLitMap(viewer() as never, [], NO_WALLS, FRAME, [], false)(own)).toBe('dark');
+    expect(tokenSightOnLitMap(viewer() as never, [], NO_WALLS, FRAME, [{ id: 'l', x: 250, y: 450, brightRadius: 0, dimRadius: 2, enabled: true }], false)(own)).toBe('dim');
   });
 });

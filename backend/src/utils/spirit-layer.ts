@@ -3,7 +3,7 @@ import { createHash } from 'crypto';
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
-import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from './visibilityRule';
+import { isSeenToken, carriedLightCounts, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
 import { darknessTest, type AreaLight, type AreaOutline } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
@@ -521,41 +521,12 @@ export interface PlayerSight {
  */
 export type SightFrame = GridFrame & { magicalDarkness?: readonly AreaOutline[]; areaLights?: readonly AreaLight[] };
 
-/**
- * The sight `filterTokensByLighting` applies, kept so it can be asked again:
- * the line-of-sight polygons are the expensive part, and a drag tests sixty
- * positions a second against the same ones. `tokens` are the tokens the
- * player may have at all (`filterTokensByRole`); the ones they control are
- * the viewers.
- */
-export function playerSightOnLitMap(
-  tokens: Token[],
-  playerUserId: string | undefined,
-  walls: unknown,
-  map: SightFrame,
-  lights: unknown,
-  globalIllumination: boolean
-): PlayerSight {
+/** What these tokens look through on a map, and the lights that count for them: the geometry playerSightOnLitMap and tokenSightOnLitMap share. */
+function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown) {
   const { width: mapWidth, height: mapHeight, gridSize } = map;
   const wallSegs = (Array.isArray(walls) ? walls : []) as unknown as WallSegment[];
   const lightSources = (Array.isArray(lights) ? lights : []) as unknown as LightSource[];
   const enabledLights = lightSources.filter((l) => l.enabled);
-
-  // Find all tokens controlled by this player. Nobody's viewpoint matches
-  // nothing, not the tokens that carry no controller at all. A token whose
-  // vision the GM turned off (a familiar, a mount, someone unconscious) is
-  // theirs but looks through nothing.
-  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId && t.visionEnabled !== false) : [];
-
-  // Nobody on the map to look through: nothing is seen, so nothing is sent
-  // but the player's own tokens. Lights deliberately do not help here — a
-  // light is not a viewer, and a token-less player receiving every visible
-  // token was a position leak.
-  if (myTokens.length === 0) {
-    return { seesToken: (t) => !!playerUserId && t.controlledBy === playerUserId, seesPoint: () => false };
-  }
-
-  const startMs = Date.now();
   const mapWidthPx = mapWidth * gridSize;
   const mapHeightPx = mapHeight * gridSize;
 
@@ -569,7 +540,7 @@ export function playerSightOnLitMap(
    * than baked into the polygon, and the polygon answers only "is there a wall
    * in the way".
    */
-  const viewers: Viewer[] = myTokens.map((t) => {
+  const viewers: Viewer[] = looking.map((t) => {
     // Token grid coords use Y=0 at bottom (VTT standard); wall pixel coords use
     // Y=0 at top. tokenCentre puts both in the same pixel space, at the point
     // the client draws sight from.
@@ -606,16 +577,49 @@ export function playerSightOnLitMap(
     if (t.light?.enabled !== true) continue;
     const at = tokenCentre(t, map);
     // "Own" as the client counts it: a bearer that looks through something.
-    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside, hiddenByInvisibility(t))) continue;
+    if (!carriedLightCounts(looking.includes(t), at, viewers, inside, hiddenByInvisibility(t))) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
   // Lights spell areas shed: at a place of their own, so every viewer counts them as a map light.
   for (const l of map.areaLights ?? []) carriedLits.push(litOf(l, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
+  return { viewers, lits, inside, dark };
+}
 
+/**
+ * The sight `filterTokensByLighting` applies, kept so it can be asked again:
+ * the line-of-sight polygons are the expensive part, and a drag tests sixty
+ * positions a second against the same ones. `tokens` are the tokens the
+ * player may have at all (`filterTokensByRole`); the ones they control are
+ * the viewers.
+ */
+export function playerSightOnLitMap(
+  tokens: Token[],
+  playerUserId: string | undefined,
+  walls: unknown,
+  map: SightFrame,
+  lights: unknown,
+  globalIllumination: boolean
+): PlayerSight {
+  // Find all tokens controlled by this player. Nobody's viewpoint matches
+  // nothing, not the tokens that carry no controller at all. A token whose
+  // vision the GM turned off (a familiar, a mount, someone unconscious) is
+  // theirs but looks through nothing.
+  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId && t.visionEnabled !== false) : [];
+
+  // Nobody on the map to look through: nothing is seen, so nothing is sent
+  // but the player's own tokens. Lights deliberately do not help here — a
+  // light is not a viewer, and a token-less player receiving every visible
+  // token was a position leak.
+  if (myTokens.length === 0) {
+    return { seesToken: (t) => !!playerUserId && t.controlledBy === playerUserId, seesPoint: () => false };
+  }
+
+  const startMs = Date.now();
+  const { viewers, lits, inside, dark } = sightScene(myTokens, tokens, walls, map, lights);
   const elapsed = Date.now() - startMs;
   if (elapsed > 50) {
-    logger.warn(`[lighting] filterTokensByLighting took ${elapsed}ms for userId=${playerUserId} (${myTokens.length} tokens, ${enabledLights.length} lights)`);
+    logger.warn(`[lighting] filterTokensByLighting took ${elapsed}ms for userId=${playerUserId} (${myTokens.length} tokens, ${lits.length} lights)`);
   }
 
   // The rule itself lives in visibilityRule.ts, shared byte for byte with the
@@ -639,6 +643,34 @@ export function playerSightOnLitMap(
       const d = Math.hypot(dx, dy) || 1;
       return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, false, [v], lits, globalIllumination, inside, dark);
     }),
+  };
+}
+
+/**
+ * How well one creature makes out a place (SRD 5.1, Vision and Light): `clear`; `dim`, lightly obscured to it; `dark`, heavily
+ * obscured, for want of light it can use or by magical darkness; `blocked`, a wall in between, which says nothing of the light there.
+ */
+export type PlaceSeen = 'clear' | 'dim' | 'dark' | 'blocked';
+
+/**
+ * How ONE token, a DM's creature too, sees places on a lit map: the rule, the walls and the lights of playerSightOnLitMap, asked of
+ * this viewer alone, since several are pooled. Its line of sight is worked out once and asked many times. `tokens` are those whose
+ * carried lights may count. Whether its player looks through it (`visionEnabled`) is not asked.
+ *
+ * Darkvision is in the answer (darkness is `dim`, dim light `clear`). A place within its blindsight, or within its truesight and in
+ * sight, is `clear`: the rule gives it as dim however dark it is, but neither sense is hindered by light. The viewer's own square is
+ * judged as any other: that it always counts as dim on the map is for drawing where you stand.
+ */
+export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean): (place: RulePoint) => PlaceSeen {
+  const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights);
+  const looking: Viewer = { ...own, selfPx: -1 };
+  return (place) => {
+    const away = Math.hypot(place.x - looking.cx, place.y - looking.cy);
+    if (looking.blindsightPx && away <= looking.blindsightPx) return 'clear';
+    if (!inside(place, looking.sight)) return 'blocked';
+    if (looking.truesightPx && away <= looking.truesightPx) return 'clear';
+    const tier = tierAt(place, [looking], lits, globalIllumination, inside, dark);
+    return tier === 'bright' ? 'clear' : tier;
   };
 }
 
