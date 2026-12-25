@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (more shapes of text in a book import)
+- A creature whose hit points, challenge or Armor Class are a sentence is imported with the sentence among its traits and no number; the check names it. One without actions or hit points, and a spell without classes, is named too.
+- Read as they are printed: names ending in "?" or "!" or with a comma, "Juggler Actions" as ordinary actions, a bonus action with its options, "Reaction" in the singular, challenge and proficiency bonus on one line, lore above the size line, and an object with its fields on one line.
+- A line `**Feat: Name**` with its prerequisite below is that feat, also in a file of other things. A species is read from a list of traits without a "... Traits" heading, a subrace from "... Subraces" or "have the ... traits plus the traits below", and a size from the height where none is named.
+- A species under a plural heading ("Glimmers" over "Glimmer Traits") is stored under the singular. A book imported before keeps its entry of the plural name beside it until that is deleted.
+- A species with an overlong description is no longer refused: the text next to its traits is kept, and the check says so.
+
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
 
