@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (class features up to 10th level)
+- **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
+- **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
+- **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
+
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
 

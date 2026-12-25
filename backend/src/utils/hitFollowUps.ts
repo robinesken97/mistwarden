@@ -196,8 +196,9 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
         const again = dcOf(h.action.save.dc, sheet, applied === true);
         return again === null ? [] : [{ ...h, action: { ...h.action, save: { ...h.action.save, dc: again } } }];
       });
+      const unnamed = conditions.length === 0 && a.modifiers.some((m) => m.kind === 'noReactions') ? 'No reactions' : null;
       const effect: Effect = {
-        name: conditions.length === 0 && a.modifiers.some((m) => m.kind === 'noReactions') ? 'No reactions' : followUpEffectName(conditions), source: followUpEffectSource(conditions), modifiers: a.modifiers,
+        name: unnamed ?? followUpEffectName(conditions), source: unnamed ? { kind: 'condition', name: unnamed } : followUpEffectSource(conditions), modifiers: a.modifiers,
         duration: t.duration ?? { until: 'manual' }, ...(hooks.length > 0 && { hooks }), tone: 'harmful', ...(t.escape && { escape: t.escape }),
       };
       const plan = { ...base, ...save, effect };

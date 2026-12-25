@@ -528,9 +528,9 @@ export type ReactionHook = ReactionNeeds & (
  * Of the holder's own: `ignoreDisengage`, Disengage does not protect from them; `onEnter`, one also where a creature comes into
  * the reach of a melee weapon with this property in use; `spell`, in place of the attack a spell with a casting time of 1 action
  * that targets that creature alone. Of others' against the holder: `notFromAttacked`, none from a creature it made a melee attack
- * against this turn. What a hit of one does is a `trigger` with `opportunity`.
+ * against this turn; `hindered`, they are made with disadvantage (Escape the Horde). What a hit of one does is a `trigger` with `opportunity`.
  */
-export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty } | { do: 'spell' } | { do: 'notFromAttacked' };
+export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty } | { do: 'spell' } | { do: 'notFromAttacked' } | { do: 'hindered' };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }

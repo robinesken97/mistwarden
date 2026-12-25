@@ -212,9 +212,13 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Survivor', source: { kind: 'feature', name: 'Survivor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', amount: { sum: [5, { ability: 'con' }] }, atMostHalf: true } }] }],
   },
   // Steel Will (Defensive Tactics, Hunter, 7th level): "advantage on saving throws against being frightened". Listed as "Defensive Tactics: Steel Will".
-  // Escape the Horde and Multiattack Defense have no entry: the model knows no opportunity attack nor an attacker's earlier hit.
+  // Multiattack Defense has no entry: the model knows no attacker's earlier hit.
   'subclass:hunter:steel will': {
     effects: [{ name: 'Steel Will', source: { kind: 'feature', name: 'Steel Will' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsFrightened'] }] }],
+  },
+  // Escape the Horde (Defensive Tactics, Hunter, 7th level): "Opportunity attacks against you are made with disadvantage." Listed as Steel Will is.
+  'subclass:hunter:escape the horde': {
+    effects: [{ name: 'Escape the Horde', source: { kind: 'feature', name: 'Escape the Horde' }, modifiers: [{ kind: 'opportunity', rule: { do: 'hindered' } }] }],
   },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
   'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },

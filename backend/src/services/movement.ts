@@ -23,6 +23,8 @@
  *   area whose foot costs 4 (Plant Growth, Wall of Thorns: `movementCost`,
  *   areaMovementCosts); on a hex map each hex costs
  *   the feet per hex,  terrain (and climbing or swimming) not counted.
+ * - Nonmagical difficult terrain costs a creature with Land's Stride nothing more (creatureSpeeds.ts `strides`): the painted
+ *   squares, other creatures' spaces, and an area no spell made (utils/areaGeometry.ts areaIsMagical).
  * - Another creature's space is difficult terrain on the way and no place to
  *   end a move (SRD 5.1, Moving Around Other Creatures; standsInTheWay). It
  *   costs only where no way round it is as short (cheapestCostFt). The
@@ -67,12 +69,12 @@ import { currentHpInPlay } from '../utils/characterHp';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { FogTooLargeError, loadFogState, type Token } from '../websocket/shared';
-import { areaDifficultCells, areaMovementCosts } from '../utils/areaGeometry';
+import { areaDifficultCells, areaIsMagical, areaMovementCosts } from '../utils/areaGeometry';
 import { frameOf } from './areaZones';
 import { economyOf, getState, type CombatState, type StraightWalk, type TurnEconomy } from '../websocket/initiativeState';
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
-import { moveKinds, readMovers, speedsOfTokens, turnSpeed } from './creatureSpeeds';
+import { moveKinds, readMovers, turnSpeed } from './creatureSpeeds';
 import { changeEconomy, surpriseRefusal } from './turnEconomy';
 import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
@@ -281,7 +283,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     });
     return kept.ok && own ? { reserved: { campaignId, tokenId: token.id, feet: 0, turn: turnOf(getState(campaignId)), kind: 'walk', ...(was && { was }) } } : free;
   }
-  const speeds = (await speedsOfTokens(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
+  const { speeds, strides } = (await readMovers(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const feetPerSquare = map.feetPerSquare || 5;
   const hex = isHexGrid(map);
 
@@ -308,9 +310,10 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const done = (reserved: ReservedMove | null) => ({ reserved, ...(text && { told: { tokenId: token.id, text } }) });
 
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
-  const terrain = new Set([...difficultCellSet(map.difficultCells), ...areaDifficultCells(map.areas, frame)]);
-  const inTheWay = crossed.some(counts) ? new Set([...terrain, ...others.filter(counts).flatMap(cellsOf)]) : null;
-  const costly = areaMovementCosts(map.areas, frame);
+  const areas = strides ? map.areas.filter(areaIsMagical) : map.areas;
+  const terrain = new Set([...(strides ? [] : difficultCellSet(map.difficultCells)), ...areaDifficultCells(areas, frame)]);
+  const inTheWay = !strides && crossed.some(counts) ? new Set([...terrain, ...others.filter(counts).flatMap(cellsOf)]) : null;
+  const costly = areaMovementCosts(areas, frame);
   // shortcut: the drop says only where the move ends, so the straight line is counted; a walk around difficult terrain counts as if through it until the drag's path reaches the server.
   const rulesOf = (slowed: boolean, difficult: ReadonlySet<string>, dear: ReadonlyMap<string, number>): MoveRules =>
     ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly: dear, size: token.size, slowed });
@@ -371,7 +374,7 @@ export function releaseMove(move: ReservedMove | null): void {
 }
 
 /** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed. Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
-export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt'>> | undefined> {
+export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>> | undefined> {
   if (!state.active || movementRule(settings?.automation) === 'manual') {
     forgetFlyers(campaignId);
     return undefined;
@@ -380,10 +383,10 @@ export async function budgetsOf(campaignId: string, state: CombatState, tokens: 
   const fighting = tokens.filter((t) => entries.has(t.id));
   const movers = await readMovers(prisma, campaignId, fighting, settings?.rules);
   noticeFalls(campaignId, fighting, movers);
-  return new Map([...movers].map(([id, { speeds: s }]) => {
+  return new Map([...movers].map(([id, { speeds: s, strides }]) => {
     const economy = economyOf(entries.get(id)!);
     const speed = turnSpeed(s, economy.moving);
-    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk }];
+    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(strides && { strides: true as const }) }];
   }));
 }
 

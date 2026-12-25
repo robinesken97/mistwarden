@@ -171,7 +171,7 @@ import { giveBack } from './turnCosts';
 import { giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear } from './bindingSources';
 import { tellGms } from './falls';
-import { endHelp, entryList, helpStands, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, entryList, helpStands, objectSlot, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
 import { castComponents } from './castComponents';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
@@ -946,7 +946,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const legendary = !!chance && request.kind === 'attack' && !request.spell && entryList(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor!.statBlock, request.weapon?.name) === 'legendaryActions';
   const onMover = request.kind === 'attack' && !legendary && chance?.moverId === request.targetTokenId;
   if (request.kind === 'attack' && !request.spell && (request.reaction || onMover)) event.opportunity = true;
-  const claim = asReaction ? null : ask ? slotClaim(member.role, table.map.campaign.gameSystem, settings, ask.slot, request.spend) : thrown ? slotClaim(member.role, table.map.campaign.gameSystem, settings, 'action', request.spend) : actor && await turnClaim({ campaignId, role: member.role, gameSystem: table.map.campaign.gameSystem }, request, actor, {
+  const thrownBy = thrown ? await objectSlot(campaignId, actor!, request.kind === 'attack' && request.bonus ? 'bonus' : undefined) : 'action';
+  if (typeof thrownBy === 'object') return refuse(thrownBy.error);
+  const claim = asReaction ? null : ask ? slotClaim(member.role, table.map.campaign.gameSystem, settings, ask.slot, request.spend) : thrown ? slotClaim(member.role, table.map.campaign.gameSystem, settings, thrownBy, request.spend) : actor && await turnClaim({ campaignId, role: member.role, gameSystem: table.map.campaign.gameSystem }, request, actor, {
     sheet: actorSheet?.data ?? null, spellRow: () => spellRowOf(campaignId, request.spell!), groupId, rayOfThisTurn, settings,
   });
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
@@ -1285,13 +1287,15 @@ async function resolveAttack(
   const cancelled = !!request.roll.settled || !!byTrait || /k[hl]1/i.test(request.roll.expression);
   const hindered = withDisadvantage(ruled, cancelled);
   const heavy = hindered !== ruled && (await heavyForSmall(asked, token, request));
+  const escapes = hindered !== ruled && event.opportunity === true && !request.roll.settled && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto'
+    && (await opportunityRules(campaignId, token)).some((r) => r.do === 'hindered');
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
-  const d20s = heavy || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const d20s = heavy || escapes || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
   const roll = await rollFor(io, asked, event.id, audience.event, {
     expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
-  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : [])];
+  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : [])];
   if (counted.length > 0) target.byTraits = counted;
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
@@ -1517,7 +1521,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
-  const tags = saveTags({ spell: !!event.spell, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
+  const tags = saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
   const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
   if (abilities) target.ability = ability;

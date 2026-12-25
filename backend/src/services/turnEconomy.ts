@@ -19,6 +19,8 @@
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
  *   shortcut: "Helped" outlasts the one check the rule gives, and "Helped against" serves every attacker until then: the DM ends it by hand.
+ *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
+ *   slot is marked, the check is rolled as any other.
  * - `economy.set` changes the economy by hand (a turn field tapped by hand).
  *   While the campaign's movement rule is on (utils/movementCost.ts
  *   movementRule) Dash is not taken back once the feet moved need it, and the
@@ -99,7 +101,7 @@ import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { sheetClassLevel } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
-import { attackActionCount, dashEvent, effectsKnownOn, FRENZY } from './combatCosts';
+import { attackActionCount, dashEvent, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -298,6 +300,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const mode = modeOf(settings.automation, 'standardActions');
   if (data.action === 'actionSurge') return actionSurge(io, actor, found.token, mode, data.spend, warning);
   const slot = data.slot ?? 'action';
+  const barred = data.action === 'sleightOfHand' || data.action === 'thievesTools' ? await lacksBonusAction(actor.campaignId, found.token, data.action) : null;
+  if (barred && actor.role !== 'GM') return refuse(barred);
   const spend = spendsSlot(mode, data.spend);
   const dashed = data.action === 'dash' && slot === 'action' ? await dashEvent(actor.campaignId, found.token, await tokenSheet(actor.campaignId, found.token)) : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
@@ -333,7 +337,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     });
     if (!applied.ok) return refuse(`The action is marked, but ${help.effect.name} was not set: ${applied.error}`);
   }
-  return { ...changed, ...(warning && { warning }) };
+  const told = [warning, barred].filter(Boolean).join('. ');
+  return { ...changed, ...(told && { warning: told }) };
 }
 
 /** Action Surge: the head of this file. A creature without a sheet has the DM's word; the DM is told where a sheet does not have it. Where it would change nothing a player in auto is refused, anyone else told; `spent` false says that the sheet keeps the use. */

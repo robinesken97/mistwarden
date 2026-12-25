@@ -506,8 +506,15 @@ export function learnOffers(sheet: FifthEditionCharacterData, chosen: LevelUpCho
   const choices = withHeldSubclass(sheet, chosen);
   const { cls } = choices;
   const held = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, cls.name));
-  const gained = gainedFeatures(choices, previewWith(sheet, cls, choices, takenOptional(sheet, choices)), held?.name ?? cls.name, !!held?.subclass);
-  return offersOf(gained.origins, choices.mappings ?? []);
+  const preview = previewWith(sheet, cls, choices, takenOptional(sheet, choices));
+  const gained = gainedFeatures(choices, preview, held?.name ?? cls.name, !!held?.subclass);
+  return offersOf(gained.origins, choices.mappings ?? []).map((offer) => {
+    if (!offer.pick?.castable) return offer;
+    // "Of a level you can cast" (Magical Secrets): what the class's own table gives at its new level, not another class's slots.
+    const { castable: _castable, ...pick } = offer.pick;
+    const top = highestSpellLevelFor({ kind: withSubclassCasting(cls, choices.subclass).progression.casterKind, level: preview.classLevel }, slotEditionOf(choices.edition));
+    return { ...offer, pick: { ...pick, level: Math.min(pick.level, top) } };
+  });
 }
 
 /**

@@ -692,6 +692,20 @@ describe('the mark of an opportunity attack', () => {
     expect(await use('alice')).toEqual({ ok: true });
   };
 
+  it('is rolled with disadvantage against a creature whose feature says so, and says why to the GM alone', async () => {
+    await automation({ effects: 'auto', opportunityAttacks: 'manual' });
+    await setTokens((t) => at('orc', 1, 2)(at('dog', 9, 9)(t)));
+    const strikeAlice = (extra: object = {}) => ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: '1d20+29' }, damage: { expression: '1d1' }, weapon: { name: 'Greataxe' }, weaponAttack: { range: 5 }, ...extra });
+    const rolled = async (extra: object = {}) => { const { eventId } = await strikeAlice(extra); await until(() => !!last('gm', eventId!)?.roll, 'the roll'); return last('gm', eventId!)!; };
+    await setSheet(aliceId, ward([opportunity({ do: 'hindered' })]));
+    expect((await rolled({ reaction: true })).roll).toMatchObject({ mode: 'disadvantage' });
+    for (const who of ['alice', 'bob'] as const) expect(JSON.stringify(heard[who])).not.toContain("disadvantage on opportunity attacks");
+    // The attack of its own turn is not hindered.
+    expect((await rolled()).roll?.mode).toBeUndefined();
+    await setSheet(aliceId, plain());
+    expect((await rolled({ reaction: true })).roll?.mode).toBeUndefined();
+  });
+
   it('is kept where the attack could not be rolled', async () => {
     await opened();
     const roll = jest.spyOn(dice, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'No dice' });

@@ -297,6 +297,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ do: z.literal('onEnter'), wields: z.enum(WEAPON_PROPERTIES) }).strict(),
       z.object({ do: z.literal('spell') }).strict(),
       z.object({ do: z.literal('notFromAttacked') }).strict(),
+      z.object({ do: z.literal('hindered') }).strict(),
     ]),
   }).strict(),
   // A reaction (effects/reactions.ts, model.ts ReactionHook): what it does at its moment, and what must hold for it to be offered.

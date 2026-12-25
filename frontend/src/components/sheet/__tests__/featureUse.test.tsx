@@ -15,7 +15,7 @@ import { aldric, character } from './fixtures';
 
 const table = vi.hoisted(() => ({ on: true, role: 'PLAYER', automation: {} as object, map: { id: 'm1' } as object | null }));
 const socket = vi.hoisted(() => ({
-  healByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
+  healByFeature: vi.fn(), chanceByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
   setEconomy: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(),
 }));
 vi.mock('@/contexts/WebSocketContext', async (real) => ({ ...(await real<object>()), useOptionalWebSocket: () => (table.on ? { socket } : null) }));
@@ -237,6 +237,32 @@ describe('Action Surge', () => {
     await userEvent.click(button('Use Action Surge'));
     expect(socket.takeStandardAction).not.toHaveBeenCalled();
     expect(setUses).toHaveBeenCalledWith(0, 'Action Surge', 1);
+  });
+});
+
+describe('Divine Intervention', () => {
+  const priest = (used = 0) => of('Cleric', 10, [{ name: 'Divine Intervention', uses: { max: 1, used, recharge: 'long' } }]);
+  beforeEach(() => { socket.chanceByFeature.mockReset(); });
+
+  it('asks the server for the roll, says what came of it, and leaves the use to the server', async () => {
+    socket.chanceByFeature.mockResolvedValueOnce({ ok: true, success: false, rolled: 63, atMost: 10 }).mockResolvedValueOnce({ ok: true, success: true, rolled: 4, atMost: 10 });
+    show(priest());
+    await userEvent.click(button('Use Divine Intervention'));
+    expect(socket.chanceByFeature).toHaveBeenCalledWith({ requestId: expect.any(String), characterId: 'c1', featureIndex: 0, featureName: 'Divine Intervention' });
+    expect(showToast).toHaveBeenLastCalledWith('Divine Intervention: no success, 63 on 10 or lower.', 'info');
+    await userEvent.click(button('Use Divine Intervention'));
+    expect(showToast).toHaveBeenLastCalledWith('Divine Intervention: success, 4 on 10 or lower.', 'info');
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('is off once used, and a refusal is said', async () => {
+    show(priest(1));
+    expect(button('Use Divine Intervention')).toBeDisabled();
+    cleanup();
+    socket.chanceByFeature.mockResolvedValueOnce({ ok: false, error: 'Divine Intervention helped already: 6 days until it can be used again' });
+    show(priest());
+    await userEvent.click(button('Use Divine Intervention'));
+    expect(showToast).toHaveBeenLastCalledWith(expect.stringContaining('6 days'), 'error');
   });
 });
 
