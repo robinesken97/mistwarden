@@ -20,6 +20,27 @@ export function Ico({ children }: { children: ReactNode }) {
   return <span className="pp-ico" aria-hidden="true">{children}</span>;
 }
 
+/** How much of its box a symbol's ink takes, on its larger side. */
+const INK_SHARE = 0.9;
+
+/**
+ * Every symbol under `root` at one size by eye: the drawings leave unlike air in
+ * their boxes, so each view box is set round its ink. A stroke keeps its width.
+ */
+export function evenSymbols(root: ParentNode): void {
+  for (const svg of root.querySelectorAll<SVGSVGElement>('.pp-ico svg:not([data-even]), svg.lucide:not([data-even])')) {
+    const ink = typeof svg.getBBox === 'function' ? svg.getBBox() : undefined;
+    const width = svg.viewBox?.baseVal?.width;
+    if (!ink || !width || !(ink.width || ink.height)) continue;
+    const { stroke, strokeWidth } = getComputedStyle(svg);
+    const pen = stroke && stroke !== 'none' ? parseFloat(strokeWidth) || 0 : 0;
+    const side = (Math.max(ink.width, ink.height) + pen) / INK_SHARE;
+    if (pen) svg.style.strokeWidth = String((pen * side) / width);
+    svg.setAttribute('viewBox', `${ink.x + (ink.width - side) / 2} ${ink.y + (ink.height - side) / 2} ${side} ${side}`);
+    svg.setAttribute('data-even', '');
+  }
+}
+
 /** A library drawing by the URL the app's symbol helpers give (utils/libraryRowContent). */
 export function PrintPicture({ src }: { src: string | undefined }) {
   const svg = src ? BY_URL.get(src) : undefined;

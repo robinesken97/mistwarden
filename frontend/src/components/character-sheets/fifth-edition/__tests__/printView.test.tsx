@@ -17,6 +17,7 @@ import { equipmentSection } from '../print/PrintEquipment';
 import { collectPrintSpells, deckRows, levelCut, defaultPaper, packPages } from '@/utils/printSpells';
 import { flowRows } from '@/utils/printFeatures';
 import { section } from '../print/PrintPages';
+import { evenSymbols } from '../print/PrintSymbol';
 import { contrastRatio } from '@/utils/color';
 import printCss from '@/styles/print.css?raw';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -614,6 +615,18 @@ describe('a sheet of many classes', () => {
     // d10, d8 and the two d6 together.
     const circles = [...document.querySelectorAll('[aria-label$=" hit dice"]')].map((c) => c.childElementCount);
     expect([...new Set(circles)].sort()).toEqual([1, 2]);
+  });
+});
+
+describe('the symbols of the printed pages', () => {
+  it('sets each view box round its ink, so that they look one size', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<span class="pp-ico"><svg viewBox="0 0 24 24"></svg></span>';
+    const svg = host.querySelector('svg')!;
+    Object.assign(svg, { getBBox: () => ({ x: 6, y: 8, width: 9, height: 4 }) });
+    Object.defineProperty(svg, 'viewBox', { value: { baseVal: { width: 24 } } });
+    evenSymbols(host);
+    expect(svg.getAttribute('viewBox')).toBe('5.5 5 10 10');
   });
 });
 

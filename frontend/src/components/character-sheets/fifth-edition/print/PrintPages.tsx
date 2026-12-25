@@ -12,6 +12,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CARD_WIDTHS, deckRows, packPages, type CardWidth, type PaperSize } from '@/utils/printSpells';
 import { PrintArt } from './PrintArt';
+import { evenSymbols } from './PrintSymbol';
 
 /** Cards that stand in rows: `head` over the first row, `again` over the rows a next page takes, a card drawn at a width. */
 export type Deck = { head: ReactNode; again: ReactNode; cards: ReadonlyArray<(width: CardWidth) => ReactNode> };
@@ -63,6 +64,7 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
   const blocks = groups.map((group) => group.filter(Boolean)).flatMap((group) => group.map((node, i) => ({ node, starts: i === 0, head: heads?.get(node) })));
 
   const measure = useCallback(() => {
+    if (root.current) evenSymbols(root.current);
     const room = root.current?.querySelector<HTMLElement>('.pp-room')?.offsetHeight ?? 0;
     const of: Record<string, number> = {};
     for (const node of root.current?.querySelectorAll<HTMLElement>('[data-measure]') ?? []) of[node.dataset.measure!] = node.offsetHeight;
