@@ -135,7 +135,7 @@ import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from
 import { sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
-import { attackerModifiers, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
@@ -826,6 +826,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     ...(request.spell && { spell: { id: request.spell.id ?? null, name: request.spell.name, slotLevel: request.spell.slotLevel ?? null } }),
     ...(request.kind === 'attack' && request.weapon && { weapon: { name: request.weapon.name } }),
     ...(request.kind === 'save' && request.action && { action: { name: request.action.name } }),
+    ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
     ...turnOf(campaignId, table.tokens, mapId),
     ...(actor && now.active && { actorTurnsBegun: now.turnsBegun?.[actor.id] ?? 0 }),
     ...(request.kind === 'attack' && request.breakdown && { breakdown: request.breakdown }),
@@ -1013,7 +1014,7 @@ async function resolveAttack(
     }
     await rollHit(io, asked, event, hit, token, audience.event);
   }
-  if (!(await openReactionWindow(io, campaignId, event, at))) await settle(io, campaignId, event);
+  if (!(await openReactionWindow(io, campaignId, event, at))) await settleHit(io, campaignId, event);
   return true;
 }
 
@@ -1214,6 +1215,31 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
     ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: (role === 'GM' || known) && event.spell ? event.spell.name : null,
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
+  });
+}
+
+/** An attack goes on after its reaction window: what the attacker may pay for on the hit is offered first (services/hitFollowUps.ts), else the event is closed. */
+async function settleHit(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+  const waits = async () => {
+    await storeEvent(campaignId, event);
+    await sendCombatEvent(io, campaignId, event);
+  };
+  if (!(await offerFollowUps(io, campaignId, event, waits))) await settle(io, campaignId, event);
+}
+
+/** The attacker answered such an offer: `answer` acts it and closes the card, then the event goes on. One change at a time, as every other of the event. */
+export async function goOnAfterOffer(io: Server, card: ReactionOffer, answer: (campaignId: string, event: CombatEvent) => Promise<CombatOutcomeOf>, open: () => boolean): Promise<CombatOutcomeOf> {
+  const eventId = card.eventId!;
+  return oneAtATime(eventId, async () => {
+    const row = await prisma.combatEvent.findUnique({ where: { id: eventId }, select: { campaignId: true } });
+    const event = row && await readEvent(row.campaignId, eventId);
+    if (!open() || !event || event.stage !== 'awaitingReaction') {
+      await endOffer(io, card.id, 'skip', 'dm');
+      return refuse('That offer is over');
+    }
+    const done = await answer(row.campaignId, event);
+    if (done.ok) await settleHit(io, row.campaignId, event);
+    return done;
   });
 }
 
@@ -1595,7 +1621,7 @@ async function closeCard(io: Server, campaignId: string, card: ReactionOffer, ch
   } else if (event.hit && event.targets[0].outcome !== 'miss') {
     await waitForDamage(io, campaignId, event);
   } else {
-    await settle(io, campaignId, event);
+    await settleHit(io, campaignId, event);
   }
   return { ok: true };
 }
@@ -1777,7 +1803,7 @@ export async function answerDamage(io: Server, member: CombatMember, answer: Com
     // Closed without damage, and refused: the sheet spends nothing for it.
     if (problem === TARGET_GONE) await settle(io, campaignId, event);
     if (problem) return refuse(problem);
-    if (!(await openReactionWindow(io, campaignId, event, at, 'halve'))) await settle(io, campaignId, event);
+    if (!(await openReactionWindow(io, campaignId, event, at, 'halve'))) await settleHit(io, campaignId, event);
     return { ok: true };
   });
 }

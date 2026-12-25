@@ -13,6 +13,7 @@ import {
   ABILITY_KEYS,
   FEATURE_RECHARGES,
   readDamageRider,
+  readFeatureCost,
   readLevelFormula,
   readRerollRule,
   type AbilityKey,
@@ -267,6 +268,8 @@ const trigger = z.object({
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
   duration: duration.optional(),
   hooks: z.array(turnHook).max(4).optional(),
+  melee: z.literal(true).optional(),
+  cost: fromReader(readFeatureCost, 'feature cost').optional(),
 });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */

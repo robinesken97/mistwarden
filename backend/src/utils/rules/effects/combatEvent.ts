@@ -342,6 +342,10 @@ export interface CombatEvent {
   weapon?: { name: string };
   /** GMs only: the stat block entry that asks for these saves, by name (CombatSaveRequest `action`). */
   action?: { name: string };
+  /** Server only: the attack is a melee weapon's, by the range its request names. */
+  melee?: true;
+  /** GMs only: the follow-ups offered to the attacker for a cost (rules/effects/model.ts Trigger `cost`), by name, and whether they were taken and paid. */
+  offered?: Array<{ name: string; paid: boolean }>;
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
   options?: string[];
   onSuccess?: CombatOnSuccess;
@@ -391,9 +395,11 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered'> & {
   /** GMs only. */
   action?: CombatEvent['action'];
+  /** GMs only. */
+  offered?: CombatEvent['offered'];
   /**
    * With `awaitsDamage`, to who may answer it (the actor's controller and the GMs). `turnId`: the turn of the hit, for uses
    * once per turn. `targetType`: the target's creature type, only where this viewer may know it (a GM; a character's sheet

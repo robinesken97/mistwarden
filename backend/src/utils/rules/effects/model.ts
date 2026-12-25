@@ -27,7 +27,7 @@
  */
 
 import type { FeatureAttack } from './attacks';
-import type { AbilityKey, DamageRider, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
+import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
 
 export type { AbilityKey };
 
@@ -347,7 +347,9 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * dealt to it: with the attack's own, or after `save`. `prompt` is said to the DM; so is every action that names nobody it is
  * for (a heal), and one that takes a reaction. `when`: the states the holder must be in (states.ts).
  * `save`: the creature hit makes it first, and nothing follows a success but half the damage (`half`). Its `dc`, and one of
- * `hooks`, is read off the holder's sheet.
+ * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit.
+ * `cost`: what another feature pays for it (Stunning Strike: 1 of Ki). Such a trigger is offered to the attacker after the hit,
+ * where that feature has enough left, and happens and costs only on a yes.
  */
 export interface Trigger {
   on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
@@ -357,6 +359,8 @@ export interface Trigger {
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;
   hooks?: TurnHook[];
+  melee?: true;
+  cost?: FeatureCost;
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */

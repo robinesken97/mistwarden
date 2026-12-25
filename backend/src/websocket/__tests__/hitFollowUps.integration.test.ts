@@ -401,6 +401,73 @@ describe('a feature with a trigger on a hit', () => {
   });
 });
 
+describe('a follow-up that costs a use of another feature (Stunning Strike)', () => {
+  type Offer = { id: string; eventId?: string; text: string; options?: Array<{ name: string }> };
+  const monk = (used: number) => ({ classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: [{ name: 'Ki', pool: { max: { class: 'monk', fromLevel: 2 }, used, recharge: 'short' } }] });
+  const used = async () => ((await heroNow()) as unknown as { featuresAndTraits: Array<{ pool: { used: number } }> }).featuresAndTraits[0].pool.used;
+  const fist = (over: object = {}) => strike('hero', 'Unarmed Strike', { weaponAttack: { range: 5 }, ...over }, 'alice');
+  const cards = (who: Who, id: string) => heard[who].flatMap(([e, p]) => (e === 'reaction.offer' && (p as Offer).eventId === id ? [p as Offer] : []));
+  const card = (id: string) => until(() => cards('alice', id)[0], 'the card');
+  const answer = (offer: Offer, choice: 'use' | 'skip') => ask('reaction.resolve', { id: offer.id, choice }, 'alice');
+  beforeEach(async () => {
+    await sheet(monk(4));
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', combatants: [combatant('hero', heroId), combatant('guard')] });
+  });
+
+  it('is offered to the attacker, pays once on a yes, however often it is said, and stuns until the end of the monk\'s next turn', async () => {
+    const id = await fist();
+    const offer = await card(id);
+    expect(offer).toMatchObject({ text: 'You hit Guard: Stunning Strike for 1 Ki?', options: [{ name: 'Stunning Strike (1 Ki)' }] });
+    expect(cards('bob', id)).toEqual([]);
+    expect([await used(), await rows(), await saveRolls()]).toEqual([4, [], []]);
+    const answers = await Promise.all([1, 2].map(() => answer(offer, 'use')));
+    expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
+    const event = await eventAt(id, 'resolved');
+    expect(event).toMatchObject({ offered: [{ name: 'Stunning Strike', paid: true }], targets: [{ followUps: [{ name: 'Stunning Strike', result: 'takes', save: { ability: 'con', dc: 11 } }] }] });
+    expect(await used()).toBe(5);
+    expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    expect((await tokenNow('guard')).conditions).toEqual(['Stunned']);
+    const turn = (prev: string, next: string, roundWrapped = false) => onTurnChange(getSocketInstance(), campaignId, { prev, next, roundWrapped });
+    await turn('hero', 'guard');
+    await turn('guard', 'hero', true);
+    expect(await rows()).toHaveLength(1);
+    await turn('hero', 'guard');
+    expect([await rows(), (await tokenNow('guard')).conditions]).toEqual([[], []]);
+    // The last point is spent: nothing to offer.
+    const next = await fist();
+    await eventAt(next, 'resolved');
+    expect(cards('alice', next)).toEqual([]);
+    expect(JSON.stringify(heard.bob)).not.toMatch(/Stunning|offered|followUp/);
+  });
+
+  it('costs and does nothing on a no, or where the DM resolves the event at once', async () => {
+    const no = await fist();
+    expect(await answer(await card(no), 'skip')).toMatchObject({ ok: true });
+    const resolved = await fist();
+    await card(resolved);
+    expect(await ask('combat.resolve', { eventId: resolved })).toMatchObject({ ok: true });
+    for (const id of [no, resolved]) expect((await eventAt(id, 'resolved')).targets[0].followUps).toBeUndefined();
+    expect([await used(), await saveRolls()]).toEqual([4, []]);
+  });
+
+  it('costs nothing for a target the hit kills', async () => {
+    await place({ guard: { hp: hp(1, 20) } });
+    const id = await fist();
+    expect(await answer(await card(id), 'use')).toMatchObject({ ok: true });
+    expect((await eventAt(id, 'resolved')).targets[0].followUps).toBeUndefined();
+    expect(await used()).toBe(4);
+  });
+
+  it('is offered on a melee weapon hit alone, and only said where effects are kept by hand', async () => {
+    const shot = await fist({ weaponAttack: { range: 80 } });
+    expect((await eventAt(shot, 'resolved')).targets[0].followUps).toBeUndefined();
+    await automation({ effects: 'manual' });
+    const byHand = await fist();
+    expect(followUps(await eventAt(byHand, 'resolved'))).toMatchObject([{ name: 'Stunning Strike', result: 'byHand', notes: ['Costs 1 Ki'] }]);
+    expect([cards('alice', shot), cards('alice', byHand), await used()]).toEqual([[], [], 4]);
+  });
+});
+
 describe('an attacker that ignores a resistance', () => {
   it('deals its full damage to a creature and a character, by attack and by spell', async () => {
     const pierce = { name: 'Test Pierce', source: { kind: 'manual', name: 'Test Pierce' }, modifiers: [{ kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance' }] };

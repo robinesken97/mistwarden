@@ -283,6 +283,8 @@ export const CombatEventSchema = z.object({
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
+  melee: z.literal(true).optional(),
+  offered: z.array(z.object({ name, paid: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),

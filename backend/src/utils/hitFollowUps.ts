@@ -9,7 +9,7 @@
 
 import { ENTRY_LISTS, baseEntryName, entriesOf } from './creatureActions';
 import { followUpEffectName, followUpEffectSource, riderClock, riderEffect, ridersOf, type CreatureRider } from './creatureRiders';
-import { ABILITY_LABELS, fifthEditionSpellSaveDC } from './rules/fifthEdition';
+import { ABILITY_LABELS, costAmount, costPayerNames, fifthEditionSpellSaveDC, type FeatureCost } from './rules/fifthEdition';
 import { formulaValue } from './rules/effects/formula';
 import type { DamageRollPart } from './rules/effects/damageParts';
 import type { SourcedTrigger } from './rules/effects/evaluate';
@@ -27,10 +27,12 @@ export interface PlannedFollowUp {
   effect: Effect | null;
   /** Whose turns count the effect down. */
   clock: 'source' | 'target';
-  /** Damage behind the save. */
+  /** Damage behind the save, or paid for. */
   damage: DamageRollPart[];
   /** Damage of the hit itself, with no save: rolled with the attack's own (plainDamage). */
   plain: DamageRollPart[];
+  /** What the attacker must agree to pay, and from what (model.ts Trigger `cost`). */
+  cost?: FeatureCost;
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -139,10 +141,13 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
   return a === w || a.startsWith(`${w} (`);
 };
 
-/** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it. */
-export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined): PlannedFollowUp[] {
-  return triggers.filter((t) => t.weapon === undefined || withWeapon(attack, t.weapon)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
-    const base = { name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [] };
+/** What a cost comes to on this sheet: "1 Ki". */
+export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
+
+/** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack. */
+export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false): PlannedFollowUp[] {
+  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+    const base = { name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }) };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
     if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction');
     const dc = t.save ? dcOf(t.save.dc, sheet, applied === true) : null;
@@ -151,7 +156,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     const a = t.action;
     if ('damage' in a) {
       const parts = [{ expression: diceText(a.damage, sheet), type: a.type }];
-      const plan = { ...base, ...save, damage: t.save ? parts : [], plain: t.save ? [] : parts };
+      const plan = { ...base, ...save, damage: t.save || t.cost ? parts : [], plain: t.save || t.cost ? [] : parts };
       return { ...plan, does: wordsOf(plan), notes: [] };
     }
     if ('modifiers' in a) {
@@ -172,7 +177,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
     return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand' : 'Run it by hand'] };
-  }).slice(0, FOLLOW_UPS_MAX);
+  }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 
 /**
