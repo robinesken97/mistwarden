@@ -54,9 +54,9 @@ export const projectsAfter = (kept: DowntimeKept, project: DowntimeOutcome['proj
 function living(lifestyle: Lifestyle, activity: DowntimePlan['activity'], days: number, notes: string[]): Cost {
   if (activity.kind === 'crafting') return craftingLifestyleCost(lifestyle, days);
   if (activity.kind !== 'profession') return lifestyleCost(lifestyle, days);
-  const paid = professionLifestyle(activity);
-  notes.push(`${paid.reason}: a ${paid.lifestyle} lifestyle is free`);
-  return lifestyleCost(lifestyle).costCp <= lifestyleCost(paid.lifestyle).costCp ? { costCp: 0, isMinimum: false } : lifestyleCost(lifestyle, days);
+  const earned = professionLifestyle(activity);
+  notes.push(`${earned.reason}: a ${earned.lifestyle} lifestyle is free`);
+  return lifestyleCost(lifestyle).costCp <= lifestyleCost(earned.lifestyle).costCp ? { costCp: 0, isMinimum: false } : lifestyleCost(lifestyle, days);
 }
 
 export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan, 'characterId'>): DowntimeOutcome {

@@ -81,7 +81,8 @@ import { hitDieHealing } from '@/utils/rules/effects/rest';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
 import { equipRulesOf } from '@/utils/rules/equipCosts';
 import { castMaterials, withoutMaterials } from '@/utils/rules/effects/castMaterials';
-import { restTakes, tableRulesOf, type TableRules } from '@/utils/rules/tableRules';
+import { lastLongRestOf, longRestSince, longRestTooSoon } from '@/utils/rules/dayRules';
+import { restMinutes, restTakes, tableRulesOf, type TableRules } from '@/utils/rules/tableRules';
 import { useItemActions } from './useItemActions';
 
 
@@ -479,6 +480,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const runsHidden = (spell: string) => isGm && useGameStore.getState().effects.some((e) => e.hidden
     && (e.concentrationOf ?? e.sourceCharacterId) === character.id && spellKey(e.effect.source.name) === spellKey(spell));
 
+  /** The spell held until now is cast: the turn holds it no more. The server knows by itself where the cast went to it. */
+  const endHeld = (name: string) => {
+    const now = useGameStore.getState().combat.combatants.find((c) => c.characterId === character.id);
+    const { readied: held, casting: under } = now?.economy ?? {};
+    const patch = held?.released && held.spell?.name === name ? { readied: null } : under && under.done >= under.rounds && under.spell.name === name ? { casting: null } : null;
+    if (now && patch) void socket?.setEconomy({ tokenId: now.tokenId, patch });
+  };
+
   const cast = (request: CastRequest) => {
     // Nothing is spent on a cast whose own healing or damage cannot reach the form.
     const reachesSelf = (request.heal?.healsOther && request.heal.selfTerms?.length)
@@ -579,6 +588,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         }
         await sayTable(request.name);
         await sayDeathSpell(request.name);
+        endHeld(request.name);
         return true;
       });
   };
@@ -686,6 +696,21 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload, sheet: sheetNow, onRoll, atTable: campaign?.automation?.dice === 'table', filed: rollName === undefined ? undefined : { characterName: rollName, ...rollContext } });
 
+  // Spells held until they go off (backend services/heldSpells.ts): one let go by its reaction, and a casting time of a minute or more.
+  const { readied, casting } = combatant?.economy ?? {};
+  const fight = combatant && socket ? { tokenId: combatant.tokenId, socket } : null;
+  const heldSpells: Pick<SheetLive, 'letGo' | 'castLong' | 'castingDone'> = !fight ? {} : {
+    ...(readied?.released && readied.spell && { letGo: readied.spell }),
+    ...(casting && casting.done >= casting.rounds && { castingDone: casting.spell }),
+    ...(table.longCasting && campaign?.automation?.standardActions !== 'manual' && {
+      castLong: async ({ slotLevel, ritual, ...spell }) => {
+        const answer = await fight.socket.takeStandardAction({ tokenId: fight.tokenId, action: 'castLong', spell: { ...spell, ...(slotLevel !== null && { slotLevel }) }, ...(ritual && { ritual: true as const }), endsConcentration: true });
+        setSheetProblem(answer.ok ? answer.warning ?? null : answer.error);
+        return answer.ok;
+      },
+    }),
+  };
+
   const live: SheetLive | undefined = canEdit ? {
     featurePools: { ...featurePools, shape: sheetForm.shape },
     death,
@@ -716,6 +741,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     setInnateUsed: (key, used) => void move((sheet) => setInnateUsed(sheet, key, used), 'The uses could not be saved.'),
     changeSpells: (change) => void move(change, 'The spell list could not be saved.'),
     cast,
+    ...heldSpells,
     slotsOnCast,
     ...(targetDown && { targetDown }),
     ...(table.materialComponents !== 'off' && { materials: { asked: table.materialComponents, rule: effectsRule, dm: isGm } }),
@@ -870,6 +896,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const restHeals = rest === 'long' && !inForm && longRestHeals(table.longRestHealing) && hpByServer();
   const preview = rest ? restPreview(character, rest, restForm, automation, resting5e, restHeals ? knownMaximum : undefined) : null;
 
+  const countsRests = !!character.campaignId && table.longRestLimit && table.restVariant === 'normal';
+  const restedAgo = rest === 'long' && countsRests ? longRestTooSoon(lastLongRestOf(sheetNow), restMinutes('normal', 'long')) : null;
+
   const dialogs = (
     <>
       {itemActions.dialog}
@@ -916,7 +945,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <RestWindow
           kind={rest}
           // A short rest leaves hit points to the Hit Dice.
-          lead={`${restTakes(table.restVariant, rest)}${rest === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}${preview.lines.length ? '' : ' Nothing on the sheet changes.'}`}
+          lead={`${restTakes(table.restVariant, rest)}${rest === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}${preview.lines.length ? '' : ' Nothing on the sheet changes.'}${restedAgo === null ? '' : ` One long rest in 24 hours: ${longRestSince(restedAgo)}. Fine if your DM allows it.`}`}
           rows={restRows(preview.before, preview.after, rest, restForm)}
           notes={restNotes(preview.lines)}
           sheet={preview.before}
@@ -935,7 +964,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                   // Refused on the sheet as stored now (it dropped to 0 meanwhile): nothing is saved, nothing healed.
                   const rested = takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, resting5e);
                   if (rested.refused) throw new Error(rested.refused);
-                  return rested.sheet;
+                  // When it ended, for the one long rest in 24 hours: the campaign's time counts it on (backend services/longRest.ts).
+                  return rest === 'long' && countsRests ? { ...rested.sheet, longRest: { minutes: 0 } } : rested.sheet;
                 });
                 if (form) await sendHp(form.maximum - form.current);
                 // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.

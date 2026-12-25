@@ -7,6 +7,7 @@
  * backend/src/__tests__/keepInStep.test.ts fails when the two disagree.
  */
 
+import type { LastLongRest } from '@/utils/rules/dayRules';
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEdition';
@@ -508,6 +509,10 @@ export interface FifthEditionCharacterData extends SheetChrome {
   needsExhaustion?: number;
   /** The id of the last day of travel applied to this sheet. */
   lastTravelDay?: string;
+  /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
+  longRest?: LastLongRest;
+  /** The days between adventures: the last ones applied, and what is learned or made so far (the server writes it). */
+  downtime?: { last?: string; projects?: Array<{ kind: 'training' | 'crafting'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */

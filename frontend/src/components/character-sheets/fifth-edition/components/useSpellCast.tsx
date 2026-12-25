@@ -36,6 +36,7 @@ import {
   formulaValue, spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { castMaterials } from '@/utils/rules/effects/castMaterials';
+import { castingRounds } from '@/utils/rules/castingTime';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
@@ -351,6 +352,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
   const [overchannel, setOverchannel] = useState(false);
   const mine = single?.mine ?? true;
+  // Readied and let go by its reaction: cast already, so it asks nothing and takes no slot, material or time.
+  const letGo = live?.letGo?.name === spell.name ? live.letGo : undefined;
   // One cast at a time, so a double click spends, logs and rolls once.
   const casting = usePending();
   // Closing the window or casting hands the focus back to the row's button, once that is enabled again.
@@ -367,6 +370,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // Blessed Healer: the player says the spell heals another creature (the sheet knows no target).
   const [healsOther, setHealsOther] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
+  /** A casting time of a minute or more in a fight: pressing Cast begins it, and casts once it has had its turns. */
+  const beginsLong = (choice: Choice) => !!live?.castLong && live.castingDone?.name !== spell.name && castingRounds(castingTime, choice === 'ritual') !== null;
   const duration = linked?.duration ?? spell.duration;
   const innateLeft = innate?.uses ? innate.uses.max - innate.uses.used : null;
   const parsedUpcast = upcastParsed(linked);
@@ -444,7 +449,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // At a target the server rolls it, whatever the rule.
     const healed = (aimed || live?.slotsOnCast === 'auto') && !(linked && noDamageOnCast(linked.name, linked.noCastDamage)) ? healAt(at) : null;
     return {
-      name: spell.name, ...(live?.materials ? { material: { spell, row: linked } } : {}), spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
+      name: spell.name, ...(live?.materials && !letGo ? { material: { spell, row: linked } } : {}), spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
       // Quickened Spell makes it a bonus action; a ritual takes 10 minutes more, no action of the turn.
       ...(metamagic.includes('Quickened Spell') ? { cost: 'bonus' as const } : !innate && slotLevel === null && spell.level > 0 ? {} : spellCost(castingTime)?.cost ? { cost: spellCost(castingTime)!.cost } : {}),
       ...(metamagic.length ? { metamagic } : {}), ...(overchannel ? { overchannel: true } : {}),
@@ -473,7 +478,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const noSlot = !slotless && !free.length && !ritual;
   const noUseLeft = !!innate?.uses && innateLeft === 0 && mode === 'spend';
   const innateAsks = !!innate?.uses && mode === 'ask';
-  const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
+  // The concentration that holds this very spell ends with its cast, unasked.
+  const otherHeld = held?.holding && held.spell === spell.name ? null : held;
+  const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, otherHeld, spell.name) === 'ask';
 
   // The cast as the map's bar sends it (sheet/target/request.ts spellPress).
   const pressAt = (slotLevel: number | null): SpellPressInput => {
@@ -522,7 +529,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const hasMenu = !levelsInBar && (ritual || usable.length > 1 || (usable.length === 1 && (unprepared || usable[0].level !== spell.level || castingOptions(choiceOf(usable[0])).fitting.length > 0)));
   // The material component the campaign asks for and the caster lacks (rules/effects/castMaterials.ts): refused in auto but to the DM,
   // asked about in suggest, said with the cast by hand.
-  const missing = live?.materials && sheet ? castMaterials(sheet, spell, linked, live.materials.asked).missing : null;
+  const missing = live?.materials && sheet && !letGo ? castMaterials(sheet, spell, linked, live.materials.asked).missing : null;
   const lacks = missing && live?.materials && live.materials.rule !== 'manual' ? { missing, refused: live.materials.rule === 'auto' && !live.materials.dm } : null;
   /** Why the sheet could not pay for this cast (slot, use, points, material): the one check before it goes to the server, which does not know. */
   const problem = (request: CastRequest): string | null => {
@@ -536,7 +543,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     if (step === 'material') return !!lacks;
     if (step === 'use') return innateAsks;
     if (step === 'slot') return mode === 'ask' && slotLevelOf(choice) !== null;
-    if (step === 'concentration') return asksToEnd;
+    // A long casting needs concentration, whatever the spell.
+    if (step === 'concentration') return asksToEnd || (beginsLong(choice) && !!otherHeld && live?.concentrationMode === 'suggest');
     // A concentration kept starts nothing (castEffect.ts), so it is not asked about.
     // At a target the server rolls the healing and puts the effect in force.
     const aimed = !unaimed && !keep && !!needAt(choice);
@@ -551,6 +559,12 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     return (!hasMenu && fitting.length > 0) || overchannels || (!!heal && (!auto || heal.selfTerms.length > 0));
   };
   const finish = (choice: Choice, spend: boolean | undefined, keep: boolean, effect = true, unaimed = false) => {
+    if (beginsLong(choice)) {
+      close();
+      // Kept: the other spell goes on, and this one is not begun.
+      if (!keep) void casting.run('cast', () => live!.castLong!({ ...(linked?.id && { id: linked.id }), name: spell.name, slotLevel: slotLevelOf(choice), ritual: choice === 'ritual' }));
+      return;
+    }
     // The bar takes over; the concentration kept starts nothing (castEffect.ts), so that cast has no target to give it.
     if (aim && !unaimed && !keep && needAt(choice)) return toTargets(aim, choice, spend);
     // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
@@ -610,6 +624,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     }
     setMetamagic([]);
     setOverchannel(false);
+    if (letGo) return finish(letGo.slotLevel, false, false);
     if (!hasMenu) return advance(slotless ? null : usable.length ? choiceOf(usable[0]) : spell.level, null);
     single?.claim();
     toMenu();
@@ -749,7 +764,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     );
   };
 
-  const off = noSlot || noUseLeft;
+  const off = !letGo && (noSlot || noUseLeft);
   const button = live ? (
     <button ref={trigger} type="button" aria-haspopup={hasMenu ? 'dialog' : undefined} aria-expanded={hasMenu ? !!at : undefined} aria-label={`Cast ${spell.name}`} className={CAST_BUTTON}
       disabled={castBlock?.mode === 'auto' || casting.pending('cast')} aria-disabled={off || undefined} title={noUseLeft ? 'No use left' : noSlot ? 'No spell slot left.' : undefined} aria-describedby={castBlock?.id}

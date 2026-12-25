@@ -1034,8 +1034,11 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('time.pass', request);
+  async emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
+    const answer = await this.askFor<DoneAck | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+    // A question is the window's to ask, not an error.
+    if (!answer.ok && !('anyway' in answer)) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: (answer as { error: string }).error });
+    return answer;
   }
 
   /** The DM puts a disease, a poison or a madness on creatures; answered with what became of each. */

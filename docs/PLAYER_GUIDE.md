@@ -706,6 +706,10 @@ To only mark a use as spent, open the row and press **Use one**.
 
 In the opened text of a spell, feature or item, small symbols stand before the rule terms: damage types, distances, saving throws, actions, conditions, hit points and rests. A damage type has its colour, and hit points you regain are green.
 
+**Ready a spell.** Press **Ready**, say what you wait for, and pick the spell and its slot. Only spells that take one action can be readied. The slot is spent and you concentrate on the spell from then on, which ends any other concentration. When your DM says the trigger happened, use the reaction and press **Cast** on the spell: it takes no other slot. If nothing happens before your next turn, or your concentration breaks, the spell is lost and the slot with it.
+
+**Spells that take a minute or more.** In a fight, **Cast** begins such a spell and takes your action. Press **Go on** among the actions on each of your next turns, and **Cast** once it is done. You need concentration the whole time. A turn without **Go on** breaks it off, but no slot is spent before the end. Outside a fight you just cast it.
+
 **Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out.
 
 **Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
@@ -728,7 +732,7 @@ Once the pool is empty **Use** goes pale and can't be pressed. Your DM can also 
 
 **Getting them back.** A short rest is when you *spend* hit dice — it doesn't give any back. A **long rest** does: you regain all your lost hit points, plus spent hit dice up to **half your total, rounded down, and always at least one**. So a level 5 fighter with `5d10` gets two back, not five, and a level 1 character gets their single die back.
 
-Press **Long rest** under **Rest** on your sheet and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back.
+Press **Long rest** under **Rest** on your sheet and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back. A character gets one long rest in 24 hours: if your last one is too recent, the window says so. You can rest anyway, and your DM is told.
 
 ### Weapons that do more than one thing
 

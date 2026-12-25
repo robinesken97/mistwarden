@@ -4,6 +4,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (rare rules at the table)
+- **Ready** can hold a spell: pick it and its slot beside the trigger. The slot is spent and the concentration begins at once. After the reaction it is cast from the sheet without another slot; if it is not let go before the next turn, or the concentration breaks, it is lost with its slot.
+- In a fight, a spell with a casting time of a minute or more takes the action of each turn and concentration. **Cast** begins it, **Go on** among the actions continues it, and its slot is spent only when it is cast. A turn without the action or a broken concentration breaks it off. The Rules tab's **Long casting times** switches this off.
+- Creatures under water take half damage from fire (**Fire under water** in the Rules tab).
+- **Squeezing** is a mark for a creature in a space one size too small: each foot costs double, its attacks and Dexterity saves have disadvantage, and attacks against it have advantage.
+- **Pass time** has **Days of downtime**: lifestyle, crafting, a profession, recuperating, research, training, hirelings and a spell cast for money, out of each character's purse. Training and crafting go on where they stopped.
+- You are told of a second long rest within 24 hours of the campaign's time, and it can be taken anyway (**One long rest a day** in the Rules tab). Tables that do not pass time in the app are told nothing.
+- The first time one of these three rules acts in a campaign, its DM is told where to switch it off.
+
+### Fixed (Dodge)
+- Dodge no longer helps against an attacker the dodging creature cannot see, nor while it is incapacitated, grappled or restrained.
+
 ### Added (class features up to 10th level)
 - **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
 - **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.

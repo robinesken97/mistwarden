@@ -7,7 +7,7 @@
  */
 
 import { useState, type FC, type ReactNode } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, Hourglass } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -35,6 +35,8 @@ import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
 import { useHiding } from './hiding';
 import { useOwnToken } from './ownToken';
+import ReadySpellChoice, { type ReadySpell } from './ReadySpellChoice';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import type { StatTarget } from '@/utils/rules/effects';
 import { checkTerms } from '@/utils/rules/effects/evaluate';
@@ -90,7 +92,7 @@ const Actions: FC<TabProps> = ({ props, core }) => {
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
-        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? byHandTerms(core) : undefined} />
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? byHandTerms(core) : undefined} sheet={core.data} campaignId={props.character.campaignId} />
         : (
           <>
             <StandardActionParts dim={!!core.down} />
@@ -118,7 +120,7 @@ function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; m
 }
 
 /** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
-function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }: { byHand?: ByHand | undefined; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
+function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, sheet, campaignId }: { byHand?: ByHand | undefined; /** Its spells can be readied; none for a creature's block. */ sheet?: FifthEditionCharacterData; campaignId?: string | null; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -130,13 +132,15 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
   const escape = useEscape(combatant.tokenId, ({ text, refused, free }) => showToast(text, refused ? 'error' : free ? 'success' : 'info'));
   const [asking, setAsking] = useState<'ready' | 'shove' | null>(null);
   const [trigger, setTrigger] = useState('');
+  const [spell, setSpell] = useState<ReadySpell | null>(null);
+  const { casting } = combatant.economy ?? {};
   const [more, setMore] = useState<boolean | null>(null);
 
   const tokenId = combatant.tokenId;
   const economy: TurnEconomy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const turn = useBonusMoves({ characterId, tokenId, economy, socket, say: (problem) => showToast(problem, 'error') });
   const hiding = useHiding({ tokenId, mapId: combatant.mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
-  const said = (answer: { ok: boolean; error?: string }) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); };
+  const said = (answer: { ok: boolean; error?: string; warning?: string }) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); else if (answer.warning) showToast(answer.warning, 'info'); };
   // The action first, then the roll: one the server refuses rolls nothing. A roll refused gives back the slot this press marked.
   const take = async (action: BonusAction, bonus: boolean) => {
     const slot = bonus ? 'bonus' : 'action';
@@ -147,7 +151,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
   // In By hand the server never marks the slot, so a used action does not lock the buttons there.
   const actionGone = economy.action && mode !== 'manual';
 
-  const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push' } = {}) => {
+  const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push'; spell?: ReadySpell } = {}) => {
     // With real dice nothing is rolled here: the action is marked, the term stands beside it, and the DM judges.
     if (byHand && (key === 'grapple' || key === 'shove')) return void socket.setEconomy({ tokenId, patch: { action: true } }).then(said);
     if (key === 'grapple' || key === 'shove') {
@@ -161,7 +165,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
     setAsking(null);
     // Those that may be a bonus action too go through the one guard that way has.
     if (key === 'dash' || key === 'disengage' || key === 'hide' || key === 'dodge' || key === 'useObject') { void take(key, false); return; }
-    void socket.takeStandardAction({ tokenId, action: key, ...(extra.trigger && { trigger: extra.trigger }) }).then(said);
+    void socket.takeStandardAction({ tokenId, action: key, ...(extra.trigger && { trigger: extra.trigger }), ...(extra.spell && { spell: extra.spell, endsConcentration: true as const }) }).then(said);
   };
   // Active taken back: the flag cleared, Dodging ended.
   const undo = (key: TurnRowKey) => {
@@ -184,7 +188,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
     const look = label ? BUTTON : 'w-18 px-0 text-sm';
     const active = cn(look, 'bg-fill-on! text-brand-ink!');
     // The DM says the trigger happened: the player gets the reaction card (ready.fire).
-    if (key === 'ready' && until && isGm) return <Button variant="soft-accent" aria-label={`Fire ${combatant.name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className={look}>Fire</Button>;
+    if (key === 'ready' && until && isGm && !economy.readied?.released) return <Button variant="soft-accent" aria-label={`Fire ${combatant.name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className={look}>Fire</Button>;
     // Two ways and one of them open: the menu. Else what is taken reads Active and a press takes it back.
     if (way && move && (!until || (key !== 'dodge' && (!gone || !bonusOff)))) {
       return <MoveButton name={name} move={move} actionOff={gone} bonusOff={bonusOff} back={back && { word: 'Take back', run: back }} onTake={(bonus) => void take(way, bonus)} className={until && label ? active : look} display={label} />;
@@ -217,6 +221,18 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
               : <Button variant="soft" disabled={actionGone || escape.pending} onClick={() => escape.escape(view)} className={BUTTON}>{face(<StateIcon name={effectState(view).icon} size={20} />, escapeWords(view), dim)}</Button>}
           </div>
         ))}
+        {casting && (
+          <div className="col-span-2" data-turn-action="casting">
+            <SheetRow symbol={<Hourglass aria-hidden="true" className="size-5" />} title={`Casting ${casting.spell.name}`} dim={dim}
+              parts={[casting.done >= casting.rounds ? <span className="text-brand-ink">Done, cast it now</span> : `${casting.done} of ${casting.rounds} turns`]}
+              trailing={(
+                <span className="flex gap-2">
+                  {casting.done < casting.rounds && <SheetRowButton aria-label={`Go on casting ${casting.spell.name}`} disabled={actionGone} onClick={() => void socket.takeStandardAction({ tokenId, action: 'castOn' }).then(said)}>Go on</SheetRowButton>}
+                  <SheetRowButton aria-label={`Stop casting ${casting.spell.name}`} onClick={() => void socket.setEconomy({ tokenId, patch: { casting: null } }).then(said)}>Stop</SheetRowButton>
+                </span>
+              )} />
+          </div>
+        )}
         {FRONT.map((key) => {
           const name = TURN_ROWS.find((row) => row.key === key)!.name;
           return <div key={key} data-turn-action={key}>{button(key, name, face(<ActionIcon name={key as ActionIconName} size={20} />, name, dim))}</div>;
@@ -234,9 +250,12 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
             <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
               parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total) : byHand && (key === 'grapple' || key === 'shove') ? byHand.contest : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
-              <form className="flex gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim() }); }}>
-                <Input aria-label="Trigger" placeholder="When the door opens" maxLength={200} value={trigger} onChange={(e) => setTrigger(e.target.value)} className="min-h-11 min-w-0 flex-1" autoFocus />
-                <SheetRowButton type="submit" disabled={!trigger.trim()} aria-label="Ready the action with this trigger">Ready</SheetRowButton>
+              <form className="flex flex-col gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim(), ...(spell && { spell }) }); }}>
+                <span className="flex gap-3">
+                  <Input aria-label="Trigger" placeholder="When the door opens" maxLength={200} value={trigger} onChange={(e) => setTrigger(e.target.value)} className="min-h-11 min-w-0 flex-1" autoFocus />
+                  <SheetRowButton type="submit" disabled={!trigger.trim()} aria-label="Ready the action with this trigger">Ready</SheetRowButton>
+                </span>
+                {sheet && <ReadySpellChoice sheet={sheet} campaignId={campaignId ?? null} value={spell} onChange={setSpell} />}
               </form>
             )}
             {asking === 'shove' && key === 'shove' && (

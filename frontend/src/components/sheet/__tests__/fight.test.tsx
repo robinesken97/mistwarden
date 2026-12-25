@@ -347,6 +347,39 @@ describe('Actions', () => {
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens' });
   });
 
+  it('readies a spell of one action with its slot, and says what that takes', async () => {
+    fight();
+    const spell = (name: string, level: number, castingTime: string) => ({ name, level, castingTime, prepared: true, ritual: false, concentration: false });
+    draw({ part: Actions, start: sheetOf({
+      classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Haze' },
+      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 }, '2': { total: 2, expended: 0 } }, spells: [spell('Spark Volley', 1, '1 action'), spell('Quick Step', 1, '1 bonus action'), spell('Slow Rite', 1, '1 minute')] },
+    }) });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Ready'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Spell to ready' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', 'Spark Volley']);
+    await userEvent.click(screen.getByRole('option', { name: 'Spark Volley' }));
+    expect(screen.getByText('Its slot is spent now and it is held by concentration until your next turn. Ends the concentration on Haze.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot for the readied spell' }));
+    await userEvent.click(screen.getByRole('option', { name: '2nd level' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Spark Volley', slotLevel: 2 }, endsConcentration: true });
+  });
+
+  it('goes on with a long casting turn by turn, stops it, and says when it is done', async () => {
+    const casting = { spell: { name: 'Slow Rite', slotLevel: 1 }, rounds: 10, done: 3, at: 1 };
+    fight({ casting });
+    draw({ start: fighter, part: Actions });
+    expect(screen.getByText('3 of 10 turns')).toBeTruthy();
+    await userEvent.click(button('Go on casting Slow Rite'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'castOn' });
+    await userEvent.click(button('Stop casting Slow Rite'));
+    expect(socket.setEconomy).toHaveBeenLastCalledWith({ tokenId: 't', patch: { casting: null } });
+    fight({ casting: { ...casting, done: 10 } });
+    expect(screen.getByText('Done, cast it now')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Go on casting Slow Rite' })).toBeNull();
+  });
+
   it('dims the one line out of a fight too', () => {
     draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
     expect(screen.getByText('Use an Object').closest('.text-ink-muted')).toBeTruthy();

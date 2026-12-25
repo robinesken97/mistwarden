@@ -504,3 +504,31 @@ describe('Metamagic in the cast menu', () => {
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 2, metamagic: ['Quickened Spell'], cost: 'bonus' }));
   });
 });
+
+describe('spells held until they go off', () => {
+  const casts = (l: SheetLive) => (l.cast as ReturnType<typeof vi.fn>).mock.calls.map(([request]) => request);
+
+  it('casts a readied spell that was let go at once, with no slot, also with none left', async () => {
+    const slots = Object.fromEntries(Object.entries(spellsOf('sp-paladin').slots as Record<string, { total: number }>).map(([level, slot]) => [level, { total: slot.total, expended: slot.total }]));
+    const l = live({ letGo: { name: 'Cure Wounds', slotLevel: 2 } });
+    await open(caster('sp-paladin', { spellcasting: { ...spellsOf('sp-paladin'), slots } }), { live: l });
+    await userEvent.click(button('Cast Cure Wounds'));
+    expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false })]);
+  });
+
+  it('begins a casting time of a minute in a fight instead of casting, and casts it once it is done', async () => {
+    const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false }];
+    const sheet = caster('sp-paladin', { concentration: null, spellcasting: { ...spellsOf('sp-paladin'), spells } });
+    const castLong = vi.fn(async () => true);
+    const l = live({ castLong });
+    const shown = await open(sheet, { live: l });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(castLong).toHaveBeenCalledWith({ name: 'Slow Rite', slotLevel: 2, ritual: false });
+    expect(l.cast).not.toHaveBeenCalled();
+    const done = live({ castLong, castingDone: { name: 'Slow Rite', slotLevel: 2 } });
+    update(shown, sheet, done);
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(casts(done)).toEqual([expect.objectContaining({ name: 'Slow Rite', slotLevel: 2, spend: true })]);
+    expect(castLong).toHaveBeenCalledTimes(1);
+  });
+});
