@@ -72,13 +72,13 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
   const prepared = (name: string, count: number, limit: number | undefined, parts?: RollWorkings) => (
     <button type="button" aria-disabled={!onPrepare || undefined} onClick={onPrepare} data-figure={`Prepared ${name}`} data-roll-parts={parts && workingsAttribute(parts)}
       aria-label={`Prepared ${name}: ${limit === undefined ? count : `${count} of ${limit}`}`}
-      className="-my-3 flex min-h-11 min-w-11 items-center justify-center justify-self-center rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand aria-disabled:hover:bg-transparent">
+      className="-my-4 flex min-h-11 min-w-11 items-center justify-center justify-self-center rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand aria-disabled:hover:bg-transparent">
       <span className={cn(TRIM, limit !== undefined && count > limit && 'text-warning-ink')}>{limit === undefined ? count : `${count}/${limit}`}</span>
     </button>
   );
   const figure = (label: string, value: string, parts: Breakdown, sign: 'score' | 'modifier') => (
     <span tabIndex={0} role="group" data-figure={label} data-roll-parts={workingsAttribute(workings(label, value, parts))}
-      aria-label={`${label}: ${breakdownText(parts, sign)}`} className="-my-3 flex min-h-11 min-w-9 items-center justify-center justify-self-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">
+      aria-label={`${label}: ${breakdownText(parts, sign)}`} className="-my-4 flex min-h-11 min-w-9 items-center justify-center justify-self-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">
       <span className={TRIM}>{value}</span>
     </span>
   );

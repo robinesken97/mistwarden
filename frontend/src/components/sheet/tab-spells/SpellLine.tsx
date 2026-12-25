@@ -185,9 +185,10 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
         : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>,
       label: 'Cast with',
       value: (
-        <span data-cast-with="" className="parts-line">
+        // Narrow, the ability drops its word and keeps its symbol, as in the head, so the three parts stay on one line.
+        <span data-cast-with="" className="@container parts-line block">
           <span className="library-row-parts text-ink!">
-            {by && <span><AbilityWord ability={by} /></span>}
+            {by && <span><AbilityWord ability={by} className="@max-[11rem]:[&_[data-ability-text]]:sr-only" /></span>}
             <span><ShieldCheck className={cn('mr-1 inline size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" />DC {dc}</span>
             <span>{hit >= 0 ? `+${hit}` : hit}</span>
           </span>
