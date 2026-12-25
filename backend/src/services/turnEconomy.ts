@@ -71,13 +71,13 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
-import { forceMove, memberSent, playersSeeing, sightAudience } from './forcedMove';
+import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 // A cycle (bindingSources.ts reads this file), used at call time only.
 import { againstCharmer } from './bindingSources';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
-import { applyEffect, endRows, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { applyEffect, drawnFor, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
@@ -259,9 +259,10 @@ export const HELPED = 'Helped';
 /** Help that names a creature: the effect and who carries it, checked before anything is spent (SRD 5.1, Help). */
 async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string): Promise<Outcome<{ targetTokenId: string; effect: EffectApply['effect'] }>> {
   const map = await mapTokens(actor.campaignId, mapId);
-  // A player names and measures only what they are sent whole; the answer is the same for a token that is not there.
+  // A player names and measures only what they are sent whole and is drawn for them; the answer is the same for a token that is not there.
   const seen = actor.role === 'GM' ? null : (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
-  const named = (tokenId: string) => (actor.role === 'GM' || seen?.tokenIds.has(tokenId) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
+  const drawn = actor.role === 'GM' ? () => true : await drawnFor(actor, seen);
+  const named = (tokenId: string) => (actor.role === 'GM' || (seen?.tokenIds.has(tokenId) && drawn(tokenId)) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
   const helper = map?.tokens.find((t) => t.id === data.tokenId);
   const target = named(data.targetTokenId!);
   const ally = data.allyTokenId ? named(data.allyTokenId) : undefined;
@@ -606,9 +607,11 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const map = await mapTokens(actor.campaignId, data.mapId);
   const attacker = map?.tokens.find((t) => t.id === data.tokenId);
   const target = map?.tokens.find((t) => t.id === data.targetTokenId);
-  if (!attacker || !target) return refuse('Token not found');
+  if (!attacker) return refuse('Token not found');
   if (!canControlToken(actor.role, attacker.controlledBy, actor.userId)) return refuse('You can only act for your own token');
-  if (actor.role !== 'GM' && (target.visible === false || !(await memberSent(actor.campaignId, actor, target.id)))) return refuse('Token not found');
+  // Asked before it is said whether the target is there: neither the words nor the time tell a player of one they cannot name.
+  const nameable = await mayName(actor, data.targetTokenId);
+  if (!target || !nameable) return refuse('Token not found');
   if (campaignContests(actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
 
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), rules, 'act');

@@ -151,6 +151,15 @@ export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknow
   }).map((t) => t.id));
 }
 
+/** `underFog` of the map the campaign is showing, the only one a player is sent. */
+export async function underFogNow(campaignId: string): Promise<Set<string>> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  const map = campaign?.currentMapId
+    ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { tokens: true, ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } })
+    : null;
+  return map ? underFog(map, readTokens(map.tokens)) : new Set();
+}
+
 type Sheets = ReadonlyMap<string, { hp?: unknown } | null>;
 
 /** The sheets of these tokens' characters, by character id. */
