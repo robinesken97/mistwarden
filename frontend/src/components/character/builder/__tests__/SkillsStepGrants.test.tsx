@@ -10,7 +10,7 @@ import { sheetChoices } from '@/utils/rules/effects';
 const offer: GrantOffer = { id: 'class:rogue:expertise#0/0', feature: 'Expertise', what: 'skill', expertise: true, count: 2, from: ['Stealth', 'Perception', 'Insight'], chosen: ['Stealth'] };
 const show = (offers: GrantOffer[], set = vi.fn(), sheet?: unknown) => {
   render(<SkillsStep state={emptyBuilderState()} set={set} numbers={speciesNumbers(undefined, undefined)} speciesName="" background={undefined} prog={undefined} offers={offers}
-    sheet={sheet} rows={[]} choices={sheet ? sheetChoices(sheet, []) : []} campaignId={null} />);
+    sheet={sheet} rows={[]} choices={sheet ? sheetChoices(sheet, []) : []} picks={{}} campaignId={null} />);
   return set;
 };
 

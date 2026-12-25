@@ -220,6 +220,17 @@ export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string
 /** "Channel Divinity (2/rest)" → "channel divinity". */
 export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().replace(/\.+$/, '').trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
 
+/** The prefixes a choice writes before its option ("Hunter's Prey: "), lower case, each with its choice's origin: read off the table, so a new choice needs no second list. */
+const OPTION_PREFIXES = new Map(Object.entries(SRD_FEATURES).flatMap(([key, { choice }]) => (choice?.prefix ? [[baseFeatureName(choice.prefix), mappingKeyParts(key)] as const] : [])));
+
+/** An entry's prefix where a choice writes it, its choice's kind and owner, and the option's base name: "Defensive Tactics: Steel Will" → hunter, "steel will". */
+export function optionNameParts(name: string): { base: string; choice?: { kind: FeatureKind; owner: string } } {
+  const base = baseFeatureName(name);
+  const at = base.indexOf(':') + 1;
+  const choice = at > 0 ? OPTION_PREFIXES.get(base.slice(0, at)) : undefined;
+  return choice ? { base: base.slice(at).trim(), choice } : { base };
+}
+
 /** The table's keys by the name in them, split once: every read of a sheet's modifiers asks for each of its features. */
 const KEYS_BY_NAME = new Map<string, Array<{ key: string; kind: FeatureKind }>>();
 for (const key of Object.keys(SRD_FEATURES)) {
@@ -227,9 +238,9 @@ for (const key of Object.keys(SRD_FEATURES)) {
   KEYS_BY_NAME.set(name, [...(KEYS_BY_NAME.get(name) ?? []), { key, kind }]);
 }
 
-/** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
+/** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack", "Fighting Style: Archery" → "archery"), where exactly one key holds that name. */
 export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {
-  const base = baseFeatureName(name);
+  const { base } = optionNameParts(name);
   const hits = (KEYS_BY_NAME.get(base) ?? []).filter(({ kind }) => kinds.includes(kind)).map(({ key }) => key);
   return hits.length === 1 ? { key: hits[0], mapping: SRD_FEATURES[hits[0]] } : undefined;
 }

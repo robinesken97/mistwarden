@@ -3,8 +3,10 @@
  * The picks a level-up or the builder brings (a Fighting Style, invocations), kept until the save: per feature, made on the
  * sheet by the engine the server holds them to, and sent with the save as `choiceChanges`.
  */
-import { changeChoices, type ChoiceStep, type MappingRow } from '@/utils/rules/effects';
+import { changeChoices, choiceMappings, sheetChoices, type ChoiceStep, type MappingRow } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
+
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export type FeaturePicks = Record<string, ChoiceStep[]>;
 
@@ -14,19 +16,44 @@ export const toChanges = (steps: readonly ChoiceStep[]): ChoiceChange[] => steps
   return { ...of, spellId: spell.librarySpellId! };
 });
 
-/** The sheet with the picks made, and what to send for them. A feature whose picks the rules now refuse (another class since) is left out. */
-export function withPicks<T>(sheet: T, rows: readonly MappingRow[], picks: FeaturePicks): { sheet: T; changes: ChoiceChange[] } {
-  const changes: ChoiceChange[] = [];
-  let made = sheet;
-  for (const [first, ...rest] of Object.values(picks)) {
-    if (!first) continue;
-    const result = changeChoices(made, rows, [first, ...rest]);
-    if (!result.ok) continue;
-    made = result.sheet as T;
-    changes.push(...toChanges([first, ...rest]));
+/** What `withPicks` makes: the sheet with the picks that fit, what to send for them, those picks by themselves (`kept`), and what it left out, in words. */
+export interface MadePicks<T> { sheet: T; changes: ChoiceChange[]; kept: FeaturePicks; leftOut: string[] }
+
+/**
+ * The sheet with the picks made. A step the rules refuse waits for the others (Book of Ancient Secrets for Pact of the Tome,
+ * whichever was touched first) and is left out alone, with its reason, where it still does not fit.
+ */
+export function withPicks<T>(sheet: T, rows: readonly MappingRow[], picks: FeaturePicks): MadePicks<T> {
+  const made: MadePicks<T> = { sheet, changes: [], kept: {}, leftOut: [] };
+  let waiting = Object.values(picks).flat().map((step) => ({ step, why: '' }));
+  for (let before = Infinity; waiting.length < before;) {
+    before = waiting.length;
+    waiting = waiting.flatMap(({ step }) => {
+      const result = changeChoices(made.sheet, rows, [step]);
+      if (!result.ok) return [{ step, why: result.error }];
+      made.sheet = result.sheet as T;
+      made.changes.push(...toChanges([step]));
+      (made.kept[step.feature] ??= []).push(step);
+      return [];
+    });
   }
-  return { sheet: made, changes };
+  // Spells of a pick left out go without a word of their own, and what is to be taken back is no loss where it is gone.
+  const views = sheetChoices(made.sheet, rows);
+  const isPicked = (s: ChoiceStep) => views.some((v) => v.feature === s.feature && v.picked.some((p) => sameName(p.option, s.option)));
+  const mappings = choiceMappings(rows);
+  made.leftOut = waiting.flatMap(({ step, why }) => {
+    if (step.action !== 'pick' && step.action !== 'swap' && !isPicked(step)) return [];
+    const choice = mappings.find((m) => m.key === step.feature)?.choice;
+    const name = step.action === 'learn' ? step.spell.name : step.action === 'forget' ? step.spell : choice?.options.find((o) => sameName(o.name, step.option))?.name ?? step.option;
+    const reason = choice && !views.some((v) => v.feature === step.feature) ? `The character has no ${choice.name} now.` : why;
+    return [`${name} is ${step.action === 'unpick' || step.action === 'forget' ? 'kept' : 'left out'}. ${reason}`];
+  });
+  return made;
 }
+
+/** The picks without those of a class, subclass or species just changed: they were for the old one. */
+export const withoutPicksOf = (picks: FeaturePicks | undefined, ...kinds: Array<'class' | 'subclass' | 'species'>): FeaturePicks =>
+  Object.fromEntries(Object.entries(picks ?? {}).filter(([feature]) => !kinds.some((kind) => feature.startsWith(`${kind}:`))));
 
 /** A feature's picks with further steps; taking back what was picked here drops both steps. */
 export function addPicks(picks: FeaturePicks, feature: string, steps: readonly ChoiceStep[]): FeaturePicks {

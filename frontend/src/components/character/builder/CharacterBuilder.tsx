@@ -187,7 +187,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     <>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
         open={{ 4: open.skills, 6: open.spells }} facts={facts} phoneFact={0} onStep={go} onNext={next} onSkip={skip}
-        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close}>
+        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} problem={made.leftOut.join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (
@@ -200,7 +200,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                     speciesBase={numbers.abilityBonuses.length - (speciesRow?.data.subspecies.find((s) => s.name === state.species?.subspecies)?.abilityBonuses.length ?? 0)} subspecies={state.species?.subspecies}
                     className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} facts={featFacts} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} featsAllowed={optionalRulesOf(campaign?.optionalRules).feats} freeFeat={tableRulesOf(campaign?.rules).freeFeatAtLevel1} />
                 )}
-                {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName={species ?? ''} background={backgroundRow} prog={prog} offers={grantOffers} choices={choices} sheet={made.sheet} rows={mappingList} campaignId={campaignId} />}
+                {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName={species ?? ''} background={backgroundRow} prog={prog} offers={grantOffers} choices={choices} picks={made.kept} sheet={made.sheet} rows={mappingList} campaignId={campaignId} />}
                 {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} showWeight={showsItemWeight(campaign)} />}
                 {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} lessons={preview.lessons} />}
                 {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} />}

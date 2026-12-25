@@ -28,7 +28,7 @@ import {
 import type { Ability, ClassProgression } from '@/utils/levelUp';
 import type { GrantOffer } from '@/utils/profGrants';
 import type { ChoiceView, MappingRow } from '@/utils/rules/effects';
-import { addPicks } from '@/utils/featureChoices';
+import { addPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import { Entry } from './libraryEntries';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
@@ -244,10 +244,10 @@ const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin',
 const ORIGIN_WORD: Record<Origin, string> = { background: 'Background', class: 'Class', species: 'Species', extra: 'Extra' };
 const SKILL_GROUPS = ABILITIES.map((a) => [a, FIFTH_EDITION_SKILLS.filter((d) => d.ability === SHORT[a].toLowerCase())] as const).filter(([, defs]) => defs.length);
 
-export function SkillsStep({ state, set, numbers, speciesName, background, prog, offers, choices, sheet, rows, campaignId }: StepProps & {
+export function SkillsStep({ state, set, numbers, speciesName, background, prog, offers, choices, picks, sheet, rows, campaignId }: StepProps & {
   background: BackgroundRow | undefined; prog: ClassProgression | undefined; offers: GrantOffer[];
   /** The sheet's choices the features bring (a Fighting Style), on `sheet`: the builder's sheet with the picks so far. */
-  choices: ChoiceView[]; sheet: unknown; rows: readonly MappingRow[]; campaignId: string | null;
+  choices: ChoiceView[]; picks: FeaturePicks; sheet: unknown; rows: readonly MappingRow[]; campaignId: string | null;
 }) {
   const origins = skillOrigins(state, numbers, background);
   const choice = prog?.skillChoices;
@@ -335,7 +335,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
               below={<GrantPicker offer={o} className={HEAD_UNDER_ROW} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />} />)}
             {choices.map((v) => <Entry key={v.feature} title={v.name} lead={<ClassRing name={state.cls?.name ?? ''} plain />}
               below={<ChoicePart choice={v} sheet={sheet} rows={rows} campaignId={campaignId} className={HEAD_UNDER_ROW}
-                onSteps={(feature, steps) => set({ choicePicks: addPicks(state.choicePicks ?? {}, feature, steps) })} />} />)}
+                onSteps={(feature, steps) => set({ choicePicks: addPicks(picks, feature, steps) })} />} />)}
           </BlockRows>
         </RowGroup>
       )}

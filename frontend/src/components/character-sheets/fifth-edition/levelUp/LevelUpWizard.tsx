@@ -57,7 +57,7 @@ import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { levelUpChoices, sheetChoices, type ChoiceStep, type ChoiceView, type GrantWhat, type MappingRow } from '@/utils/rules/effects';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
-import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
+import { addPicks, withPicks, withoutPicksOf, type FeaturePicks } from '@/utils/featureChoices';
 import type { ChoiceChange } from '@/services/api';
 import { ChoicePart, GrantPicker, HEAD_UNDER_LIST, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -329,7 +329,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const swap = replaced && replaced.spell.level <= ownSpellLevel && replaceable.some((r) => r.index === replaced.index && r.spell.name === replaced.name) ? replaced : undefined;
   // The sheet's spells for this class (one held through another class or a feat may be learned for it): not offered or written in again.
   const held = (sheet.spellcasting?.spells ?? []).filter((x) => !castCls || isSpellOfClass(needsSplit ? { ...sheet, classes } : sheet, x, castCls.name));
-  const onSheet = (spell: string) => held.some((x) => sameName(x.name, spell));
+  const onSheet = (spell: string) => [...held.map((x) => x.name), ...(sheet.spellcasting?.cantrips ?? [])].some((x) => sameName(x, spell));
   const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}), ...(swap && !skipped.has('spells') ? { replaceSpell: swap } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
@@ -338,13 +338,13 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     try {
       const { entry, offers } = prepareLevelUpWithOffers(sheet, choices);
       const levelled = applyLevelUp(sheet, entry);
-      const { sheet: after, changes } = withPicks(levelled, rows, featurePicks);
+      const { sheet: after, changes, kept, leftOut } = withPicks(levelled, rows, featurePicks);
       // What the level opens is read without the picks; how it stands, with them.
       const views = sheetChoices(after, rows);
       const opened = levelUpChoices(sheet, levelled, rows).flatMap((o) => views.filter((v) => v.feature === o.feature).map((v) => ({ ...v, swapOffered: o.swapOffered })));
-      return { entry, offers, after, choiceChanges: changes, opened, error: null };
+      return { entry, offers, after, choiceChanges: changes, picks: kept, leftOut, opened, error: null };
     } catch (err) {
-      return { entry: null, offers: [] as GrantOffer[], after: null, choiceChanges: [] as ChoiceChange[], opened: [] as OpenedChoice[], error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
+      return { entry: null, offers: [] as GrantOffer[], after: null, choiceChanges: [] as ChoiceChange[], picks: featurePicks, leftOut: [] as string[], opened: [] as OpenedChoice[], error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
     }
   })();
 
@@ -462,7 +462,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         nextDisabled={step === 'summary' ? !prepared?.entry : !canNext}
         finish={`Advance to level ${nextLevel}`}
         finishing="Saving"
-        problem={problem ?? (step !== 'split' ? prepared?.error : undefined)}
+        problem={problem ?? (step !== 'split' && prepared ? prepared.error ?? (prepared.leftOut.join(' ') || undefined) : undefined)}
         busy={saving}
         onClose={() => { if (!saving) onClose(); }}
       >
@@ -488,8 +488,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             preview={preview}
             subclassOptions={subclassOptions}
             subclassName={subclassName}
-            onSubclass={(n) => { setSubclassName(n); setReplaced(undefined); }}
-            onSelect={(id) => { setClassId(id); setSubclassName(''); setRoll(1); setRolled(false); }}
+            onSubclass={(n) => { setSubclassName(n); setReplaced(undefined); setFeaturePicks((p) => withoutPicksOf(p, 'subclass')); }}
+            // An exchange or a pick made for the class before is none of the new one's.
+            onSelect={(id) => { setClassId(id); setSubclassName(''); setRoll(1); setRolled(false); setFeaturePicks({}); }}
           />
         )}
         {step === 'hp' && cls && (
@@ -498,7 +499,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         {step === 'features' && cls && preview && (
           <FeaturesStep cls={detailQuery.data ?? cls} name={classRow?.name ?? ''} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
             offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))}
-            choices={prepared?.opened ?? []} sheet={prepared?.after} rows={rows} campaignId={campaignId ?? null} onSteps={(feature, steps) => setFeaturePicks((p) => addPicks(p, feature, steps))} />
+            choices={prepared?.opened ?? []} sheet={prepared?.after} rows={rows} campaignId={campaignId ?? null} onSteps={(feature, steps) => setFeaturePicks((p) => addPicks(prepared?.picks ?? p, feature, steps))} />
         )}
         {notNeeded && <StepColumns><p className={PROSE}>{notNeeded}</p></StepColumns>}
         {step === 'asi' && !notNeeded && (
@@ -1038,7 +1039,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
             <Select aria-label="Level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
               {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
             </Select>
-            {refused && <p role="alert" className={cn(PROSE, 'text-danger')}>{refused}</p>}
+            {refused && <p role="alert" className={cn(PROSE, 'text-danger-ink')}>{refused}</p>}
           </OwnEntry>
         </Ruled>
         </BlockRows>

@@ -39,7 +39,7 @@ import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTota
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
-import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
+import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
 import { endsUnconscious, isRageName, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
@@ -164,7 +164,7 @@ function listedFeatures(data: unknown): Map<string, Record<string, unknown>> {
   const entries = new Map<string, Record<string, unknown>>();
   for (const raw of [...list(sheet.featuresAndTraits), ...list(sheet.features)]) {
     const entry = typeof raw === 'string' ? { name: raw } : rec(raw); // an older sheet lists a feature as its name alone
-    const name = typeof entry.name === 'string' ? baseFeatureName(entry.name.replace(/^fighting style:\s*/i, '')) : '';
+    const name = typeof entry.name === 'string' ? optionNameParts(entry.name).base : '';
     if (name && !entries.has(name)) entries.set(name, entry);
   }
   return entries;
@@ -195,11 +195,19 @@ export const unarmoredDefenseClass = (data: unknown): string | undefined => {
   return sheetClassLevels(data).map((c) => c.name.toLowerCase()).find((name) => SRD_FEATURES[`class:${name}:unarmored defense`] && !replaced.has(`${name}:unarmored defense`));
 };
 
+/** A listed feature's SRD mapping: by its origin, else by the choice its prefix names (a Hunter's Uncanny Dodge, a name the rogue's has too), else by its name alone. */
+function listedMapping(name: string, entry: Record<string, unknown>) {
+  const origin = readFeatureOrigin(entry.origin) ?? optionNameParts(typeof entry.name === 'string' ? entry.name : '').choice;
+  const key = origin && `${origin.kind}:${origin.owner.toLowerCase()}:${name}`;
+  return key && SRD_FEATURES[key] ? { key, mapping: SRD_FEATURES[key] } : srdMappingByName(name);
+}
+
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
   const unarmored = unarmoredDefenseClass(data);
   const replaced = replacedFeatures(data);
+  const byLevel = new Set<string>();
   const levels = new Map<string, number>();
   for (const c of sheetClassLevels(data)) levels.set(c.name.toLowerCase(), (levels.get(c.name.toLowerCase()) ?? 0) + c.level);
   for (const { owner, name, level, effects, unlisted } of srdClassEffects()) {
@@ -211,11 +219,13 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
     // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
     if (name === 'unarmored defense' && unarmored && owner !== unarmored) continue;
     const has = level === undefined ? sheetHasClass(data, owner) : (levels.get(owner) ?? 0) >= level;
-    if (has && !ownEffects(entries.get(name))) out.push(...effects); // a listed entry with its own effects speaks below
+    if (!has || ownEffects(entries.get(name))) continue; // a listed entry with its own effects speaks below
+    byLevel.add(name);
+    out.push(...effects);
   }
   for (const [name, entry] of entries) {
-    const mapped = srdMappingByName(name);
-    out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
+    const mapped = listedMapping(name, entry);
+    out.push(...(ownEffects(entry) ?? (mapped && !byLevel.has(name) && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
   }
   return out;
 }
