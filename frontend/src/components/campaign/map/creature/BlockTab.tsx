@@ -36,6 +36,8 @@ interface Props {
   onRoll?: (expression: string, purpose: string) => void;
   /** Dash, Disengage, Dodge and the rest, under the entries of "Actions". */
   standard?: ReactNode;
+  /** The creature's spells by level and use (SpellGroups, the DM), under its Spellcasting trait. */
+  spells?: ReactNode;
   /** "First the attack, then the target" (useCreatureAim); null where every entry rolls as before. */
   aim?: CreatureAim | null;
 }
@@ -46,6 +48,7 @@ const TEXT = 'min-w-0 text-base font-bold [text-box:trim-both_cap_alphabetic]';
 const BUTTON = 'relative z-10 inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-[.42]';
 const HAIR = 'relative before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline';
 
+const isCasting = (trait: Entry) => /^(?:(?:Innate|Shared)\s+)?Spellcasting\b/i.test(trait.name);
 const capital = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUpperCase());
 /** An undo's name begins with its visible word: "Undo: Acid Breath". */
 const undoName = (name?: string) => name?.replace(/^[^:]*:/, 'Undo:');
@@ -74,7 +77,7 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll, standard, aim }: Props) {
+export default function BlockTab({ statBlock, creature, onRoll, standard, aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
 
@@ -233,7 +236,9 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim }:
       )}
       {group('Lair actions', 'lairActions', statBlock.lairActions)}
       {group('Regional effects', 'regionalEffects', statBlock.regionalEffects)}
-      {group('Traits', 'traits', statBlock.traits, 'Trait')}
+      {/* Spellcasting last, so that its spells stand right under it. */}
+      {group('Traits', 'traits', spells ? [...(statBlock.traits ?? [])].sort((a, b) => Number(isCasting(a)) - Number(isCasting(b))) : statBlock.traits, 'Trait')}
+      {spells}
       {skills.length > 0 && (
         <RowGroup title="Skills">
           {/* The rows' own air above the first word and under the last is no gap to the group heads (sketch: 16 to the words). */}

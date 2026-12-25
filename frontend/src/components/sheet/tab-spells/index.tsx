@@ -54,7 +54,7 @@ function Figure({ label, icon, value, onClick, parts }: { label: string; icon: R
 }
 
 /** A head's slots: a dot each (pressed, it spends or frees one by hand), then how many are left. */
-function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]; onMark?: (pool: SlotPool, spend: boolean) => void }) {
+export function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]; onMark?: (pool: SlotPool, spend: boolean) => void }) {
   return (
     <>
       {pools.map(({ pool, total, left }) => {

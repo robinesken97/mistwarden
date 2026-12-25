@@ -4,7 +4,7 @@
 // edge, facts, text, source). Values: nacht/skizzen/bogen-zustaende (.row, .opn, .det). Controlled: the tab holds
 // which row is open (TabProps.openRow).
 
-import { Fragment, useId, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useId, type HTMLAttributes, type ReactElement, type Ref, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Hourglass } from 'lucide-react';
 import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
@@ -95,7 +95,7 @@ const VALUE = cn(TRIM, 'block supports-[text-box:trim-both_cap_alphabetic]:py-[c
 const hinted = (hint: string | undefined, button: ReactElement) => (hint ? <Tooltip className="static! block! min-w-0" side="bottom" content={hint}>{button}</Tooltip> : button);
 
 /** The row's one button: 72 px wide, 44 high (sketch .btn.w). */
-export function SheetRowButton({ className, ...rest }: ButtonProps) {
+export function SheetRowButton({ className, ...rest }: ButtonProps & { ref?: Ref<HTMLButtonElement> }) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 

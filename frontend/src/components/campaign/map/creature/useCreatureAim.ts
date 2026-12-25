@@ -7,7 +7,7 @@
 import { useRollSurroundings } from '@/components/character-sheets/SheetRollPopup';
 import { useRollTable } from '@/components/character-sheets/RollTarget';
 import { actionReach, judgeTarget, reachFtOf } from '@/components/sheet/target/reach';
-import { actionPress, decidePress, sendPress } from '@/components/sheet/target/request';
+import { actionPress, decidePress, sendPress, type NoPress, type Pressed } from '@/components/sheet/target/request';
 import { drawnTable } from '@/components/sheet/target/useWeaponAim';
 import { playedGameSystem } from '@/constants/game-systems';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -16,6 +16,8 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { chooseTargets, useTargets } from '@/stores/targetStore';
 import type { RollMode } from '@/utils/rollModes';
 import type { ReactNode } from 'react';
+import type { AttackReach } from '@/utils/rules/effects/attacks';
+import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 
 export interface EntryAim {
   /** Its targets are being chosen: the row is marked. */
@@ -36,7 +38,8 @@ export interface AimedEntry {
 /** Null: this entry asks for no target (no attack or save, or one this viewer only rolls). */
 export type CreatureAim = (entry: AimedEntry) => EntryAim | null;
 
-export function useCreatureAim(tokenId: string | undefined): CreatureAim | null {
+/** What a creature's press is aimed with on the map; null where it rolls as before (no map, a player's preview). */
+export function useCreaturePlace(tokenId: string | undefined) {
   const table = useRollTable(undefined, tokenId);
   const campaign = useOptionalCampaign();
   const socket = useOptionalWebSocket()?.socket;
@@ -49,18 +52,31 @@ export function useCreatureAim(tokenId: string | undefined): CreatureAim | null 
   const gameSystem = playedGameSystem(campaign?.campaign?.gameSystem);
   if (!table || !mapId || !socket || previewing) return null;
 
-  return ({ key, name, description, symbol, sent }) => {
-    const { attacker, effects } = table;
-    // A creature the players do not see, or on a map still being prepared: nothing of it reaches them.
-    const secret = attacker.visible === false || !!campaign?.isPreparing;
-    const reach = actionReach(description);
+  const { attacker, effects } = table;
+  // A creature the players do not see, or on a map still being prepared: nothing of it reaches them.
+  const secret = attacker.visible === false || !!campaign?.isPreparing;
+  return {
+    mapId, attacker, chosen, secret, socket,
+    ctx: { mapId, actorTokenId: attacker.id, secret, gm: role === 'GM' },
     // Only from the creatures drawn for this viewer; the attacker's own conditions are counted by the judge.
-    const situationOf = (targetId: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
+    situationOf: (reach: AttackReach | null) => (targetId: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
       reach, automation, picked,
       around: surroundings ? { ...surroundings, effects, weapon: null } : undefined,
-    })?.situation;
-    const press = actionPress({ mapId, actorTokenId: attacker.id, secret, gm: role === 'GM' }, { name, description }, situationOf);
-    const decision = decidePress({ gameSystem, role, automation, onMap: true }, press);
+    })?.situation,
+    decide: (press: Pressed | NoPress) => decidePress({ gameSystem, role, automation, onMap: true }, press),
+    ask: (request: CombatRequest) => socket.requestCombat(request, true),
+  };
+}
+
+export function useCreatureAim(tokenId: string | undefined): CreatureAim | null {
+  const place = useCreaturePlace(tokenId);
+  if (!place) return null;
+  const { mapId, attacker, chosen, secret, ctx, ask } = place;
+
+  return ({ key, name, description, symbol, sent }) => {
+    const reach = actionReach(description);
+    const press = actionPress(ctx, { name, description }, place.situationOf(reach));
+    const decision = place.decide(press);
     // A player's save is only rolled (the DM's to send), and text without an attack or a save stays as it was.
     const attack = /\bto\s+hit\b/i.test(description);
     if (decision.way === 'plain' && !(attack && decision.hint)) return null;
@@ -74,7 +90,7 @@ export function useCreatureAim(tokenId: string | undefined): CreatureAim | null 
         chooseTargets({
           mapId, actorTokenId: attacker.id, secret, source: { key, name, symbol, sheet: attacker.id }, mode: 'normal',
           need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
-          send: sendPress({ pressed: decision.pressed, ask: (request) => socket.requestCombat(request, true), after: () => sent?.() }),
+          send: sendPress({ pressed: decision.pressed, ask, after: () => sent?.() }),
         });
       },
     };

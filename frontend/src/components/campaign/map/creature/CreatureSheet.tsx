@@ -43,6 +43,7 @@ import { useCreatureParts } from '../creatureParts';
 import { CreatureFoot } from './CreatureBar';
 import { useCreatureAim } from './useCreatureAim';
 import BlockTab from './BlockTab';
+import SpellGroups from './SpellGroups';
 import InfoTab from './InfoTab';
 import { ABILITY_OF, immuneTypes, initiativeBonus, speedFacts, typeParts } from './model';
 
@@ -204,6 +205,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
         {tab === 'block' && (
           <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} aim={aim}
+            spells={!!creature?.casting.length && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
             standard={combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
         )}

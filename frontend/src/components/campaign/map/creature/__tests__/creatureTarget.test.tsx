@@ -24,7 +24,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ s
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 vi.mock('../../creatureParts', () => ({
-  useCreatureParts: () => ({ entry: () => ({ buttons: [], steps: [], spent: false, otherForm: false }), forms: null, legendary: null, legendaryButtons: [], rolled }),
+  useCreatureParts: () => ({ entry: () => ({ buttons: [], steps: [], spent: false, otherForm: false }), forms: null, legendary: null, legendaryButtons: [], casting: [], rolled }),
 }));
 
 const bite = 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage.';
