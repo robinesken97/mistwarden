@@ -48,8 +48,8 @@ export function bestFeatureTempHp(sheet: unknown, trigger: FeatureTempHpOn, roll
  * temporary hit points held; `taken` says what was given, `kept` what the
  * sheet held instead. The same sheet (the same object) where nothing changes.
  */
-export function withFeatureTempHp<T>(sheet: T, trigger: FeatureTempHpOn, rollDie: (sides: number) => number): { sheet: T; taken: { name: string; amount: number } | null; kept: number | null } {
-  const best = bestFeatureTempHp(sheet, trigger, rollDie);
+export function withFeatureTempHp<T>(sheet: T, trigger: FeatureTempHpOn, rollDie: (sides: number) => number, applied?: readonly Effect[]): { sheet: T; taken: { name: string; amount: number } | null; kept: number | null } {
+  const best = bestFeatureTempHp(sheet, trigger, rollDie, applied);
   const hp = rec(rec(sheet).hp);
   if (!best || typeof hp.current !== 'number') return { sheet, taken: null, kept: null };
   const held = typeof hp.temporary === 'number' && hp.temporary > 0 ? hp.temporary : 0;

@@ -22,7 +22,6 @@ import { breakdownText } from '@/utils/breakdownText';
 import { CampaignRole } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { cn } from '@/utils/cn';
-import { sheetModifiers } from '@/utils/rules/effects';
 import {
   fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellSaveDCBreakdown, hasSpellcasting, spellcastingAbilityKey,
 } from '@/utils/rules/fifthEdition';
@@ -104,7 +103,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const hasCosts = rows.some((row) => spellCost(castingTimeOf(row)));
   const extras = EXTRA_FILTERS.filter(([key]) => rows.some((row) => row.spell[key]));
   const castBlock = castBlockOf(data, live, castBlockId, core.castOutOfUse?.off ? { id: formNoteId } : undefined);
-  const mods = sheetModifiers(data);
+  const mods = core.mods.rolled;
   const saveDC = fifthEditionSpellSaveDC(data);
   const attackBonus = fifthEditionSpellAttackBonus(data);
   const ability = spellcastingAbilityKey(data.spellcasting?.ability) as Ability | null | undefined;

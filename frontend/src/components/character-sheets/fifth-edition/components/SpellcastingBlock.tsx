@@ -81,6 +81,8 @@ interface SpellcastingBlockProps {
   onRollDamage?: SheetRollHandler;
   /** The character is in a form: said once under the title, and whether its Cast buttons are off. */
   outOfUse?: { note: React.ReactNode; off: boolean };
+  /** The sheet's modifiers with the table's effects as its rolls count them; the sheet's alone where absent. */
+  mods?: readonly SourcedModifier[];
 }
 
 /**
@@ -645,7 +647,7 @@ export const ConcentrationTile: React.FC<{ held: FifthEditionConcentration; live
     action={live && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-label={`End concentration on ${held.spell}`} onClick={live.endConcentration}><span className={CAP}>End</span></button>} />
 );
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, outOfUse }) => {
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, outOfUse, mods }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const [preparing, setPreparing] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -722,7 +724,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const castBlockId = useId();
   const formNoteId = useId();
   const castBlock = castBlockOf(sheet, live, castBlockId, outOfUse?.off ? { id: formNoteId } : undefined);
-  const ctx = { castBlock, edition, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
+  const ctx = { castBlock, edition, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: mods ?? (sheet ? sheetModifiers(sheet) : []), onRollAttack, onRollDamage };
   // A level with slots keeps them in reach even without a row to show: its head, and a sentence in place of the rows.
   const groups = levels.map((level) => {
     const inLevel = rows.filter((row) => groupOf(row) === level);

@@ -8,7 +8,7 @@ import { addableRiders } from '@/components/character-sheets/fifth-edition/compo
 import { riderState } from '@/components/sheet/tab-sheet/fight/model';
 import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
 import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
-import { addFeaturesWithUses, knownFeatureUses } from '@/utils/featureUses';
+import { addFeaturesWithUses, knownFeatureUses, takeRest } from '@/utils/featureUses';
 import { deriveAttacks, sheetModifiers, stateEffect, type Effect } from '@/utils/rules/effects';
 import { addEffect } from '@/utils/sheetMechanics';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
@@ -144,5 +144,16 @@ describe('what waits for a state', () => {
     expect(addEffect(calm(), { ...rage, name: 'Bless' }).hp?.temporary).toBe(0);
     // Unconscious, a rage is no rage: nothing is given.
     expect(addEffect(calm(0), rage).hp?.temporary).toBe(0);
+  });
+
+  it('temporary hit points on a rest and as a rage starts see a state the table\'s effects carry', () => {
+    const gives = (on: 'rest' | 'rageStart') => ({ name: 'Test Stance', effects: [{ ...stance, modifiers: [{ kind: 'tempHp', amount: 6, on, when: ['state:test-stance'] }] }] });
+    const calm = (on: 'rest' | 'rageStart') => sheet('Barbarian', 5, { ...features(gives(on)), hp: { current: 20, maximum: 40, temporary: 0 }, activeEffects: [] });
+    const applied = [stateEffect(stance)!];
+    const rested = (table?: { applied: Effect[] }) => takeRest(calm('rest'), 'short', undefined, undefined, { effectClock: 'auto' }, undefined, table).sheet.hp?.temporary;
+    expect([rested(), rested({ applied })]).toEqual([0, 6]);
+    const rage = { id: 'r', name: 'Rage', until: 'manual' } as const;
+    const raged = (effects?: Effect[]) => addEffect(calm('rageStart'), rage, undefined, undefined, effects).hp?.temporary;
+    expect([raged(), raged(applied)]).toEqual([0, 6]);
   });
 });
