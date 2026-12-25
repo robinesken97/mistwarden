@@ -387,18 +387,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ...(data.inventory ?? []).filter((row) => row.equipped).map((row) => row.name),
     ...derivedRows.map((a) => a.name),
   ];
-  // A melee attack (reach 10 ft or less, or none given), as the Actions list reads it; an equipped item with no row counts as melee.
   const sameAttack = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  const meleeAttack = (name: string) => {
-    const row = (data.attacks ?? []).find((a) => sameAttack(a.name, name)) ?? derivedRows.find((a) => sameAttack(a.name, name));
-    return !row || row.range == null || row.range <= 10;
-  };
   // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/rules/attackAutomation.ts tableAutoCrit), read from the
   // selected token at the moment of the roll: no subscription, so the sheet does not draw again on every token move.
   const viewedMap = useOptionalCampaign()?.viewedMap ?? null;
-  const autoCrit = (name: string) => {
+  const autoCrit = () => {
     const s = useGameStore.getState();
-    return tableAutoCrit({ tokens: Object.values(s.tokens), selectedTokenId: s.selectedTokenId, effects: s.effects, map: viewedMap }, character.id, meleeAttack(name));
+    return tableAutoCrit({ tokens: Object.values(s.tokens), selectedTokenId: s.selectedTokenId, effects: s.effects, map: viewedMap }, character.id);
   };
   // The attack whose damage brought a creature to 0 hit points (the server's `creature.reducedToZero` for this character): its
   // `after: 'critOrKill'` notes are said as after a critical hit, until the next attack roll. The kill is the last attack rolled's.
@@ -445,7 +440,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const face = critical ? 20 : d20 === 1 ? 1 : null;
       const outcome = result ? attackOutcome(result.result, face, targetAc) : 'unknown';
       // Else a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into a critical one.
-      if (critical || (face !== 1 && outcome !== 'miss' && autoCrit(name))) setCritFor(name);
+      if (critical || (face !== 1 && outcome !== 'miss' && autoCrit())) setCritFor(name);
       const then = result ? afterAttack(damageRule, outcome) : 'none';
       if (then !== 'none') setHitFor({ name, then, at: Date.now() });
       return made;

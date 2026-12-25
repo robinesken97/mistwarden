@@ -90,11 +90,11 @@ describe('a state in the schemas', () => {
     expect(messages(modifierSchema.safeParse({ ...modifier, when: ['state:rage'] }))).toEqual(['This kind of modifier cannot wait for a state']);
   });
 
-  it('refuses a state on attack rolls against the holder: their reader does not ask for it', () => {
+  it('takes a state on attack rolls against the holder: their reader asks for it (rules/targetContext.ts effectsAgainst)', () => {
     const against = { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' };
     expect(modifierSchema.safeParse(against).success).toBe(true);
     expect(modifierSchema.safeParse({ ...against, when: ['inDimLight'] }).success).toBe(true);
-    expect(messages(modifierSchema.safeParse({ ...against, when: ['state:rage'] }))).toEqual(['A modifier of attack rolls against its holder cannot wait for a state yet']);
+    expect(modifierSchema.parse({ ...against, when: ['state:rage'] })).toEqual({ ...against, when: ['state:rage'] });
   });
 
   it.each([
