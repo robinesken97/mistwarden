@@ -7,7 +7,8 @@
  *
  * A new class is judged whether or not the save records a level-up for it: every
  * class name the incoming sheet adds to the stored ones (one with minimums, the SRD's or
- * its library row's, so a rename is no new class) must meet the minimums. The hit points way is judged on the
+ * its library row's, so a rename is no new class) must meet the minimums. A stored sheet that keeps only its class line
+ * gets its classes with that save: held are then the incoming ones but the class the level-up began. The hit points way is judged on the
  * recorded level-up only (a new `levelUps` entry with its `choices`).
  * shortcut: a level raised by hand, or an entry without a recorded hit point choice,
  * is the sheet's own freedom, as the Rules tab's Feats and Multiclassing are. Refuse
@@ -20,7 +21,7 @@ import { levelUpHpAllowed, mayMulticlassInto, minimumOf, type ClassMinimums, typ
 export interface LevelUpRefusal { error: string; code: string; message: string }
 
 type Sheet = Record<string, unknown> | null;
-type Entry = { className?: unknown; choices?: { hp?: unknown; optionalFeatures?: unknown }; changes?: unknown } | null;
+type Entry = { className?: unknown; classLevel?: unknown; level?: unknown; choices?: { hp?: unknown; optionalFeatures?: unknown }; changes?: unknown } | null;
 
 const classNames = (sheet: Sheet): string[] => (Array.isArray(sheet?.classes) ? sheet.classes : []).map((c) => (c as { name?: unknown } | null)?.name).filter((n): n is string => typeof n === 'string');
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -65,7 +66,10 @@ export function optionalFeatureRefusal(stored: Sheet, next: Sheet, rows: Readonl
 export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored: Sheet, next: Sheet, own?: ClassMinimums): LevelUpRefusal | null {
   const had = Array.isArray(stored?.levelUps) ? stored.levelUps.length : 0;
   const added = (Array.isArray(next?.levelUps) ? next.levelUps.slice(had) : []) as Entry[];
-  const held = classNames(stored);
+  const listed = classNames(stored);
+  // The class a recorded level-up began beside others, on a sheet that listed none before.
+  const begun = listed.length > 0 ? undefined : added.find((e) => e?.classLevel === 1 && typeof e.level === 'number' && e.level > 1)?.className;
+  const held = typeof begun === 'string' ? classNames(next).filter((n) => !same(n, begun)) : listed;
   const stats = (stored?.stats ?? {}) as Record<string, { score?: unknown } | undefined>;
   const score = (ability: MulticlassAbility): number => { const s = stats[ability]?.score; return typeof s === 'number' ? s : 10; };
   for (const entry of added) {

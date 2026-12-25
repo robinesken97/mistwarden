@@ -44,6 +44,17 @@ describe('a new class on a saved level-up', () => {
     expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, frail, afterLevelUp(frail, hp('average', 'Wizard')))).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
   });
 
+  it('is judged on a sheet that kept only its class line, by the classes the save confirms', () => {
+    const line = (intelligence: number) => ({ level: 3, class: 'Fighter', stats: { strength: { score: 15 }, intelligence: { score: intelligence } }, levelUps: [] });
+    const taking = (stored: Record<string, unknown>, name: string, classLevel: number) => levelUpRefusal(TABLE_RULE_DEFAULTS, true, stored, {
+      ...afterLevelUp(stored, { ...hp('average', name), classLevel, level: 4 }),
+      classes: name === 'Fighter' ? [{ name: 'Fighter', level: 4 }] : [{ name: 'Fighter', level: 3 }, { name, level: 1 }],
+    });
+    expect(taking(line(12), 'Wizard', 1)).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+    expect(taking(line(13), 'Wizard', 1)).toBeNull();
+    expect(taking(line(8), 'Fighter', 4)).toBeNull();
+  });
+
   it('is let through when the table ignores the minimums, or no class is new', () => {
     const weak = sheet({ stats: { strength: { score: 15 }, intelligence: { score: 12 } } });
     expect(levelUpRefusal(rules({ multiclassMinimums: false }), true, weak, afterLevelUp(weak, hp('average', 'Wizard')))).toBeNull();
