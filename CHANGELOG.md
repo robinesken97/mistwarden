@@ -10,6 +10,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A character attunes to one copy of an item only: the sheet and the server refuse a second and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. Two attuned before stay.
 
 ### Fixed (hit points, exhaustion, armor and rest follow SRD 5.1)
+- Where the DM confirms death saves, a character rolls the next one only once the last is answered, also from two devices at once, and a save made in a round stays made when the DM steps back to that turn.
 - Healing, Hit Dice, a level-up and a long rest no longer bring a dead character back; the DM may. Exhaustion 4 halves the hit point maximum everywhere, a Constitution item changes it for every level, and a long rest needs 1 hit point at its start.
 - Unarmored Defense from a second class does not count, a cleric's Channel Divinity grows at 6th and 18th level, the encumbrance variant ignores the armor's Strength column, weight over the carrying capacity leaves 5 feet of speed, and an item with quantity 0 weighs nothing. New 2014 campaigns use inspiration as advantage.
 - A Constitution item whose hit points were typed into the maximum by hand now counts twice: set the maximum once without them.

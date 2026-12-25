@@ -16,8 +16,8 @@ import type { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
-import type { DeathSaveChange } from '../utils/rules/hitPoints';
-import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
+import { deathSavesMode, type DeathSaveChange } from '../utils/rules/hitPoints';
+import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 
 /** How long a `suggest` proposal can be accepted. */
@@ -52,6 +52,52 @@ export async function propose(campaignId: string, characterId: string, step: Dea
     select: { id: true },
   });
   return created.id;
+}
+
+/** How long a roll under way holds the character's place: well over a roll, and short, so one a restart cut off locks nobody out. */
+const ROLL_HOLD_MS = 60_000;
+
+/** What a roll is told while the last one waits, or is under way on another device. */
+export const SAVE_WAITS = 'The last death save of this character still waits for an answer. Accept or dismiss it first.';
+
+const openRolls = (campaignId: string): Prisma.DeathSaveProposalWhereInput => ({ campaignId, expiresAt: { gte: new Date() }, step: { path: ['kind'], equals: 'roll' } });
+
+/**
+ * Hold the place of a roll's proposal before the d20 is rolled, so of two rolls at once one proposes and the other rolls
+ * nothing. A row without a d20 (not isStep: neither listed nor accepted) until keepRoll. Decided under the character's
+ * row lock, and the campaign's, which a change of the rule waits for: closeRollProposals then finds this row.
+ */
+export async function holdRoll(campaignId: string, characterId: string): Promise<{ id: string } | { error: string }> {
+  return prisma.$transaction(async (tx) => {
+    const [campaign] = await tx.$queryRaw<Array<{ automation: unknown }>>`SELECT automation FROM "Campaign" WHERE id = ${campaignId} FOR SHARE`;
+    if (deathSavesMode(campaign?.automation) !== 'suggest') return { error: 'The rule for death saves has just changed. Roll again.' };
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    if (await tx.deathSaveProposal.findFirst({ where: { ...openRolls(campaignId), characterId }, select: { id: true } })) return { error: SAVE_WAITS };
+    return tx.deathSaveProposal.create({
+      data: { campaignId, characterId, step: { kind: 'roll' }, change: {}, expiresAt: new Date(Date.now() + ROLL_HOLD_MS) },
+      select: { id: true },
+    });
+  });
+}
+
+/** The held roll is made: its outcome, open for deathSave.accept. False where the hold was closed meanwhile (closeRollProposals). */
+export async function keepRoll(id: string, step: DeathSaveStep, change: DeathSaveChange): Promise<boolean> {
+  return (await prisma.deathSaveProposal.updateMany({
+    where: { id, expiresAt: { gte: new Date() } }, data: { step: toJson(step), change: toJson(change), expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS) },
+  })).count === 1;
+}
+
+/**
+ * Close the open rolls of the campaign, or of one character, unapplied: it was healed, is stable or dead, or the campaign's
+ * rule or scene changed. What a hit proposed stays, as it is no roll. Best-effort: it can still be dismissed by hand.
+ */
+export async function closeRollProposals(campaignId: string, characterId?: string): Promise<void> {
+  await bestEffort('deathSave.proposals closed', async () => {
+    const rows = await prisma.deathSaveProposal.findMany({ where: { ...openRolls(campaignId), characterId }, select: { id: true, characterId: true } });
+    if (rows.length === 0) return;
+    await prisma.deathSaveProposal.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    for (const id of new Set(rows.map((r) => r.characterId))) await sendProposals(getSocketInstance(), campaignId, id);
+  });
 }
 
 /** The open proposal `id` for this character, taken (it is used once, by whoever deletes it first); null when there is none. */

@@ -54,6 +54,7 @@ import { nightPictureSizeProblem } from '../services/nightPicture';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
+import { closeRollProposals } from '../services/deathSaveProposals';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { lockedDoorRefusal } from '../websocket/handlers/walls';
@@ -1949,6 +1950,8 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     }
     // Strokes under way on the map the table has left are decided again.
     currentMapChanged(campaignId);
+    // The table has moved on: a death save still waiting for its answer locks no roll in the new scene.
+    if (leftMapId !== id) await closeRollProposals(campaignId);
 
     // Every page goes onto the new map, each member's as they may see it,
     // whoever asked: the GM's page, another tab or a script.
