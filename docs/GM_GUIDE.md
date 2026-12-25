@@ -916,6 +916,16 @@ Each item's row shows its kind and price (in its largest whole coin: **1,500 gp*
 
 A sheet's row from the library keeps a copy of the item's name, weight, value and attunement. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
 
+## Roll Tables
+
+**Library › Options** has a category **Tables** for you alone: your campaign's random tables and those an administrator imported from a book. Players see no table and no roll you keep to yourself. A table opens in place with its rows, what each gives, and where it is from.
+
+- **Roll** shows the result to you alone. **Roll and tell** also posts the rolled text in the chat, without the table's name and its dice. The button decides it before the roll.
+- **+** (**Import a table**) adds a table from a JSON file with a `name`, a `die` such as `d100` or `2d6`, and `rows`. A row has `from`, `to` and `text`, and may name what it `gives`. The [API reference](API_REFERENCE.md#random-tables) has the whole shape. The server refuses a file whose rows do not cover the die, and says which totals are missing.
+- **...**, also by right click or long press, has **Download**, **Replace with a file** and **Delete** for your own tables, and **Copy to my tables** and **Download** for the library's. There is no editor: download a table, change the file and replace the table with it.
+
+**Treasure.** In a 5E campaign, a result with coins or items is given out in the same window. The coins are shared evenly among the characters whose switch is on, and what does not divide goes to the first of them. Each item goes to the character you choose, or to nobody. Nothing is on a sheet until you press **Give**, and then all of it is or none: if one sheet refuses, the window says why. Pressing **Give** again after a lost connection gives nothing twice. The SRD's cursed items cannot be given here, as they need an unidentified name: give them from **Library › Items**.
+
 ## Token Templates
 
 Token templates let you save reusable token configurations — image, stats, HP, size, disposition, and more — so you can place them on any map without re-configuring each time.
@@ -1472,6 +1482,17 @@ Click the remove button next to any combatant to pull them from the tracker (whe
 ### Ending Combat
 
 Click **End combat** (the circled ✕ beside the round number) and confirm with **End Combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
+
+### A Day of Travel
+
+**Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
+
+1. Set the pace, the hours, **Difficult terrain** and **Hot weather** (a scene with that condition has it on already), and what each character gets to eat and drink. The window says the miles, and lists whose exhaustion or days without food would change, with the saves. **0 to 2** means that failed saves lead to 2.
+2. **Check** asks for a Wisdom (Survival) check to navigate or forage, with your DC and of those you choose. It goes out as the usual check request when you press **Travel**.
+3. **Travelers** says who comes along, and gives one character another ration than the rest. It counts the rations in each pack. Nothing is taken off a sheet.
+4. **Afterwards** lets the hours pass for effects and says the miles in the chat. Both are on to begin with.
+
+**Travel** rolls the saves. With the campaign's effects on automatic the levels are written at once. On suggest, the window shows them and **Apply** writes them. By hand, nothing is rolled or written, and the hours do not pass. Exhaustion 6 is death and always waits for **Apply**. If a sheet was changed in the meantime, its row says so and waits for you.
 
 ---
 
