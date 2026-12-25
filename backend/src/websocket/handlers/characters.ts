@@ -51,6 +51,7 @@ import { secretSources } from '../../services/effectConditions';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, saveRoller } from '../../services/effectClock';
+import { promptCharacterHit } from '../../services/eventPrompts';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
@@ -100,6 +101,8 @@ type HpApplied = {
   /** `form`: the hit points of a form the character is in, on top of its own (services/transform.ts). */
   hp: { current: number; max: number; temp: number; form?: { current: number; max: number } };
   deathSave?: DeathSaveChange;
+  /** The damage that reached the character's own hit points, past its temporary ones and a form's; what went below 0 included. */
+  through?: number;
   /** A buffer pool took damage: the sheet changed beyond its hit points. */
   buffered?: true;
   /** The form whose hit points the change took to 0: off the sheet, for formEnded to carry through. */
@@ -116,11 +119,12 @@ type HpApplied = {
  */
 function withDeathSaves(
   gameSystem: string | null,
-  applied: HpApplied,
+  change: HpApplied,
   hp: { before: number; damageThrough: number },
   mode: AutomationMode,
   critical = false,
 ): HpApplied {
+  const applied: HpApplied = { ...change, through: hp.damageThrough };
   if (gameSystem !== 'FIFTH_EDITION') return applied;
   // Manual works the outcome out as suggest does, never stores it, and only says it.
   const deathSave = deathSavesAfterHitPoints({ ...hp, after: applied.hp.current }, applied.data.deathSaves, mode === 'manual' ? 'suggest' : mode, critical);
@@ -205,6 +209,7 @@ function applyHpDelta(
       return {
         data: { ...charData, hitPoints: { ...charData.hitPoints, current } },
         hp: { current, max, temp: 0 },
+        through: Math.max(0, 0 - delta),
       };
     }
     default:
@@ -555,6 +560,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
   }
+  await promptCharacterHit(io, campaignId, character, { before: outcome.before ?? outcome.hp.max, after: outcome.hp.current, max: outcome.hp.max, damage: outcome.through ?? 0, critical: critical && delta < 0 });
   return { taken: outcome.taken, gained: outcome.gained, defense: outcome.defense, secret: outcome.secret, ...(outcome.dead && { dead: true as const }) };
 }
 
@@ -782,7 +788,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const known = (current: number) => (isGm ? current : toldHp(read, current, bonus));
         const stood = extractCharacterHp(character.gameSystem, read as Record<string, unknown>);
         const room = stood && hpInPlay({ ...applied.hp, current: known(applied.hp.current) }).current - hpInPlay({ ...stood, current: known(stood.current) }).current;
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, stoodSheet: read, room };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, stoodSheet: read, room, crit };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -814,7 +820,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
         await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
       }
-
+      await promptCharacterHit(io, campaignId, character, { before: outcome.before ?? outcome.hp.max, after: outcome.hp.current, max: outcome.hp.max, damage: outcome.through ?? 0, critical: outcome.crit });
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP.' });

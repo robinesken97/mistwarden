@@ -81,6 +81,7 @@ import { dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
+import { promptTurnEnd } from './eventPrompts';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
@@ -644,6 +645,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
     if (change.roundWrapped) await passDoorRounds(io, campaignId, 1);
   });
+  // The DM's own rules for a turn that ended (services/eventPrompts.ts).
+  await promptTurnEnd(io, campaignId, change.prev);
   // The last turn's crossing cards drop (services/areaTriggers.ts), whatever an earlier step of the clock did.
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, campaignId));
   // A token a teleport hid comes back as its turn starts (services/teleport.ts).

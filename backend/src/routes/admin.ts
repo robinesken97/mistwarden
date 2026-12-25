@@ -67,6 +67,7 @@ import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearEventPrompts } from '../services/eventPrompts';
 import { forgetReported } from '../services/trapDetection';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
@@ -1576,6 +1577,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     clearAllCombatState();
     clearAllStealth();
     clearRollRequests();
+    clearEventPrompts();
     forgetReported();
     // The restored database may be one that was never set up.
     forgetSetupComplete();

@@ -428,6 +428,7 @@ export const SOCKET_CEILINGS = {
     refusal: 'Too many uses of Turn Undead at once. Wait a moment, then try again.',
   },
   'undead.turn.resolve': gmEvent('Turn Undead answers'),
+  'event.prompt.close': gmEvent('event prompts closed'),
   'undead.weakness': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many weaknesses set off at once. Wait a moment, then try again.',

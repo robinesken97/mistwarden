@@ -28,6 +28,7 @@ import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects
 import { secretSources } from '../../services/effectConditions';
 import { settleIncapacitated } from '../../services/bindingConditions';
 import { controlSavesOnDamage } from '../../services/effectControl';
+import { promptTokenHit } from '../../services/eventPrompts';
 // A cycle (effectClock.ts heals through healToken), used at call time only.
 import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
@@ -196,6 +197,8 @@ export async function damageToken(
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io, changed);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });
+  const { token, hp: now } = written;
+  await promptTokenHit(io, campaignId, mapId, token, { before: token.hp!.current, after: now.current, max: now.max, damage: Math.max(0, written.amount - Math.max(0, token.hp!.temp - now.temp)), critical: hit.critical === true });
   return outcome;
 }
 
