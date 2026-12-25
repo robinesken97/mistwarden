@@ -22,6 +22,7 @@ import '@/styles/note-markdown.css';
 import { Block, BlockHeader, BlockStack } from '@/components/ui/Block';
 import Tooltip from '@/components/ui/Tooltip';
 import OptionIcon, { choiceDisc, optionIcon, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { useOriginSymbol } from '@/hooks/useOriginSymbol';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
@@ -69,7 +70,8 @@ const PROSE_INK = '[&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
 const BODY = `mb-2.5 ml-13 text-sm leading-5 text-ink ${PROSE_INK}`;
 
 /** The ring of a group's rows: a smite's sword, else a class's own symbol (a subclass shows its class's), else the origin's line icon. */
-function FeatureSymbol({ group, name }: { group: FeatureGroup; name: string }) {
+function FeatureSymbol({ group, name, campaignId }: { group: FeatureGroup; name: string; campaignId: string | null }) {
+  const origin = useOriginSymbol(campaignId);
   const ring = CHOICE_RING;
   const smite = smiteIcon(name);
   if (smite) return <SymbolDisc icon={smite} ring={ring} className="size-10" />;
@@ -77,9 +79,9 @@ function FeatureSymbol({ group, name }: { group: FeatureGroup; name: string }) {
     const picture = classPicture({ name: group.kind === 'Class' ? group.name : group.ofClass ?? '' });
     return picture ? <SymbolDisc src={picture} ring={ring} className="size-10" /> : <OptionIcon kind="class" name={group.name} ring={ring} />;
   }
-  if (group.kind === 'Species') return <OptionIcon kind="species" name={group.name} ring={ring} />;
+  if (group.kind === 'Species') return <OptionIcon kind="species" name={group.name} ring={ring} picture={origin('species', group.name).src} />;
   if (group.kind === 'Background') return <OptionIcon kind="background" name={group.name} ring={ring} />;
-  if (group.kind === 'Feat') return <OptionIcon kind="feat" name={group.name} ring={ring} />;
+  if (group.kind === 'Feat') return <OptionIcon kind="feat" name={name} ring={ring} picture={origin('feat', name).src} />;
   return <OptionIcon kind="feat" name={group.name} ring={ring} icon={Feather} />;
 }
 
@@ -311,7 +313,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   const level = feature.origin?.level;
   const parts = [...(level ? [`Level ${level}`] : []), ...(chooser?.part ? [chooser.part] : []), ...(points?.remaining === 0 && !pooledAbove ? ['No points left'] : [])];
   return (
-    <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} />} name={feature.name} parts={parts} slots={slots}
+    <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} campaignId={campaignId} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {giving && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={titleSymbol(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setGiving(false)} />}
       {shaping && shape && <FormPicker title={feature.name} subtitle={subtitle} icon={titleSymbol(group)} shape={shape} onClose={() => setShaping(false)} />}
@@ -344,6 +346,7 @@ function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: s
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const readable = useLibraryReadable(campaignId);
+  const origin = useOriginSymbol(campaignId);
   const symbol = group.kind === 'Other' ? undefined : HEAD_SYMBOL[group.kind];
   // The chip only where there is a library entry this sheet can read; else the kind in plain words.
   const chip = !!group.library && group.kind !== 'Feat' && readable;
@@ -353,7 +356,7 @@ function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: s
         end={chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
           : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}>
-        {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name}>{group.name}</OriginGlyph> : group.name}
+        {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={symbol === 'species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph> : group.name}
       </BlockHeader>
       {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
     </>

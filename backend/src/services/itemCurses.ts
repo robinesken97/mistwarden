@@ -109,7 +109,7 @@ export async function giveCursed(campaignId: string, characterId: string, input:
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
-  if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.itemName));
+  if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.calledName));
   return changeInventory(campaignId, characterId, async (inventory, tx) => {
     inventory.push(planned.row);
     const secret = await addCurse(tx, campaignId, characterId, planned.row, parsed.data.curse);

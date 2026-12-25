@@ -7,6 +7,9 @@ import PassTime from '../PassTime';
 
 const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean }> => Promise.resolve({ ok: true }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
+const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem }, userRole: seat.role }) }));
+vi.mock('../TravelDay', () => ({ default: () => <p>The travel window</p>, newTravelDay: () => ({ unsure: false }) }));
 
 const open = (rules?: unknown) => {
   const onClose = vi.fn();
@@ -60,5 +63,19 @@ describe('PassTime', () => {
     open(stored);
     expect(screen.getByRole('button', { name: /^Short rest/ })).toHaveTextContent(`Takes ${short}`);
     expect(screen.getByRole('button', { name: /^Long rest/ })).toHaveTextContent(`Takes ${long}`);
+  });
+
+  it('opens the travel day in its own place', async () => {
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name: /^Travel day/ }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByText('The travel window')).toBeInTheDocument();
+  });
+
+  it.each([['PLAYER', 'FIFTH_EDITION'], ['GM', 'HORROR_D100']])('has no travel day for a %s in %s', (role, gameSystem) => {
+    Object.assign(seat, { role, gameSystem });
+    open();
+    expect(screen.queryByRole('button', { name: /^Travel day/ })).toBeNull();
+    Object.assign(seat, { role: 'GM', gameSystem: 'FIFTH_EDITION' });
   });
 });

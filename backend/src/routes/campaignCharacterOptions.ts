@@ -28,10 +28,12 @@ export async function characterOptions(campaignId: string | null, readsText: boo
   const library = campaignId ? await campaignLibrary(campaignId) : null;
   const where = library ? { AND: [{ OR: [{ campaignId: null }, { campaignId }] }, library.hidden] } : { campaignId: null };
   const query = { where, select: SELECT, orderBy: [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }] };
+  // Species and feats carry the symbol an administrator picked; backgrounds have no such column.
+  const withIcon = { ...query, select: { ...SELECT, icon: true } as const };
   const [species, backgrounds, feats] = await Promise.all([
-    prisma.speciesTemplate.findMany(query),
+    prisma.speciesTemplate.findMany(withIcon),
     prisma.backgroundTemplate.findMany(query),
-    prisma.featTemplate.findMany(query),
+    prisma.featTemplate.findMany(withIcon),
   ]);
   const forReader = <T extends { name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown }>(rows: T[]) => (all ? rows : preferBookRows(rows, library?.prefers)).map((r) => classRowForReader(r, readsText));
   return { species: forReader(species), backgrounds: forReader(backgrounds), feats: forReader(feats) };

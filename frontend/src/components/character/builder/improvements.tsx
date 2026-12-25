@@ -2,8 +2,10 @@
 /** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, the species' feats and extra feats. */
 
 import { useEffect, useState } from 'react';
-import { X, Star } from 'lucide-react';
+import { X } from 'lucide-react';
 import { PickerDialog, pickerSubtitle } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -67,11 +69,12 @@ export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }
         </Select>
       )}
       {picking && (
-        <PickerDialog title="Choose a feat" subtitle={subtitle} icon={Star} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
+        <PickerDialog title="Choose a feat" subtitle={subtitle} icon={<SymbolGlyph src={originSymbol('feat', { name: '' }).src} />} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
           rows={shown.map((f) => {
             const s = facts?.sheet && featStanding(f, facts.sheet, facts.species, facts.holdsChoice ? feat?.name : undefined);
             return {
               id: f.id, name: f.name, group: 'Feats', disabled: s?.blocked,
+              symbol: { src: originSymbol('feat', f).src, ring: CHOICE_RING },
               parts: [f.data.prerequisite, s?.unmet && <span className="text-warning-ink">Not met</span>, s?.taken && (s.blocked ? 'Taken already' : 'Taken, can be taken again')].filter(Boolean),
               details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined,
             };

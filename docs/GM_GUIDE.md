@@ -660,6 +660,16 @@ On the token card, a disease or a poison has its next step on its row under **Ef
 
 **Movement** on the card also has **Fly** and **Burrow** for a creature with that speed. A player has them for their own character.
 
+### Placing Summoned and Raised Creatures
+
+In a 5E campaign, a cast of Conjure Animals, Conjure Celestial, Conjure Elemental, Conjure Fey, Conjure Minor Elementals, Conjure Woodland Beings, Animate Dead or Create Undead has **Place creatures** under its line in your log. The caster's right-click menu has it too and then also asks for the spell. Players never see either.
+
+1. Check the slot, then choose how many creatures and which. The window offers what the spell and its slot allow, from the campaign's Creature Library.
+2. Press a square on the map for each. The dashed ring is the spell's range. A square that is out of range, behind a wall or taken is marked in red with the reason. You may still use it. With the keyboard on the map, the arrow keys move a square and Enter takes it.
+3. **Undo last** takes the last square back. **Done** places all of them at once, and only then do the players see them. You may place fewer than the spell allows.
+
+Escape, or the **X** in the bar, drops the choice. The creatures belong to the player who controls the caster's token, and they leave with the spell. A caster who no longer concentrates on a conjuring spell cannot place its creatures.
+
 ### Obscuring a Token's Identity
 
 Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Players see → Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the players' dice log as *Unknown creature* (in yours under its own name, marked *(hidden)*); the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** (on the right-click menu, **Obscure Identity** again) puts everything back.
@@ -717,6 +727,8 @@ A description holds the words on the group first, then the kind, the creature it
 - **Match token pictures**, in the Creature Library's import menu, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
 
 ### Tables and rules of your own books
+
+**Administration › Library** also lists the classes, species and feats with their symbols; choose a row to pick another one. A feat without a pick shows its kind, read from the English words of its text.
 
 **Administration › Library › Tables and rules** takes what your own books bring beside their entries. Each is a JSON file:
 
@@ -932,6 +944,16 @@ Each item's row shows its kind and price (in its largest whole coin: **1,500 gp*
 - **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.
 
 A sheet's row from the library keeps a copy of the item's name, weight, value and attunement. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
+
+## Roll Tables
+
+**Library › Options** has a category **Tables** for you alone: your campaign's random tables and those an administrator imported from a book. Players see no table and no roll you keep to yourself. A table opens in place with its rows, what each gives, and where it is from.
+
+- **Roll** shows the result to you alone. **Roll and tell** also posts the rolled text in the chat, without the table's name and its dice. The button decides it before the roll.
+- **+** (**Import a table**) adds a table from a JSON file with a `name`, a `die` such as `d100` or `2d6`, and `rows`. A row has `from`, `to` and `text`, and may name what it `gives`. The [API reference](API_REFERENCE.md#random-tables) has the whole shape. The server refuses a file whose rows do not cover the die, and says which totals are missing.
+- **...**, also by right click or long press, has **Download**, **Replace with a file** and **Delete** for your own tables, and **Copy to my tables** and **Download** for the library's. There is no editor: download a table, change the file and replace the table with it.
+
+**Treasure.** In a 5E campaign, a result with coins or items is given out in the same window. The coins are shared evenly among the characters whose switch is on, and what does not divide goes to the first of them. Each item goes to the character you choose, or to nobody. Nothing is on a sheet until you press **Give**, and then all of it is or none: if one sheet refuses, the window says why. Pressing **Give** again after a lost connection gives nothing twice. The SRD's cursed items cannot be given here, as they need an unidentified name: give them from **Library › Items**.
 
 ## Token Templates
 
@@ -1510,6 +1532,19 @@ The **...** menu at the foot of the **Initiative** tab has three more windows in
 ### Ending Combat
 
 Click **End combat** (the circled ✕ beside the round number) and confirm with **End Combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
+
+### A Day of Travel
+
+**Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
+
+1. Set the pace, the hours, **Difficult terrain** and **Hot weather** (a scene with that condition has it on already), and what each character gets to eat and drink. The window says the miles, and lists whose exhaustion or days without food would change, with the saves. **0 to 2** means that failed saves lead to 2.
+2. **Check** asks for a Wisdom (Survival) check to navigate or forage, with your DC and of those you choose. It goes out as the usual check request when you press **Travel**.
+3. **Travelers** says who comes along, and gives one character another ration than the rest. It counts the rations in each pack. Nothing is taken off a sheet.
+4. **Afterwards** lets the hours pass for effects and says the miles in the chat. Both are on to begin with.
+
+**Travel** rolls the saves. With the campaign's effects on automatic the levels are written at once. On suggest, the window shows them and **Apply** writes them. By hand, nothing is rolled or written, and the hours do not pass. Exhaustion 6 is death and always waits for **Apply**. If a sheet was changed in the meantime, its row says so and waits for you.
+
+If the connection is lost on the way, close the window or not: the day is kept, and pressing **Travel** again counts it once. **New day** starts another in its place. If the check could not be asked, **Ask again** sends it from the same window.
 
 ---
 

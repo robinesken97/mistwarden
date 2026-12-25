@@ -148,6 +148,22 @@ describe('session summary help', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Write summary' })).toBeNull());
   });
 
+  it('asks before Escape or the X throws a written draft away', async () => {
+    api.summarizeSession.mockResolvedValue({ text: 'The party crossed the bridge.', left: 6, limit: 10 });
+    summary();
+    const trigger = await screen.findByRole('button', { name: 'Summarize session' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Write summary' }));
+    fireEvent.change(await screen.findByLabelText('Draft'), { target: { value: 'My own words.' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+    await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
+  });
+
   it('sends an admin, not the DM, after a server that has no AI', () => {
     expect(unavailableReason({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 })?.line).toBe('An admin can turn it on.');
   });

@@ -407,6 +407,8 @@ describe('Character template routes', () => {
         name: 'Summary Only',
         gameSystem: GameSystem.FIFTH_EDITION,
         createdBy: { id: authorId },
+        classes: [{ name: 'Fighter', level: 1 }],
+        level: 1,
       });
 
       const one = await otherAgent.get(`/api/character-templates/${created.body.id}`);

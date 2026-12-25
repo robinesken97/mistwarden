@@ -18,14 +18,14 @@ import { PickerDialog } from '@/components/character-sheets/fifth-edition/compon
 /** The most creatures one request takes (validators/effects.ts). */
 export const TARGETS_MAX = 20;
 
-/** Each target once, its character where it has one, at most TARGETS_MAX. */
-export function targetRefs(tokens: ReadonlyArray<Pick<Token, 'id' | 'characterId'>>): CreatureRef[] {
+/** Each target once, its character where it has one, at most `max` (one request's). */
+export function targetRefs(tokens: ReadonlyArray<Pick<Token, 'id' | 'characterId'>>, max = TARGETS_MAX): CreatureRef[] {
   const seen = new Set<string>();
   const targets: CreatureRef[] = [];
   for (const t of tokens) {
     const ref: CreatureRef = t.characterId ? { characterId: t.characterId } : { tokenId: t.id };
     const key = 'characterId' in ref ? `c:${ref.characterId}` : `t:${ref.tokenId}`;
-    if (!seen.has(key) && targets.length < TARGETS_MAX) { seen.add(key); targets.push(ref); }
+    if (!seen.has(key) && targets.length < max) { seen.add(key); targets.push(ref); }
   }
   return targets;
 }

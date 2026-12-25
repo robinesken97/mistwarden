@@ -97,3 +97,9 @@ export const CreateFeatSchema = option(FeatDataSchema);
 export type CreateSpecies = z.infer<typeof CreateSpeciesSchema>;
 export type CreateBackground = z.infer<typeof CreateBackgroundSchema>;
 export type CreateFeat = z.infer<typeof CreateFeatSchema>;
+
+/** The symbols an administrator may pick for a species or a feat (frontend utils/optionIcons.ts, the twins); null clears the pick. */
+export const SPECIES_ICONS = ['dwarf', 'elf', 'halfling', 'human', 'dragonborn', 'gnome', 'half-elf', 'half-orc', 'tiefling'] as const;
+export const FEAT_ICONS = ['weapon', 'armour', 'magic', 'skill', 'body', 'mind', 'luck', 'movement', 'other'] as const;
+export const SpeciesIconSchema = z.object({ icon: z.enum(SPECIES_ICONS).nullable() }).strict();
+export const FeatIconSchema = z.object({ icon: z.enum(FEAT_ICONS).nullable() }).strict();
