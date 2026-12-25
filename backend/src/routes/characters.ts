@@ -30,6 +30,7 @@ import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, 
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { effectsOn } from '../services/effectClock';
 import { dropItemSecretsOfOthers, tellSecretsChanged } from '../services/itemSecrets';
+import { tellDeath } from '../services/deathNotice';
 import { cursesOnSave, tellCurses, type CursesOnSave } from '../services/itemCurses';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
@@ -1372,6 +1373,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       await tellCurses(sheetCampaignId, updatedCharacter, told);
       if (told.some(({ event }) => event === 'revealed')) await tellSecretsChanged(sheetCampaignId, id);
     }
+    if (sheetCampaignId && sheetSystem === 'FIFTH_EDITION' && data !== undefined) await tellDeath(sheetCampaignId, id, character.data, updatedCharacter.data);
 
     // A campaign whose map holds a token for this character still needs to
     // repaint it, even when the character does not belong to that campaign —

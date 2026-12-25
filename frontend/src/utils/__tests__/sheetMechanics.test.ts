@@ -234,6 +234,8 @@ describe('a feature rider\'s use on a damage roll (riderUses)', () => {
   it('counts a turn only for a character who fights in it', () => {
     const combat = { active: true, turnId: 't1', combatants: [{ tokenId: 'x', characterId: 'me' }] } as Parameters<typeof riderTurn>[0];
     expect(riderTurn(combat, 'me')).toBe('t1');
+    // Held at count 20 the DM's copy names the stop: the turn is still the one it was.
+    expect(riderTurn({ ...combat, turnId: 'stop', lairStop: { turnId: 'stop', round: 1, ofTurn: 't1' } }, 'me')).toBe('t1');
     expect(riderTurn(combat, 'other')).toBeNull();
     expect(riderTurn(combat, undefined)).toBeNull();
     expect(riderTurn({ ...combat, active: false }, 'me')).toBeNull();

@@ -56,6 +56,7 @@ import { onTurnChange } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endEffectsOfTokens, resendEffects, sendEffectsState, type EffectsRecipient } from './effects';
 import { resendInitiative, sendInitiativeState, type Recipient } from './initiative';
+import { tellCountPassed } from './lairTurn';
 import { endSheetConcentration } from './sheetConcentration';
 import { resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
 
@@ -232,7 +233,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   });
   if (!done) return;
   // The order loses them in the same breath: nothing is awaited between the write and this.
-  const { currentTokenId: prev, round } = getCombatState(campaignId);
+  const { currentTokenId: prev, round, lairRound } = getCombatState(campaignId);
   const ids = new Set(done.gone.map((t) => t.id));
   const inOrder = ids.size > 0 && removeCombatants(campaignId, (c) => ids.has(c.tokenId));
   const now = getCombatState(campaignId);
@@ -257,6 +258,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
     if (told || passed) await resendInitiative(campaignId, { evenWhenEmpty: inOrder });
     else if (inOrder || now.combatants.length > 0) await sendInitiativeState(io, campaignId, await gmSockets(io, campaignId));
   });
+  if (passed) await tellCountPassed(io, campaignId, lairRound);
   await bestEffort('summon ended: effects', async () => {
     if (told ? done.ended > 0 || done.freed.length > 0 : done.elsewhere) await resendEffects(campaignId, io);
     else if (done.ended > 0) await sendEffectsState(io, campaignId, await gmSockets(io, campaignId));

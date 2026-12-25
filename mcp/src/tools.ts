@@ -1148,7 +1148,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
     const tokenOnMap = { mapId: mapIdArg, tokenIds: z.array(z.string().min(1).max(100)).min(1).max(50).describe('Token ids (from list_tokens).') };
     table('start_combat', 'Begin combat with the combatants in the order: round 1, the first one acting.', {}, async (a) => (await post(`${c(a)}/initiative/start`)).state);
-    table('next_turn', 'Pass the turn to the next combatant; after the last a new round begins. Refused while a reaction card of the turn is open, unless skipCards.', {
+    table('next_turn', 'Pass the turn to the next combatant; after the last a new round begins. Refused while a reaction card of the turn is open, unless skipCards. Where a creature in its lair may act on initiative count 20 first, the turn is held: the state then has lairStop and the same creature acting, and the next call passes the turn.', {
       skipCards: z.boolean().optional().describe('Pass anyway: the open reaction cards of the turn close as Skip.'),
     }, async (a) => (await post(`${c(a)}/initiative/next`, a.skipCards ? { skipCards: true } : undefined)).state);
     table('end_combat', 'End combat and clear the order.', {}, async (a) => (await post(`${c(a)}/initiative/end`)).state);
