@@ -2603,7 +2603,8 @@ describe('a creature under the manual fog, named by a player', () => {
   const KIT = { name: 'Healer\'s Kit', quantity: 1 };
   const EFFECT = { name: 'Chilled', source: { kind: 'spell', name: 'Chilled' }, modifiers: [] };
   const aims: Record<string, (targetTokenId: string) => [event: string, payload: object]> = {
-    'an attack': (targetTokenId) => ['combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId, roll: { expression: '1d20+5' }, damage: { expression: '1d4' } }],
+    // No d20: a natural 20 on the attack that goes on would be a critical hit, which later reloads send again.
+    'an attack': (targetTokenId) => ['combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId, roll: { expression: '1d1+5' }, damage: { expression: '1d4' } }],
     'an effect': (targetTokenId) => ['effect.apply', { targets: [{ tokenId: targetTokenId }], effect: EFFECT, sourceCharacterId: wizardId }],
     'an item': (targetTokenId) => ['item.use', { characterId: wizardId, itemIndex: 0, targetTokenId }],
     'a grapple': (targetTokenId) => ['contest.start', { kind: 'grapple', mapId, tokenId: 'pc', targetTokenId }],
