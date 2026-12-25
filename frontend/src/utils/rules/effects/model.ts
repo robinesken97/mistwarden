@@ -82,8 +82,13 @@ export const CONTEXT_TAGS = [
   'vsSpell', 'vsBlinded', 'vsDeafened', 'vsParalyzed', 'vsPetrified', 'vsPoisoned', 'vsRestrained', 'vsStunned',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
+/**
+ * A state the holder is in while a feature is switched on ("while raging": `state:rage`), by the key a FeatureState names.
+ * Settled where the modifiers are collected (states.ts): a reader of collected modifiers never meets one.
+ */
+export type StateTag = `state:${string}`;
 /** All listed tags must hold. Unarmored Defense (Monk) = ['noBodyArmor', 'noShield']; Fast Movement = ['noHeavyArmor']. */
-export type When = Array<SheetTag | ContextTag>;
+export type When = Array<SheetTag | ContextTag | StateTag>;
 
 export const PROFICIENCY_LEVELS = ['half', 'halfUp', 'proficient', 'expertise'] as const;
 export const PROFICIENCY_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
@@ -116,11 +121,11 @@ export type Modifier =
   /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
   | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; when?: When }
   /** Dice taken off a roll (Bane: 1d4 off attack rolls and saving throws): rolled with it, never a number on the sheet (evaluate.ts rollDiceTerms). */
-  | { kind: 'minusDice'; target: StatTarget; dice: DiceFormula }
+  | { kind: 'minusDice'; target: StatTarget; dice: DiceFormula; when?: StateTag[] }
   /** The Armor Class is at least `value`, whatever armor is worn (Barkskin: 16); the highest floor counts (evaluate.ts acFloor). */
-  | { kind: 'acFloor'; value: Formula }
+  | { kind: 'acFloor'; value: Formula; when?: StateTag[] }
   /** Every speed times `factor` after the bonuses: Haste 2, Slow 0.5, a Haste's lethargy 0 (evaluate.ts speedFactor). Factors multiply. */
-  | { kind: 'speedScale'; factor: (typeof SPEED_FACTORS)[number] }
+  | { kind: 'speedScale'; factor: (typeof SPEED_FACTORS)[number]; when?: StateTag[] }
   /**
    * An aura around the holder, as the map's zones work it (services/areaZones.ts featureAuras): `effect` is the area effect it gives
    * its own side within `feet` (Aura of Protection: protection, 10 feet, 30 from paladin level 18). None while the holder is unconscious.
@@ -140,8 +145,8 @@ export type Modifier =
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
   /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine' }
-  | { kind: 'conditionImmunity'; conditions: string[] }
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; when?: StateTag[] }
+  | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
    * on it, unless it is immune or has it already, and cleared where the effect ends, only where this effect set it
@@ -181,16 +186,16 @@ export type Modifier =
   /** What the feature does to a spell its owner casts (spellMods.ts). */
   | { kind: 'spellMod'; mod: SpellMod }
   /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). */
-  | { kind: 'critRange'; min: number }
+  | { kind: 'critRange'; min: number; when?: StateTag[] }
   /**
    * Extra weapon damage dice on a critical hit with a weapon attack `on` fits (Brutal Critical: 1 at 9th level, 2 at 13th, 3 at 17th;
    * Savage Attacks: 1). Every source adds its own; the dice are the weapon's first die (attacks.ts critDiceOf, critExpression).
    */
-  | { kind: 'critDice'; count: Formula; on: AttackOn }
+  | { kind: 'critDice'; count: Formula; on: AttackOn; when?: StateTag[] }
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
-  | { kind: 'attackCount'; count: Formula }
+  | { kind: 'attackCount'; count: Formula; when?: StateTag[] }
   /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts). */
-  | { kind: 'magicStrikes' }
+  | { kind: 'magicStrikes'; when?: StateTag[] }
   /**
    * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
    * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
@@ -208,7 +213,14 @@ export type Modifier =
    * (rules/targetContext.ts): `longRange`, no disadvantage for attacking at long range; `cover`, the target's half and
    * three-quarters cover count for nothing (total cover still stops the attack).
    */
-  | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] };
+  | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] }
+  /**
+   * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
+   * is ignored, or an `immunity` counts as a resistance.
+   */
+  | { kind: 'defensePierce'; damage: DamageType[]; pierce: (typeof DEFENSE_PIERCES)[number]; when?: StateTag[] };
+/** What a `defensePierce` does: the target's resistance is ignored, or its immunity counts as a resistance. */
+export const DEFENSE_PIERCES = ['ignoreResistance', 'immunityAsResistance'] as const;
 /** What an `attackIgnore` can set aside. */
 export const ATTACK_IGNORES = ['longRange', 'cover'] as const;
 export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
@@ -251,7 +263,7 @@ export interface AuraGrants {
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
 }
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction', 'noReactions'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction', 'noReactions', 'defensePierce'];
 
 /**
  * A spell modifier, by what it does:
@@ -335,6 +347,18 @@ export type EffectDuration = { rounds: number } | { until: (typeof EFFECT_UNTIL)
 export const EFFECT_TONES = ['beneficial', 'harmful', 'neutral'] as const;
 export type EffectTone = (typeof EFFECT_TONES)[number];
 
+/** What ends a state before its time. `unconscious`: its holder has 0 hit points or the condition. */
+export const STATE_ENDS = ['unconscious'] as const;
+export type StateEnd = (typeof STATE_ENDS)[number];
+/**
+ * A state a feature's definition names ("for 1 minute your weapon strikes better"): `key` is what a modifier's `when` asks for
+ * (`state:<key>`), of this feature or another; `duration` is a count of rounds or a rest; `ends` what ends it sooner. The holder
+ * may always end it by hand. states.ts makes the effect that switches it on.
+ */
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[] }
+/** A state's key: lower case letters, digits and dashes, a letter first. */
+export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
+
 /** The one shape. Definitions omit an id and a target; instances will carry them. */
 export interface Effect {
   name: string;
@@ -366,6 +390,10 @@ export interface Effect {
   onEnd?: Effect;
   /** Instances only: the row that times a character's form (Wild Shape, Polymorph); its end, by any path, ends the form (services/transform.ts). */
   form?: true;
+  /** Definitions: the state this feature can switch on (states.ts stateEffect). */
+  state?: FeatureState;
+  /** Instances: the creature is in this state while the effect is on it. */
+  inState?: Pick<FeatureState, 'key' | 'ends'>;
 }
 
 /**

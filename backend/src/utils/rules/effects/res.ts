@@ -22,7 +22,7 @@
  */
 
 import type { SourcedModifier } from './evaluate';
-import { DAMAGE_TYPES, type DamageType, type Effect, type Modifier } from './model';
+import { DAMAGE_TYPES, type DEFENSE_PIERCES, type DamageType, type Effect, type Modifier } from './model';
 import { srdSpellEffect } from './srdSpells';
 
 export type DefenseLevel = 'immunity' | 'resistance' | 'vulnerability';
@@ -99,6 +99,27 @@ export function hitAfterDefenses(parts: readonly HitPart[], hit: boolean | HitTr
   for (const p of parts) byType.set(p.type ?? null, (byType.get(p.type ?? null) ?? 0) + p.amount);
   const out = [...byType].map(([type, from]) => ({ ...damageAfterDefenses(from, type, hit, mods), type, from }));
   return { amount: out.reduce((sum, p) => sum + p.amount, 0), parts: out };
+}
+
+/**
+ * The target's defenses as they hold against this attacker: `attacker` are the attacker's collected modifiers, `target` the
+ * target's. A `defensePierce` of the damage type takes the target's resistance to it away (`ignoreResistance`), or lets an
+ * immunity count as a resistance (`immunityAsResistance`). Each type of a defense is judged on its own; a vulnerability, and
+ * everything that is no defense, stays. An immunity that counts as a resistance is not then ignored as one: with both, the
+ * damage is halved. Pass the result to hitAfterDefenses or damageAfterDefenses in the target's place.
+ */
+export function defensesAgainst(attacker: readonly SourcedModifier[], target: readonly SourcedModifier[]): SourcedModifier[] {
+  const pierced = (pierce: (typeof DEFENSE_PIERCES)[number]) => new Set(attacker.flatMap(({ modifier: m }) => (m.kind === 'defensePierce' && m.pierce === pierce ? m.damage : [])));
+  const ignored = pierced('ignoreResistance');
+  const lowered = pierced('immunityAsResistance');
+  if (ignored.size === 0 && lowered.size === 0) return [...target];
+  return target.flatMap((sourced) => {
+    const m = sourced.modifier;
+    if (m.kind !== 'resist' || m.level === 'vulnerability') return [sourced];
+    const as = (damage: DamageType[], level: DefenseLevel): SourcedModifier[] => (damage.length ? [{ ...sourced, modifier: { ...m, damage, level } }] : []);
+    if (m.level === 'resistance') return as(m.damage.filter((t) => !ignored.has(t)), 'resistance');
+    return [...as(m.damage.filter((t) => !lowered.has(t)), 'immunity'), ...as(m.damage.filter((t) => lowered.has(t)), 'resistance')];
+  });
 }
 
 const MARK: Record<DefenseLevel | 'both', string> = { resistance: 'Resisted', immunity: 'Immune', vulnerability: 'Vulnerable', both: 'Resisted and vulnerable' };

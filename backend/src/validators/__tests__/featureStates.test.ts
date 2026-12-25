@@ -1,0 +1,109 @@
+// Added for Mistwarden on 2026-12-25.
+/** A feature's timed state and an attacker's `defensePierce` in the schemas: what they take, what they refuse, and with which words. */
+import { effectSchema, modifierSchema } from '../effects';
+import { FeatureMappingWriteSchema } from '../featureMappings';
+import { fifthEditionFeatureEntrySchema } from '../game-systems/featureEntry.schema';
+import { stateEffect } from '../../utils/rules/effects/states';
+import type { Effect } from '../../utils/rules/effects/model';
+
+const state = { key: 'test-stance', duration: { rounds: 10 }, ends: ['unconscious'] };
+const effect = (extra: Record<string, unknown> = {}) => ({ name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1, when: ['state:test-stance'] }], ...extra });
+const messages = (result: { success: boolean; error?: { issues: Array<{ message: string }> } }) => (result.success ? [] : result.error!.issues.map((i) => i.message));
+
+describe('a state in the schemas', () => {
+  it('round-trips a definition and the effect that switches it on', () => {
+    expect(effectSchema.parse(effect({ state }))).toEqual(effect({ state }));
+    expect(effectSchema.parse(effect({ state: { key: 'a', duration: { until: 'long' } } }))).toEqual(effect({ state: { key: 'a', duration: { until: 'long' } } }));
+    const on = stateEffect(effect({ state }) as unknown as Effect);
+    expect(effectSchema.parse(on)).toEqual(on);
+  });
+
+  it('keeps it on a sheet\'s feature entry and in an instance mapping', () => {
+    const entry = { name: 'Test Stance', description: '', effects: [effect({ state })] };
+    expect(fifthEditionFeatureEntrySchema.parse(entry)).toMatchObject({ effects: entry.effects });
+    expect(FeatureMappingWriteSchema.parse({ kind: 'feat', owner: '*', name: 'Test Stance', mapping: { effects: [effect({ state })] } }).mapping!.effects).toEqual([effect({ state })]);
+  });
+
+  it('a spell\'s effect may put its target in a state, not name one to switch on', () => {
+    const write = (extra: Record<string, unknown>) => FeatureMappingWriteSchema.safeParse({ kind: 'spell', name: 'Test Glow', mapping: { effects: [{ ...effect(extra), source: { kind: 'spell', name: 'Test Glow' } }] } });
+    expect(write({ inState: { key: 'test-stance' } }).success).toBe(true);
+    expect(messages(write({ state }))[0]).toMatch(/^Only a feature names a state/);
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ['an unknown key', { ...state, script: 'x' }, /Unrecognized key.*script/],
+    ['an unknown key in the duration', { ...state, duration: { rounds: 1, minutes: 1 } }, /Unrecognized key.*minutes/],
+    ['no duration', { key: 'a' }, /./],
+    ['an empty duration', { key: 'a', duration: {} }, /rounds or until a rest/],
+    ['both durations', { key: 'a', duration: { rounds: 1, until: 'short' } }, /rounds or until a rest/],
+    ['no rounds', { key: 'a', duration: { rounds: 0 } }, /./],
+    ['more than a day', { key: 'a', duration: { rounds: 14401 } }, /./],
+    ['a fraction of a round', { key: 'a', duration: { rounds: 1.5 } }, /./],
+    ['a rest that is none', { key: 'a', duration: { until: 'concentration' } }, /./],
+    ['a key with capitals', { ...state, key: 'Test' }, /state key/],
+    ['a key with markup', { ...state, key: '<b>' }, /state key/],
+    ['a key of 41 characters', { ...state, key: 'a'.repeat(41) }, /state key/],
+    ['a key ending in a line break', { ...state, key: 'a\n' }, /state key/],
+    ['a key that is no text', { ...state, key: { toString: 'a' } }, /./],
+    ['an end it does not know', { ...state, ends: ['sneeze'] }, /./],
+    ['a long list of ends', { ...state, ends: Array(50).fill('unconscious') }, /./],
+    ['no object', 'test-stance', /./],
+  ])('refuses a state with %s', (_name, bad, words) => {
+    const result = effectSchema.safeParse(effect({ state: bad }));
+    expect(result.success).toBe(false);
+    expect(messages(result).join('; ')).toMatch(words);
+  });
+
+  it.each([[{ key: 'a', duration: { rounds: 1 } }], [{ key: 'A' }], [{}], ['a'], [{ key: 'a', ends: ['x'] }]])('refuses to put a creature in %j', (inState) => {
+    expect(effectSchema.safeParse(effect({ inState })).success).toBe(false);
+  });
+
+  it.each<[string, unknown]>([
+    ['a condition immunity', { kind: 'conditionImmunity', conditions: ['charmed'] }],
+    ['a resistance', { kind: 'resist', damage: ['fire'], level: 'resistance' }],
+    ['an Armor Class floor', { kind: 'acFloor', value: 16 }],
+    ['a scaled speed', { kind: 'speedScale', factor: 2 }],
+    ['dice off a roll', { kind: 'minusDice', target: 'save.all', dice: { count: 1, sides: 4 } }],
+    ['a critical hit range', { kind: 'critRange', min: 19 }],
+    ['critical hit dice', { kind: 'critDice', count: 1, on: 'melee' }],
+    ['more attacks', { kind: 'attackCount', count: 2 }],
+    ['magical strikes', { kind: 'magicStrikes' }],
+    ['pierced defenses', { kind: 'defensePierce', damage: ['fire'], pierce: 'immunityAsResistance' }],
+  ])('%s may wait for a state, and only for a state', (_name, modifier) => {
+    const waits = { ...(modifier as object), when: ['state:rage'] };
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+    expect(modifierSchema.parse(waits)).toEqual(waits);
+    expect(messages(modifierSchema.safeParse({ ...waits, when: ['noShield'] }))).toEqual(['This modifier can only wait for a state (state:<key>)']);
+  });
+
+  it('a stat or a roll may wait for a state beside its other conditions', () => {
+    const modifier = { kind: 'bonus', target: 'ac', amount: 1, when: ['noShield', 'state:test-stance'] };
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([['state:'], ['state:Rage'], ['state:a b'], ['State:rage'], ['state:__proto__'], [`state:${'a'.repeat(41)}`]])('refuses the condition %s', (tag) => {
+    expect(messages(modifierSchema.safeParse({ kind: 'bonus', target: 'ac', amount: 1, when: [tag] }))).toEqual(['Not a condition a modifier can wait for']);
+  });
+
+  it.each([{ kind: 'sense', sense: 'darkvision', feet: 60 }, { kind: 'tempHp', amount: 5 }, { kind: 'offhandAbility' }])('refuses a state on a kind that would hold without it: %j', (modifier) => {
+    expect(modifierSchema.safeParse(modifier).success).toBe(true);
+    expect(messages(modifierSchema.safeParse({ ...modifier, when: ['state:rage'] }))).toEqual(['This kind of modifier cannot wait for a state']);
+  });
+
+  it('refuses a state on attack rolls against the holder: their reader does not ask for it', () => {
+    const against = { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' };
+    expect(modifierSchema.safeParse(against).success).toBe(true);
+    expect(modifierSchema.safeParse({ ...against, when: ['inDimLight'] }).success).toBe(true);
+    expect(messages(modifierSchema.safeParse({ ...against, when: ['state:rage'] }))).toEqual(['A modifier of attack rolls against its holder cannot wait for a state yet']);
+  });
+
+  it.each([
+    ['an unknown key', { kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance', level: 'all' }],
+    ['no type', { kind: 'defensePierce', damage: [], pierce: 'ignoreResistance' }],
+    ['an unknown type', { kind: 'defensePierce', damage: ['sonic'], pierce: 'ignoreResistance' }],
+    ['too many types', { kind: 'defensePierce', damage: Array(14).fill('fire'), pierce: 'ignoreResistance' }],
+    ['an unknown word', { kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreImmunity' }],
+  ])('refuses pierced defenses with %s', (_name, modifier) => {
+    expect(modifierSchema.safeParse(modifier).success).toBe(false);
+  });
+});

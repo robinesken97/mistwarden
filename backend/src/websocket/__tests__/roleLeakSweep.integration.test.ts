@@ -1864,6 +1864,39 @@ describe('a spell\'s mark on a hidden creature', () => {
 });
 
 /**
+ * A feature's state (`effect.inState`, utils/rules/effects/states.ts) goes with the row that switches it on: a member reads the
+ * one shown on Alice's wizard, and nothing of one the GM keeps hidden on the orc, or of one on the creature no player is sent.
+ */
+describe('a feature\'s state, one hidden and one on a hidden creature', () => {
+  const stated = {} as Record<Who, Array<[string, unknown]>>;
+  const on = (key: string) => ({ name: `Test ${key}`, source: { kind: 'feature', name: `Test ${key}` }, modifiers: [], duration: { rounds: 10 }, inState: { key } });
+  const keysOf = (who: Who) => [...new Set(JSON.stringify(stated[who].filter(([e]) => e === 'effects.state')).match(/(shown|kept|unseen)-stance/g) ?? [])].sort();
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: wizardId }], effect: on('shown-stance') })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: on('kept-stance'), hidden: true })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: HIDDEN_TOKEN }], effect: on('unseen-stance') })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of WHO) stated[who] = [...heard[who]];
+  });
+  afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+  it('sends the GM all three', () => {
+    expect(keysOf('gm')).toEqual(['kept-stance', 'shown-stance', 'unseen-stance']);
+  });
+
+  it.each(MEMBERS)('%s is sent the shown one alone', (who) => {
+    expect(keysOf(who)).toEqual(['shown-stance']);
+    expect(JSON.stringify(stated[who])).not.toMatch(/(kept|unseen)-stance/);
+  });
+});
+
+/**
  * Dispel Magic on a spell the Warden (the GM's NPC sheet) cast on the orc at 9th level: the check's DC is 10 + that level, which
  * no player is told (services/effects.ts levelTold). Alice casts it, then the GM; the total and whether it ended stay known.
  */
