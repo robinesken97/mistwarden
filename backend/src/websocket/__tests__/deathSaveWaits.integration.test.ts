@@ -20,6 +20,7 @@ import * as proposalStore from '../../services/deathSaveProposals';
 import { closeRollProposals, holdRoll, keepRoll, SAVE_WAITS } from '../../services/deathSaveProposals';
 import { GameSystem } from '../../game-systems';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { prisma as servicePrisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, deathSaveRolledNow, deathSavesOwedNow, oweDeathSave, setState, type CombatantEntry } from '../initiativeState';
 
@@ -275,9 +276,8 @@ describe('a rule changed away from "propose" gives the turn\'s save back', () =>
     fight();
     const owner = await connect('owner');
     await roll(owner);
-    const { findMany } = prisma.deathSaveProposal;
-    const spy = jest.spyOn(prisma.deathSaveProposal, 'findMany').mockImplementationOnce((async (args: Parameters<typeof findMany>[0]) => {
-      const rows = await findMany(args);
+    const spy = jest.spyOn(servicePrisma.deathSaveProposal, 'findMany').mockImplementationOnce((async (args: Parameters<typeof prisma.deathSaveProposal.findMany>[0]) => {
+      const rows = await prisma.deathSaveProposal.findMany(args);
       await prisma.deathSaveProposal.deleteMany({ where: { campaignId } });
       return rows;
     }) as never);
