@@ -222,6 +222,15 @@
     padding-top: env(safe-area-inset-top);
   }
 
+  /* A page in the shared frame (ui/PageFrame) is as tall as the browser shows
+     it less the insets the body pads by, the signed-in banners above it
+     included: its board scrolls inside and the two top cards stay. */
+  div:has(> [data-page-frame]) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
   *,
   ::after,
   ::before,

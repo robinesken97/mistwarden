@@ -108,9 +108,9 @@ describe('notes from campaigns you have left', () => {
 
   it('lists each campaign with what is kept there', async () => {
     renderIt();
-    const section = await screen.findByRole('region', { name: 'Notes From Campaigns You Have Left' });
+    const section = await screen.findByRole('region', { name: 'Campaigns you have left' });
     expect(within(section).getByText('Curse of the Left')).toBeInTheDocument();
-    expect(within(section).getByText('2 notes, 1 saved roll')).toBeInTheDocument();
+    expect(within(section).getByText('2 notes, 1 saved roll.')).toBeInTheDocument();
     expect(within(section).getByText(/deleted with it/)).toBeInTheDocument();
   });
 
