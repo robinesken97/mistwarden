@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
-import { Input, Select, Textarea } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
@@ -48,8 +48,10 @@ import {
   averageHitDie,
   featureDescription,
   learnOffers,
+  offerFromList,
+  offerLine,
   levelPreview,
-  pickedSpellAbility,
+  pickedLesson,
   prepareLevelUp,
   prepareLevelUpWithOffers,
   withSubclassCasting,
@@ -62,6 +64,11 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionClassLevel } from '@/types/game-systems/fifthEdition';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
 import { SpellPicker } from '../components/LibraryPicker';
+import ListChoice from '../components/ListChoice';
+import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
+import { feat as featEntry, featBonus, type BuilderFeat } from '@/utils/characterBuilder';
+import { speciesNamesOf } from '@/utils/featPrerequisite';
+import type { FeatRow } from '@/types/characterOptions';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -245,8 +252,11 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const [chosenImprovement, setImprovement] = useState<ImprovementMode>('two');
   const improvement: ImprovementMode = chosenImprovement === 'feat' && !optional.feats ? 'two' : chosenImprovement;
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
-  const [feat, setFeat] = useState({ name: '', description: '' });
-  const [spells, setSpells] = useState<NonNullable<LevelUpChoices['spells']>>([]);
+  const [feat, setFeat] = useState<BuilderFeat | null>(null);
+  // `lesson`: the feature whose lesson a spell was picked for; it goes with that feature.
+  const [spells, setSpells] = useState<Array<NonNullable<LevelUpChoices['spells']>[number] & { lesson?: string }>>([]);
+  // The class list chosen for a lesson that offers several, by the feature's name.
+  const [listOf, setListOf] = useState<Record<string, string>>({});
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
   const [stepIndex, setStepIndex] = useState(0);
@@ -280,17 +290,22 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const pointsPlaced = placed.reduce((sum, [, n]) => sum + n, 0);
   const asi: LevelUpChoices['asi'] = preview?.asi && improvement !== 'feat' && !skipped.has('asi') && pointsPlaced === 2
     ? Object.fromEntries(placed) : undefined;
+  // The library's feats and species (the builder's query); without them a feat of one's own is still possible.
+  const options = useQuery({ queryKey: ['character-options', campaignId ?? 'instance'], queryFn: () => api.listCampaignCharacterOptions(campaignId ?? null), enabled: !!preview?.asi && optional.feats }).data;
+  const feats = options?.feats ?? [];
+  // A library feat that raises one of several abilities is not chosen until the ability is.
+  const abilityOpen = !!feat && (feats.find((f) => f.id === feat.id)?.data.abilityBonus?.from.length ?? 0) > 1 && !featBonus(feat, feats);
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
   const mappings = useFeatureMappingsQuery().data;
   // The campaign's spells, for the always-prepared spells a feature gives (Domain Spells): their level, ritual and concentration. The level-up works without them.
   const spellLibrary = useCampaignSpellsQuery(campaignId ?? null, !!campaignId).data;
-  const choices: LevelUpChoices | null = cls ? {
+  const base: LevelUpChoices | null = cls ? {
     cls,
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
     hp: hpMode === 'average' ? 'average' : { roll },
     ...(asi ? { asi } : {}),
-    ...(preview?.asi && improvement === 'feat' && feat.name.trim() && !skipped.has('asi') ? { feat: { name: feat.name.trim(), description: feat.description } } : {}),
-    ...(spells.length && !skipped.has('spells') ? { spells } : {}),
+    ...(preview?.asi && improvement === 'feat' && feat?.name.trim() && !skipped.has('asi') ? { feat: { ...featEntry(feat, feats), asi: featBonus(feat, feats) } } : {}),
+    lists: listOf,
     ...(needsSplit ? { classes } : {}),
     library,
     subclasses: subclassRows,
@@ -299,6 +314,15 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ...(spellLibrary?.length ? { spellLibrary } : {}),
     ...(Object.keys(grantPicks).length ? { grantPicks } : {}),
   } : null;
+
+  // Spells a new feature lets the character pick (Bonus Cantrip), offered in the spell step; the cantrips it gives outright the level-up adds itself.
+  const lessons = (() => {
+    if (!base) return [];
+    try { return learnOffers(sheet, base).filter((o) => o.pick); } catch { return []; }
+  })();
+  // A lesson's spells count only while its feature is gained (not after another feat, the points instead, or Skip).
+  const picked = spells.filter((s) => !s.lesson || lessons.some((o) => o.feature === s.lesson));
+  const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
   const prepared = (() => {
@@ -311,11 +335,10 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     }
   })();
 
-  // Spells a new feature lets the character pick (Bonus Cantrip), offered in the spell step; the cantrips it gives outright the level-up adds itself.
-  const picks = (() => {
-    if (!choices) return [];
-    try { return learnOffers(sheet, choices).filter((o) => o.pick); } catch { return []; }
-  })();
+  // A feat's own choices (skills, a tool) are asked for where the feat is taken, not in the features step before it.
+  const featOffer = (o: { feature: string }) => !!choices?.feat && sameName(o.feature, choices.feat.name);
+
+  const picks = lessons.map((o) => offerFromList(o, listOf[o.feature], featOffer(o)));
   // A pick from a class's list (Bonus Cantrip: druid) narrows the picker to that list, with the levelled class's own beside it for the spells the class itself learns.
   const pickLists = [...new Set(picks.flatMap((o) => (o.pick?.list ? [o.pick.list.trim().toLowerCase()] : [])))];
   const spellLists = pickLists.length && castCls ? [...new Set([...pickLists, ...(castCls.progression.casterKind !== 'none' ? [castCls.name.trim().toLowerCase()] : [])])] : undefined;
@@ -323,6 +346,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
   const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
   const spellLevelLimit = castCls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
+  // A lesson's spell may be of a higher level than the class learns (a feat's 1st-level spell for a Fighter).
+  const pickerLevel = Math.max(spellLevelLimit, ...picks.map((o) => o.pick!.level));
   const steps: StepId[] = [
     ...(needsSplit ? ['split' as const] : []),
     // Always the same steps, so "Step N of M" never changes; a step the class does not need says so.
@@ -342,7 +367,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     : step === 'class' ? !!classRow && !!preview && !subclassMissing && !minimumsUnmet
       : step === 'hp' ? hpMode === 'average' || rolled
       : notNeeded ? true
-      : step === 'asi' ? improvement === 'feat' ? !!feat.name.trim() : !!asi
+      : step === 'asi' ? improvement === 'feat' ? !!feat?.name.trim() && !abilityOpen : !!asi
         : true;
 
   const go = (delta: number) => { setProblem(null); setStepIndex((i) => Math.max(0, Math.min(steps.length - 1, i + delta))); };
@@ -465,7 +490,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             )}
             {step === 'features' && cls && preview && (
               <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
-                offers={prepared?.offers ?? []} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))} />
+                offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))} />
             )}
             {notNeeded && <p className="text-sm text-ink-muted">{notNeeded}</p>}
             {step === 'asi' && !notNeeded && (
@@ -478,6 +503,10 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 placed={pointsPlaced}
                 feat={feat}
                 onFeat={setFeat}
+                feats={feats}
+                facts={{ sheet, species: speciesNamesOf(options?.species ?? []) }}
+                offers={(prepared?.offers ?? []).filter(featOffer)}
+                onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))}
                 featsAllowed={optional.feats}
               />
             )}
@@ -487,11 +516,14 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 after={prepared?.after ?? null}
                 className={prepared?.entry?.className}
                 preview={preview}
-                spells={spells}
+                spells={picked}
                 onChange={setSpells}
                 onPick={() => setSpellsBefore(spells)}
-                maxLevel={spellLevelLimit}
+                maxLevel={pickerLevel}
                 offers={picks.map((o) => offerLine(o.feature, o.pick!))}
+                lists={picks.flatMap((o) => (o.pick!.lists ? [{ feature: o.feature, value: o.pick!.list!, options: o.pick!.lists }] : []))}
+                // The spells picked from the old list go with it, and no other lesson's.
+                onList={(feature, list) => { setListOf((l) => ({ ...l, [feature]: list })); setSpells((all) => all.filter((s) => s.lesson !== feature)); }}
               />
             )}
             {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} skipped={skipped} />}
@@ -527,14 +559,17 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           {spellsBefore && campaignId && (
             <SpellPicker
               campaignId={campaignId}
-              maxLevel={spellLevelLimit}
+              phoneSheetHandle={false}
+              maxLevel={pickerLevel}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
               classLists={spellLists}
               onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
               onDone={() => setSpellsBefore(null)}
               onPick={(s) => {
-                if (spells.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
-                setSpells((list) => [...list, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: pickedSpellAbility(picks, s, castCls?.name) }]);
+                if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
+                const lesson = pickedLesson(picks, s, castCls?.name, picked);
+                if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
+                setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
                 return `Added ${s.name}.`;
               }}
             />
@@ -895,11 +930,13 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
 
 type ImprovementMode = 'two' | 'one' | 'feat';
 
-function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, featsAllowed = true }: {
+function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, feats, facts, offers, onPick, featsAllowed = true }: {
   sheet: FifthEditionCharacterData;
   mode: ImprovementMode; onMode: (m: ImprovementMode) => void;
   points: Partial<Record<Ability, number>>; onPoints: (p: Partial<Record<Ability, number>>) => void; placed: number;
-  feat: { name: string; description: string }; onFeat: (f: { name: string; description: string }) => void;
+  feat: BuilderFeat | null; onFeat: (f: BuilderFeat | null) => void; feats: FeatRow[]; facts: FeatFacts;
+  /** What the chosen feat lets the player pick. */
+  offers: GrantOffer[]; onPick: (id: string, names: string[]) => void;
   /** The campaign's Feats rule: off, no feat segment. */
   featsAllowed?: boolean;
 }) {
@@ -925,12 +962,9 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, 
       </div>
       {mode === 'feat' ? (
         <>
-          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">Feat
-            <Input value={feat.name} onChange={(e) => onFeat({ ...feat, name: e.target.value })} placeholder="The feat's name" className="min-h-11" />
-          </label>
-          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">What it does (optional)
-            <Textarea value={feat.description} onChange={(e) => onFeat({ ...feat, description: e.target.value })} rows={4} />
-          </label>
+          <FeatSelect feat={feat} feats={feats} onChange={onFeat} facts={facts} />
+          <FeatDetails feat={feat} feats={feats} onChange={onFeat} />
+          {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />)}
         </>
       ) : (
         <>
@@ -969,13 +1003,7 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, 
   );
 }
 
-/** "Bonus Cantrip: add 1 cantrip, from the Druid list". */
-function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
-  const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
-  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
-}
-
-function SpellsStep({ before, after, className, preview, spells, onChange, onPick, maxLevel, offers }: {
+function SpellsStep({ before, after, className, preview, spells, onChange, onPick, maxLevel, offers, lists, onList }: {
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
   className: string | undefined;
@@ -986,6 +1014,9 @@ function SpellsStep({ before, after, className, preview, spells, onChange, onPic
   maxLevel: number;
   /** What the new features let the character pick, one line each. */
   offers: string[];
+  /** The lessons that ask for a class list first. */
+  lists: Array<{ feature: string; value: string; options: string[] }>;
+  onList: (feature: string, list: string) => void;
 }) {
   const [writing, setWriting] = useState(false);
   const [name, setName] = useState('');
@@ -1016,6 +1047,7 @@ function SpellsStep({ before, after, className, preview, spells, onChange, onPic
         </div>
       )}
       {offers.map((line) => <p key={line} className="text-sm text-ink-muted">{line}</p>)}
+      {lists.map((l) => <ListChoice key={l.feature} label={`${l.feature}: spell list`} value={l.value} options={l.options} onChange={(v) => onList(l.feature, v)} />)}
       <div className="flex flex-wrap items-center justify-between gap-u12">
         <div className={CAP}>New spells up to {levelInWords(maxLevel).toLowerCase()} · {spells.length} chosen</div>
         <div className="flex gap-u8">

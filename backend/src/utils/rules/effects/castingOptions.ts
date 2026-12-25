@@ -218,6 +218,8 @@ export function ritualCastable(sheet: unknown, spell: { ritual?: boolean; prepar
   const classes = sheetClassLevels(sheet).map((c) => c.name.trim().toLowerCase()).filter((c) => (!own || c === own) && !replaced.has(`${c}:ritual casting`));
   const rules = classes.flatMap((c) => (RITUAL_CLASSES[c] ? [RITUAL_CLASSES[c]] : []));
   if (rules.some((rule) => rule === 'listed' || !!spell.prepared || !!spell.alwaysPrepared)) return true;
-  const names = collectSheetFeatures(sheet).map((f) => baseFeatureName(f.name));
+  // An entry "Ritual Casting" another class gave (its origin says so) is that class's, not this spell's.
+  const others = ({ origin }: { origin?: { kind: string; owner?: string } }) => !!own && origin?.kind === 'class' && !!origin.owner && origin.owner.trim().toLowerCase() !== own;
+  const names = collectSheetFeatures(sheet).flatMap((f) => (baseFeatureName(f.name) === 'ritual casting' && others(f) ? [] : [baseFeatureName(f.name)]));
   return names.some((n) => n === baseFeatureName(RITUAL_BOOK) || (/\britual/.test(n) && (n !== 'ritual casting' || rules.length === 0)));
 }

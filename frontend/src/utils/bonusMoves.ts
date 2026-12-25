@@ -5,7 +5,7 @@
  * that costs nothing (Cunning Action, Vanish) before the one that costs ki (Step of the Wind).
  */
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { baseFeatureName } from '@/utils/rules/effects';
+import { baseFeatureName, bonusActionMoves, collectModifiers } from '@/utils/rules/effects';
 import { sheetPools } from '@/utils/featureBlocks';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
 
@@ -38,10 +38,12 @@ export function bonusActions(sheet: Sheet | undefined): BonusActionOption[] {
   if (!sheet) return [];
   const listed = new Set(collectSheetFeatures(sheet).map((f) => baseFeatureName(f.name)));
   const pool = kiPool(sheet);
-  return BONUS_ACTIONS.flatMap(({ cost, ...action }): BonusActionOption[] => {
+  // Those a species or a feature gives as data (`bonusAction`), as free as the listed ones.
+  const written = bonusActionMoves(collectModifiers({ sheet }));
+  return [...written, ...BONUS_ACTIONS.flatMap(({ cost, ...action }): BonusActionOption[] => {
     if (!cost) return listed.has(baseFeatureName(action.feature)) ? [action] : [];
     return pool ? [{ ...action, cost: { ...cost, left: pool.remaining, max: pool.max } }] : [];
-  });
+  })];
 }
 
 export function bonusMoves(sheet: Sheet | undefined): Partial<Record<BonusAction, BonusMove>> {

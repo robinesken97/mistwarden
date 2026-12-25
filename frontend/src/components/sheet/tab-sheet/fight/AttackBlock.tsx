@@ -15,7 +15,7 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { Parts, addableRiders, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { Parts, addableRiders, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms, typedWeaponAttack } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import SlotAdd from '@/components/character-sheets/fifth-edition/components/SlotAdd';
 import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
@@ -99,12 +99,13 @@ function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, 
   expression: string; groups: DiceGroup[]; /** A named line's name, a critical hit's word. */ caption?: string; onRoll?: () => void; attrs?: object; label: string; symbol?: ReactNode; dim: boolean; disabled: boolean; first?: boolean; /** On the opened attack's lighter surface. */ lit: boolean;
 }) {
   const face = dieForExpression(expression);
+  // View only, the line is as high as its drawing: a tile's height would add air no viewer sees a reason for.
   return (
-    <div className={cn('flex min-h-10 min-w-0 items-center', first ? 'gap-3' : 'gap-2')}>
+    <div className={cn('flex min-w-0 items-center', (onRoll || disabled) && 'min-h-10', first ? 'gap-3' : 'gap-2')}>
       {onRoll || disabled ? (
         <DieButton expression={expression} symbol={symbol} aria-label={`Roll ${label}`} {...attrs} disabled={disabled} onClick={onRoll} className={cn(DIE, lit && 'bg-hover!', dim && DIM)} />
       ) : (
-        <span className={cn('grid size-10 shrink-0 place-items-center text-ink-muted', dim && DIM)}>
+        <span className={cn('grid h-6 w-10 shrink-0 place-items-center text-ink-muted', dim && DIM)}>
           {face === null ? symbol : <DieIcon face={face} size={24} className="text-ink-muted!" />}
         </span>
       )}
@@ -141,7 +142,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   const purpose = attackPurpose(attack.name);
   const shown = riders.filter((r) => r.effectId);
   const held = derived?.spellAttack ? [] : heldRiders;
-  const menu = derived && !derived.spellAttack ? addableRiders(derived, sheet) : [];
+  const weapon = derived ?? typedWeaponAttack(attack.name);
+  const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet) : [];
   const added = alwaysPicks(p.added, menu); // Improved Divine Smite is on without a press
   const pickOf = (name: string) => added.find((a) => a.name === name && !a.undone);
   const spentPickOf = (name: string) => added.find((a) => a.name === name && a.undone && sheet?.riderUses?.some((u) => u.id === a.id));
@@ -240,7 +242,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   };
   const first = lines[0];
 
-  const parts: ReactNode[] = attackLine(attack);
+  // Open, the facts below say the reach or the range: the line drops what repeats it.
+  const parts: ReactNode[] = attackLine(attack).filter((part) => !open || (part !== `Melee ${attack.range} ft` && part !== `Ranged ${attack.range} ft`));
   const prose = [attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ');
   const active = [...shown.filter(isOn), ...optionRiders];
   const details: SheetDetails = {
@@ -253,7 +256,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     actions: derived && first && diceExpressionProblem(first.roll) === null ? (
           <div className="flex flex-col gap-3">
             <Parts group={{ terms: toHitTerms(derived, onOffers.filter((o) => o.toHit !== 0).map((o) => optionTerm(o.name, o.toHit))), dice: derived.toHitDice.map((d) => ({ label: d.label, dice: d.dice.startsWith('-') ? d.dice : `+${d.dice}` })) }} lead="To hit" />
-            <Parts group={{ terms: damageTerms(crit ? critExpression(first.roll, critDice) : first.roll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), 'weapon'), dice: [...riderDiceOf(active.filter((r) => r.effectId), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, first.roll) }} lead="Damage" />
+            <Parts group={{ terms: damageTerms(crit ? critExpression(first.roll, critDice) : first.roll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), 'weapon', readDamageType(first.type) ?? undefined), dice: [...riderDiceOf(active.filter((r) => r.effectId), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, first.roll) }} lead="Damage" />
           </div>
     ) : undefined,
   };

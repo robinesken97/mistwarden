@@ -53,17 +53,14 @@ export interface StandardActionsProps {
   fallback: ReactNode;
 }
 
-/** The actions the sheet names out of a fight (the turn card's rows, without Grapple and Shove). */
-const OUT_OF_FIGHT: readonly TurnRowKey[] = ['dash', 'disengage', 'dodge', 'help', 'hide', 'ready', 'search', 'useObject'];
-
 /** Out of a fight: each action as an inline part, its symbol (the one its row in a fight has) and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
-export function StandardActionParts() {
+export function StandardActionParts({ dim }: { dim?: boolean }) {
   return (
     <p className="parts-line text-sm">
       <span className="library-row-parts">
-        {TURN_ROWS.filter((row) => OUT_OF_FIGHT.includes(row.key)).map(({ key, name, meta }) => (
-          <Tooltip key={key} content={meta} tap className="whitespace-nowrap text-ink">
-            <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary')} />{name}
+        {TURN_ROWS.map(({ key, name, meta }) => (
+          <Tooltip key={key} content={meta} tap className={cn('whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
+            <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary', dim && 'opacity-[.42]')} />{name}
           </Tooltip>
         ))}
       </span>

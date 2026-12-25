@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-14.
 import { describe, expect, it } from 'vitest';
-import { appliesOnTarget, targetContext, tokenDistanceFt, type ContextMap, type ContextToken } from '../rules/targetContext';
+import { OPTIONAL_RULE_DEFAULTS } from '../rules/optionalRules';
+import { appliesOnTarget, attackSituation, targetContext, tokenDistanceFt, type ContextMap, type ContextToken } from '../rules/targetContext';
 import { applyRollMode, targetModeFor } from '../rollModes';
 import { tokenSentTo, type MaskableToken } from '../tokenMask';
 import type { EffectView } from '@/types/effects';
@@ -223,5 +224,29 @@ describe("the holder's own attacks while Reckless", () => {
   it('are only suggested in Suggest, and left to the player By hand', () => {
     expect(roll('suggest')).toMatchObject({ expression: '1d20+5', ruledMode: 'advantage' });
     expect(roll('manual').expression).toBe('1d20+5');
+  });
+});
+
+describe('the conditions of the scene in a ranged attack', () => {
+  const rules = OPTIONAL_RULE_DEFAULTS;
+  const bow = { range: { normal: 80, long: 320 } };
+  const archer = tok('archer', 0, 0);
+  const deer = tok('deer', 4, 0);
+  const scene = (shown: boolean | undefined, effects = ['rangedDisadvantage']): ContextMap => ({ ...map([archer, deer]), sceneConditions: [{ label: 'Ashfall', effects, ...(shown !== undefined && { shown }) }] });
+
+  it('gives disadvantage by its label where players know of it: their copy says nothing of shown', () => {
+    for (const shown of [true, undefined]) {
+      expect(attackSituation(archer, deer, scene(shown), bow, rules)).toMatchObject({ ranged: true, reasons: [{ label: 'Ashfall', effect: 'dis' }], ignored: [] });
+    }
+  });
+
+  it('is only told to the DM where it is hidden, for the roll names its reasons', () => {
+    expect(attackSituation(archer, deer, scene(false), bow, rules)).toMatchObject({ reasons: [], ignored: ['Ashfall would give disadvantage'] });
+  });
+
+  it('says nothing of a melee attack, of another effect or beyond long range', () => {
+    expect(attackSituation(archer, tok('near', 1, 0), scene(true), { reach: 5 }, rules).reasons).toEqual([]);
+    expect(attackSituation(archer, deer, scene(true, ['hotWeather']), bow, rules).reasons).toEqual([]);
+    expect(attackSituation(archer, deer, scene(true), { range: { normal: 5, long: 10 } }, rules)).toMatchObject({ outOfRange: expect.any(String), reasons: [] });
   });
 });

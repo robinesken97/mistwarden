@@ -16,7 +16,7 @@ import { cn } from '@/utils/cn';
 import { conditionKey } from '@/utils/conditions';
 import { conditionState, type StateKind } from '@/utils/tokenStates';
 import { CONDITION_TEXTS } from '@/constants/conditionTexts';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import StateIcon from '@/components/ui/StateIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
@@ -160,8 +160,9 @@ export const ExhaustionValue = ({ level }: { level: number }) => (level > 0
 const DAMAGE_WORD = new RegExp(`\\b(${DAMAGE_TYPES.join('|')})\\b`, 'gi');
 
 /** A creature's resistances, immunities or vulnerabilities as it prints them ("bludgeoning, piercing from nonmagical attacks"): each damage type with its symbol, the rest as written. */
-export function DamageWords({ text }: { text: string }) {
+/** `big`: the 18 px symbol of a row's second line. */
+export function DamageWords({ text, big }: { text: string; big?: boolean }) {
   return <>{text.split(DAMAGE_WORD).map((part, i) => (i % 2 === 1
-    ? <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={part.toLowerCase() as DamageType} size={14} className={PART_ICON} />{part}</span>
+    ? <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={part.toLowerCase() as DamageType} size={big ? 18 : 14} className={big ? cn('mr-1 inline-block', ICON_ON_CAPS_18) : PART_ICON} />{part}</span>
     : part))}</>;
 }

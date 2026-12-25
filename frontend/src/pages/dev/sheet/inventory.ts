@@ -75,6 +75,12 @@ const part: DevPart = {
       },
     },
   }, {
+    // Both presses of a consumable that also has charges stand in its opened row (?only=charged).
+    id: 'charged',
+    title: 'A consumable with charges',
+    character: { id: 'c-charged', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { ...aldric, currency, inventory: [{ ...inventory.find((item) => item.name === 'Potion of Healing')!, charges: { max: 2, used: 0, recharge: 'none' } }] } } as unknown as Character,
+    props: { live: DEV_LIVE },
+  }, {
     id: 'pack',
     title: 'A full pack',
     character: { id: 'c-pack', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { ...aldric, inventory: pack, currency: { ...currency, gp: 98765, ep: 12 } } } as unknown as Character,

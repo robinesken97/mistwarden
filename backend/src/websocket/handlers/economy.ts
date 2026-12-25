@@ -28,6 +28,7 @@ import { asSentence, forceMove } from '../../services/forcedMove';
 import { moveArea } from '../../services/areaMove';
 import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
+import { getState, toldEconomy, type TurnEconomy } from '../initiativeState';
 import { stateRequestAllowed, withinCeiling, type CeilingEvent } from '../shared';
 
 export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket): void {
@@ -47,6 +48,12 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
       const outcome = await run(parsed.data);
       // The whole refusal: some carry more than the message (token.teleport's reason and check).
       if (!outcome.ok) return ack ? ack(outcome) : refuse(outcome.error);
+      // The asker controls the creature or is the DM: its economy as `initiative.state` tells it to them.
+      if ('economy' in outcome && 'tokenId' in (parsed.data as object)) {
+        const { active, currentTokenId } = getState(socket.campaignId);
+        const acting = active && currentTokenId === (parsed.data as { tokenId?: unknown }).tokenId;
+        return void ack?.({ ...outcome, economy: toldEconomy(outcome.economy as TurnEconomy, { all: socket.role === 'GM', acting }) });
+      }
       ack?.(outcome);
     } catch (error) {
       logger.error(`${event} failed`, { err: error });
@@ -68,7 +75,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
   socket.on('economy.equip', (data: unknown, ack?: unknown) => handle('economy.equip', EconomyEquipSchema, data, ack, (d) => equipItem(io, actor(), d)));
 
-  /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map, at most one size larger (ContestStartSchema); a player is refused a larger one, the GM's answer carries a `warning`. */
+  /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map, at most one size larger (ContestStartSchema); a player is refused a larger one, the GM's answer carries a `warning`; `slot: 'bonus'` where something done this turn opened it (`economy.open`). */
   socket.on('contest.start', (data: unknown, ack?: unknown) => handle('contest.start', ContestStartSchema, data, ack, (d) => startContest(io, actor(), d)));
 
   /** CONTEST.ROLL — one side of a contest rolls its check on the server (ContestRollSchema). */

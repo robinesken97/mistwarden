@@ -9,7 +9,7 @@ import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
 import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
 import { changeChoice, listChoices } from '../services/characterChoices';
-import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, withOneBodyArmor } from '../utils/rules/fifthEdition';
+import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, sheetClassLevels, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -211,6 +211,13 @@ const CHARACTER_SUMMARY_SELECT = {
   // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
   campaign: { select: { id: true, name: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } },
 } as const;
+
+/** A 5E sheet's classes by name and level, and the levels' sum, for the list; nothing for a sheet without a class or another system's. */
+function classesOf(gameSystem: string | null, data: unknown): { classes?: Array<{ name: string; level: number }>; level?: number } {
+  if (normaliseGameSystem(gameSystem) !== 'FIFTH_EDITION') return {};
+  const classes = sheetClassLevels(data).map(({ name, level }) => ({ name, level }));
+  return classes.length > 0 ? { classes, level: classes.reduce((sum, c) => sum + c.level, 0) } : {};
+}
 
 
 
@@ -436,13 +443,14 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
 
     const characters = await prisma.character.findMany({
       where: { userId },
-      select: CHARACTER_SUMMARY_SELECT,
+      // The sheet is read here for its classes alone and not sent (classesOf).
+      select: { ...CHARACTER_SUMMARY_SELECT, data: true },
       orderBy: {
         createdAt: 'desc',
       },
     });
 
-    return res.status(200).json({ characters });
+    return res.status(200).json({ characters: characters.map(({ data, ...summary }) => ({ ...summary, ...classesOf(summary.gameSystem, data) })) });
   } catch (error) {
     logger.error('Error fetching characters', { err: error });
     return res.status(500).json({

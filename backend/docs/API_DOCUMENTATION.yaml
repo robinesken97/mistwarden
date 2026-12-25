@@ -4750,7 +4750,7 @@ paths:
                       items: { type: array, maxItems: 100, items: { type: object }, description: '`{ itemId, quantity?, bonus?, baseItemId? }` from the Item Library, or `{ name, quantity?, value? }`.' }
       responses:
         '200':
-          description: '`message` and `characterIds`.'
+          description: '`message` and `characterIds`; where entries of the GM''s list would be taken for a new row, `matchingEntries` with them by character id, as a single gift answers them.'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6610,7 +6610,7 @@ paths:
                 pace: { type: string, enum: [fast, normal, slow] }
                 hours: { type: number, minimum: 0, maximum: 24 }
                 difficultTerrain: { type: boolean }
-                hotWeather: { type: boolean }
+                hotWeather: { type: boolean, description: 'Left out, as the conditions of the map the table is on say.' }
                 slowedByExhaustion: { type: boolean }
                 perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
                 check: { type: object, description: "`{ purpose: navigate | forage, dc }`, the DM's own DC" }
@@ -6648,7 +6648,7 @@ paths:
                 pace: { type: string, enum: [fast, normal, slow] }
                 hours: { type: number, minimum: 0, maximum: 24 }
                 difficultTerrain: { type: boolean }
-                hotWeather: { type: boolean }
+                hotWeather: { type: boolean, description: 'Left out, as the conditions of the map the table is on say.' }
                 slowedByExhaustion: { type: boolean }
                 perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
                 check: { type: object, description: "`{ purpose: navigate | forage, dc }`, the DM's own DC" }
@@ -11415,6 +11415,18 @@ paths:
                     properties:
                       x: { type: integer }
                       y: { type: integer }
+                sceneConditions:
+                  type: array
+                  maxItems: 5
+                  description: The scene's conditions, the whole list (replaces the stored one), in the DM's own words. One with `shown` false is never sent to a player, and no public roll counts it; the map goes to the table again only when what players are sent of the list changes.
+                  items:
+                    type: object
+                    required: [id, label, shown, effects]
+                    properties:
+                      id: { type: string, maxLength: 64 }
+                      label: { type: string, minLength: 1, maxLength: 60 }
+                      shown: { type: boolean }
+                      effects: { type: array, uniqueItems: true, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
                 gridColor:
                   type: string
                   pattern: '^#[0-9a-fA-F]{6}$'
@@ -21767,6 +21779,16 @@ components:
             properties:
               x: { type: integer }
               y: { type: integer }
+        sceneConditions:
+          type: array
+          description: The scene's conditions, at most 5. A player is sent the shown ones, without the key `shown`.
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              label: { type: string }
+              shown: { type: boolean, description: GM only. }
+              effects: { type: array, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
         isTemplate:
           type: boolean
           description: A scene template, which the GM makes scenes from. Never the current map (making it current answers 409), so never sent to a player. Set only when the map is made (save-as-template, create-from-template, a copy of a template, an import); default false.

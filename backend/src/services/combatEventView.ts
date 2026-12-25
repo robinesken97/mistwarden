@@ -6,7 +6,7 @@
  *
  * - A GM gets the event whole.
  * - A secret event goes to the GMs and the actor's controller only.
- * - What the actor acts with goes where the actor's name goes, not where the actor is masked: `weapon`, `spell`, `options`,
+ * - What the actor acts with goes where the actor's name goes, not where the actor is masked: `weapon`, `spell`, `feature` (its name alone), `options`,
  *   the damage's `traits`, and a target's `passedBy` and `disadvantage` (the names of the caster's options). Nor does the
  *   rest tell a spell from a weapon there: a `cast` goes as what it rolls (`attack`, `save`; `effect` with neither), without
  *   its `groupId` and without where its half on a success was read (`onSuccess.from`).
@@ -45,6 +45,7 @@
  *   the player's word on the target (`additions`) go to the GMs only: what the server knows of it is never told.
  * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
  *   (`action`), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
+ * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -58,6 +59,7 @@
 import type { Seen } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
+import { damageForOutcome } from '../utils/rules/combatResolve';
 import type {
   CombatConsequence,
   CombatCreature,
@@ -168,6 +170,11 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
       ...(applied && (showDefenses || hp) && { amount: hp ? damage.told ?? damage.amount : damage.amount }),
       ...(showDefenses && { defenses: damage.defenses }),
     };
+  } else if (target.leftOut && event.damage) {
+    // Left out by a feature: an ordinary pass, or its missing damage would say so. Who reads its hit points reads that nothing went on.
+    const half = event.onSuccess?.damage === 'half';
+    const passed = half ? damageForOutcome(event.damage.parts, 'success', 'half')?.parts.reduce((sum, p) => sum + p.amount, 0) ?? 0 : 0;
+    if (half && !viewer.readsHp(id)) sent.damage = { applied, half: true, ...(showDefenses && { defenses: [], ...(applied && { amount: passed }) }) };
   } else if (target.outcome === 'success' && event.damage && event.onSuccess?.damage !== 'none' && target.passedBy !== SCULPT_SPELLS && !told) {
     // A pass that would halve but took nothing is Evasion as well: they are sent an ordinary pass.
     sent.damage = { applied, half: true };
@@ -207,7 +214,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, melee: _melee, offered: _offered, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
@@ -228,6 +235,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     actor,
     ...(!actorMasked && {
       ...(weapon && { weapon }),
+      ...(feature && { feature: { name: feature.name } }),
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }) } }),
       ...(options && { options }),
     }),

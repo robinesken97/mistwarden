@@ -4,6 +4,42 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the creature's stat block in the new look)
+- The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
+- A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
+- Lair actions and regional effects show in the block, in the library's viewer and in the stat block editor. Hovering or long pressing a skill or a save shows its parts. XP of five digits has a point.
+### Fixed (book import keeps choices, penalties and variants)
+- An imported species or background keeps a choice of languages, skills or tools as a choice (a species' listed skills limit the builder's skill step), reads penalties, unbolded background fields, a general ability rule, and subraces or variants that join their species; creature sections headed "Actions (…)" are read, a hit point formula is kept as words, and what has no place is warned about. Already imported rows do not change.
+- A section that holds only subraces is warned about and never replaces a full species of the same name under its tag.
+- A spell whose text halves the damage on a successful save while sparing a condition is read as halving, a second damage term of a type chosen from two is kept, and damage that falls on later turns only is not rolled with the cast.
+
+### Changed (feats at level-up)
+
+- The level-up offers the campaign's feats with the builder's picker: a feat brings its ability point, uses, proficiencies and spells. A prerequisite that is not met is marked, a feat already taken too.
+- The builder asks for the spells a species or a feat teaches (the High Elf's cantrip) and stores each with the ability it names, not the class's. The level-up offers the choice of class list where a feat gives several, and the editor's spell row can name the species.
+- A feat's or species' spells take the class's place where both teach one, a feat's hit points count for every level held, and a repeatable lesson asks again. The builder's chosen spells are the shared rows, with a way to change the pick, and the feat pickers count their feats.
+
+### Fixed (book import of species and feats)
+- A subspecies' own darkvision ("Superior Darkvision" too) is stored and used, an ability increase written with "the" is read, and where a file has a "Feat Descriptions" heading only the entries under it become feats. Rows already in the library need a re-import; sheets keep what they have.
+
+### Added (conditions of a scene, on the server)
+- The DM can give a map up to five conditions in their own words, such as rain or a hot day, and say what each does: disadvantage on ranged attacks, disadvantage on Perception by sight, a note on hearing, or the heat a day of travel counts. Rolls name them as a reason. One kept from the players counts in the DM's secret rolls alone. No screen sets them yet.
+
+### Added (classes and level in the list of your characters, server only)
+- The server's list of your own characters names each 5E character's classes and level. No screen shows them yet.
+
+### Added (initiative for a group)
+- The server can roll initiative for several creatures at once: identical ones share one roll and stand together in the order (SRD 5.1). Players are not told which ones rolled together. No button for it yet.
+
+### Fixed (initiative of a creature with a condition)
+- A creature's initiative roll counts its conditions as a character's does: a poisoned goblin rolls with disadvantage where conditions on rolls are automatic. Where players are not sent the condition, the roll goes into the log as a secret one.
+
+### Added (features that ask others for a saving throw, server only)
+- The server resolves **Breath Weapon** (Dragonborn), **Intimidating Presence** (Path of the Berserker) and **Turn the Unholy** (Oath of Devotion) from the character sheet: the area or the creature, the save and its DC, the damage or the condition, and the use it costs. A feature of your own can hold the same. No button uses them yet.
+
+### Changed (the start page)
+- The page after signing in has the look of the table: one board with campaigns, files and sheets, your characters, your playlists and the campaigns you have left, with rarer actions behind "...". The Quick Stats and the campaign descriptions are gone from it.
+
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.
 - The DM is told when a player lays down an item whose curse they do not know, and when a character attuned to something dies. The sheet's own library list adds nothing to an item that shows a curse, and the DM may take one off on the sheet.
@@ -14,6 +50,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (cursed items, server only) and changed (attunement limit)
 - The DM can put a curse on an item that its player does not know of. It shows itself when the item is attuned or put on, or when the DM says so, and may then keep the item attuned or worn until the DM lifts it (Remove Curse). No screen sets one yet.
 - **A player attunes to three items at most** (more where a feature or an effect says so): the sheet and the server refuse the next one and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. A sheet that holds more already keeps them.
+
+### Added (traps that attack and deal two kinds of damage, on the server)
+- A trap can make attack rolls against Armor Class, at whoever set it off or at random creatures near it, deal a second kind of damage, say what a passed save leaves of each, and give a condition no save prevents with a check to get free. Its attack rolls are the DM's alone. One marked as not magical deals nonmagical damage.
 
 ### Added (secret doors, on the server)
 - The DM can make a door secret, with a DC to find it: while it is shut, players are sent a plain wall and it answers them as one. The DM is told when a character's passive Perception finds it. A door can also be stuck or barred, which Knock ends, and have its own DC to force it. A wall split in two keeps its lock and what it holds.
@@ -27,6 +66,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (library tables and treasure, server only)
 - An administrator can store random tables under a library source. Every DM can roll them, copy them into a campaign and name them in the rows of the campaign's own tables. The app ships none. No screen uses it yet.
 - A table's row can give coins, items, creatures and further rolls. The result sums them, links what the campaign's library has, and the DM can give coins and items to several characters at once.
+- Shared loot says, as a single gift does, which older entries of the DM's list a new row on a sheet would be taken for.
 
 ### Added (lairs and lore of imported creatures)
 - The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
@@ -59,6 +99,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The advantage from Help ends after the first attack of the ally it names, and a rage with Frenzy ends with one level of exhaustion.
 - A homebrew spell that makes several attacks needs their number in its library row (`projectiles`): without it a cast has one.
 
+### Added (bonus action attacks opened by what happened this turn, on the server)
+- A feature written as data can open a bonus action attack, shove or grapple: after a critical hit or a kill with a melee weapon, the Attack action with a certain weapon, a hit with an unarmed strike or an improvised weapon, or the Dash action. After Dash, 10 feet walked in a straight line can add to the damage or push further. The server counts it once a turn and tells only the DM and the creature's player that it is open. No screen offers it yet.
+- A species or feature written as data can give Dash, Disengage or Hide as a bonus action, and the turn card offers it as it does Cunning Action's.
+- An older server refuses these two kinds of modifier (`bonusAttack`, `bonusAction`).
+
+### Fixed (rituals of a multiclass character)
+- A wizard whose Ritual Casting was replaced no longer casts wizard rituals by a cleric's Ritual Casting on the same sheet.
+
 ### Added (spells that join a class's list, optional class features)
 - A feature can add spells to its class's spell list, as the SRD 5.1 Fiend's expanded spells do for its warlock; a species, a background or a feat adds them to every class the character casts with. A spell picked that way belongs to the class and counts as its others do, and a Spell Scroll of it can be read.
 - An imported class can list optional features, added at a level or taken in the place of another feature. The new optional rule for them is off by default and is checked on the server; undoing the level-up brings a replaced feature back with its uses and your own text. No screen offers either yet.
@@ -82,6 +130,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Undoing a level-up also lists current hit points, removed proficiencies, expertise and the subclass, and a refused save stays in view. The character import and campaign import results use the same rows. The reset question says the sample character's sheet is put back, the handover question that the NPC sheets move to the new DM, and object tokens are drawn in the grey object ring everywhere, not in a disposition's colour.
 - The admin panel's questions (delete a book, restore a backup, give or take admin rights, clear a sign-in lock, delete an asset) and the book import's check show what happens as the same grouped rows, with the check's warnings as their own group above fixed buttons. The role questions now say that the person is signed out.
 - Behind a shown handout picture the map is darkened to 70 %; every other window stays at 50 %.
+
+### Fixed (sheet: attacks, actions and opened rows)
+- Hooves, horns and tails have their own symbol, also in the log; a carried weapon shows the Inventory's picture; Divine Smite is no longer offered under an Unarmed Strike; at 0 hit points the actions are dimmed like the attacks, out of a fight too; an opened row keeps one distance to its group heads, starts with its buttons, ends under its last line and its buttons stand out; an SRD weapon typed as an attack (Longsword, +1 Rapier) offers Divine Smite, Sneak Attack and Rage like a carried one; a longsword shows the plain sword, a potion says **Drink**, and Unattune or Attune keeps the focus on its row.
+- An attack you typed yourself under a weapon's name gets what a carried one gets, such as the added die of Improved Divine Smite: take that die out of the damage if you wrote it there by hand, or it is rolled twice.
+
+### Fixed (new character sheet: lists, opened rows and viewers)
+- **Use**, **Unattune** and the quantity of the Inventory stand in the opened row; an effect from a spell that is not on the sheet opens with the library's text and its source; a feature says what the rules give ("Immune to disease", "2 attacks per action"); a viewer's sheet ends with the group **Notes**; the spell picker over a level-up shows one grab handle.
 
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.

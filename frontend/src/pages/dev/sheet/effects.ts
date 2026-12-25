@@ -1,6 +1,11 @@
 // Added for Mistwarden on 2026-12-23.
 /** Sample data of 5d S5a for /dev/sheet (./part.ts): the sketches' two Aldrics, as sheets of their own. */
 
+import { createElement } from 'react';
+import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import EffectsTab from '@/components/sheet/tab-effects';
+import type { TabProps } from '@/components/sheet/types';
+import { api } from '@/services/api';
 import type { Character } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
@@ -39,6 +44,14 @@ const bare = { concentration: undefined, conditions: [], inspiration: false };
 const wizard = { class: 'Wizard', classes: [{ name: 'Wizard', level: 9 }], spellcasting: { ability: 'intelligence', slots: { '3': { total: 2, expended: 0 }, '4': { total: 1, expended: 0 } }, spells: [{ name: 'Dispel Magic', level: 3, prepared: true }] } };
 const reader = { live: undefined, onRoll: undefined };
 
+// Someone else's spell in ?only=fx-many opens with the library's text; the page has no server, so it is answered here.
+const SHIELD_OF_FAITH = { id: 'dev-shield-of-faith', name: 'Shield of Faith', source: 'srd', campaignId: null, level: 1, school: 'Abjuration', description: 'A shimmering field appears and surrounds a creature of your choice within range, granting it a +2 bonus to AC for the duration.' };
+Object.assign(api, {
+  listCampaignSpells: async () => [SHIELD_OF_FAITH],
+  getCampaignSpell: async () => SHIELD_OF_FAITH,
+});
+const withLibrary = (tab: TabProps) => createElement(InstanceLibraryContext.Provider, { value: true }, createElement(EffectsTab, tab));
+
 const part: DevPart = {
   effects: [
     effect('fx-dispel', 'Shield of Faith', { from: 'Mira', rounds: 8, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 } as Modifier], canEnd: false }),
@@ -58,7 +71,7 @@ const part: DevPart = {
   cases: [
     { id: 'fx', title: 'Effects of the sketch', character: aldric('fx', { grantedDice: [{ die: 8, from: 'Maren', featureName: 'Bardic Inspiration' }] }) },
     {
-      id: 'fx-many', title: 'Many effects', character: aldric('fx-many', { conditions: ['Deafened', 'Poisoned', 'Frightened'], exhaustionLevel: 3, inspiration: 2,
+      id: 'fx-many', title: 'Many effects', content: { effects: withLibrary }, character: aldric('fx-many', { conditions: ['Deafened', 'Poisoned', 'Frightened'], exhaustionLevel: 3, inspiration: 2,
         grantedDice: [{ die: 8, from: 'Maren', featureName: 'Bardic Inspiration' }],
         activeEffects: [{ id: 'mage', name: 'Mage Armor', until: 'long' }] }),
       props: { inspirationAsPoints: true, onUseInspiration: () => {} },

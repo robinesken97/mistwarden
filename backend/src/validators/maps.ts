@@ -255,3 +255,25 @@ export function tooManyTokensMessage(count: number): string {
   return `A map can hold ${MAP_LIMITS.maxTokens.toLocaleString('en-US')} tokens, and this would make ${count.toLocaleString('en-US')}. ` +
     'Remove some from the map first, or put them on another map.';
 }
+
+// ── The scene's conditions (Mistwarden, 2026-12-26) ──
+
+/** What a condition of the scene does: disadvantage on ranged attacks, on Perception checks by sight or by hearing, and heat that doubles the water a day of travel asks (services/travelDay.ts). */
+export const SCENE_EFFECTS = ['rangedDisadvantage', 'sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage', 'hotWeather'] as const;
+export type SceneEffect = (typeof SCENE_EFFECTS)[number];
+export const MAX_SCENE_CONDITIONS = 5;
+const SCENE_LABEL_MAX = 60;
+
+const SceneConditionSchema = z.object({
+  id: z.string({ error: 'each needs an id' }).min(1, 'each needs an id').max(64, 'an id is at most 64 characters'),
+  label: z.string({ error: 'each needs a label' }).trim().min(1, 'each needs a label').max(SCENE_LABEL_MAX, `a label is at most ${SCENE_LABEL_MAX} characters`),
+  /** False: the DM's alone. */
+  shown: z.boolean({ error: 'shown must be true or false' }),
+  effects: z.array(z.enum(SCENE_EFFECTS, { error: `an effect is one of ${SCENE_EFFECTS.join(', ')}` }), { error: 'effects must be a list' })
+    .refine((list) => new Set(list).size === list.length, 'an effect is named once'),
+}, { error: 'each is { id, label, shown, effects }' }).strict();
+export type SceneCondition = z.infer<typeof SceneConditionSchema>;
+
+/** `Map.sceneConditions`, the whole list as the DM sets it. */
+export const SceneConditionsSchema = z.array(SceneConditionSchema, { error: 'must be a list' }).max(MAX_SCENE_CONDITIONS, `at most ${MAX_SCENE_CONDITIONS} on one map`)
+  .refine((list) => new Set(list.map((c) => c.id)).size === list.length, 'each id is used once');

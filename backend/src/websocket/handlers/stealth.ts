@@ -47,13 +47,13 @@ export function registerStealthHandlers(io: Server, socket: AuthenticatedSocket)
   /** STEALTH.CLEAR — a token hides no longer: its total is forgotten, by its player or the DM; the DM without `tokenId` clears every one (StealthClearSchema). */
   socket.on('stealth.clear', (data: unknown, ack?: unknown) => handle('stealth.clear', StealthClearSchema, data, ack, (d) => clearStealthOf(actor(), d)));
 
-  /** STEALTH.COMPARE — each hidden token's total against the passive Perception of every opponent on the map shown, the light on it as that opponent sees it counted (PerceptionSchema); only answers. */
+  /** STEALTH.COMPARE — each hidden token's total against the passive Perception of every opponent on the map shown, the light on it as that opponent sees it and the map's scene conditions on sight counted, by their labels in an opponent's `reasons`; `hints` names those on hearing, which are not counted (PerceptionSchema); only answers. */
   socket.on('stealth.compare', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can compare Stealth and Perception'); return; }
     void handle('stealth.compare', PerceptionSchema, data ?? {}, ack, (d) => compareStealth(actor(), d));
   });
 
-  /** SURPRISE.SUGGEST — the combatants that notice no opponent, as `initiative.start` takes them in `surprised`, and those whose passive Perception is unknown (PerceptionSchema); only answers. */
+  /** SURPRISE.SUGGEST — the combatants that notice no opponent, as `initiative.start` takes them in `surprised`, and those whose passive Perception is unknown; `reasons` names the scene conditions counted (PerceptionSchema); only answers. */
   socket.on('surprise.suggest', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can ask who is surprised'); return; }
     void handle('surprise.suggest', PerceptionSchema, data ?? {}, ack, (d) => suggestSurprise(actor(), d));

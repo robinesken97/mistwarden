@@ -84,11 +84,15 @@ function rec(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
 
-/** A d20 roll with the given total modifier, two d20s keeping the higher with advantage. */
-function d20With(modifier: number, advantage = false): InitiativeResolution {
-  const expression = `${advantage ? '2d20kh1' : '1d20'}${formatModifier(modifier)}`;
+/** A d20 roll in a mode with the given total modifier: two d20s keeping the higher or the lower. */
+function d20In(mode: 'advantage' | 'disadvantage' | 'normal', modifier: number): InitiativeResolution {
+  const die = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  const expression = `${die}${formatModifier(modifier)}`;
   return { kind: 'roll', expression, label: expression };
 }
+
+/** A d20 roll with the given total modifier, two d20s keeping the higher with advantage. */
+const d20With = (modifier: number, advantage = false): InitiativeResolution => d20In(advantage ? 'advantage' : 'normal', modifier);
 
 // ---------------------------------------------------------------------------
 // 5E
@@ -351,9 +355,7 @@ export function resolveCharacterInitiative(
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
         extra: sheetRollReasons(sheet, INITIATIVE_ROLL, mods),
       });
-      const die = ruled.mode === 'advantage' ? '2d20kh1' : ruled.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-      const expression = `${die}${formatModifier(fifthEditionInitiativeModifier(sheet, mods) + ruled.modifier)}`;
-      return { kind: 'roll', expression, label: expression };
+      return d20In(ruled.mode, fifthEditionInitiativeModifier(sheet, mods) + ruled.modifier);
     }
 
     case 'FANTASY_D20':
@@ -386,10 +388,15 @@ export function resolveCharacterInitiative(
  * its scores are on that system's scale, and a Horror d100 DEX of 80 read
  * as a 5E score would be +35. A label an older version wrote names its
  * system as the new one does (legacy/gameSystemAliases.ts).
+ *
+ * With `table`, the token's conditions count as a character's do: the mode the
+ * rules give where conditionsOnRolls is auto (a poisoned goblin's two d20s,
+ * the lower kept). Absent, the plain roll.
  */
 export function resolveStatBlockInitiative(
   gameSystem: string | null | undefined,
-  statBlock: unknown
+  statBlock: unknown,
+  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[] }
 ): InitiativeResolution | null {
   if (gameSystem !== 'FIFTH_EDITION') return null;
   const block = rec(statBlock);
@@ -399,7 +406,42 @@ export function resolveStatBlockInitiative(
   }
   const abilities = rec(block?.abilities);
   if (!abilities || typeof abilities.dex !== 'number') return null;
-  return d20With(abilityModifier(abilities.dex));
+  const modifier = abilityModifier(abilities.dex);
+  if (!table || conditionsOnRollsMode(table.automation) !== 'auto') return d20With(modifier);
+  const ruled = rollModeFor({
+    kind: 'check',
+    ability: 'dexterity',
+    conditions: [...(table.tokenConditions ?? [])],
+    exhaustionRule: exhaustionRuleOf(table.rules),
+  });
+  return d20In(ruled.mode, modifier + ruled.modifier);
+}
+
+/** A token as a group's roll reads it: its character, its library creature, and what it rolls. */
+export interface InitiativeMember {
+  tokenId: string;
+  characterId?: string | null;
+  creatureTemplateId?: string | null;
+  /** The resolved dice, modifier and mode included. */
+  expression: string;
+}
+
+/**
+ * Who rolls together (SRD 5.1, Initiative: "The GM makes one roll for an
+ * entire group of identical creatures"): tokens without a character, of the
+ * same library creature and with the same dice. A character, and a token of
+ * no library creature, rolls alone. In the order given, a group where its
+ * first member stands.
+ */
+export function initiativeGroups<T extends InitiativeMember>(members: readonly T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const m of members) {
+    const key = m.characterId || !m.creatureTemplateId ? `one ${m.tokenId}` : `all ${m.creatureTemplateId} ${m.expression}`;
+    const group = groups.get(key);
+    if (group) group.push(m);
+    else groups.set(key, [m]);
+  }
+  return [...groups.values()];
 }
 
 /** The expression a caller should use when nothing system-specific applies. */

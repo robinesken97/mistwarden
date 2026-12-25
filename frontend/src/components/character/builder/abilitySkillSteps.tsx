@@ -15,9 +15,9 @@ import type { Ability, ClassProgression } from '@/utils/levelUp';
 import { offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
-import { AddButton, CARD, CARD_TITLE, Dot, DotList, LABEL_ICON, ORIGIN_TINT, PICKABLE, RemoveButton, Segmented } from './ui';
+import { AddButton, CARD, CARD_TITLE, Dot, DotList, LABEL_ICON, ORIGIN_TINT, PICKABLE, RemoveButton, Segmented, Sep } from './ui';
 import { SHORT } from './originSteps';
-import { ImprovementsCard } from './improvements';
+import { ImprovementsCard, type FeatFacts } from './improvements';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -41,9 +41,9 @@ export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
       : { method: m };
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll, methods, featsAllowed = true, freeFeat = false }: StepProps & {
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
-  speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; rolls: number[]; onRoll: () => void;
+  speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; facts?: FeatFacts; rolls: number[]; onRoll: () => void;
   /** The ways the campaign allows (Campaign settings, Rules); all four without a campaign. */
   methods?: readonly AbilityMethod[];
   /** The campaign's Feats rule (Campaign.optionalRules); off, an improvement offers no feat and no extra feat is added. */
@@ -78,7 +78,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const pick = (i: number, a: Ability | '') => { const next = [...state.speciesChoices]; next[i] = a as Ability; set({ speciesChoices: next }); };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3 lg:gap-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
         <Segmented label="Method" options={offered} value={state.method} onChange={method} className="w-full lg:w-[560px] lg:shrink-0" />
         <div className="flex min-h-11 flex-1 flex-col justify-center gap-1.5">
@@ -135,11 +135,11 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
         })}
       </div>
 
-      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} featsAllowed={featsAllowed} freeFeat={freeFeat} />
+      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} facts={facts} featsAllowed={featsAllowed} freeFeat={freeFeat} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
-          <div className={CARD_TITLE}>Species bonus{speciesName ? ` · ${speciesName}` : ''}</div>
+          <div className={CARD_TITLE}>Species bonus{speciesName && <><Sep />{speciesName}</>}</div>
           {flexible && (
             <>
               <Segmented label="Species bonus split" options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
@@ -257,6 +257,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
   const pickable = (label: string) => !!choice && (choice.from.length === 0 || choice.from.includes(label));
   const classLeft = (choice?.count ?? 0) - state.classSkills.length;
   const speciesLeft = (numbers.skillChoices ?? 0) - state.speciesSkills.length;
+  const fromSpecies = (label: string) => speciesLeft > 0 && (!numbers.skillsFrom || numbers.skillsFrom.includes(label));
   const [adding, setAdding] = useState<BuilderExtra | null>(null);
 
   const toggle = (label: string) => {
@@ -265,7 +266,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
     if (state.extras.some((e) => e.kind === 'skill' && e.name === label)) return set({ extras: state.extras.filter((e) => !(e.kind === 'skill' && e.name === label)) });
     if (origins.has(label)) return;
     if (pickable(label) && classLeft > 0) return set({ classSkills: [...state.classSkills, label] });
-    if (speciesLeft > 0) return set({ speciesSkills: [...state.speciesSkills, label] });
+    if (fromSpecies(label)) return set({ speciesSkills: [...state.speciesSkills, label] });
     set({ extras: [...state.extras, { name: label, kind: 'skill', source: '' }] });
   };
 
@@ -284,8 +285,8 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
   const toPick = (choice?.count ?? 0) + (numbers.skillChoices ?? 0);
 
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3 lg:min-h-0 lg:flex-row lg:gap-4">
+      <section className="flex min-w-0 flex-col gap-3 lg:flex-1">
         <div className="flex items-center gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="text-base font-bold text-ink">Skills</div>
@@ -296,7 +297,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
         <div role="group" aria-label="Skills" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {FIFTH_EDITION_SKILLS.map((def) => {
             const origin = origins.get(def.label);
-            const dashed = !origin && ((pickable(def.label) && classLeft > 0) || speciesLeft > 0);
+            const dashed = !origin && ((pickable(def.label) && classLeft > 0) || fromSpecies(def.label));
             return (
               <button key={def.key} type="button" aria-pressed={!!origin} onClick={() => toggle(def.label)}
                 className={cn('flex h-11 items-center gap-2 rounded-[10px] border-2 px-2.5 text-[0.875rem] focus-visible:outline-2 focus-visible:outline-brand',

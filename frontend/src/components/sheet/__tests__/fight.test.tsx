@@ -19,8 +19,13 @@ import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { TurnEconomy } from '@/types/economy';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { damageLines } from '../tab-sheet/fight/model';
+import { attackGlyph, damageLines } from '../tab-sheet/fight/model';
+import { creatureGlyph } from '../tab-sheet/fight/creatureGlyph';
+import { carriedGlyph } from '@/utils/libraryRowContent';
+import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
 import Actions from '../tab-sheet/Actions';
+import plainSword from '../tab-sheet/fight/sword.svg?url';
+import horns from '../tab-sheet/fight/bull-horns.svg?raw';
 import Attacks from '../tab-sheet/Attacks';
 import Reactions from '../tab-sheet/Reactions';
 import { sheetCore } from '../model/core';
@@ -172,17 +177,100 @@ describe('Attacks', () => {
     expect(screen.getByText('Longsword')).toBeTruthy();
     expect(screen.queryByText('Divine Smite')).toBeNull();
   });
+
+  it('has no smite under Unarmed Strike: it adds to a weapon\'s damage (SRD 5.1)', () => {
+    draw({ start: paladin });
+    expect(screen.getByRole('switch', { name: 'Divine Smite on Longsword' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Divine Smite on Unarmed Strike' })).toBeNull();
+  });
+
+  it('says the reach once while open, and the damage facts carry their symbols', async () => {
+    draw({ start: paladin });
+    const entry = document.querySelector<HTMLElement>('[data-attack-entry="Longsword"]')!;
+    expect(entry.querySelector('.row')!.textContent).toContain('Melee 5 ft');
+    await userEvent.click(screen.getByRole('button', { name: 'Longsword' }));
+    expect(entry.querySelector('.row')!.textContent).not.toContain('Melee 5 ft');
+    expect(entry.querySelector('dl')!.textContent).toContain('Reach');
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    const damage = [...entry.querySelectorAll<HTMLElement>('p.parts-line')].find((line) => line.textContent!.includes('Damage'))!;
+    expect(damage.querySelector('[data-term="die"] [role="img"][aria-label="Slashing"]')).toBeTruthy();
+    expect(damage.querySelector('[role="img"][aria-label="Radiant"]')).toBeTruthy();
+  });
+
+  it('keeps the die drawing of a viewer at its own height: the air under the attack is the air above it', () => {
+    draw({ start: fighter, view: true });
+    expect(document.querySelector('[data-attack-entry] .h-6.w-10')).toBeTruthy();
+  });
+});
+
+describe('attack symbols', () => {
+  it('asks a carried item before the creature symbol in its name', () => {
+    const inventory = [{ name: 'Horn Bow', equipped: true, kind: 'weapon' }] as never[];
+    expect(attackGlyph('Horn Bow', 0, inventory, [])).not.toBe(creatureGlyph('Horn Bow'));
+  });
+
+  it('draws a creature\'s own attack by its name, never a named item', () => {
+    const own = ['Bite', 'Claws', 'Hooves', 'Horns', 'Tail'].map(creatureGlyph);
+    expect(new Set(own).size).toBe(5);
+    expect(own.every(Boolean)).toBe(true);
+    expect(creatureGlyph('Horn of Blasting')).toBeUndefined();
+    expect(attackGlyph('Hooves', undefined, [], [])).toBe(creatureGlyph('Hooves'));
+  });
+
+  it('shows a carried weapon with the Inventory\'s own picture, a javelin with the spear', () => {
+    const inventory = [{ name: 'Longsword', equipped: true, kind: 'weapon' }, { name: 'Javelin', equipped: true, kind: 'weapon' }] as never[];
+    const [sword, javelin] = inventory as unknown as { name: string; kind: string }[];
+    expect(attackGlyph('Longsword', undefined, inventory, [])).toBe(carriedGlyph(sword!));
+    expect(attackGlyph('Javelin', undefined, inventory, [])).toBe(carriedGlyph(javelin!));
+    expect(carriedGlyph(javelin!)).toBe(spear);
+    expect(carriedGlyph(sword!)).not.toBe(spear);
+    // The plain sword of bogen-final, on the Sheet, in the Inventory and on the Opportunity Attack.
+    for (const name of ['Longsword', '+1 Longsword']) expect(carriedGlyph({ name, kind: 'weapon' } as never)).toBe(plainSword);
+    expect(carriedGlyph({ name: 'Greatsword', kind: 'weapon' } as never)).not.toBe(plainSword);
+    // Horn.svg is 0.7 px high by its drawing: the view box sits on its ink.
+    expect(horns).toContain('viewBox="0 -14.85 512 512"');
+  });
 });
 
 const fight = (economy: Partial<TurnEconomy> = {}) => act(() => useGameStore.setState({
   combat: { active: true, round: 1, currentTokenId: 't', turnId: 'r1-t', combatants: [{ tokenId: 't', mapId: 'm1', name: 'Aldric', characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0, ...economy } }] } as never,
 }));
 
+describe('riders on a typed attack', () => {
+  const typed = (name: string, more: FifthEditionCharacterData = paladin) => ({ ...more, inventory: [], attacks: [{ name, attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }] }) as FifthEditionCharacterData;
+  const rider = (name: string) => screen.queryByRole('switch', { name });
+
+  it('offers what the SRD weapon of that name allows, never by the typed range', () => {
+    draw({ start: typed('Longsword') });
+    expect(rider('Divine Smite on Longsword')).toBeTruthy();
+    cleanup();
+    draw({ start: typed('Rapier', rogue) });
+    expect(rider('Sneak Attack on Rapier')).toBeTruthy();
+    for (const name of ['Shocking Grasp', 'Longsword of Fire']) {
+      cleanup();
+      draw({ start: typed(name) });
+      expect(rider(`Divine Smite on ${name}`)).toBeNull();
+    }
+  });
+});
+
 describe('Actions', () => {
   it('reads as one line out of a fight', () => {
     draw({ start: fighter, part: Actions });
     expect(screen.getByText('Use an Object')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Use Dodge' })).toBeNull();
+    for (const name of ['Grapple', 'Shove']) expect(screen.getByText(name)).toBeTruthy();
+  });
+
+  it('dims its buttons and rows at 0 hit points, as the attacks are', async () => {
+    fight();
+    draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
+    // The words are muted ink and stay whole; the 0.42 is the symbol's, never the button's fill.
+    expect(button('Use Dodge').closest('.grid')!.className).not.toContain('opacity-[.42]');
+    expect(screen.getByText('Dodge').className).toContain('text-ink-muted');
+    expect(button('Use Dodge').querySelector('.opacity-\\[\\.42\\]')).toBeTruthy();
+    await userEvent.click(button('More'));
+    expect(button('Use Help').closest('[data-turn-action]')!.querySelector('.row')!.className).toContain('text-ink-muted');
   });
 
   it('takes an action, shows the others behind More, asks Ready its trigger', async () => {
@@ -195,6 +283,11 @@ describe('Actions', () => {
     await userEvent.click(button('Use Ready'));
     await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens' });
+  });
+
+  it('dims the one line out of a fight too', () => {
+    draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
+    expect(screen.getByText('Use an Object').closest('.text-ink-muted')).toBeTruthy();
   });
 
   it('starts no contest without a creature selected', async () => {

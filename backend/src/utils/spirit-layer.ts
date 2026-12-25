@@ -8,6 +8,8 @@ import { sightTest, type AreaLight, type DarknessOutline, type FogArea } from '.
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
 import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
+import { sceneConditionsSentTo, type SceneConditionShown } from './sceneConditions';
+import type { SceneCondition } from '../validators/maps';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
 
@@ -919,6 +921,7 @@ export const MAP_FIELDS_SENT_TO_EVERYONE = [
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
 export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
   'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex', 'pinnedAt',
+  'sceneConditions',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /**
@@ -963,6 +966,8 @@ interface MapFieldsDecided {
   sortIndex: number | null;
   /** When the GM pinned it to the top of their Scenes panel; null for anyone else. */
   pinnedAt: Date | null;
+  /** The GM's as stored; anyone else's the entries shown, without the word that there are others (utils/sceneConditions.ts). */
+  sceneConditions: SceneCondition[] | SceneConditionShown[];
 }
 
 /** The fields decided for one recipient, every one of the list's and nothing else. */
@@ -1068,6 +1073,7 @@ export function filterMapData(
     folder: userRole === 'GM' ? mapData.folder : null,
     sortIndex: userRole === 'GM' ? mapData.sortIndex : null,
     pinnedAt: userRole === 'GM' ? mapData.pinnedAt : null,
+    sceneConditions: sceneConditionsSentTo(userRole, mapData.sceneConditions),
   };
   return { ...mapFieldsSentToEveryone(mapData), ...decided };
 }

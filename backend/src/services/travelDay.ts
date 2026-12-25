@@ -23,6 +23,7 @@ import logger from '../utils/logger';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
+import { sceneWith } from '../utils/sceneConditions';
 import { heldEffectsOn, immuneConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { exhaustionLevel, exhaustionSpeed, sheetAbilityModifier } from '../utils/rules/fifthEdition';
 import { diedOfExhaustion, sheetIsDead } from '../utils/rules/hitPoints';
@@ -104,6 +105,8 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
     : null;
   return {
     miles: milesOf(request, slowed),
+    // As counted: the scene's, where the request does not say (withWeather).
+    hotWeather: !!request.hotWeather,
     pace: {
       name: request.pace, milesPerHour, milesPerDay, passivePerceptionModifier, canUseStealth,
       reasons: [
@@ -117,6 +120,14 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
   };
 }
 
+/** The request with its weather decided: as it says, or, where it says nothing, by the scene the table is on, a condition only the DM knows of included. */
+async function withWeather<T extends TravelPreview>(campaignId: string, request: T): Promise<T & { hotWeather: boolean }> {
+  if (request.hotWeather !== undefined) return { ...request, hotWeather: request.hotWeather };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  const map = campaign?.currentMapId ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { sceneConditions: true } }) : null;
+  return { ...request, hotWeather: sceneWith(map?.sceneConditions, 'hotWeather').length > 0 };
+}
+
 const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, hotWeather: !!request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
 const always = (passed: boolean): AskSave => () => ({ total: null, passed });
 
@@ -127,7 +138,8 @@ function rationsOf(sheet: Record<string, unknown>): Array<{ name: string; quanti
 }
 
 /** The day worked out, nothing rolled or written: what comes if every save succeeds, and if every one fails. */
-export async function previewTravel(campaignId: string, request: TravelPreview) {
+export async function previewTravel(campaignId: string, asked: TravelPreview) {
+  const request = await withWeather(campaignId, asked);
   const { ready, others } = await travellersOf(campaignId, request.characterIds);
   const worked = new Map<string, object>(others);
   for (const c of ready) {
@@ -264,7 +276,8 @@ function beganWith(campaignId: string, day: { dayId: string; pace?: TravelPace; 
 }
 
 /** The day rolled, and written where the campaign's effects are `auto`. Null where the `dayId` was rolled for another day. */
-export async function applyTravel(campaignId: string, userId: string, request: TravelApply) {
+export async function applyTravel(campaignId: string, userId: string, asked: TravelApply) {
+  const request = await withWeather(campaignId, asked);
   return inTurn(campaignId, async () => {
     const mode: Mode = await campaignEffectsMode(campaignId);
     const { ready, others } = await travellersOf(campaignId, request.characterIds);

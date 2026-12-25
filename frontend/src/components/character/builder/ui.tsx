@@ -21,6 +21,9 @@ export const SECTION_LABEL = 'text-xs font-bold tracking-[.04em] text-brand-ink 
 export const CARD_TITLE = cn(CARD_TITLE_CLASS, 'border-b-2 border-brand/50 pb-4 [text-box:trim-both_cap_alphabetic]');
 export const MUTED = 'text-ink-muted';
 
+/** Two parts of one line, set apart by a short vertical hairline as tall as the capitals; a screen reader hears a comma. */
+export const Sep = () => (<><span className="sr-only">, </span><span aria-hidden="true" className="mx-2 inline-block h-[1cap] w-px bg-hairline" /></>);
+
 export const ORIGIN_DOT: Record<Origin, string> = {
   background: 'bg-damage-ink',
   class: 'bg-info-ink',
