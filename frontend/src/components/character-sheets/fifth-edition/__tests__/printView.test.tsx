@@ -12,6 +12,7 @@ import type { SpellSummary, SpellTemplate } from '@/types/spells';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { PrintSheet } from '../print/PrintSheet';
 import { cardText, collectPrintSpells, inPages, CARD_TEXT_MAX } from '@/utils/printSpells';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
@@ -222,5 +223,17 @@ describe('the print view’s Form PDF', () => {
     expect(back.getForm().getTextField('CharacterName').getText()).toBe('Ilsa');
     expect(screen.getByRole('link', { name: 'Open the filled form' })).toHaveAttribute('href', 'blob:filled');
     open.mockRestore();
+  });
+
+  it('prints a line of ability, save DC and attack for each casting class', () => {
+    const c = wizard();
+    const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+    const data = c.data as Record<string, unknown>;
+    const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
+    const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
+    expect(container).toHaveTextContent('Wizard · Ability Intelligence · Save DC 15 · Attack +7');
+    expect(container).toHaveTextContent('Cleric · Ability Wisdom · Save DC 14 · Attack +6');
+    rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
+    expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });
 });

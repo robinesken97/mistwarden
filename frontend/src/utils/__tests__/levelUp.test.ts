@@ -250,14 +250,14 @@ describe('levelUp', () => {
   });
 
   // The spell rows name the class they were learned for since 2026-12-12, for its own prepared maximum.
-  it('adds new cantrips to the cantrips and spells to the list, linked to the library', () => {
+  it('adds cantrips and spells as rows of the class, linked to the library; names typed before stay', () => {
     const id = '11111111-2222-4333-8444-555555555555';
     const { sheet: after } = levelUp(sheet(), {
       cls: WIZARD, hp: 'average',
       spells: [{ name: 'Fire Bolt', level: 0 }, { name: 'Magic Missile', level: 1, librarySpellId: id }],
     });
-    expect(after.spellcasting?.cantrips).toEqual(['Light', 'Fire Bolt']);
-    expect(after.spellcasting?.spells).toEqual([{ level: 1, name: 'Magic Missile', prepared: false, ritual: false, concentration: false, class: 'Wizard', librarySpellId: id }]);
+    expect(after.spellcasting?.cantrips).toEqual(['Light']);
+    expect(after.spellcasting?.spells).toEqual([{ level: 0, name: 'Fire Bolt', prepared: false, ritual: false, concentration: false, class: 'Wizard' }, { level: 1, name: 'Magic Missile', prepared: false, ritual: false, concentration: false, class: 'Wizard', librarySpellId: id }]);
   });
 
   it('updates the spell save DC and attack the sheet stores when the proficiency bonus rises', () => {

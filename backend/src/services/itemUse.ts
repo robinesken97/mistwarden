@@ -48,6 +48,7 @@ import { visibleFrom } from './spellLibrary';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
 import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
+import { withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, gearLeft, healersKitOn, spendGear, usedGearOf,
@@ -146,7 +147,8 @@ export async function castFromItem(actor: ItemActor, character: Character, data:
     const at = rowAt(inventory, data.itemIndex, data.itemName);
     if (!at.ok) return at;
     const row = at.row;
-    const wielder = { saveDc: fifthEditionSpellSaveDC(sheet), attackBonus: fifthEditionSpellAttackBonus(sheet), abilityModifier: spellcastingAbilityModifier(sheet) };
+    const caster = withBestSpellAbility(sheet);
+    const wielder = { saveDc: fifthEditionSpellSaveDC(caster), attackBonus: fifthEditionSpellAttackBonus(caster), abilityModifier: spellcastingAbilityModifier(caster) };
     const cast = itemSpellCast(row, data.spell, wielder, data.charges);
     if (!cast.ok) return cast;
     const { ok: _ok, ...made } = cast;
@@ -217,7 +219,7 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     const filed = { characterName: character.name, ...data.roll, sheetId: character.id, ...(gmsAlone && { secret: true }) };
     const rolled = await rollForMember(io, actor, {
       ...filed,
-      expression: `${d20}${formatModifier(spellcastingAbilityModifier(sheet))}`,
+      expression: `${d20}${formatModifier(spellcastingAbilityModifier(withBestSpellAbility(sheet)))}`,
       purpose: `Spell Scroll (${spellName}): spellcasting ability check`,
       kind: 'check',
       label: `Spell Scroll · DC ${dc}`,

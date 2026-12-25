@@ -17,7 +17,7 @@ function grown(sheet: Sheet, spells: FifthEditionSpell[]): Sheet {
 
 /** The picked library spells, unprepared; one the sheet already has (added on another device) is left as it is. */
 export const addLibrarySpells = (sheet: Sheet, picks: readonly SpellSummary[]): Sheet =>
-  grown(sheet, picks.reduce<FifthEditionSpell[]>((spells, pick) => withLibrarySpell(spells, pick), spellsOf(sheet)));
+  grown(sheet, picks.reduce<FifthEditionSpell[]>((spells, pick) => withLibrarySpell(spells, pick, sheet), spellsOf(sheet)));
 
 /** A spell typed by hand (a character without a campaign). */
 export const addTypedSpell = (sheet: Sheet, name: string, level: number): Sheet =>
