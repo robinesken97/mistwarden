@@ -35,13 +35,15 @@ interface ClassFacts {
   /** Multiclassing Proficiencies, and the skills a first level gives beside another class. */
   gains: string[];
   gainsSkill?: 'any' | 'list';
+  /** "One musical instrument of your choice": a pick among the SRD's (Equipment, Tools). */
+  gainsInstrument?: true;
 }
 
 const MARTIAL = ['Light armor', 'Medium armor', 'Shields', 'Simple weapons', 'Martial weapons'];
 
 export const CLASS_FACTS: Readonly<Record<string, ClassFacts>> = {
   Barbarian: { die: 12, saves: ['strength', 'constitution'], caster: 'none', all: ['strength'], gains: ['Shields', 'Simple weapons', 'Martial weapons'] },
-  Bard: { die: 8, saves: ['dexterity', 'charisma'], caster: 'full', ability: 'charisma', all: ['charisma'], gains: ['Light armor'], gainsSkill: 'any' },
+  Bard: { die: 8, saves: ['dexterity', 'charisma'], caster: 'full', ability: 'charisma', all: ['charisma'], gains: ['Light armor'], gainsSkill: 'any', gainsInstrument: true },
   Cleric: { die: 8, saves: ['wisdom', 'charisma'], caster: 'full', ability: 'wisdom', prepares: 'full', all: ['wisdom'], gains: ['Light armor', 'Medium armor', 'Shields'] },
   Druid: { die: 8, saves: ['intelligence', 'wisdom'], caster: 'full', ability: 'wisdom', prepares: 'full', all: ['wisdom'], gains: ['Light armor', 'Medium armor', 'Shields'] },
   Fighter: { die: 10, saves: ['strength', 'constitution'], caster: 'none', any: ['strength', 'dexterity'], gains: MARTIAL },
@@ -54,6 +56,9 @@ export const CLASS_FACTS: Readonly<Record<string, ClassFacts>> = {
   Wizard: { die: 6, saves: ['intelligence', 'wisdom'], caster: 'full', ability: 'intelligence', prepares: 'full', all: ['intelligence'], gains: [] },
   Tinker: { die: 8, saves: ['constitution', 'intelligence'], caster: 'half-up', ability: 'intelligence', prepares: 'half', all: ['intelligence'], gains: ['Light armor', 'Shields'] },
 };
+/** SRD 5.1, Equipment, the Tools table: the musical instruments. */
+export const SRD_INSTRUMENTS = ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Lute', 'Lyre', 'Horn', 'Pan flute', 'Shawm', 'Viol'];
+
 export const CLASS_NAMES = Object.keys(CLASS_FACTS);
 
 /** The invented subclasses that cast, both with Intelligence, from 3rd level. */

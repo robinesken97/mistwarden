@@ -170,10 +170,10 @@ describe('the first level of another class', () => {
     expect(offers.find((o) => o.expertise)!.from).toEqual(['Stealth']);
   });
 
-  it('Bard takes any one skill and one instrument by name; Ranger takes its class list', () => {
+  it('Bard takes any one skill and one of the SRD instruments; Ranger takes its class list', () => {
     const { offers } = prepareLevelUpWithOffers(wizardFirst(), choices(BARD));
-    expect(offers.map((o) => [o.what, o.from === undefined])).toEqual([['skill', false], ['tool', true]]);
-    expect(offers[0].from).toHaveLength(18);
+    expect(offers.map((o) => [o.what, o.from?.length])).toEqual([['skill', 18], ['tool', 10]]);
+    expect(offers[1].from).toContain('Lute');
     const ranger = prepareLevelUpWithOffers(wizardFirst(), choices(RANGER)).offers;
     expect(ranger[0].from).toEqual(['Stealth', 'Survival', 'Nature']);
   });

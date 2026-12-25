@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import srdClasses from '@/test/srdClasses.json';
 import {
-  CLASS_FACTS, CLASS_NAMES, EXPERIENCE, EXTREME, MIX_SCORES, RANDOM_MIXES, THIRD_CASTERS,
+  CLASS_FACTS, CLASS_NAMES, EXPERIENCE, EXTREME, MIX_SCORES, RANDOM_MIXES, SRD_INSTRUMENTS, THIRD_CASTERS,
   abilityOf, attacksOf, cantripDiceOf, casterOf, channelDivinityOf, classMixes, classNumbersOf, hitDiceOf, hitPointsOf, levelOf, mayTake, mixName, modifierOf, ownSlotsOf,
   pactOf, preparedOf, proficiencyOf, seeded, sheetByRule, shuffled, slotsOf, topSpellOf, totalLevelOf, unarmoredOf,
   type Mix, type MixAbility, type MixClass,
@@ -29,7 +29,7 @@ import { readProficiencyGroups } from '../proficiencies';
 import { castSlots, nextLevelXp, spendHitDie } from '../sheetMechanics';
 import { spellDamage } from '../spellDice';
 import {
-  fifthEditionArmorClass, fifthEditionPreparedMax, fifthEditionSpeed, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, highestSpellLevelFor, numberOrFormula, poolMaximum,
+  classCastingOf, fifthEditionArmorClass, fifthEditionPreparedMax, fifthEditionSpeed, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, highestSpellLevelFor, numberOrFormula, poolMaximum,
   sheetClassLevels, sheetHasClass, sheetProficiencyBonus, spellIsToPrepare, type LevelFormula,
 } from '../rules/fifthEdition';
 import { SRD_FEATURES, attacksPerActionOf, baseFeatureName, formulaValue, mappedEntry, restHealDice, restHooks, ritualCastable, sheetModifiers, sheetTotalLevel } from '../rules/effects';
@@ -290,7 +290,7 @@ describe('3. proficiencies', () => {
     if (!mix.slice(1).some((c) => CLASS_FACTS[c.name].gains.includes('Martial weapons'))) expect(boxHas(boxes, 'Martial weapons')).toBe(/martial/i.test(first.weapons ?? ''));
   }));
 
-  it('a later class offers the skill of its multiclass row, from its own list', () => {
+  it('a later class offers the skill of its multiclass row, from its own list, and a bard an instrument', () => {
     for (const first of CLASS_NAMES) {
       for (const next of CLASS_NAMES.filter((n) => n !== first)) {
         const { offers } = prepareLevelUpWithOffers(byRule([{ name: first, level: 1 }]), choicesFor({ name: next, level: 1 }, 1));
@@ -299,6 +299,8 @@ describe('3. proficiencies', () => {
         expect(skills.map((o) => o.count), `${first}, then ${next}`).toEqual(gainsSkill ? [1] : []);
         const list = rowOf(next).progression.skillChoices?.from ?? [];
         if (gainsSkill === 'list') expect(skills[0].from!.every((s) => list.includes(s))).toBe(true);
+        const tools = offers.filter((o) => o.feature === `${next}: multiclass proficiencies` && o.what === 'tool');
+        expect(tools.map((o) => [o.count, [...(o.from ?? [])].sort()]), `${first}, then ${next}`).toEqual(CLASS_FACTS[next].gainsInstrument ? [[1, [...SRD_INSTRUMENTS].sort()]] : []);
         if (gainsSkill === 'any') expect(skills[0].from!.length).toBeGreaterThan(12);
       }
     }
@@ -416,6 +418,30 @@ describe('7. spells of each class', () => {
       expect([at(false), at(true)], c.name).toEqual([preparedOf(c) === undefined, true]);
     }
   }));
+});
+
+describe('7. a spell row that names no class', () => {
+  it('is of the classes that cast: a class that casts nothing changes nothing about it', () => {
+    for (const c of casters(CLASS_NAMES.map((name) => ({ name, level: 5 })))) {
+      const spell = { name: 'Shield', level: 1, prepared: false };
+      const row = { ...rowOf(c.name).progression, name: c.name };
+      const casting = classCastingOf(row);
+      const of = (...more: string[]) => reactionOptions({
+        level: 5, classes: [{ name: c.name, level: 5, ...(casting && { casting }) }, ...more.map((name) => ({ name, level: 2 }))],
+        spellcasting: { spells: [spell], slots: { '1': { total: 4, expended: 0 } } },
+      }, 'hit').length;
+      expect(of(), c.name).toBe(preparedOf(c) === undefined ? 1 : 0);
+      for (const none of ['Barbarian', 'Fighter', 'Monk', 'Rogue']) expect(of(none), `${c.name} with ${none}`).toBe(of());
+    }
+  });
+});
+
+it('a held subclass is the one of its own class, where another class has one of the same name', () => {
+  const oath = (className: string, feature: string) => ({ ...thirdCaster('Test Order'), className, progression: { features: [{ level: 7, name: feature }] } });
+  const from = byRule([{ name: 'Fighter', level: 6 }]);
+  const held = { ...from, classes: [{ name: 'Fighter', level: 6, subclass: 'Test Order' }] };
+  const after = levelUp(held, { cls: rowOf('Fighter'), hp: 'average', library: LIBRARY, subclasses: [oath('Rogue', 'Test Trick'), oath('Fighter', 'Test Guard')] }).sheet;
+  expect([features(after, 'test guard'), features(after, 'test trick')].map((f) => f.length)).toEqual([1, 0]);
 });
 
 describe('8. experience and the highest level', () => {
