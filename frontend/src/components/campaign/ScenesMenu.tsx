@@ -119,7 +119,9 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
     if (sub) subList.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }, [sub]);
 
-  const run = (fn: () => void) => { close(); fn(); };
+  // The focus goes back to the button (or where the menu was opened from) before the command runs, so it does not fall to
+  // the body with the pressed row; a command that opens a field or a window takes it from there.
+  const run = (fn: () => void) => { close(true); fn(); };
 
   return (
     <>

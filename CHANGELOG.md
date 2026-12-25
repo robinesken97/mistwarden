@@ -21,6 +21,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (editing an attack)
 - Attacks in the sheet editor's Combat tab have a new look: the ones worked out from gear and features are rows with **Own values** behind **⋯**, your own are open cards with every value as a field. The damage type is a list; a stored value of your own stays as it is, and **Other** takes a new one. A dice term copied from a row, written with a long minus, rolls like one typed with a hyphen.
 
+### Changed (the token editor)
+- **Edit Token** is a panel beside the map, in one order: hit points, initiative and flying height, disposition, stat block, conditions, what players see, then the folded groups Senses, Light and facing and Token, DM notes and Remove from map. Damage asks for type and weapon, so the creature's defenses act; Half damage, Temporary hit points and Set hit points are behind **⋯**. Conditions are picked in a window with Cancel and Done. It closes when the map changes or its token is removed, and on a phone by Back or a bottom tab.
+
 ### Added (water and unseen creatures in an attack)
 - The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
 - A shot from within 5 feet at a paralyzed or unconscious creature is an automatic critical hit too, and a hostile creature beside a ranged attacker counts only if it can act and see them.

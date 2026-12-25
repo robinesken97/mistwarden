@@ -287,6 +287,7 @@ export default function DesktopTable({
 
   /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at its last size, a phone's at rest. */
   const selectTab = (tab: WideTab) => {
+    if (layout === 'phone') useTableChrome.setState((s) => ({ tabPresses: s.tabPresses + 1 }));
     // Scenes and Library show a Library panel: pressed again it closes and folds, as an open tab folds.
     if (LIBRARY_TABS.includes(tab)) {
       if (libraryTab !== tab) { openLibrary(libraryOf(tab)); return; }

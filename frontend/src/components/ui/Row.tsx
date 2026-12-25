@@ -49,6 +49,8 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   off?: boolean;
   as?: 'div' | 'li' | 'label' | 'button';
   htmlFor?: string;
+  /** With `as="button"`. */
+  disabled?: boolean;
 }
 
 /** The title's and the second line's sizes, as classes (the touch rules read classes, never a stylesheet's sizes). */

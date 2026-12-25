@@ -70,7 +70,7 @@ const picture = (id: string, name: string) => ({ id, name, type: 'TOKEN', scope:
 it('says when the token pictures could not be loaded', async () => {
   api.listAssets.mockRejectedValue(refusal(429, 'Too many requests, please slow down'));
   open();
-  fireEvent.click(screen.getByTitle('Add a token image'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a token image' }));
   await waitFor(() => expect(showToast).toHaveBeenCalledWith('Too many requests, please slow down', 'error'));
 });
 
@@ -80,8 +80,8 @@ it('asks the server for what is typed in the search box', async () => {
     pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
   }));
   open();
-  await waitForDialogFocus();
-  fireEvent.click(screen.getByTitle('Add a token image'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a token image' }));
+  await waitForDialogFocus(screen.getByRole('dialog', { name: 'Token image' }));
   expect(await screen.findByAltText('Goblin')).toBeInTheDocument();
 
   await userEvent.type(screen.getByRole('searchbox', { name: 'Search token pictures' }), 'ogre');
@@ -95,7 +95,7 @@ it('offers Load more for pictures past the first lot', async () => {
     ? { assets: [picture('o1', 'Old ogre')], pagination: { page: 2, limit: 50, total: 51, totalPages: 2 } }
     : { assets: [picture('g1', 'Goblin')], pagination: { page: 1, limit: 50, total: 51, totalPages: 2 } }));
   open();
-  fireEvent.click(screen.getByTitle('Add a token image'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a token image' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
   expect(await screen.findByAltText('Old ogre')).toBeInTheDocument();
 });

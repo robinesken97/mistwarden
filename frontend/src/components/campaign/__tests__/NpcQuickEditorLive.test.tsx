@@ -48,11 +48,16 @@ vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
 
 import NpcQuickEditor from '../NpcQuickEditor';
 
-/** The hit points as the editor shows them: the field's value and "/ max". */
-const hpShown = () => {
-  const field = screen.getByLabelText(/^Hit points of /) as HTMLInputElement;
-  return `${field.value} ${field.nextElementSibling?.textContent ?? ''}`;
+/** The hit points as the editor shows them, as they are read out. */
+const hpShown = () => screen.getByRole('img', { name: /^Hit points / }).getAttribute('aria-label');
+
+/** A quick change of the hit points: an amount typed, then Heal. */
+const heal = (amount: string) => {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Hit points' }), { target: { value: amount } });
+  fireEvent.click(screen.getByRole('button', { name: 'Heal' }));
 };
+
+const hurt: Partial<Token> = { hp: { current: 5, max: 9, temp: 0 } };
 
 
 const cultist: Token = {
@@ -65,6 +70,8 @@ function open(token: Token = cultist) {
   useGameStore.getState().setTokens([token]);
   render(<NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={(t) => useGameStore.getState().replaceToken(t)} />);
 }
+
+const openFacing = () => fireEvent.click(screen.getByRole('button', { name: /^Light and facing/ }));
 
 /** A change to the token made somewhere else, reaching the table. */
 const changedElsewhere = (changes: Partial<Token>) => act(() => { useGameStore.getState().patchToken('cultist', changes); });
@@ -87,44 +94,46 @@ beforeEach(() => {
 // The name box had no label; a screen reader read only its value.
 it('labels the token name box', () => {
   open();
+  fireEvent.click(screen.getByRole('button', { name: 'Cultist' }));
   expect(screen.getByRole('textbox', { name: 'Token name' })).toHaveValue('Cultist');
 });
 
 it('shows a condition added elsewhere, and keeps it when the DM adds another', async () => {
   open();
   changedElsewhere({ conditions: ['Prone'] });
-  // Listed, and above the list as a condition the token has.
-  expect(screen.getAllByRole('button', { name: /^Prone/ })).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Remove Prone' })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Grappled' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add condition' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Grappled' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(lastSent()).toEqual({ conditions: ['Prone', 'Grappled'] }));
 });
 
-it('takes damage from the hit points the table has', async () => {
+it('changes the hit points the table has', async () => {
   open();
-  changedElsewhere({ hp: { current: 5, max: 9, temp: 0 } });
-  expect(hpShown()).toBe('5 / 9');
+  changedElsewhere(hurt);
+  expect(hpShown()).toBe('Hit points 5, of 9');
 
-  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
-  await waitFor(() => expect(lastSent()).toEqual({ hpChange: { delta: -1 } }));
-  await waitFor(() => expect(hpShown()).toBe('4 / 9'));
+  heal('1');
+  await waitFor(() => expect(lastSent()).toEqual({ hpChange: { delta: 1 } }));
+  await waitFor(() => expect(hpShown()).toBe('Hit points 6, of 9'));
 });
 
 it('shows a quick change at once, and the table\'s value again when it is refused', async () => {
   let refuse: (reason: unknown) => void = () => {};
   updateToken.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
-  open();
-  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
-  expect(hpShown()).toBe('8 / 9');
+  open({ ...cultist, ...hurt });
+  heal('1');
+  expect(hpShown()).toBe('Hit points 6, of 9');
 
   await act(async () => { refuse({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } }); });
-  expect(hpShown()).toBe('9 / 9');
+  expect(hpShown()).toBe('Hit points 5, of 9');
 });
 
 it('shows a rename made elsewhere', () => {
   open();
   changedElsewhere({ name: 'Cult Leader' });
-  expect(screen.getByDisplayValue('Cult Leader')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Cult Leader' })).toBeInTheDocument();
 });
 
 it('keeps what the DM is typing over a change made elsewhere, until it is saved', async () => {
@@ -146,16 +155,16 @@ it('keeps showing the newest quick change while an older one is still answered',
   const answers: Array<() => void> = [];
   updateToken.mockImplementation((_c: string, _m: string, _id: string, changes: Partial<Token>) =>
     new Promise((resolve) => answers.push(() => resolve({ token: stored(changes) }))));
-  open();
-  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
-  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
-  expect(hpShown()).toBe('7 / 9');
+  open({ ...cultist, ...hurt });
+  heal('1');
+  heal('1');
+  expect(hpShown()).toBe('Hit points 7, of 9');
 
   // The first save is answered while the second is still on its way.
   await act(async () => { answers[0](); });
-  expect(hpShown()).toBe('7 / 9');
+  expect(hpShown()).toBe('Hit points 7, of 9');
   await act(async () => { answers[1](); });
-  expect(hpShown()).toBe('7 / 9');
+  expect(hpShown()).toBe('Hit points 7, of 9');
 });
 
 // Create Blank showed the new stat block for editing at once, then put the
@@ -166,8 +175,7 @@ it('keeps what is typed into a new stat block while it is being created', async 
   updateToken.mockImplementationOnce((_c: string, _m: string, _id: string, changes: Partial<Token>) =>
     new Promise((resolve) => { created = () => resolve({ token: { ...useGameStore.getState().tokens['cultist'], ...changes } }); }));
   open();
-  fireEvent.click(screen.getByRole('button', { name: 'Add Stat Block' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Create Blank' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add stat block' }));
   const speed = await screen.findByPlaceholderText('30 ft., fly 60 ft.');
   fireEvent.change(speed, { target: { value: '40 ft.' } });
 
@@ -201,6 +209,7 @@ it('saves what is typed in a field when Escape closes the editor', async () => {
 // turn made on the map while the editor is open shows in the box.
 it('sets the facing in whole degrees', async () => {
   open();
+  openFacing();
   const box = screen.getByRole('spinbutton', { name: 'Facing in degrees clockwise' });
   fireEvent.change(box, { target: { value: '90' } });
   fireEvent.blur(box);
@@ -209,6 +218,7 @@ it('sets the facing in whole degrees', async () => {
 
 it('wraps a facing of a full turn or more', async () => {
   open();
+  openFacing();
   const box = screen.getByRole('spinbutton', { name: 'Facing in degrees clockwise' });
   fireEvent.change(box, { target: { value: '405' } });
   fireEvent.keyDown(box, { key: 'Enter' });
@@ -218,6 +228,7 @@ it('wraps a facing of a full turn or more', async () => {
 
 it('shows a turn made on the map while it is open', () => {
   open();
+  openFacing();
   changedElsewhere({ rotation: 135 });
   expect(screen.getByRole('spinbutton', { name: 'Facing in degrees clockwise' })).toHaveValue(135);
 });

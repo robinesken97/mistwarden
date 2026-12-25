@@ -25,7 +25,7 @@ export default function RemoveTokenDialog({ token, count = 1, isLoading = false,
       title={count > 1 ? `Remove ${count} tokens` : 'Remove token'}
       message={count > 1
         ? `Remove ${count} tokens from this map? They are deleted along with their hit points, conditions and notes, and this cannot be undone.`
-        : `Remove "${token?.name ?? ''}" from this map? The token is deleted along with its hit points, conditions and notes, and this cannot be undone.`}
+        : `Remove “${token?.name ?? ''}” from this map? The token is deleted along with its hit points, conditions and notes, and this cannot be undone.`}
       confirmLabel="Remove"
       variant="danger"
       isLoading={isLoading}
