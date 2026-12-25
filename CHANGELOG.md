@@ -80,6 +80,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (dialogs that list things)
 - Questions that list what happens or changes (remove several tokens, leave or hand over a campaign, reset, switch rules, import a map with walls outside its picture, undo a level-up, delete a file in use or a character, save over a shared map picture, ZIP import results) show it as grouped rows with symbols and pictures instead of long sentences and bullet lists.
 - Undoing a level-up also lists current hit points, removed proficiencies, expertise and the subclass, and a refused save stays in view. The character import and campaign import results use the same rows. The reset question says the sample character's sheet is put back, the handover question that the NPC sheets move to the new DM, and object tokens are drawn in the grey object ring everywhere, not in a disposition's colour.
+- The admin panel's questions (delete a book, restore a backup, give or take admin rights, clear a sign-in lock, delete an asset) and the book import's check show what happens as the same grouped rows, with the check's warnings as their own group above fixed buttons. The role questions now say that the person is signed out.
+- Behind a shown handout picture the map is darkened to 70 %; every other window stays at 50 %.
 
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.

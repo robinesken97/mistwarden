@@ -1080,6 +1080,9 @@ select:not([multiple], [size]) {
 .row.row-flush { padding-block: 0; }
 .row.row-off .row-title { color: var(--color-ink-muted); }
 .row.row-off > .row-ring { opacity: .55; }
+/* "and 12 more" under a list: the ring's column without its height. */
+.row.row-more > .row-ring { height: 0; }
+.row.row-lead.row-more > .row-text { min-height: 0; }
 /* The one hairline rule: over every row that follows a row. A list item that holds a row and its opened details (a library
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),

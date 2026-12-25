@@ -265,19 +265,11 @@ export default function ImportCharacterModal({
 
         {/* Preview */}
         {previewData && (
-          <div>
-            <div className="space-y-4">
-            <div>
-              <h4 className="font-body text-base font-semibold text-ink [text-box:trim-both_cap_alphabetic]">
-                {isTemplate ? 'Sheet Loaded Successfully' : 'Character Loaded Successfully'}
-              </h4>
-              <p className="mt-3 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">
-                {isTemplate
-                  ? 'Review the details below, then publish it as a template.'
-                  : 'Review the character details below before importing.'}
-              </p>
-            </div>
+          // A flex column: in a block the lead's 24 and the group head's own margin collapse to 24 instead of 28.
+          <div className="flex flex-col">
+            <ModalLead>{isTemplate ? 'Loaded. Check the details, then publish.' : 'Loaded. Check the details, then import.'}</ModalLead>
 
+            {(nameConflict || notice) && <div className="space-y-4">
             {/* Name Conflict Warning */}
             {nameConflict && (
               <div className="bg-sunset-orange/10 border border-sunset-orange/30 rounded-lg p-4">
@@ -303,14 +295,14 @@ export default function ImportCharacterModal({
               </div>
             )}
 
-            </div>
+            </div>}
 
-            {/* Character Preview */}
-            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'}>
+            {/* Character preview */}
+            <RowGroup title={isTemplate ? 'Template preview' : 'Character preview'}>
               <BlockStack>
                 {/* Name */}
                 <Block>
-                  <FieldLabel htmlFor="import-name">{isTemplate ? 'Template Name' : 'Character Name'}</FieldLabel>
+                  <FieldLabel htmlFor="import-name">{isTemplate ? 'Template name' : 'Character name'}</FieldLabel>
                   <input
                     id="import-name"
                     type="text"
@@ -343,15 +335,15 @@ export default function ImportCharacterModal({
               {/* Game System */}
               <Row
                 lead={<RingSymbol><Dices /></RingSymbol>}
-                title="Game System"
+                title="Game system"
                 trailing={previewData.gameSystem ? <GameSystemBadge gameSystem={previewData.gameSystem} size="lg" /> : undefined}
                 line={previewData.gameSystem ? undefined : 'Flexible (No specific system)'}
               />
             </RowGroup>
 
             {/* Data Preview */}
-            <RowGroup title={isTemplate ? 'Sheet Data' : 'Character Data'}>
-              <div className="bg-paper rounded-sm border border-hairline p-3 max-h-48 overflow-y-auto">
+            <RowGroup title={isTemplate ? 'Sheet data' : 'Character data'}>
+              <div className="bg-surface-dark rounded-sm p-3 max-h-48 overflow-y-auto">
                 <pre className="text-xs text-ink-muted whitespace-pre-wrap">
                   {JSON.stringify(previewData.data, null, 2)}
                 </pre>

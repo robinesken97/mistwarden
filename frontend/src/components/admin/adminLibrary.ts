@@ -4,6 +4,7 @@
  * names and tags, the names two books share, and the counts after those.
  */
 
+import { Backpack, GraduationCap, ScrollText, Skull, Sparkles, Star, Users, type LucideIcon } from 'lucide-react';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { LibraryDuplicate, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 
@@ -14,6 +15,12 @@ export const LIBRARY_KINDS: readonly LibraryKind[] = ['creatures', 'spells', 'it
 export const KIND_LABELS: Record<LibraryKind, string> = {
   creatures: 'Creatures', spells: 'Spells', items: 'Items', classes: 'Classes',
   subclasses: 'Subclasses', species: 'Species', backgrounds: 'Backgrounds', feats: 'Feats',
+};
+
+/** Each kind's symbol in a row's ring (design rules 5), the ones the app uses for it elsewhere. */
+export const KIND_ICONS: Record<LibraryKind, LucideIcon> = {
+  creatures: Skull, spells: Sparkles, items: Backpack, classes: GraduationCap,
+  subclasses: GraduationCap, species: Users, backgrounds: ScrollText, feats: Star,
 };
 
 const ONE: Record<LibraryKind, string> = {
