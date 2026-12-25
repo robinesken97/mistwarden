@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 // /dev/target-bar: the sheet's target bar in one state of "first the attack, then the target", reached by pressing the
-// Longsword. ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain &w=382&h=724
+// Longsword (several, rays, area: a spell; open: an unrolled hit beside the next choice). ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain|several|rays|area|open &w=382&h=724
 
 import { useEffect, useState } from 'react';
 import Sheet from '@/components/sheet/Sheet';
@@ -9,9 +9,11 @@ import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
-import { pressTarget, useTargets } from '@/stores/targetStore';
+import { chooseTargets, pressTarget, useTargets, type TargetNeed } from '@/stores/targetStore';
 import type { Token } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { spellSymbol } from '@/utils/libraryRowContent';
 import { EFFECTS, fromParts, paladin } from './sheet/aldric';
 import { DEV_LIVE } from './sheet/live';
 
@@ -28,7 +30,7 @@ const SOCKET = {
   status: 'connected',
   socket: {
     on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }), answerDamage: async () => ({ ok: true }),
-    requestCombat: () => (STATE === 'sent' ? new Promise(() => {}) : Promise.resolve(STATE === 'refused' ? { ok: false, error: 'No action left.', anyway: true } : { ok: true, eventId: 'e1' })),
+    requestCombat: () => (STATE === 'sent' ? new Promise(() => {}) : Promise.resolve({ ok: true, eventId: 'e1' })),
   },
 } as unknown as React.ContextType<typeof WebSocketContext>;
 const CAMPAIGN = {
@@ -40,6 +42,20 @@ const token = (id: string, name: string, x: number, more: object) => ({
 }) as unknown as Token;
 const PC = token('pc', 'Aldric', 2, { characterId: PALADIN.id, disposition: 'player' });
 const BANDIT = token('bandit', 'Bandit', 3, { disposition: 'hostile' });
+
+/** The spell of a state, and the creatures pressed for it. */
+const SPELLS: Record<string, [name: string, need: TargetNeed, marks: string[]]> = {
+  several: ['Bless', { kind: 'several', max: 3 }, ['pc', 'bandit']],
+  rays: ['Scorching Ray', { kind: 'rays', count: 3 }, ['bandit', 'bandit']],
+  area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 20 } }, []],
+  open: ['Bless', { kind: 'several', max: 3 }, []],
+  refused: ['Chromatic Orb', { kind: 'one' }, []],
+};
+const castSample = ([name, need, marks]: (typeof SPELLS)[string]) => {
+  chooseTargets({ mapId: 'm', actorTokenId: 'pc', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={spellSymbol({ name }).src!} />, sheet: PALADIN.id }, need, reachFt: null, self: true, without: () => {}, send: async () => ({ ok: true, eventIds: [] }) });
+  marks.forEach(pressTarget);
+  if (STATE === 'refused') useTargets.setState({ refusal: { text: 'Chromatic Orb needs a diamond worth at least 50 gp.', anyway: true } });
+};
 
 const miss = STATE === 'miss';
 const done = STATE === 'result' || STATE === 'dm' || miss;
@@ -67,6 +83,8 @@ export default function TargetBarDev() {
     const timers = [later(() => {
       if (STATE === 'idle') return;
       if (STATE === 'plain') return useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
+      if (STATE === 'open') useCombatEvents.setState({ events: { e1: EVENT } });
+      if (SPELLS[STATE]) return castSample(SPELLS[STATE]);
       // The sketch has Divine Smite switched on where it asks about the kind of creature.
       if (STATE === 'kind') press('[role="switch"][aria-label^="Divine Smite"]');
       later(() => {

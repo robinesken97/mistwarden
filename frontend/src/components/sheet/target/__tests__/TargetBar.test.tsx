@@ -300,7 +300,7 @@ describe('what a hit may use, and only a hit', () => {
     expect(document.querySelector('[data-target-bar]')).toBeNull();
 
     await userEvent.click(button(/^Roll Longsword: to hit/));
-    expect(screen.getByText('Longsword: the damage is not rolled yet.')).toBeInTheDocument();
+    expect(screen.getByText('Longsword: damage not rolled yet.')).toBeInTheDocument();
     act(() => cancelTargets());
     expect(button(/^Yes, \+2d8/)).toBeInTheDocument();
   });
@@ -339,7 +339,7 @@ describe('what a hit may use, and only a hit', () => {
     choose({ kind: 'several', max: 3 });
     await act(async () => answer({ ok: true, eventId: 'e1' }));
     arrives(hit());
-    expect(screen.getByText('Longsword: the damage is not rolled yet.')).toBeInTheDocument();
+    expect(screen.getByText('Longsword: damage not rolled yet.')).toBeInTheDocument();
     await userEvent.click(button('Damage'));
     expect(button('No')).toBeInTheDocument();
   });

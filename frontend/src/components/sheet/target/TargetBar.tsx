@@ -48,7 +48,8 @@ import type { HitAsk } from './request';
 interface BarProps { props: SheetProps; core: SheetCore }
 
 const PLAIN_RING = 'border-ink/22 text-ink-secondary';
-const segment = (icon: ReactNode, word: string) => <span className="flex items-center justify-center gap-1">{icon}{word}</span>;
+/** On a phone the three words fill the row: they stand without their symbols. */
+const segment = (icon: ReactNode, word: string) => <span className="flex items-center justify-center gap-1 max-[27rem]:[&>svg]:hidden">{icon}{word}</span>;
 const MODES: ReadonlyArray<readonly [RollMode, ReactNode]> = [
   ['disadvantage', segment(<ArrowBigDown aria-hidden="true" className="size-4 shrink-0" />, 'Disadvantage')],
   ['normal', segment(<DieIcon face={20} size={16} className="text-current" />, 'Normal')],
@@ -119,7 +120,7 @@ const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHi
     body = <>
       {openHit && (
         <div className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
-          <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.weapon?.name ?? 'Attack'}: the damage is not rolled yet.</p>
+          <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.weapon?.name ?? 'Attack'}: damage not rolled yet.</p>
           <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, props.character.id)}>Damage</Button>
         </div>
       )}
@@ -138,7 +139,7 @@ const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHi
                       {smallRing(id)}
                       <span className={`min-w-0 flex-1 text-base text-ink [overflow-wrap:anywhere] ${CAPS}`}>{nameOf(id)}</span>
                       <span className={QUIET}>{count} {count === 1 ? 'ray' : 'rays'}</span>
-                      <span className="flex w-8 shrink-0 justify-center text-ink-secondary"><X aria-hidden="true" className="size-4" /></span>
+                      <span className="flex w-5 shrink-0 justify-center text-ink-secondary"><X aria-hidden="true" className="size-4" /></span>
                     </button>
                   </li>
                 );
@@ -148,7 +149,7 @@ const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHi
           <div className="flex gap-2 empty:hidden">
             {refusal?.anyway ? <>
               <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={cancelTargets}>Cancel</Button>
-              <Button variant="primary" className="flex-1 basis-0" onClick={() => void sendTargets(true)}>Cast anyway</Button>
+              <Button variant="soft-accent" className="flex-1 basis-0" onClick={() => void sendTargets(true)}>Cast anyway</Button>
             </> : <>
               {again && tokens[again] && (
                 <Button variant="soft" className="min-w-0 flex-1 basis-0 gap-2 bg-fill-on!" onClick={() => pressTarget(again)}>
@@ -158,7 +159,7 @@ const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHi
               )}
               {choice.without && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
               {(need.kind === 'several' || need.kind === 'rays') && (
-                <Button variant="primary" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
+                <Button variant="soft-accent" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
                   {need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
                 </Button>
               )}
@@ -317,7 +318,7 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
   };
 
   if (!ask) {
-    return <Button variant="primary" className="w-full" disabled={sending} onClick={() => void send(false)}>Roll damage</Button>;
+    return <Button variant="soft-accent" className="w-full" disabled={sending} onClick={() => void send(false)}>Roll damage</Button>;
   }
   const shown = adds(askKind ? false : undefined);
   const extra = askKind && versus && 'expression' in shown ? `+${versus.dice}${/d\d+/.exec(shown.expression)?.[0] ?? ''}` : null;

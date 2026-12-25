@@ -20,7 +20,8 @@
 //   ?press=a,b       presses those buttons, tabs or rows one after another (sessionSample.pressThrough)
 //   ?tab=sheet       the character sheet: Aldric, and Maren and Odo in the DM's chooser. &sheet=empty nobody's, =two a player with two,
 //                    =reader another player's, =spectator what a spectator opened from a menu, =down Aldric at 0
-//   ?target=one|several|rays|area   an action of Aria's whose targets are being chosen
+//   ?target=one|several|rays|area   an action of Aria's whose targets are being chosen. &tab=sheet: with the bar, the action is Aldric's.
+//                    &marks=ogre,goblin the creatures pressed then
 //   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
@@ -33,7 +34,9 @@ import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
-import { chooseTargets, type TargetNeed } from '@/stores/targetStore';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
+import { chooseTargets, pressTarget, type TargetNeed } from '@/stores/targetStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { SpellAreaCampaign } from '@/utils/spells';
 import type { ReactionOffer } from '@/types/economy';
@@ -324,7 +327,8 @@ const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number
 const chooseSample = () => {
   const [name, need, near] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
   if (!name || !need) return;
-  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: null }, need, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: noop });
+  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' ? 'normal' : undefined, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: noop });
+  for (const id of Q.get('marks')?.split(',') ?? []) pressTarget(id);
 };
 
 function Inner() {
