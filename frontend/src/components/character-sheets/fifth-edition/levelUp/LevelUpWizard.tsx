@@ -142,7 +142,7 @@ function Stepper({ label, heading = label, value, start, min, max, onChange }: {
   const from = value ?? start;
   const step = (by: number) => { setDraft(null); onChange(from === undefined ? min : Math.min(max, Math.max(min, from + by))); };
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col items-center gap-3">
       <div className={cn(TRIM, 'text-sm font-semibold text-ink')}>{heading}</div>
       <div className="flex items-center gap-2">
         <Button type="button" variant="soft" iconOnly aria-label={`Lower ${label.toLowerCase()}`} disabled={from === undefined || from <= min} onClick={() => step(-1)}>
