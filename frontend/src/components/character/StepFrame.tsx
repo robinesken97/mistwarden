@@ -186,8 +186,8 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               <span className={cn(CAP, 'max-sm:hidden')}>{previous?.label ?? 'Back'}</span><span className={cn(CAP, 'sm:hidden')}>Back</span>
             </Button>
             <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-full max-sm:flex-none" labels={steps.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />
-            <div className="flex shrink-0 items-center gap-3 max-sm:flex-1">
-              {onSkip && !last && <Button type="button" variant="soft-ghost" className="-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
+            <div className="flex shrink-0 items-center gap-3 max-sm:flex-1 max-sm:gap-2">
+              {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
               <Button type="button" variant="soft-accent" className="max-sm:flex-1" disabled={busy} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
                 {last ? <><Check className="size-[18px]" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>
                   : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="size-[18px]" aria-hidden="true" /></>}

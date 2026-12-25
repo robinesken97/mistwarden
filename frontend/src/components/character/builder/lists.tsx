@@ -21,8 +21,8 @@ export const PROSE = 'text-sm leading-5 text-ink-secondary [text-box:trim-both_c
 export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-0 [&>[data-open]+*>:first-child]:border-t-0';
 
 /** The opened row and what stands under it: the lighter surface with the lilac edge, past the text line. */
-// First under a head its surface keeps 8 px to the word.
-export const OPENED = '-mx-2 first:mt-1 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]';
+// A list takes its rows' outer air back; a surface at an end needs it again (16 under a head, 28 over the next).
+export const OPENED = '-mx-2 first:mt-3 last:mb-3 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]';
 
 /** A row that is pressed. Spread, as Row's props name no `type`. */
 export const BUTTON_ROW = { as: 'button', type: 'button' } as const;
