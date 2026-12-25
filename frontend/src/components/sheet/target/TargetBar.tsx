@@ -63,7 +63,7 @@ const QUIET = 'text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]';
 /** What the choice asks for. Never how many could be reached, or that nobody could. */
 const LINE: { [K in TargetNeed['kind']]: (need: Extract<TargetNeed, { kind: K }>) => string } = {
   one: () => 'Choose a target on the map.',
-  several: ({ max }) => `Choose up to ${max} targets on the map.`,
+  several: ({ max, min }) => `Choose ${min === max ? '' : 'up to '}${max} targets on the map.`,
   rays: () => 'Choose a target for each ray.',
   area: () => 'Place the area on the map.',
 };

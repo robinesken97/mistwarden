@@ -35,6 +35,8 @@ export interface AimedCast {
   /** The sheet's own cast; `healsOther`: another creature than the caster is among the targets (Blessed Healer). */
   request: (level: number | null, healsOther: boolean) => CastRequest;
   run: PressSendRun;
+  /** Why the sheet, as it is now, could not pay for the cast. */
+  problem: (request: CastRequest) => string | null;
   /** The cast without a target, as it was before. */
   today: (level: number | null) => void;
 }
@@ -54,6 +56,7 @@ export interface SpellAim {
 export const needCount = (need: TargetNeed): number => (need.kind === 'several' ? need.max : need.kind === 'rays' ? need.count : 1);
 
 const NOBODY = () => undefined;
+const NOT_HEIGHTENED = 'The creature with Disadvantage must be a target.';
 
 export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null {
   const place = useAimPlace(props, core);
@@ -82,13 +85,15 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
           const decision = decide(spellPress(ctx, input, (id, picked) => situationOf(id, reach, picked)));
           if (decision.way === 'plain') return null;
           const { pressed } = decision;
+          const send = sendPress({
+            pressed, ask, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
+            cast: { spell: (targets) => cast.request(level, targets.some((id) => id !== ctx.actorTokenId)), run: cast.run, problem: cast.problem },
+          });
           return {
             need: pressed.need!, self: pressed.self, attack: pressed.attack, reachFt: reachFtOf(reach),
             without: () => cast.today(level),
-            send: sendPress({
-              pressed, ask, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
-              cast: { spell: (targets) => cast.request(level, targets.some((id) => id !== ctx.actorTokenId)), run: cast.run },
-            }),
+            // Who is in an area only the server says.
+            send: async (targets, area, how) => (named.heightened && !area && !targets.includes(named.heightened) ? { ok: false, error: NOT_HEIGHTENED } : send(targets, area, how)),
             ...(level !== null && cast.levels.length > 1 && { levels: { at: level, of: cast.levels, to: (picked) => { const { need, send, without, levels } = at(picked)!; return { need, send, without, levels }; } } }),
           };
         };

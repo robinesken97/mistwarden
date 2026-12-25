@@ -14,16 +14,17 @@ import type { AreaSpec } from '@/utils/areaGeometry';
 import type { RollMode } from '@/utils/rollModes';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { useCombatEvents } from './combatEventsStore';
+import { useGameStore } from './gameStore';
 import type { SpellArea } from '@/types/spells';
 
 /** `area`: its shape and size, for the map's area tool. */
-export type TargetNeed = { kind: 'one' } | { kind: 'several'; max: number } | { kind: 'rays'; count: number } | { kind: 'area'; area: SpellArea };
+export type TargetNeed = { kind: 'one' } | { kind: 'several'; max: number; /** At least so many, where one is too few (Twinned Spell). */ min?: number } | { kind: 'rays'; count: number } | { kind: 'area'; area: SpellArea };
 
 /** How a choice is sent besides its targets. `mode`: picked by hand. `anyway`: the server's refusal that allows it was answered with yes. */
 export interface SendHow { mode?: RollMode; anyway?: true }
 
-/** What came of sending. `anyway`: the same may be sent again with it. `plain`: no event can say it for this target, today's plain roll takes its place. */
-export type Sent = { ok: true; eventIds: string[]; warning?: string } | { ok: false; error: string; anyway?: true; plain?: true };
+/** What came of sending. `anyway`: the same may be sent again with it. `plain`: no event can say it for this target, today's plain roll takes its place. `lost`: no answer came, so the server may have taken it. */
+export type Sent = { ok: true; eventIds: string[]; warning?: string } | { ok: false; error: string; anyway?: true; plain?: true; lost?: true };
 
 export interface TargetChoice {
   mapId: string;
@@ -70,6 +71,8 @@ interface TargetState {
   result: TargetResult | null;
   /** The one target of the last action sent, for "again". */
   last: { mapId: string; actorTokenId: string; key: string; target: string } | null;
+  /** The last action no answer came for: until one does, or its turn is over, it is not rolled without a target too. */
+  lost: { key: string; actorTokenId: string; aimed: string; turn: string; at: number } | null;
   /** The tokens drawn for this viewer (tableSeen); null until the map has said. No other can be marked, from whatever list. */
   drawn: ReadonlySet<string> | null;
   /** What was sent from here, by event id: a hit that waits for its damage is asked again from it, whatever happened to the bar. */
@@ -80,12 +83,21 @@ interface TargetState {
 
 const EMPTY = { choice: null, marks: [], area: null, picked: null, sending: false, refusal: null } satisfies Partial<TargetState>;
 
-export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, last: null, drawn: null, sent: {}, aside: [] }));
+export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] }));
 
 const { getState: get, setState: set } = useTargets;
 
 /** Said after an action whose plain roll was made in place of an event. */
 export const WITHOUT_TARGET = 'Rolled without a target.';
+
+export const MAY_BE_CAST = 'No answer came, so it may have counted. Send it at the same target again, it counts once.';
+/** As long as the server knows a request again by its id (backend services/combatEvents.ts ANSWER_TTL_MS). */
+const LOST_MS = 10 * 60 * 1000;
+const turnNow = () => { const { active, round, currentTokenId } = useGameStore.getState().combat; return active ? `${round}:${currentTokenId}` : ''; };
+const isLost = (choice: TargetChoice): boolean => {
+  const { lost } = get();
+  return lost?.key === choice.source.key && lost.actorTokenId === choice.actorTokenId && lost.turn === turnNow() && Date.now() - lost.at < LOST_MS;
+};
 
 /** An action was pressed: it replaces the choice and puts the last result away. The same row pressed again ends its choice, but for its `next` step. */
 export function chooseTargets(choice: TargetChoice, next = false): void {
@@ -130,7 +142,7 @@ export const pickTargetMode = (picked: RollMode | null): void => set({ picked })
 export function targetsComplete({ choice, marks, area }: Pick<TargetState, 'choice' | 'marks' | 'area'>): boolean {
   switch (choice?.need.kind) {
     case 'one': return marks.length === 1;
-    case 'several': return marks.length > 0;
+    case 'several': return marks.length >= (choice.need.min ?? 1);
     case 'rays': return marks.length === choice.need.count;
     case 'area': return area !== null;
     default: return false;
@@ -194,6 +206,10 @@ export async function sendTargets(anyway?: true): Promise<void> {
   set({ sending: true, refusal: null });
   const sent = await choice.send([...marks], area ?? undefined, { ...(picked && { mode: picked }), ...(anyway && { anyway }) })
     .catch((error: unknown): Sent => ({ ok: false, error: error instanceof Error ? error.message : 'It could not be sent.' }));
+  const aimed = JSON.stringify([marks, area]);
+  if (!sent.ok && sent.lost) set({ lost: { key: choice.source.key, actorTokenId: choice.actorTokenId, aimed, turn: turnNow(), at: Date.now() } });
+  // Taken, or refused where it was lost: it counted once or not at all.
+  else if (isLost(choice) && (sent.ok || (!sent.plain && get().lost?.aimed === aimed))) set({ lost: null });
   const now = get().choice;
   // A slot picked meanwhile is refused above, so another object is another choice.
   const open = now === choice;
@@ -205,13 +221,13 @@ export async function sendTargets(anyway?: true): Promise<void> {
     if (open || !now) set({ ...EMPTY, result: { source: choice.source, actorTokenId: choice.actorTokenId, targets: marks, eventIds: sent.eventIds, ...(sent.warning && { warning: sent.warning }) } });
     return;
   }
-  if (sent.plain && choice.without && open) {
+  if (sent.plain && choice.without && open && !isLost(choice)) {
     set({ ...EMPTY, refusal: { text: WITHOUT_TARGET, anyway: false } });
     choice.without();
     return;
   }
   // Nobody else says it: also where the choice has ended meanwhile, unless another stands in the bar.
-  if (open || !now) set({ sending: false, refusal: { text: sent.error, anyway: open && sent.anyway === true && get().marks.length === marks.length } });
+  if (open || !now) set({ sending: false, refusal: { text: sent.plain && isLost(choice) ? MAY_BE_CAST : sent.error, anyway: open && sent.anyway === true && get().marks.length === marks.length } });
   // Another row was pressed meanwhile: the first one's refusal is still said, under its name, and nothing of it can be cast anyway.
   else set({ refusal: { text: `${choice.source.name}: ${sent.error}`, anyway: false } });
 }
@@ -220,6 +236,7 @@ export async function sendTargets(anyway?: true): Promise<void> {
 export function rollWithoutTarget(): void {
   const { choice, sending } = get();
   if (!choice?.without || sending) return;
+  if (isLost(choice)) return set({ refusal: { text: MAY_BE_CAST, anyway: false } });
   set(EMPTY);
   choice.without();
 }

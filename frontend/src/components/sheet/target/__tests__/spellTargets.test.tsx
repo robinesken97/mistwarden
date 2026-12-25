@@ -9,7 +9,7 @@ import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useGameStore } from '@/stores/gameStore';
-import { WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, useTargets } from '@/stores/targetStore';
+import { MAY_BE_CAST, WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, useTargets } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Character, Token } from '@/types';
 import type { SpellSummary } from '@/types/spells';
@@ -65,15 +65,19 @@ const caster = (slots: object = full, more: object = {}, casting: object = {}, l
   },
 }) as unknown as Character;
 /** With Metamagic and the points for it. */
-const sorcerer = (...options: string[]) => caster({ '1': { total: 4, expended: 0 } , '3': { total: 2, expended: 0 } }, {
-  choices: options.map((option) => ({ feature: 'class:sorcerer:metamagic', option })), featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }],
+const sorcerer = (...options: string[]) => withPoints(5, ...options);
+const withPoints = (points: number, ...options: string[]) => caster({ '1': { total: 4, expended: 0 } , '3': { total: 2, expended: 0 } }, {
+  choices: options.map((option) => ({ feature: 'class:sorcerer:metamagic', option })), featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 5 - points, recharge: 'long' } }],
 });
 
 const cast = vi.fn();
 const live = (over: Partial<SheetLive> = {}) => ({ slotsOnCast: 'auto', concentrationMode: 'suggest', cast, markSlot: vi.fn(), setPrepared: vi.fn(), setInnateUsed: vi.fn(), ...over }) as unknown as SheetLive;
+/** Gives back what the sheet becomes meanwhile. */
 async function open(character = caster(), over?: Partial<SheetLive>) {
-  render(<QueryClientProvider client={queryClient}><ToastProvider><Sheet character={character} live={live(over)} onRoll={vi.fn()} /></ToastProvider></QueryClientProvider>);
+  const sheet = (c: Character, o = over) => <QueryClientProvider client={queryClient}><ToastProvider><Sheet character={c} live={live(o)} onRoll={vi.fn()} /></ToastProvider></QueryClientProvider>;
+  const { rerender } = render(sheet(character));
   await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+  return (c: Character, o?: Partial<SheetLive>) => act(async () => rerender(sheet(c, o)));
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const row = (name: string) => within(screen.getByRole('button', { name }).closest<HTMLElement>('[data-row-item]')!);
@@ -95,7 +99,7 @@ beforeEach(() => {
   Object.assign(campaign, { campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 3000, height: 3000 } });
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 5), wolf: token('wolf', 6), ally: token('ally', 3) }, tokenOrder: ['pc', 'orc', 'wolf', 'ally'] });
-  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, drawn: null, sent: {}, aside: [] });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] });
   useTableChrome.setState({ targetFootSlot: null });
 });
 
@@ -261,8 +265,11 @@ describe('what is asked before', () => {
     await press('Guiding Bolt');
     await pick(/^Twinned/);
     await level('1st level');
-    expect((await bar()).need).toEqual({ kind: 'several', max: 2 });
-    await mark('orc', 'wolf');
+    expect((await bar()).need).toEqual({ kind: 'several', max: 2, min: 2 });
+    expect(screen.getByText('Choose 2 targets on the map.')).toBeInTheDocument();
+    await mark('orc');
+    expect(button(/^Cast on/)).toBeDisabled();
+    await mark('wolf');
     await answer('Cast on 2');
     expect(sent().map((r) => r.targetTokenId)).toEqual(['orc', 'wolf']);
     expect(cast.mock.calls.map(([r]) => [r.metamagic, r.spend])).toEqual([[['Twinned Spell'], true]]);
@@ -280,6 +287,9 @@ describe('what is asked before', () => {
     expect((await bar()).words?.line).toBe('Choose who has Disadvantage on the save.');
     await mark('wolf');
     await waitFor(() => expect(useTargets.getState().choice?.words).toBeUndefined());
+    expect([socket.requestCombat.mock.calls.length, cast.mock.calls.length]).toEqual([0, 0]);
+    await mark('orc');
+    expect(useTargets.getState().refusal?.text).toBe('The creature with Disadvantage must be a target.');
     expect([socket.requestCombat.mock.calls.length, cast.mock.calls.length]).toEqual([0, 0]);
     await mark('wolf');
     expect(sent()).toEqual([expect.objectContaining({ targetTokenIds: ['wolf'], casting: { metamagic: ['Heightened Spell'], heightened: 'wolf' } })]);
@@ -323,6 +333,152 @@ describe('what is asked before', () => {
     expect(sent()[0]).toMatchObject({ kind: 'save', castFrom: 'feature', dc: 15, spell: { slotLevel: 2 } });
     expect(cast).toHaveBeenCalledTimes(1);
     expect(cast.mock.calls[0][0]).toMatchObject({ slotLevel: null, innate: expect.any(Object) });
+  });
+});
+
+describe('nothing is sent that the sheet would not pay for', () => {
+  const none = { total: 4, expended: 4 };
+  const one = { total: 1, expended: 0 };
+
+  it.each([
+    ['Bless', { '1': none, '2': one, '3': one }, 2, { kind: 'several', max: 4 }, ['pc', 'ally'], 'Cast on 2'],
+    ['Scorching Ray', { '2': none, '3': one, '4': one }, 3, { kind: 'rays', count: 4 }, ['orc', 'orc', 'wolf', 'wolf'], 'Cast 4 of 4'],
+  ])('%s with its own level used up starts at the lowest slot left, and that one is spent', async (name, slots, at, need, targets, done) => {
+    await open(caster(slots));
+    await press(name);
+    expect(await bar()).toMatchObject({ need, levels: { at, of: [at, at + 1] } });
+    await mark(...targets);
+    await answer(done);
+    expect(sent().map((r) => (r.spell as { slotLevel: number } | undefined)?.slotLevel ?? at)).toEqual(sent().map(() => at));
+    const concentration = name === 'Bless';
+    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend, !!r.concentration])).toEqual([[at, true, concentration]]);
+    cleanup();
+    cast.mockClear();
+    socket.requestCombat.mockClear();
+    await open(caster(slots));
+    await press(name);
+    await bar();
+    await answer('Without target');
+    expect(sent()).toEqual([]);
+    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend, !!r.concentration])).toEqual([[at, true, concentration]]);
+  });
+
+  it.each([['3rd level', 3, false], ['3rd level', 3, true], ['Pact, 3rd level', 'pact', false], ['Pact, 3rd level', 'pact', true]] as const)('of both kinds of slot at one level the chosen one goes: %s (%s), without a target %s', async (label, slotPool, unaimed) => {
+    await open(caster({ '3': { total: 2, expended: 0 } }, {}, { pactSlots: { level: 3, total: 2, expended: 0 } }));
+    await press('Blight');
+    await level(label);
+    await bar();
+    await (unaimed ? answer('Without target') : mark('orc'));
+    expect(sent()).toHaveLength(unaimed ? 0 : 1);
+    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.slotPool, r.spend])).toEqual([[3, slotPool, true]]);
+  });
+
+  it('a slot gone while the bar stood open', async () => {
+    const change = await open(caster({ '3': one }));
+    await press('Blight');
+    await bar();
+    await change(caster({ '3': { total: 1, expended: 1 } }));
+    await mark('orc');
+    expect(useTargets.getState().refusal?.text).toBe('No level 3 spell slot left.');
+    expect([sent().length, cast.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it('sorcery points gone while the bar stood open', async () => {
+    const change = await open(sorcerer('twinned spell'));
+    await press('Guiding Bolt');
+    await pick(/^Twinned/);
+    await level('3rd level');
+    await bar();
+    await change(withPoints(2, 'twinned spell'));
+    await mark('orc', 'wolf');
+    await answer('Cast on 2');
+    expect(useTargets.getState().refusal?.text).toMatch(/has 2 left/);
+    expect([sent().length, cast.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it('a material the campaign asks for gone while the bar stood open', async () => {
+    const change = await open(caster({ '3': one }));
+    await press('Costly Bolt');
+    await bar();
+    await change(caster({ '3': one }), { materials: { asked: 'costly', rule: 'auto', dm: false } as never });
+    await mark('orc');
+    expect(useTargets.getState().refusal?.text).toMatch(/ruby/);
+    expect([sent().length, cast.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it.each(['auto', 'suggest'] as const)('Metamagic costs what the chosen slot makes it, and is off where the points do not reach (%s)', async (slotsOnCast) => {
+    await open(withPoints(2, 'twinned spell'), { slotsOnCast });
+    await press('Guiding Bolt');
+    await pick(/^Twinned/);
+    const at = (name: RegExp) => screen.getByRole('menuitem', { name });
+    expect(at(/^1st level/)).not.toHaveAttribute('aria-disabled');
+    expect(at(/^3rd level/)).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/Costs 1 of 2 sorcery points\./)).toBeInTheDocument();
+    await level('3rd level');
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
+  it.each(['auto', 'suggest'] as const)('with no points Metamagic is off at every level (%s), by hand it is not', async (slotsOnCast) => {
+    await open(withPoints(0, 'heightened spell'), { slotsOnCast });
+    await press('Blight');
+    await pick(/^Heightened/);
+    expect(screen.getAllByRole('menuitem').map((row) => row.getAttribute('aria-disabled'))).toEqual(['true']);
+    cleanup();
+    await open(withPoints(0, 'heightened spell'), { slotsOnCast: 'manual' });
+    await press('Blight');
+    await pick(/^Heightened/);
+    expect(screen.getAllByRole('menuitem').map((row) => row.getAttribute('aria-disabled'))).toEqual([null]);
+  });
+
+  it('the menu says the cost by the level, and a spell with Metamagic has no level in the bar', async () => {
+    await open(sorcerer('twinned spell'));
+    await press('Guiding Bolt');
+    await pick(/^Twinned/);
+    expect(screen.getByText(/Costs 1 to 3 of 5 sorcery points, by the level it is cast at\./)).toBeInTheDocument();
+    await level('3rd level');
+    expect((await bar()).levels).toBeUndefined();
+  });
+});
+
+describe('who is chosen decides', () => {
+  it('healing dice count at their highest for a chosen creature at 0 hit points, whoever is selected on the map', async () => {
+    const mercy = { activeEffects: [{ id: 'a', name: 'Test Mercy', modifiers: [{ kind: 'spellMod', mod: { do: 'maximize', on: 'healing', atZeroHp: true } }] }] };
+    const { tokens } = useGameStore.getState();
+    useGameStore.setState({ tokens: { ...tokens, ally: token('ally', 3, { down: true }) } });
+    const heal = async (target: string, targetDown: boolean) => {
+      cleanup();
+      await open(caster(full, mercy), { targetDown });
+      await press('Cure Wounds');
+      await bar();
+      await mark(target);
+      return (sent()[sent().length - 1].heal as { expression: string }).expression;
+    };
+    expect(await heal('ally', false)).toBe('8+4');
+    expect(await heal('pc', true)).toBe('1d8+4');
+  });
+});
+
+describe('no answer came', () => {
+  it('"Without target" casts no second time, also chosen anew, until the same is answered', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No answer', local: true });
+    await open();
+    await press('Guiding Bolt');
+    await bar();
+    await mark('orc');
+    await answer('Without target');
+    expect(useTargets.getState().refusal?.text).toBe(MAY_BE_CAST);
+    await answer('Cancel');
+    await press('Guiding Bolt');
+    await bar();
+    await answer('Without target');
+    expect(cast).not.toHaveBeenCalled();
+    await mark('orc');
+    expect(new Set(sent().map((r) => r.requestId)).size).toBe(1);
+    expect(cast).toHaveBeenCalledTimes(1);
+    await press('Guiding Bolt');
+    await bar();
+    await answer('Without target');
+    expect(cast).toHaveBeenCalledTimes(2);
   });
 });
 

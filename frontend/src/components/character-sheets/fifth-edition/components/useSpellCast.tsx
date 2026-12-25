@@ -23,7 +23,7 @@ import CastMenu, { slotRow, type CastRow } from './castMenu';
 import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
-import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
+import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
@@ -394,10 +394,10 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // modifiers, with its purpose for the log (the level, the ability's term, the features' terms) and what the cast window shows of it.
   const abilityKey = spellcastingAbilityKey(sheet?.spellcasting?.ability);
   const ability = abilityKey ? abilityKey.slice(0, 3).toUpperCase() : 'Ability';
-  const healAt = (slotLevel: number | null): CastPreview['heal'] => {
+  const healAt = (slotLevel: number | null, targetDown = live?.targetDown): CastPreview['heal'] => {
     if (!linked?.healing) return null;
     const input = { healing: linked.healing, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel };
-    const healed = spellHeal({ ...input, abilityMod: sheet ? spellcastingAbilityModifier(sheet) : 0, mods, school: linked.school ?? spell.school, classes: linked.classes, data: sheet, targetDown: live?.targetDown });
+    const healed = spellHeal({ ...input, abilityMod: sheet ? spellcastingAbilityModifier(sheet) : 0, mods, school: linked.school ?? spell.school, classes: linked.classes, data: sheet, targetDown });
     if (!healed) return null;
     const abilityTerm = healed.abilityMod ? `${ability} ${signed(healed.abilityMod)}` : null;
     const level = slotLevel ?? spell.level;
@@ -478,10 +478,11 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // The cast as the map's bar sends it (sheet/target/request.ts spellPress).
   const pressAt = (slotLevel: number | null): SpellPressInput => {
     const level = innate ? innate.level || null : slotLevel;
-    const heals = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? null : healAt(level);
+    // Whether they are down is asked of the creatures chosen there, not of the one selected on the map.
+    const [heal, healDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down)?.expression);
     return {
       spell, linked, slotLevel: level, characterLevel, sheet, mods, attackBonus: fifthEditionSpellAttackBonus(sheet), dc: fifthEditionSpellSaveDC(sheet), innate: !!innate,
-      ...(heals && { heal: heals.expression }), targets: aimTargets,
+      ...(heal !== undefined && { heal, healDown }), targets: aimTargets,
     };
   };
   /** What the cast would ask of the map; null where it is cast as without one. */
@@ -523,6 +524,12 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // asked about in suggest, said with the cast by hand.
   const missing = live?.materials && sheet ? castMaterials(sheet, spell, linked, live.materials.asked).missing : null;
   const lacks = missing && live?.materials && live.materials.rule !== 'manual' ? { missing, refused: live.materials.rule === 'auto' && !live.materials.dm } : null;
+  /** Why the sheet could not pay for this cast (slot, use, points, material): the one check before it goes to the server, which does not know. */
+  const problem = (request: CastRequest): string | null => {
+    if (lacks?.refused) return `${lacks.missing}.`;
+    try { if (stored) sheetAfterSpend(stored, request); } catch (error) { return (error as Error).message; }
+    return null;
+  };
   const asks = (step: Step, choice: Choice, keep = false, unaimed = false) => {
     if (unaimed && !UNAIMED_STEPS.includes(step)) return false;
     if (step === 'armor') return castBlock?.mode === 'suggest';
@@ -576,6 +583,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       press: pressAt,
       request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)) }),
       run: (request) => latest.current.live?.cast(request),
+      problem: (request) => latest.current.problem(request),
       today: (level) => latest.current.advance(asChosen(level), null, spend, false, true),
     };
     to.start(source, cast);
@@ -608,8 +616,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   };
 
   // What the bar calls back later runs on the sheet as it is then.
-  const latest = useRef({ live, advance, press: pressCast });
-  useLayoutEffect(() => { latest.current = { live, advance, press: pressCast }; });
+  const latest = useRef({ live, advance, problem, press: pressCast });
+  useLayoutEffect(() => { latest.current = { live, advance, problem, press: pressCast }; });
 
   // A level spent elsewhere while its question stood open goes back to the menu; with nothing left to choose the window closes.
   let at = mine ? flow : null;
@@ -702,14 +710,24 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const list = rows();
     const offered = METAMAGIC.filter((o) => list.some((row) => castingOptions(row.choice).fitting.includes(o)));
     const pick = offered.find((o) => metamagic.includes(o));
-    const short = pick ? pointsShort([pick], spell.level) : null;
+    // Twinned Spell costs the level it is cast at: each row its own.
+    const levelAt = (choice: Choice) => slotLevelOf(choice) ?? spell.level;
+    const shortAt = (o: Metamagic, choice: Choice) => pointsShort([o], levelAt(choice));
+    /** Of the rows it can be cast at; of all it fits where the points reach none. */
+    const costsOf = (o: Metamagic) => {
+      const fits = list.filter((row) => !row.off && castingOptions(row.choice).fitting.includes(o));
+      const paid = fits.filter((row) => !shortAt(o, row.choice));
+      const costs = (paid.length ? paid : fits.length ? fits : list).map((row) => metamagicCost(o, levelAt(row.choice)));
+      return { least: Math.min(...costs), most: Math.max(...costs), short: paid.length ? null : shortAt(o, (fits[0] ?? list[0]).choice) };
+    };
+    const costs = pick && costsOf(pick);
     const left = sheet && offered.length ? namedLeft(collectSheetFeatures(sheet), SORCERY_POINTS, sheet) : undefined;
     const offAt = (choice: CastRow['choice']) => {
       if (!pick) return undefined;
       const problem = metamagicProblem(pick, factsAt(choice));
       if (problem) return `${problem}.`;
-      // Too few points refuse the cast where it would spend them; a slot asked about or kept by hand may still be logged.
-      return short && (mode === 'spend' || (choice === 'ritual' && mode === 'ask')) ? short : undefined;
+      // Too few points refuse the cast; by hand it may still be logged.
+      return (mode !== 'leave' && shortAt(pick, choice)) || undefined;
     };
     return (
       <CastMenu name={spell.name} note={unprepared ? 'Not prepared.' : undefined} rows={list.map((row) => ({ ...row, off: row.off ?? offAt(row.choice) }))} onChoose={(choice) => advance(choice, null)}
@@ -718,13 +736,13 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
             chosenClass={Object.fromEntries(['none', ...offered].map((o) => [o, 'bg-brand-ink/22 font-semibold text-ink']))}
             // 288 px of menu at the button (sketch bogen-offen 4-zauber A), the track 44 high; the segments of 40 are pressed on all of it.
             className="mb-1 sm:min-w-[17.375rem] [&_[role=radio]]:relative [&_[role=radio]]:after:absolute [&_[role=radio]]:after:inset-x-0 [&_[role=radio]]:after:-inset-y-0.5 [&_[role=radio]]:h-10! [&_[role=radio]]:px-2! [&_[role=radio]]:font-semibold"
-            options={[['none', 'None'], ...offered.map((o) => [o, <>{o.replace(' Spell', '')} <span className="text-ink-muted">{metamagicCost(o, spell.level)}</span></>] as const)]} />
+            options={[['none', 'None'], ...offered.map((o) => [o, <>{o.replace(' Spell', '')} <span className="text-ink-muted">{costsOf(o).least}{costsOf(o).most > costsOf(o).least && '+'}</span></>] as const)]} />
         )}
         foot={offered.length > 0 && (
           // No width of its own: the sentence wraps in the menu's width and never widens it.
           <p role="status" className={cn('col-span-full w-0 min-w-full px-3 pt-2 pb-2.5 text-sm leading-5 text-ink-muted', CAP)}>
-            {pick
-              ? `${pick.replace(' Spell', '')}: ${METAMAGIC_DOES[pick]}. ${short ?? `Costs ${metamagicCost(pick, spell.level)}${left === undefined ? '' : ` of ${left}`} sorcery point${(left ?? metamagicCost(pick, spell.level)) === 1 ? '' : 's'}.`}`
+            {pick && costs
+              ? `${pick.replace(' Spell', '')}: ${METAMAGIC_DOES[pick]}. ${costs.short ?? `Costs ${costs.least}${costs.most > costs.least ? ` to ${costs.most}` : ''}${left === undefined ? '' : ` of ${left}`} sorcery point${(left ?? costs.most) === 1 ? '' : 's'}${costs.most > costs.least ? ', by the level it is cast at' : ''}.`}`
               : `One Metamagic option per spell.${left === undefined ? '' : ` ${left} sorcery point${left === 1 ? '' : 's'} left.`}`}
           </p>
         )} />

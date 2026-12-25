@@ -126,7 +126,7 @@ describe('what is chosen', () => {
 
   it('Twinned Spell: two creatures, an attack once at each', () => {
     const bolt = spellPress(ctx, spell('Fire Bolt', { level: 0, attackType: 'ranged', damage: '1d10 fire' }, { slotLevel: null, casting: { metamagic: ['Twinned Spell'] } }), none);
-    expect(need(bolt)).toEqual({ kind: 'several', max: 2 });
+    expect(need(bolt)).toEqual({ kind: 'several', max: 2, min: 2 });
     expect(requests(bolt, ['orc', 'wolf']).map((r) => r.kind === 'attack' && r.targetTokenId)).toEqual(['orc', 'wolf']);
   });
 
@@ -210,6 +210,16 @@ describe('sending', () => {
     const [a, b, c, d, e, f] = idsOf(ask);
     expect(b).toBe(a);
     expect(new Set([a, c, d, e, f]).size).toBe(5);
+  });
+
+  it('a refusal of another target does not forget the id of the one that was not answered', async () => {
+    const answers: CombatRequestAck[] = [{ ok: false, error: 'No answer from the server.', local: true }, { ok: false, error: 'Out of sight' }, ok()];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const send = sendPress({ pressed: club1(), ask });
+    for (const target of ['orc', 'wolf', 'orc']) await send([target]);
+    const [a, b, c] = idsOf(ask);
+    expect(c).toBe(a);
+    expect(b).not.toBe(a);
   });
 
   it('a lost answer\'s id is not used for the same press on a later turn', async () => {
