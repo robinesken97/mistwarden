@@ -187,7 +187,7 @@ function DiceFields({ value, onChange, of = '', type }: {
   const [count, die] = splitDice(value);
   const countId = useId();
   return (
-    <div className="grid grid-cols-[4.5rem_5rem_1fr] items-start gap-x-2">
+    <div className="field-row grid grid-cols-[4.5rem_5rem_1fr] items-start gap-x-2">
       <EditorField label="Dice" htmlFor={countId}>
         <input id={countId} aria-label={`Dice${of}`} inputMode="numeric" maxLength={2} value={count} onChange={(e) => onChange(`${e.target.value.replace(/\D/g, '')}${die}`)} className={cn(NUMBER_BOX, 'w-full!')} />
       </EditorField>
@@ -328,7 +328,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
 
       {kind === 'weapon' && (<>
         <EditorHead>Weapon</EditorHead>
-        <div className="grid grid-cols-2 gap-x-2">
+        <div className="field-row grid grid-cols-2 gap-x-2">
           <ChoiceSegments label="Category" value={draft.weaponCategory ?? ''} onChange={(v) => v && set('weaponCategory', v)} className={SCENE_SEG}
             options={[['simple', 'Simple'], ['martial', 'Martial']]} />
           <ChoiceSegments label="Range" value={draft.weaponRange ?? ''} onChange={(v) => v && set('weaponRange', v)} className={SCENE_SEG}
@@ -349,7 +349,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
           </Select>
         </EditorField>
         {(hasPill('thrown') || hasPill('ammunition')) && (
-          <div className="flex gap-x-2">
+          <div className="field-row flex gap-x-2">
             {coinBox('range', 'Range (ft)', 'Normal range in feet', draft.rangeNormal, (v) => set('rangeNormal', v))}
             {coinBox('long', 'Long (ft)', 'Long range in feet', draft.rangeLong, (v) => set('rangeLong', v))}
           </div>
@@ -362,7 +362,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         <ChoiceSegments label="Category" value={draft.armorCategory ?? ''} onChange={(v) => v && set('armorCategory', v)} className={SCENE_SEG}
           options={[['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]} />
         <Block>
-          <div className="grid grid-cols-[5.5rem_1fr] items-start gap-x-2">
+          <div className="field-row grid grid-cols-[5.5rem_1fr] items-start gap-x-2">
             {coinBox('ac', 'Base AC', 'Base AC', draft.baseAc, (v) => set('baseAc', v))}
             <ChoiceSegments label="Strength requirement" value={String(draft.strengthReq ?? '')} disabled={mithral} className={SCENE_SEG}
               onChange={(v) => set('strengthReq', v ? Number(v) : null)}
@@ -384,7 +384,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       </>)}
 
       <EditorHead>{showWeight ? 'Value and weight' : 'Value'}</EditorHead>
-      <div className="flex gap-x-2">
+      <div className="field-row flex gap-x-2">
         {(['gp', 'sp', 'cp'] as const).map((coin) => coinBox(coin, coin, `Value, ${coin}`, draft.coins[coin], (v) => setCoin(coin, v)))}
         {showWeight && coinBox('weight', 'Weight (lb)', 'Weight in pounds', draft.weight, (v) => set('weight', v), 'decimal')}
       </div>

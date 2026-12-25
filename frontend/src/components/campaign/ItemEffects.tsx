@@ -134,7 +134,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
       {draft.what === 'bonus' && (<>
         <Pick label="To" list={BONUS_TARGETS} value={draft.stat} other={targetLabel} onChange={(stat) => set({ stat, ...(!takesDice(stat) && { dice: '', die: '' }) })} />
         <Block>
-          <div className="grid grid-cols-[4.5rem_4.5rem_1fr] items-start gap-x-2">
+          <div className="field-row grid grid-cols-[4.5rem_4.5rem_1fr] items-start gap-x-2">
             {box('Amount', 'amount', -100, 100)}
             {dice && (<>
               <EditorField label="Dice" htmlFor={`${id}-dice`}>
@@ -175,7 +175,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
         </EditorField>
       )}
       {draft.what === 'sense' && (
-        <div className="grid grid-cols-[1fr_4.5rem] items-start gap-x-2">
+        <div className="field-row grid grid-cols-[1fr_4.5rem] items-start gap-x-2">
           <Pick label="Sense" list={SENSES.map((s) => [s, capital(s)] as Option)} value={draft.sense} onChange={(v) => set({ sense: v as EffectDraft['sense'] })} />
           {box('Feet', 'feet', 5, 300)}
         </div>

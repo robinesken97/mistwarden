@@ -197,7 +197,7 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
           </BlockRow>
         </BlockRows>
         {asks && (
-          <div className="grid grid-cols-3 gap-u12">
+          <div className="field-row grid grid-cols-3 gap-u12">
             <Block>
               <FieldLabel as="div">Ability</FieldLabel>
               <Select aria-label="Ability" value={ability} onChange={(e) => setAbility(e.target.value as Ability)}>
