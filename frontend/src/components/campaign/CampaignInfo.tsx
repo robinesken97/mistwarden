@@ -101,7 +101,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
     <div>
       {/* The campaign: its name, what it is about, its state and game system, centred. */}
       <div className="flex flex-col items-center gap-u12 text-center">
-        <h3 className="font-sans text-[1rem] font-bold leading-5 text-ink [text-box:trim-both_cap_alphabetic]">{campaign.name}</h3>
+        <h3 className="font-body text-[1rem] font-bold leading-5 text-ink [text-box:trim-both_cap_alphabetic]">{campaign.name}</h3>
         {/* A clamped text is not trimmed in every engine: the trim is off and the 20 px line's air (5 px) given back. */}
         {campaign.description && <p className="-my-[.3125rem] line-clamp-3 text-balance text-sm text-ink-muted">{campaign.description}</p>}
         <PartsLine spoken className="mt-u4 text-ink-muted" parts={[STATUS_LABEL[campaign.status] ?? STATUS_LABEL.PREPARATION, <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />]} />
