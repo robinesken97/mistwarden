@@ -25,6 +25,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A reaction card with several reactions lets you pick one, and the slot for a spell. It says when a creature enters your reach instead of leaving it.
 - The DM is told of a death that ends attunements, of a cursed item and of a player's question about an item. The notice of a fall has **Apply fall damage**, the one of a lost concentration **End concentration**.
 
+### Changed (the other themes in the new look)
+- Warm Earth (now with moss green buttons), Midnight Court and Slate Modern take the default theme's new surfaces, inks, rings and symbols. A Custom theme needs only its primary colour: the others may stay automatic, you choose light or dark, and a pick that would not read is nudged and named under Readability. A stored custom background is held between the lightness where every step still reads. The map's tokens stay dark on a light theme.
+
 ### Changed (the character sheet stands beside the map)
 - In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.
 - **Roll mode** stands in the sheet's "..." menu, and the head says while it is not Normal. A weapon spell is cast in its attack again, another player's sheet offers Print and Notes, and your own page says which numbers count while you are in a form.

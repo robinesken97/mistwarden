@@ -68,7 +68,7 @@ export default function RolledDie({ faces, value, size = 32, state, trim }: Roll
   const ink = trim && drawn ? INK[shown[0][0]] : undefined;
   const cut = (share: number) => `${(-size * (1 - share)) / 2 / 16}rem`;
   return (
-    <span role="img" aria-label={`d${faces}, rolled ${value}${state === 'dropped' ? ', dropped' : ''}`} data-die-state={state} className={cn('inline-flex shrink-0 gap-1', tone ?? 'text-ink', state === 'dropped' && 'opacity-45')}
+    <span role="img" aria-label={`d${faces}, rolled ${value}${state === 'dropped' ? ', dropped' : ''}`} data-die-state={state} className={cn('inline-flex shrink-0 gap-1', tone ?? 'text-die', state === 'dropped' && 'opacity-45')}
       style={ink ? { marginBlock: cut(ink[1]), marginInline: trim === 'all' ? cut(ink[0]) : undefined } : undefined}>
       {drawn
         ? shown.map(([f, n], i) => <Drawing key={i} faces={f} shown={n} side={rem} />)

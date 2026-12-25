@@ -8,7 +8,7 @@
  */
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import { CREATURE_DISC, HP_HUES, TOKEN_RING_HUES, hpTier, hueColour } from '@/utils/tokenColours';
+import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
 import { useState, useEffect, useEffectEvent, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -557,7 +557,7 @@ function PresenceLine({ userName, online, children }: { userName: string; online
 /** A member's ring when there is no character picture: the symbol of their seat, as a creature without a picture has its own. */
 const SEAT: Record<CampaignRole, { icon: LucideIcon; ring: string }> = {
   [CampaignRole.GM]: { icon: Crown, ring: 'var(--color-brand)' },
-  [CampaignRole.PLAYER]: { icon: Gamepad2, ring: hueColour(TOKEN_RING_HUES.player) },
+  [CampaignRole.PLAYER]: { icon: Gamepad2, ring: tokenRing('player') },
   [CampaignRole.SPECTATOR]: { icon: Eye, ring: 'rgb(var(--rgb-ink) / 0.4)' },
 };
 

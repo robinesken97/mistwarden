@@ -17769,8 +17769,9 @@ paths:
 
         `themeId` and `fontId` must name one of the app's themes (or `custom`) and
         fonts, the same lists `PUT /api/users/{id}/preferences` accepts.
-        `customThemeColors` holds exactly `primary`, `accent`, `background` and
-        `text`, each `#RRGGBB`; `null` clears it. Anything else answers 400 and
+        `customThemeColors` holds `primary` and, where chosen, `accent`, `background`
+        and `text`, each `#RRGGBB`, and `scheme` (`light` or `dark`); the app derives
+        what is left out. `null` clears it. Anything else answers 400 and
         nothing is changed. The theme is painted for every visitor, the sign-in
         page included, which is why it is checked.
 
@@ -17816,12 +17817,13 @@ paths:
                   type: object
                   nullable: true
                   additionalProperties: false
-                  required: [primary, accent, background, text]
+                  required: [primary]
                   properties:
                     primary: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
                     accent: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
                     background: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
                     text: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+                    scheme: { type: string, enum: [light, dark], description: Light or dark while no background is chosen. }
                 fontId:
                   type: string
                   enum: [default, medieval, elegant, modern, handwritten, clean, scholarly, gothic]
@@ -21189,7 +21191,10 @@ components:
             text:
               type: string
               pattern: '^#[0-9a-fA-F]{6}$'
-          required: [primary, accent, background, text]
+            scheme:
+              type: string
+              enum: [light, dark]
+          required: [primary]
         fontId:
           type: string
           enum:
