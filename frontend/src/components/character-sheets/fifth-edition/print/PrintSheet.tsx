@@ -246,10 +246,10 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
                 {value === null ? (
                   <div className="pp-fields pp-muted pp-small"><span>{note}</span><span>Temp</span></div>
                 ) : (
-                  <>
+                  <div className="pp-tile-mid">
                     <div className="pp-tile-value">{value}</div>
                     {note && <div className="pp-muted pp-small">{note}</div>}
-                  </>
+                  </div>
                 )}
               </div>
             ))}
