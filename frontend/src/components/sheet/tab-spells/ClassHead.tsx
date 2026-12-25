@@ -1,0 +1,135 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * The Spells tab's head for two or more casting classes: a ruled row per class (class, ability, save DC, attack, prepared),
+ * figures in shared columns, each with its parts on hover, focus or a long press. From four classes on the rows stand behind a group head.
+ */
+
+import { createElement, useState, type ReactNode } from 'react';
+import { BookOpen, ChevronDown, ChevronRight, ShieldCheck } from 'lucide-react';
+import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
+import { workingsAttribute, type RollWorkings } from '@/components/character-sheets/RollWorkings';
+import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
+import { OriginGlyph, optionIcon } from '@/components/campaign/OptionIcon';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { BlockHeader, DieIcon } from '@/components/ui';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+import { breakdownText } from '@/utils/breakdownText';
+import { cn } from '@/utils/cn';
+import type { Ability } from '@/utils/levelUp';
+import { classPicture } from '@/utils/libraryRowContent';
+import { abilityCode } from '@/utils/libraryRowMeta';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, type Breakdown } from '@/utils/rules/fifthEdition';
+import { withSpellAbility } from '@/utils/rules/spellAbility';
+import type { ClassCast } from './model';
+
+/** Up to this many casting classes all rows stand open. */
+export const OPEN_CLASSES_MAX = 3;
+const OPEN_KEY = 'mistwarden.sheet.spellClassesOpen';
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+const stored = () => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } };
+
+const workings = (title: string, total: string, { terms }: Breakdown): RollWorkings => ({
+  title, total, terms: terms.filter((t) => t.amount !== 0), notes: [], hints: [],
+});
+
+/** A column's head: its symbol over its word, so the column is only as wide as the longer of word and figure. */
+const Head = ({ icon, children }: { icon: ReactNode; children: string }) => (
+  <span className="flex flex-col items-center gap-1 justify-self-center text-sm text-ink-muted">{icon}<span className={TRIM}>{children}</span></span>
+);
+
+/** A class's symbol alone, the one OriginGlyph sets before a name (a homebrew class has a line icon). */
+export function ClassMark({ name, className }: { name: string; className: string }) {
+  const src = classPicture({ name });
+  return src ? <SymbolGlyph src={src} className={className} /> : createElement(optionIcon('class', name), { className, strokeWidth: 1.8 });
+}
+
+export default function ClassHead({ data, casts, counts, total, max, computed, prepares, onPrepare }: {
+  data: FifthEditionCharacterData;
+  casts: readonly ClassCast[];
+  /** Each class's own prepared spells; `total` over all. */
+  counts: ReadonlyMap<string, number>;
+  total: number;
+  /** The maximum for all, typed or summed. */
+  max: number | undefined;
+  /** Each class has its own maximum (computed); a typed one stands in a row for all. */
+  computed: boolean;
+  prepares: boolean;
+  onPrepare?: () => void;
+}) {
+  const { tip, props: tipProps } = usePartsTipByHand();
+  const [open, setOpen] = useState(stored);
+  const folds = casts.length > OPEN_CLASSES_MAX;
+  const shown = !folds || open;
+  const toggle = () => {
+    try { localStorage.setItem(OPEN_KEY, open ? '0' : '1'); } catch { /* private mode: closed again next time */ }
+    setOpen(!open);
+  };
+  const Chevron = open ? ChevronDown : ChevronRight;
+
+  const prepared = (name: string, count: number, limit: number | undefined, parts?: RollWorkings) => (
+    <button type="button" disabled={!onPrepare} onClick={onPrepare} data-figure={`Prepared ${name}`} data-roll-parts={parts && workingsAttribute(parts)}
+      aria-label={`Prepared ${name}: ${limit === undefined ? count : `${count} of ${limit}`}`}
+      className="-my-3 flex min-h-11 min-w-11 items-center justify-center justify-self-center rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand disabled:hover:bg-transparent">
+      <span className={cn(TRIM, limit !== undefined && count > limit && 'text-warning-ink')}>{limit === undefined ? count : `${count}/${limit}`}</span>
+    </button>
+  );
+  const figure = (label: string, value: string, parts: Breakdown, sign: 'score' | 'modifier') => (
+    <span tabIndex={0} role="group" data-figure={label} data-roll-parts={workingsAttribute(workings(label, value, parts))}
+      aria-label={`${label}: ${breakdownText(parts, sign)}`} className="-my-3 flex min-h-11 min-w-9 items-center justify-center justify-self-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">
+      <span className={TRIM}>{value}</span>
+    </span>
+  );
+
+  return (
+    <div data-class-head="" className={cn('@container', folds ? '' : 'mt-7')} {...tipProps}>
+      {folds && (
+        <BlockHeader tone="sub" className="relative mt-7" count={`${casts.length} classes`} end={<Chevron aria-hidden="true" className="size-4 text-ink-muted" />}>
+          <button type="button" aria-expanded={open} onClick={toggle}
+            className="min-h-0! min-w-0! outline-hidden after:absolute after:-inset-y-3.5 after:inset-x-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand">
+            Spellcasting
+          </button>
+        </BlockHeader>
+      )}
+      {shown && (
+        <div className={cn('grid gap-x-2 text-base font-semibold text-ink lining-nums tabular-nums', prepares ? 'grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto_auto]')}>
+          <div className="col-span-full grid grid-cols-subgrid items-end pb-3 font-normal">
+            <span /><span />
+            <Head icon={<ShieldCheck size={14} aria-hidden="true" />}>DC</Head>
+            <Head icon={<DieIcon face={20} size={14} />}>Attack</Head>
+            {prepares && <Head icon={<BookOpen size={14} aria-hidden="true" />}>Prepared</Head>}
+          </div>
+          {casts.map((cast, i) => {
+            const sheet = withSpellAbility(data, { class: cast.name });
+            const dc = fifthEditionSpellSaveDCBreakdown(sheet);
+            const attack = fifthEditionSpellAttackBreakdown(sheet);
+            const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(cast.ability)] as Ability;
+            return (
+              <div key={cast.name} data-class-row={cast.name} className={cn('col-span-full grid grid-cols-subgrid items-center py-3', i > 0 && 'border-t border-hairline')}>
+                <span className={cn('min-w-0', TRIM)}><OriginGlyph kind="class" name={cast.name}>{cast.name}</OriginGlyph></span>
+                <span className="flex items-center gap-1.5 text-ink-secondary" title={ability[0].toUpperCase() + ability.slice(1)}>
+                  <AbilityIcon ability={ability} size={18} />
+                  <span className={cn(TRIM, 'text-sm font-bold uppercase tracking-[.05em] @max-[22rem]:sr-only')}>{abilityCode(ability)}</span>
+                </span>
+                {figure(`${cast.name} save DC`, String(dc.total), dc, 'score')}
+                {figure(`${cast.name} attack`, signed(attack.total), attack, 'modifier')}
+                {prepares && (computed && cast.prepared
+                  ? prepared(cast.name, counts.get(cast.name) ?? 0, cast.prepared.total, workings(`${cast.name} prepared`, String(cast.prepared.total), cast.prepared))
+                  : <span />)}
+              </div>
+            );
+          })}
+          {prepares && !computed && (
+            <div data-class-row="all" className="col-span-full grid grid-cols-subgrid items-center border-t border-hairline py-3">
+              <span className={cn('col-span-4', TRIM)}>All classes</span>
+              {prepared('All classes', total, max)}
+            </div>
+          )}
+        </div>
+      )}
+      {tip && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
+    </div>
+  );
+}

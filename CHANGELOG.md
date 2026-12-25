@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (Spells tab with several casting classes)
+- A character with more than one casting class sees a row per class (ability, save DC, attack, prepared), the class on every spell, and prepares each class up to its own maximum.
+
 ### Fixed (Divine Smite keeps its die)
 - Divine Smite no longer loses its extra die against Undead and Fiends when the target is picked after the smite, or when slots are taken off by hand and none is left to ask about at the hit.
 
