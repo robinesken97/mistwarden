@@ -27,7 +27,7 @@ import { areaSpellName, withSpellCondition } from './areaConditions';
 import { seenBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
-import { getSpiritVisibilityBatch } from '../utils/spirit-layer';
+import { getSpiritVisibilityBatch, wallsSentTo } from '../utils/spirit-layer';
 import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
@@ -364,8 +364,8 @@ export function playersGlyph(area: Pick<NewArea, 'kind' | 'hiddenFromPlayers' | 
 }
 
 /** Whether a map's walls hold this door. */
-function isDoorOn(walls: Prisma.JsonValue, doorId: string): boolean {
-  return (Array.isArray(walls) ? walls : []).some((w) => {
+function isDoorOn(walls: readonly unknown[], doorId: string): boolean {
+  return walls.some((w) => {
     const wall = w as { id?: unknown; type?: unknown };
     return wall.id === doorId && typeof wall.type === 'string' && wall.type.startsWith('door-');
   });
@@ -390,7 +390,8 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if (area.kind === 'trigger' && actor.role !== 'GM' && !playersGlyph(area)) return { refused: AREA_TRIGGER_GM_ONLY };
     // How hard it is to find and to disarm is the DM's to say, on a glyph too.
     if (actor.role !== 'GM' && hasTrapFields(area)) return { refused: AREA_TRAP_GM_ONLY };
-    if (area.triggerDoorId && !isDoorOn(map.wallSegments, area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
+    // Among the walls as this member is sent them: a secret door is no door to a player.
+    if (area.triggerDoorId && !isDoorOn(wallsSentTo(actor.role, map.wallSegments), area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
     const unheld = await concentrationRefusal(tx, actor, area);
     if (unheld) return { refused: unheld };

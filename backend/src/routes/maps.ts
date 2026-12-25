@@ -73,7 +73,7 @@ import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -3410,7 +3410,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
         return { status: 404, error: 'Not Found', message: 'Wall segment not found' };
       }
       const before = existing[segIndex];
-      existing[segIndex] = { ...before, type: type.data };
+      existing[segIndex] = freed({ ...before, type: type.data });
       await tx.map.update({ where: { id }, data: { wallSegments: toJson(existing) } });
       return { done: { before, after: existing[segIndex] } };
     });

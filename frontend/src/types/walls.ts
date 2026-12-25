@@ -21,7 +21,7 @@ export interface WallSegment {
   x2: number;
   y2: number;
   type: WallType;
-  /** A door's lock: the DC to pick it or force it open (an Arcane Lock adds 10). The GM's alone; anyone else is sent none of these four. */
+  /** A door's lock: the DC to pick it or force it open (an Arcane Lock adds 10). The GM's alone; anyone else is sent none of these fields. */
   lockDc?: number;
   /** Arcane Lock holds the door shut: a closed door is locked again whenever a player closes it, its `lockPasses` open it. */
   arcaneLock?: boolean;
@@ -29,6 +29,14 @@ export interface WallSegment {
   lockPasses?: string[];
   /** Rounds Knock still suppresses the Arcane Lock (10 minutes: 100); the door opens and shuts as an unlocked one meanwhile. */
   lockSuppressedRounds?: number;
+  /** A secret door: anyone but the GM is sent it as a plain wall while it is shut, until the GM takes this off. */
+  secret?: true;
+  /** The DC to find a secret door: a creature whose passive Perception reaches it notices it. */
+  findDc?: number;
+  /** The DC to force the door open, where it is not `lockDc`. */
+  breakDc?: number;
+  /** A door stuck or barred, stored on a `door-locked` one: no Arcane Lock's creature opens it, Knock frees it. */
+  stuck?: true;
 }
 
 /** A wall a batch add did not add: its place in the request, and why (the single add's message). */

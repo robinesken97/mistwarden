@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (secret doors, on the server)
+- The DM can make a door secret, with a DC to find it: while it is shut, players are sent a plain wall and it answers them as one. The DM is told when a character's passive Perception finds it. A door can also be stuck or barred, which Knock ends, and have its own DC to force it. A wall split in two keeps its lock and what it holds.
+
 ### Added (traps can be found and disarmed, on the server)
 - A trigger can hold a DC to notice it, one to disarm it and, for a magical one, one to dispel it. The server tells the DM who would notice a trap by passive Perception, with the light on it counted, and says so unasked when a character passes within 30 feet. The DM marks a trap found or hidden, records a check to disarm or dispel it, and gets what **Find Traps** senses as a line to read out. No screen uses it yet.
 

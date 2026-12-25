@@ -27,7 +27,7 @@ import { withMagicalDarkness } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
 import { readTokens } from '../../utils/prisma-json';
-import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_LOCKED, WAY_BLOCKED, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
+import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_LOCKED, isDoor, WAY_BLOCKED, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
 import { triggersAfterDoorOpened } from '../../services/areaTriggers';
 import { DoorKnockSchema } from '../../validators/walls';
 
@@ -263,8 +263,8 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         // move or stretch any unlocked door across the map by toggling it.
         let updated: WallSegment;
         if (role !== 'GM') {
-          const isDoor = ['door-open', 'door-closed', 'door-locked'].includes(existing[idx].type);
-          if (!isDoor) return { refused: 'Players may only toggle doors', current: existing[idx] };
+          // Asked of the wall as they are sent it: a secret door that is shut answers as the wall it is to them.
+          if (!isDoor(wallSentTo(role, existing[idx]))) return { refused: 'Players may only toggle doors', current: existing[idx] };
           // Only a door they can see; asked before whether it is locked, so a
           // door in the dark tells them nothing. The door is judged where it
           // is now, so one the GM moved since the sight was worked out is
@@ -314,8 +314,12 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       // A member whose copy of the wall is unchanged, a player's of a closed
       // door locked or unlocked, is told nothing, and is not sent the map again.
       const { before, after } = outcome.done;
+      // The sender's page skips the echo of its own edit, having drawn it. Where what is stored is not what it drew (a
+      // secret door shut, a wall again; a stuck one freed), the event goes without the id, so the page takes it.
+      const theirs = wallSentTo(role, after);
+      const asDrawn = role === 'GM' ? theirs.stuck === sent.stuck : theirs.type === sent.type;
       await emitToMapReadersAs(io, campaignId, mapId, 'wall:updated', (role) =>
-        wallChangeSentTo(role, mapId, before, after, echoedOpId(data))
+        wallChangeSentTo(role, mapId, before, after, asDrawn ? echoedOpId(data) : {})
       );
       if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(io, campaignId, mapId);
       // A Glyph of Warding on the door goes off (services/areaTriggers.ts).

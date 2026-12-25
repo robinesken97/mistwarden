@@ -22,6 +22,11 @@ export const WallSegmentSchema = z.object({
   arcaneLock: z.boolean().optional(),
   lockPasses: z.array(z.string().min(1).max(100)).max(DOOR_LOCK_LIMITS.maxPasses).optional(),
   lockSuppressedRounds: z.number().int().min(1).max(DOOR_LOCK_LIMITS.knockRounds).optional(),
+  // A secret door and the DCs to find and to force a door: absent, never false.
+  secret: z.literal(true).optional(),
+  findDc: z.number().int().min(DOOR_LOCK_LIMITS.minDc).max(DOOR_LOCK_LIMITS.maxDc).optional(),
+  breakDc: z.number().int().min(DOOR_LOCK_LIMITS.minDc).max(DOOR_LOCK_LIMITS.maxDc).optional(),
+  stuck: z.literal(true).optional(),
 });
 
 /** `door.knock`: Knock cast on one door of a map (services/doorLocks.ts). */

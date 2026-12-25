@@ -372,6 +372,7 @@ export const SOCKET_CEILINGS = {
   'trigger.fire': gmEvent('triggers set off'),
   // Traps found, disarmed and sensed (Mistwarden, services/trapDetection.ts).
   'trap.notice': gmEvent('trap checks'),
+  'door.notice': gmEvent('trap checks'),
   'trap.state': gmEvent('trap changes'),
   'trap.disarm': gmEvent('trap checks'),
   'trap.sense': gmEvent('trap checks'),
