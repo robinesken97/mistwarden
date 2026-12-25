@@ -6,6 +6,7 @@
 // as the server's wall:update checks.
 // ============================================
 
+import { withWallType } from '@/utils/doorLocks';
 import { useCallback, useState } from 'react';
 import type { WallSegment, WallType } from '@/types/walls';
 import type { WallToolMode } from '@/components/campaign/GmWallControls';
@@ -54,7 +55,7 @@ export function useDoorTool({
   /** Change a door's type and send it to everyone. */
   const setDoorType = useCallback((door: WallSegment, newType: WallType) => {
     if (!mapId) return;
-    const updated = { ...door, type: newType };
+    const updated = withWallType(door, newType);
     // Opening or closing a door is not an undoable edit: carried into the
     // whole history, so undo never closes a door again.
     carryWallHistory((walls) => walls.map((s) => s.id === door.id ? updated : s));

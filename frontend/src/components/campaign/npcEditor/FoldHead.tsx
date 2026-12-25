@@ -6,12 +6,12 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
 
-export default function FoldHead({ title, value, children }: { title: string; value: string; children: ReactNode }) {
+export default function FoldHead({ title, value, className, children }: { title: string; value: string; /** The head's spacing variables where the column around it has a gap of its own. */ className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <>
-      <BlockHeader as="h3" tone="sub" size={16} className={cn(!open && 'mb-0!')}>
+      <BlockHeader as="h3" tone="sub" size={16} className={cn(className, !open && 'mb-0!')}>
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="hit-44 block min-h-0! my-0! rounded-sm text-center select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
           <span className="block [text-box:trim-both_cap_alphabetic]">
             {title}

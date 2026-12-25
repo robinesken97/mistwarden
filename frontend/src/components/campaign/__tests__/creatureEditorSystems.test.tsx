@@ -34,6 +34,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
+import { waitForDialogFocus } from '@/test/dialogFocus';
 import CreatureLibrary from '../CreatureLibrary';
 import StatBlockEditor from '../npc-stat-blocks/StatBlockEditor';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
@@ -128,6 +129,7 @@ describe('the Creature Library\'s form', () => {
 
     expect(screen.queryByLabelText('CR')).toBeNull();
     expect(screen.getByText('POW')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
     expect(screen.getByRole('textbox', { name: 'New skill' })).toBeTruthy();
   });
 
@@ -188,10 +190,11 @@ describe('Horror d100 numbers', () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'STR' }), { target: { value: '60' } });
     await userEvent.type(screen.getByRole('textbox', { name: 'New skill' }), 'Lurk in Mud{Enter}');
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Lurk in Mud' }), { target: { value: '55' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(api.createCreature).toHaveBeenCalled());
     const statBlock = api.createCreature.mock.calls[0][1].statBlock;
@@ -290,11 +293,14 @@ describe('a typed score', () => {
     campaign.gameSystem = system;
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
+    // The window takes focus a frame after it opens: a space typed before that presses its X.
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
   }
 
   async function savedAbilities(): Promise<NpcStatBlock['abilities']> {
-    await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(api.createCreature).toHaveBeenCalled());
     return api.createCreature.mock.calls[0][1].statBlock.abilities;
   }

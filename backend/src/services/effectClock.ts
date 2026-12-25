@@ -60,7 +60,7 @@ import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
 import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type ContextTag, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
-import { defenseLines } from '../utils/rules/effects/res';
+import { defenseLines, type HitTraits } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
 import type { Token } from '../websocket/shared';
 import { currentHpInPlay } from '../utils/characterHp';
@@ -68,13 +68,14 @@ import type { TimePass } from '../validators/effects';
 import { heavyLoad, restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import { getState as getCombatState, type CombatantEntry } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
-import { healToken } from '../websocket/handlers/damage';
+import { damageToken, healToken } from '../websocket/handlers/damage';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
-import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState } from './effects';
+import { auraHolderOf } from '../utils/rules/effects/aura';
 import { inLineOfSight } from './stealth';
 import { mapTokens } from './turnEconomy';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
@@ -138,20 +139,29 @@ function amountOf(value: Formula | DiceFormula, sheet: unknown): number {
 /** One die of `sides`, rolled as the table's other dice are. */
 export const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).total;
 
+/** Whether this row is an aura's whose holder the member is not sent. */
+async function auraKeptFrom(campaignId: string, row: HookRow, effect: Effect, userId: string): Promise<boolean> {
+  const holder = auraHolderOf(effect);
+  if (!holder) return false;
+  const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } }, select: { role: true } });
+  return member?.role !== 'GM' && !(await seenBy(campaignId, [{ userId, role: member?.role ?? 'PLAYER' }])).get(userId)?.tokenIds.has(row.sourceTokenId ?? holder);
+}
+
 /**
  * Tell the GM, and the target's owner unless the row is hidden. For a hidden
  * row the owner is told `hiddenText` instead where one is given, with no
  * effect name or id, so a notice never names what the GM hid. `ownerText`:
- * the owner's words where they differ from the GM's.
+ * the owner's words where they differ from the GM's. An owner who is not sent the holder of an aura is told nothing of it.
  */
 export async function tell(io: Server, campaignId: string, row: HookRow, effect: Effect, text: string, ownerId: string | null, hiddenText?: string, ownerText = text): Promise<void> {
   const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
   const payload = { effectId: row.id, effect: effect.name, text, ...where };
   const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
+  const owner = ownerId !== null && (await auraKeptFrom(campaignId, row, effect, ownerId)) ? null : ownerId;
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     if (role === 'GM') s.emit('effect.hook', payload);
-    else if (ownerId !== null && role !== 'SPECTATOR' && userId === ownerId && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
+    else if (owner !== null && role !== 'SPECTATOR' && userId === owner && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
   }
 }
 
@@ -193,28 +203,68 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     const amount = tempHpValue(a.tempHp, source?.data ?? character?.data, rollOneDie);
     return amount > 0 ? giveTempHp(io, campaignId, row, effect, amount) : undefined;
   }
+  if ('speed' in a) return speedHook(io, campaignId, row, effect, a.speed, tellIt);
   if ('save' in a) return saveHook(io, campaignId, row, effect, a, character?.data, tellIt);
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
   // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it.
-  const magical = await sourceIsMagical(campaignId, effect.source);
+  const traits = { magical: await sourceIsMagical(campaignId, effect.source), ...(effect.source.kind === 'spell' && { spell: true }), ...(effect.source.kind === 'area' && { attack: false }) };
+  // An aura's damage is its holder's: a kill is theirs, as a zone's is (services/areaZones.ts).
+  const by = row.sourceCharacterId ?? await auraHolderCharacter(campaignId, effect);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
   const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
     // A damage hook's kill is its source's, where a character put the effect on (services/featureKill.ts).
-    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical }, row.sourceCharacterId)
+    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, ...traits }, by)
     : false;
   // A token without a sheet keeps its hit points on the token: healed there, by the same setting (handlers/damage.ts healToken).
   const tokenHealed = healing && !changed && !row.targetCharacterId && row.targetTokenId && (await clockWritesSheets(campaignId))
     ? await healToken(io, campaignId, row.targetTokenId, amount)
     : null;
   if (healing) return tellIt(changed && changed.dead ? DEAD_HEALS_NOTHING : changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
-  if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);
+  // A token without a sheet takes an aura's by the same setting, as it does a zone's; any other effect's is the DM's to apply.
+  if (!changed && !row.targetCharacterId && row.targetTokenId && auraHolderOf(effect) && (await clockWritesSheets(campaignId))) {
+    const at = await mapOfToken(campaignId, row.targetTokenId);
+    const hit = at && await damageToken(io, campaignId, { mapId: at.mapId, tokenId: row.targetTokenId, parts: [{ amount, type: a.type }], traits, attackerCharacterId: by });
+    if (hit && !('error' in hit)) return tellIt(`takes ${hit.amount} ${a.type} damage${hit.applied && hit.defense.lines.length ? ` (${hit.defense.lines.join(', ')})` : ''}`);
+  }
+  if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, traits)} (apply it by hand)`);
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
   const defense = changed && changed.defense?.applied && !changed.secret ? defenseLines([{ type: a.type, level: changed.defense.level, from: amount, amount: changed.taken }]) : [];
   const taken = changed && changed.defense?.applied ? changed.taken : amount;
   const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+/** The map of the campaign a token stands on, and the token. */
+async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
+  for (const map of await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } })) {
+    const token = readTokens(map.tokens).find((t) => t.id === tokenId);
+    if (token) return { mapId: map.id, token };
+  }
+  return null;
+}
+
+/** The character whose token holds the aura this effect comes from; null for a creature's, and for any other effect. */
+async function auraHolderCharacter(campaignId: string, effect: Effect): Promise<string | null> {
+  const holder = auraHolderOf(effect);
+  return holder ? (await mapOfToken(campaignId, holder))?.token.characterId ?? null : null;
+}
+
+/** An aura's bonus to the speed of who starts its turn in it: an effect of its own to the end of that turn, wherever the creature goes; only said in `effects` manual. */
+async function speedHook(io: Server, campaignId: string, row: HookRow, effect: Effect, feet: number, tellIt: (text: string) => Promise<void>): Promise<void> {
+  const gm = (await campaignEffectsMode(campaignId)) === 'manual' ? null : await gmRoller(campaignId);
+  const clock = row.targetTokenId ?? getCombatState(campaignId).combatants.find((c) => c.characterId === row.targetCharacterId)?.tokenId;
+  const done = gm && await applyEffect(io, { campaignId, userId: gm.userId, role: 'GM' }, {
+    targets: [row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId! }],
+    // Named for what it is: whoever is not sent the aura's holder reads its source as unknown (services/effects.ts projectEffects).
+    effect: {
+      name: 'Speed bonus', source: { kind: 'feature', name: effect.source.name }, tone: 'beneficial', duration: { rounds: 1 },
+      modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: feet }], hooks: [{ at: 'turnEnd', of: 'target', action: { end: true } }],
+    },
+    ...(row.sourceTokenId && { sourceTokenId: row.sourceTokenId }), ...(clock && { clockTokenId: clock }),
+  });
+  if (!done?.ok) await tellIt(`${feet} feet more speed until the end of this turn (apply it by hand)`);
 }
 
 /**
@@ -605,13 +655,13 @@ async function sourceIsMagical(campaignId: string, source: Effect['source']): Pr
  * sheet: its stat block's defenses and the table's effects on it, worked out
  * for the GM, who applies it. Stat block text the rules cannot read is named.
  */
-async function npcDamageText(campaignId: string, tokenId: string, amount: number, type: DamageType, magical: boolean): Promise<string> {
+async function npcDamageText(campaignId: string, tokenId: string, amount: number, type: DamageType, traits: HitTraits): Promise<string> {
   const [maps, rows] = await Promise.all([
     prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }),
     prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
   ]);
   const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
-  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token))], [{ amount, type }], magical, { conditions: token?.conditions });
+  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token))], [{ amount, type }], traits, { conditions: token?.conditions });
   const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
   return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }

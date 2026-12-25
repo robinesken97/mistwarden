@@ -8,7 +8,6 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { chooseOption, optionLabels } from '@/test/select';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ItemLibrary, { unchanged } from '../ItemLibrary';
 import { draftInput, draftOf } from '../ItemEditor';
@@ -129,7 +128,7 @@ describe('Library › Items', () => {
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
     pick('Tin Whistle', 'Change');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
     fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -145,7 +144,7 @@ describe('Library › Items', () => {
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
     pick('Tin Whistle', 'Change');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
     fireEvent.change(within(dialog).getByLabelText('Value, gp'), { target: { value: '1' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -173,7 +172,7 @@ describe('Library › Items', () => {
     fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '5' } });
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Magical' }));
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Requires attunement' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', expect.objectContaining({
       name: 'Brass Compass', kind: 'gear', rarity: 'uncommon', bonus: null, requiresAttunement: true, attunementNote: null,
@@ -186,7 +185,7 @@ describe('Library › Items', () => {
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
     pick('Tin Whistle', 'Change');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Nothing changed; Tin Whistle is still the server’s.')).toBeInTheDocument();
     expect(api.overrideCampaignItem).not.toHaveBeenCalled();
@@ -223,11 +222,10 @@ describe('Library › Items', () => {
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');
     fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Give Ferry Lantern' });
-    const select = await within(dialog).findByLabelText('Character');
-    expect(optionLabels(select)).toEqual(['Wren', 'Oswin']);
+    const dialog = await screen.findByRole('dialog', { name: 'Give item' });
+    expect((await within(dialog).findAllByRole('radio')).map((r) => r.closest('label')!.querySelector('.row-title')!.textContent)).toEqual(['Wren', 'Oswin']);
     expect(within(dialog).getByText('Played by Ana')).toBeInTheDocument();
-    chooseOption(select, 'ch3');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Oswin/ }));
     fireEvent.change(within(dialog).getByLabelText('Quantity'), { target: { value: '3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
 
@@ -241,7 +239,7 @@ describe('Library › Items', () => {
     renderLibrary([item({ id: 'axe', name: 'Berserker Axe', campaignId: 'campaign-1', kind: 'weapon' })]);
     await open('Berserker Axe');
     fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Give Berserker Axe' });
+    const dialog = await screen.findByRole('dialog', { name: 'Give item' });
     const field = await within(dialog).findByLabelText('Unidentified name');
     expect(within(dialog).getByRole('button', { name: 'Give' })).toBeDisabled();
     fireEvent.change(field, { target: { value: ' Old axe ' } });
@@ -266,8 +264,8 @@ describe('Library › Items', () => {
     // The bonus after the name, as every item name is shown (Robin 14.12.); the request names the stored item.
     expect(screen.getByText('Chain Mail +2').parentElement).toHaveTextContent('Chain Mail +2 AC 18');
     fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Give Chain Mail +2' });
-    await within(dialog).findByLabelText('Character');
+    const dialog = await screen.findByRole('dialog', { name: 'Give item' });
+    await within(dialog).findByRole('radio', { name: /Wren/ });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
     await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'chain', quantity: 1, bonus: 2 }));
     expect(await screen.findByText('Gave 1 × Chain Mail +2 to Wren.')).toBeInTheDocument();
@@ -289,8 +287,8 @@ describe('Library › Items', () => {
     fireEvent.click(within(picker).getByRole('button', { name: 'Use Breastplate' }));
     expect(screen.getByText('Adamantine Armor (Breastplate)').parentElement).toHaveTextContent('AC 14 + Dex');
     fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Give Adamantine Armor (Breastplate)' });
-    await within(dialog).findByLabelText('Character');
+    const dialog = await screen.findByRole('dialog', { name: 'Give item' });
+    await within(dialog).findByRole('radio', { name: /Wren/ });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
     await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'adam', quantity: 1, baseItemId: 'breast' }));
   });

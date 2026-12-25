@@ -9,6 +9,7 @@ import type {
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
+import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
 import type { FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
@@ -88,7 +89,7 @@ import type {
   TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
   TrapNoticeAck, TrapNoticedEvent, TrapStateEvent, TrapStateAck, TrapDisarmEvent, TrapDisarmAck, TrapSenseAck,
 } from '@/types/areas';
-import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
+import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
 import type {
   CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
   IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
@@ -194,6 +195,8 @@ const ROLL_ANSWER_TIMEOUT_MS = 10_000;
 export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; error: string; local?: true };
 export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number }>;
 export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
+/** `done` false: it did nothing, as `warning` says. */
+export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number }>;
 export type ItemCastAck = ItemAck<ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean }>;
 export type ScrollReadAck = ItemAck<ScrollReading & { spell: string; level: number; usedUp: boolean; check?: { total: number; dc: number } }>;
 /** How long a drawing, an erase or a clear waits for its answer. */
@@ -665,9 +668,24 @@ class SocketClient {
     return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; spend?: boolean }): Promise<GearUsedAck> {
+    return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
+  }
+
+  /** The character's owner asks the DM what an item is; the answer is the same whatever it is. */
+  askAboutItem(data: { characterId: string; inventoryIndex: number; name: string }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('item.identify.ask', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */
   healByFeature(data: FeatureHealRequest): Promise<FeatureHealAck> {
     return this.askFor<FeatureHealAck>('feature.heal', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Turn Undead, or a paladin's Turn the Unholy (`feature`). Answered the same whatever stands there; `repeated`: a double press, nothing was done. */
+  turnUndead(data: { mapId: string; tokenId: string; feature?: 'Turn Undead' | 'Turn the Unholy' }): Promise<{ ok: true; repeated?: true; warning?: string } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; repeated?: true; warning?: string }>('undead.turn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {
@@ -1107,6 +1125,21 @@ class SocketClient {
     return this.askFor<GroupRollAck>('initiative.rollGroup', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** GM: who notices no opponent as the fight starts, by Stealth and passive Perception. It only answers: nothing is marked. */
+  suggestSurprise(): Promise<SurpriseSuggestAck> {
+    return this.askFor<SurpriseSuggestAck>('surprise.suggest', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: each hidden creature's Stealth total against the passive Perception of its opponents on the map shown. */
+  compareStealth(): Promise<StealthCompareAck> {
+    return this.askFor<StealthCompareAck>('stealth.compare', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Forget one creature's Stealth total, or for the DM without a token every one. */
+  clearStealth(tokenId?: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('stealth.clear', { ...(tokenId && { tokenId }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** The DM says that a creature of the order is in its lair, or is not; the DMs' `initiative.state` has it. */
   setInLair(data: { tokenId: string; inLair: boolean }): Promise<DoneAck> {
     return this.askFor<DoneAck>('initiative.lair.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
@@ -1180,6 +1213,11 @@ class SocketClient {
   /** Change a token's economy by hand (a chip tapped back). */
   setEconomy(data: EconomySetRequest): Promise<EconomyAck> {
     return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Hide: a token's Dexterity (Stealth) check, rolled on the server, secret, its total kept there. */
+  rollStealth(data: { tokenId: string; mode?: 'advantage' | 'disadvantage' }): Promise<{ ok: true; tokenId: string; total: number; rollId: string } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; tokenId: string; total: number; rollId: string }>('stealth.roll', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
@@ -1587,6 +1625,16 @@ class SocketClient {
   /** GM: Knock on a door; the door itself comes as `wall:updated`. */
   knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
     return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who would notice a secret door in passing. */
+  noticeDoor(mapId: string, wallId: string): Promise<DoorNoticeAck> {
+    return this.askFor<DoorNoticeAck>('door.notice', { mapId, wallId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: a creature came near a secret door it notices, or may notice. */
+  onDoorNoticed(callback: EventCallback<DoorNoticedEvent>) {
+    this.addListener('door.noticed', callback);
   }
 
   /** GM: a card was answered, here or on another DM page: close it. */

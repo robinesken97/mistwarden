@@ -88,6 +88,8 @@ export function useMovePath(
   counted = true,
   /** The squares where a foot costs more (Plant Growth: utils/areaGeometry.ts areaMovementCosts), as the server counts them. */
   costly: ReadonlyMap<string, number> = NO_COSTS,
+  /** The tokens whose move takes a grappled creature along at half their speed (map/grapples.ts). */
+  halved: ReadonlySet<string> = NO_CELLS,
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -99,7 +101,9 @@ export function useMovePath(
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
   const difficult = useMemo(() => new Set([...difficultCellSet(cells), ...areaCells]), [cells, areaCells]);
-  const feetPerSquare = map?.feetPerSquare || 5;
+  // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
+  const dragging = !!moved && !!token && halved.has(token.id);
+  const feetPerSquare = (map?.feetPerSquare || 5) * (dragging ? 2 : 1);
   const diagonalRule = map?.diagonalRule === 'alternating' ? 'alternating' : 'flat';
   const movedFt = moved?.movedFt ?? 0;
   const budgetFt = moved?.budgetFt ?? null;

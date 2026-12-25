@@ -114,6 +114,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { useGameStore } from '@/stores/gameStore';
 
@@ -402,8 +403,8 @@ describe('a right-click', () => {
 
       fireEvent.contextMenu(surface(), at(0, 19));
 
-      expect(screen.getByText('Hide from Players')).toBeInTheDocument();
-      expect(screen.getByText('Obscure Identity')).toBeInTheDocument();
+      expect(menuRow('Hide from Players')).toBeInTheDocument();
+      expect(menuRow('Obscure Identity')).toBeInTheDocument();
     },
   );
 });
@@ -418,7 +419,7 @@ describe('the bar beside the selected token', () => {
     click(at(0, 19));
     const bar = screen.getByRole('toolbar', { name: 'Anything actions' });
     expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(
-      ['Roll...', 'Edit Token', 'Hide from Players', 'Remove from Map', 'More actions'],
+      ['Roll', 'Edit Token', 'Hide from Players', 'Remove from Map', 'More actions'],
     );
 
     // A key on the map, as after a click on it: its focus stop has the keyboard.
@@ -430,7 +431,7 @@ describe('the bar beside the selected token', () => {
 
     // More opens the whole menu, and the bar steps aside for it.
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Anything actions' })).getByRole('button', { name: 'More actions' }));
-    expect(screen.getByText('Duplicate Token')).toBeInTheDocument();
+    expect(menuRow('Duplicate')).toBeInTheDocument();
     expect(screen.queryByRole('toolbar', { name: 'Anything actions' })).toBeNull();
   });
 });

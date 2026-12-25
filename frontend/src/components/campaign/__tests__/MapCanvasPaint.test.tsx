@@ -2043,7 +2043,7 @@ describe('Paint owns the map', () => {
   it('opens no menu on a right-click, where one opens without it', async () => {
     await showMap(mapWith({ tokens: [token('goblin', 2, 15)] }));
     act(() => { useGameStore.getState().setTokens([token('goblin', 2, 15)], 'map-a'); });
-    const menus = () => document.querySelectorAll('div.fixed.z-50.glass-panel');
+    const menus = () => document.querySelectorAll('div.fixed.z-50.rounded-xl');
     fireEvent.contextMenu(input(), square(2, 15));
     expect(menus()).toHaveLength(1);
     press('Escape');

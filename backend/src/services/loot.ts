@@ -12,6 +12,8 @@ import { prisma } from '../config/database';
 import { COINS } from '../validators/randomTables';
 import type { GiveLoot } from '../validators/loot';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+import { withItemEffects } from '../utils/rules/effects/resync';
+import { mappingRows } from './featureMappings';
 import { entriesTakenFor } from './itemCurses';
 import { addPlanned, changeInventoryIn, characterRefusal, cursedAsIs, outcome, plannedGift, Refused, type Plan, type Refusal } from './itemGive';
 import { srdCurse } from './srdCurses';
@@ -29,6 +31,7 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
     const name = names.get(characterId);
     return { status, body: { ...body, message: name ? `${name}: ${body.message}` : body.message, characterId } };
   };
+  const mappings = await mappingRows();
   const plans = new Map<string, Planned[]>();
   // The same gift to several characters is planned once.
   const planOf = new Map<string, Awaited<ReturnType<typeof plannedGift>>>();
@@ -61,7 +64,7 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
           for (const item of plans.get(characterId)!) {
             if ('free' in item) {
               const { name, quantity, value } = item.free;
-              inventory.push({ name, quantity, ...(value !== undefined && { value }) });
+              inventory.push(withItemEffects({ name, quantity, ...(value !== undefined && { value }) }, mappings));
               added.get(characterId)!.push(inventory.at(-1));
               continue;
             }

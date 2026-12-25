@@ -57,7 +57,7 @@ describe('the DM\'s trigger card', () => {
     expect(screen.getAllByRole('region', { name: 'Trigger Glyph of Warding' })).toHaveLength(1);
     expect(screen.getByText('Brann')).toBeTruthy();
     expect(screen.getByText('Hidden')).toBeTruthy();
-    expect(screen.getByText('DC 14 DEX')).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.textContent === 'DC 14 DEX')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(socket.resolveTrigger).toHaveBeenCalledWith({ id: 'c1', choice: 'skip' });
     send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'skip' });
@@ -149,6 +149,14 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     send('trigger.resolved', { id: event.id, areaId: 'a1', mapId: 'm1', choice: 'resolve', ...(attacks && { attacks }) });
   };
   const rows = () => screen.getAllByRole('listitem');
+
+  it('says of a stored spell\'s area that a spell dealt it, so that its defenses are met as a spell\'s', async () => {
+    const goblin = { tokenId: 'goblin', characterId: undefined };
+    resolve({ ...darts, attack: undefined, extra: undefined, spellId: 'spell-1', tokenId: 'goblin', tokenName: 'Goblin', characterId: undefined, dice: '1d6', damageType: 'fire' });
+    send('area.damage', hit([3, 4], goblin));
+    await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+    expect(socket.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'goblin', spell: true }));
+  });
 
   it('has a row per attack roll, the miss with nothing to apply, and deals each hit once', async () => {
     const goblin = { tokenId: 'goblin', characterId: undefined };

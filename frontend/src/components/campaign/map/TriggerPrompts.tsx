@@ -69,14 +69,14 @@ const acts = (fired: TriggerFiredEvent): boolean => !fired.storedSpell && (fired
 // ── What a resolved card can still apply ──
 
 /** One press of Apply: one hit whole, its amounts by type. */
-export interface Share { key: string; outcome: AreaDamageEvent; parts: Array<{ amount: number; type: DamageType | null }> }
+export interface Share { key: string; outcome: AreaDamageEvent; parts: Array<{ amount: number; type: DamageType | null }>; /** A spell's area dealt it. */ spell?: boolean }
 
 /** What an outcome leaves to apply; none where the server applied it, the DM rolls by hand, or nothing came through. */
-function shareOf(outcome: AreaDamageEvent | undefined, key: string): Share | undefined {
+function shareOf(outcome: AreaDamageEvent | undefined, key: string, spell = false): Share | undefined {
   if (!outcome || outcome.mode !== 'suggest' || outcome.applied || !((outcome.amount ?? 0) > 0)) return undefined;
   const byType = new Map<DamageType | null, number>();
   for (const p of outcome.parts ?? [{ type: outcome.damageType, amount: outcome.amount }]) if (p.amount) byType.set(p.type, (byType.get(p.type) ?? 0) + p.amount);
-  return { key, outcome, parts: [...byType].map(([type, amount]) => ({ type, amount })) };
+  return { key, outcome, parts: [...byType].map(([type, amount]) => ({ type, amount })), ...(spell && { spell }) };
 }
 
 /** `sending`, then `applied`; `unsure` where no answer came, so the change may have been made and is not offered again. */
@@ -96,13 +96,13 @@ type Dealing = ReturnType<typeof useDealing>;
 function useDealing({ states, setStates, taken }: Dealt) {
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
-  const apply = async ({ key, outcome, parts }: Share): Promise<boolean> => {
+  const apply = async ({ key, outcome, parts, spell }: Share): Promise<boolean> => {
     if (!socket || taken.current.has(key)) return false;
     // Nothing was sent, so nothing was made: it stays on offer.
     if (!socket.isConnected()) { showToast('Not connected to server', 'error'); return false; }
     taken.current.add(key);
     setStates((s) => ({ ...s, [key]: 'sending' }));
-    const made = { magical: outcome.magical !== false, ...(outcome.attack === false && { attack: false }) };
+    const made = { magical: outcome.magical !== false, ...(outcome.attack === false && { attack: false }), ...(spell && { spell }) };
     const typed = parts.map((p) => ({ amount: p.amount, ...(p.type && { type: p.type }) }));
     const answer: { ok: true } | { ok: false; error: string; local?: true } = outcome.characterId
       ? await socket.changeCharacterHp({ characterId: outcome.characterId, ...(typed.length > 1 ? { parts: typed } : { delta: -typed[0].amount, ...(typed[0].type && { damageType: typed[0].type }) }), ...made, ...(outcome.critical && { critical: true }) })
@@ -126,7 +126,7 @@ function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
   const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(save.ability)];
   const rolled = save.total !== undefined && save.total !== null;
   const parts = [
-    save.dc !== null ? <DcPart dc={save.dc} ability={ability} /> : <AbilityWord ability={ability} />,
+    save.dc !== null ? <DcPart save dc={save.dc} ability={ability} /> : <AbilityWord ability={ability} />,
     rolled && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total}</span>,
     rolled && <span className={cn('font-bold', save.passed ? 'text-success-ink' : 'text-danger-ink')}>{save.passed ? 'Success' : 'Fail'}</span>,
   ].filter(Boolean);
@@ -168,7 +168,7 @@ function trapRows({ fired, attacks, outcomes }: TriggerCardState): TrapRow[] {
         : take((o) => o.tokenId === attack.tokenId && !!o.critical === (attack.face === 20)) ?? take((o) => o.tokenId === attack.tokenId),
     }))
     : fired.attack ? [] : [{ key: `${fired.id}:d`, name: fired.tokenName, outcome: left[0] }];
-  return rows.map((row) => ({ ...row, share: shareOf(row.outcome, row.key) }));
+  return rows.map((row) => ({ ...row, share: shareOf(row.outcome, row.key, !!fired.spellId) }));
 }
 
 const Amount = ({ amount, type }: { amount: ReactNode; type: DamageType | null }) => (
@@ -277,7 +277,7 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
   if (card.resolved) {
     if (fired.attack || fired.extra || fired.fallFt || fired.conditionAlways || (!fired.dice && fired.condition)) return <TrapOutcome card={card} title={title} gone={gone} dealing={dealing} onClose={onClose} />;
     // Suggest: the damage waits for the DM, dealt with its type as any typed hit is (the target's defenses act on it).
-    const share = outcome && shareOf(outcome, `${fired.id}:d`);
+    const share = outcome && shareOf(outcome, `${fired.id}:d`, !!fired.spellId);
     const toApply = share ? outcome!.amount! : null;
     const state = states[`${fired.id}:d`];
     const apply = () => { if (share) void applyShare(share).then((done) => { if (done) onClose(); }); };

@@ -100,8 +100,7 @@ const extraD20 = (socket: ClientSocket, extra: Record<string, unknown> = {}) =>
   roll(socket, { extraD20: { characterId: fighterId, featureIndex: 2, featureName: 'Second Chance' }, ...extra });
 
 /**
- * Math.random giving these values first, then as always; the dice parser rolls by it. The server checks an expression
- * by rolling it once (parseDiceExpression), so the first die or dice of each call are that check's.
+ * Math.random giving these values first, then as always; the dice parser rolls by it (its trial of an expression does not).
  */
 function diceShow(...values: number[]) {
   const real = Math.random;
@@ -370,7 +369,7 @@ describe('spending a use for an extra d20', () => {
 describe('reroll rules in a roll', () => {
   it('roll a natural 1 on the d20 again once, and name it in the purpose and the breakdown', async () => {
     const socket = await connect(fighterOwner);
-    diceShow(0.3, 0, 0.5);
+    diceShow(0, 0.5);
     const heard = waitForEvent<{ result: number; purpose: string; breakdown: { rolls: Array<{ results?: number[]; rerolls?: unknown[] }> } }>(socket, 'dice.rolled');
     expect((await roll(socket, { characterId: fighterId })).ok).toBe(true);
     const rolled = await heard;
@@ -383,13 +382,13 @@ describe('reroll rules in a roll', () => {
   it('roll 1s and 2s on a weapon\'s damage dice again, and not on damage that is no weapon\'s', async () => {
     const socket = await connect(fighterOwner);
     type Rolled = { purpose: string; breakdown: { rolls: Array<{ results?: number[]; rerolls?: unknown[] }> } };
-    diceShow(0.3, 0.3, 0, 0.95, 0.5);
+    diceShow(0, 0.95, 0.5);
     let heard = waitForEvent<Rolled>(socket, 'dice.rolled');
     expect((await roll(socket, { characterId: fighterId, kind: 'damage', weapon: true, expression: '2d6+3', purpose: 'Greatsword Damage' })).ok).toBe(true);
     let rolled = await heard;
     expect(rolled.breakdown.rolls[0].results).toEqual([6, 4]);
     expect(rolled.purpose).toBe('Greatsword Damage (Great Weapon Fighting: 1 → 6)');
-    diceShow(0.3, 0, 0.95);
+    diceShow(0, 0.95);
     heard = waitForEvent<Rolled>(socket, 'dice.rolled');
     expect((await roll(socket, { characterId: fighterId, kind: 'damage', expression: '1d6', purpose: 'Fire Damage' })).ok).toBe(true);
     rolled = await heard;
@@ -399,8 +398,8 @@ describe('reroll rules in a roll', () => {
 
   it('keep to the weapon\'s own dice, never a rider\'s', async () => {
     const socket = await connect(fighterOwner);
-    // The check rolls both terms once (three dice), then the sword's 4 and 5 and the rider's 1.
-    diceShow(0.3, 0.3, 0.3, 0.6, 0.7, 0);
+    // The sword's 4 and 5 and the rider's 1.
+    diceShow(0.6, 0.7, 0);
     const heard = waitForEvent<{ breakdown: { rolls: Array<{ results?: number[]; rerolls?: unknown[] }> } }>(socket, 'dice.rolled');
     const damageParts = [{ expression: '2d6', type: 'slashing' }, { expression: '1d8', type: 'radiant' }];
     expect((await roll(socket, { characterId: fighterId, kind: 'damage', weapon: true, expression: '2d6+1d8', damageParts, purpose: 'Greatsword Damage' })).ok).toBe(true);
@@ -416,7 +415,7 @@ describe('reroll rules in a roll', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
     const socket = await connect(gm);
     const rolled = async (from: ClientSocket, more: Record<string, unknown> = {}) => {
-      diceShow(0.3, 0, 0.5);
+      diceShow(0, 0.5);
       const heard = waitForEvent<Rolled>(from, 'dice.rolled');
       expect((await roll(from, { kind: 'save', purpose: 'Dexterity Save', tokenId: token.id, mapId: map.id, ...more })).ok).toBe(true);
       const answer = await heard;
@@ -450,7 +449,7 @@ describe('reroll rules in a roll', () => {
   it('do not stop the GM\'s roll from a sheet whose owner left the table', async () => {
     const gone = await prisma.character.create({ data: { userId: (await createTestUser({ displayName: 'Gone' }).then((u) => (userIds.push(u.id), u))).id, campaignId, name: 'Wren', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet()) } });
     const socket = await connect(gm);
-    diceShow(0.3, 0, 0.5);
+    diceShow(0, 0.5);
     const heard = waitForEvent<{ breakdown: { rolls: Array<{ results?: number[] }> } }>(socket, 'dice.rolled');
     expect((await roll(socket, { characterId: gone.id })).ok).toBe(true);
     expect((await heard).breakdown.rolls[0].results).toEqual([1]);

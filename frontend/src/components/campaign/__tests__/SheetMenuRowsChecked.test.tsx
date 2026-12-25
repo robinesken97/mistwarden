@@ -15,6 +15,18 @@ it('says which command of a sheet is switched on', () => {
   expect(screen.getByRole('button', { name: 'Delete' })).not.toHaveAttribute('aria-pressed');
 });
 
+it('writes a map menu in ink, only its danger entry in red', () => {
+  render(<SheetMenuRows calm onClose={vi.fn()} items={[
+    { kind: 'command', id: 'a', label: 'Roll', run: vi.fn() },
+    { kind: 'command', id: 'b', label: 'Remove from Map', tone: 'danger', run: vi.fn() },
+  ]} />);
+  const roll = screen.getByRole('button', { name: 'Roll' }).classList;
+  expect([...roll].filter((c) => /^text-(ink|stone-gray)/.test(c))).toEqual(['text-ink']);
+  expect(screen.getByRole('button', { name: 'Remove from Map' })).toHaveClass('text-danger-ink');
+  // 44 px, not the plain sheet's 52.
+  expect(screen.getByRole('button', { name: 'Roll' })).not.toHaveClass('min-h-13');
+});
+
 it('shows why a confirm was refused, without a list too', () => {
   render(<ConfirmDialog isOpen title="Reset MFA" message="Reset it?" problem="The server refused." onConfirm={vi.fn()} onCancel={vi.fn()} />);
   expect(screen.getByRole('alert')).toHaveTextContent('The server refused.');

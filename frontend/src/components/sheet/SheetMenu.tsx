@@ -48,7 +48,7 @@ const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-l
 
 /** The menu's groups; an empty one is left out. */
 function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [] }: Props): Entry[][] {
-  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
+  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
   const { data } = core;
   // In a form only Notes, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
   const own = !core.held;
@@ -62,6 +62,8 @@ function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [] }: Pro
   const changes: Entry[] = !own ? [] : [
     ...(onLevelUp ? [{ label: 'Level up', disabled: levelUpDisabled, sub: levelUpDisabled && levelUpHint ? `${levelUpHint.replace(/\.$/, '')}.` : undefined, run: onLevelUp }] : []),
     ...(onUndoLevelUp && data.levelUps?.length ? [{ label: 'Undo level-up', run: onUndoLevelUp }] : []),
+    // Whoever may save the sheet: its owner and the GM.
+    ...(onChoicesChanged ? [{ label: 'Update features', run: () => onWindow('features') }] : []),
     ...(live?.awardXp && advancement === 'xp' ? [{ label: 'Add XP', value: xpText(data.experiencePoints ?? 0), run: () => onWindow('xp') }] : []),
     ...give,
   ];

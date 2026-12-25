@@ -21,9 +21,9 @@ const rows = (items: MenuItem[]) => items.map((i) => {
 
 describe("the DM's door menu", () => {
   it.each([
-    ['door-closed', ['heading: 🚪 Closed Door', 'command: Open Door (brand)', 'command: Lock Door']],
-    ['door-open', ['heading: 🚪 Open Door', 'command: Close Door (brand)', 'command: Lock Door']],
-    ['door-locked', ['heading: 🔒 Locked Door', 'command: Unlock Door (brand)', 'command: Knock (brand)']],
+    ['door-closed', ['heading: Closed Door', 'command: Open Door', 'command: Lock Door']],
+    ['door-open', ['heading: Open Door', 'command: Close Door', 'command: Lock Door']],
+    ['door-locked', ['heading: Locked Door', 'command: Unlock Door', 'command: Knock']],
   ] as const)('on a door that is %s', (type, expected) => {
     expect(rows(doorMenuItems(door(type), { role: CampaignRole.GM, actions: { setType: vi.fn(), knock: vi.fn() } }))).toEqual(expected);
   });
@@ -32,9 +32,9 @@ describe("the DM's door menu", () => {
 describe("anyone else's door menu", () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: opening and closing, and a line at a locked door', (role) => {
     const ctx = { role, actions: { setType: vi.fn(), knock: vi.fn() } };
-    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: 🚪 Closed Door', 'command: Open Door (brand)']);
-    expect(rows(doorMenuItems(door('door-open'), ctx))).toEqual(['heading: 🚪 Open Door', 'command: Close Door (brand)']);
-    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: 🔒 Locked Door', 'text: This door is locked.']);
+    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: Closed Door', 'command: Open Door']);
+    expect(rows(doorMenuItems(door('door-open'), ctx))).toEqual(['heading: Open Door', 'command: Close Door']);
+    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: Locked Door', 'text: This door is locked.']);
   });
 });
 
@@ -86,5 +86,22 @@ describe('Knock', () => {
     if (item?.kind !== 'command') throw new Error('no Knock');
     item.run?.();
     expect(knock).toHaveBeenCalledWith(held);
+  });
+});
+
+describe('Who notices?', () => {
+  const secret = (type: WallType): WallSegment => ({ ...door(type), secret: true });
+  const has = (role: CampaignRole | null, wall: WallSegment) => doorMenuItems(wall, { role, actions: { setType: vi.fn(), knock: vi.fn(), notice: vi.fn() } }).some((i) => i.id === 'notice');
+
+  it('asks of a shut secret door, for the DM alone', () => {
+    const notice = vi.fn();
+    const item = doorMenuItems(secret('door-closed'), { role: CampaignRole.GM, actions: { setType: vi.fn(), knock: vi.fn(), notice } }).find((i) => i.id === 'notice');
+    if (item?.kind !== 'command') throw new Error('no Who notices?');
+    item.run?.();
+    expect(notice).toHaveBeenCalledWith(secret('door-closed'));
+    expect(has(CampaignRole.GM, secret('door-locked'))).toBe(true);
+    expect(has(CampaignRole.GM, secret('door-open'))).toBe(false);
+    expect(has(CampaignRole.GM, door('door-closed'))).toBe(false);
+    for (const role of [CampaignRole.PLAYER, CampaignRole.SPECTATOR, null]) expect(has(role, secret('door-closed'))).toBe(false);
   });
 });

@@ -386,3 +386,83 @@ describe('asking about an item', () => {
     await quiet;
   });
 });
+
+/** Effects on an item's row (services/itemEffects.ts, itemGive.ts, featureMappings.ts): the instance maps the Whisper Key and a belt. */
+describe('the effects of an item', () => {
+  const KEY = `Whisper Key ${run}`;
+  const BELT = `Mist belt ${run}`;
+  const effects = (name: string, amount = 1) => [{ name, source: { kind: 'item', name }, modifiers: [{ kind: 'bonus', target: 'save.all', amount }] }];
+  const map = (name: string) => prisma.featureMapping.create({ data: { kind: 'item', owner: '*', name: name.toLowerCase(), mapping: toJson({ effects: effects(name) }) } });
+  const unmap = () => prisma.featureMapping.deleteMany({ where: { kind: 'item', name: { in: [KEY.toLowerCase(), BELT.toLowerCase()] } } });
+  const sync = () => player.agent.post(`/api/characters/${heroId}/feature-sync`).send({});
+  const save = (data: Row) => player.agent.put(`/api/characters/${heroId}`).send({ data });
+
+  beforeEach(async () => { await unmap(); await map(KEY); await map(BELT); });
+  afterAll(unmap);
+
+  it('come with a gift, alone or in loot, from the instance\'s mapping', async () => {
+    expect((await give({ itemId: hiddenId })).status).toBe(200);
+    const loot = await gm.agent.post(`/api/campaigns/${campaignId}/loot/give`).send({ requestId: randomUUID(), gives: [{ characterId: heroId, items: [{ name: BELT }] }] });
+    expect(loot.status).toBe(200);
+    expect(await inventoryNow()).toEqual([expect.objectContaining({ name: KEY, effects: effects(KEY) }), { name: BELT, quantity: 1, effects: effects(BELT) }]);
+  });
+
+  it('come with a row a player adds, and stay through a save that does not know of them until one takes them off', async () => {
+    expect((await save(sheet([{ name: BELT }, { name: 'Rope' }]))).status).toBe(200);
+    expect(await inventoryNow()).toEqual([{ name: BELT, effects: effects(BELT) }, { name: 'Rope' }]);
+    // Edited at another place, without the field.
+    expect((await save(sheet([{ name: 'Rope' }, { name: BELT, equipped: true }]))).status).toBe(200);
+    expect(await inventoryNow()).toEqual([{ name: 'Rope' }, { name: BELT, equipped: true, effects: effects(BELT) }]);
+    expect((await save(sheet([{ name: BELT, effects: [] }]))).status).toBe(200);
+    expect(await inventoryNow()).toEqual([{ name: BELT, effects: [] }]);
+  });
+
+  it('of two rows of one name each keeps its own', async () => {
+    await setSheet([{ name: BELT, effects: effects(BELT, 2) }, { name: BELT }]);
+    expect((await save(sheet([{ name: BELT, notes: 'a' }, { name: BELT, notes: 'b' }]))).status).toBe(200);
+    expect(await inventoryNow()).toEqual([{ name: BELT, notes: 'a', effects: effects(BELT, 2) }, { name: BELT, notes: 'b' }]);
+  });
+
+  it('are checked as a feature\'s are', async () => {
+    const refused = [{ ...effects('X')[0], source: { kind: 'area', name: 'X' } }];
+    for (const data of [sheet([{ name: 'X', effects: refused }]), sheet([], { featuresAndTraits: [{ name: 'X', description: '', effects: refused }] })]) expect((await save(data)).status).toBe(400);
+  });
+
+  it('go out with an exported sheet and come back with it', async () => {
+    await setSheet([{ name: 'Old lamp', effects: effects('Lamp', 2) }]);
+    const { data } = (await player.agent.get(`/api/characters/${heroId}`)).body.character;
+    const back = await player.agent.post('/api/characters').send({ name: 'Again', gameSystem: 'FIFTH_EDITION', data });
+    expect(back.status).toBe(201);
+    expect(back.body.character.data.inventory).toEqual([{ name: 'Old lamp', effects: effects('Lamp', 2) }]);
+  });
+
+  it('a re-sync fills a row that has none and overwrites none', async () => {
+    await setSheet([{ name: BELT }, { name: BELT, effects: effects(BELT, 3) }]);
+    expect((await sync()).body.changes).toEqual([{ item: true, index: 0, feature: BELT, key: 'effects', after: effects(BELT) }]);
+    expect(await inventoryNow()).toEqual([{ name: BELT, effects: effects(BELT) }, { name: BELT, effects: effects(BELT, 3) }]);
+    expect((await sync()).body.changes).toEqual([]);
+  });
+
+  it('of an item its player does not know are on no row until it is identified', async () => {
+    const res = await give({ itemId: hiddenId, unidentified: { name: SLIM } });
+    expect(res.body.secret).toMatchObject({ notCounted: ['effects not counted'], trueRow: { effects: effects(KEY) } });
+    expect((await inventoryNow())[0]).not.toHaveProperty('effects');
+    expect((await sync()).body.changes).toEqual([]);
+    expect((await save(sheet(await inventoryNow()))).status).toBe(200);
+    expect((await inventoryNow())[0]).not.toHaveProperty('effects');
+    expect((await identify(res.body.secret.id, { how: 'dm', inventoryIndex: 0, expectedName: SLIM })).status).toBe(200);
+    expect((await inventoryNow())[0]).toMatchObject({ name: KEY, effects: effects(KEY) });
+  });
+
+  it('leave the sheet with a row made unidentified, and come at Identify where the mapping is newer than the gift', async () => {
+    await setSheet([{ name: BELT, quantity: 1, effects: effects(BELT, 2) }]);
+    const hide = (name: string) => give({ inventoryIndex: 0, expectedName: BELT, unidentified: { name } });
+    expect((await hide(SLIM)).status).toBe(200);
+    expect((await inventoryNow())[0]).not.toHaveProperty('effects');
+    await setSheet([{ name: BELT, quantity: 1 }]);
+    await prisma.itemSecret.deleteMany({ where: { characterId: heroId } });
+    const hidden = await hide(SLIM);
+    expect((await identify(hidden.body.secret.id, { how: 'dm', inventoryIndex: 0, expectedName: SLIM })).status).toBe(200);
+    expect((await inventoryNow())[0]).toMatchObject({ name: BELT, effects: effects(BELT) });
+  });
+});

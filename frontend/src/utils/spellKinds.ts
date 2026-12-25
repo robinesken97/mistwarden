@@ -15,6 +15,15 @@ export const KIND_RING: Readonly<Record<RingKind, string>> = {
   concentration: 'rgb(var(--rgb-ring-concentration))',
 };
 
+/** A row's 40 px ring by kind, as the sheet draws it (SheetRow): coloured ring, ink glyph, no fill. */
+export const RING_TONE: Readonly< Record<RingKind, string>> = {
+  // Green and red say it: the glyph is ink, a damage type's own colour included.
+  helps: 'border-ring-help text-ink [&>*]:text-ink!',
+  harms: 'border-ring-harm text-ink [&>*]:text-ink!',
+  plain: 'border-ring-plain text-ink',
+  concentration: 'border-spirit-ink text-spirit-ink',
+};
+
 export const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');
 
 // Every SRD 5.1 spell by name, since most rows and the log know nothing but

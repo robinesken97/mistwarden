@@ -1773,6 +1773,8 @@ export interface TokenMoveEndEvent {
   with?: Array<{ tokenId: string; x: number; y: number }>;
   /** The DM's, after `token.move.refused`: past the creature's speed, and not counted. */
   placeAnyway?: true;
+  /** The creatures this token grapples and takes along (map/grapples.ts): each ends beside it, at half its speed. At most 8. */
+  drag?: string[];
 }
 
 /** `token.move.refused`: the DM's own drop, past the speed of the creature whose turn it is, put back; sent again with `placeAnyway` it stands. */
@@ -2354,14 +2356,18 @@ export interface MapPingedBroadcast {
 // User Preferences (per-user theme + font)
 // ============================================
 
+/** A custom theme's picks (#RRGGBB): only the primary is needed (utils/themeLadder.ts); `scheme` while no background decides light or dark. */
+export type CustomThemeColors = {
+  primary: string;
+  accent?: string;
+  background?: string;
+  text?: string;
+  scheme?: 'light' | 'dark';
+};
+
 export interface UserPreferences {
   themeId?: string;
-  customThemeColors?: {
-    primary: string;
-    accent: string;
-    background: string;
-    text: string;
-  } | null;
+  customThemeColors?: CustomThemeColors | null;
   fontId?: string;
 }
 

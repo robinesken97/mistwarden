@@ -31,18 +31,22 @@ export interface SpellHealInput extends SpellHealingInput {
   mods: readonly SourcedModifier[];
   school?: string | null;
   classes?: readonly string[] | null;
+  /** The caster's sheet, for a modifier's formula. */
+  data?: unknown;
+  /** The caster is shown the creature healed as down (0 hit points). */
+  targetDown?: boolean;
 }
 
 const signed = (n: number) => `${n < 0 ? '-' : '+'}${Math.abs(n)}`;
 
 /** The roll a cast of a healing spell makes, or null for a spell that heals nothing. */
-export function spellHeal({ abilityMod, mods, school, classes, ...healing }: SpellHealInput): SpellHeal | null {
+export function spellHeal({ abilityMod, mods, school, classes, data, targetDown, ...healing }: SpellHealInput): SpellHeal | null {
   const base = spellHealing(healing);
   if (!base) return null;
   const facts = { level: healing.slotLevel ?? healing.spellLevel, school, classes };
-  const terms = spellHealTerms(mods, facts, 'target');
-  const maximizedBy = /\d+d\d+/.test(base.expression) ? maximizesHealing(mods) : undefined;
+  const terms = spellHealTerms(mods, facts, 'target', data);
+  const maximizedBy = /\d+d\d+/.test(base.expression) ? maximizesHealing(mods, targetDown) : undefined;
   const mod = base.addsAbilityMod ? abilityMod : 0;
   const expression = [maximizedBy ? maximizeDice(base.expression) : base.expression, ...(mod ? [signed(mod)] : []), ...terms.map((t) => signed(t.amount))].join('');
-  return { expression, terms, abilityMod: mod, ...(maximizedBy ? { maximizedBy } : {}), selfTerms: spellHealTerms(mods, facts, 'caster') };
+  return { expression, terms, abilityMod: mod, ...(maximizedBy ? { maximizedBy } : {}), selfTerms: spellHealTerms(mods, facts, 'caster', data) };
 }

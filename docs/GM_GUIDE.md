@@ -111,7 +111,7 @@ When a player accepts, they'll choose which of their characters to bring. Once t
 
 The **Party** tab's **Campaign Roster** shows all players currently in your campaign along with their assigned characters. It is a quick reference during sessions for names, character names and party composition — and it is also how you get a player's character onto the map.
 
-**Moving a token to another map.** Switching maps offers to bring tokens along, a token's right-click menu offers **Move to Map…**, and in the Token Manager the map icon (**Move to another map**) opens **Move to which map?**. A token that moves keeps everything about it: its type, who controls it, its darkvision, hit points, conditions, notes and stat block.
+**Moving a token to another map.** Switching maps offers to bring tokens along, a token's right-click menu offers **Move to Map**, and in the Token Manager the map icon (**Move to another map**) opens **Move to which map?**. A token that moves keeps everything about it: its type, who controls it, its darkvision, hit points, conditions, notes and stat block.
 
 **Placing a character.** Drag any character from the roster onto the canvas, or right-click it and choose **Add to Map**, which drops it in the centre of the current map. On a touch screen, drag it by the grip at the start of its row, or press and hold the row for the menu. Either works whether or not the character has a token picture: one without a picture is drawn as a coloured circle with its initial, the same as a creature with no art. The token is created as a **player** token, controlled by whoever owns the character while they are a player, so they can move it themselves; a character of your own, or one a spectator owns, is placed with no controller, so you move it. Only the controller can, and the map is drawn from the controller's point of view; change it any time in **Edit Token → Controlled By**.
 
@@ -130,7 +130,7 @@ campaign to a co-DM, you are stepping back but the group plays on, or you want
 someone else to narrate while you play a character for a session.
 
 Open **Campaign Settings → Members** and click the **crown** next to whoever
-should take over. You will be asked to confirm, because it takes effect at once.
+should take over, or choose **Make DM** in their menu in the **Party** tab. You will be asked to confirm, because it takes effect at once.
 
 What happens:
 
@@ -392,7 +392,7 @@ While you prepare a map:
 |---|---|
 | The table's map | Your players keep playing on it. Their token moves, pings and drawings are not shown on your screen; **Back to the table** loads the table's map again, as it is by then |
 | **As player** | Dimmed, and its tooltip says it is off while you prepare. Your players have never seen this map, so there is nothing to preview. After **Back to the table** it is offered again, and starts off |
-| Rolls from its tokens | A roll from a token's **Roll...**, from its sheet, or from its row in the initiative tracker goes to you alone, as a secret roll, so the creature's name never reaches the log |
+| Rolls from its tokens | A roll from a token's **Roll**, from its sheet, or from its row in the initiative tracker goes to you alone, as a secret roll, so the creature's name never reaches the log |
 | The initiative tracker | Shows the table's fight. **Add Combatant** lists the tokens of the map you are preparing; your players are not sent a combatant you add there until the table comes to that map |
 | The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit Layer** (opening it, its style, who is in the realm), **Atmosphere**, the time of day and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
 | Reloading the page | Brings you back to the map you were preparing, in that tab only. Another tab of yours stays on the table's map, unless you made it by duplicating this one, which copies what it was showing |
@@ -482,7 +482,7 @@ Tokens aren't automatically placed on the map. Where they come from depends on w
 
 Everything except a character dragged from the roster lands in the middle of the current map. Move it where it belongs the way you move any token: **press** the mouse button on it, move the pointer to the square with the button held, and **let go** to put it down; a click without moving only selects it. While you carry it, right-click, press **Esc**, or move the pointer off the map, to put the token back where it was. While you carry one, the bottom left of the map shows how far it has come from its square, such as "Carried 15 ft (3 sq)", measured as the ruler measures (the player guide's [Moving Your Token](PLAYER_GUIDE.md#moving-your-token) has it in full); in Player Preview it shows only for a token the preview draws. You can move any token at any time, a paused or ended session included. On a touch screen, put your finger on a token and slide it to the square (a tap only selects it), as the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen) describes; with a wall, fog or light tool or **Draw** up, your finger goes to the tool instead.
 
-A selected token gets a small bar of buttons over it (under it near the map's top edge): **Stat block** for a creature, **Roll...**, **Edit Token** (hit points, conditions and the rest), **Hide from Players** or **Reveal to Players**, **Remove from Map**, and **⋯** for the rest of its menu. `H` hides or reveals the selected token too.
+A selected token gets a small bar of buttons over it (under it near the map's top edge): **Stat block** for a creature, **Roll**, **Edit Token** (hit points, conditions and the rest), **Hide from Players** or **Reveal to Players**, **Remove from Map**, and **⋯** for the rest of its menu. `H` hides or reveals the selected token too.
 
 Clicking a token selects it, with a dashed light-blue ring, and right-clicking a token selects the one whose menu opens. A click on empty ground clears the selection; dragging the map leaves it alone. While a wall, fog or light tool, **Draw**, the ruler or the area template is up, or **Ping** is pressed, a click goes to that tool, so the selection stays as it was. Switching maps starts with nothing selected.
 
@@ -506,14 +506,14 @@ Choose the display mode in the Token Manager's **Add Token** section when you pl
 
 ### Editing Tokens During Play
 
-Right-click any token on the map and choose **Edit Token**, or click the pencil beside it in the Token Roster, to open the quick editor. It opens for player, NPC and object tokens; the HP, stat block and disposition sections are shown for NPCs. From here you can:
+Right-click any token on the map and choose **Edit**, or click the pencil beside it in the Token Roster, to open the quick editor. It opens for player, NPC and object tokens; the HP, stat block and disposition sections are shown for NPCs. From here you can:
 
 - Update HP (current, max, and temporary). The minus buttons are damage and take temporary hit points first, and only what is left comes off the creature's hit points, as on a character's roster card; the plus buttons heal and never add temporary hit points
 - Rename the token
 - View and edit the stat block (for NPC tokens with creature template data). An edit is saved a moment after you stop typing, or straight away when you click out of the stat block, switch it back to **View** or close the editor
 - **Change the token image** — click the token avatar in the editor's header to open the image picker
 - **Save the image back to the creature template** — so future placements of that creature reuse the same image
-- **Hide from Players** or **Show to Players**, the same switch as the eye in the roster and as **Hide from Players** / **Reveal to Players** on the right-click menu
+- **Hide from Players** or **Show to Players**, the same switch as the eye in the roster and as **Players see → Hide from Players** on the right-click menu, checked while the token is hidden
 - **Obscure Identity** or **Reveal Identity**, the same switch as on the right-click menu, in the roster and in the Token Manager (see [Obscuring a Token's Identity](#obscuring-a-tokens-identity))
 - Set which way the token faces in **Facing**, in degrees clockwise (see [Turning a Token](#turning-a-token))
 - Apply or remove conditions. A 5E campaign is offered all fifteen 5E conditions, the same set the character sheet uses, and a Horror d100 campaign the sheet's four: Major Wound, Dying, Unconscious and Temporary Insanity. A token that carries a condition offered before 1.7.0 keeps it, shown as one you typed. Under the 5E conditions, an **Effects** group offers the states a spell, a class feature or an action leaves a creature in, which the rules do not count as conditions: **Baned**, **Blessed**, **Concentrating**, **Dodging**, **Hasted**, **Hunter's Mark**, **Raging** and **Slowed**. An effect goes on and comes off as a condition does. A token marked **Hexed** before 1.7.0 keeps it, shown as a condition of your own. In every game system you can also type a condition of your own, such as *Frightened 2* or *Marked*, and press Enter or **+** to add it; it can be up to 60 characters, and a token can carry up to 50 conditions and effects. At 50, the listed ones it doesn't carry and the **+** button are greyed out, with a note saying so, until you take one off. Typing a listed condition or effect adds the listed one, in any capitals and with a straight or a curly apostrophe, and one the token already has, spelled either way, is not added twice. Click a condition above the list to take it off. On a token linked to a player's character in a 5E or Horror d100 campaign, the listed conditions are the character sheet's: marking one ticks it on the sheet, taking one off unticks it there, and a box the player ticks on the sheet shows on every token of that character, on every map of the campaign, as soon as it is saved. **Exhausted** is the sheet's exhaustion level: marked on a sheet with none it sets level 1, taken off it sets 0. Effects and conditions you type stay on the token alone. A player controlling a token of someone else's character can't change the sheet's conditions there, only the token's own. Each one shows as a small amber badge above the token — a two-letter code, so **PA**ralyzed, **PO**isoned, **PE**trified and **PR**one stay distinguishable at a glance. The effects have codes of their own: **BA** Baned, **BS** Blessed, **CO** Concentrating, **DO** Dodging, **HA** Hasted, **HM** Hunter's Mark, **RG** Raging and **SL** Slowed. Past four, the rest collapse into a grey **+N** badge so the row never grows wider than the token. Anyone can hover a token, or select it with a click or a tap, and the card at the map's bottom left names its conditions in full, a typed one as you typed it, players included; you also see them written out under the token's name in the **Token Roster** — they can't act around a condition they can't identify
@@ -522,7 +522,7 @@ If a change cannot be saved, for example while the connection is down, a message
 
 ### Granting Temporary Hit Points
 
-Right-click a token (on a touch screen, press and hold it), or a character in the **Campaign Roster**, and choose **Temporary HP...**. Type how many, from 1 to 99,999, and press **Grant**.
+Right-click a token (on a touch screen, press and hold it), or a character in the **Campaign Roster**, and choose **Temporary HP** (**Temporary HP...** on a character in the roster). Type how many, from 1 to 99,999, and press **Grant**.
 
 Temporary hit points don't add together, in 5E or in Fantasy d20. When the creature already has some, the window offers **Keep N**, which leaves the ones it has, and **Take M**, which swaps them for the new ones. The rules let the creature decide, and whoever grants them chooses for it: you choose for the table's creatures, and for a player's character, so ask the player. With none, the new ones are given at once.
 
@@ -538,15 +538,15 @@ A Horror d100 sheet keeps no temporary hit points, since its rules give a charac
 
 A token can face any direction, to show which way a creature is looking or a cart is pointing:
 
-- **Right-click the token** and choose **Rotate Left** or **Rotate Right** to turn it 45 degrees. The menu stays open, so press again to keep turning.
+- **Right-click the token**, open **Rotate** and choose **Rotate Left** or **Rotate Right** to turn it 45 degrees. The menu stays open, so press again to keep turning.
 - **Select the token and press [ or ]** to turn it 45 degrees anticlockwise or clockwise, held or not.
 - **For an exact angle,** open **Edit Token** and type it in **Facing**, in degrees clockwise: 0 is the picture as uploaded, 90 a quarter turn to the right. A full turn wraps round, so 405 becomes 45.
 
-The token's picture turns, or its letter when it has no picture. Its rings, hit point bar and condition badges stay upright so they stay readable. Everyone at the table sees the turn at once. Quick turns are sent one after another, so the token ends facing the way it was turned last; a turn the server refuses goes back to the facing it last stored, with a message saying why. A player can turn a token they control the same way, from its right-click menu or with **[** and **]**, whenever they can move it; while the session is paused or has ended, as with moving, they can't. Players who don't control an obscured token see it facing straight up, since which way it faces could give it away. **Duplicate Token**, **Move to Map…** and a campaign export keep the facing; a token placed from a token template starts facing up.
+The token's picture turns, or its letter when it has no picture. Its rings, hit point bar and condition badges stay upright so they stay readable. Everyone at the table sees the turn at once. Quick turns are sent one after another, so the token ends facing the way it was turned last; a turn the server refuses goes back to the facing it last stored, with a message saying why. A player can turn a token they control the same way, from its right-click menu or with **[** and **]**, whenever they can move it; while the session is paused or has ended, as with moving, they can't. Players who don't control an obscured token see it facing straight up, since which way it faces could give it away. **Duplicate**, **Move to Map** and a campaign export keep the facing; a token placed from a token template starts facing up.
 
 #### Changing a Token's Image
 
-1. Right-click the token on the map and choose **Edit Token**
+1. Right-click the token on the map and choose **Edit**
 2. Click the token avatar (top-left of the editor) — a hover overlay with an image icon appears
 3. The **Image Picker** opens, showing the token images you have access to: platform-wide assets, your own uploads, and assets from campaigns you're a member of, newest first. Type in its search box to find one by part of its name or a whole tag, or press **Load more** under the pictures for older ones
 4. Select an image, or click **Upload** to upload a fresh asset
@@ -571,7 +571,7 @@ After setting a token's image, you can save it back to the creature template so 
 
 ### Token size
 
-Every token starts at 1 × 1, a library creature's too unless [Creature size](#creature-size) is on. To make one larger or smaller, select it and drag the dot at its bottom-right corner: it snaps to whole squares from 1 × 1 to 4 × 4, shows the new size beside it while you drag and keeps the token's top-left corner where it is. Or choose **Size** in its right-click menu (on a touch screen, press and hold it), after **Rotate Right**. A rider grows from its square, since moving it would move its mount. Players cannot resize tokens.
+Every token starts at 1 × 1, a library creature's too unless [Creature size](#creature-size) is on. To make one larger or smaller, select it and drag the dot at its bottom-right corner: it snaps to whole squares from 1 × 1 to 4 × 4, shows the new size beside it while you drag and keeps the token's top-left corner where it is. Or choose **Size** in its right-click menu (on a touch screen, press and hold it), under **Rotate**. A rider grows from its square, since moving it would move its mount. Players cannot resize tokens.
 
 ### Stat blocks during play
 
@@ -581,7 +581,7 @@ A creature whose stat block has the Shapechanger trait with named forms (a vampi
 
 ### Rolling for NPC Tokens
 
-Right-click an NPC token on the map (DM only) and choose **Roll...** to open the NPC roll picker. It surfaces every rollable option from the token's stat block:
+Right-click an NPC token on the map (DM only) and choose **Roll** to open the NPC roll picker. It surfaces every rollable option from the token's stat block:
 
 - **Ability checks** — STR, DEX, CON, INT, WIS, CHA (1d20 + ability modifier)
 - **Saving throws** — all six saves. A proficient save is marked ●, an expert one ◆
@@ -592,7 +592,7 @@ For d20 systems (5E, Fantasy d20) the picker also has a **Roll mode** list of **
 
 > **Rolling from a player's sheet.** You can roll from any player character's sheet, opened from the **Campaign Roster**, as its player can: a click rolls a stat, a right-click on an ability, a save, a skill or an attack (on a touch screen, press and hold it) offers **Normal**, **Advantage** and **Disadvantage** for that roll, and **Roll mode** in the sheet's header sets one of them for every such roll until you change it or close the sheet. It starts at **Normal** each time the sheet opens and is not saved. A Fantasy d20 sheet names them **Fortune** and **Misfortune**; a Horror d100 sheet has neither. The roll goes to the dice log under the character's name. See [Rolling from your sheet](PLAYER_GUIDE.md#rolling-from-your-sheet).
 
-> **Tokens linked to a player's character** are the exception. They roll from the character sheet rather than from a stat block, so their menu offers the sheet's own **Roll...** and a **View Character Sheet** entry instead of the NPC picker. Both used to be listed at once, which put two identical-looking **Roll...** entries on the same menu. Both are offered only while the character is in this campaign: a token keeps its character after the character leaves, and then offers neither. A sheet that cannot be loaded says why.
+> **Tokens linked to a player's character** are the exception. They roll from the character sheet rather than from a stat block, so their menu offers the sheet's own **Roll** and a **View Character Sheet** entry instead of the NPC picker. Both used to be listed at once, which put two identical-looking roll entries on the same menu. Both are offered only while the character is in this campaign: a token keeps its character after the character leaves, and then offers neither. A sheet that cannot be loaded says why.
 
 > **Spending a player's hit dice.** A 5E character's menu includes a **Hit Dice** section, and choosing one rolls a single die plus their Constitution and takes one off their pool — on *their* sheet, not a copy of it. That is deliberate, so you can cover a short rest for someone who isn't at the table, but it is a change to their character rather than just a roll. The hit points are not applied automatically; use the **+** on their roster card for the amount rolled.
 
@@ -622,31 +622,39 @@ Your players are told this plainly now. The secret-roll checkbox used to read "o
 
 **Clearing it.** Only you can, with **⋯** (**More**) at the top of the log, then **Clear roll history**, and confirming with **Clear history**. It takes the rolls out of the log for everyone, and they stay out when they reload. The rolls aren't destroyed — they're hidden from the log from that point on, so a dispute about what someone rolled an hour ago is still settleable from the database. Ending a session does *not* clear history; if you want a clean slate, clear it yourself.
 
-> **One exception.** While a session is **paused**, players' rolls from the **Log** tab are worked out in their own browser and never sent to the server — that's deliberate, so a paused table can still fiddle with dice without it counting. Those rolls aren't in the history and won't survive a refresh. A roll from a character sheet, the roster or the map's **Roll...** menu still goes to the table as usual.
+> **One exception.** While a session is **paused**, players' rolls from the **Log** tab are worked out in their own browser and never sent to the server — that's deliberate, so a paused table can still fiddle with dice without it counting. Those rolls aren't in the history and won't survive a refresh. A roll from a character sheet, the roster or the map's **Roll** menu still goes to the table as usual.
 
 ### Managing Token Visibility
 
 Some tokens shouldn't be visible to players until the right moment. A token on the spirit layer is seen only by players in the spirit realm (see [The Spirit Layer](#the-spirit-layer)).
 
-To hide a token from players entirely, right-click it on the map and choose **Hide from Players**, open **Edit Token** and choose the same, or click the eye beside it in the Token Roster. All three work for any token, whether it is a character, a creature or an object. A creature or an object can also be placed already hidden: tick **Hidden from players on placement** in the Token Manager, which is how you stage a monster in a room before the table knows it is there. A hidden token is never sent to players at all, so it cannot be found by pointing at its square or by reading the page, and it stops lending its sight to any player view or preview. **Show to Players** (**Reveal to Players** on the right-click menu) puts it back. On your own map a hidden token stays, slightly faded, with a dashed ring round it and a small red dot. A roll you make for it (its **Roll...**, stat block card, sheet or initiative row) is a secret roll by itself, so the table is not told that something hidden acts; in your dice log it carries the token's own name, marked *(hidden)*.
+To hide a token from players entirely, right-click it on the map and choose **Players see → Hide from Players**, open **Edit Token** and choose the same, or click the eye beside it in the Token Roster. All three work for any token, whether it is a character, a creature or an object. A creature or an object can also be placed already hidden: tick **Hidden from players on placement** in the Token Manager, which is how you stage a monster in a room before the table knows it is there. A hidden token is never sent to players at all, so it cannot be found by pointing at its square or by reading the page, and it stops lending its sight to any player view or preview. **Show to Players** (on the right-click menu, **Hide from Players** again, which takes its check mark off) puts it back. On your own map a hidden token stays, slightly faded, with a dashed ring round it and a small red dot. A roll you make for it (its **Roll**, stat block card, sheet or initiative row) is a secret roll by itself, so the table is not told that something hidden acts; in your dice log it carries the token's own name, marked *(hidden)*.
 
 ### Riders and Mounts
 
-A token can ride another, a rider on a horse or a driver on a cart. Right-click the rider (long-press on a touch screen) and choose **Mount on…**, then the mount; the rider moves onto the mount's square and is drawn on top of it. From then on the two move as one, whichever of them is moved, by dragging or with the arrow keys, and at the map's edge they stop together. **Dismount** on the rider's menu lets it go; it stays where it stands. A mount may carry several riders, but a rider cannot carry riders of its own, and both must be on the same map and plane.
+A token can ride another, a rider on a horse or a driver on a cart. Right-click the rider (long-press on a touch screen) and choose **Mount on**, then the mount; the rider moves onto the mount's square and is drawn on top of it. From then on the two move as one, whichever of them is moved, by dragging or with the arrow keys, and at the map's edge they stop together. **Dismount** on the rider's menu lets it go; it stays where it stands. A mount may carry several riders, but a rider cannot carry riders of its own, and both must be on the same map and plane.
 
 You may couple any two tokens. A player may couple only two tokens they control, and may always take their own rider off. Coupling is how a player moves a mount they do not control: once you put their character on your horse, dragging their character takes the horse along. The horse itself still answers only to you. Giving either token a new controller, sending either to the other plane, removing the mount or moving only one of them to another map ends the coupling.
 
 A hidden mount stays hidden: its rider is still shown to the table and moves as usual, while the horse beneath it moves unseen. Duplicating a rider, or saving it as a template, gives a token that rides nothing, and a campaign export leaves couplings out.
+
+### Taking a Grappled Creature Along
+
+A creature grappled through a won contest moves with its grappler: drag the grappler, and the creature ends beside it. In a fight each foot then costs double, unless the creature is two or more sizes smaller. To leave it behind, right-click the grappler and take the check off **Take along**. A player has the same on their own token.
+
+### What an Object Is Made Of
+
+For a token of the type Object, **Edit Token** has **Substance**. Choose what it is made of and attacks meet its Armor Class, while poison and psychic damage do nothing. **Sturdiness** and its size give the hit points the rules suggest, which **Use** puts on the token. **Armor Class**, **Damage threshold** and **Break DC** are yours to set, and **Areas hit it** lets damaging areas on the map deal it damage. Players are not told any of it.
 
 ### What Befalls a Creature
 
 The rarer things you do to a creature in a 5E campaign stand in its right-click menu (press and hold it on a touch screen), each only on a token it applies to. Players never see these entries.
 
 - **Roll initiative as group**, with several creatures selected: one roll for identical creatures, one each for the others. They join the order if they are not in it yet.
-- **Mark as in Lair**, on a creature in the initiative order whose stat block has lair actions. **Unmark as in Lair** takes the mark off.
-- **Out of breath**, in a fight: the creature's last rounds are counted as an effect, and then it drops to 0 hit points. End the effect when it can breathe again.
+- **More → Mark as in Lair**, on a creature in the initiative order whose stat block has lair actions. A check mark shows it; choosing it again takes the mark off.
+- **More → Out of breath**, in a fight: the creature's last rounds are counted as an effect, and then it drops to 0 hit points. End the effect when it can breathe again.
 - **Weakness**, on a creature whose traits name one, such as a vampire spawn: **Sunlight**, **Running water** or **Stake to the heart**. A drow has **Sunlight** alone.
-- **Affliction** opens a window with the SRD's sample diseases, poisons and madness. Choose the targets and whether the effect is **Hidden** from the players, then press **Apply to**. The window then says for each creature what happened and what is left for you to do by hand, such as damage or exhaustion. With several creatures selected it starts with all of them.
+- **More → Affliction** opens a window with the SRD's sample diseases, poisons and madness. Choose the targets and whether the effect is **Hidden** from the players, then press **Apply to**. The window then says for each creature what happened and what is left for you to do by hand, such as damage or exhaustion. With several creatures selected it starts with all of them.
 
 On the token card, a disease or a poison has its next step on its row under **Effects**: **Next save**, which the server rolls (**Passed** and **Failed** appear where it cannot), **Show symptoms** for a disease that incubates, and for Sight Rot **Next rest** and **Eyebright**, a rest with a dose of the ointment. Under a **Charmed** or **Frightened** you set by hand, **From** says which creature on the map it comes from.
 
@@ -654,7 +662,7 @@ On the token card, a disease or a poison has its next step on its row under **Ef
 
 ### Obscuring a Token's Identity
 
-Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the players' dice log as *Unknown creature* (in yours under its own name, marked *(hidden)*); the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** puts everything back.
+Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Players see → Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the players' dice log as *Unknown creature* (in yours under its own name, marked *(hidden)*); the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** (on the right-click menu, **Obscure Identity** again) puts everything back.
 
 Obscuring is a switch you set by hand. It does not follow the light, since the rules have no half-seen state between dim light (a creature is lightly obscured) and darkness (heavily obscured), and a player's own token is never obscured to them.
 
@@ -715,6 +723,15 @@ A description holds the words on the group first, then the kind, the creature it
 - **Encounter budget**: the XP thresholds by level and the factors by number of creatures that encounters are rated by. Mistwarden brings none. **Import** stores the file in place of the one there, **Remove** in its **...** menu deletes it after a question.
 - **Roll tables**: every roll table of one book. **Check import** says first what is new, changed or deleted: a table of that book that is not in the file is deleted. **Import** then stores them. For a file without any table it asks once more, as that deletes all tables of the book.
 - **Feature rules**: what features of your own books do on a sheet. **Download** in its **...** menu saves those stored as a file that can be imported again. An import replaces the rules it names, removes those whose `mapping` is `null` in the file, and leaves the rest. The window says how many will be removed before you press **Import**. It lists every rule the server refused, and every warning. A long file takes a few minutes, as the server takes a limited number of requests a minute.
+
+A feature rule can say, beside what the SRD's own features do:
+
+- a resistance that holds only against damage from spells
+- extra dice on a spell's damage, on every roll or once a cast; extra healing by a formula; healing dice at their highest on a creature at 0 hit points
+- an aura that gives attackers of its holder's side advantage, hinders saves, changes initiative, stops a creature or speeds it up, or deals damage or gives temporary hit points as a turn starts or ends. While its holder is hidden, players do not read its name
+- crit dice, a damage reroll or a bonus to weapon damage for one damage type
+
+A rule for a spell holds one effect, or up to six with names of their own. With several, **Apply effect** asks which one the spell is cast with, and a cast at a target is rolled without one.
 
 The shapes of the files stand in the [API catalogue](../backend/docs/API_DOCUMENTATION.yaml), under the `PUT` of `/api/admin/encounter-table`, `/api/admin/library-tables` and `/api/admin/feature-mappings`.
 
@@ -929,7 +946,7 @@ Choose **Library › Tokens › Templates** (on a phone **⋯ › Tokens › Tem
 There are two ways to create a template:
 
 1. **From the library** — Click **+** (**New Template**) beside the search and fill in the form: name, image, type (NPC/player/object), disposition, display mode, size, HP, notes, and optional stat block. On a screen less than 1,024 pixels wide the form, and the one **Edit template** opens, take the list's place, as in the Creature Library: **Back to the list**, **Cancel** or saving takes you back.
-2. **From the map** — Right-click any token on the map and select **Save as Template**. This captures the token's current image, type, disposition, display mode, size, HP, notes, and stat block.
+2. **From the map** — Right-click any token on the map and select **More → Save as Template**. This captures the token's current image, type, disposition, display mode, size, HP, notes, and stat block.
 
 **Max HP** is the template's hit points. **Show HP Bar** only decides whether players see them, so a monster can have hit points with its bar hidden. Leave Max HP empty for something that has no hit points, such as a chest.
 
@@ -1324,7 +1341,7 @@ On a tablet, everything the player guide's [On a touch screen](PLAYER_GUIDE.md#o
 
 | To | Do this |
 |---|---|
-| Open a token's menu, for **Edit Token**, **Hide from Players** and the rest | Press and hold the token for half a second. It is the menu a right-click opens there, item for item. |
+| Open a token's menu, for **Edit**, **Players see** and the rest | Press and hold the token for half a second. It is the menu a right-click opens there, item for item. |
 | Lock or unlock a door | Press and hold the door for its menu. A tap opens or closes it, as a click does. |
 | Put a character on the map | Drag it by the grip at the start of its row in the **Campaign Roster**, or press and hold the row and choose **Add to Map**. |
 | Reorder the initiative tracker | Drag a combatant by the grip at the left of its row, or tap the up and down arrows on its row to move it one place. |
@@ -1370,7 +1387,11 @@ Combatants are the tokens already on your map — you don't type names in by han
 
 Each combatant shows its token's name, portrait and HP, and follows the token: change any of them on the token and every tracker updates. A player sees a creature's HP there only when its **Show HP bar** is on or they control the token (a character's token carries no HP of its own, so a player's own hit points stay on the sheet and roster card), and never sees a hidden creature listed at all, nor one standing on a map you have not switched to, nor one on the other plane from them, so an ambusher you add to the order before revealing it stays your secret; rolling its initiative shows in your log alone. A creature that is merely out of a player's sight, in the dark or under fog, is still listed, so hide a token to keep it out of the order. A combatant joins with its token's details but **not an initiative value** — a combatant joins the order showing **—** until something rolls for it. Joining the fight and having a place in it are separate steps, so a token added to tonight's fight never arrives carrying last week's result. Set a value by clicking the dash beside a combatant, or use the dice button on the row to roll one.
 
-**Players can roll their own.** Once you've added a player's token, a dice button appears for them too — but only on their own row, and only for a token they control. They can also right-click their token on the map and pick **Roll Initiative** from the **Roll...** menu. Either way it lands in your turn order and the roll shows in the log. They roll once, and only before you click **Start Combat**; a second roll is refused, and once combat has started the option is gone for them, so only you can change their initiative. Removing their token from the order and adding it again lets them roll again.
+**Roll for all as groups.** In the **...** menu beside **Start combat**: every creature that still has no value is rolled for at once, with one roll for identical ones. The players' own characters are left out. Values already rolled or typed stay.
+
+**How hard the fight is.** In a 5E campaign, once your administrator has stored an encounter budget (**Administration**, **Library**, **Tables and rules**), a line over **Start combat** names the step the fight reaches for your party and its adjusted XP. Players never see it.
+
+**Players can roll their own.** Once you've added a player's token, a dice button appears for them too — but only on their own row, and only for a token they control. They can also right-click their token on the map and pick **Roll Initiative** from the **Roll** menu. Either way it lands in your turn order and the roll shows in the log. They roll once, and only before you click **Start Combat**; a second roll is refused, and once combat has started the option is gone for them, so only you can change their initiative. Removing their token from the order and adding it again lets them roll again.
 
 You keep everything else: only you decide who is in the fight, drag the order around, type a value in by hand, advance the turn, or end combat. You can still roll for any combatant, players included — useful when someone is away from the keyboard as the fight starts. A player who isn't in the tracker yet has nothing to roll: the option doesn't appear until you add them.
 
@@ -1405,7 +1426,7 @@ To change a value from the keyboard, Tab to the number, press **Enter**, type th
 
 Click **Next Turn** to advance to the next combatant in the order. After the last combatant the next round starts at the top. **Next Round** passes the turns left in this round and starts the next round at the top; it asks first, saying how many turns it passes. Those turns count for effects as if you had clicked **Next Turn** through them (durations tick and end-of-turn saves are said); only their turn prompts are left out. Your players can end their own turn too (**End turn** in their tracker); it does exactly what **Next Turn** does.
 
-**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start Combat** first asks who is surprised: switch on **Surprised** for each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. Under the 2024 setting the fight starts at once and any surprise mark is taken off.
+**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start Combat** first asks who is surprised: switch on **Surprised** for each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. In a 5E campaign the switches come on for creatures that notice no opponent, by the Stealth totals rolled and their passive Perception, with the reason under the name. One that cannot be judged stays off and says so. What you switch yourself stays as you set it. Under the 2024 setting the fight starts at once and any surprise mark is taken off.
 
 The active combatant is highlighted in two places, for everyone at the table:
 
@@ -1415,6 +1436,15 @@ The active combatant is highlighted in two places, for everyone at the table:
 The ring uses a gold band edged in black so it stays visible over any map image, light or dark. It follows the normal visibility rules: if a token is hidden from players or sitting in unexplored fog, players see no ring — so an ambusher waiting in the dark stays secret even when their turn comes around. You'll still see the ring on your own screen.
 
 Players who have the operating system's *reduce motion* setting turned on get the same ring without the pulse.
+
+### Unidentified and Cursed Items
+
+Open the character's sheet and its **Inventory** tab. A row whose item its player does not know carries a **DM only** note with the true name; players see none of it.
+
+- **Identify** puts the true item on the sheet. Say how it was identified, which words the chat line, and for a cursed item whether the player learns of the curse.
+- **Curse** in the row's **...** sets a curse: what it does, whether it holds the attunement or keeps the item on, and what makes it show itself. **Change curse** and **Remove curse** stand there afterwards.
+- **Reveal** shows a hidden curse on the sheet. **Lift** is for Remove Curse: the attunement ends and the item can be given up, the curse stays with it.
+- **Forget** drops what an item truly is and leaves the sheet as the player knows it. An item its player renamed, gave away or used up stands under **DM only, not on the sheet**, where you can still identify it as a new row.
 
 ### Cards the Table Asks You
 
@@ -1468,6 +1498,14 @@ Change a creature's hit points on its token, in **Edit Token** or the quick edit
 ### Removing Combatants
 
 Click the remove button next to any combatant to pull them from the tracker (when they flee, are defeated, or the situation changes).
+
+### Checks, Stealth and XP
+
+The **...** menu at the foot of the **Initiative** tab has three more windows in a 5E campaign, in a fight or outside one. Players see none of them.
+
+- **Ask for a check** asks up to 20 creatures for a skill check, an ability check or a saving throw. It opens with the players' characters, and **Add creature** lists the rest of the map. With a **DC** a group check succeeds when at least half of the group does. Each player is asked for their own creatures only, and learns the DC only if you switch on **Show the DC**.
+- **Compare Stealth** lists each creature that has rolled Stealth on the table's map, with its total, who notices it and what their passive Perception counts. **Clear** forgets a total. It hides and reveals nothing by itself.
+- **Award XP** is there while the campaign levels by XP, and opens once by itself when you end a fight. Switch on the creatures that count and the characters who share: it shows each one's part, rounded down. The same selection of creatures cannot be awarded twice within an hour. Nobody gains a level by it alone.
 
 ### Ending Combat
 
@@ -1586,6 +1624,8 @@ Wall types are selected from the **Draw type** buttons in the Walls panel:
 **Locking and unlocking a door.** Right-click a door on the map, with no wall, fog or light tool in use, for its menu: **Open Door** or **Close Door**, and for you **Lock Door** or **Unlock Door**. **Change type** in the Walls panel's **Select** mode does the same for every wall selected. Players get the same menu for the doors they are offered, without the lock. A locked door reaches their browser as an ordinary closed door, so it looks like any other until they try to open it and are told it is locked.
 
 **A lock's DC, Arcane Lock and Knock.** Select one door with the Walls panel's **Select** mode for two more rows: **Lock DC**, the DC to pick the lock or force the door, and **Arcane Lock**, which locks the door if it is shut, adds 10 to that DC (the row names the result) and keeps the door shut to everyone but the spell's caster and the creatures they named. Shut by a player, a door under Arcane Lock locks itself again; your own changes stand as you make them. Players never see a lock's DC or the spell. A player cannot walk a token through a locked door either: the move is refused and the token goes back, unless they dragged it round the door without crossing a wall. You can. Knock is yours to cast for now: a player who casts it asks you, and you choose **Knock** in the door's menu. Cast on a locked door, it unlocks it; on one under Arcane Lock it suppresses the spell for 10 minutes, counted as initiative rounds pass and as time passes, after which a shut door locks again. Naming the creatures an Arcane Lock lets through has no button yet: a script or a tool sends them (`lockPasses` on the door, in the WebSocket guide). An archive keeps a glyph on its door; a door left out of it turns the glyph into one you set off.
+
+**Secret and stuck doors.** The same rows make one door **Secret**: your players have it as a plain wall while it is shut, and your map marks it with an **S**. **Find DC** is the passive Perception that notices it. Right-click the door and choose **Who notices?** to see each character's passive Perception, the light and the distance, and whether they notice it. A card tells you unasked as a character ends a move near it. Your players are told nothing: open the door or switch **Secret** off to show it to them. **Stuck** shuts and locks the door, marked with two bars: only you open it, and Knock frees it. **Break DC** is the DC to force it, where it is not the lock's.
 
 **Glyph of Warding.** Open trigger cards are kept by the server, so a restart does not lose one: reopen the map and they come back. To set a trigger off yourself (a glyph on a chest or a book), select the creature that set it off, tap the area and press **Set off trigger** on its card; with no creature selected it goes off with nobody named. The server also knows a glyph set off by the door it wards being opened, explosive runes that deal their dice to every creature within their burst, a spell glyph whose card names the spell it holds for you to cast at the creature (a spell of 3rd level or lower, or up to the level of a higher slot the glyph is cast with), and a glyph a player places as its caster, hidden from every player, its caster included, until it goes off. The door, the burst and the stored spell stand under **More trap rules**.
 
@@ -1934,7 +1974,7 @@ The **Spirit Layer** panel offers five looks for the spirit realm:
 
 Every token sits on exactly one plane: the material one, or the spirit layer. Moving a token to the spirit layer is what makes it visible to players in the spirit realm — and hides it from everyone still on the material plane. This is how you show astral or spiritual entities only to the characters with the perception to see them.
 
-Choose the plane when you place a player or creature token (**Place on Layer** in the Token Manager; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list or on the token's right-click menu.
+Choose the plane when you place a player or creature token (**Place on Layer** in the Token Manager; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there.
 
 To clear spirit-layer tokens off your own screen, use the spirit tokens button in the **Spirit Layer** panel on the map's rail. It hides them from your view and shows them again, and changes nothing for players.
 

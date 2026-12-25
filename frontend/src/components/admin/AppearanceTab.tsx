@@ -6,23 +6,16 @@ import { Palette, RotateCcw } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { adminService } from '@/services/admin.service';
-import type { AdminSystemSettings } from '@/types';
+import type { AdminSystemSettings, CustomThemeColors } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
 import { PRESET_THEMES, FONT_OPTIONS, applyThemeColors, applyFont, currentThemeId } from '@/themes';
-import ThemePicker from '@/components/appearance/ThemePicker';
+import ThemePicker, { DEFAULT_CUSTOM_COLORS } from '@/components/appearance/ThemePicker';
 import Button from '@/components/ui/Button';
 import { RowGroup } from '@/components/ui/Row';
 import SettingsLoadFailed from './SettingsLoadFailed';
 import { LoadingRows } from './adminShared';
 
 const NOTE = 'The default theme shows on the sign-in page and is applied to new users. Each user can pick their own theme in their profile.';
-
-interface AppearanceColors {
-  primary: string;
-  accent: string;
-  background: string;
-  text: string;
-}
 
 interface AppearanceTabProps {
   active: boolean;
@@ -38,16 +31,11 @@ export default function AppearanceTab({ active, settings, settingsLoading, setti
   const [appearanceForm, setAppearanceForm] = useState<{
     themeId: string;
     fontId: string;
-    customColors: AppearanceColors;
+    customColors: CustomThemeColors;
   }>({
     themeId: 'mistwarden',
     fontId: 'mistwarden',
-    customColors: {
-      primary: '#4A5D4E',
-      accent: '#D4A574',
-      background: '#FFF9E6',
-      text: '#1F2937',
-    },
+    customColors: DEFAULT_CUSTOM_COLORS,
   });
   const [appearanceSaving, setAppearanceSaving] = useState(false);
   const [appearanceError, setAppearanceError] = useState('');
@@ -58,12 +46,7 @@ export default function AppearanceTab({ active, settings, settingsLoading, setti
       // A retired theme's id (an older server's answer) is the theme that took its place.
       themeId: currentThemeId(settings.themeId || 'mistwarden'),
       fontId: settings.fontId || 'mistwarden',
-      customColors: (settings.customThemeColors as AppearanceColors | null) || {
-        primary: '#4A5D4E',
-        accent: '#D4A574',
-        background: '#FFF9E6',
-        text: '#1F2937',
-      },
+      customColors: (settings.customThemeColors as CustomThemeColors | null) || DEFAULT_CUSTOM_COLORS,
     });
   }, [settings]);
 

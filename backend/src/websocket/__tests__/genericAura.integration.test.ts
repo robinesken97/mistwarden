@@ -11,6 +11,8 @@
  *   broken, its holder at 0 hit points.
  * - `zeroHpRegain` heals a creature at 0 hit points as its turn starts, and
  *   none above it; `healPrompt` is said to the holder.
+ * - Damage, temporary hit points and speed at a creature's turn, on a sheet and on a token, and initiative; its owner is told
+ *   nothing of them while the holder is hidden.
  * - An aura that waits for a state begins and ends with it, however the
  *   state begins and ends.
  * - Aura of Devotion (SRD 5.1, Oath of Devotion) on a 7th-level paladin's
@@ -26,7 +28,9 @@ import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/
 import { toJson } from '../../utils/prisma-json';
 import { aurasAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
 import { clearEffectConditions, endConcentration, type EndedRow } from '../../services/effects';
-import { passTime, runHook } from '../../services/effectClock';
+import { onTurnChange, passTime, runHook } from '../../services/effectClock';
+import { rollInitiative } from '../../services/initiative';
+import { clearState, setState } from '../initiativeState';
 import { endStatesOfUnconscious } from '../../services/unconsciousStates';
 import { stateEffect } from '../../utils/rules/effects/states';
 import { readEffects, type AuraGrants, type Effect } from '../../utils/rules/effects/model';
@@ -344,6 +348,108 @@ describe('the hooks', () => {
     const said = waitForEvent<{ text: string }>(gm, 'effect.hook');
     await runHook(getSocketInstance(), campaignId, { row: own, effect, hook: effect.hooks![0] });
     expect((await said).text).toBe('Warding Ring: As a bonus action, one creature in the aura can regain 2d6 hit points.');
+  });
+});
+
+describe('at a creature\'s turn, and as it rolls initiative', () => {
+  const sheetOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as { hp: { current: number; temporary: number } };
+  const tokensNow = async () => (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<Record<string, unknown> & { id: string; hp?: { current: number } }>;
+  const edit = async (id: string, change: Record<string, unknown>) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((await tokensNow()).map((t) => (t.id === id ? { ...t, ...change } : t))) } });
+  const turn = (prev: string | null, next: string | null) => onTurnChange(server.io, campaignId, { prev, next, roundWrapped: false });
+  /** A hostile creature 5 feet from the ally character gives the aura: a foe of the party. */
+  const dread = async (grants: AuraGrants) => {
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: foe }], effect: { ...ring(grants, 'enemies'), name: 'Test Dread' } })).toMatchObject({ ok: true });
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
+  };
+  const fight = () => setState(campaignId, { active: true, round: 1, currentTokenId: foe, turnId: 't1', combatants: [[foe, null], [allyTok, allyChar], [near, null]].map(([tokenId, characterId]) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: null, characterId })) } as never);
+  let player: ClientSocket;
+  const heard: string[] = [];
+  beforeAll(async () => {
+    player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    player.onAny((event: string, payload: unknown) => { heard.push(JSON.stringify([event, payload])); });
+    open.push(player);
+  });
+  beforeEach(async () => {
+    fight();
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    await edit(near, { hp: { current: 9, max: 9, temp: 0 } });
+    heard.length = 0;
+  });
+  afterAll(() => clearState(campaignId));
+  const DAMAGE: AuraGrants = { turns: [{ at: 'turnStart', damage: { count: 1, sides: 4 }, type: 'fire' }] };
+
+  it('deals its damage to a sheet and to a token as their turns start, and to nobody else', async () => {
+    await dread(DAMAGE);
+    await turn(foe, allyTok);
+    const { current } = (await sheetOf(allyChar)).hp;
+    expect(current).toBeLessThan(20);
+    expect((await tokensNow()).find((t) => t.id === near)!.hp!.current).toBe(9);
+    await turn(allyTok, near);
+    expect((await tokensNow()).find((t) => t.id === near)!.hp!.current).toBeLessThan(9);
+    expect((await sheetOf(allyChar)).hp.current).toBe(current);
+    expect((await tokensNow()).find((t) => t.id === foe)!.hp!.current).toBe(7);
+    // Its holder in sight, the character's player reads what it was.
+    expect(heard.join()).toMatch(/Test Dread: takes \d+ fire damage/);
+  });
+
+  it('tells the player nothing of it while the holder is hidden: neither name, reason nor line, only the hit points', async () => {
+    await edit(foe, { visible: false });
+    await dread({ ...DAMAGE, saveDisadvantage: 'all', attackedAdvantage: true });
+    await turn(foe, allyTok);
+    expect((await sheetOf(allyChar)).hp.current).toBeLessThan(20);
+    player.emit('effects.request_state');
+    await eventually(async () => heard.some((h) => h.startsWith('["effects.state"')), Boolean);
+    expect(heard.join()).not.toMatch(/Test Dread|test-dread|"effect\.hook"|"name":"Aura"|fromAuraSide/);
+    expect(heard.join()).not.toContain(foe);
+  });
+
+  it('names a row\'s source as its holder is hidden and shown', async () => {
+    await dread({ resist: ['cold'], speed: 0 });
+    const named = async () => effectOf((await rowsOn({ characterId: allyChar }))[0]).source.name;
+    expect(await named()).toBe('Test Dread');
+    await edit(foe, { visible: false });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await named()).toBe('Aura');
+    await edit(foe, { visible: true });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await named()).toBe('Test Dread');
+  });
+
+  it('gives temporary hit points as a turn ends', async () => {
+    await cast({ turns: [{ at: 'turnEnd', tempHp: { proficiency: true } }] });
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
+    await turn(foe, allyTok);
+    expect((await sheetOf(allyChar)).hp.temporary).toBe(0);
+    await turn(allyTok, near);
+    expect((await sheetOf(allyChar)).hp.temporary).toBe(3);
+  });
+
+  it('gives speed to who starts its turn there, to the end of that turn, also once it has left', async () => {
+    await cast({ speed: { turnStart: 10 } });
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
+    const bonus = () => prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: allyChar, effect: { path: ['name'], equals: 'Speed bonus' } } });
+    expect(await bonus()).toEqual([]);
+    await turn(foe, allyTok);
+    expect((await bonus()).map((r) => effectOf(r).modifiers)).toEqual([[{ kind: 'bonus', target: 'speed.walk', amount: 10 }]]);
+    await move(allyTok, 12, 12);
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 0);
+    expect(await bonus()).toHaveLength(1);
+    await turn(allyTok, near);
+    expect(await bonus()).toEqual([]);
+  });
+
+  it('counts on initiative; the roll is a secret one while some player is not sent the holder', async () => {
+    const rolled = async () => {
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      expect(await rollInitiative(server.io, { campaignId, userId: gmId, role: 'GM' }, { tokenId: allyTok, mapId }, null)).toMatchObject({ ok: true });
+      const [row] = await prisma.diceRoll.findMany({ where: { campaignId } });
+      return [row.expression, row.secret];
+    };
+    const [plain] = await rolled();
+    await dread({ initiative: -2 });
+    expect(await rolled()).toEqual([`${plain}-2`, false]);
+    await edit(foe, { visible: false });
+    expect(await rolled()).toEqual([`${plain}-2`, true]);
   });
 });
 

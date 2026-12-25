@@ -429,7 +429,7 @@ describe('the states as the old sheet held them', () => {
     const endConcentration = vi.fn(), dismiss = vi.fn();
     const failed = (mode: 'auto' | 'suggest') => live({ concentrationMode: mode, endConcentration, dismissConcentrationCheck: dismiss, concentrationCheck: { dc: 10, damage: 9, spell: 'Bless', result: { total: 7, passed: false } } });
     const view = render(<Sheet character={character()} live={failed('suggest')} />);
-    expect(screen.getByText(/7 against DC 10/)).toBeTruthy();
+    expect(document.querySelector('[data-dc]')?.parentElement?.textContent).toBe('7 against DC 10 ');
     fireEvent.click(button('End concentration'));
     expect(endConcentration).toHaveBeenCalled();
     view.rerender(<Sheet character={character()} live={failed('auto')} />);

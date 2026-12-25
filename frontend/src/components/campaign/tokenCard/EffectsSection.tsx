@@ -118,11 +118,12 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
               key={view.id}
               icon={<StateDisc icon={state.icon} kind={ring} />}
               ring={KIND_RING[ring]}
+              bare
               name={view.effect.name}
               parts={zone && !view.pending
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
-                : [view.effect.escape && !view.pending && <DcPart key="escape" save dc={view.effect.escape.dc} ability={view.effect.escape.ability && ABILITY_NAME[view.effect.escape.ability]} />, view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter(Boolean)}
+                : [view.effect.escape && !view.pending && <DcPart key="escape" dc={view.effect.escape.dc} ability={view.effect.escape.ability && ABILITY_NAME[view.effect.escape.ability]} />, view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter(Boolean)}
               chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
               under={interactive && escapes && mayEscape(view) ? <EscapeButton view={view} tokenId={token.id} say={(words) => setSaid({ ...words, tokenId: token.id })} /> : step && <AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} />}
               actions={actionsOf(view)}

@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
-  ANTITOXIN_EFFECT, attacksWithoutRow, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
+  abilityBookOf, ANTITOXIN_EFFECT, attacksWithoutRow, readAbilityBook, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
@@ -376,5 +376,29 @@ describe('curses a row shows', () => {
     const kept = axe({ attuned: false, curse: { ...curse, bindsAttunement: false, bindsWearing: true, lifted: true } });
     const worn = { ...kept, equipped: true };
     expect(withStoredCurses([kept], [kept, worn], false)).toEqual([kept, { ...worn, curse: { ...curse, bindsAttunement: false, bindsWearing: true } }]);
+  });
+});
+
+describe('Manuals and Tomes', () => {
+  const stats = (score: number) => Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score, modifier: 0 }]));
+  const reader = (score: number, more: object = {}) => ({ level: 5, stats: stats(score), hp: { current: 20, maximum: 30 }, ...more });
+
+  it.each([
+    ['Manual of Bodily Health', 'constitution'], ['Manual of Gainful Exercise', 'strength'], ['manual of quickness of action (worn)', 'dexterity'],
+    ['Tome of Clear Thought', 'intelligence'], ['Tome of Leadership and Influence', 'charisma'], ['Tome of Understanding', 'wisdom'],
+  ] as const)('%s is of %s', (name, ability) => { expect(abilityBookOf({ name })).toBe(ability); });
+
+  it('raise the stored score by 2 past 20, up to the sheet\'s 30, and nothing at 30', () => {
+    expect(abilityBookOf({ name: 'Spellbook' })).toBeNull();
+    expect(readAbilityBook(reader(20), 'strength')).toEqual({ ok: true, score: 22, sheet: { stats: { ...stats(20), strength: { score: 22, modifier: 6 } } } });
+    expect(readAbilityBook(reader(29), 'strength')).toMatchObject({ ok: true, score: 30 });
+    expect(readAbilityBook(reader(30), 'strength')).toMatchObject({ ok: false });
+    expect(readAbilityBook({}, 'strength')).toMatchObject({ ok: false });
+  });
+
+  it('Constitution brings the hit points of every level; none for the dead, and no current ones under an item that sets the score', () => {
+    expect(readAbilityBook(reader(14), 'constitution')).toMatchObject({ sheet: { hp: { current: 25, maximum: 35 } } });
+    expect(readAbilityBook(reader(14, { hp: { current: 0, maximum: 30 }, deathSaves: { successes: 0, failures: 3 } }), 'constitution')).toMatchObject({ sheet: { hp: { current: 0, maximum: 35 } } });
+    expect(readAbilityBook(reader(14, { inventory: [{ name: 'Amulet of Health', equipped: true }] }), 'constitution')).toMatchObject({ sheet: { hp: { current: 20, maximum: 35 } } });
   });
 });
