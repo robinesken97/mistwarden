@@ -3838,7 +3838,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, targets.tool, ...(inputOwner === 'summon' ? [summon.tool] : []), doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, ...(inputOwner === 'summon' ? [summon.tool] : []), targets.tool, doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a

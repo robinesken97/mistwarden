@@ -35,13 +35,13 @@ export interface MapInputState {
   selecting?: boolean;
 }
 
-/** Paint first, then Draw, then a GM tool, then the targets, then summoned creatures, then Select; null while none is up. */
+/** Paint first, then Draw, then a GM tool, then summoned creatures, then the targets, then Select; null while none is up. */
 export function mapInputOwner(state: MapInputState): MapInputOwner {
   if (state.painting) return 'paint';
   if (state.drawing) return 'draw';
   if (state.gmTool) return 'gm-tool';
-  if (state.choosing) return 'target';
   if (state.summoning) return 'summon';
+  if (state.choosing) return 'target';
   if (state.selecting) return 'select';
   return null;
 }
