@@ -12,6 +12,7 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { chooseOption, nativeSelect, optionLabels, optionValues } from '@/test/select';
 import { EquipmentPlaces } from '@/components/character-sheets/fifth-edition/components/EquipmentPlaces';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useGameStore } from '@/stores/gameStore';
 import { useSheetActions } from '../useSheetActions';
 
@@ -251,6 +252,21 @@ describe('Equipment slots at Suggest', () => {
     await saved();
     expect([row('Shield').equipped, row('Greatsword').equipped]).toEqual([false, true]);
     expect(screen.queryByText(/Take off the Shield/)).toBeNull();
+  });
+
+  it('keeps the row it asks about until the answer, whatever moves in the list meanwhile', () => {
+    const pickEquipment = vi.fn();
+    const live = { pickEquipment, equipSlots: 'suggest' } as unknown as SheetLive;
+    const held: FifthEditionInventoryItem = { name: 'Longsword', equipped: true, hand: 'main', hands: 1 };
+    const [plain, silvered]: FifthEditionInventoryItem[] = [{ name: 'Greatsword', notes: 'plain' }, { name: 'Greatsword', notes: 'silvered' }];
+    const shield: FifthEditionInventoryItem = { name: 'Shield', equipped: true, hand: 'off' };
+    const block = (rows: FifthEditionInventoryItem[]) => <EquipmentPlaces inventory={rows} proficiencies={ALL} live={live} />;
+    const { rerender } = render(block([{ name: 'Torch' }, held, plain, silvered, shield]));
+    chooseOption(place('Main hand'), 'Greatsword');
+    expect(pickEquipment).not.toHaveBeenCalled();
+    rerender(block([held, plain, silvered, shield]));
+    fireEvent.click(screen.getByRole('button', { name: 'Take off' }));
+    expect(pickEquipment).toHaveBeenCalledWith('main', { index: 1, name: 'Longsword', seen: { row: held, twice: false } }, { index: 2, name: 'Greatsword', seen: { row: plain, twice: true } }, true);
   });
 
   it('Cancel leaves all as it was, the menu too, and the same pick asks again; what fits needs no question', async () => {

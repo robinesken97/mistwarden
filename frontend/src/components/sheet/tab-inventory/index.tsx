@@ -231,6 +231,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const seen = ref && seenAtOpening(ref.index);
     return ref && seen ? { ...ref, seen } : ref;
   };
+  /** The same for a question, always: its answer comes later, and the list may change until then. */
+  const refAsked = <T extends ItemRef>(ref: T | null): T | null => ref && { ...ref, seen: ref.seen ?? seenRow(opened.current?.rows ?? inventory, ref.index) };
   const openRowNow = useRef(openRow);
   useEffect(() => { openRowNow.current = openRow; });
   const [kept, setSort] = useInventorySort(props.character.id);
@@ -392,7 +394,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       if (!picked) return;
       const spot = { ...picked, from: refSeen(picked.from), pick: refSeen(picked.pick) };
       setAskingPlace(null);
-      if (spot.pick && live!.equipSlots === 'suggest' && pickConflict(inventory, spot.place, spot.from, spot.pick)) setAskingPlace({ index, spot });
+      if (spot.pick && live!.equipSlots === 'suggest' && pickConflict(inventory, spot.place, spot.from, spot.pick)) setAskingPlace({ index, spot: { ...spot, from: refAsked(spot.from), pick: refAsked(spot.pick) } });
       else live!.pickEquipment(spot.place, spot.from, spot.pick);
     };
     const notes = row.notes && (link ? row.notes : noSemicolons(row.notes));

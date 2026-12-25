@@ -242,7 +242,11 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       const pick = option ? { index: option.index, name: option.name, ...(option.grip && { grip: option.grip }), ...seen(option.index) } : null;
       const shown = then ? then.from : from;
       const was = shown && { ...shown, ...seen(shown.index) };
-      if (pick && live.equipSlots === 'suggest' && pickConflict(inventory, row.place, was, pick)) setAsking({ row, from: was, pick });
+      if (pick && live.equipSlots === 'suggest' && pickConflict(inventory, row.place, was, pick)) {
+        // Kept with the question: its answer comes later, and the list may change until then.
+        const asked = <T extends ItemRef>(ref: T): T => ({ ...ref, seen: ref.seen ?? seenRow(then?.rows ?? inventory, ref.index) });
+        setAsking({ row, from: was && asked(was), pick: asked(pick) });
+      }
       else send(row, was, pick);
     };
     const conflict = asking?.row.name === row.name ? pickConflict(inventory, row.place, asking.from, asking.pick) : null;

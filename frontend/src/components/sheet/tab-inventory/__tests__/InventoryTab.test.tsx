@@ -410,6 +410,19 @@ describe('Inventory tab', () => {
       expect(live.pickEquipment).toHaveBeenCalledWith('main', null, expect.objectContaining({ index: 0, name: 'Longsword', seen: { row: plain, twice: true } }));
     });
 
+    it('keeps the row a question was asked about until it is answered', () => {
+      const live = { ...rows(), equipSlots: 'suggest' } as unknown as SheetLive;
+      const [old, silvered] = [{ name: 'Longsword', notes: 'old' }, { name: 'Longsword', notes: 'silvered' }];
+      const shield = { name: 'Shield', equipped: true, hand: 'off' };
+      const elsewhere = shown(live, [{ name: 'Torch' }, old, silvered, shield]);
+      open('Longsword');
+      choose('Place of Longsword', 'Main hand, 2 hands');
+      expect(live.pickEquipment).not.toHaveBeenCalled();
+      elsewhere([old, silvered, shield]);
+      fireEvent.click(button('Take off Shield'));
+      expect(live.pickEquipment).toHaveBeenCalledWith('main', null, { index: 1, name: 'Longsword', grip: 2, seen: { row: old, twice: true } }, true);
+    });
+
     it('moves the open mark with its row once one above it is removed, and leaves it for one below', async () => {
       const list = [{ name: 'Bell' }, { name: 'Chalk' }, { name: 'Lamp' }];
       const removeRow = async (name: string) => {
