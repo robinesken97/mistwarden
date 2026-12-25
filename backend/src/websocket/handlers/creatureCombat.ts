@@ -23,7 +23,8 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
    * combat and what of it is left. Takes `{ mapId, tokenId }`; answered
    * `{ ok: true, creature }` (utils/creatureState.ts CreatureView: its
    * recharges, legendary actions and their costs, Legendary Resistance,
-   * turn-start heals, Multiattack as an ordered list, lair) or `{ ok: false, error }`.
+   * turn-start heals, Multiattack as an ordered list, lair, spellcasting with
+   * its slots and uses left, and `spellsUnread`) or `{ ok: false, error }`.
    */
   socket.on('token.creature.get', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -51,7 +52,8 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
    * `{ used }`, `legendaryMax` (a number, or null for the stat block's),
    * `resistance: { spend: true }`, `{ step }` or `{ used }`, `daily: { key, step }`
    * or `{ key, used }` (the uses of an "X/Day" entry spent; a step counts from
-   * what is stored), `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
+   * what is stored), `slot: { level, step }` or `{ level, used }` (spell slots spent),
+   * `spell: { key, step }` or `{ key, used }` (uses spent of a spell with uses a day, by name), `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
    * the GM's pages are sent `token.creature.state`.
    */
   socket.on('token.creature.update', async (data: unknown, ackArg?: unknown) => {

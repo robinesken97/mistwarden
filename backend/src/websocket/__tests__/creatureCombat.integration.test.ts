@@ -6,7 +6,8 @@
  * rolled for at the start of its turn as a secret roll, its legendary actions
  * spent at their cost and back at its turn, Legendary Resistance; the Troll's
  * Regeneration as a turn hook, stopped by fire or acid damage taken through
- * token.damage; the rests time.pass gives. None of it ever reaches a player,
+ * token.damage; the rests time.pass gives; the spell slots and uses a day of
+ * the Mage and the Couatl (utils/creatureSpells.ts). None of it ever reaches a player,
  * not even the one who controls the creature.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -18,7 +19,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
-import { ADULT_RED_DRAGON, TROLL } from '../../__tests__/helpers/srdCreatures';
+import { ADULT_RED_DRAGON, COUATL, MAGE, TROLL } from '../../__tests__/helpers/srdCreatures';
 
 jest.setTimeout(30000);
 
@@ -256,6 +257,29 @@ describe('token.creature.update and token.creature.get, the DM\'s', () => {
     expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
     await until(async () => (await tokenOf('dragon')).creatureState === undefined && !!saidOf('dragon:'));
     expect(saidOf('dragon:')).toBe('dragon: Healing Touch back after the long rest');
+  });
+
+  it('counts a caster\'s spell slots and uses a day for the DM alone, and a long rest gives them back', async () => {
+    // The player controls the Mage, as a summon would be, and is told nothing of it (afterEach).
+    await setTokens({ statBlock: statBlock(MAGE) }, { statBlock: statBlock(COUATL) });
+    const slot = { mapId, tokenId: 'troll', slot: { level: 3, step: 1 } };
+    const spell = { mapId, tokenId: 'dragon', spell: { key: 'bless', used: 2 } };
+    for (const update of [slot, spell]) expect(await call(player, 'token.creature.update', update)).toMatchObject({ ok: false });
+    expect(await call(player, 'token.creature.get', { mapId, tokenId: 'troll' })).toMatchObject({ ok: false });
+    expect(await call(gm, 'token.creature.update', slot)).toMatchObject({ ok: true, creature: { spellcasting: [{ saveDc: 14, attackBonus: 6, casterLevel: 9 }], spellsUnread: [] } });
+    expect(await call(gm, 'token.creature.update', spell)).toMatchObject({ ok: true });
+    expect((await tokenOf('troll')).creatureState).toEqual({ slotsUsed: { 3: 1 } });
+    expect((await tokenOf('dragon')).creatureState).toEqual({ spellsUsed: { bless: 2 } });
+    expect(await call(gm, 'token.creature.update', { ...spell, spell: { key: 'bless', used: 4 } })).toEqual({ ok: false, error: 'bless is used up (3/Day)' });
+    expect(await call(gm, 'token.creature.update', { ...slot, slot: { level: 10, step: 1 } })).toMatchObject({ ok: false });
+
+    expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true });
+    await sleep(400);
+    expect((await tokenOf('troll')).creatureState).toEqual({ slotsUsed: { 3: 1 } });
+    expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
+    await until(async () => (await tokenOf('troll')).creatureState === undefined && (await tokenOf('dragon')).creatureState === undefined && !!saidOf('troll:') && !!saidOf('dragon:'));
+    expect(saidOf('troll:')).toBe('troll: Spell slots back after the long rest');
+    expect(saidOf('dragon:')).toBe('dragon: bless back after the long rest');
   });
 
   it('shows the DM the Multiattack as a list, and the player nothing', async () => {

@@ -52,7 +52,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
     }
   }
 
-  /** ECONOMY.USE — take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. */
+  /** ECONOMY.USE — take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); Help may name the enemy and the ally who attacks it, or the ally it helps (`help`, `targetTokenId`, `allyTokenId`); answered with the new economy. */
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
   /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy, and after an `undo` of a move that cost ki with `ki: true`. */
@@ -66,7 +66,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
   socket.on('economy.equip', (data: unknown, ack?: unknown) => handle('economy.equip', EconomyEquipSchema, data, ack, (d) => equipItem(io, actor(), d)));
 
-  /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map (ContestStartSchema). */
+  /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map, at most one size larger (ContestStartSchema); a player is refused a larger one, the GM's answer carries a `warning`. */
   socket.on('contest.start', (data: unknown, ack?: unknown) => handle('contest.start', ContestStartSchema, data, ack, (d) => startContest(io, actor(), d)));
 
   /** CONTEST.ROLL — one side of a contest rolls its check on the server (ContestRollSchema). */
