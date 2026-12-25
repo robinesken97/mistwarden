@@ -93,9 +93,9 @@ import type { EffectApply } from '../validators/effects';
 import type { ContestRoll, ContestStart, EconomyEquip, EconomySet, EconomyUse } from '../validators/economy';
 import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { sheetClassLevel } from '../utils/rules/fifthEdition';
-import { clearedByHand, giveBack, payTurn, surge } from './turnCosts';
+import { clearedByHand, giveBack, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
-import { attackCountOf } from './combatCosts';
+import { attackCountOf, effectsKnownOn } from './combatCosts';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -609,13 +609,12 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
     const mode = modeOf(automation, 'standardActions');
     const spend = spendsSlot(mode, data.spend);
     const sheet = await tokenSheet(actor.campaignId, attacker);
-    const held = await heldEffectsOn(prisma, actor.campaignId, attacker.characterId ? { characterId: attacker.characterId } : { tokenId: attacker.id });
-    const count = await attackCountOf(attacker, sheet, held.map((h) => h.effect));
+    const count = await attackCountOf(attacker, sheet, await effectsKnownOn(actor.campaignId, attacker, actor.role));
     const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
       // Off its own turn no attacks are counted: the slot alone, as any standard action's.
       if (getState(actor.campaignId).currentTokenId !== data.tokenId) return spend && e.action ? ACTION_USED : { ...e, ...(spend && { action: true }) };
       if (mode === 'manual') return null;
-      const { economy, problems } = payTurn(e, contestId, { kind: 'attack', count }, spend);
+      const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count }, spend);
       return problems.length > 0 ? ACTION_USED : economy;
     });
     if (!changed.ok) return changed;

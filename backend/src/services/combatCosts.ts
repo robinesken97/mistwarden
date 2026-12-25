@@ -34,7 +34,7 @@ import type { CastFrom, TurnFields } from '../validators/combatEvent';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { giveBack, giveRayBack, payTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { giveBack, giveRayBack, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
@@ -44,8 +44,10 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const lower = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
-const heldOn = async (campaignId: string, token: Pick<Token, 'id' | 'characterId'>): Promise<Effect[]> =>
-  (await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id })).map((h) => h.effect).filter((e) => !e.off);
+/** The effects in force on a creature that `role` may know of: one the DM keeps to themselves would show a player by the attack it gives. */
+export const effectsKnownOn = async (campaignId: string, token: Pick<Token, 'id' | 'characterId'>, role: string | undefined): Promise<Effect[]> =>
+  (await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }))
+    .filter((h) => !h.effect.off && (role === 'GM' || !h.hidden)).map((h) => h.effect);
 
 // ── How many attacks ──
 
@@ -203,7 +205,7 @@ export async function turnClaim(
   const from = entryList(block, request.weapon?.name);
   if (from === 'legendaryActions' || from === 'reactions') return claim;
   const facts = weaponFacts(request);
-  const held = await heldOn(campaignId, actor);
+  const held = await effectsKnownOn(campaignId, actor, role);
   const by = request.bonus ?? (OFF_HAND_NAME.test(request.weapon?.name ?? '') ? 'offHand' as const : from === 'bonusActions' ? 'feature' as const : undefined);
   if (by) {
     const missing = bonusProblem(by, facts, sheet, held);
@@ -223,22 +225,22 @@ export async function turnClaim(
  * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
  * `undo` gives the payment back (null where nothing was counted).
  */
-export function payClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null } | { ok: false; error: string } {
+export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null } | { ok: false; error: string } {
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
   const { cost } = claim;
   const state = getState(campaignId);
   const counts = !!cost && inFight(state, tokenId) && (state.currentTokenId === tokenId || (cost.kind === 'cast' && cost.slot === 'reaction'));
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
-  const paid = changeEconomy(campaignId, tokenId, (e) => {
-    const { economy, problems } = payTurn(e, eventId, cost, claim.spend);
+  const counted = changeEconomy(campaignId, tokenId, (e) => {
+    const { economy, problems } = takeTurn(e, eventId, cost, claim.spend);
     if (claim.strict && problems.length > 0) return problems[0];
     warnings.push(...problems);
     return economy;
   });
-  if (!paid.ok) return paid;
+  if (!counted.ok) return counted;
   // A ray refused nothing and counted nothing where the cast is over its rays: nothing to give back then.
-  const back = cost.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof paid.economy) => giveRayBack(e, cost.group)) : (e: typeof paid.economy) => giveBack(e, eventId);
+  const back = cost.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof counted.economy) => giveRayBack(e, cost.group)) : (e: typeof counted.economy) => giveBack(e, eventId);
   return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok) };
 }
 
@@ -266,7 +268,7 @@ export const FRENZY = 'Frenzy';
 
 /** The first Frenzy attack of a rage: the character is in a frenzy, on the table for its owner and the DM to see. */
 export async function startFrenzy(io: Server, member: { campaignId: string; userId: string }, actor: Token): Promise<void> {
-  if ((await heldOn(member.campaignId, actor)).some((e) => baseFeatureName(e.name) === baseFeatureName(FRENZY))) return;
+  if ((await effectsKnownOn(member.campaignId, actor, 'GM')).some((e) => baseFeatureName(e.name) === baseFeatureName(FRENZY))) return;
   await applyEffect(io, { ...member, role: 'GM' }, {
     targets: [{ tokenId: actor.id }], sourceTokenId: actor.id,
     effect: { name: FRENZY, source: { kind: 'feature', name: FRENZY }, modifiers: [], duration: { until: 'manual' } },

@@ -48,11 +48,11 @@ export interface TurnEconomy {
   /** Action Surge used this turn. */
   surged?: true;
   /** Each attack and cast counted this turn, in order: `economy.set` `undo: { event: id }` gives back what one took. `rays`: how many of a cast's rays are still to roll. */
-  paid?: PaidAct[];
+  counted?: CountedAct[];
 }
 
 /** One attack or cast counted on the turn, by its combat event's id. `took` absent: nothing was left to take. */
-export interface PaidAct {
+export interface CountedAct {
   id: string;
   took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
   second?: true;

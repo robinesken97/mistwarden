@@ -2,7 +2,7 @@
  * What an attack or a cast takes of the turn (services/turnCosts.ts), as pure changes of the economy.
  */
 
-import { clearedByHand, giveBack, giveRayBack, payTurn, surge, type TurnCost } from '../turnCosts';
+import { clearedByHand, giveBack, giveRayBack, takeTurn, surge, type TurnCost } from '../turnCosts';
 import { multiattackCount, preparedProblem } from '../combatCosts';
 import { freshEconomy, type TurnEconomy } from '../../websocket/initiativeState';
 
@@ -12,9 +12,9 @@ const cast = (slot: 'action' | 'bonus' | 'reaction' | null, cantrip = false, ext
 function run(costs: TurnCost[], from: TurnEconomy = freshEconomy()) {
   const problems: string[][] = [];
   const economy = costs.reduce((e, cost, i) => {
-    const paid = payTurn(e, String.fromCharCode(97 + i), cost);
-    problems.push(paid.problems);
-    return paid.economy;
+    const counted = takeTurn(e, String.fromCharCode(97 + i), cost);
+    problems.push(counted.problems);
+    return counted.economy;
   }, from);
   return { economy, problems };
 }
@@ -151,16 +151,16 @@ describe('giving back', () => {
     const { economy } = run([attack(2)]);
     const freed = { ...clearedByHand(economy, { action: false }), action: false };
     expect(freed.attacks).toBeUndefined();
-    const again = payTurn(freed, 'z', cast('action')).economy;
+    const again = takeTurn(freed, 'z', cast('action')).economy;
     expect(giveBack(again, 'a')).toMatchObject({ action: true });
   });
 });
 
 it('keeps the act on record without marking where the slot is kept', () => {
-  const kept = payTurn(freshEconomy(), 'a', attack(1, { light: true }), false).economy;
-  expect(kept).toMatchObject({ action: false, paid: [{ id: 'a', attack: true, light: true }] });
+  const kept = takeTurn(freshEconomy(), 'a', attack(1, { light: true }), false).economy;
+  expect(kept).toMatchObject({ action: false, counted: [{ id: 'a', attack: true, light: true }] });
   expect(kept.attacks).toBeUndefined();
-  expect(payTurn(kept, 'b', { kind: 'bonusAttack', by: 'offHand', light: true }).problems).toEqual([]);
+  expect(takeTurn(kept, 'b', { kind: 'bonusAttack', by: 'offHand', light: true }).problems).toEqual([]);
 });
 
 describe('the count of a stat block', () => {

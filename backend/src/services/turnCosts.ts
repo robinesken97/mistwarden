@@ -10,12 +10,12 @@
  * - A bonus attack takes the bonus action, once for all it gives (Flurry of Blows: two).
  * - A cast takes the slot its casting time names. Its later rays take nothing but one of its rays.
  *
- * `payTurn` never refuses: it says what is against the rules (`problems`), and the caller decides (automation, the DM).
+ * `takeTurn` never refuses: it says what is against the rules (`problems`), and the caller decides (automation, the DM).
  * Where there is one, nothing is taken that is not there, but the attack or cast is on record all the same: a bonus
  * action spell cast against the rule is still a bonus action spell to the next one.
  */
 
-import type { PaidAct, TurnEconomy } from '../websocket/initiativeState';
+import type { CountedAct, TurnEconomy } from '../websocket/initiativeState';
 
 /** What gives a bonus attack: two-weapon fighting, or a feature. */
 export const BONUS_ATTACKS = ['offHand', 'martialArts', 'flurry', 'frenzy', 'feature'] as const;
@@ -41,13 +41,13 @@ export type TurnCost =
   /** A stat block's action or bonus action that is no attack. */
   | { kind: 'slot'; slot: 'action' | 'bonus' };
 
-export interface Payment { economy: TurnEconomy; problems: string[] }
+export interface Taking { economy: TurnEconomy; problems: string[] }
 
 /** The record keeps this many: a turn has far fewer, and the DM's has no end. */
-const PAID_MAX = 60;
+const COUNTED_MAX = 60;
 const USED = { action: 'The action is used this turn', bonus: 'The bonus action is used this turn', reaction: 'The reaction is used this round' } as const;
 
-const recorded = (e: TurnEconomy, act: PaidAct): TurnEconomy => ({ ...e, paid: [...(e.paid ?? []), act].slice(-PAID_MAX) });
+const recorded = (e: TurnEconomy, act: CountedAct): TurnEconomy => ({ ...e, counted: [...(e.counted ?? []), act].slice(-COUNTED_MAX) });
 const second = (e: TurnEconomy) => (e.surged ? { second: true as const } : {});
 
 /** The Attack action opened, `made` attacks of it made. */
@@ -55,7 +55,7 @@ const opened = (e: TurnEconomy, count: number | null, made: 0 | 1): TurnEconomy 
   ({ ...e, action: true, attacks: { left: count === null ? null : Math.max(0, count - made), of: count, ...second(e) } });
 
 /** One weapon attack out of the Attack action, Action Surge's or Haste's; null where none is left. */
-function takeAttack(e: TurnEconomy, cost: { count: number | null; hasted?: boolean; haste?: boolean }): { economy: TurnEconomy; act: Omit<PaidAct, 'id'> } | null {
+function takeAttack(e: TurnEconomy, cost: { count: number | null; hasted?: boolean; haste?: boolean }): { economy: TurnEconomy; act: Omit<CountedAct, 'id'> } | null {
   const byHaste = () => ({ economy: { ...e, hasteUsed: true as const }, act: { took: 'haste' as const } });
   if (cost.haste) return cost.hasted && !e.hasteUsed ? byHaste() : null;
   const open = e.attacks;
@@ -67,8 +67,8 @@ function takeAttack(e: TurnEconomy, cost: { count: number | null; hasted?: boole
 }
 
 /** What a bonus attack asks of the turn before it; null where it is met. */
-function bonusNeeds(paid: readonly PaidAct[], by: BonusAttack, light: boolean): string | null {
-  const attacks = paid.filter((p) => p.attack);
+function bonusNeeds(counted: readonly CountedAct[], by: BonusAttack, light: boolean): string | null {
+  const attacks = counted.filter((p) => p.attack);
   if (by === 'offHand') {
     if (!light) return 'Two-weapon fighting needs a light melee weapon in the other hand';
     return attacks.some((p) => p.light) ? null : 'Two-weapon fighting comes after an attack with a light melee weapon this turn';
@@ -79,8 +79,8 @@ function bonusNeeds(paid: readonly PaidAct[], by: BonusAttack, light: boolean): 
 }
 
 /** SRD 5.1, Bonus Action: with a spell cast as one, no other spell the same turn but a cantrip with a casting time of 1 action. */
-function spellRule(paid: readonly PaidAct[], spell: NonNullable<PaidAct['spell']>): string | null {
-  const before = paid.flatMap((p) => p.spell ?? []);
+function spellRule(counted: readonly CountedAct[], spell: NonNullable<CountedAct['spell']>): string | null {
+  const before = counted.flatMap((p) => p.spell ?? []);
   if (spell === 'bonus' && before.some((s) => s !== 'cantrip')) return 'With a bonus action spell, the turn\'s only other spell is a cantrip with a casting time of 1 action';
   if (spell === 'other' && before.includes('bonus')) return 'After a bonus action spell, only a cantrip with a casting time of 1 action can be cast this turn';
   return null;
@@ -90,12 +90,12 @@ function spellRule(paid: readonly PaidAct[], spell: NonNullable<PaidAct['spell']
  * Pay `cost` for the event `id`. `spend` false keeps the slot (the player's word in suggest): the act is on record, nothing
  * is marked and nothing is missing. A creature whose turn it is not is the caller's to leave out, all but for a reaction.
  */
-export function payTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = true): Payment {
-  const paid = e.paid ?? [];
-  const pay = (economy: TurnEconomy, act: Omit<PaidAct, 'id'>, ...problems: Array<string | null>): Payment =>
+export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = true): Taking {
+  const counted = e.counted ?? [];
+  const pay = (economy: TurnEconomy, act: Omit<CountedAct, 'id'>, ...problems: Array<string | null>): Taking =>
     ({ economy: recorded(economy, { id, ...act }), problems: problems.filter((p): p is string => p !== null) });
   /** The slot marked, or what is missing. */
-  const slotOf = (slot: 'action' | 'bonus' | 'reaction', act: Omit<PaidAct, 'id'>, ...problems: Array<string | null>): Payment => {
+  const slotOf = (slot: 'action' | 'bonus' | 'reaction', act: Omit<CountedAct, 'id'>, ...problems: Array<string | null>): Taking => {
     if (!spend) return pay(e, act, ...problems);
     if (e[slot]) return pay(e, act, USED[slot], ...problems);
     return pay({ ...e, [slot]: true }, { ...act, took: slot, ...(slot === 'action' && second(e)) }, ...problems);
@@ -113,24 +113,24 @@ export function payTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = true
       if (!spend || e.attacks) return pay(e, {});
       return e.action ? pay(e, {}, USED.action) : pay(opened(e, cost.count, 0), { took: 'attack', ...second(e) });
     case 'bonusAttack': {
-      // The second strike of one Flurry of Blows: paid with the first.
+      // The second strike of one Flurry of Blows: counted with the first.
       if (cost.by === 'flurry' && e.bonusAttacks && e.bonusAttacks.left > 0) {
         return pay({ ...e, bonusAttacks: { ...e.bonusAttacks, left: e.bonusAttacks.left - 1 } }, { took: 'bonus' });
       }
-      const done = slotOf('bonus', {}, bonusNeeds(paid, cost.by, cost.light === true));
+      const done = slotOf('bonus', {}, bonusNeeds(counted, cost.by, cost.light === true));
       return cost.by === 'flurry' && spend && !e.bonus ? { ...done, economy: { ...done.economy, bonusAttacks: { left: 1, of: 2 } } } : done;
     }
     case 'cast': {
       const spell = cost.slot === 'bonus' ? 'bonus' : cost.cantrip && cost.slot === 'action' ? 'cantrip' : 'other';
       const act = { spell, ...(cost.group && { group: cost.group }), ...(cost.rays !== undefined && { rays: cost.rays - 1 }) } as const;
-      const against = spellRule(paid, spell);
+      const against = spellRule(counted, spell);
       return cost.slot ? slotOf(cost.slot, act, against) : pay(e, act, against);
     }
     case 'ray': {
-      const cast = paid.find((p) => p.group === cost.group);
+      const cast = counted.find((p) => p.group === cost.group);
       if (!cast || cast.rays === undefined) return { economy: e, problems: [] };
       if (cast.rays <= 0) return { economy: e, problems: ['Every ray of this cast is made'] };
-      return { economy: { ...e, paid: paid.map((p) => (p === cast ? { ...p, rays: cast.rays! - 1 } : p)) }, problems: [] };
+      return { economy: { ...e, counted: counted.map((p) => (p === cast ? { ...p, rays: cast.rays! - 1 } : p)) }, problems: [] };
     }
     case 'slot': return slotOf(cost.slot, {});
   }
@@ -138,16 +138,16 @@ export function payTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = true
 
 /** The ray of a cast given back: it was not rolled. */
 export const giveRayBack = (e: TurnEconomy, group: string): TurnEconomy =>
-  ({ ...e, ...(e.paid && { paid: e.paid.map((p) => (p.group === group && p.rays !== undefined ? { ...p, rays: p.rays + 1 } : p)) }) });
+  ({ ...e, ...(e.counted && { counted: e.counted.map((p) => (p.group === group && p.rays !== undefined ? { ...p, rays: p.rays + 1 } : p)) }) });
 
 /** The turn without the attack or cast `id`, and with what it took; null where it is not on record (taken back already, or an earlier turn's). */
 export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
-  const act = e.paid?.find((p) => p.id === id);
+  const act = e.counted?.find((p) => p.id === id);
   if (!act) return null;
-  const { paid: _all, ...rest } = e;
-  const paid = e.paid!.filter((p) => p !== act);
-  const next: TurnEconomy = { ...rest, ...(paid.length > 0 && { paid }) };
-  const others = (took: PaidAct['took']) => paid.some((p) => p.took === took && p.second === act.second);
+  const { counted: _all, ...rest } = e;
+  const counted = e.counted!.filter((p) => p !== act);
+  const next: TurnEconomy = { ...rest, ...(counted.length > 0 && { counted }) };
+  const others = (took: CountedAct['took']) => counted.some((p) => p.took === took && p.second === act.second);
   /** The action free again. Where it is free already (Action Surge's was not used yet), the surge is what comes back. */
   const freeAction = () => {
     if (next.action) next.action = false;
@@ -179,12 +179,12 @@ export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
 
 /** The economy after a slot was given back by hand (economy.set): what counted on it goes, and is not given back a second time. */
 export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?: boolean; reaction?: boolean }): TurnEconomy {
-  const free = (took: PaidAct['took']) =>
+  const free = (took: CountedAct['took']) =>
     (patch.action === false && (took === 'attack' || took === 'action')) || (patch.bonus === false && took === 'bonus') || (patch.reaction === false && took === 'reaction');
   const next = { ...e };
   if (patch.action === false) delete next.attacks;
   if (patch.bonus === false) delete next.bonusAttacks;
-  if (next.paid) next.paid = next.paid.map(({ took, ...p }) => (free(took) ? p : { ...p, ...(took && { took }) }));
+  if (next.counted) next.counted = next.counted.map(({ took, ...p }) => (free(took) ? p : { ...p, ...(took && { took }) }));
   return next;
 }
 

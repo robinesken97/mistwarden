@@ -79,7 +79,7 @@
  * - A reaction card still open when the reactor's own turn has begun is late (services/reactions.ts cardLate): it pays
  *   with the reaction of before that turn, so no reaction is marked and no effect row goes on.
  *
- * - What an attack or a cast takes of its actor's turn (services/combatCosts.ts, by `automation.standardActions`): paid in one
+ * - What an attack or a cast takes of its actor's turn (services/combatCosts.ts, by `automation.standardActions`): counted in one
  *   synchronous step after every other check and before anything is stored or rolled, given back where nothing was rolled.
  *   A request sent again with its `requestId` gets the first one's answer and counts once.
  *
@@ -142,7 +142,7 @@ import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
-import { endHelp, payClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -903,10 +903,10 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
   const bad = badDice([...(request.kind === 'attack' ? [request.roll.expression] : []), ...(request.kind === 'heal' ? [request.heal.expression] : []), ...(damage ? [damage.expression, ...(damage.parts ?? []).map((p) => p.expression)] : [])]);
   if (bad) return refuse(bad);
   // The last checks: a refusal above spends no reaction and nothing of the turn.
-  const paid = claim ? payClaim(campaignId, actor!.id, event.id, claim) : { ok: true as const, warnings: [], undo: null };
-  if (!paid.ok) return paid;
-  if (paid.undo) await resendInitiativeState(io, campaignId);
-  const warnings = [...(warning ? [warning] : []), ...paid.warnings];
+  const counted = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true as const, warnings: [], undo: null };
+  if (!counted.ok) return counted;
+  if (counted.undo) await resendInitiativeState(io, campaignId);
+  const warnings = [...(warning ? [warning] : []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   if (empty) return { ok: true, eventId: event.id, groupId: null, ...told };
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
@@ -952,7 +952,7 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
     return answer;
   } finally {
     // So does the turn: an attack or cast that failed with no die rolled took nothing.
-    if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll) && paid.undo?.()) await resendInitiativeState(io, campaignId);
+    if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll) && counted.undo?.()) await resendInitiativeState(io, campaignId);
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !event.roll && changeEconomy(campaignId, reacting.id, (e) => (e.reaction ? { ...e, reaction: false } : null)).ok) {
       await resendInitiativeState(io, campaignId);

@@ -214,6 +214,12 @@ const OWN_REACTION: Record<string, string[]> = {
 /** With playersSeeTargetNumbers on: the Armor Class, the DC and the slot of a spell no player character cast to every member. */
 const TARGET_NUMBERS: Record<string, string[]> = { 'combat.event': ['against.dc', 'spell.slotLevel', 'targets[].ac'] };
 
+/** The attacks and casts counted on the turn of Alice's own token (services/combatCosts.ts), and what she is warned of; whose they are is checked in a describe of its own below. */
+const OWN_TURN: Record<string, string[]> = {
+  'initiative.state': ['attacks.left', 'attacks.of', 'counted[].attack', 'counted[].id', 'counted[].spell', 'counted[].took'].map((f) => `combatants[].economy.${f}`),
+  'ack:combat.request': ['warning'],
+};
+
 function merged(...lists: Array<Record<string, string[]>>): Record<string, Set<string>> {
   const out: Record<string, Set<string>> = {};
   for (const list of lists) for (const [event, ps] of Object.entries(list)) out[event] = new Set([...(out[event] ?? []), ...ps]);
@@ -222,7 +228,7 @@ function merged(...lists: Array<Record<string, string[]>>): Record<string, Set<s
 const ALLOWED = (switchOn: boolean): Record<Member, Record<string, Set<string>>> => {
   const numbers = switchOn ? [TARGET_NUMBERS] : [];
   return {
-    alice: merged(SHARED, OWN_SHEET, OWN_SAVE, OWN_REACTION, OWN_REQUESTS, ...numbers),
+    alice: merged(SHARED, OWN_SHEET, OWN_SAVE, OWN_REACTION, OWN_REQUESTS, OWN_TURN, ...numbers),
     bob: merged(SHARED, OWN_SHEET, OWN_SAVE, ...numbers),
     carl: merged(SHARED, ...numbers),
     spec: merged(SHARED, ...numbers),
@@ -2901,6 +2907,47 @@ describe('a move through and into the space of a hidden creature, and a flyer th
 
   it('a refusal names no creature', () => {
     expect(taken).toEqual([['error', { message: 'Another creature stands there: a move cannot end in its space' }]]);
+  });
+});
+
+/**
+ * The attacks a creature has left (services/combatCosts.ts): the DM and the creature's own player read them, live and after
+ * a reload, and nobody else; of a hidden creature's turn a member is told nothing at all.
+ */
+describe('attacks counted on the turn of a hidden creature, a visible one and Alice\'s own', () => {
+  const COUNTED = ['attacks', 'bonusAttacks', 'hasteUsed', 'surged', 'counted'];
+  type Order = { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> };
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null, economy: undefined });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const [who, actorTokenId, targetTokenId] of [['gm', HIDDEN_TOKEN, 'orc'], ['gm', 'orc', 'pc'], ['alice', 'pc', 'orc']] as const) {
+      setState(campaignId, { ...before, active: true, round: 6, currentTokenId: actorTokenId, combatants: ['pc', 'bob', 'orc', HIDDEN_TOKEN].map(place) });
+      expect(await ask(who, 'combat.request', { kind: 'attack', mapId, actorTokenId, targetTokenId, roll: { expression: '1d20+1' } })).toMatchObject({ ok: true });
+      await until(() => of('gm', 'initiative.state').some((p) => !!(p as Order).combatants.find((c) => c.tokenId === actorTokenId)?.economy.attacks), `the attack of ${actorTokenId}`);
+      if (who === 'gm') for (const m of MEMBERS) expect(found(JSON.stringify(heard[m].filter(([e]) => e === 'initiative.state')), HIDDEN_FORMS)).toEqual([]);
+    }
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(() => { setState(campaignId, before); });
+
+  /** The tokens whose counted attacks a member was sent. */
+  const told = (who: Who) => [...new Set(live[who].filter(([e]) => e === 'initiative.state')
+    .flatMap(([, p]) => (p as Order).combatants.filter((c) => COUNTED.some((k) => k in c.economy)).map((c) => c.tokenId)))].sort();
+
+  it('tells the GM all three, so their absence below is meaningful', () => {
+    expect(told('gm')).toEqual([HIDDEN_TOKEN, 'orc', 'pc'].sort());
+  });
+
+  it.each(MEMBERS)('%s is sent the count of no creature but their own', (who) => {
+    expect(told(who)).toEqual(who === 'alice' ? ['pc'] : []);
+    expect(live[who].filter(([e]) => e === 'initiative.state').length).toBeGreaterThan(0);
   });
 });
 

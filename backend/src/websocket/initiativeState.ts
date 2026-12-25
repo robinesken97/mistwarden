@@ -89,11 +89,11 @@ export interface TurnEconomy {
   /** Action Surge used this turn: `action` was free again. */
   surged?: true;
   /** Each attack and cast counted this turn, in order: what the rules of a later one ask for, and what taking one back gives back (economy.set `undo`). */
-  paid?: PaidAct[];
+  counted?: CountedAct[];
 }
 
 /** One attack or cast counted on the turn. */
-export interface PaidAct {
+export interface CountedAct {
   /** The combat event's id (a grapple's or shove's: the contest's). */
   id: string;
   /** What it took: an attack of the action, the action itself, the bonus action or an attack of it, Haste's action, the reaction. Absent where nothing was left to take, or its player kept the slot. */
@@ -126,7 +126,7 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, paid: _paid, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, ...rest
   } = economy;
   return rest;
 }
