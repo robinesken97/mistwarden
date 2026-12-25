@@ -18,12 +18,13 @@ import { fifthEditionCharacter } from '../fifth-edition/__tests__/fifthEditionFi
 import { fantasyD20Character } from '../fantasy-d20/__tests__/fantasyD20Fixture';
 import { placeRollPopup, SheetRollPopup } from '../SheetRollPopup';
 import CharacterSheetViewerModal from '../../character/CharacterSheetViewerModal';
+import { inQueryClient } from '../../character/__tests__/queryClient';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (actual) => ({ ...(await actual<object>()), useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
@@ -188,10 +189,11 @@ describe('closing it', () => {
     const character = { ...fifthEditionCharacter(), userId: 'owner' } as Character;
     const membership = { userId: 'owner', campaignId: 'camp-1', role: 'PLAYER', characterIds: [] } as unknown as CampaignMembership;
     const onClose = vi.fn();
-    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={onClose} />);
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={onClose} />, inQueryClient);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
     await waitFor(() => expect(die()).toHaveFocus());
+    expect(popup('Dexterity Save')).not.toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 
     expect(popup('Dexterity Save')).toBeNull();

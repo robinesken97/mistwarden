@@ -83,6 +83,7 @@ const smiteInRow = async () => {
   act(() => screen.getByRole('button', { name: 'Longsword' }).focus());
   await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
   await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+  await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement); // nothing targeted: asked
 };
 const smiteOn = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' }).getAttribute('aria-checked') === 'true';
 const choose = (need: TargetNeed, more: Partial<TargetChoice> = {}) => act(() => chooseTargets({

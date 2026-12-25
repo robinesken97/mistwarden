@@ -12,7 +12,6 @@ import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import { joinedSpells } from '@/utils/rules/spellAbility';
 import { materialOf } from '@/utils/rules/spellComponents';
 import { damageParts, readHigherLevel } from './spellDice';
-import { levelName } from '@/utils/sheetMechanics';
 import { srdAreaPreset, type PresetEffect, type PresetWall, type SpellAreaPreset, type TokenLight } from './spellAreaPresets';
 
 /**
@@ -366,6 +365,7 @@ export function joinComponents(components: string, material: string): string {
 }
 
 /** What the library says of a spell above its level or, for a cantrip, as the character grows: the dice, or its text when it is not dice. */
+// The ordinal is written out below: importing sheetMechanics (levelName) here closes an import cycle.
 export function higherLevelLine(spell: { level: number }, higherLevel: string | null | undefined): string | null {
   const text = (higherLevel ?? '').trim();
   if (!text) return null;
@@ -374,5 +374,5 @@ export function higherLevelLine(spell: { level: number }, higherLevel: string | 
   if (step.kind === 'cantrip') return spell.level === 0 ? `Damage grows by ${step.dice === 'die' ? 'one die' : step.dice} at levels 5, 11 and 17` : null;
   // Uneven steps: the spell's own paragraph says them.
   if (step.kind === 'steps') return null;
-  return spell.level > 0 ? `At higher levels: +${step.dice} per ${step.every === 2 ? 'two slot levels' : 'slot level'} above ${levelName(spell.level).replace(' level', '')}` : null;
+  return spell.level > 0 ? `At higher levels: +${step.dice} per ${step.every === 2 ? 'two slot levels' : 'slot level'} above ${spell.level}${['th', 'st', 'nd', 'rd'][spell.level] ?? 'th'}` : null;
 }
