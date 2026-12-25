@@ -110,6 +110,8 @@ describe('healing by a feature', () => {
   it('shares Preserve Life out over several', async () => {
     show(cleric([{ name: 'Channel Divinity: Preserve Life' }]));
     await userEvent.click(button('Use Channel Divinity: Preserve Life'));
+    // The window takes the focus a frame after it opens: typed before that, the points would go to its X.
+    await waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
     await userEvent.type(screen.getByRole('textbox', { name: 'Points for Aldric' }), '10');
     await userEvent.type(await screen.findByRole('textbox', { name: 'Points for Maren' }), '20');
     await userEvent.click(button('Heal'));
