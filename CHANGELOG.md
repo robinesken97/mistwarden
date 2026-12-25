@@ -7,8 +7,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (movement by kind of speed, other creatures' spaces, height and reach)
 - While the feet moved are counted: a creature with several speeds has what is left of each, and standing up costs half its walking speed. A move cannot end in another creature's space, which is difficult terrain on the way; a change of elevation costs its feet. The DM is told when a flying creature falls. Opportunity attacks count the reach of the character's weapon and the height, and need a creature that notices the mover.
 
+### Added (water and unseen creatures in an attack)
+- The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
+- A shot from within 5 feet at a paralyzed or unconscious creature is an automatic critical hit too, and a hostile creature beside a ranged attacker counts only if it can act and see them.
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
+### Added (Turn Undead)
+- The server can resolve a cleric's **Turn Undead**: one Wisdom save for each undead within 30 feet, weak ones destroyed by cleric level, the rest turned until they take damage. The DM can also set off sunlight, running water and the stake on SRD undead. No button for either on the table yet.
 
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.

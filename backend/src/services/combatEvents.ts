@@ -971,7 +971,7 @@ async function resolveAttack(
   const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
   // A feature's lower critical range is for weapon attacks only (SRD 5.1): a spell attack crits on a 20.
   const critMin = (request.spell ? undefined : critRangeOf(mods)?.min) ?? 20;
-  const byState = request.autoCrit ? await autoCritOf(asked, token, request) : [];
+  const byState = request.autoCrit ? await autoCritOf(asked, token) : [];
   const result = attackResult(event.roll, ac, critMin, byState.length > 0);
   target.outcome = result.outcome;
   if (result.critical) target.critical = true;
@@ -1075,13 +1075,12 @@ async function stateOf(campaignId: string, table: Asked['table'], from: Token, t
  * autoCritReason), empty where the client's finding does not hold. A player's attack counts only what they are sent of
  * the target, so its answer tells them no DM-only condition; a GM's counts those too, each marked `hidden`.
  */
-async function autoCritOf(asked: Asked, token: Token, request: CombatAttackRequest): Promise<CombatAutomatic[]> {
+async function autoCritOf(asked: Asked, token: Token): Promise<CombatAutomatic[]> {
   const { actor, member, table } = asked;
   if (!actor || (member.role !== 'GM' && asked.seen?.tokenIds.has(token.id) !== true)) return [];
-  const melee = !((request.weaponAttack?.range ?? 0) > 10);
   const told = await stateOf(member.campaignId, table, actor, token);
   const state = member.role === 'GM' ? await stateOf(member.campaignId, table, actor, token, true) : told;
-  return state.conditions.filter((c) => autoCritReason({ conditions: [c], distanceFt: state.distanceFt }, melee)).map((c) => ({
+  return state.conditions.filter((c) => autoCritReason({ conditions: [c], distanceFt: state.distanceFt })).map((c) => ({
     result: 'critical', reason: c.charAt(0).toUpperCase() + c.slice(1), ...(!told.conditions.includes(c) && { hidden: true as const }),
   }));
 }
