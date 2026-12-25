@@ -8,6 +8,7 @@
 //   /dev/item-editor?plate    Edit Plate: heavy armor, Strength 15, Stealth (mock 16 to 20)
 //   /dev/item-editor?cloak    Edit Cloak of Protection: wondrous, attunement, note empty (mock 21 to 23)
 //   /dev/item-editor?shield   Edit Shield: AC bonus +2 (mock 24, 25)
+//   /dev/item-editor?cutlass  New item with the sketch's content (bibliothek, ed-item)
 // Item names are SRD 5.1.
 // ============================================
 
@@ -30,6 +31,14 @@ const STATES: Record<string, { item: ItemSummary; description: string; isNew?: b
     }),
     description: 'A silvered trident. You have a +1 bonus to attack and damage rolls made with this magic weapon.',
   },
+  cutlass: {
+    isNew: true,
+    item: item('cutlass', 'Harbour Cutlass', {
+      kind: 'weapon', rarity: 'uncommon', bonus: 1, requiresAttunement: true, weaponCategory: 'martial', weaponRange: 'melee', damageDice: '1d8', damageType: 'slashing',
+      hands: 'one', properties: ['Finesse', 'Light'], costCp: 1500, weightLb: 2,
+    }),
+    description: 'A short heavy blade from the docks, its grip wrapped in tarred cord.',
+  },
   plate: {
     item: item('plate', 'Plate', { kind: 'armor', subtype: 'Heavy Armor', armorClass: '18', armorCategory: 'heavy', baseAc: 18, strengthReq: 15, stealthDisadvantage: true, costCp: 150_000, weightLb: 65 }),
     description: 'Plate consists of shaped, interlocking metal plates to cover the entire body.',
@@ -45,12 +54,12 @@ const STATES: Record<string, { item: ItemSummary; description: string; isNew?: b
 };
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-const STATE = STATES[['plate', 'cloak', 'shield'].find((k) => query.has(k)) ?? 'trident'];
+const STATE = STATES[['cutlass', 'plate', 'cloak', 'shield'].find((k) => query.has(k)) ?? 'trident'];
 
 export default function ItemEditorPage() {
   return (
     <main className="min-h-page bg-canvas">
-      <ItemForm item={STATE.isNew ? null : STATE.item} from={STATE.isNew ? STATE.item : undefined} description={STATE.description} origin="campaign" showWeight
+      <ItemForm item={STATE.isNew ? null : STATE.item} from={STATE.isNew ? STATE.item : undefined} description={STATE.description} origin={query.has('server') ? 'changed' : 'campaign'} showWeight campaignName="Harbour of Glass"
         onSave={async () => {}} onClose={() => {}} />
     </main>
   );

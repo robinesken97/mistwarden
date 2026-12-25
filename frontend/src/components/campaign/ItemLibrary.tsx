@@ -296,7 +296,7 @@ function ItemLibraryContent() {
           asPanel opened={menu} align={menu.align} onClose={() => setMenu(null)} items={menuItems} />
       )}
       {editing && (
-        <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance}
+        <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance} campaignName={campaign?.name}
           onSave={save} onClose={() => setEditing(null)} />
       )}
       {giving && campaignId && (

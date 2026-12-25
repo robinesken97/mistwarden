@@ -129,7 +129,7 @@ describe('Library › Items', () => {
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
     pick('Tin Whistle', 'Change');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
     fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -145,7 +145,7 @@ describe('Library › Items', () => {
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
     pick('Tin Whistle', 'Change');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
     fireEvent.change(within(dialog).getByLabelText('Value, gp'), { target: { value: '1' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -173,7 +173,7 @@ describe('Library › Items', () => {
     fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '5' } });
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Magical' }));
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Requires attunement' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', expect.objectContaining({
       name: 'Brass Compass', kind: 'gear', rarity: 'uncommon', bonus: null, requiresAttunement: true, attunementNote: null,
@@ -186,7 +186,7 @@ describe('Library › Items', () => {
     renderLibrary([WHISTLE]);
     await open('Tin Whistle');
     pick('Tin Whistle', 'Change');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Nothing changed; Tin Whistle is still the server’s.')).toBeInTheDocument();
     expect(api.overrideCampaignItem).not.toHaveBeenCalled();
