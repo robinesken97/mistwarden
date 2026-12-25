@@ -23,6 +23,7 @@ import { useLinkedSpells } from '../components/LibraryLink';
 import { innateEntries } from '../components/SpellcastingBlock';
 import { PrintPages, type PrintBlock, type Section } from './PrintPages';
 import { FeatureSymbol } from './PrintFeatures';
+import { Flow } from './PrintFlow';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
 import Markdown from '@/components/common/Markdown';
 import StateIcon from '@/components/ui/StateIcon';
@@ -37,7 +38,7 @@ import { groupFeatures } from '@/utils/featureGroups';
 import { originSymbol } from '@/utils/optionIcons';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { castingClasses, spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
-import { collectPrintSpells, otherCastingSheets, textColumns, type CardWidth, type PaperSize, type PrintSpellRow } from '@/utils/printSpells';
+import { collectPrintSpells, otherCastingSheets, type CardWidth, type PaperSize, type PrintSpellRow } from '@/utils/printSpells';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
@@ -224,9 +225,7 @@ function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
       )}
       {spell.cast && <CastLine cast={spell.cast} />}
       <div className="pp-card-text">
-        {spell.text && (span < 4 ? <Markdown>{spell.text}</Markdown> : (
-          <div className="pp-cols">{textColumns(spell.text, span === 4 ? 2 : 3).map((part, i) => <div key={i}><Markdown>{part}</Markdown></div>)}</div>
-        ))}
+        {spell.text && (span < 3 ? <Markdown>{spell.text}</Markdown> : <Flow text={spell.text} always={span === 6} />)}
         {spell.withheld && <em className="pp-muted">{TEXT_WITHHELD}</em>}
       </div>
     </article>

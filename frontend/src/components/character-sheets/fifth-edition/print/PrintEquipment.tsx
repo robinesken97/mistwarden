@@ -19,6 +19,7 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems';
 import { section, type Section } from './PrintPages';
 import { Ico, PrintPicture } from './PrintSymbol';
+import { Flow } from './PrintFlow';
 
 type Entry = { item: FifthEditionInventoryItem; linked: ItemSummary | null };
 
@@ -44,7 +45,7 @@ function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boole
         {itemDisplayName(item.name)}
         {item.equipped && EQUIPPED}
         {item.attuned && ATTUNED}
-        {item.notes && <div className="pp-muted pp-small pp-text">{item.notes}</div>}
+        {item.notes && <div className="pp-muted pp-small"><Flow text={item.notes} /></div>}
       </span>
       {weighs && <span className="pp-item-weight">{item.weight != null ? `${item.weight} lb` : ''}</span>}
     </div>

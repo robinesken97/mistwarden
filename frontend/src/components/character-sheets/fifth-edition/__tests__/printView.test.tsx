@@ -14,7 +14,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
-import { collectPrintSpells, deckRows, textColumns, defaultPaper, packPages } from '@/utils/printSpells';
+import { collectPrintSpells, deckRows, levelCut, defaultPaper, packPages } from '@/utils/printSpells';
 import { flowRows } from '@/utils/printFeatures';
 import { section } from '../print/PrintPages';
 import { contrastRatio } from '@/utils/color';
@@ -120,17 +120,14 @@ describe('the spells a spellbook prints', () => {
     expect(laid([sized(900, 600, 450, 300), short])).toHaveLength(1);
   });
 
-  it('parts a text into columns at sentences, list items and paragraphs, nothing lost or reordered', () => {
-    const text = 'One is here. Two is here.\n\n**At Higher Levels. Still bold.** Three is here.\n\n- first item\n- second item\n\n| a | b |\n|---|---|\n| 1 | 2 |';
-    const words = (s: string) => s.split(/\s+/).join(' ');
-    for (const n of [2, 3]) {
-      const columns = textColumns(text, n);
-      expect(columns).toHaveLength(n);
-      expect(words(columns.join(' '))).toBe(words(text));
-      expect(columns.every((c) => c.split('**').length % 2 === 1)).toBe(true);
-    }
-    expect(textColumns(text, 3).filter((c) => c.includes('|---|'))).toHaveLength(1);
-    expect(textColumns('Short.', 3)).toEqual(['Short.']);
+  it('cuts two columns of a text so that they end level', () => {
+    const cut = (left: number, right: number) => ({ left, right });
+    // Level before lower, and the first column the longer one on a tie.
+    expect(levelCut([cut(20, 80), cut(40, 60), cut(50, 50), cut(60, 40)], 10)).toBe(2);
+    expect(levelCut([cut(45, 55), cut(55, 45)], 10)).toBe(1);
+    // Nothing comes level: the nearest.
+    expect(levelCut([cut(10, 90), cut(70, 30)], 10)).toBe(1);
+    expect(levelCut([], 10)).toBe(-1);
   });
 
   it('never cuts a row at a page, and keeps no empty foot over 40 mm where a split avoids it', () => {

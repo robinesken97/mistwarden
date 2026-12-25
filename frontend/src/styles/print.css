@@ -672,6 +672,25 @@ p.pp-marks-grid {
 .pp-table tr {
   break-inside: avoid;
 }
+/* A text over its whole width, or in two columns that end level (print/PrintFlow). */
+.pp-flow-cols {
+  display: none;
+}
+.pp-flow[data-split] > .pp-flow-src {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.pp-flow[data-split] > .pp-flow-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4mm;
+  align-items: start;
+}
+.pp-flow > div > div > :last-child {
+  margin-bottom: 0;
+}
+
 /* Equipment: coins at the head, then small group lines over rows of two things each. */
 .pp-coins {
   display: flex;
@@ -837,22 +856,9 @@ p.pp-marks-grid {
   border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
 }
-/* From two thirds on the facts in one line (a half does not hold the four labels) and the text in columns (utils/printSpells textColumns), so that its lines stay about equally long. */
+/* From two thirds on the facts in one line (a half does not hold the four labels). */
 .pp-card:is([data-span='4'], [data-span='6']) .pp-card-stats {
   grid-template-columns: repeat(4, 1fr);
-}
-.pp-cols {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 4mm;
-  align-items: start;
-}
-.pp-card[data-span='4'] .pp-cols { grid-template-columns: 1fr 1fr; }
-.pp-card[data-span='6'] .pp-cols { grid-template-columns: 1fr 1fr 1fr; }
-.pp-cols > div > * > :last-child,
-.pp-cols > div > :last-child {
-  margin-bottom: 0;
 }
 /* 6 px of ink from the school to its marks. */
 .pp-card-line > [role='img'] {

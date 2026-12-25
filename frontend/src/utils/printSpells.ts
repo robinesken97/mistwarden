@@ -184,39 +184,23 @@ export function deckRows(heights: ReadonlyArray<Partial<Record<CardWidth, number
 }
 
 /**
- * A spell's Markdown into `count` columns of about equal length, in its order:
- * WebKit prints no CSS columns. A paragraph parts between two sentences (never
- * inside its bold), a list between two items, a table stays whole.
+ * Where two columns of a text end level, as an index into the places it may be
+ * cut, each with what stands in either column then: at most `line` apart if any
+ * place allows it, then the lowest, then the first column the longer one. -1
+ * with no place to cut.
  */
-export function textColumns(text: string, count: number): string[] {
-  type Unit = { text: string; block: number; join: string; weight: number };
-  const units: Unit[] = [];
-  text.trim().split(/\n\s*\n/).forEach((block, at) => {
-    const list = /^\s*([-*+]|\d+\.)\s/.test(block);
-    const table = block.trimStart().startsWith('|');
-    const parts = table ? [block] : block.split(list ? /\n(?=\s*(?:[-*+]|\d+\.)\s)/ : /(?<=[.!?])\s+/)
-      .reduce<string[]>((done, part) => {
-        const last = done[done.length - 1];
-        if (last !== undefined && last.split('**').length % 2 === 0) done[done.length - 1] = `${last} ${part}`;
-        else done.push(part);
-        return done;
-      }, []);
-    // A list's line and a table's row take a line, however short.
-    for (const part of parts) units.push({ text: part, block: at, join: list ? '\n' : ' ', weight: table ? 60 * part.split('\n').length : list ? Math.max(60, part.length) : part.length });
+export function levelCut(cuts: ReadonlyArray<{ left: number; right: number }>, line: number): number {
+  const score = ({ left, right }: { left: number; right: number }) => {
+    const apart = Math.abs(left - right);
+    // Half a pixel against rounding.
+    return [apart > line + 0.5 ? apart : 0, Math.max(left, right), right > left ? 1 : 0];
+  };
+  let best = -1;
+  let held = [Infinity, Infinity, Infinity];
+  cuts.forEach((cut, at) => {
+    const now = score(cut);
+    const first = now.findIndex((n, i) => n !== held[i]);
+    if (first >= 0 && now[first]! < held[first]!) [best, held] = [at, now];
   });
-  const columns: Unit[][] = [];
-  let rest = units.reduce((sum, u) => sum + u.weight, 0);
-  let i = 0;
-  for (let left = count; left > 0 && i < units.length; left -= 1) {
-    const column = [units[i]!];
-    let held = units[i++]!.weight;
-    // Takes the next while that keeps the column nearer to its share of what is left.
-    while (i < units.length && (left === 1 || held + units[i]!.weight / 2 <= rest / left)) {
-      held += units[i]!.weight;
-      column.push(units[i++]!);
-    }
-    rest -= held;
-    columns.push(column);
-  }
-  return columns.map((column) => column.reduce((all, u, n) => all + (n === 0 ? '' : u.block === column[n - 1]!.block ? u.join : '\n\n') + u.text, ''));
+  return best;
 }

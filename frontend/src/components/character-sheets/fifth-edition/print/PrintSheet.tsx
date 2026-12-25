@@ -14,10 +14,10 @@ import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
 import { FeatureSymbol, usePageOne } from './PrintFeatures';
-import Markdown from '@/components/common/Markdown';
 import { paperText, type Found } from '../components/FeaturePointer';
 import { joinSections, PrintPages, section } from './PrintPages';
 import { equipmentSection } from './PrintEquipment';
+import { Flow } from './PrintFlow';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
@@ -353,17 +353,14 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     const text = paperText(texts[idx], feature.description ?? '');
     return toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
-        <FeatureSymbol name={feature.name} group={featureGroup.get(idx)} />
-        <strong><em>{feature.name}{text ? '.' : ''}</em></strong>
-        {text && <> <Markdown>{text}</Markdown></>}
+        <Flow text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}{text ? '.' : ''}</em></strong>{' '}</>} />
       </div>,
     ];
   });
   if (data.additionalFeaturesAndTraits) featureText.push(<p key="more" className="pp-text">{data.additionalFeaturesAndTraits}</p>);
   if (featureText.length === 0 && features.length === 0) featureText.push(<p key="none" className="pp-muted">None recorded</p>);
-  const paragraphs = (text: string) => text.split(/\n{2,}/).map((part, i) => <p key={i} className="pp-text">{part}</p>);
   // A long backstory in pieces of whole paragraphs, so that each holds on a page.
-  const framed = (text: string) => chunks(text).map((chunk, i) => <div key={i} className="pp-box print-keep">{paragraphs(chunk)}</div>);
+  const framed = (story: string) => chunks(story).map((chunk, i) => <div key={i} className="pp-box print-keep pp-md"><Flow text={chunk} always={story.length >= 600} /></div>);
   const later = joinSections([
     pageOne,
     section('proficiencies', 'Proficiencies', pageOne.extraOnPage ? [] : [trainedLine]),
