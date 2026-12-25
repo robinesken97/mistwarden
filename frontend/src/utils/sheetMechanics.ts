@@ -22,7 +22,7 @@ import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDea
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
-import { secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
+import { attunementFullReason, curseBroken, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 import { isRaging } from '@/utils/rules/effects/turn';
 import { canEquip } from '@/utils/libraryRows';
@@ -30,7 +30,7 @@ import type { CombatState } from '@/types';
 import type { ItemSummary } from '@/types/items';
 
 import {
-  equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
+  equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionAttunementMax, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
   type EffectiveStat, type EquipPlaces, type EquipTakeOff, type ExhaustionRule,
 } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
@@ -134,31 +134,44 @@ export function spendItemCharge(sheet: Sheet, index: number, n = 1): Sheet {
   return withItem(sheet, index, { ...row, charges: { ...row.charges, used: uses.used + n } });
 }
 
-/** The sheet with one of the item used up: the quantity one less, the row gone at none. */
-export function consumeItem(sheet: Sheet, index: number): Sheet {
-  const row = item(sheet, index);
-  const left = (row.quantity ?? 1) - 1;
-  if (left > 0) return withItem(sheet, index, { ...row, quantity: left });
-  return { ...sheet, inventory: sheet.inventory!.filter((_, i) => i !== index) };
-}
+/** `overrule`: the DM's own move, which no curse and no limit holds. `applied`: the table's effects on the creature, which may raise the attunement limit. */
+export interface OverruleOptions { overrule?: boolean; applied?: readonly Effect[] }
 
-/** The sheet with the item equipped, or taken off; in no hand of its choosing either way (rules/fifthEdition.ts equipPlaces). */
-export function toggleEquip(sheet: Sheet, index: number): Sheet {
-  const row = item(sheet, index);
-  return withItem(sheet, index, { ...takenOffRow(row), equipped: !row.equipped });
-}
-
-/** Refuses a move that attunes a second copy of an item (SRD 5.1, Attunement), unless the DM overrules; two the sheet held already stay. */
-function noSecondCopy(before: Sheet, after: Sheet, overrule: boolean): Sheet {
-  const copy = overrule ? null : secondCopyAttuned(before.inventory, after.inventory);
-  if (copy !== null) throw new Error(secondCopyReason(copy));
+/** Refuses a move that breaks free of a curse the sheet shows, as the server refuses its save (backend routes/characters.ts), unless the DM overrules. */
+function curseKept(before: Sheet, after: Sheet, overrule = false): Sheet {
+  const name = overrule ? null : curseBroken(before.inventory, after.inventory);
+  if (name !== null) throw new Error(curseBrokenReason(name));
   return after;
 }
 
-/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. A second copy of an item is refused (noSecondCopy). */
-export function toggleAttune(sheet: Sheet, index: number, { overrule = false }: { overrule?: boolean } = {}): Sheet {
+/** Refuses a move that attunes a second copy of an item, or one item more than the limit (SRD 5.1, Attunement), or ends one a curse binds, unless the DM overrules; what the sheet held already stays. */
+function attunementAllowed(before: Sheet, after: Sheet, { overrule = false, applied }: OverruleOptions): Sheet {
+  if (overrule) return after;
+  const copy = secondCopyAttuned(before.inventory, after.inventory);
+  if (copy !== null) throw new Error(secondCopyReason(copy));
+  const max = fifthEditionAttunementMax(after, collectModifiers({ sheet: after, applied }));
+  if (overAttuned(before.inventory, after.inventory, max)) throw new Error(attunementFullReason(max));
+  return curseKept(before, after);
+}
+
+/** The sheet with the item attuned, or no longer. Refused as attunementAllowed says. */
+export function toggleAttune(sheet: Sheet, index: number, options: OverruleOptions = {}): Sheet {
   const row = item(sheet, index);
-  return noSecondCopy(sheet, withItem(sheet, index, { ...row, attuned: !row.attuned }), overrule);
+  return attunementAllowed(sheet, withItem(sheet, index, { ...row, attuned: !row.attuned }), options);
+}
+
+/** The sheet with one of the item used up: the quantity one less, the row gone at none. */
+export function consumeItem(sheet: Sheet, index: number, { overrule }: OverruleOptions = {}): Sheet {
+  const row = item(sheet, index);
+  const left = (row.quantity ?? 1) - 1;
+  if (left > 0) return withItem(sheet, index, { ...row, quantity: left });
+  return curseKept(sheet, { ...sheet, inventory: sheet.inventory!.filter((_, i) => i !== index) }, overrule);
+}
+
+/** The sheet with the item equipped, or taken off; in no hand of its choosing either way (rules/fifthEdition.ts equipPlaces). */
+export function toggleEquip(sheet: Sheet, index: number, { overrule }: OverruleOptions = {}): Sheet {
+  const row = item(sheet, index);
+  return curseKept(sheet, withItem(sheet, index, { ...takenOffRow(row), equipped: !row.equipped }), overrule);
 }
 
 // ── Slice 2a: the moves a player makes by tapping (Mistwarden, 2026-12-11) ──
@@ -410,23 +423,23 @@ export type Hand = 'main' | 'off';
 /** The item picked for a hand; `grip` is the hands a versatile weapon is held in. */
 export type HandPick = ItemRef & { grip?: 1 | 2 };
 /** `makeRoom`: what no longer fits comes off too (the Auto rule, and Suggest's yes); without it everything stays and equipSlotWarnings says so. */
-export interface PickOptions { makeRoom?: boolean }
+export interface PickOptions extends OverruleOptions { makeRoom?: boolean }
 
 /** Neither worn on the body nor held: its place is the attuned or the worn one. */
 const slotless = (row: FifthEditionInventoryItem) => { const use = equipSlotUse(row); return !use.body && use.hands === 0; };
 
 /** An armor place: `pick` on and `from`, what was in it, off; null empties it. With room made, every other body armor comes off too. */
-export function pickArmor(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { makeRoom = false }: PickOptions = {}): Sheet {
+export function pickArmor(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { makeRoom = false, overrule }: PickOptions = {}): Sheet {
   if (from) itemNamed(sheet, from.index, from.name);
   if (pick) itemNamed(sheet, pick.index, pick.name);
   const worn = equipPlaces(sheet.inventory ?? []).armor;
-  return {
+  return curseKept(sheet, {
     ...sheet,
     inventory: (sheet.inventory ?? []).map((row, i) => {
       if (i === pick?.index) return { ...row, equipped: true };
       return worn.includes(i) && (i === from?.index || (makeRoom && pick)) ? takenOffRow(row) : row;
     }),
-  };
+  }, overrule);
 }
 
 /** The inventory with `pick` in the hand and what was there off, the other hand's item stored with its own so it stays there. Nothing else comes off. */
@@ -469,18 +482,18 @@ function withHandsKept(inventory: readonly FifthEditionInventoryItem[]): FifthEd
  * hand: give it when emptying one, as an item held past the hands takes the
  * free one and would come off next.
  */
-export function pickHand(sheet: Sheet, hand: Hand, pick: HandPick | null, { from, makeRoom = false }: PickOptions & { from?: ItemRef | null } = {}): Sheet {
+export function pickHand(sheet: Sheet, hand: Hand, pick: HandPick | null, { from, makeRoom = false, overrule }: PickOptions & { from?: ItemRef | null } = {}): Sheet {
   const inventory = sheet.inventory ?? [];
   if (from) itemNamed(sheet, from.index, from.name);
   if (!pick) {
     const at = equipPlaces(inventory)[hand];
-    return at === null || (from && from.index !== at) ? sheet : { ...sheet, inventory: withHandsKept(withHandPick(inventory, hand, null)) };
+    return at === null || (from && from.index !== at) ? sheet : curseKept(sheet, { ...sheet, inventory: withHandsKept(withHandPick(inventory, hand, null)) }, overrule);
   }
   const row = itemNamed(sheet, pick.index, pick.name);
   if (equipSlotUse(row).hands === 0) throw new Error(`${row.name} is not held in a hand.`);
   const conflict = makeRoom ? handConflict(inventory, hand, pick) : null;
   const held = takeOffRows(withHandPick(inventory, hand, pick), conflict?.takeOff ?? []);
-  return { ...sheet, inventory: withHandsKept(held.map((r, i) => (i === conflict?.oneHand?.index ? { ...r, hands: 1 } : r))) };
+  return curseKept(sheet, { ...sheet, inventory: withHandsKept(held.map((r, i) => (i === conflict?.oneHand?.index ? { ...r, hands: 1 } : r))) }, overrule);
 }
 
 /**
@@ -509,17 +522,17 @@ export function handConflict(inventory: readonly FifthEditionInventoryItem[], ha
 }
 
 /** An item held past the two hands, taken off. */
-export function takeOffHeld(sheet: Sheet, held: ItemRef): Sheet {
-  return withItem(sheet, held.index, takenOffRow(itemNamed(sheet, held.index, held.name)));
+export function takeOffHeld(sheet: Sheet, held: ItemRef, { overrule }: OverruleOptions = {}): Sheet {
+  return curseKept(sheet, withItem(sheet, held.index, takenOffRow(itemNamed(sheet, held.index, held.name))), overrule);
 }
 
 /**
  * An attuned place: `pick` attuned and `from`, what was in it, no longer;
  * null empties it. An item that is neither armor nor held is put on and taken
- * off with it. Throws for one that needs no attunement, and for a second copy
- * of an attuned one unless the DM overrules (noSecondCopy).
+ * off with it. Throws for one that needs no attunement, and for what
+ * attunementAllowed refuses unless the DM overrules.
  */
-export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { overrule = false }: { overrule?: boolean } = {}): Sheet {
+export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, options: OverruleOptions = {}): Sheet {
   let out = sheet;
   if (from) {
     const row = itemNamed(sheet, from.index, from.name);
@@ -530,17 +543,17 @@ export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | 
     if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
     out = withItem(out, pick.index, { ...row, attuned: true, ...(slotless(row) && { equipped: true }) });
   }
-  return noSecondCopy(sheet, out, overrule);
+  return attunementAllowed(sheet, out, options);
 }
 
 /** A worn place: `pick` on and `from`, what was in it, off; null empties it. Attunement is not touched. */
-export function pickWorn(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
+export function pickWorn(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { overrule }: OverruleOptions = {}): Sheet {
   let out = sheet;
   if (from) {
     const row = itemNamed(sheet, from.index, from.name);
     if (from.index !== pick?.index && equipPlaces(sheet.inventory ?? []).worn.includes(from.index)) out = withItem(out, from.index, takenOffRow(row));
   }
-  return pick ? withItem(out, pick.index, { ...itemNamed(sheet, pick.index, pick.name), equipped: true }) : out;
+  return curseKept(sheet, pick ? withItem(out, pick.index, { ...itemNamed(sheet, pick.index, pick.name), equipped: true }) : out, overrule);
 }
 
 /** One entry of a place's menu; `grip` on a versatile weapon in the main hand, which is there once for each. */
@@ -598,9 +611,9 @@ export function setPrepared(sheet: Sheet, index: number, name: string, on: boole
 }
 
 /** One of the item used up (a potion drunk), the row checked by its name. */
-export function consumeNamedItem(sheet: Sheet, index: number, name: string): Sheet {
+export function consumeNamedItem(sheet: Sheet, index: number, name: string, options: OverruleOptions = {}): Sheet {
   itemNamed(sheet, index, name);
-  return consumeItem(sheet, index);
+  return consumeItem(sheet, index, options);
 }
 
 /** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked by its name. */
@@ -611,11 +624,11 @@ export function setItemQuantity(sheet: Sheet, index: number, name: string, quant
 }
 
 /** One piece of ammunition fired by hand: one fewer in its row, one more to search for later (item.ammo.recover brings half back). The row stays at none. */
-export function fireAmmunition(sheet: Sheet, index: number, name: string): Sheet {
+export function fireAmmunition(sheet: Sheet, index: number, name: string, { overrule }: OverruleOptions = {}): Sheet {
   const row = itemNamed(sheet, index, name);
   const quantity = row.quantity ?? 1;
   if (quantity < 1) throw new Error(`No ${name} left.`);
-  return withItem(sheet, index, { ...row, quantity: quantity - 1, ammoSpent: (row.ammoSpent ?? 0) + 1 });
+  return curseKept(sheet, withItem(sheet, index, { ...row, quantity: quantity - 1, ammoSpent: (row.ammoSpent ?? 0) + 1 }), overrule);
 }
 
 /** A coin count changed by `delta`, never below none. */

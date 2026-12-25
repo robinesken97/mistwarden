@@ -65,9 +65,16 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'aura', feet: { class: 'paladin', steps: [{ level: 7, value: 10 }, { level: 18, value: 30 }] }, reach: 'allies', grants: { conditionImmunity: ['charmed'] } }],
     }],
   },
-  // Channel Divinity: Preserve Life (Life Domain, 2nd level): 5 x cleric level hit points to divide among creatures, per Channel Divinity use.
-  // shortcut: the pool refills on a short rest like one use of Channel Divinity; with two uses a rest (cleric 6) it holds only one use's worth, so the second is a hand edit. Upgrade when a pool can follow another feature's uses.
-  'subclass:life domain:channel divinity: preserve life': { pool: { max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' } },
+  // Channel Divinity: Preserve Life (Life Domain, 2nd level): an action and a use of Channel Divinity, 5 x cleric level hit points shared out
+  // among creatures within 30 feet, none above half of its maximum; nothing for undead and constructs. A sheet from before 2026-12-25 may
+  // still hold a pool for it: a counter of the player's own, which the healing neither reads nor spends.
+  'subclass:life domain:channel divinity: preserve life': {
+    cost: { from: 'Channel Divinity' },
+    effects: [{
+      name: 'Channel Divinity: Preserve Life', source: { kind: 'feature', name: 'Channel Divinity: Preserve Life' },
+      modifiers: [{ kind: 'heal', points: { class: 'cleric', times: 5 }, to: 'several', feet: 30, atMostHalf: true, notOn: ['undead', 'construct'], action: 'action', cost: { from: 'Channel Divinity' } }],
+    }],
+  },
   // Divine Strike (Life Domain, 8th level): once a turn on a weapon hit, 1d8 radiant, 2d8 from 14th level.
   'subclass:life domain:divine strike': { rider: { dice: { count: { class: 'cleric', steps: [{ level: 8, value: 1 }, { level: 14, value: 2 }] }, sides: 8 }, type: 'radiant', oncePer: 'turn' } },
   // Disciple of Life (Life Domain, 1st level): a healing spell of 1st level or higher heals 2 + the spell's level more.
@@ -174,8 +181,11 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
   'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
-  // Wholeness of Body (Way of the Open Hand, 6th level): one use until a long rest; it heals three times the monk level, which the player rolls into hit points by hand.
-  'subclass:way of the open hand:wholeness of body': { uses: { max: 1, recharge: 'long' } },
+  // Wholeness of Body (Way of the Open Hand, 6th level): an action, one use until a long rest: three times the monk level in hit points back (heal.ts).
+  'subclass:way of the open hand:wholeness of body': {
+    uses: { max: 1, recharge: 'long' },
+    effects: [{ name: 'Wholeness of Body', source: { kind: 'feature', name: 'Wholeness of Body' }, modifiers: [{ kind: 'heal', amount: { class: 'monk', times: 3 }, to: 'self', action: 'action' }] }],
+  },
   // Second-Story Work (Thief, 3rd level): "climbing no longer costs you extra movement", as a climbing speed equal to the walking speed.
   // The running jump's extra feet (the Dexterity modifier) are the player's to add.
   'subclass:thief:second-story work': {
