@@ -187,9 +187,9 @@ function standsInTheWay(mover: Token, before: readonly Token[], after: readonly 
   });
 }
 
-/** Whether the player who controls the mover may stop on this one: a Tiny creature of their own (a familiar on the shoulder). */
+/** Whether the player who controls the mover may stop on this one: both their own and either Tiny (a familiar on the shoulder, whichever of the two moves). */
 const ownTiny = (mover: Token, t: Token, map: ReachMap): boolean =>
-  !!t.controlledBy && t.controlledBy === mover.controlledBy && targetContext(mover, t, { ...map, tokens: [] }).size === 'Tiny';
+  !!t.controlledBy && t.controlledBy === mover.controlledBy && [targetContext(mover, t, { ...map, tokens: [] }), targetContext(t, mover, { ...map, tokens: [] })].some((c) => c.size === 'Tiny');
 
 /** The squares a creature stands on, as difficult terrain is kept (cellKey). */
 function cellsOf(t: Token): string[] {

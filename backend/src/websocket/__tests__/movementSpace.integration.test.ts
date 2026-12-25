@@ -280,6 +280,9 @@ describe('another creature\'s space', () => {
     const tiny = { statBlock: { creatureType: 'Tiny beast' } };
     await stage([brann(1, 1), tok('owl', 2, 1, { ...mine(), ...tiny })]);
     expect(await drop(player, 'brann', { x: 2, y: 1 })).toBeNull();
+    // The owl on its own turn lands on him just as well.
+    await stage([tok('owl', 2, 1, { ...mine(), ...tiny }), brann(1, 1)]);
+    expect(await drop(player, 'owl', { x: 1, y: 1 })).toBeNull();
     for (const extra of [{ ...mine(), statBlock: { creatureType: 'Small beast' } }, tiny]) {
       await stage([brann(1, 1), tok('owl', 2, 1, extra)]);
       expect(await drop(player, 'brann', { x: 2, y: 1 })).toBe(TAKEN);
