@@ -9,7 +9,7 @@ import { riderState } from '@/components/sheet/tab-sheet/fight/model';
 import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
 import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
 import { addFeaturesWithUses, knownFeatureUses } from '@/utils/featureUses';
-import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
+import { deriveAttacks, sheetModifiers, stateEffect, type Effect } from '@/utils/rules/effects';
 import { addEffect } from '@/utils/sheetMechanics';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
 
@@ -122,5 +122,27 @@ describe('bonus actions', () => {
     const both = bonusMoves(sheet('Monk', 14, features({ name: 'Vanish' }, ki())));
     expect(both).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: { ki: { left: 5, max: 5 } }, hide: {} });
     expect(bonusActions(undefined)).toEqual([]);
+  });
+});
+
+describe('what waits for a state', () => {
+  const stance: Effect = { name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, state: { key: 'test-stance', duration: { rounds: 10 } }, modifiers: [] };
+
+  it('a rider block is offered while its state is on: by a table effect, or by name on the sheet', () => {
+    const having = (extra: object = {}) => sheet('Fighter', 5, { ...features({ name: 'Test Stance', effects: [stance], rider: { bonus: 2, when: ['state:test-stance'] } }), ...extra });
+    const offered = (s: Sheet, applied?: Effect[]) => damageRiderOptions(s, { applied }).map((o) => o.name);
+    expect(offered(having())).toEqual([]);
+    expect(offered(having(), [stateEffect(stance)!])).toEqual(['Test Stance']);
+    expect(offered(having({ activeEffects: [{ id: 'a', name: 'Test Stance' }] }))).toEqual(['Test Stance']);
+  });
+
+  it('temporary hit points as a rage starts may wait for that rage: its state is on by then', () => {
+    const fury = { name: 'Test Fury', effects: [{ name: 'Test Fury', source: { kind: 'feature', name: 'Test Fury' }, modifiers: [{ kind: 'tempHp', amount: 5, on: 'rageStart', when: ['state:rage'] }] }] };
+    const calm = (current = 20) => sheet('Barbarian', 5, { ...features(fury), hp: { current, maximum: 40, temporary: 0 }, activeEffects: [] });
+    const rage = { id: 'r', name: 'Rage', until: 'manual' } as const;
+    expect(addEffect(calm(), rage).hp?.temporary).toBe(5);
+    expect(addEffect(calm(), { ...rage, name: 'Bless' }).hp?.temporary).toBe(0);
+    // Unconscious, a rage is no rage: nothing is given.
+    expect(addEffect(calm(0), rage).hp?.temporary).toBe(0);
   });
 });

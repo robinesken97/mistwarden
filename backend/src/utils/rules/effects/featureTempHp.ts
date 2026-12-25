@@ -18,7 +18,7 @@
 import { MAX_TEMPORARY_HIT_POINTS } from '../hitPoints';
 import { collectModifiers } from './evaluate';
 import { formulaValue } from './formula';
-import type { FeatureTempHpOn } from './model';
+import type { Effect, FeatureTempHpOn } from './model';
 import { tempHpValue } from './tempHp';
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -26,9 +26,12 @@ const rec = (value: unknown): Record<string, unknown> => (value && typeof value 
 /** Whether a trigger fires a modifier's `on`: a long rest is a rest too. */
 const fires = (on: FeatureTempHpOn, trigger: FeatureTempHpOn): boolean => on === trigger || (on === 'rest' && trigger === 'longRest');
 
-/** Each of the sheet's grants for `trigger`, rolled, with the feature it comes from; 0-point grants left out. */
-export function featureTempHpGrants(sheet: unknown, trigger: FeatureTempHpOn, rollDie: (sides: number) => number): Array<{ name: string; amount: number }> {
-  return collectModifiers({ sheet }).flatMap(({ source, modifier: m }) => {
+/**
+ * Each of the sheet's grants for `trigger`, rolled, with the feature it comes from; 0-point grants left out. `applied`: the
+ * table's effects on the holder, asked only for the states they carry (a grant may wait for one): what they give is no feature's.
+ */
+export function featureTempHpGrants(sheet: unknown, trigger: FeatureTempHpOn, rollDie: (sides: number) => number, applied?: readonly Effect[]): Array<{ name: string; amount: number }> {
+  return collectModifiers({ sheet, applied: applied?.map((e) => ({ ...e, modifiers: [] })) }).flatMap(({ source, modifier: m }) => {
     if (m.kind !== 'tempHp' || !m.on || !fires(m.on, trigger)) return [];
     const amount = Math.min(MAX_TEMPORARY_HIT_POINTS, (m.amount === undefined ? 0 : Math.max(0, formulaValue(m.amount, sheet))) + (m.dice ? tempHpValue(m.dice, sheet, rollDie) : 0));
     return amount > 0 ? [{ name: source.name, amount }] : [];
@@ -36,8 +39,8 @@ export function featureTempHpGrants(sheet: unknown, trigger: FeatureTempHpOn, ro
 }
 
 /** The best grant for `trigger`, or null where the sheet's features give none. */
-export function bestFeatureTempHp(sheet: unknown, trigger: FeatureTempHpOn, rollDie: (sides: number) => number): { name: string; amount: number } | null {
-  return featureTempHpGrants(sheet, trigger, rollDie).reduce<{ name: string; amount: number } | null>((best, g) => (!best || g.amount > best.amount ? g : best), null);
+export function bestFeatureTempHp(sheet: unknown, trigger: FeatureTempHpOn, rollDie: (sides: number) => number, applied?: readonly Effect[]): { name: string; amount: number } | null {
+  return featureTempHpGrants(sheet, trigger, rollDie, applied).reduce<{ name: string; amount: number } | null>((best, g) => (!best || g.amount > best.amount ? g : best), null);
 }
 
 /**

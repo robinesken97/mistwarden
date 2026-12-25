@@ -11,6 +11,8 @@
  *   broken, its holder at 0 hit points.
  * - `zeroHpRegain` heals a creature at 0 hit points as its turn starts, and
  *   none above it; `healPrompt` is said to the holder.
+ * - An aura that waits for a state begins and ends with it, however the
+ *   state begins and ends.
  * - Aura of Devotion (SRD 5.1, Oath of Devotion) on a 7th-level paladin's
  *   sheet: its allies within 10 feet can't be charmed.
  *
@@ -24,7 +26,9 @@ import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/
 import { toJson } from '../../utils/prisma-json';
 import { aurasAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
 import { clearEffectConditions, endConcentration, type EndedRow } from '../../services/effects';
-import { runHook } from '../../services/effectClock';
+import { passTime, runHook } from '../../services/effectClock';
+import { endStatesOfUnconscious } from '../../services/unconsciousStates';
+import { stateEffect } from '../../utils/rules/effects/states';
 import { readEffects, type AuraGrants, type Effect } from '../../utils/rules/effects/model';
 import { getSocketInstance } from '../utils';
 
@@ -212,6 +216,108 @@ describe('it ends with its source', () => {
     await prisma.character.update({ where: { id: clericChar }, data: { data: toJson(clericSheet(5)) } });
     await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, clericSheet(5));
     expect(await rowsOn({ characterId: allyChar })).toHaveLength(1);
+  });
+});
+
+describe('an aura that waits for a state', () => {
+  const VOW: Effect = {
+    name: 'Test Vow', source: { kind: 'feature', name: 'Test Vow' },
+    state: { key: 'test-vow', duration: { rounds: 10 }, ends: ['unconscious'] },
+    modifiers: [{ kind: 'aura', feet: 10, grants: { resist: ['fire'] }, when: ['state:test-vow'] }],
+  };
+  const sworn = (extra: Record<string, unknown> = {}) => ({ ...clericSheet(), featuresAndTraits: [{ name: 'Test Vow', description: '', effects: [VOW] }], ...extra });
+  const save = (sheet: Record<string, unknown>) => prisma.character.update({ where: { id: clericChar }, data: { data: toJson(sheet) } });
+  const onAlly = (n: number) => eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === n);
+  const swear = async (effect: unknown = stateEffect(VOW), extra: Record<string, unknown> = {}): Promise<string> => {
+    const answer = await call(gm, 'effect.apply', { targets: [{ characterId: clericChar }], effect, sourceCharacterId: clericChar, ...extra });
+    expect(answer).toMatchObject({ ok: true });
+    return answer.applied![0];
+  };
+
+  beforeEach(async () => { await save(sworn()); });
+
+  it('is not there while the state is off, starts for everyone in reach with it, and ends with it by hand', async () => {
+    await syncZones(server.io, campaignId, mapId);
+    expect(await areaRows()).toEqual([]);
+    const id = await swear();
+    await onAlly(1);
+    expect(await rowsOn({ tokenId: near })).toHaveLength(1);
+    expect(await rowsOn({ tokenId: far })).toEqual([]);
+    expect(await rowsOn({ tokenId: foe })).toEqual([]);
+    expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+    await onAlly(0);
+    expect(await areaRows()).toEqual([]);
+  });
+
+  it('meets a creature that walks in while the state is on', async () => {
+    await swear();
+    await onAlly(1);
+    await move(far, 3, 3);
+    await eventually(() => rowsOn({ tokenId: far }), (r) => r.length === 1);
+  });
+
+  it('ends as the state runs out', async () => {
+    await swear();
+    await onAlly(1);
+    await passTime(server.io, campaignId, { minutes: 1 });
+    await onAlly(0);
+  });
+
+  it('ends as the spell that gave the state is dispelled', async () => {
+    const id = await swear({ name: 'Test Glow', source: { kind: 'spell', name: 'Test Glow' }, modifiers: [], duration: { rounds: 100 }, spellLevel: 1, inState: { key: 'test-vow' } });
+    await onAlly(1);
+    expect(await call(gm, 'effect.dispel', { id, slotLevel: 3 })).toMatchObject({ ok: true, ended: true });
+    await onAlly(0);
+  });
+
+  it('ends as its bearer falls unconscious, and does not come back with the hit points', async () => {
+    await swear();
+    await onAlly(1);
+    await save(sworn({ hp: { current: 0, maximum: 30, temporary: 0 } }));
+    await endStatesOfUnconscious(server.io, campaignId, { characterId: clericChar });
+    await onAlly(0);
+    await save(sworn());
+    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, sworn());
+    expect(await areaRows()).toEqual([]);
+  });
+
+  it('starts as a proposed state is accepted, not before', async () => {
+    const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: clericChar, appliedById: playerId, pending: true, effect: toJson(stateEffect(VOW)) } });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await areaRows()).toEqual([]);
+    expect(await call(gm, 'effect.accept', { id: row.id })).toMatchObject({ ok: true });
+    await onAlly(1);
+  });
+
+  it('follows a state kept by name on the sheet', async () => {
+    const on = sworn({ activeEffects: [{ id: 'h', name: 'Test Vow', until: 'manual' }] });
+    await save(on);
+    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, on);
+    expect(await rowsOn({ characterId: allyChar })).toHaveLength(1);
+    await save(sworn());
+    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, sworn());
+    expect(await areaRows()).toEqual([]);
+  });
+
+  it('a token without a sheet: an effect on it that waits, and another that carries the state', async () => {
+    const waiting = await call(gm, 'effect.apply', { targets: [{ tokenId: near }], effect: { ...ring({ resist: ['cold'] }), modifiers: [{ kind: 'aura', feet: 10, grants: { resist: ['cold'] }, when: ['state:test-vow'] }] } });
+    expect(waiting).toMatchObject({ ok: true });
+    expect(await areaRows()).toEqual([]);
+    const on = await call(gm, 'effect.apply', { targets: [{ tokenId: near }], effect: { name: 'Test Glow', source: { kind: 'manual', name: 'Test Glow' }, modifiers: [], inState: { key: 'test-vow' } } });
+    await onAlly(1);
+    expect(await call(gm, 'effect.end', { id: on.applied![0] })).toMatchObject({ ok: true });
+    await onAlly(0);
+  });
+
+  it('leaves Aura of Protection as it is while a state comes and goes', async () => {
+    const both = { ...sworn(), classes: [{ name: 'Paladin', level: 6 }], features: [{ name: 'Aura of Protection' }] };
+    await save(both);
+    await syncZones(server.io, campaignId, mapId);
+    const before = await onAlly(1);
+    const id = await swear();
+    await onAlly(2);
+    await call(gm, 'effect.end', { id });
+    expect((await onAlly(1))[0].id).toBe(before[0].id);
   });
 });
 

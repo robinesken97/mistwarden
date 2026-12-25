@@ -214,6 +214,10 @@ export function switchableStates(data: unknown): Array<{ key: string; name: stri
   return [...out.values()];
 }
 
+/** The states a creature with this sheet is in: what a feature's own block (a damage rider) that waits for one is asked against. */
+export const sheetStates = (data: unknown, applied?: readonly Effect[]): ReadonlySet<string> =>
+  statesOn({ sheet: data, applied: counting(applied), defined: featureEffects(data, listedFeatures(data)) });
+
 /** The table's effects without a rage, or another state that ends so, on a holder who fell unconscious: over, also before the row is gone. */
 const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
   const down = unconscious(data);
