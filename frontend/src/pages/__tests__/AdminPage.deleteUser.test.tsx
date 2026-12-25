@@ -7,7 +7,7 @@
  * out.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import type { User } from '@/types';
@@ -63,8 +63,8 @@ describe('deleting a user from the Admin Panel', () => {
       </MemoryRouter>
     );
     await userEvent.click(screen.getByRole('tab', { name: 'Users' }));
-    const row = (await screen.findByText('Sam Player')).closest('tr')!;
-    await userEvent.click(within(row).getByTitle('Delete user'));
+    await userEvent.click(await screen.findByRole('button', { name: 'More for Sam Player' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete user' }));
 
     expect(api.listAssets).toHaveBeenCalledWith(expect.objectContaining({ uploadedBy: 'u-2', scope: 'USER', type: 'DOCUMENT' }));
     const warning = await screen.findByText(/personal files/);

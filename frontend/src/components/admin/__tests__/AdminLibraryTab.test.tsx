@@ -1,6 +1,6 @@
 /**
- * Administration › Library: the books in order with their counts, the row
- * that opens below 1024 px, Delete with its confirmation, a class's icon,
+ * Administration › Library: the books in order with their counts, as a row
+ * each below 1024 px, Delete with its confirmation, a class's icon,
  * who reads the imported texts, and Import book's dry run.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -80,25 +80,30 @@ describe('the library helpers', () => {
 });
 
 describe('Administration › Library', () => {
-  it('lists the books in order with one count per column, "–" for none, and the totals', async () => {
+  it('lists the books in order with one count per column, 0 for none, and the totals', async () => {
     renderTab();
     const rows = await screen.findAllByRole('row');
     const names = rows.slice(1).map((r) => within(r).getByRole('rowheader').textContent);
     expect(names).toEqual([
-      'SRD 5.1SRD · 2014 · Built in, imported on first start',
-      'The Amber CodexABC · 2014 · Imported 28 Nov',
-      'MIDMID · 2014 · Imported 28 Nov',
-      'Zed AlmanacZED · 2014 · Imported 28 Nov',
-      'All booksafter duplicates: 2 classes, 1 species',
+      'SRD 5.1SRD2014Built in',
+      'The Amber CodexABC2014Imported 28 Nov',
+      'MIDMID2014Imported 28 Nov',
+      'Zed AlmanacZED2014Imported 28 Nov',
+      'All books, after duplicates',
     ]);
-    expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2']);
-    expect(screen.getByText('ABC and SRD, shown: ABC')).toBeInTheDocument();
+    expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['0', '0', '0', '1', '0', '0', '0', '2']);
+    // Wizard stands in two books and is counted once.
+    expect(within(rows[5]).getAllByRole('cell').slice(3, 6).map((c) => c.textContent)).toEqual(['2', '0', '1']);
+    const both = screen.getByRole('heading', { name: /^In two books/ }).closest('section') as HTMLElement;
+    const shared = within(both).getByText('Wizard').closest('.row') as HTMLElement;
+    expect(shared).toHaveTextContent('In ABC and SRD');
+    expect(shared.querySelector('.row-trail')).toHaveTextContent('ABC');
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {
     renderTab();
-    await userEvent.click(await screen.findByRole('button', { name: 'Actions for The Amber Codex' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More for The Amber Codex' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete book' }));
     // Each kind the book brought is a row with its count; a kind it has none of is left out.
     expect(within(screen.getByRole('list', { name: 'Deleted' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Classes1', 'Feats2']);
     expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Copied content kept');
@@ -108,15 +113,17 @@ describe('Administration › Library', () => {
     await waitFor(() => expect(api.deleteAdminLibrarySource).toHaveBeenCalledWith('custom:abc'));
   });
 
-  it('below 1024 px opens a book to its counts, Edit and Delete; the SRD cannot be deleted', async () => {
+  it('below 1024 px lists each book with its counts, Edit and Delete in its ⋯; the SRD has no Delete', async () => {
     width = 820;
     renderTab();
-    const details = await screen.findByRole('button', { name: 'Details for SRD 5.1' });
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    await userEvent.click(details);
-    expect(details).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    const more = await screen.findByRole('button', { name: 'More for SRD 5.1' });
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(more.closest('.row')).toHaveTextContent('2 classes1 species');
+    await userEvent.click(more);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit']);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'More for The Amber Codex' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit', 'Delete book']);
   });
 
   it('saves a class icon picked in Change icon', async () => {

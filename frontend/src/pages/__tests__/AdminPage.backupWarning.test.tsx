@@ -44,7 +44,7 @@ beforeEach(() => {
 async function createBackup() {
   render(<MemoryRouter><AdminPage /></MemoryRouter>);
   fireEvent.click(screen.getByRole('tab', { name: /Backups/ }));
-  fireEvent.click(await screen.findByRole('button', { name: /Create Backup/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Create backup/ }));
 }
 
 it('shows the warning a backup past the restore\'s limits comes with, and lists the backup', async () => {
