@@ -20,6 +20,7 @@ import AutomationHint from '@/components/ui/AutomationHint';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { Parts, addableRiders, castableExtras, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms, typedWeaponAttack } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import SlotAdd from '@/components/character-sheets/fifth-edition/components/SlotAdd';
+import { creatureTypeWord } from '@/utils/rules/fifthEdition';
 import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -430,7 +431,7 @@ function Switch({ name, symbol, line, quiet, dim, children }: { name: string; sy
 /** A class feature that can come on top of the damage (Sneak Attack, Divine Smite): a switch, for a smite with its slot level. */
 function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, onReset, onAdd, onUndo, onRestore }: {
   quiet: boolean; dim: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
-  pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool'>) => void; onUndo: () => void; onRestore: () => void;
+  pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool' | 'versus'>) => void; onUndo: () => void; onRestore: () => void;
 }) {
   const { slot } = option.rider;
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
@@ -438,6 +439,10 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
   const [asking, setAsking] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const { levels } = state;
+  // A smite's extra die (Undead or Fiend): a target of unknown kind is asked about, also with one level to take.
+  const [byHand, setByHand] = useState<boolean>();
+  const { versus } = option.rider;
+  const type = creatureTypeWord(targetType);
   const toggle = (on: boolean) => {
     // What the window at the button leaves behind takes no second tap (justShown.ts).
     justShown();
@@ -446,7 +451,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
     if (!slot) return onAdd();
     // An empty kind of slot is a row of the menu, but no choice.
     const open = levels?.filter((l) => mode === 'leave' || l.left > 0);
-    if (open && (open.length > 1 || mode === 'ask')) return setAsking(true);
+    if (open && (open.length > 1 || mode === 'ask' || (versus && type === null))) { setByHand(undefined); return setAsking(true); }
     onAdd({ level: state.level, spend: !!levels && mode === 'spend', ...(open?.[0]?.pool !== undefined && { pool: open[0].pool }) });
   };
   const warning = state.warning;
@@ -473,9 +478,10 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
       </Switch>
       {asking && levels && sheet && (
         <SlotAdd anchor={anchor} name={option.name} sheet={sheet} mode={mode} levels={levels} onClose={() => setAsking(false)}
-          adds={(level) => { const at = riderAdds(option, sheet, level, targetType); return 'expression' in at ? <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} /> : null; }}
-          what={(level) => { const at = riderAdds(option, sheet, level, targetType); return 'expression' in at ? { text: <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} tap={false} /> } : null; }}
-          onAdd={(picked) => { setAsking(false); onAdd(picked); }} />
+          versus={versus && { types: versus.types, dice: `${versus.dice}d${option.rider.dice?.sides}`, on: byHand ?? (!!type && versus.types.includes(type)), onChange: setByHand }}
+          adds={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} /> : null; }}
+          what={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? { text: <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} tap={false} /> } : null; }}
+          onAdd={(picked) => { setAsking(false); onAdd({ ...picked, ...(byHand !== undefined && { versus: byHand }) }); }} />
       )}
     </>
   );
