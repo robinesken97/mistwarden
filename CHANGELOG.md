@@ -33,6 +33,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Of two different items with one name, a change now never lands on the wrong one when someone else removed or moved the other in the meantime: editing, removing, the quantity, charges, use and equipment say that the inventory changed, and nothing is written.
 - On the new sheet, the opened row of the inventory stays the same item when a row above it is removed.
 
+### Changed (the Asset Library in the new look)
+- The Asset Library stands on the shared page frame: search, view, Import ZIP and Upload asset in one row, the folders under it, then type, tags and sort. A press on a tile or row opens the asset; Download and Delete are behind "...", a right click or a long press.
+
+### Changed (the Documents page in the new look)
+- Documents stands on the shared page frame, grouped by who may read it. A press on a row opens the document; Open in a new tab and Delete are behind "...". The reader and the New document window follow the same look.
+
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
