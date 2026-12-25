@@ -629,7 +629,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   );
   return (
     <StepColumns aside={selected && preview ? (
-      <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1rem]">
+      <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1.25rem]">
         <DetailHead ring={<ClassRing name={selected.name} className="size-13" />} title={`${selected.name} ${preview.classLevel}`}
           intro={multiclass ? 'A new class: multiclassing.' : detail?.description} />
         <FactList className={FACTS}>
