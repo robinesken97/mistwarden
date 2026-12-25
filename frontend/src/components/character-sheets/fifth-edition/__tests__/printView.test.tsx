@@ -306,6 +306,8 @@ describe('the print view', () => {
     expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('.pp-pact')).toBeNull();
     const levels = screen.getAllByRole('heading').map((h) => /^\d\w\w level/.exec(h.textContent!)?.[0]).filter(Boolean);
     expect(levels).toEqual(['1st level', '3rd level']);
+    // The ability with its modifier, as the Spells tab has it.
+    expect(screen.getByRole('heading', { name: 'Spellcasting' }).parentElement!.textContent).toMatch(/Ability CHA [+−-]\d/);
   });
 
   it('says on every card what it is cast with, once the spells have more than one source', async () => {
@@ -487,8 +489,8 @@ describe('the print view’s Form PDF', () => {
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
     // With no spells printed the slots stand here, once over both classes.
-    expect(container).toHaveTextContent(/Slots 1st Wizard INT Save DC 15 Attack \+7 Prepare 7/);
-    expect(container).toHaveTextContent('Cleric WIS Save DC 14 Attack +6 Prepare 6');
+    expect(container).toHaveTextContent(/Slots 1st Wizard INT \+4 Save DC 15 Attack \+7 Prepare 7/);
+    expect(container).toHaveTextContent('Cleric WIS +3 Save DC 14 Attack +6 Prepare 6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });

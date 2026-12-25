@@ -945,12 +945,14 @@ p.pp-marks-grid {
   vertical-align: top;
 }
 /* Levels with slots and no spell: their heads side by side. */
+/* Two a row, so that the lines beside a word never shrink to stubs; an odd last one takes the row. */
 .pp-bare {
-  display: flex;
-  gap: 6mm;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6mm;
 }
-.pp-bare > .pp-h {
-  flex: 1;
+.pp-bare > .pp-h:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .pp-card-text :is(p, ul, ol, table) {
   margin: 0 0 1mm;

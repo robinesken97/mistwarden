@@ -30,7 +30,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { ORDINAL } from '@/utils/featureUses';
 import {
   classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier,
-  hasSpellcasting, slotChips, spellIsToPrepare,
+  hasSpellcasting, sheetAbilityModifier, slotChips, spellcastingAbilityKey, spellIsToPrepare,
 } from '@/utils/rules/fifthEdition';
 import { classPicture, spellSymbol } from '@/utils/libraryRowContent';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -275,7 +275,7 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
             <p key={name ?? ''}>
               {name && <span className="pp-castline"><strong><PrintPicture src={classPicture({ name })} />{name}</strong></span>}{' '}
               <Parts parts={[
-                <>{classes.length === 1 && 'Ability '}<Ability name={ability} /></>,
+                <>{classes.length === 1 && 'Ability '}<CastAbility sheet={sheet} ability={ability} /></>,
                 <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
                 <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
                 prepare(name, at) !== undefined && `Prepare ${prepare(name, at)}`,
@@ -289,6 +289,12 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
   );
 }
 
+/** The casting ability with its modifier ("CHA +4"), as the Spells tab says it. */
+function CastAbility({ sheet, ability }: { sheet: FifthEditionCharacterData; ability: string }) {
+  const key = spellcastingAbilityKey(ability);
+  return <><Ability name={ability} />{key && ` ${formatModifier(sheetAbilityModifier(sheet, key))}`}</>;
+}
+
 /** Three casting classes and more: one row each, the figures in columns. */
 function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: string; ability: string; sheet: FifthEditionCharacterData }>; prepare: (name: string | undefined, at: number) => number | undefined }) {
   const prepared = classes.map(({ name }, at) => prepare(name, at));
@@ -300,7 +306,7 @@ function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: st
         {classes.map(({ name, ability, sheet }, at) => (
           <tr key={name ?? ''}>
             <td className="pp-weapon">{name && <PrintPicture src={classPicture({ name })} />}<strong>{name}</strong></td>
-            <td><Ability name={ability} /></td>
+            <td><CastAbility sheet={sheet} ability={ability} /></td>
             <td>{fifthEditionSpellSaveDC(sheet)}</td>
             <td>{formatModifier(fifthEditionSpellAttackBonus(sheet))}</td>
             {some && <td>{prepared[at]}</td>}
