@@ -1,6 +1,6 @@
 // Dev only (/dev/area-look, nacht/briefs/5l): spell areas today (the app's own drawAreas) beside the proposed look
 // (areaLook/proposal.ts), on the practice courtyard. Nothing here is used by the app. Names are SRD 5.1 or invented.
-// ?view=bild (three panels) | film (one canvas, window.areaFrame(seconds)) | licht (light map) | bench (window.areaBench()).
+// ?view=bild (three panels) | film (one canvas, window.areaFrame(seconds)) | licht (light map) | bench (window.areaBench()) | rest (the older map drawings).
 import { useEffect, useRef } from 'react';
 import courtyard from '../../../../backend/assets/practice/courtyard.png';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
@@ -15,6 +15,7 @@ import { areaBounds, areaHitFor, areaHitsToken, areaPath, type AreaFrame } from 
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { COLOUR, drawBurst, drawGround, drawOver, edge, type Look } from './areaLook/proposal';
+import Rest from './areaLook/rest';
 
 const CELL = 70; // the practice map's own square
 const COLS = 12;
@@ -314,6 +315,7 @@ export default function AreaLook() {
     Object.assign(window, { areaBench: bench });
     return <main className="min-h-page bg-canvas p-4 text-ink">window.areaBench()</main>;
   }
+  if (view === 'rest') return <Rest />;
   if (view === 'film') return <main className="bg-canvas"><Film /></main>;
   const panels = view === 'licht' ? LIGHT : PANELS;
   return (
