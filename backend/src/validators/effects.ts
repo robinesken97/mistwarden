@@ -34,6 +34,7 @@ import {
   MODIFIERS_PER_EFFECT_MAX,
   PROFICIENCY_LEVELS,
   PROFICIENCY_WHATS,
+  REACTION_ATTACKS,
   ROLL_SELECTOR_KINDS,
   SENSES,
   ATTACK_ONS,
@@ -181,6 +182,11 @@ const auraGrants = z.object({
   heard: z.literal(true).optional(),
 }).strict().refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
+/** What must hold for a reaction to be offered (model.ts ReactionNeeds). */
+const reactionNeeds = {
+  feet: whole(5, 1000).optional(), sees: z.literal(true).optional(), attack: z.enum(REACTION_ATTACKS).optional(), weapon: z.literal(true).optional(), shield: z.literal(true).optional(),
+};
+
 const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
@@ -200,7 +206,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
-  z.object({ kind: z.literal('resist'), damage: z.array(damageType).max(DAMAGE_TYPES.length), ofAncestry: z.literal(true).optional(), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), when: sheetOrStateWhen })
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).max(DAMAGE_TYPES.length), ofAncestry: z.literal(true).optional(), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), when: sheetOrStateWhen })
     .refine((m) => m.damage.length > 0 || m.ofAncestry === true, { path: ['damage'], message: 'A resistance names a damage type' }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
@@ -270,12 +276,17 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('kill'),
     hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
   }).strict(),
-  // A reaction (effects/reactions.ts): more Armor Class against the triggering hit and the rounds after (Shield), or its damage halved (Uncanny Dodge).
+  // A reaction (effects/reactions.ts, model.ts ReactionHook): what it does at its moment, and what must hold for it to be offered.
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
-      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: whole(1, 10), rounds: whole(1, 10) }).strict(),
-      z.object({ on: z.literal('hit'), do: z.literal('halve') }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('halve'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), ...reactionNeeds }).strict()
+        .refine((r) => r.amount !== undefined || r.dice !== undefined, { error: 'A reduction needs dice or an amount' }),
+      z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('allyAttacked'), do: z.literal('disadvantage'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('damaged'), do: z.literal('save'), ability: abilityKey, dice: diceFormula, type: damageType, perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds }).strict(),
     ]),
   }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
@@ -528,6 +539,8 @@ export const TokenDamageSchema = z.object({
   magical: traitFlag,
   silvered: traitFlag,
   adamantine: traitFlag,
+  /** False: no attack deals it (a fall, a trap's save), so a defense "from nonmagical attacks" does not hold. */
+  attack: traitFlag,
   /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
   attackerCharacterId: id.optional(),
 }).strict();

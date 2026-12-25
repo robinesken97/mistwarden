@@ -5,10 +5,11 @@
  */
 
 import { useId, useState, type FC, type MouseEvent, type ReactNode } from 'react';
-import { CircleCheckBig, Footprints, Shield, Star, Sparkles, Backpack, BookOpen, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
+import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles, Backpack, BookOpen, TriangleAlert, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
 import HeadFacts from '@/components/sheet-head/HeadFacts';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
+import InkIcon from '@/components/sheet-head/InkIcon';
 import HeadName from '@/components/sheet-head/HeadName';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import HeadState from '@/components/sheet-head/HeadState';
@@ -115,7 +116,11 @@ export default function Sheet({ content, onOpenLarge, ...props }: Props) {
           <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
           <HeadFacts facts={head.facts.map((f) => {
             const Icon = f.id === 'climb' ? null : FACT_ICON[f.id];
-            return { id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />, ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }) };
+            return {
+              id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />,
+              ...(f.note && { label: `${f.word} ${f.figure}, ${f.note}` }), ...((f.mark || f.faster) && { mark: <FactMarks {...f} /> }),
+              ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }),
+            };
           })} />
           <HeadAbilities quiet={!props.onRoll}
             abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && { buttonProps: press(sheetRoll, a.check, props) }) }))}
@@ -166,10 +171,33 @@ function press(roll: SheetRoll, spec: RollSpec, { character }: SheetProps) {
   };
 }
 
+const MARKS = {
+  typed: { Icon: Pencil, className: 'text-ink-muted' },
+  missing: { Icon: TriangleAlert, className: 'text-warning-ink' },
+  advantage: { Icon: ArrowBigUp, className: 'text-success-ink' },
+} as const;
+
+/** What a fact's figure flags: its mark, and another speed that beats walking. Both are said in the fact's name. */
+function FactMarks({ mark, faster }: HeadStat) {
+  const Mark = mark && MARKS[mark];
+  return (
+    <>
+      {/* Each symbol cut to its ink at the sides, so that the gaps are the ones the eye sees. */}
+      {Mark && <span data-fact-mark={mark} className="flex"><InkIcon size={12} line={false}><Mark.Icon aria-hidden="true" className={cn('size-3', Mark.className)} /></InkIcon></span>}
+      {faster && (
+        <span data-fact-mark={faster.kind} aria-hidden="true" className="flex items-center gap-1 text-sm font-semibold text-ink-muted">
+          <InkIcon size={18} line={false}>{faster.kind === 'burrow' ? <Footprints className="size-4.5" /> : <ActionIcon name={faster.kind} size={18} />}</InkIcon>
+          <span className={INK}>{faster.feet}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
 /** Initiative rolls a plain d20 in the initiative's mode, which the conditions of a check do not know. */
 function initiative(roll: SheetRoll, spec: NonNullable<HeadStat['roll']>, { character }: SheetProps) {
   return {
-    ...rollTarget(spec.expression, spec.purpose, character.gameSystem, spec.notes, undefined, spec.workings),
+    ...rollTarget(spec.expression, spec.purpose, character.gameSystem, spec.notes, undefined, spec.workings, spec.rollMode),
     onClick: () => {
       const inMode = applyRollMode(spec.expression, spec.purpose, spec.rollMode, character.gameSystem, spec.test);
       void roll.roll(inMode.expression, inMode.purpose);

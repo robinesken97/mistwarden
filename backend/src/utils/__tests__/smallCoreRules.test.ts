@@ -124,7 +124,7 @@ describe('a speed of 0', () => {
     expect(conditionSpeed(30, ['grappled'])).toBe(0);
     expect(conditionSpeed(30, [])).toBe(30);
     expect(fifthEditionSpeed(sheet(['Grappled']), '2014-levels').value).toBe(0);
-    expect(fifthEditionSpeedBreakdown(sheet(['Restrained']), '2014-levels')?.terms.at(-1)).toEqual({ label: 'Restrained', amount: -30 });
+    expect(fifthEditionSpeedBreakdown(sheet(['Restrained']), '2014-levels')?.terms.at(-1)).toEqual({ label: 'Restrained', amount: -30, kind: 'condition' });
   });
 
   it('a bonus to the speed does not help ("can\'t benefit from any bonus")', () => {

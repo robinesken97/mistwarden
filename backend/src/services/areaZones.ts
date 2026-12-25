@@ -114,6 +114,7 @@ import { sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
+import { fallingDamage } from '../utils/movementCost';
 import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { readEffects, type AbilityKey, type AuraReach, type DamageType, type Effect, type EffectCondition } from '../utils/rules/effects/model';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -313,7 +314,7 @@ export function featureAuraAreas(mapId: string, tokens: readonly Token[], sheets
       triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, difficultTerrain: false, createdAt: new Date(0),
       triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
       detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
-      attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null,
+      attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null,
       movementCost: null, damageWhen: 'enter', concentrationOf: null, condition: null, conditionLasts: null, conditionRounds: null, conditionSave: null,
       ...(aura.grants && { grant: auraGrantEffect(aura.grants, sheet), ...(aura.reach && { reach: aura.reach }) }),
     }));
@@ -498,6 +499,8 @@ export interface AreaDamageEvent {
   parts?: Array<{ dice: string; type: DamageType | null; onSave?: DamageOnSave; amount?: number }>;
   /** Only where a trap's damage is not magical, for the DM who applies it (`suggest`, `manual`); any other's is. */
   magical?: false;
+  /** Beside `magical` false, where no attack roll dealt it: a defense "from nonmagical attacks" does not hold against it. */
+  attack?: false;
   /** A trap's attack roll was a 20: applied to a character at 0 hit points, two failed death saves. */
   critical?: true;
 }
@@ -588,7 +591,8 @@ async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token:
  * `effects` automation (a trigger's); `dice` in place of the area's own (a path through Spike Growth: one roll for each 5 feet).
  * An area with a condition meets it too, with dice or without (services/areaConditions.ts).
  * A trap may deal a second kind of damage, say what a passed save leaves of each, and give a condition no save prevents;
- * one with `magical` false deals nonmagical damage. `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
+ * one with `magical` false deals nonmagical damage. One that drops a creature (`fallFt`) deals falling damage as a part of its
+ * own, which no save lessens, and leaves whoever took any of it prone (SRD 5.1, Falling). `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
  */
 export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false): Promise<void> {
   const parts = damagePartsOf(area, dice, critical);
@@ -620,12 +624,13 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const gives = condition && !held ? condition : null;
   const base: AreaDamageEvent = {
     areaId: area.id, mapId: area.mapId, tokenId: token.id, ...(row.targetCharacterId && { characterId: row.targetCharacterId }),
-    name, when, mode, dice: rolls ?? '', damageType: type, ...partsTold(), ...(ability && { save: { ability, dc } }), applied: false, ...(parts.length > 0 && area.magical === false && { magical: false as const }), ...(critical && { critical: true as const }), ...(gives && { condition: gives }),
+    name, when, mode, dice: rolls ?? '', damageType: type, ...partsTold(), ...(ability && { save: { ability, dc } }), applied: false, ...(parts.length > 0 && area.magical === false && { magical: false as const, ...(!area.attack && { attack: false as const }) }), ...(critical && { critical: true as const }), ...(gives && { condition: gives }),
   };
   const owed = ability && `${ABILITY_LABELS[ability]} saving throw${dc === null ? ' against the spell save DC' : `, DC ${dc}`}`;
   const byHand = async () => {
     if (rolls || condition || ability) await tellGms(io, campaignId, { ...base, mode: 'manual' });
     if (always) await sayCondition(io, campaignId, row, token, name, `${always}, whatever the save says.${escapeText(area, always)}`);
+    if (area.fallFt) await sayCondition(io, campaignId, row, token, name, `falls ${area.fallFt} feet: prone, unless it takes no damage from the fall.`);
     if (gives && owed) await sayCondition(io, campaignId, row, token, name, `${owed}: ${gives} on a failure.${escapeText(area, gives)}`);
   };
   if (mode === 'manual') return byHand();
@@ -647,11 +652,12 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   if (rolled && !rolled.ok) return byHand();
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
-    tags: saveTags({ spell: !!area.spellId, damage: [...new Set(parts.map((p) => p.type))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
+    tags: saveTags({ spell: !!area.spellId, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
     ...(kept && { keptTo: keeper, ...(audience && { audience }) }),
   }) : null;
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   const savedAs = ability && { save: { ability, dc, total: saved?.total ?? null, passed: saved?.passed ?? null } };
+  let prone = false;
   if (rolled) {
     // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
     // Black Tentacles: "or take 3d6 ... and be restrained", nothing on a success.
@@ -661,17 +667,22 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     const amounts = takenOnSave(parts, rolledAmounts(parts, rolled.roll), outcome, onSuccess, await evadesSave(campaignId, token, ability));
     const amount = amounts.reduce((sum, n) => sum + n, 0);
     const hits = mergedByType(parts.map((p, i) => ({ amount: amounts[i], type: p.type })));
-    const magical = area.magical !== false;
+    // Only a trap's attack roll is an attack: a fall and a save meet no defense "from nonmagical attacks" (utils/rules/effects/res.ts).
+    const traits = { magical: area.magical !== false, ...(!area.attack && { attack: false }) };
+    const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
+    // Whether the fall itself hurts, asked before the hit: an immunity, or half of 1, leaves the creature standing.
+    const fell = parts.findIndex((p) => p.fall);
+    prone = fell >= 0 && amounts[fell] > 0 && (await defend(campaignId, token, [{ amount: amounts[fell], type: 'bludgeoning' }], traits, acts, [])).amount > 0;
     let applied = false;
     if (mode === 'auto' && amount > 0) {
       if (row.targetCharacterId) {
         // A zone that follows its caster (Spirit Guardians) is the caster's damage: a kill is theirs (services/featureKill.ts).
         const [{ type: only }] = hits;
         // Of two kinds, each meets its defenses and the sheet takes one total: one hit, one save for concentration.
-        const total = hits.length > 1 ? (await defend(campaignId, token, hits, { magical }, (await campaignEffectsMode(campaignId)) !== 'manual', [])).amount : amount;
-        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, magical } : undefined, follow?.characterId, critical));
+        const total = hits.length > 1 ? (await defend(campaignId, token, hits, traits, acts, [])).amount : amount;
+        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, follow?.characterId, critical));
       } else {
-        const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { magical, silvered: false, adamantine: false }, attackerCharacterId: follow?.characterId, critical });
+        const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { ...traits, silvered: false, adamantine: false }, attackerCharacterId: follow?.characterId, critical });
         applied = !('error' in hit);
       }
     }
@@ -679,7 +690,9 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   } else if (condition || ability) {
     await tellGms(io, campaignId, { ...base, ...savedAs });
   }
-  if (always) await giveAlways(io, campaignId, area, row, token, name, always, mode !== 'auto');
+  if (always) await giveSurely(io, campaignId, { ...area, condition: always }, row, token, name, mode !== 'auto');
+  // The check to get free is not for standing up.
+  if (prone) await giveSurely(io, campaignId, { ...area, condition: 'prone', escapeAbility: null, escapeDc: null }, row, token, name, mode !== 'auto');
   if (!gives || !owed || saved?.passed === true) {
     if (gives && saved?.passed) await sayCondition(io, campaignId, row, token, name, `${owed}: success.`);
     return;
@@ -695,13 +708,17 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
 }
 
 /** One kind of damage of an area, with what a passed save leaves of it where the trap says. */
-interface DamagePart { dice: string; type: DamageType | null; onSave: DamageOnSave | null }
+interface DamagePart { dice: string; type: DamageType | null; onSave: DamageOnSave | null; /** The fall's own part. */ fall?: true }
 
-/** What an area deals: its dice (`dice` in their place), then a trap's second kind. A critical hit doubles the dice, never a whole number. */
+/** What an area deals: its dice (`dice` in their place), then a trap's second kind and its fall (movementCost.ts fallingDamage). A critical hit doubles the dice, never a whole number. */
 function damagePartsOf(area: MapArea, dice: string | undefined, critical: boolean): DamagePart[] {
   const part = (expression: string | null, type: string | null, onSave: string | null): DamagePart[] =>
     (expression ? [{ dice: critical ? critExpression(expression) : expression, type: type as DamageType | null, onSave: onSave as DamageOnSave | null }] : []);
-  return [...part(dice ?? area.damage, area.damageType, area.damageOnSave), ...part(area.extraDamage, area.extraDamageType, area.extraDamageOnSave)];
+  const fall = area.fallFt ? fallingDamage(area.fallFt).expression : null;
+  return [
+    ...part(dice ?? area.damage, area.damageType, area.damageOnSave), ...part(area.extraDamage, area.extraDamageType, area.extraDamageOnSave),
+    ...(fall ? [{ dice: fall, type: 'bludgeoning' as const, onSave: 'full' as const, fall: true as const }] : []),
+  ];
 }
 
 const typesText = (parts: readonly DamagePart[]): string => {
@@ -747,9 +764,10 @@ function mergedByType(parts: ReadonlyArray<Pick<DamagePart, 'type'> & { amount: 
 const escapeText = (area: MapArea, condition: string): string =>
   (trapEscape(area, condition) ? ` To get free: a ${ABILITY_LABELS[area.escapeAbility as AbilityKey]} check, DC ${area.escapeDc}.` : '');
 
-/** The condition a trap gives whatever its save says, until it is taken off: on, or for the DM to accept (`pending`). */
-async function giveAlways(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, name: string, always: EffectCondition, pending: boolean): Promise<void> {
-  const own: MapArea = { ...area, condition: always, conditionLasts: 'removed', conditionRounds: null, conditionSave: null };
+/** The condition of `area` given whatever its save says, until it is taken off: on, or for the DM to accept (`pending`). */
+async function giveSurely(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, name: string, pending: boolean): Promise<void> {
+  const always = area.condition as EffectCondition;
+  const own: MapArea = { ...area, conditionLasts: 'removed', conditionRounds: null, conditionSave: null };
   const given = await giveAreaCondition(io, campaignId, own, row, token, name, null, 'free', pending);
   const said = !given ? `${always} by it already, or waiting for you.` : pending ? `accept to make it ${always}.` : `${always}.`;
   await sayCondition(io, campaignId, row, token, name, `${said}${escapeText(area, always)}`);

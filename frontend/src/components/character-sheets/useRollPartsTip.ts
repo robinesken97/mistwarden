@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
+import { useLongPress } from '@/hooks/useLongPress';
 import { readWorkings, type RollWorkings } from './RollWorkings';
 
 /** The parts an element shows; none over a field that is being typed in. */
@@ -41,4 +42,39 @@ export function useRollPartsTip() {
     onBlur: hideTip,
   };
   return { tip, hideTip, show, tipProps };
+}
+
+/**
+ * The same tooltip where no roll menu has the parts for a finger: a press and hold opens it, and the next tap or a scroll closes it,
+ * since no pointer leaves it. Spread `props` on each element with parts, or on what holds them.
+ */
+export function usePartsTipByHand() {
+  const { tip, hideTip, show, tipProps } = useRollPartsTip();
+  const [touched, setTouched] = useState(false);
+  const press = useLongPress((_, on) => { show(on as HTMLElement); setTouched(true); }, { within: '[data-roll-parts]' });
+  useEffect(() => {
+    if (!touched) return;
+    const close = () => { setTouched(false); hideTip(); };
+    document.addEventListener('pointerdown', close, true);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [touched, hideTip]);
+
+  const props = {
+    onPointerDown: (e: React.PointerEvent) => { hideTip(); press.onPointerDown(e); },
+    onPointerMove: press.onPointerMove,
+    onPointerUp: press.onPointerUp,
+    onPointerCancel: press.onPointerCancel,
+    onPointerOver: tipProps.onPointerOver,
+    // A lifting finger "leaves" too.
+    onPointerOut: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') tipProps.onPointerOut(e); },
+    onFocus: tipProps.onFocus,
+    onBlur: tipProps.onBlur,
+    // Android's own long-press is the finger's, not a right-click for what holds this.
+    onContextMenu: (e: React.MouseEvent) => { if (press.takeContextMenu(e)) e.stopPropagation(); },
+  };
+  return { tip, hideTip, props };
 }

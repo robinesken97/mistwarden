@@ -63,6 +63,8 @@ export interface TrapCharacter {
   /** Null where nothing gives it. */
   passive: number | null;
   light: TrapLight;
+  /** The conditions of the scene counted in `passive`, by their labels; left out for none. */
+  reasons?: string[];
   /** True, false, or null where it cannot be told. */
   notices: boolean | null;
   distanceFt: number;
@@ -174,9 +176,9 @@ async function against(campaignId: string, things: readonly ToFind[], characters
   const passiveOf = await passivesAgainstPlaces(campaignId, map.id, characters, things.map(({ id, at }) => ({ id, ...at })));
   const walled = await withAreaWalls(map);
   return new Map(things.map((thing) => [thing.id, characters.map((t) => {
-    const { score, light, unaware } = passiveOf(t.id, thing.id);
+    const { score, light, unaware, reasons } = passiveOf(t.id, thing.id);
     return {
-      tokenId: t.id, name: t.name, passive: score, light, notices: noticesTrap({ passive: score, light, unaware }, thing.dc),
+      tokenId: t.id, name: t.name, passive: score, light, ...(reasons && { reasons }), notices: noticesTrap({ passive: score, light, unaware }, thing.dc),
       distanceFt: thing.distanceFt(t), inSight: !thing.walled(t, walled),
     };
   })]));

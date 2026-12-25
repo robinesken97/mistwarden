@@ -25,6 +25,10 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:*:dueling': {
     effects: [{ name: 'Dueling', source: { kind: 'feature', name: 'Dueling' }, modifiers: [{ kind: 'bonus', target: 'damage.melee', amount: 2, when: ['oneMeleeWeaponOnly'] }] }],
   },
+  // Protection (Fighting Style; Fighter, Paladin): with a shield in use, as a reaction disadvantage on an attack against another creature within 5 feet, by an attacker it can see.
+  'class:*:protection': {
+    effects: [{ name: 'Protection', source: { kind: 'feature', name: 'Protection' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage', feet: 5, sees: true, shield: true } }] }],
+  },
   // Two-Weapon Fighting: the ability modifier is added to the damage of the off-hand attack.
   'class:*:two-weapon fighting': {
     effects: [{ name: 'Two-Weapon Fighting', source: { kind: 'feature', name: 'Two-Weapon Fighting' }, modifiers: [{ kind: 'offhandAbility' }] }],
@@ -150,6 +154,15 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       name: 'Martial Arts',
       source: { kind: 'feature', name: 'Martial Arts' },
       modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning', monkWeapons: true, when: ['noBodyArmor', 'noShield'] } }],
+    }],
+  },
+  // Deflect Missiles, from 3rd level: as a reaction to a hit by a ranged weapon attack, its damage less 1d10 + the Dexterity modifier + the monk
+  // level (catching the missile and throwing it back for a ki point are the player's to say).
+  'class:monk:deflect missiles': {
+    level: 3,
+    effects: [{
+      name: 'Deflect Missiles', source: { kind: 'feature', name: 'Deflect Missiles' },
+      modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'reduce', dice: { count: 1, sides: 10 }, amount: { sum: [{ ability: 'dex' }, { class: 'monk' }] }, attack: 'ranged', weapon: true } }],
     }],
   },
   // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
@@ -296,10 +309,10 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
   'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
-  // Uncanny Dodge, from 5th level: as a reaction, half the damage of an attack that hits the rogue (seeing the attacker is the table's to judge).
+  // Uncanny Dodge, from 5th level: as a reaction, half the damage of an attack that hits the rogue, from an attacker it can see.
   'class:rogue:uncanny dodge': {
     level: 5,
-    effects: [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve' } }] }],
+    effects: [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }],
   },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
   'class:rogue:elusive': {
