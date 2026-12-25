@@ -5,8 +5,8 @@
  * and an instance's own choice and options (no names of a book: invented ones).
  */
 import {
-  attacksPerActionOf, collectModifiers, deriveAttacks, draconicAncestryType, forgetChoiceSpell, learnChoiceSpell, levelUpChoices, pickChoice, readChoicePicks,
-  sheetChoices, sheetModifiers, swapChoice, unpickChoice, withClassLevel, withSpellDamageMods,
+  CLASS_OWN_FEATURES, attacksPerActionOf, collectModifiers, deriveAttacks, draconicAncestryType, forgetChoiceSpell, learnChoiceSpell, levelUpChoices, pickChoice, readChoicePicks,
+  SRD_FEATURES, sheetChoices, sheetModifiers, swapChoice, unpickChoice, withClassLevel, withSpellDamageMods,
   type ChoiceResult, type LearnedSpell, type MappingRow,
 } from '../effects';
 import { fifthEditionArmorClassBreakdown, fifthEditionSkillBreakdown } from '../fifthEdition';
@@ -498,5 +498,71 @@ describe('a sheet from before the choice block: its listed entries are its picks
     const enemy = 'class:ranger:favored enemy';
     expect(view(data, enemy)).toMatchObject({ count: 2, open: 1, picked: [{ option: 'humanoids', detail: 'orcs, goblins' }] });
     expect(names(ok(pickChoice(data, NO_ROWS, { feature: enemy, option: 'Undead' })))).toEqual(['Favored Enemy (Humanoids: orcs, goblins, Undead)']);
+  });
+});
+
+describe('every choice that writes its options as entries', () => {
+  // A sheet that has each: its class (with the subclass) at 20, by the key's owner.
+  const CLASS_OF: Record<string, { name: string; subclass?: string }> = { hunter: { name: 'Ranger', subclass: 'Hunter' }, champion: { name: 'Fighter', subclass: 'Champion' } };
+  const keys = Object.entries(SRD_FEATURES).flatMap(([key, { choice }]) => (choice && (choice.write ?? 'entry') === 'entry' && choice.options.length > 1 ? [key] : []));
+
+  it.each(keys)('%s: a changed pick leaves the new entry alone; a hand-listed option is picked', (key) => {
+    const owner = key.split(':')[1];
+    const choice = SRD_FEATURES[key].choice!;
+    const data = sheet([{ level: 20, ...(CLASS_OF[owner] ?? { name: owner }) }], withBlast);
+    // Two options that need no other pick.
+    const [a, b] = choice.options.filter((o) => !o.prereq?.option).map((o) => o.name);
+    const prefix = choice.prefix ?? '';
+    const first = ok(pickChoice(data, NO_ROWS, { feature: key, option: a }));
+    expect(names(first)).toEqual([`${prefix}${a}`]);
+    const changed = ok(pickChoice(ok(unpickChoice(first, NO_ROWS, { feature: key, option: a })), NO_ROWS, { feature: key, option: b }));
+    expect(names(changed)).toEqual([`${prefix}${b}`]);
+    for (const name of [`${prefix}${b}`, b]) {
+      const listed = sheetChoices({ ...data, featuresAndTraits: [{ name }] }, NO_ROWS).filter((v) => v.picked.some((p) => p.name === b));
+      expect(listed).toHaveLength(1);
+      expect((SRD_FEATURES[listed[0].feature].choice!.group ?? listed[0].feature)).toBe(choice.group ?? key);
+    }
+  });
+
+  it('an instance choice\'s own prefix is read too', () => {
+    const rows: MappingRow[] = [{ kind: 'class', owner: 'fighter', name: 'stances', mapping: { choice: { name: 'Stances', count: 1, options: [{ name: 'Stone' }, { name: 'Reed' }], prefix: 'Stance: ' } } }];
+    const picked = ok(pickChoice(sheet([{ name: 'Fighter', level: 1 }]), rows, { feature: 'class:fighter:stances', option: 'Stone' }));
+    expect(names(picked)).toEqual(['Stance: Stone']);
+    expect(view({ ...picked, choices: [] }, 'class:fighter:stances', rows)!.picked).toMatchObject([{ option: 'stone' }]);
+    expect(names(ok(unpickChoice(picked, rows, { feature: 'class:fighter:stances', option: 'Stone' })))).toEqual([]);
+  });
+});
+
+describe('Uncanny Dodge, the rogue\'s and the Hunter\'s', () => {
+  const DEFENSE = "subclass:hunter:superior hunter's defense";
+  const hunter = { name: 'Ranger', subclass: 'Hunter', level: 15 };
+  const halves = (data: unknown) => collectModifiers({ sheet: data }).filter((m) => m.modifier.kind === 'reaction' && m.modifier.reaction.do === 'halve').length;
+
+  it('a Hunter who picked it has the reaction, as its entry or as a hand-listed one', () => {
+    expect(halves(sheet([hunter]))).toBe(0);
+    expect(halves(ok(pickChoice(sheet([hunter]), NO_ROWS, { feature: DEFENSE, option: 'Uncanny Dodge' })))).toBe(1);
+    expect(halves(sheet([hunter], { featuresAndTraits: [{ name: 'Superior Hunter\u2019s Defense: Uncanny Dodge' }] }))).toBe(1);
+  });
+
+  it.each([
+    ['with its origin', { name: 'Uncanny Dodge', origin: { kind: 'class', owner: 'Rogue', level: 5 } }],
+    ['bare', { name: 'Uncanny Dodge' }],
+  ])('a rogue\'s own, listed %s, is no pick and stays when the pick is changed', (_, own) => {
+    const data = sheet([{ name: 'Rogue', level: 5 }, hunter], { featuresAndTraits: [own] });
+    expect(view(data, DEFENSE)).toMatchObject({ open: 1, picked: [] });
+    const picked = ok(pickChoice(data, NO_ROWS, { feature: DEFENSE, option: 'Uncanny Dodge' }));
+    expect(halves(picked)).toBe(1);
+    const changed = ok(pickChoice(ok(unpickChoice(picked, NO_ROWS, { feature: DEFENSE, option: 'Uncanny Dodge' })), NO_ROWS, { feature: DEFENSE, option: 'Evasion' }));
+    expect(changed.featuresAndTraits).toMatchObject([own, { name: "Superior Hunter's Defense: Evasion" }]);
+  });
+
+  it('knows every SRD class feature that shares an option\'s name', () => {
+    const options = new Set(Object.values(SRD_FEATURES).flatMap((m) => m.choice?.options.map((o) => o.name.toLowerCase()) ?? []));
+    const shared = Object.keys(SRD_FEATURES).map((k) => k.split(':')).filter(([kind, owner, name]) => kind === 'class' && owner !== '*' && options.has(name));
+    for (const [, owner, name] of shared) {
+      if (!SRD_FEATURES[`class:${owner}:${name}`].level) continue; // the option's own mapping, keyed by its class
+      expect(CLASS_OWN_FEATURES[name]?.[owner]).toBe(SRD_FEATURES[`class:${owner}:${name}`].level);
+    }
+    expect(shared.map(([, owner, name]) => `${owner}:${name}`)).toContain('rogue:uncanny dodge');
   });
 });

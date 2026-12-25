@@ -25,6 +25,7 @@ import {
   changeChoices, levelUpChoices, readChoicePicks, sheetChoices, withClassLevel,
   type ChoiceStep, type ChoiceView, type LearnSpells, type LevelUpChoice,
 } from '../utils/rules/effects';
+import { sheetChanges } from '../utils/rules/sheetChanges';
 import { castingClasses } from '../utils/rules/spellAbility';
 import { fifthEditionCharacterDataSchema } from '../validators/game-systems/fifthEdition.schema';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
@@ -105,6 +106,44 @@ async function spellListsOf(tx: Prisma.TransactionClient, campaignId: string | n
   return (name) => found.find((f) => f.name.toLowerCase() === name.toLowerCase())?.classes;
 }
 
+/** `changes` made on a sheet in order, held to the choices' own rules and checked as a save checks them: all of them, or none. */
+async function applyChoices(tx: Prisma.TransactionClient, campaignId: string | null, data: unknown, changes: readonly ChoiceChange[], rows: Awaited<ReturnType<typeof mappingRows>>) {
+  const steps: ChoiceStep[] = [];
+  for (const change of changes) {
+    if (change.action !== 'learn') { steps.push(change); continue; }
+    const spell = await librarySpell(tx, campaignId, change.spellId);
+    if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library.' } as const;
+    steps.push({ action: 'learn', feature: change.feature, option: change.option, spell });
+  }
+  const result = changeChoices(data, rows, steps as [ChoiceStep, ...ChoiceStep[]], await spellListsOf(tx, campaignId, data));
+  if (!result.ok) return { ok: false, status: 400, error: result.error } as const;
+  // A sheet with no picks left keeps no empty list.
+  const kept = readChoicePicks(result.sheet.choices).length ? result.sheet : (({ choices: _none, ...rest }) => rest)(result.sheet);
+  const sheet = await withLibrarySpells(tx, campaignId, kept);
+  const refusal = writeRefusal(data, sheet);
+  if (refusal) return { ok: false, status: 400, error: refusal } as const;
+  return { ok: true, sheet, view: result.view, learn: result.learn } as const;
+}
+
+/**
+ * The picks a save brings (the level-up's, the builder's), made on the sheet it sends as the picker makes them
+ * (routes/characters.ts). With `levelUp`, what they change is added to the sheet's last level-up entry, so that Undo
+ * takes it back with the level.
+ */
+export async function choicesOnSave(campaignId: string | null, data: unknown, changes: readonly ChoiceChange[], levelUp = false) {
+  const made = await applyChoices(prisma, campaignId, data, changes, await mappingRows());
+  if (!made.ok || !levelUp) return made;
+  const { levelUps: _sent, ...was } = rec(data);
+  const { levelUps, ...now } = made.sheet;
+  const entries = [...(levelUps as Array<{ changes: unknown[] }>)];
+  const last = entries[entries.length - 1];
+  entries[entries.length - 1] = { ...last, changes: [...last.changes, ...sheetChanges(was, now)] };
+  // The schema's own limit on what an entry holds, before a sheet is stored that no later save would take.
+  const checked = fifthEditionCharacterDataSchema.pick({ levelUps: true }).safeParse({ levelUps: entries });
+  if (!checked.success) return { ok: false, status: 400, error: checked.error.issues[0]?.message ?? 'The level-up does not check' } as const;
+  return { ...made, sheet: { ...made.sheet, levelUps: entries } };
+}
+
 /** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
 type Changed = { ok: true; character: Character; view: ChoiceView; learn?: LearnSpells };
 export async function changeChoice(characterId: string, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
@@ -113,21 +152,9 @@ export async function changeChoice(characterId: string, changes: readonly [Choic
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
-    const steps: ChoiceStep[] = [];
-    for (const change of changes) {
-      if (change.action !== 'learn') { steps.push(change); continue; }
-      const spell = await librarySpell(tx, fresh.campaignId, change.spellId);
-      if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library.' };
-      steps.push({ action: 'learn', feature: change.feature, option: change.option, spell });
-    }
-    const result = changeChoices(fresh.data, rows, steps as [ChoiceStep, ...ChoiceStep[]], await spellListsOf(tx, fresh.campaignId, fresh.data));
-    if (!result.ok) return { ok: false, status: 400, error: result.error };
-    // A sheet with no picks left keeps no empty list.
-    const kept = readChoicePicks(result.sheet.choices).length ? result.sheet : (({ choices: _none, ...rest }) => rest)(result.sheet);
-    const sheet = await withLibrarySpells(tx, fresh.campaignId, kept);
-    const refusal = writeRefusal(fresh.data, sheet);
-    if (refusal) return { ok: false, status: 400, error: refusal };
-    const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } });
-    return { ok: true, character, view: result.view, ...(result.learn && { learn: result.learn }) };
+    const made = await applyChoices(tx, fresh.campaignId, fresh.data, changes, rows);
+    if (!made.ok) return made;
+    const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson(made.sheet) } });
+    return { ok: true, character, view: made.view, ...(made.learn && { learn: made.learn }) };
   });
 }

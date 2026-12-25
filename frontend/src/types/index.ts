@@ -1563,6 +1563,8 @@ export interface CreateCharacterRequest {
   tokenImageUrl?: string;
   gameSystem?: GameSystem | null;
   campaignId?: string;
+  /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
+  choiceChanges?: import('@/services/api').ChoiceChange[];
 }
 
 export interface UpdateCharacterRequest {
@@ -1576,6 +1578,8 @@ export interface UpdateCharacterRequest {
    * server still takes a request without one, from an older client.
    */
   updatedAt: string;
+  /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
+  choiceChanges?: import('@/services/api').ChoiceChange[];
 }
 
 // Map

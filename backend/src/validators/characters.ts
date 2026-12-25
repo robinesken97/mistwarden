@@ -9,6 +9,8 @@
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
 import { MAX_TEMPORARY_HIT_POINTS } from '../utils/rules/hitPoints';
+import { CHOICE_PICKS_MAX } from '../utils/rules/effects/choices';
+import { ChoiceChangeSchema } from './characterChoices';
 
 /** POST /api/characters */
 export const CreateCharacterSchema = z.object({
@@ -19,6 +21,8 @@ export const CreateCharacterSchema = z.object({
   campaignId: z.string().nullish(),
   // An NPC sheet (true) or a player's character (false) in `campaignId`: its GM's to give alone (routes/characters.ts).
   npc: z.boolean().optional(),
+  // Picks of the sheet's choices (the builder's), made on `data` as the picker makes them (services/characterChoices.ts).
+  choiceChanges: z.array(ChoiceChangeSchema).min(1).max(CHOICE_PICKS_MAX).optional(),
 });
 
 /** PUT /api/characters/:id */
@@ -33,6 +37,8 @@ export const UpdateCharacterSchema = z.object({
   // is refused with 409 if the character has changed since; left out, the
   // save goes ahead whatever happened in between.
   updatedAt: z.iso.datetime({ message: 'updatedAt must be the ISO timestamp the character was loaded with' }).optional(),
+  // Picks of the sheet's choices a level-up brings, made on `data` and added to its entry, so that Undo takes them back.
+  choiceChanges: z.array(ChoiceChangeSchema).min(1).max(CHOICE_PICKS_MAX).optional(),
 });
 
 /** What `character.hp.temporary` answers a payload that is not a character's id and a number, and nothing else. */

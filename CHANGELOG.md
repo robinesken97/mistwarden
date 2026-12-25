@@ -21,11 +21,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On touch, "Back" from a submenu returns the focus to the entry it was opened from.
 - With two tokens of one character on a map, a move takes along only what the moved token can reach.
 
+### Fixed (picks at a level-up and in the Character Builder)
+- A pick that no longer fits is left out with its reason, and every other pick stays. Changing the class drops the exchanges made for the class before.
+- **Undo** after an exchange gives the replaced options back, and uses spent since stay spent on their own features.
+- Changing a Hunter's option leaves Volley, Whirlwind Attack and the ranger's other options alone, and a rogue's own Uncanny Dodge or Evasion is no longer taken for one of them.
+
 ### Added (class features up to 10th level)
 - **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
 - **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
 - **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
-- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells. The Character Builder offers them for a bard built at a higher level.
 - **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
 
 ### Fixed (small server points)
@@ -40,6 +45,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A line `**Feat: Name**` with its prerequisite below is that feat, also in a file of other things. A species is read from a list of traits without a "... Traits" heading, a subrace from "... Subraces" or "have the ... traits plus the traits below", and a size from the height where none is named.
 - A species under a plural heading ("Glimmers" over "Glimmer Traits") is stored under the singular. A book imported before keeps its entry of the plural name beside it until that is deleted.
 - A species with an overlong description is no longer refused: the text next to its traits is kept, and the check says so.
+
+### Added (choices are asked where a feature is gained)
+- The level-up and the character builder ask for the choices a new feature brings (Fighting Style, Eldritch Invocations and their one exchange, Metamagic, Pact Boon, dragon ancestor and ancestry, land, favored enemy, favored terrain), with the sheet's picker. The picks are saved with the level-up or the new character, checked by the server as on the sheet, and **Undo last level-up** takes them back. A choice left open is named in the summary. `POST /api/characters` and a level-up's `PUT /api/characters/:id` take them as `choiceChanges`.
+- The Hunter's four lists (Hunter's Prey, Defensive Tactics, Multiattack, Superior Hunter's Defense) can be picked from on the sheet, in the level-up and in the builder.
+- The level-up's new spells: a spell the sheet already holds for the class is not offered, a refused write-in says why, and a replacement is picked anew after a change of subclass.
+- Level-up and builder: a hairline parts the two columns of a step. In the level-up's summary the note stands under the head, Expertise and Skills have their own rows with their own symbols, and a replaced spell breaks before the arrow.
 
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.

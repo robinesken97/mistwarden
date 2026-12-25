@@ -49,7 +49,7 @@ import { replacedFeatures } from './evaluate';
 import { formulaValue, sheetTotalLevel } from './formula';
 import type { Formula } from './model';
 import { applyMapping, mappingName, resolveMapping, type MappingRow } from './resync';
-import { SRD_FEATURES, mappingKeyParts, type AlwaysSpells, type FeatureKind, type FeatureMapping, type FeatureOrigin, type LearnSpells } from './srdFeatures';
+import { SRD_FEATURES, baseFeatureName, mappingKeyParts, readFeatureOrigin, type AlwaysSpells, type FeatureKind, type FeatureMapping, type FeatureOrigin, type LearnSpells } from './srdFeatures';
 
 /** What must hold before an option can be picked. All given parts must hold. */
 export interface ChoicePrereq {
@@ -202,11 +202,28 @@ export interface ChoiceView {
   swapOpen?: boolean;
 }
 
+/** Class features that share an option's name, with the level each class has them from: listed bare, one is the class's own and no pick of a Hunter's. */
+export const CLASS_OWN_FEATURES: Readonly<Record<string, Readonly<Record<string, number>>>> = { evasion: { rogue: 7, monk: 7 }, 'uncanny dodge': { rogue: 5 } };
+
+/**
+ * Whether the listed feature `raw` is `option` of `r`: under the choice's prefix, or bare. A bare one another class or subclass
+ * gives, by its origin or by the sheet's levels, is that one's ("Uncanny Dodge" of a rogue 5 beside a Hunter 15).
+ */
+function isOptionOf(sheet: Record<string, unknown>, r: Resolved, raw: unknown, option: string): boolean {
+  const base = mappingName(option);
+  const name = baseFeatureName(entryName(raw));
+  if (r.choice.prefix && name === `${baseFeatureName(r.choice.prefix)} ${base}`) return true;
+  if (mappingName(name) !== base) return false;
+  const origin = readFeatureOrigin(rec(raw).origin);
+  if (origin) return (origin.kind !== 'class' && origin.kind !== 'subclass') || ['*', lower(origin.owner)].includes(r.owner) || lower(origin.owner) === r.className;
+  return name !== base || !Object.entries(CLASS_OWN_FEATURES[base] ?? {}).some(([c, level]) => c !== r.className && sheetClassLevel(sheet, c) >= level);
+}
+
 /** The options of `r` the sheet's entries name: each in its own ("Fighting Style: Defense"), or in the feature's ("Favored Enemy (Beasts, Undead)"). */
 function listedOptions(sheet: Record<string, unknown>, r: Resolved): Array<{ option: string; detail?: string }> {
   if ((r.choice.write ?? 'entry') === 'entry') {
-    const names = listedNames(sheet);
-    return r.choice.options.filter((o) => names.includes(mappingName(o.name))).map((o) => ({ option: optionId(o.name) }));
+    const entries = [...readFeatureEntries(sheet.featuresAndTraits), ...readFeatureEntries(sheet.features)];
+    return r.choice.options.filter((o) => entries.some((e) => isOptionOf(sheet, r, e, o.name))).map((o) => ({ option: optionId(o.name) }));
   }
   const known = new Set(r.choice.options.map((o) => optionId(o.name)));
   const out: Array<{ option: string; detail?: string }> = [];
@@ -345,7 +362,6 @@ const refuse = (error: string): ChoiceResult => ({ ok: false, error: `${error}.`
 const featureList = (sheet: Record<string, unknown>): unknown[] =>
   (Array.isArray(sheet.featuresAndTraits) ? [...sheet.featuresAndTraits] : readFeatureEntries(sheet.featuresAndTraits));
 const entryName = (raw: unknown): string => (typeof raw === 'string' ? raw : typeof rec(raw).name === 'string' ? (rec(raw).name as string) : '');
-const namesOption = (raw: unknown, option: string): boolean => mappingName(entryName(raw)) === mappingName(option);
 /** A detail as written in a name: no parenthesis, so the name's own still reads. */
 const plainDetail = (detail: string): string => detail.replace(/[()]/g, '').trim();
 
@@ -383,7 +399,7 @@ function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: reado
   const origin: FeatureOrigin = { kind: r.kind, owner: r.className && r.kind === 'class' ? r.className : r.owner, ...(r.kind !== 'species' && { level: r.classLevel }) };
   if ((r.choice.write ?? 'entry') === 'entry') {
     // Every entry naming the option, typed with the prefix or without: one left would count as picked again.
-    if (change.remove) return list.filter((raw) => !namesOption(raw, change.remove!.name));
+    if (change.remove) return list.filter((raw) => !isOptionOf(sheet, r, raw, change.remove!.name));
     // No entry of that name is listed here: a listed one counts as picked (sheetPicks) and is refused before.
     if (change.add) {
       const entry: FeatureEntry = { name: `${r.choice.prefix ?? ''}${change.add.name}`, description: '', origin };
@@ -469,7 +485,7 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   // The spells learned through the option go with it (the Book of Shadows' cantrips with Pact of the Tome): the rows it wrote.
   // An entry of the old `features` field would count as the pick again: it goes, or no longer lists it.
   const old = !Array.isArray(sheet.features) ? {} : { features: (r.choice.write ?? 'entry') === 'entry'
-    ? sheet.features.filter((raw) => !namesOption(raw, option.name))
+    ? sheet.features.filter((raw) => !isOptionOf(sheet, r, raw, option.name))
     : sheet.features.map((raw) => unlisted(raw, r, option.name)) };
   const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], [...(picks[at].spells ?? []), ...alwaysSpellsOf(r, picks[at].option).flatMap((g) => g.spells)]), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option, detail: picks[at].detail }) };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
