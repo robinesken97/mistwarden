@@ -31,7 +31,7 @@ const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 const stored = () => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } };
 
-const workings = (title: string, total: string, { terms }: Breakdown): RollWorkings => ({
+export const workings = (title: string, total: string, { terms }: Breakdown): RollWorkings => ({
   title, total, terms: terms.filter((t) => t.amount !== 0), notes: [], hints: [],
 });
 
@@ -70,9 +70,9 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
   const Chevron = open ? ChevronDown : ChevronRight;
 
   const prepared = (name: string, count: number, limit: number | undefined, parts?: RollWorkings) => (
-    <button type="button" disabled={!onPrepare} onClick={onPrepare} data-figure={`Prepared ${name}`} data-roll-parts={parts && workingsAttribute(parts)}
+    <button type="button" aria-disabled={!onPrepare || undefined} onClick={onPrepare} data-figure={`Prepared ${name}`} data-roll-parts={parts && workingsAttribute(parts)}
       aria-label={`Prepared ${name}: ${limit === undefined ? count : `${count} of ${limit}`}`}
-      className="-my-3 flex min-h-11 min-w-11 items-center justify-center justify-self-center rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand disabled:hover:bg-transparent">
+      className="-my-3 flex min-h-11 min-w-11 items-center justify-center justify-self-center rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand aria-disabled:hover:bg-transparent">
       <span className={cn(TRIM, limit !== undefined && count > limit && 'text-warning-ink')}>{limit === undefined ? count : `${count}/${limit}`}</span>
     </button>
   );

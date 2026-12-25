@@ -68,6 +68,17 @@ describe('two casting classes', () => {
 });
 
 describe('every class at once', () => {
+  it('keeps one class\'s spells from the "...", and all of them again', async () => {
+    await open('sp-everyone');
+    await userEvent.click(screen.getByRole('combobox', { name: 'More spell filters' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Cleric' }));
+    expect(screen.getByRole('button', { name: 'Guiding Bolt' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Magic Missile' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'More spell filters: Cleric' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: 'All classes' }));
+    expect(screen.getByRole('button', { name: 'Magic Missile' })).toBeInTheDocument();
+  });
+
   it('keeps the class rows closed behind their head, and remembers that they were opened', async () => {
     await open('sp-everyone');
     const fold = screen.getByRole('button', { name: 'Spellcasting' });
@@ -113,6 +124,11 @@ describe('adding a spell', () => {
 });
 
 describe('one casting class', () => {
+  it('says what its prepared maximum is made of on the figure', async () => {
+    await open('sp-paladin');
+    const parts = document.querySelector('[data-figure^="Prepared"]')?.getAttribute('data-roll-parts');
+    expect(parts).toContain('class:paladin');
+  });
   it('keeps the four figures and no class on a row', async () => {
     await open('sp-paladin');
     expect(document.querySelector('[data-class-head]')).toBeNull();

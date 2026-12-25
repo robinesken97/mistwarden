@@ -116,6 +116,10 @@ export interface ClassCast {
   prepared: Breakdown | null;
 }
 
+/** A prepared maximum with the class's symbol on its level's part: "[wizard] Wizard level +5". */
+export const classTerms = (computed: Breakdown, name: string): Breakdown =>
+  ({ ...computed, terms: computed.terms.map((term, i) => (i === 0 ? { ...term, kind: 'feature' as const, key: `class:${name.toLowerCase()}` } : term)) });
+
 /** The casting classes, each with the maximum it would have alone (SRD "Multiclassing": each class as if single-classed); none for one casting class. */
 export function classCasts(sheet: FifthEditionCharacterData, edition?: string): ClassCast[] {
   const casting = castingClasses(sheet);
@@ -124,9 +128,7 @@ export function classCasts(sheet: FifthEditionCharacterData, edition?: string): 
   return casting.map(({ name, ability }) => {
     const own = levels.find((c) => c.name === name)!;
     const computed = fifthEditionPreparedMax({ ...sheet, classes: [own] }, edition).computed;
-    // The level's part carries the class's symbol: "[wizard] Wizard level +5".
-    const prepared = computed && { ...computed, terms: computed.terms.map((term, i) => (i === 0 ? { ...term, kind: 'feature' as const, key: `class:${name.toLowerCase()}` } : term)) };
-    return { name, level: own.level, ability, prepared };
+    return { name, level: own.level, ability, prepared: computed && classTerms(computed, name) };
   });
 }
 

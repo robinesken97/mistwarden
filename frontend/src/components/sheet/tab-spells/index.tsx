@@ -21,7 +21,7 @@ import type { Ability } from '@/utils/levelUp';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { breakdownText } from '@/utils/breakdownText';
 import { OriginGlyph } from '@/components/campaign/OptionIcon';
-import { sheetSpellAbility } from '@/utils/rules/spellAbility';
+import { sheetSpellAbility, castingClasses } from '@/utils/rules/spellAbility';
 import { CampaignRole } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { cn } from '@/utils/cn';
@@ -33,20 +33,23 @@ import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics
 import { classSymbol } from '@/utils/libraryRowContent';
 import { useTabFoot } from '../SheetFrame';
 import { AddSpellRow, AddSpellWindow } from './AddSpell';
-import ClassHead, { OPEN_CLASSES_MAX } from './ClassHead';
+import ClassHead, { ClassMark, OPEN_CLASSES_MAX, workings } from './ClassHead';
+import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
+import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
+import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
-import { classCasts, classRoom, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
+import { classCasts, classRoom, classTerms, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const OVER_MAX = `Over your maximum. Fine if your ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} allows it.`;
 
-function Figure({ label, icon, value, onClick, parts }: { label: string; icon: React.ReactNode; value: React.ReactNode; onClick?: () => void; parts?: string }) {
+function Figure({ label, icon, value, onClick, parts, rollParts }: { label: string; icon: React.ReactNode; value: React.ReactNode; onClick?: () => void; parts?: string; rollParts?: string }) {
   const Tag = onClick ? 'button' : 'div';
   const figure = (
-    <Tag {...(onClick && { type: 'button' as const, onClick })} data-figure={label}
+    <Tag {...(onClick && { type: 'button' as const, onClick })} data-figure={label} data-roll-parts={rollParts}
       className={cn('flex min-w-0 flex-col items-center gap-1', onClick && 'min-h-11 rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand')}>
       <span className="flex h-5 items-center gap-1.5 text-2xl leading-5 font-bold whitespace-nowrap text-ink">{value}</span>
       <span className="flex h-5 items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5">{icon}<span className={TRIM}>{label}</span></span>
@@ -98,6 +101,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const [draft, setDraft] = useState<ReadonlyMap<string, boolean> | null>(null);
   const [recover, setRecover] = useState<SlotPool[]>([]);
   const [adding, setAdding] = useState(false);
+  const [classFilter, setClassFilter] = useState('');
+  const { tip, props: tipProps } = usePartsTipByHand();
   const castBlockId = useId();
   const formNoteId = useId();
   const campaignId = props.character.campaignId ?? null;
@@ -112,9 +117,6 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const state = prepareState(data.spellcasting?.spells ?? [], preparable, draft ?? new Map(), limit.max);
   const preparing = !!draft && !!live && prepares;
   const filtered = preparing ? 'all' : filter;
-  const groups = preparing
-    ? levelGroups(undefined, preparable, 'all')
-    : levelGroups(data.spellcasting, rows, filtered, data.concentration?.spell);
   const hasCosts = rows.some((row) => spellCost(castingTimeOf(row)));
   const extras = EXTRA_FILTERS.filter(([key]) => rows.some((row) => row.spell[key]));
   const castBlock = castBlockOf(data, live, castBlockId, core.castOutOfUse?.off ? { id: formNoteId } : undefined);
@@ -150,6 +152,27 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     const ability = shown.some((a) => a !== row.spell.ability) ? row.spell.ability : undefined;
     return cls || ability ? { cls, ability } : undefined;
   };
+  // From three casting classes the "..." also keeps one class's spells.
+  const classes = casting.length > 2 ? casting.map((c) => c.name) : [];
+  const byClass = !preparing && classes.includes(classFilter) ? classFilter : '';
+  const groups = preparing
+    ? levelGroups(undefined, preparable, 'all')
+    : levelGroups(data.spellcasting, byClass ? rows.filter((row) => classOf(row) === byClass || row.spell.name === data.concentration?.spell) : rows, filtered, data.concentration?.spell)
+      .filter((group) => !byClass || group.rows.length);
+  const extra = extras.some(([value]) => value === filter) ? filter : '';
+  // What the "..." has checked; with classes it is two choices in one menu, so it is a `multiple` select.
+  const marked = [extra, `class:${byClass}`].filter(Boolean);
+  const mark = (next: string[]) => {
+    const value = next.find((v) => !marked.includes(v)) ?? marked.find((v) => !next.includes(v))!;
+    const on = next.includes(value);
+    if (value.startsWith('class:')) setClassFilter(on ? value.slice(6) : '');
+    else setFilter(on ? value as SpellFilter : 'all');
+  };
+  // A single casting class: what the prepared figure is made of, on hover or a long press (a press prepares).
+  const only = multi ? undefined : castingClasses(data)[0]?.name;
+  const preparedBy = only && limit.mode === 'computed' && limit.computed
+    ? workingsAttribute(workings(`${only} prepared`, String(limit.max), classTerms(limit.computed, only)))
+    : undefined;
 
   // The closing buttons stand under the scrolling list, not in it.
   const foot = useTabFoot(root);
@@ -169,7 +192,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   };
 
   // Only under the whole list: under a filter the new spell might not show.
-  const add = !preparing && filtered === 'all' && live?.changeSpells ? <AddSpellRow sheet={data} onPress={() => setAdding(true)} /> : null;
+  const add = !preparing && filtered === 'all' && !byClass && live?.changeSpells ? <AddSpellRow sheet={data} onPress={() => setAdding(true)} /> : null;
 
   const line = (row: SpellsRow) => {
     const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.index}`;
@@ -209,7 +232,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       )}
       {casts && !preparing && !multi && (
         // Three figures: the middle one on the row's middle, the other two flush.
-        <div className={cn('mt-[1.625rem] grid auto-cols-fr grid-flow-col', !(ability && prepares) && ability && '[&>:first-child]:justify-start [&>:first-child>*]:items-start [&>:last-child]:items-end')}>
+        <div className={cn('mt-[1.625rem] grid auto-cols-fr grid-flow-col', !(ability && prepares) && ability && '[&>:first-child]:justify-start [&>:first-child>*]:items-start [&>:last-child]:items-end')} {...tipProps}>
           <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} parts={breakdownText(fifthEditionSpellSaveDCBreakdown(data), 'score')} />
           <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} parts={breakdownText(fifthEditionSpellAttackBreakdown(data))} />
           {ability && (
@@ -217,7 +240,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
               icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>} />
           )}
           {prepares && (
-            <Figure label="Prepared" icon={<BookOpen aria-hidden="true" />} onClick={live ? () => setDraft(new Map()) : undefined}
+            <Figure label="Prepared" rollParts={preparedBy} icon={<BookOpen aria-hidden="true" />} onClick={live ? () => setDraft(new Map()) : undefined}
               value={<span className={cn(TRIM, over && 'text-warning-ink')}>{limit.max === undefined ? state.count : `${state.count}/${limit.max}`}</span>} />
           )}
         </div>
@@ -234,7 +257,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       )}
       {preparing && note && <p className="mt-4 text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]">{note}</p>}
 
-      {(hasCosts || extras.length > 0) && !preparing && (
+      {tip && !preparing && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
+
+      {(hasCosts || extras.length > 0 || classes.length > 0) && !preparing && (
         <div className="@container mt-4 flex items-center gap-2">
           {/* A 360 px phone has 16 px type and no room for the segment symbols beside the "...": the words stay. */}
           <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
@@ -247,11 +272,21 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
             ))}
           </div>
           {/* Ritual and Concentration have no segment: the "..." holds them, and picking the chosen one again clears it. */}
-          {extras.length > 0 && (
-            <Select asButton aria-label="More spell filters" value={extras.some(([v]) => v === filter) ? filter : ''} onPick={(v) => setFilter(filter === v ? 'all' : v as SpellFilter)} onChange={() => undefined}
-              display={<MoreHorizontal aria-hidden="true" className={cn('size-5', extras.some(([v]) => v === filter) && 'text-brand-ink')} />}
+          {(extras.length > 0 || classes.length > 0) && (
+            <Select asButton aria-label={byClass ? `More spell filters: ${byClass}` : 'More spell filters'} multiple={classes.length > 0}
+              value={classes.length ? marked : extra} onPick={(v) => setFilter(filter === v ? 'all' : v as SpellFilter)}
+              onChange={(e) => { if (classes.length) mark(Array.from(e.target.selectedOptions, (o) => o.value)); }}
+              optionIcon={(v) => (v.startsWith('class:') && v.length > 6 ? <ClassMark name={v.slice(6)} className="size-4.5 shrink-0" /> : null)}
+              // A chosen class shows its symbol in place of the dots.
+              display={byClass ? <ClassMark name={byClass} className="size-5 text-brand-ink" /> : <MoreHorizontal aria-hidden="true" className={cn('size-5', extra && 'text-brand-ink')} />}
               className="w-11! flex-none px-0!">
               {extras.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {classes.length > 0 && (
+                <optgroup label="Class">
+                  <option value="class:">All classes</option>
+                  {classes.map((name) => <option key={name} value={`class:${name}`}>{name}</option>)}
+                </optgroup>
+              )}
             </Select>
           )}
         </div>
