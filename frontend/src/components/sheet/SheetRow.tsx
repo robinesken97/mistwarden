@@ -112,7 +112,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
       data-menu={menuKey}
       className={cn(
         PLUS,
-        aiming && !shown && 'mx-[-0.5rem] mt-2 mb-1 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
+        aiming && !shown && 'mx-[-0.5rem] mt-2 [.group-head+&]:mt-3 mb-1 [&_.row-trail]:-my-0.5 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
         shown && '[&_[role=switch][aria-checked=false]>span]:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] mx-[-0.5rem] mt-1 mb-2 [.group-head+&]:mt-4 [.group-head+[data-attack-entry]>&:first-child]:mt-3 [.row-group>&:last-child]:mb-7 rounded-xl bg-fill-on px-2 pb-3 [&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
       )}
