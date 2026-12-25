@@ -235,6 +235,19 @@ describe('real dice at a table', () => {
     expect(rolled()).toEqual([]);
   });
 
+  it('puts the initiative on the tracker as typed where the character is on it', async () => {
+    realDice();
+    server(sheet());
+    fight();
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await user.click(screen.getAllByRole('button', { name: /Initiative/ })[0]!);
+    await type('20');
+    expect(mocks.socket.emitInitiativeRoll).toHaveBeenCalledExactlyOnceWith({ tokenId: 't', mapId: 'm1', typed: expect.objectContaining({ natural: 20 }) });
+    expect(mocks.showToast).not.toHaveBeenCalled();
+  });
+
   it('gives a held Bardic Inspiration die away with Used', async () => {
     realDice();
     server(sheet({ grantedDice: [{ die: 8, from: 'Bardo', featureName: 'Bardic Inspiration', on: ['attack'] }] }));
