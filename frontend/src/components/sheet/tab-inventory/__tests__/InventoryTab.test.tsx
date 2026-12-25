@@ -216,6 +216,8 @@ describe('Inventory tab', () => {
     const { rerender } = render(sheet(true));
     fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
     open('Ring of Jumping');
+    // Under the button the quantity is as high as its fill, never pulled onto the words above (the select's fill lay on a note).
+    expect(screen.getByText('Quantity').parentElement!.className).toContain('pointer-fine:-my-1.5');
     fireEvent.click(button('Unattune Ring of Jumping'));
     rerender(sheet(false));
     expect(document.activeElement).toBe(button('Ring of Jumping'));

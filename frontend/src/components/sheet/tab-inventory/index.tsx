@@ -66,8 +66,8 @@ const COINS: Array<{ key: Coin; name: string }> = [
 const key = (name: string) => name.trim().toLowerCase();
 
 
-/** An opened row's control line that counts as its words alone: 12 px of ink to what stands around it. The 44 px target overhangs; a mouse sees a 32 px fill. */
-const INK_ROW = 'my-[calc((1cap-2.75rem)/2)] pointer-fine:[&_[role=combobox]]:h-8!';
+/** The quantity under the buttons: its box is the select's own height (32 px on a mouse, 44 on touch), so the column's 12 px hold to the fill. */
+const UNDER_PRESS = 'pointer-fine:-my-1.5 pointer-fine:[&_[role=combobox]]:h-8!';
 /** The same for the line's end only, where it ends the opened row. */
 const INK_END = 'last:mb-[calc((1cap-2.75rem)/2)] pointer-fine:last:[&_[role=combobox]]:h-8!';
 
@@ -393,15 +393,15 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     ].filter(Boolean);
     const under = pressed.length > 0;
     const quantityLine = !!live?.setItemQuantity && !counts(group, index) && (
-      <div key="quantity" className={cn('flex min-h-11 items-center justify-between gap-3', under && INK_ROW, !under && spots.length > 0 && '-mt-3', !under && !link && !notes && INK_END)}>
+      <div key="quantity" className={cn('flex min-h-11 items-center justify-between gap-3', under && UNDER_PRESS, !under && spots.length > 0 && '-mt-3', !under && !link && !notes && INK_END)}>
         <span className={cn(CAP, 'font-semibold')}>Quantity</span>
         {quantityControl(index, '-mr-2 flex [&_[role=combobox]]:text-sm! pointer-coarse:[&_[role=combobox]]:text-base! [&_[role=combobox]]:text-ink-secondary! [&_[role=combobox]_svg]:size-3.5!')}
       </div>
     );
     const first = [
       ...pressed,
-      // The link's own box is lower than the words around it: with nothing under it, it keeps its ink off what follows.
-      live && charges && !scales && <div key="charges-hint" className="last:mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
+      // The link's own box is lower than the words around it: the margin keeps its ink off what follows.
+      live && charges && !scales && <div key="charges-hint" className="mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
       scroll && <Hint key="scroll">{table ? 'A spell above the highest slot takes an ability check, and a failed one loses the scroll.' : campaignId ? 'Read it at the table.' : 'Whether you can read it is up to the table.'}</Hint>,
       ammo && spent > 0 && <Hint key="ammo">{`${spent} spent, ${Math.floor(spent / 2)} to recover.`}{table?.noSearch ? ` ${table.noSearch}` : ''}</Hint>,
       ammo && !spent && table && <Hint key="ammo-none">Nothing spent to recover yet.</Hint>,
