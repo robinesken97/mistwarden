@@ -153,6 +153,10 @@
 }
 .pp-framed .pp-tile {
   padding-inline: 0.5mm;
+  /* The moon sets behind a tile, not through it. */
+  background: #fff;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
 /* The head ends before the moon (PrintArt, the first page's). */
 .pp-framed .pp-head > :not(.pp-tiles) {
