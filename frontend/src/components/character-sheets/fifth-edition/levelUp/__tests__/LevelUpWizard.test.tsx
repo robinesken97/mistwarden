@@ -169,6 +169,9 @@ describe('the level-up wizard', () => {
     await nextUntil('New features');
     await screen.findByText('Colossus Slayer');
     expect(screen.getByText('From the subclass').closest('.row-group')).toHaveTextContent('Colossus Slayer');
+    // A picked row stays in its place.
+    fireEvent.click(screen.getByText('Horde Breaker'));
+    expect(screen.getByRole('group', { name: 'Hunter\'s Prey' }).textContent).toMatch(/Colossus Slayer.*Giant Killer.*Horde Breaker/);
     expect(screen.getAllByText(/^Hunter.s Prey$/)).toHaveLength(1);
   });
 

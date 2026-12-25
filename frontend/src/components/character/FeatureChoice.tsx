@@ -100,6 +100,8 @@ export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSte
   const offered = new Map<string, ChoiceOptionView>(choice.options.map((o) => [o.option, o]));
   const picked = new Map(choice.picked.map((p) => [p.option, p]));
   const nameOf = (id: string) => picked.get(id)?.name ?? offered.get(id)?.name ?? id;
+  // By name, so that a row stays where it is when it is picked.
+  ids.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const inline = ids.length < WINDOW_FROM && !swapOffered && !choice.options.some((o) => o.learn || o.detail) && !choice.picked.some((p) => p.learn || p.detail);
   const lead = (id: string) => <SymbolDisc {...choiceDisc(choice.className, choice.feature, id)} className="size-10" />;
   const line = (id: string) => {
