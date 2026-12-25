@@ -22,6 +22,7 @@ import { toJson } from './prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { sheetHidingForetold } from './foretold';
 import { sheetHidingSaves } from './concentrationSaves';
+import { sheetHidingTravel } from './travelFields';
 
 /** The sheet field that is the GM's alone, by game system. */
 const GM_ONLY_FIELD: Partial<Record<SupportedGameSystem, string>> = {
@@ -66,13 +67,13 @@ export function sheetKeepingGmNotes(gameSystem: GameSystem | null, incoming: unk
 export function characterForReader<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   stored: C,
   isGm: boolean,
-  /** Who reads it, where a player may: the foretold d20s go to the owner and the GM alone (utils/foretold.ts). */
+  /** Who reads it, where a player may: the foretold d20s (utils/foretold.ts) and the food count (utils/travelFields.ts) go to the owner and the GM alone. */
   readerId?: string
 ): C {
   const read = readAs(stored, isGm);
   if (isGm) return read;
   const told = { ...read, data: sheetHidingSaves(read.data) };
-  return readerId !== undefined ? sheetHidingForetold(told, readerId) : told;
+  return readerId !== undefined ? sheetHidingTravel(sheetHidingForetold(told, readerId), readerId) : told;
 }
 
 function readAs<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(stored: C, isGm: boolean): C {

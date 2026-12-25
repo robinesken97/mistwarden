@@ -561,9 +561,12 @@ export function withStoredCurses<T>(before: unknown, after: readonly T[], dm: bo
   }
   if (!dm) {
     const had = heldRows(before);
-    for (const { index, item } of heldRows(after)) {
+    for (const { index, row, item } of heldRows(after)) {
       const same = had.filter((r) => r.item === item);
-      if (!curses.has(index) && same.length > 0 && same.every((r) => r.row.curse)) curses.set(index, same[0].row.curse!);
+      if (curses.has(index) || same.length === 0 || !same.every((r) => r.row.curse)) continue;
+      const { lifted, ...curse } = same[0].row.curse!;
+      const bound = (curse.bindsAttunement && row.attuned === true) || (curse.bindsWearing && row.equipped === true);
+      curses.set(index, lifted && !bound ? { ...curse, lifted } : curse);
     }
   }
   return after.map((row, index) => {

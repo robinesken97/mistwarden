@@ -1,5 +1,5 @@
 /**
- * Importing a file again gives a stored creature the description it has none of, and touches nothing else. The
+ * Importing a file again gives a stored creature the description and the lair it has none of, and touches nothing else. The
  * database is mocked here; routes/__tests__/creatureImport.e2e.test.ts runs the same against a real one.
  */
 
@@ -89,5 +89,39 @@ describe('replacing a stored creature', () => {
     const body = await run({ ...STORED, description: 'x'.repeat(65_500) }, { markdown: BARE, replaceExisting: true, dryRun });
     expect(body.rows[0].warnings).toContain('Left out the stored description: with it the stat block is too large');
     if (!dryRun) expect(replaced()).not.toHaveProperty('description');
+  });
+});
+
+describe('the lair', () => {
+  const WITH_LAIR = `${FILE}\n**Lair Actions**\n\nOne of these:\n\n- Moss grows.\n\n- Mud rises.\n\n**Regional Effects**\n\n- Frogs sing.\n`;
+  const lairActions = [{ name: 'Lair Actions', description: 'One of these:\n- Moss grows.\n- Mud rises.' }];
+  const regionalEffects = [{ name: 'Regional Effects', description: '- Frogs sing.' }];
+  const written = () => db.creatureTemplate.update.mock.calls[0][0].data.statBlock;
+
+  it('is added to a stored creature that has none, and nothing else is touched', async () => {
+    const body = await run({ ...STORED, description: 'Written by the DM.' }, { markdown: WITH_LAIR });
+    expect(written()).toEqual({ ...STORED, description: 'Written by the DM.', lairActions, regionalEffects });
+    expect(body.rows[0]).toMatchObject({ status: 'updated', warnings: expect.arrayContaining(['Added the lair actions and the regional effects; the rest stays as stored']) });
+  });
+
+  it('stays where there is one, an emptied one too, and the second import changes nothing', async () => {
+    const kept = { ...STORED, description: '', lairActions: [], regionalEffects: [{ name: 'Mine', description: 'Mine.' }] };
+    expect((await run(kept, { markdown: WITH_LAIR })).rows[0].status).toBe('kept');
+    await run(STORED, { markdown: WITH_LAIR, dryRun: true });
+    expect(db.creatureTemplate.update).not.toHaveBeenCalled();
+    await run(STORED, { markdown: WITH_LAIR });
+    const once = written();
+    db.creatureTemplate.update.mockClear();
+    expect((await run(once, { markdown: WITH_LAIR })).rows[0].status).toBe('kept');
+    expect(db.creatureTemplate.update).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('is counted in the row, with the description (dry run: %s)', async (dryRun) => {
+    const counts = { lairActionItems: 2, regionalEffectItems: 1, descriptionLength: 'It waits under fallen leaves.'.length };
+    expect((await run(STORED, { markdown: WITH_LAIR, dryRun })).rows[0]).toMatchObject({ status: 'updated', ...counts });
+    expect((await run(STORED, { markdown: WITH_LAIR, dryRun, replaceExisting: true })).rows[0]).toMatchObject({ status: 'updated', ...counts });
+    db.creatureTemplate.findMany.mockResolvedValue([]);
+    const fresh = (await importCreatureMarkdown({ markdown: WITH_LAIR, sourceTag: 'notes', edition: '2014', dryRun })).body as { rows: unknown[] };
+    expect(fresh.rows[0]).toMatchObject({ status: 'imported', ...counts });
   });
 });

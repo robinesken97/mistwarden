@@ -346,5 +346,8 @@ describe('curses a row shows', () => {
     const lifted = axe({ attuned: false, curse: { ...curse, lifted: true } });
     expect(withStoredCurses([lifted], [{ ...lifted, attuned: true }], false)).toEqual([axe()]);
     expect(withStoredCurses([lifted], [lifted], false)).toEqual([lifted]);
+    // A copy of the row is no way round it.
+    expect(withStoredCurses([lifted], [lifted, { ...lifted, attuned: true }], false)).toEqual([lifted, axe()]);
+    expect(withStoredCurses([lifted], [lifted, lifted], false)).toEqual([lifted, lifted]);
   });
 });

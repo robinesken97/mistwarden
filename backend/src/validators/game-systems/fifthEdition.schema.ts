@@ -688,6 +688,11 @@ export const fifthEditionCharacterDataSchema = z.object({
   // level 6 is death. It used to be a checkbox in the list above, which could
   // not tell those apart. 0 means none.
   exhaustionLevel: z.number().int().min(0).max(6).optional(),
+  // Mistwarden (2026-12-25): a day of travel (services/travelDay.ts). Days without food, in halves; how many of the present
+  // exhaustion levels come from hunger or thirst, which no rest takes off; the id of the last day applied. Absent is 0 or none.
+  daysWithoutFood: z.number().min(0).max(1000).multipleOf(0.5).optional(),
+  needsExhaustion: z.number().int().min(0).max(6).optional(),
+  lastTravelDay: z.string().max(64).optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),

@@ -43,6 +43,7 @@ import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
+import { sheetKeepingTravelFields } from '../utils/travelFields';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -975,7 +976,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
-      return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
+      // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
+      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingTravelFields(withRecord, storedData) : withRecord;
+      return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, whole, storedData) : whole;
     };
     if (data !== undefined) {
       updateData.data = toJson(sheetToStore(character.data));

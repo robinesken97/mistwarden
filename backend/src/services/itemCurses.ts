@@ -7,7 +7,8 @@
  *
  * - An unrevealed curse leaves no trace a player could find: setting, changing or removing one writes nothing to the
  *   character (its `updatedAt` would move, and the player's next save would answer 409), and no save is refused for it.
- * - Rows have no id. Where two rows could be meant, nothing is revealed and the DM is told (`item.curse.notice`).
+ * - Rows have no id. Where two rows could be meant, nothing is revealed and the DM is told (`item.curse.notice`), as when the
+ *   last row an entry could mean is gone: the entry stays, and would be taken for a later item of that name.
  * - Remove Curse: "If the object is a cursed magic item, its curse remains, but the spell breaks its owner's attunement to
  *   the object so it can be removed or discarded." So a lifted curse stays on the row, and binds again once attuned again.
  * - Outside a campaign there is no DM to lift a curse, so its owner's save is judged as the DM's is.
@@ -56,6 +57,9 @@ function means(secret: ItemSecret, row: Row): boolean {
   return itemKey(row.name, secret.kind === 'curse' ? row.libraryItemId : undefined) === itemKey(secret.visibleName, link);
 }
 
+/** Whether an entry's curse may be this row's: one that shows a curse has its own. */
+const hides = (secret: ItemSecret, row: Row): boolean => !row.curse && means(secret, row);
+
 /** An entry for the curse of a row that is not unidentified. */
 export const addCurse = (tx: Tx, campaignId: string, characterId: string, row: Row, curse: Curse) => tx.itemSecret.create({
   data: {
@@ -83,9 +87,15 @@ export const curseView = (secret: ItemSecret, inventory: readonly Row[]) => ({
  */
 export async function takeCurseOf(tx: Tx, campaignId: string, characterId: string, inventory: readonly Row[], row: Row): Promise<Curse | null> {
   const entries = (await tx.itemSecret.findMany({ where: { campaignId, characterId, kind: 'curse' }, orderBy: { createdAt: 'asc' } })).filter((s) => means(s, row));
-  if (!entries.length || entries.length < inventory.filter((r) => means(entries[0], rec(r))).length) return null;
+  if (!entries.length || entries.length < inventory.filter((r) => hides(entries[0], rec(r))).length) return null;
   await dropCurse(tx, entries[0]);
   return curseOf(entries[0]);
+}
+
+/** The entries that would be taken for a row just given, for the DM's answer: left over from an item that is gone, or of one just like it. */
+export async function entriesTakenFor(campaignId: string, characterId: string, row: unknown, except?: string) {
+  const entries = await prisma.itemSecret.findMany({ where: { campaignId, characterId, ...(except && { id: { not: except } }) }, orderBy: { createdAt: 'asc' } });
+  return entries.filter((s) => means(s, rec(row))).map(({ id, kind, visibleName }) => ({ id, kind, visibleName }));
 }
 
 // ── Setting, changing, removing (the DM) ──
@@ -128,14 +138,15 @@ async function changeCurse(
     if ('secretId' in ref) {
       const entry = entries.find((s) => s.id === ref.secretId);
       if (!entry) return outcome(404, 'Not Found', CURSE_NOT_FOUND);
-      if (inventory.some((r) => means(entry, rec(r)) && rec(r).curse)) return outcome(409, 'Conflict', SHOWS_A_CURSE);
+      const theirs = inventory.map(rec).filter((r) => means(entry, r));
+      if (theirs.length > 0 && theirs.every((r) => r.curse)) return outcome(409, 'Conflict', SHOWS_A_CURSE);
       return hidden(tx, entry, null);
     }
     const row = rec(inventory[ref.inventoryIndex]);
     if (row.name !== ref.expectedName) return outcome(409, 'Conflict', ROW_HAS_ANOTHER_NAME);
     if (row.curse) return 'shown' as const;
     const own = entries.filter((s) => means(s, row));
-    if (own.length > 1 || (own.length === 1 && inventory.filter((r) => means(own[0], rec(r))).length > 1)) return outcome(409, 'Conflict', NAME_THE_ENTRY);
+    if (own.length > 1 || (own.length === 1 && inventory.filter((r) => hides(own[0], rec(r))).length > 1)) return outcome(409, 'Conflict', NAME_THE_ENTRY);
     return hidden(tx, own[0] ?? null, row);
   });
   if (done !== 'shown' || 'secretId' in ref) return done as Exclude<typeof done, 'shown'>;
@@ -222,7 +233,7 @@ export async function liftCurse(campaignId: string, characterId: string, input: 
 
 type Told =
   | { event: 'revealed'; payload: { inventoryIndex: number; name: string; curse: RowCurse } }
-  | { event: 'notice'; payload: { name: string; secretId: string; revealOn: Curse['revealOn'] } };
+  | { event: 'notice'; payload: { name: string; secretId: string; revealOn: Curse['revealOn']; why: 'unclear' | 'gone' } };
 
 export interface CursesOnSave {
   /** The item a shown curse holds and the save would give up: refuse it. */
@@ -251,14 +262,17 @@ export async function cursesOnSave(
   const entries = campaignId && owner && broken === null ? (await tx.itemSecret.findMany({ where: { campaignId, characterId }, orderBy: { createdAt: 'asc' } })).filter(curseOf) : [];
   for (const secret of entries) {
     const curse = curseOf(secret)!;
-    if (curse.revealOn === 'dm') continue;
     const on = (row: Row | undefined) => row?.[curse.revealOn === 'equip' ? 'equipped' : 'attuned'] === true;
-    const was = had.filter((row) => means(secret, row));
-    const now = inventory.flatMap((row, index) => (means(secret, row) ? [{ row, index }] : []));
+    const was = had.filter((row) => hides(secret, row));
+    const now = inventory.flatMap((row, index) => (hides(secret, row) ? [{ row, index }] : []));
+    const notice = (why: 'unclear' | 'gone') => told.push({ event: 'notice', payload: { name: secret.visibleName, secretId: secret.id, revealOn: curse.revealOn, why } });
+    // Renamed, sold or thrown away: only the DM can say now which item has the curse.
+    if (was.length > 0 && now.length === 0) { notice('gone'); continue; }
+    if (curse.revealOn === 'dm') continue;
     const [wasOn, nowOn] = [was.filter(on).length, now.filter(({ row }) => on(row)).length];
     if (!(nowOn > wasOn || (was.length === now.length && now.some(({ row }, i) => on(row) && !on(was[i]))))) continue;
     const one = was.length === 1 && now.length === 1 && entries.filter((other) => means(other, now[0].row)).length === 1;
-    if (!one || now[0].row.curse) { told.push({ event: 'notice', payload: { name: secret.visibleName, secretId: secret.id, revealOn: curse.revealOn } }); continue; }
+    if (!one) { notice('unclear'); continue; }
     const { row, index } = now[0];
     inventory[index] = { ...row, curse: shownCurse(curse) };
     revealed.push(secret);
@@ -277,7 +291,7 @@ export async function toGms(io: Server, campaignId: string, send: (socket: { emi
   }
 }
 
-/** `item.curse.revealed` to the DMs and the character's owner; `item.curse.notice` to the DMs alone: a curse may have shown itself, and they say on which row. */
+/** `item.curse.revealed` to the DMs and the character's owner; `item.curse.notice` to the DMs alone: a curse may have shown itself (`unclear`), or its last row is gone (`gone`), and they say on which row it is. */
 export async function tellCurses(campaignId: string, character: Pick<Character, 'id' | 'name' | 'userId'>, told: readonly Told[]): Promise<void> {
   const whose = { characterId: character.id, characterName: character.name };
   for (const { event, payload } of told) {

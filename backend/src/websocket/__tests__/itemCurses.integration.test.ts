@@ -226,6 +226,16 @@ describe('a curse shows itself', () => {
       expect(of('dm')).toEqual([['item.secrets.changed', { characterId: heroId }], told, ['item.secrets.changed', { characterId: heroId }]]);
     });
 
+    it.each([['renamed and attuned at once', [axe({ name: 'Bessie', attuned: true })]], ['thrown away', []]])('tells the DM alone when the item is %s', async (_how, rows) => {
+      await setSheet([axe()]);
+      const id = await cursed(0);
+      expect((await save(rows)).status).toBe(200);
+      await settled();
+      expect(of('owner')).toEqual([]);
+      expect(of('dm').at(-1)).toEqual(['item.curse.notice', { characterId: heroId, characterName: 'Mira', name: AXE, secretId: id, revealOn: 'attune', why: 'gone' }]);
+      expect(await list()).toHaveLength(1);
+    });
+
     it('reveals nothing where two rows could be meant, and tells the DM alone', async () => {
       await setSheet([axe(), axe()]);
       const id = await cursed(1);
@@ -233,7 +243,7 @@ describe('a curse shows itself', () => {
       await settled();
       expect((await inventoryNow()).some((r) => 'curse' in r)).toBe(false);
       expect(of('owner')).toEqual([]);
-      expect(of('dm').at(-1)).toEqual(['item.curse.notice', { characterId: heroId, characterName: 'Mira', name: AXE, secretId: id, revealOn: 'attune' }]);
+      expect(of('dm').at(-1)).toEqual(['item.curse.notice', { characterId: heroId, characterName: 'Mira', name: AXE, secretId: id, revealOn: 'attune', why: 'unclear' }]);
       expect((await setCurse({ inventoryIndex: 0, expectedName: AXE, curse: CURSE })).status).toBe(409);
     });
   });
@@ -282,6 +292,23 @@ describe('a curse the row shows', () => {
     expect((await setCurse({ inventoryIndex: 0, expectedName: AXE, curse: { ...CURSE, text: 'Worse' } })).body).toMatchObject({ revealed: true, curse: { text: 'Worse' } });
     expect((await curses('remove', { inventoryIndex: 0, expectedName: AXE })).status).toBe(200);
     expect(await inventoryNow()).toEqual([withoutCurse]);
+  });
+
+  it('leaves a second, hidden curse on an item of the same name to be changed, removed and revealed', async () => {
+    const other = axe({ notes: 'the other' });
+    await setSheet([bound(), other]);
+    const id = await cursed(1);
+    expect((await setCurse({ secretId: id, curse: { ...CURSE, text: 'By entry' } })).body).toMatchObject({ revealed: false, id });
+    expect(await cursed(1, { ...CURSE, text: 'By row' })).toBe(id);
+    await save([bound(), { ...other, attuned: true }], 'gm');
+    expect((await inventoryNow())[1]).not.toHaveProperty('curse');
+    expect((await curses('remove', { inventoryIndex: 1, expectedName: AXE })).status).toBe(200);
+    expect(await list()).toEqual([]);
+    // Where every row shows one, the entry is about none of them.
+    await setSheet([axe()]);
+    const left = await cursed(0);
+    await setSheet([bound()]);
+    expect((await setCurse({ secretId: left, curse: CURSE })).status).toBe(409);
   });
 
   it('is judged against the sheet stored now, not the one read when the save came in', async () => {
@@ -382,6 +409,14 @@ describe('a curse and an unidentified item', () => {
     expect(await list()).toEqual([expect.objectContaining({ kind: 'unidentified', trueRow: expect.objectContaining({ name: AXE, curse: CURSE }) })]);
     await setSheet([axe({ curse: SHOWN })]);
     expect((await hide()).status).toBe(400);
+  });
+
+  it('left behind by an item that is gone, is named in the answer to a gift it would be taken for', async () => {
+    const plain = () => gm.agent.post(`${base()}/inventory`).send({ itemId });
+    expect((await plain()).body).not.toHaveProperty('matchingEntries');
+    const id = await cursed(0);
+    await setSheet([]);
+    expect((await plain()).body.matchingEntries).toEqual([{ id, kind: 'curse', visibleName: AXE }]);
   });
 
   it('a gift with a curse alone is a row of its own, and a malformed curse gives nothing', async () => {

@@ -66,6 +66,8 @@ import { readTokens } from '../utils/prisma-json';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
 import { forceMove, memberSent, playersSeeing, sightAudience } from './forcedMove';
+// A cycle (bindingSources.ts reads this file), used at call time only.
+import { againstCharmer } from './bindingSources';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
@@ -525,7 +527,7 @@ const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' 
 
 const sendContest = (io: Server, held: HeldContest) => emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', held.contest);
 
-const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
+export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /** The species of SRD 5.1 that are Small; a sheet stores no size. */
 const SMALL_SPECIES = /\b(halfling|gnome)\b/i;
 
@@ -533,7 +535,7 @@ const SMALL_SPECIES = /\b(halfling|gnome)\b/i;
  * A creature's size: a form's creature, else Small for a sheet of a Small species, else the stat block's size word or the
  * footprint (utils/rules/targetContext.ts, which sizes its second token). Null where nothing tells it.
  */
-async function sizeOf(campaignId: string, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
+export async function sizeOf(campaignId: string, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
   const sheet = await tokenSheet(campaignId, token);
   if (sheet && formOf(sheet)) {
     const form = await formCreatureOf(sheet);
@@ -568,6 +570,9 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   if (surprised) return refuse(surprised);
   const { refusal, warning } = await incapacitatedRefusal(actor.campaignId, actor.role, attacker);
   if (refusal) return refuse(refusal);
+  // SRD 5.1, Charmed: a grapple and a shove are attacks (services/bindingSources.ts).
+  const charm = await againstCharmer(actor, attacker, data.mapId, [target.id]);
+  if (charm.refusal) return refuse(charm.refusal);
   // A player is told no more than that: a size or a species may be the DM's secret.
   const outsized = await tooLarge(actor.campaignId, attacker, target, map!);
   if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
@@ -598,7 +603,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
-  const warnings = [...(warning ? [`${warning}.`] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
+  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
   return { ok: true, contest: held.contest, ...(warnings.length > 0 && { warning: warnings.join(' ') }) };
 }
 

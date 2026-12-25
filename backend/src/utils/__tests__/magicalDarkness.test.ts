@@ -143,7 +143,7 @@ describe('withMagicalDarkness', () => {
     find.mockResolvedValueOnce([sphere()]);
     const out = await withMagicalDarkness(map);
     expect(out.magicalDarkness).toEqual(DARK);
-    expect(find).toHaveBeenLastCalledWith({ where: { mapId: 'm', kind: 'area', audience: 'ALL', effect: { in: ['magicalDarkness', 'light', 'dimLight'] } } });
+    expect(find).toHaveBeenLastCalledWith({ where: { mapId: 'm', kind: 'area', audience: 'ALL', effect: { in: ['magicalDarkness', 'heavilyObscured', 'light', 'dimLight'] } } });
   });
 
   it('adds the lights a Light or Dancing Lights area sheds, at its centre, in squares', async () => {

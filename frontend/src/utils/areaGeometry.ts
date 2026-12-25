@@ -32,6 +32,7 @@
  */
 
 import { cellAt, cellCentre, cellOnMap, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
+import type { DarkFn } from './visibilityRule';
 
 export interface Pt {
   x: number;
@@ -682,9 +683,27 @@ export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outli
  * The outlines of the areas that are magical darkness (effect `magicalDarkness`).
  * Only those every reader is sent (audience ALL): the server and each browser
  * must name the same darkness, and a GM-only area is never sent to a player.
+ * One that follows a token names it (`follows`), as fogAreas does.
  */
-export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string }>, frame: AreaFrame): AreaOutline[] {
-  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL').map((a) => areaPath(a, frame).outline);
+export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string; followTokenId?: string | null }>, frame: AreaFrame): DarknessOutline[] {
+  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL')
+    .map((a) => ({ ...areaPath(a, frame).outline, ...(a.followTokenId && { follows: a.followTokenId }) }));
+}
+
+/** The outline of a magical darkness, and the token it follows, if any. */
+export type DarknessOutline = AreaOutline & { follows?: string };
+
+/**
+ * These areas with each one that follows a token about the centre of that token as it stands in `tokens`. The stored
+ * anchor is moved only after a move is told, so sight worked out from the tokens must not go by it.
+ */
+export function areasAtTokens<A extends AreaSpec & { followTokenId?: string | null }>(areas: readonly A[], tokens: ReadonlyArray<CentredToken & { id: string }>, frame: GridFrame): A[] {
+  return areas.map((a) => {
+    const bearer = a.followTokenId ? tokens.find((t) => t.id === a.followTokenId) : undefined;
+    if (!bearer) return a;
+    const at = tokenCentre(bearer, frame);
+    return { ...a, anchorX: at.x, anchorY: at.y, exact: true };
+  });
 }
 
 /**
@@ -731,6 +750,87 @@ export function areaLights(areas: ReadonlyArray<AreaSpec & { id: string; effect:
 /** Whether a point lies in any of these outlines; undefined for none, which visibilityRule.ts reads as no darkness. */
 export function darknessTest(outlines: readonly AreaOutline[]): ((p: Pt) => boolean) | undefined {
   return outlines.length === 0 ? undefined : (p) => outlines.some((o) => pointInArea(o, p));
+}
+
+/** An area no line of sight crosses (effect `heavilyObscured`), and the token it follows, if any. */
+export interface FogArea {
+  outline: AreaOutline;
+  /** It counts only for a viewer who may be sent this token (utils/spirit-layer.ts sightScene). */
+  follows?: string;
+}
+
+/**
+ * The fog among these areas: Fog Cloud, Cloudkill and the like (effect `heavilyObscured`). Only what every reader is sent
+ * (audience ALL, not a trigger), as darknessOutlines. Kept apart from the darkness, which is painted and follows rules of its own.
+ */
+export function fogAreas(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string; kind?: string; followTokenId?: string | null }>, frame: AreaFrame): FogArea[] {
+  return areas.filter((a) => a.effect === 'heavilyObscured' && a.audience === 'ALL' && a.kind !== 'trigger')
+    .map((a) => ({ outline: areaPath(a, frame).outline, ...(a.followTokenId && { follows: a.followTokenId }) }));
+}
+
+/** A line that lies inside fog for no more than this, in px, only touches it. */
+const GRAZE_PX = 0.01;
+
+/**
+ * Whether the line from `a` to `b` passes through an outline: one end lies in it, its edge included, or a stretch of the
+ * line does. A line that only touches a corner or runs along an edge does not. Worked out exactly, not sampled: outlines
+ * are convex (a sector is at most a half circle), so what lies inside is one stretch, cut down edge by edge.
+ */
+export function lineCrossesArea(outline: AreaOutline, a: Pt, b: Pt): boolean {
+  if (pointInArea(outline, a) || pointInArea(outline, b)) return true;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return false;
+  let from = 0;
+  let to = 1;
+  /** Keep what lies on the inner side of the line through `p`, `(nx, ny)` pointing inward. */
+  const keep = (p: Pt, nx: number, ny: number): void => {
+    const start = (a.x - p.x) * nx + (a.y - p.y) * ny;
+    const slope = dx * nx + dy * ny;
+    if (slope === 0) {
+      // Beside the edge all the way; along it is outside.
+      if (start <= 1e-9 * Math.hypot(nx, ny)) to = -1;
+    } else if (slope > 0) from = Math.max(from, -start / slope);
+    else to = Math.min(to, -start / slope);
+  };
+  if (outline.kind === 'polygon') {
+    const pts = outline.points;
+    const middle = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+    for (let i = 0; i < pts.length && from < to; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % pts.length];
+      const nx = p.y - q.y;
+      const ny = q.x - p.x;
+      const inward = (middle.x - p.x) * nx + (middle.y - p.y) * ny >= 0 ? 1 : -1;
+      keep(p, nx * inward, ny * inward);
+    }
+  } else {
+    const { centre: c, radius } = outline;
+    const nearest = ((c.x - a.x) * dx + (c.y - a.y) * dy) / (length * length);
+    const away = Math.hypot(a.x + dx * nearest - c.x, a.y + dy * nearest - c.y);
+    if (away >= radius) return false;
+    const half = Math.sqrt(radius * radius - away * away) / length;
+    from = Math.max(from, nearest - half);
+    to = Math.min(to, nearest + half);
+    if (outline.kind === 'sector') {
+      keep(c, -Math.sin(outline.from), Math.cos(outline.from));
+      keep(c, Math.sin(outline.to), -Math.cos(outline.to));
+    }
+  }
+  return (to - from) * length > GRAZE_PX;
+}
+
+/** What a map's darkness and fog do to sight, as visibilityRule.ts asks it; undefined for neither. */
+export function sightTest(darkness: readonly AreaOutline[], fog: ReadonlyArray<Pick<FogArea, 'outline'>>): DarkFn | undefined {
+  const dark: DarkFn | undefined = darknessTest(darkness);
+  if (fog.length === 0) return dark;
+  return Object.assign((p: Pt) => dark?.(p) ?? false, { fogBetween: (a: Pt, b: Pt) => fog.some((f) => lineCrossesArea(f.outline, a, b)) });
+}
+
+/** sightTest of the areas on a map: the one call for a caller that holds the areas themselves. */
+export function areaSightTest(areas: Parameters<typeof fogAreas>[0], frame: AreaFrame): DarkFn | undefined {
+  return sightTest(darknessOutlines(areas, frame), fogAreas(areas, frame));
 }
 
 /** Whether an area makes its squares difficult terrain: its own switch, the older `difficult` effect, or a dearer foot (`movementCost`); a trigger never. */

@@ -27,6 +27,7 @@ import authRoutes from './routes/auth';
 import campaignRoutes from './routes/campaigns';
 import campaignMacroRoutes from './routes/campaignMacros';
 import campaignXpRoutes from './routes/campaignXp';
+import campaignTravelRoutes from './routes/campaignTravel';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import campaignGalleryRoutes from './routes/campaignGallery';
 import campaignPlaylistRoutes from './routes/campaignPlaylists';
@@ -268,6 +269,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns', campaignRoutes);
   app.use('/api/campaigns', campaignMacroRoutes);
   app.use('/api/campaigns/:campaignId/xp', campaignXpRoutes);
+  app.use('/api/campaigns/:campaignId/travel', campaignTravelRoutes);
   app.use('/api/campaigns', campaignDocumentRoutes);
   app.use('/api/campaigns', campaignGalleryRoutes);
   app.use('/api/campaigns', campaignPlaylistRoutes);

@@ -7,7 +7,7 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
-import { giveCursed } from '../services/itemCurses';
+import { entriesTakenFor, giveCursed } from '../services/itemCurses';
 import { giveItem } from '../services/itemGive';
 import { giveUnidentified, makeUnidentified, tellSecretsChanged } from '../services/itemSecrets';
 import { emitCharacterUpdated } from '../websocket/utils';
@@ -33,7 +33,12 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
       logger.error('Failed to broadcast a given item; the item stands', { err: error });
     }
     if ('secret' in given.body) await tellSecretsChanged(campaignId, characterId);
-    return res.status(200).json({ ...given.body, character: characterForReader(given.character, true) });
+    // A new row may be taken for one that an older entry of the DM's is about.
+    const inventory = (given.character.data as { inventory?: unknown[] } | null)?.inventory ?? [];
+    const entries = 'added' in given.body && given.body.added
+      ? await entriesTakenFor(campaignId, characterId, inventory.at(-1), 'secret' in given.body ? (given.body.secret as { id: string }).id : undefined)
+      : [];
+    return res.status(200).json({ ...given.body, ...(entries.length > 0 && { matchingEntries: entries }), character: characterForReader(given.character, true) });
   } catch (error) {
     logger.error('Error giving an item:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to give the item.' });

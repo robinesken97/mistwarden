@@ -174,6 +174,18 @@ export function longRestRefusal(sheet: FifthEditionCharacterData): string | null
 }
 
 /**
+ * The exhaustion level after a long rest: one less, but never below the levels that hunger or thirst gave (SRD 5.1, Food
+ * and Water: they stay until the character eats and drinks the full amount). `reason`: why it stays, or null.
+ */
+export function exhaustionAfterLongRest(sheet: Pick<FifthEditionCharacterData, 'exhaustionLevel' | 'needsExhaustion'>): { level: number; reason: string | null } {
+  const before = exhaustionLevel(sheet.exhaustionLevel);
+  // The DM may have lowered the level below what was kept: the lower number counts.
+  const kept = Math.min(before, exhaustionLevel(sheet.needsExhaustion));
+  const level = Math.max(kept, before - 1, 0);
+  return { level, reason: before > 0 && level === before ? 'it comes from hunger or thirst, and stays until a day with full food and water' : null };
+}
+
+/**
  * A short or a long rest, and what it changed in words, for the confirmation.
  * Both bring back the uses and item charges that recharge on them (a long
  * rest also those that recharge at dawn), and end the effects that last
@@ -181,7 +193,7 @@ export function longRestRefusal(sheet: FifthEditionCharacterData): string | null
  * is not refilled: the changes name the roll to make. A long rest also
  * ends concentration, and restores hit points to the
  * maximum (not under the table's `none` or `slow` long rest healing, where only Hit Dice spent heal), half the hit dice (rounded down, at least one, pool by pool in
- * the sheet's order), every spell slot, takes one level of exhaustion and every temporary hit point.
+ * the sheet's order), every spell slot, takes one level of exhaustion (exhaustionAfterLongRest) and every temporary hit point.
  *
  * Pact slots kept apart (`spellcasting.pactSlots`) come back on either rest
  * (SRD 5.1 and 5.2, Warlock, Pact Magic). A sheet saved before keeps them
@@ -324,8 +336,8 @@ export function takeRest(
     Object.assign(out, concentration.sheet);
   }
 
-  // The maximum once the rest is over: its effects ended, its items counted, one level of exhaustion less.
-  const rested = { ...out, exhaustionLevel: Math.max(0, exhaustionLevel(sheet.exhaustionLevel) - 1) };
+  // The maximum once the rest is over: its effects ended, its items counted, its exhaustion lowered.
+  const rested = { ...out, exhaustionLevel: exhaustionAfterLongRest(sheet).level };
   const maximum = !sheet.hp ? 0 : table?.maximum?.(rested) ?? effectiveMaxHitPoints(sheet.hp.maximum, hpMaxBonus(rested, undefined, table?.exhaustionRule));
   if (sheet.hp && sheet.hp.current < maximum) {
     if (longRestHeals(table?.longRestHealing ?? 'full')) {
@@ -378,8 +390,9 @@ export function takeRest(
 
   const exhaustion = exhaustionLevel(sheet.exhaustionLevel);
   if (exhaustion > 0) {
-    changes.push(`Exhaustion ${exhaustion} → ${exhaustion - 1}`);
-    out.exhaustionLevel = exhaustion - 1;
+    const { level, reason } = exhaustionAfterLongRest(sheet);
+    changes.push(reason ? `Exhaustion stays ${level}: ${reason}` : `Exhaustion ${exhaustion} → ${level}`);
+    out.exhaustionLevel = level;
   }
 
   const created = createdSlots(out);
