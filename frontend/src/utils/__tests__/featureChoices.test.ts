@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 import { describe, expect, it } from 'vitest';
 import { sheetChoices } from '@/utils/rules/effects';
-import { addPicks, toChanges, withPicks, withoutPicksOf, type FeaturePicks } from '@/utils/featureChoices';
+import { addPicks, toChanges, leftOutNote, withPicks, withoutPicksOf, type FeaturePicks } from '@/utils/featureChoices';
 
 const INVOCATIONS = 'class:warlock:eldritch invocations';
 const warlock = () => ({ classes: [{ name: 'Warlock', level: 2 }], level: 2, featuresAndTraits: [{ name: 'Eldritch Invocations', description: '' }] });
@@ -76,5 +76,13 @@ describe('picks that no longer all fit', () => {
   it('drops the old class\'s picks and no others', () => {
     const picks = { [INVOCATIONS]: [pick('Beast Speech')], 'subclass:hunter:multiattack': [], 'species:dragonborn:draconic ancestry': [] };
     expect(Object.keys(withoutPicksOf(picks, 'class', 'subclass'))).toEqual(['species:dragonborn:draconic ancestry']);
+  });
+});
+
+describe('leftOutNote', () => {
+  it('names what is left out in one line and keeps a kept pick’s own words', () => {
+    expect(leftOutNote([])).toBeUndefined();
+    expect(leftOutNote(['Mire the Mind is left out. Mire the Mind needs level 5.', 'Archery is kept. It cannot be replaced now.', 'Pact of the Tome is left out. The character has no Pact Boon now.']))
+      .toBe('Left out, they no longer fit: Mire the Mind, Pact of the Tome. Archery is kept. It cannot be replaced now.');
   });
 });

@@ -34,7 +34,7 @@ import { BackgroundStep, ClassRing, ClassStep, SpeciesStep, backgroundDisc, spec
 import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep, type SheetGets } from './gearSteps';
 import { openChoices } from './openChoices';
-import { withPicks } from '@/utils/featureChoices';
+import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { sheetChoices } from '@/utils/rules/effects';
 import { PROSE } from './lists';
 import { showsItemWeight } from '@/utils/encumbrance';
@@ -190,7 +190,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     <>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
         open={{ 4: open.skills, 6: open.spells }} facts={facts} phoneFact={0} onStep={go} onNext={next} onSkip={skip}
-        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} problem={made.leftOut.join(' ') || undefined}>
+        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (

@@ -58,7 +58,7 @@ import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { levelUpChoices, sheetChoices, type ChoiceStep, type ChoiceView, type GrantWhat, type MappingRow } from '@/utils/rules/effects';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
-import { addPicks, withPicks, withoutPicksOf, type FeaturePicks } from '@/utils/featureChoices';
+import { addPicks, leftOutNote, withPicks, withoutPicksOf, type FeaturePicks } from '@/utils/featureChoices';
 import type { ChoiceChange } from '@/services/api';
 import { ChoicePart, GrantPicker, HEAD_UNDER_LIST, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -463,7 +463,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         nextDisabled={step === 'summary' ? !prepared?.entry : !canNext}
         finish={`Advance to level ${nextLevel}`}
         finishing="Saving"
-        problem={problem ?? (step !== 'split' && prepared ? prepared.error ?? (prepared.leftOut.join(' ') || undefined) : undefined)}
+        problem={problem ?? (step !== 'split' ? prepared?.error ?? undefined : undefined)}
+        note={step !== 'split' && prepared ? leftOutNote(prepared.leftOut) : undefined}
         busy={saving}
         onClose={() => { if (!saving) onClose(); }}
       >

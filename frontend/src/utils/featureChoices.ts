@@ -51,6 +51,13 @@ export function withPicks<T>(sheet: T, rows: readonly MappingRow[], picks: Featu
   return made;
 }
 
+/** The step's muted note on what `withPicks` left out: the names in one line, a pick that is kept after all in its own words. */
+export function leftOutNote(leftOut: readonly string[]): string | undefined {
+  const LEFT = ' is left out.';
+  const names = leftOut.filter((l) => l.includes(LEFT)).map((l) => l.slice(0, l.indexOf(LEFT)));
+  return [...(names.length ? [`Left out, they no longer fit: ${names.join(', ')}.`] : []), ...leftOut.filter((l) => !l.includes(LEFT))].join(' ') || undefined;
+}
+
 /** The picks without those of a class, subclass or species just changed: they were for the old one. */
 export const withoutPicksOf = (picks: FeaturePicks | undefined, ...kinds: Array<'class' | 'subclass' | 'species'>): FeaturePicks =>
   Object.fromEntries(Object.entries(picks ?? {}).filter(([feature]) => !kinds.some((kind) => feature.startsWith(`${kind}:`))));
