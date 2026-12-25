@@ -34,7 +34,7 @@ import {
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
 import { ITEM_KINDS, ITEM_LIMITS } from '../items';
-import { asOneValue, modifierSchema } from '../effects';
+import { asOneValue, featureEffectFields, modifierSchema } from '../effects';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
@@ -364,7 +364,10 @@ const inventoryItemSchema = z.object({
   }).optional(),
   // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
   acBonus: manualBonusSchema.optional(),
-  // Mistwarden (2026-12-12): switches off what the item's SRD mapping does (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
+  // Mistwarden (2026-12-25): what the item does while in use, checked as a feature entry's effects are; they speak instead of its SRD
+  // mapping. The server stores an instance's mapping here (services/itemEffects.ts).
+  effects: featureEffectFields.effects,
+  // Mistwarden (2026-12-12): switches off what the item's effects or its SRD mapping do (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
   effectsOff: z.literal(true).optional(),
   // Mistwarden (2026-12-14): the Item Library row's own data, copied when it is given or added (services/itemGive.ts,
   // frontend utils/libraryRows.ts), so the rules read the item and not its name: equipment slots, two-handed and

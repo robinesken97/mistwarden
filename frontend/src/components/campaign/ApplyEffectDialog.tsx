@@ -20,7 +20,7 @@ import { CampaignRole, type Token } from '@/types';
 import type { EffectApplyRequest } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import type { Effect, EffectCondition } from '@/utils/rules/effects/model';
-import { spellEffectFor, srdSpellVariants, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
+import { spellEffectFor, spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { durationRounds, levelInWords } from '@/utils/spells';
 import { spellSymbol } from '@/utils/libraryRowContent';
@@ -72,9 +72,8 @@ export const spellEffect = (spell: Pick<SpellSummary, 'name'> & Partial<Pick<Spe
   spellEffectFor(variant ?? spell.name, rows, slot ?? (spell.level || undefined))
   ?? { name: spell.name, source: { kind: 'spell', name: spell.name }, modifiers: [], ...(spell.level ? { spellLevel: slot ?? spell.level } : {}) };
 
-/** The options a spell of several effects is cast with (srdSpells.ts srdSpellVariants), unless the instance maps the spell itself. */
-export const spellVariants = (spell: Pick<SpellSummary, 'name'>, rows: readonly SpellMappingRow[] = []) =>
-  (spellEffectFor(spell.name, rows) ? [] : srdSpellVariants(spell.name));
+/** The options a spell of several effects is cast with: the instance's own mapping's, else the SRD table's (srdSpells.ts spellVariantsFor). */
+export const spellVariants = (spell: Pick<SpellSummary, 'name'>, rows: readonly SpellMappingRow[] = []) => spellVariantsFor(spell.name, rows);
 /** Up to five options are segments, more a select (ui-design-rules §4: one of more than 5 is a select). */
 const SEGMENTS_MAX = 5;
 
@@ -221,8 +220,12 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
   const pickVariant = (key: string) => {
     if (!spell) return;
+    const fx = spellEffect(spell, rows, slot ?? undefined, key);
     setVariant(key);
-    setEffect(spellEffect(spell, rows, slot ?? undefined, key));
+    setEffect(fx);
+    // What the spell itself does not say is the option's own: how long it lasts, and whether it is concentrated on.
+    if (durationRounds(spell.duration) === null && fx.duration && 'rounds' in fx.duration) setDuration(spanOf(fx.duration.rounds));
+    if (!spell.concentration && !!fx.concentration !== !!effect?.concentration) setConcentration(!!fx.concentration);
   };
 
   const apply = async () => {

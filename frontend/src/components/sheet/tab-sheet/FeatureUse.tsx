@@ -1,0 +1,291 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * "Use" on a feature the server works out at the table: healing (Lay on Hands, Second Wind, Stillness of Mind), Turn Undead
+ * and Turn the Unholy, Action Surge. Without the table's socket, or a token or a fight where it needs one, no row gets it and
+ * the plain use stays, which spends by hand.
+ *
+ * Who takes the use from the sheet: the server for healing and Turn the Unholy, this sheet for Turn Undead and Action Surge,
+ * once and only on an answer that says it was used.
+ */
+
+import { useRef, useState } from 'react';
+import type { ReactElement } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import Button from '@/components/ui/Button';
+import { Hint } from '@/components/ui/Block';
+import { Input } from '@/components/ui/Input';
+import Modal from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useToast } from '@/contexts/ToastContext';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import api from '@/services/api';
+import type { socketClient } from '@/services/socket';
+import { useGameStore } from '@/stores/gameStore';
+import type { FeatureHealTarget } from '@/types/featureHeal';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries';
+import { baseFeatureName } from '@/utils/rules/effects';
+import { namedCostAfter, namedLeft } from '@/utils/rules/effects/dice';
+import { replacedFeatures } from '@/utils/rules/effects/evaluate';
+import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
+import type { FeatureHeal } from '@/utils/rules/effects/model';
+import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
+import { randomId } from '@/utils/uuid';
+import { SheetRowButton } from '../SheetRow';
+import { useOwnToken } from './ownToken';
+
+type Turning = 'Turn Undead' | 'Turn the Unholy';
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' };
+
+const CHANNEL = 'Channel Divinity';
+const TURNINGS: readonly Turning[] = ['Turn Undead', 'Turn the Unholy'];
+/** "Channel Divinity: Turn Undead" is Turn Undead. */
+const bare = (name: string) => baseFeatureName(name).replace(/^channel divinity:\s*/, '');
+
+/** What the server does with a use of this feature; undefined for one it knows nothing of. */
+function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): TableUse | undefined {
+  const heal = featureHealOf(sheet, feature);
+  if (heal) return { kind: 'heal', heal };
+  const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
+  if (name) return { kind: 'turn', name };
+  return bare(feature.name) === 'action surge' ? { kind: 'surge' } : undefined;
+}
+
+/** The turnings a character's classes give it (backend services/turnUndead.ts TURNINGS) that no row of its own stands for: they go with Channel Divinity's. */
+function unlistedTurnings(sheet: FifthEditionCharacterData): Turning[] {
+  const listed = new Set(collectSheetFeatures(sheet).map((f) => bare(f.name)));
+  const replaced = replacedFeatures(sheet);
+  const oath = (sheet.classes ?? []).some((c) => /^paladin$/i.test(c.name?.trim() ?? '') && c.subclass?.trim().toLowerCase() === 'oath of devotion');
+  const has: Record<Turning, boolean> = {
+    'Turn Undead': sheetClassLevel(sheet, 'cleric') >= 2 && !replaced.has('cleric:channel divinity') && !replaced.has('cleric:turn undead'),
+    'Turn the Unholy': oath && sheetClassLevel(sheet, 'paladin') >= 3 && !replaced.has('paladin:channel divinity'),
+  };
+  return TURNINGS.filter((t) => has[t] && !listed.has(t.toLowerCase()));
+}
+
+export interface FeatureTable {
+  characterId: string;
+  campaignId: string;
+  socket: typeof socketClient;
+  isGm: boolean;
+  own: { tokenId: string; mapId: string } | null;
+  /** The fight it is in counts actions. */
+  counts: boolean;
+}
+
+/** What the features' "Use" needs of the table; null where the sheet is not at one, or its viewer may not use them. */
+export function useFeatureTable(characterId: string, campaignId: string | null, may: boolean): FeatureTable | null {
+  const socket = useOptionalWebSocket()?.socket;
+  const campaign = useOptionalCampaign();
+  const own = useOwnToken(characterId);
+  const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === characterId));
+  if (!socket || !campaignId || !may) return null;
+  return { characterId, campaignId, socket, isGm: campaign?.userRole === 'GM', own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
+}
+
+interface UseProps {
+  table: FeatureTable;
+  sheet: FifthEditionCharacterData;
+  index: number;
+  feature: FeatureEntry;
+  icon: ReactElement;
+  onSetUses: (index: number, name: string, used: number) => void;
+}
+
+/** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. */
+export function featureUse(props: UseProps): { node: ReactElement; part?: string } | undefined {
+  const { table, sheet, feature } = props;
+  const use = tableUseOf(sheet, feature);
+  if (!use || (use.kind === 'turn' && !table.own) || (use.kind === 'surge' && !table.counts)) return undefined;
+  const spent = !!feature.uses && feature.uses.used >= feature.uses.max;
+  if (use.kind === 'heal') {
+    const { heal } = use;
+    const left = heal.cost ? namedLeft(collectSheetFeatures(sheet), costPayerNames(heal.cost), sheet) : heal.points === 'pool' ? healPointsLeft(heal, feature, sheet) : undefined;
+    const off = left === 0 || (left === undefined && !healsNothing(heal) && spent);
+    return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
+  }
+  if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
+  return { node: <TurnUse {...props} name={use.name} short /> };
+}
+
+/** Turn Undead and the like in Channel Divinity's opened row, where the sheet lists them only there. */
+export function channelUses(props: Omit<UseProps, 'icon'>): ReactElement[] {
+  const { table, sheet, index } = props;
+  // A sheet that counts it twice has them once, on the one that pays.
+  if (!table.own || collectSheetFeatures(sheet).findIndex((f) => baseFeatureName(f.name) === CHANNEL.toLowerCase()) !== index) return [];
+  return unlistedTurnings(sheet).map((name) => <TurnUse key={name} {...props} name={name} />);
+}
+
+/** One press at a time, and what the server says of it. */
+function useAsked() {
+  const { showToast } = useToast();
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const once = async (job: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    await job().finally(() => { running.current = false; setBusy(false); });
+  };
+  return { busy, once, refused: (text: string) => showToast(text, 'error'), told: (text: string) => showToast(sentence(text), 'info') };
+}
+const sentence = (text: string) => `${text.replace(/\.$/, '')}.`;
+
+function TurnUse({ table, sheet, feature, name, onSetUses, short }: Omit<UseProps, 'icon' | 'index'> & { name: Turning; short?: boolean }) {
+  const { busy, once, refused, told } = useAsked();
+  const features = collectSheetFeatures(sheet);
+  const left = namedLeft(features, [CHANNEL], sheet) ?? (feature.uses ? feature.uses.max - feature.uses.used : undefined);
+  /** The server takes Turn the Unholy's use; Turn Undead's is this sheet's to spend. */
+  const spend = () => {
+    const after = namedCostAfter(features, [CHANNEL], 1, sheet);
+    const payers = 'problem' in after ? [] : after.features;
+    const at = payers.findIndex((f, i) => f !== features[i]);
+    if (at >= 0 && payers[at].uses) onSetUses(at, payers[at].name, payers[at].uses.used);
+    else if (at < 0 && !features.some((f) => baseFeatureName(f.name) === CHANNEL.toLowerCase())) {
+      // Counted on the row itself ("Channel Divinity: Turn Undead").
+      const own = features.findIndex((f) => bare(f.name) === name.toLowerCase());
+      const uses = features[own]?.uses;
+      if (uses && uses.used < uses.max) onSetUses(own, features[own].name, uses.used + 1);
+    }
+  };
+  const press = () => once(async () => {
+    const answer = await table.socket.turnUndead({ ...table.own!, ...(name === 'Turn the Unholy' && { feature: name }) });
+    if (!answer.ok) return refused(answer.error);
+    if (answer.repeated) return;
+    if (name === 'Turn Undead') spend();
+    told(answer.warning ?? `${name} was used`);
+  });
+  // The DM may turn without a use left, as the server lets them.
+  const off = busy || (left === 0 && !table.isGm);
+  return short ? <SheetRowButton disabled={off} aria-label={`Use ${name}`} onClick={() => void press()}>Use</SheetRowButton>
+    : <Button type="button" variant="soft" disabled={off} onClick={() => void press()}>{name}</Button>;
+}
+
+function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: boolean }) {
+  const { busy, once, refused, told } = useAsked();
+  const press = () => once(async () => {
+    const answer = await table.socket.takeStandardAction({ tokenId: table.own!.tokenId, action: 'actionSurge' });
+    if (!answer.ok) return refused(answer.error);
+    // Where nothing was freed the use stays, and the warning says why.
+    if (answer.spent && feature.uses) onSetUses(index, feature.name, feature.uses.used + 1);
+    if (answer.warning) told(answer.warning);
+  });
+  return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
+}
+
+/** The server's question before the use is spent ("nothing to cure in sight"), with what was asked. */
+interface Question { text: string; targets?: FeatureHealTarget[] }
+
+function HealUse({ table, sheet, index, feature, icon, heal, off }: UseProps & { heal: FeatureHeal; off: boolean }) {
+  const { busy, once, refused, told } = useAsked();
+  const [choosing, setChoosing] = useState(false);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Sent again after no answer came, the same use has the same id: the server gives its first answer.
+  const unanswered = useRef<{ what: string; id: string } | null>(null);
+  // Only on its user, and nothing to choose: Second Wind, Stillness of Mind.
+  const plain = heal.to === 'self' && heal.points === undefined;
+  const close = () => { setChoosing(false); setQuestion(null); setProblem(null); };
+  const send = (targets?: FeatureHealTarget[], anyway?: true) => once(async () => {
+    setProblem(null);
+    const what = JSON.stringify([targets, anyway]);
+    const id = unanswered.current?.what === what ? unanswered.current.id : randomId();
+    const answer = await table.socket.healByFeature({
+      requestId: id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }),
+    });
+    unanswered.current = !answer.ok && 'local' in answer && answer.local ? { what, id } : null;
+    if (answer.ok) {
+      close();
+      if (answer.warning) told(answer.warning);
+    } else if (answer.ask) setQuestion({ text: sentence(answer.error), targets });
+    else if (choosing || question) setProblem(sentence(answer.error));
+    else refused(answer.error);
+  });
+  return (
+    <>
+      <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : setChoosing(true))}>Use</SheetRowButton>
+      {(choosing || question) && (
+        <Modal open onClose={question && choosing ? () => setQuestion(null) : close} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
+          footer={question && (
+            <>
+              <Button type="button" variant="soft" disabled={busy} onClick={choosing ? () => setQuestion(null) : close}>{choosing ? 'Back' : 'Cancel'}</Button>
+              <Button type="button" variant="soft-accent" disabled={busy} onClick={() => void send(question.targets, true)}>Use anyway</Button>
+            </>
+          )}>
+          {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
+          {question && <Hint role="alert" className="text-ink">{question.text}</Hint>}
+          {/* Stays under a question, so that Back finds what was chosen. */}
+          {choosing && <div hidden={!!question}><HealChoice table={table} sheet={sheet} feature={feature} heal={heal} busy={busy} onHeal={(targets) => void send(targets)} /></div>}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** A whole number typed, 0 for nothing, null for anything else. */
+const pointsIn = (text: string | undefined) => (!text?.trim() ? 0 : /^\s*\d+\s*$/.test(text) ? Number(text) : null);
+const POINTS_FIELD = 'h-11 w-18! text-center';
+
+/**
+ * Whom, and how many points. The party as the roster names it to this viewer, and the creature selected on the map, so that
+ * no list tells of one that is not in sight.
+ */
+function HealChoice({ table, sheet, feature, heal, busy, onHeal }: Pick<UseProps, 'table' | 'sheet' | 'feature'> & { heal: FeatureHeal; busy: boolean; onHeal: (targets: FeatureHealTarget[]) => void }) {
+  const { characterId, campaignId } = table;
+  const roster = useQuery({ queryKey: ['campaign-roster', campaignId], queryFn: () => api.getCampaignCharacters(campaignId), enabled: heal.to !== 'self' });
+  const selected = useAttackTarget(characterId);
+  const party = heal.to === 'self' ? [] : (roster.data?.roster ?? []).filter((m) => m.role === 'PLAYER').flatMap((m) => m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION' && c.id !== characterId));
+  const choices: Array<{ id: string; name: string; target: FeatureHealTarget }> = [
+    { id: characterId, name: sheet.characterName || 'This character', target: { characterId } },
+    ...party.map((c) => ({ id: c.id, name: c.name, target: { characterId: c.id } })),
+    ...(heal.to !== 'self' && selected?.tokenId && !party.some((c) => c.id === selected.characterId) ? [{ id: selected.tokenId, name: selected.name, target: { tokenId: selected.tokenId } }] : []),
+  ];
+  const several = heal.to === 'several';
+  const [picked, setPicked] = useState<string | null>(null);
+  // The creature selected on the map is most likely the one meant.
+  const chosen = choices.find((c) => c.id === picked) ?? choices.find((c) => c.target.tokenId === selected?.tokenId || c.id === selected?.characterId) ?? choices[0];
+  const [points, setPoints] = useState<Record<string, string>>({});
+  const [cure, setCure] = useState(false);
+
+  const left = healPointsLeft(heal, feature, sheet);
+  const cureCost = typeof heal.cure === 'number' ? heal.cure : null;
+  const cured = cure && cureCost !== null;
+  const given = several ? choices.map((c) => ({ ...c, points: pointsIn(points[c.id]) })) : [{ ...chosen, points: pointsIn(points.one) }];
+  const total = given.reduce((sum, c) => sum + (c.points ?? 0), 0) + (cured ? cureCost : 0);
+  const wrong = given.some((c) => c.points === null) ? 'Enter whole numbers.' : left !== null && total > left ? `Only ${left} left.` : null;
+  const ready = !wrong && (left === null || total > 0);
+  const submit = () => {
+    if (!ready || busy) return;
+    onHeal(given.filter((c) => left === null || c.points! > 0 || cured).map((c) => ({ ...c.target, ...(c.points! > 0 && { points: c.points! }), ...(cured && { cures: 1 }) })));
+  };
+  const field = (id: string, label: string) => (
+    <Input aria-label={label} inputMode="numeric" autoComplete="off" value={points[id] ?? ''} placeholder="0" className={POINTS_FIELD} onChange={(e) => setPoints((now) => ({ ...now, [id]: e.target.value }))} />
+  );
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <div>
+        {several ? choices.map((c) => <SettingsRow key={c.id} label={c.name}>{field(c.id, `Points for ${c.name}`)}</SettingsRow>) : (
+          <>
+            {heal.to === 'one' && (
+              <SettingsRow label="Target" stacked>
+                <Select aria-label="Target" value={chosen.id} onChange={(e) => setPicked(e.target.value)}>
+                  {choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
+              </SettingsRow>
+            )}
+            {left !== null && <SettingsRow label="Points">{field('one', 'Points')}</SettingsRow>}
+          </>
+        )}
+        {cureCost !== null && !several && <SettingsRow label="End a disease or poison" hint={`Costs ${cureCost} points.`}><OnOff label="End a disease or poison" checked={cure} onChange={setCure} /></SettingsRow>}
+      </div>
+      {roster.isError && <Hint role="alert">The characters could not be loaded.</Hint>}
+      {heal.to !== 'self' && <Hint>For another creature, select it on the map.</Hint>}
+      {heal.atMostHalf && <Hint>It heals nobody above half of their hit points.</Hint>}
+      {wrong ? <p role="alert" className="text-sm text-danger-ink">{wrong}</p> : left !== null && <Hint>{total} of {left} points.</Hint>}
+      <Button type="submit" variant="soft-accent" disabled={!ready || busy}>Heal</Button>
+    </form>
+  );
+}

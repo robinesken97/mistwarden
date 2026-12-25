@@ -15,6 +15,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { chooseOption } from '@/test/select';
+import { resyncFeatures } from '@/utils/rules/effects/resync';
 import type { Character } from '../../../../types';
 
 vi.mock('@/hooks/queries', () => ({
@@ -234,8 +235,8 @@ describe("a feature's uses (Mistwarden, 2026-12-06)", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect((onSave.mock.calls[0][0] as Record<string, unknown>).featuresAndTraits).toEqual([
-      { name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' } },
-      { name: 'Rage', description: '' },
+      { name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' }, blocksMode: { uses: 'manual' } },
+      { name: 'Rage', description: '', blocksMode: { uses: 'manual' } },
     ]);
   });
 });
@@ -262,5 +263,38 @@ describe("a feature's foretold rolls", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
     saved = onSave.mock.calls[1][0] as Record<string, unknown>;
     expect(saved.featuresAndTraits).toEqual([{ name: 'Second Wind', description: '' }, { name: 'Foreseer', description: '' }]);
+  });
+});
+
+describe('"Update features" after a count typed by hand', () => {
+  const surge = {
+    name: 'Action Surge', description: '', origin: { kind: 'class', owner: 'Fighter', level: 2 },
+    uses: { max: 1, used: 0, recharge: 'short' }, blocksMode: { uses: 'computed' },
+  };
+  const sheet = { level: 5, classes: [{ name: 'Fighter', level: 5 }] };
+  const sync = (features: unknown[]) => (resyncFeatures({ ...sheet, featuresAndTraits: features }, [], { classes: [], races: [], backgrounds: [], feats: [] } as never).sheet as { featuresAndTraits: Array<{ uses?: object }> }).featuresAndTraits[0].uses;
+  const saved = async (edit: () => void) => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<FifthEditionCharacterEditor character={characterWith({ ...sheet, featuresAndTraits: [surge] })} onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+    edit();
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    return (onSave.mock.calls[0][0] as { featuresAndTraits: unknown[] }).featuresAndTraits;
+  };
+
+  it('keeps the count', async () => {
+    // Untouched, the library's count is written.
+    expect(sync([{ ...surge, uses: { ...surge.uses, max: 3 } }])).toMatchObject({ max: 1 });
+    const features = await saved(() => {
+      fireEvent.change(screen.getByLabelText('Feature 1 uses'), { target: { value: '3' } });
+      fireEvent.blur(screen.getByLabelText('Feature 1 uses'));
+    });
+    expect(sync(features)).toMatchObject({ max: 3 });
+  });
+
+  it('keeps the recharge', async () => {
+    const features = await saved(() => chooseOption(screen.getByLabelText('Feature 1 recharge'), 'Dawn'));
+    expect(sync(features)).toMatchObject({ max: 1, recharge: 'dawn' });
   });
 });

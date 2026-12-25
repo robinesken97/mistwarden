@@ -170,6 +170,7 @@ const saveAttack = z.object({
 /** A generic aura's grants (model.ts AuraGrants): at least one. */
 const auraGrants = z.object({
   resist: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(),
+  fromSpells: z.literal(true).optional(),
   conditionImmunity: z.array(z.enum(EFFECT_CONDITIONS)).min(1).max(EFFECT_CONDITIONS.length).optional(),
   saveAdvantage: z.union([z.literal('all'), z.literal('spells'), z.array(z.enum(Object.keys(AURA_SAVE_CONDITIONS) as [AuraSaveCondition, ...AuraSaveCondition[]])).min(1).max(Object.keys(AURA_SAVE_CONDITIONS).length)]).optional(),
   healPrompt: z.object({ dice: diceFormula, action: z.enum(['action', 'bonus']) }).strict().optional(),
@@ -179,8 +180,16 @@ const auraGrants = z.object({
   }).strict().optional(),
   zeroHpRegain: formulaSchema.optional(),
   hpMaxKept: z.literal(true).optional(),
+  attackedAdvantage: z.literal(true).optional(),
+  saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length)]).optional(),
+  initiative: formulaSchema.optional(),
+  speed: z.union([z.literal(0), z.object({ turnStart: formulaSchema }).strict()]).optional(),
+  turns: z.array(z.union([
+    z.object({ at: z.enum(['turnStart', 'turnEnd']), tempHp: z.union([formulaSchema, diceFormula.strict()]) }).strict(),
+    z.object({ at: z.enum(['turnStart', 'turnEnd']), damage: diceFormula.strict(), type: damageType }).strict(),
+  ])).min(1).max(2).optional(),
   heard: z.literal(true).optional(),
-}).strict().refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
+}).strict().refine((g) => !g.fromSpells || !!g.resist, { path: ['fromSpells'], message: 'Only a resistance is limited to spells' }).refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
 /** Only where another creature is attacked: there is nobody else to share it. */
 const unlessShared = { unlessShared: z.literal(true).optional() };
@@ -191,8 +200,9 @@ const reactionNeeds = {
 };
 
 const modifierUnion = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), when: when.optional() })
-    .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
+  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), damageType: damageType.optional(), when: when.optional() })
+    .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' })
+    .refine((m) => !m.damageType || /^damage\.(melee|ranged|all)$/.test(m.target), { path: ['damageType'], message: 'Only a bonus to weapon damage is of a damage type' }),
   // Dice off a roll (Bane), a floor on the Armor Class (Barkskin), every speed scaled (Haste, Slow), an aura the map works out (Aura of Protection): evaluate.ts.
   z.object({ kind: z.literal('minusDice'), target: statTarget, dice: diceFormula, when: stateWhen }).strict(),
   z.object({ kind: z.literal('acFloor'), value: formulaSchema, when: stateWhen }).strict(),
@@ -209,7 +219,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
-  z.object({ kind: z.literal('resist'), damage: z.array(damageType).max(DAMAGE_TYPES.length), ofAncestry: z.literal(true).optional(), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), when: sheetOrStateWhen })
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).max(DAMAGE_TYPES.length), ofAncestry: z.literal(true).optional(), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional(), attacks: z.literal(true).optional(), fromSpells: z.literal(true).optional(), when: sheetOrStateWhen })
     .refine((m) => m.damage.length > 0 || m.ofAncestry === true, { path: ['damage'], message: 'A resistance names a damage type' }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15), when: stateWhen }),
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS), sleep: z.literal(true).optional() }).strict(),
@@ -310,7 +320,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
   z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: stateWhen }).strict(),
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
-  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), damageType: damageType.optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema, onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('magicStrikes'), onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
   // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.
@@ -330,9 +340,10 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('spellMod'),
     mod: z.discriminatedUnion('do', [
-      z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional(), spell: shortText.min(1).max(100).optional() }).strict(),
-      z.object({ do: z.literal('heal'), flat: whole(0, 20), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
-      z.object({ do: z.literal('maximize'), on: z.literal('healing') }).strict(),
+      z.object({ do: z.literal('damage'), amount: formulaSchema.optional(), dice: diceFormula.optional(), once: z.literal(true).optional(), school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional(), spell: shortText.min(1).max(100).optional() }).strict()
+        .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Extra spell damage is an amount, dice, or both' }),
+      z.object({ do: z.literal('heal'), flat: whole(0, 20), amount: formulaSchema.optional(), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
+      z.object({ do: z.literal('maximize'), on: z.literal('healing'), atZeroHp: z.literal(true).optional() }).strict(),
       z.object({ do: z.literal('saveHalf'), cantrip: z.literal(true) }).strict(),
     ]),
     when: stateWhen,
@@ -551,11 +562,14 @@ export type TimePass = z.infer<typeof TimePassSchema>;
 export const DAMAGE_AMOUNT_MAX = 100_000;
 const traitFlag = z.boolean().optional();
 
-/** `token.damage`: one hit on a token without a sheet, one part per damage type (at most 4: a weapon and its riders). */
+/** The typed parts of one hit, one per damage type (at most 4: a weapon and its riders): `token.damage`'s, and `character.hp.update`'s in place of its `delta`. */
+export const HitPartsSchema = z.array(z.object({ amount: whole(0, DAMAGE_AMOUNT_MAX), type: damageType.optional() }).strict()).min(1).max(4);
+
+/** `token.damage`: one hit on a token without a sheet. */
 export const TokenDamageSchema = z.object({
   mapId: id,
   tokenId: id,
-  parts: z.array(z.object({ amount: whole(0, DAMAGE_AMOUNT_MAX), type: damageType.optional() }).strict()).min(1).max(4),
+  parts: HitPartsSchema,
   /** The weapon from the Item Library: the type of a part without one, and its traits. */
   itemId: id.optional(),
   magical: traitFlag,
@@ -563,6 +577,8 @@ export const TokenDamageSchema = z.object({
   adamantine: traitFlag,
   /** False: no attack deals it (a fall, a trap's save), so a defense "from nonmagical attacks" does not hold. */
   attack: traitFlag,
+  /** A spell deals it, so a resistance to damage from spells holds. */
+  spell: traitFlag,
   /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
   attackerCharacterId: id.optional(),
 }).strict();

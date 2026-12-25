@@ -85,6 +85,7 @@ vi.mock('@/components/campaign/CharacterRollPicker', () => ({
   default: () => createPortal(<div role="dialog" aria-label="Roll"><input aria-label="Name" /></div>, document.body),
 }));
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { useGameStore } from '@/stores/gameStore';
 
@@ -128,7 +129,7 @@ async function openWindowFromToken() {
   render(<MapCanvas />);
   act(() => { useGameStore.getState().setTokens([hero]); });
   fireEvent.contextMenu(surface(), { clientX: 2 * 50 + 10, clientY: 10 });
-  await act(async () => { fireEvent.click(screen.getByText('Roll...')); });
+  await act(async () => { fireEvent.click(menuRow('Roll')); });
   return screen.findByRole('dialog', { name: 'Roll' });
 }
 

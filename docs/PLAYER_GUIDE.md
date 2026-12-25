@@ -374,6 +374,8 @@ Your movement is visible to everyone in real time — your party can watch you c
 
 **Height.** When your character flies, climbs or comes back down, right-click your token (press and hold it on a touch screen) and choose its **Height** in feet, or **On the ground**. In a fight on your turn, the feet up or down count as movement. If your character has a flying or a burrowing speed, **Movement** on its token card has **Fly** and **Burrow** beside **Climb** and **Swim**.
 
+**Taking a grappled creature along.** While your character grapples a creature, moving your token takes the creature with it. On your turn in a fight each foot then usually costs double. To leave it behind, right-click your token and take the check off **Take along**.
+
 **When you can't move your token:**
 - If the session is **Paused**, moving and turning your token are disabled until the DM resumes. If the DM pauses while you are holding your token, it goes back to where it was
 - If your token hasn't been placed by the DM yet, it won't appear on the map
@@ -562,6 +564,8 @@ When you're done, click **End turn** under the turn banner and the focus moves t
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
+**Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts basic poison on a weapon or ammunition you carry. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
+
 **Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll**. At a table with real dice you can type the d20 instead. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use**, or **Skip**.
 
 *Screenshot pending — Your name highlighted in the initiative order.*
@@ -664,6 +668,8 @@ Change **Level** at the top of the editor and **Proficiency Bonus** moves with i
 
 Every skill and saving throw is worked out for you from your ability scores, your proficiency bonus and the Prof and Exp boxes, so it keeps up as your character grows. Some things add to them that the sheet can't know about: a Bard's **Jack of All Trades**, a Paladin's **Aura of Protection**, a **Ring of Protection**, a feat. In **Edit**, under **Stats & Skills**, each skill and saving throw has a small box beside its total. Type the extra there, `1` for +1 or `-1` for a penalty, and the total, the sheet and the dice all include it.
 
+An item that raises an ability score, such as Gauntlets of Ogre Power, counts while it is worn: in your checks, saves, skills, attacks and carrying capacity. The editor shows and keeps your own score. What a level-up asks of you for a second class is read from your own score too, so an item does not open one.
+
 A character from an earlier version may have totals that already include something like this. The first time you open such a character in the editor, the difference is put in the box for you, so every total stays exactly as it was. If one of those boxes holds a number you don't recognise, the total was out of step with your ability scores; change the box to `0` to use the worked-out total.
 
 ### Skills the sheet doesn't have (5E)
@@ -673,6 +679,21 @@ Thieves' tools, a musical instrument, a vehicle, or whatever your table invented
 The bonus is worked out for you from that ability and your proficiency bonus, so it keeps up as your character grows — there's nothing to re-enter when you level. The **Other** box is for anything the maths can't know about, like a +1 set of tools.
 
 Your own skills show up with the rest on your sheet and in the right-click roll menu, so rolling them is one click.
+
+### Using a feature at the table (5E)
+
+In a campaign, **Use** on a feature's row does what the feature says, and the use is spent for you:
+
+- **Lay on Hands** and **Preserve Life** ask whom to heal and how many points. The list has your party. For another creature, select it on the map first.
+- **Second Wind**, **Wholeness of Body** and **Stillness of Mind** work on you at once.
+- **Turn Undead** and **Turn the Unholy** need your token on the map. Your DM hears what comes of it.
+- **Action Surge** gives you your action back while a fight counts actions.
+
+To only mark a use as spent, open the row and press **Use one**.
+
+**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out.
+
+**Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
 
 ### Spending a hit die on a short rest (5E)
 

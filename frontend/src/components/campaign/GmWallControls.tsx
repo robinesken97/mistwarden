@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { WallType } from '@/types/walls';
-import { lockDcOf, type DoorLock } from '@/utils/doorLocks';
+import { lockDcOf, type DoorLock, type DoorLockChange } from '@/utils/doorLocks';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ButtonRow, CardButton, CardSelect, ColourGrid, Seg, Sep, Slider, type SegOption } from './map/cardParts';
@@ -49,8 +49,8 @@ export interface GmWallControlsProps {
   onSelectedTypeChange?: (type: WallType) => void;
   /** The lock of the one door the Select tool holds (backend services/doorLocks.ts); null for anything else. */
   selectedDoorLock?: DoorLock | null;
-  /** Sets that door's lock: a DC (null takes it off) or whether an Arcane Lock holds it. */
-  onSelectedDoorLockChange?: (lock: Partial<DoorLock>) => void;
+  /** Sets that door's lock: a DC (null takes it off), or whether an Arcane Lock holds it, it is stuck or it is secret. */
+  onSelectedDoorLockChange?: (lock: DoorLockChange) => void;
   /** How many walls the Select tool holds, of whatever types. */
   selectedCount?: number;
   onDeleteSelected?: () => void;
@@ -214,6 +214,15 @@ export default function GmWallControls({
                 <option value="">No DC</option>
                 {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
               </CardSelect>
+              <CardSelect
+                label="Break DC"
+                note="To force it, where it differs."
+                value={selectedDoorLock.breakDc === undefined ? '' : String(selectedDoorLock.breakDc)}
+                onChange={(v) => onSelectedDoorLockChange?.({ breakDc: v === '' ? null : Number(v) })}
+              >
+                <option value="">As the lock</option>
+                {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+              </CardSelect>
               <BlockRow
                 label="Arcane Lock"
                 hint={selectedDoorLock.arcaneLock
@@ -222,6 +231,23 @@ export default function GmWallControls({
               >
                 <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
               </BlockRow>
+              <BlockRow label="Stuck" hint="Shuts and locks the door. Only you open it, and Knock frees it.">
+                <OnOff label="Stuck" checked={selectedDoorLock.stuck === true} onChange={(on) => onSelectedDoorLockChange?.({ stuck: on })} />
+              </BlockRow>
+              <BlockRow label="Secret" hint="A wall to the players while it is shut.">
+                <OnOff label="Secret" checked={selectedDoorLock.secret === true} onChange={(on) => onSelectedDoorLockChange?.({ secret: on })} />
+              </BlockRow>
+              {selectedDoorLock.secret && (
+                <CardSelect
+                  label="Find DC"
+                  note="To notice the door."
+                  value={selectedDoorLock.findDc === undefined ? '' : String(selectedDoorLock.findDc)}
+                  onChange={(v) => onSelectedDoorLockChange?.({ findDc: v === '' ? null : Number(v) })}
+                >
+                  <option value="">No DC</option>
+                  {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+                </CardSelect>
+              )}
             </>)}
           </BlockRows>
         )}

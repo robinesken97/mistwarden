@@ -11,7 +11,7 @@ import { Row } from '@/components/ui/Row';
 import Tooltip from '@/components/ui/Tooltip';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
 import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
-import type { RingKind } from '@/utils/spellKinds';
+import { RING_TONE, type RingKind } from '@/utils/spellKinds';
 import { cn } from '@/utils/cn';
 
 export type ActionMark = 'bonus' | 'reaction' | 'long';
@@ -48,6 +48,8 @@ export interface SheetRowProps {
   /** The mark at the ring's lower right: a bonus action, a reaction or a longer casting time, never a plain action. */
   mark?: ActionMark;
   title: string;
+  /** The title button's name where the title alone does not tell two rows apart. */
+  titleLabel?: string;
   /** What is wrong with it (an item's): one badge on the ring, its tooltip lists them. It takes the mark's place. */
   warnings?: string[];
   /** The second line's parts, split by short hairlines. */
@@ -70,14 +72,6 @@ export interface SheetRowProps {
   menuKey?: string;
 }
 
-const TONE: Record<RingKind, string> = {
-  // Green and red say it: the glyph is ink, a damage type's own colour included.
-  helps: 'border-ring-help text-ink [&>*]:text-ink!',
-  harms: 'border-ring-harm text-ink [&>*]:text-ink!',
-  plain: 'border-ring-plain text-ink',
-  concentration: 'border-spirit-ink text-spirit-ink',
-};
-
 const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -94,7 +88,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, bare, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -116,7 +110,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, warnings, pa
         className={cn(opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
           <span className="relative grid size-10">
-            {bare ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
+            {bare ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? RING_TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
             {!!warnings?.length && (
               <span className="absolute -right-[2.5px] -bottom-[2.5px] z-10 flex">
                 <Tooltip content={warnings.join('\n')} tap>
@@ -143,7 +137,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, warnings, pa
           // Its ::after covers the row, so a press anywhere but on the trailing control opens it. A button's lines are not trimmed
           // by the title round it: it trims its own, or a name over two lines grows up into the row above.
           // The finger's size is the row's, so the 44 px of `touch-fingers` and `finger-controls` stay off the words.
-          <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle}
+          <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle} aria-label={titleLabel}
             className={cn(TRIM, 'block min-h-0! min-w-0! text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand')}>
             {title}
           </button>

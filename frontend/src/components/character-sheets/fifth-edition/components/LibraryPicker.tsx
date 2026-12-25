@@ -354,7 +354,10 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
   const filterList = Children.toArray(filters);
   // A row under two groups (a spell on two class lists) is one row of the list: counted once, chosen in both.
   const found = new Set(rows.map((r) => r.id)).size;
-  const byGroup = grouped(shownRows);
+  // A list without groups has one head too, with its count ("All options").
+  const groupless = !rows.some((r) => r.group);
+  const headed = groupless ? rows.map((r) => ({ ...r, group: `All ${what}` })) : rows;
+  const byGroup = grouped(headed.slice(0, SHOWN_MAX));
   // A spell that stands under two groups says its group in the names of its buttons (a screen reader reads no region before each).
   const twice = new Set(shownRows.filter((r, i) => shownRows.findIndex((o) => o.id === r.id) !== i).map((r) => r.id));
   // The refusal, an alert, takes the place of what the last pick said.
@@ -439,7 +442,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
         {/* What the whole list is, and a question a pick needs ("Name the humanoids to finish."). */}
         {summary && <div className="pt-3 empty:hidden">{summary}</div>}
         {/* The count of matches, for a screen reader: each group head says its own on screen. */}
-        {!noSearch && !query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className="sr-only">{hits(found, what)}</span>}
+        {!noSearch && !query.isLoading && !query.isError && (groupless || byGroup.length !== 1) && <span aria-live="polite" className="sr-only">{hits(found, what)}</span>}
         {query.isLoading && <p className="py-6 text-center text-sm text-ink-muted">Loading {what}.</p>}
         {query.isError && <p className="py-6 text-center text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${what}.`}</p>}
         {!query.isLoading && !query.isError && rows.length === 0 && (
@@ -451,7 +454,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
           // The count is every match of the group, also past the 200 drawn.
           <section key={group ?? ''} aria-label={group} className="relative flow-root">
             {group && (
-              <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />}
+              <BlockHeader tone="sub" as="h3" count={headed.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />}
                 // "Replace one" stands in the first group's head, after a short hairline.
                 end={g === 0 && toggles?.beside ? <><span aria-hidden="true" className="h-3.5 w-px bg-hairline" />{toggles.beside}</> : undefined}
                 className={cn(g > 0 && '[--sub-air:var(--row-air)]', note ? '[--sub-gap:var(--row-note)]' : '[--sub-has:var(--row-air)]')}>{group}</BlockHeader>
@@ -480,6 +483,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
                       tone={r.tone}
                       mark={r.mark}
                       title={r.name}
+                      titleLabel={where ? `${r.name}${where}` : undefined}
                       parts={parts}
                       open={shown}
                       onToggle={r.details ? () => toggle(rk) : undefined}

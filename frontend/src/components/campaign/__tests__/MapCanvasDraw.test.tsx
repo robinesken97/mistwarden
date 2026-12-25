@@ -1234,7 +1234,7 @@ describe('a finger, a pen and the mouse under the Draw tool', () => {
     act(() => { vi.advanceTimersByTime(800); });
     finger.up(surface(), square(2, 17));
 
-    expect(screen.queryByText('Edit Token')).not.toBeInTheDocument();
+    expect(screen.queryByText('Edit')).not.toBeInTheDocument();
     expect(sentOf('map.ping')).toEqual([]);
     expect(sentOf('token.move.start')).toEqual([]);
   });
@@ -1269,7 +1269,7 @@ describe('a finger, a pen and the mouse under the Draw tool', () => {
 
     // The view moved by the pan: the pointer is over the goblin's square, (0, 19), and shows its card.
     expect(screen.getByText('Goblin')).toBeInTheDocument();
-    expect(screen.queryByText('Edit Token')).not.toBeInTheDocument();
+    expect(screen.queryByText('Edit')).not.toBeInTheDocument();
     expect(added()).toEqual([]);
   });
 

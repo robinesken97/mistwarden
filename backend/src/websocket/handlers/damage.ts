@@ -56,11 +56,12 @@ export async function hitByItem(campaignId: string, reader: ItemReader, itemId: 
 }
 
 /** What a typed hit is made with: the item's traits, and any the sender sets on top. */
-export const withTraits = (item: HitTraits | undefined, sent: { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean }): HitTraits => ({
+export const withTraits = (item: HitTraits | undefined, sent: { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean }): HitTraits => ({
   magical: item?.magical === true || sent.magical === true,
   silvered: item?.silvered === true || sent.silvered === true,
   adamantine: item?.adamantine === true || sent.adamantine === true,
   ...(sent.attack === false && { attack: false }),
+  ...(sent.spell === true && { spell: true }),
 });
 
 /** What a hit on a token met: each typed part after the defenses, their result lines, and the stat block text the rules could not read. */
@@ -260,7 +261,7 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
 export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
    * TOKEN.DAMAGE — the GM deals typed damage to a token without a sheet.
-   * Takes `{ mapId, tokenId, parts: [{ amount, type? }], itemId?, magical?, silvered?, adamantine?, attack?, attackerCharacterId? }`:
+   * Takes `{ mapId, tokenId, parts: [{ amount, type? }], itemId?, magical?, silvered?, adamantine?, attack?, spell?, attackerCharacterId? }`:
    * one hit, one part per damage type (a weapon and its riders). `itemId` is
    * the weapon from the Item Library: it gives a part without a type the
    * weapon's, and its magic, silvering and adamantine. The token's stat block

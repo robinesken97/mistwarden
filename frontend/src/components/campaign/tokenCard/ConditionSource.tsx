@@ -7,7 +7,7 @@
 // the condition and names its creature: that one is the source.
 // ============================================
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { TokenType, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
 import socket from '@/services/socket';
@@ -26,14 +26,15 @@ export const sourcedCondition = (key: string): SourcedCondition | null => (key =
 const isDmsWord = ({ effect }: EffectView, condition: SourcedCondition): boolean =>
   effect.source.kind === 'condition' && effect.source.name === 'Set by the DM' && effect.modifiers.length === 0 && effect.name.toLowerCase() === condition;
 
-export default function ConditionSource({ token, condition }: { token: Token; condition: SourcedCondition }) {
+/** `before`: the row's Hidden pill, on one middle with "From" and its select. */
+export default function ConditionSource({ token, condition, before }: { token: Token; condition: SourcedCondition; before?: ReactNode }) {
   const effects = useEffectsOfToken(token);
   const tokens = useGameStore((s) => s.tokens);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState('');
 
   const given = effects.some((e) => !e.pending && (e.sourceTokenId || e.sourceCharacterId) && e.effect.modifiers.some((m) => m.kind === 'condition' && m.condition === condition));
-  if (given) return null;
+  if (given) return before ?? null;
   const from = effects.find((e) => isDmsWord(e, condition))?.sourceTokenId ?? '';
   const others = Object.values(tokens)
     .filter((t) => t.type !== TokenType.OBJECT && t.id !== token.id && !(t.characterId && t.characterId === token.characterId))
@@ -51,6 +52,7 @@ export default function ConditionSource({ token, condition }: { token: Token; co
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 items-center gap-3">
+        {before}
         <FieldLabel as="div">From</FieldLabel>
         <Select aria-label={`From, ${condition}`} value={from} disabled={busy} onChange={(e) => void set(e.target.value)} className="min-w-0">
           <option value="">Nobody</option>

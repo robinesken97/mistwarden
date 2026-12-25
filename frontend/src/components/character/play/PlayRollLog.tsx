@@ -19,6 +19,7 @@ import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { Hint } from '@/components/ui/Block';
 import SpellAndLevel, { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
+import { TABLE_CARD } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 import { DieIcon } from '@/components/ui/DieButton';
 import { dieForExpression } from '@/utils/rollFormula';
@@ -201,13 +202,13 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
     <section
       aria-label="Roll log"
       data-play-log
-      className={`sticky top-0 z-20 mx-auto mb-3 w-full max-w-[1100px] border-float-edge bg-soft-cream shadow-md sm:border-2 ${open ? 'border-t-2 border-b-0 sm:border-b-0 sm:rounded-t-xl' : 'border-y-2 sm:rounded-xl'}`}
+      className={cn(TABLE_CARD, 'w-full', open && 'sm:rounded-b-none')}
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="touch-target flex min-h-11 w-full items-center gap-3 rounded-t-[inherit] px-3 py-3 text-left text-ink sm:px-6 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+        className="touch-target flex min-h-12.5 w-full items-center gap-3 rounded-[inherit] px-4 py-3 text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
       >
         <span className={`shrink-0 text-sm font-semibold ${CAP}`}>Roll log</span>
         {!newest ? (
@@ -222,10 +223,10 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
         )}
         <ChevronDown className={`size-5 shrink-0 text-ink-secondary transition-transform ${open ? 'rotate-180' : 'translate-y-px'}`} aria-hidden="true" />
       </button>
-      {problem && <p role="alert" className="border-t border-hairline px-3 py-3 text-sm text-danger-ink sm:px-6">{problem}</p>}
+      {problem && <p role="alert" className="border-t border-hairline px-4 py-3 text-sm text-danger-ink">{problem}</p>}
       {open && (
-        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col border-2 border-t-0 border-float-edge bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
-          <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-3 sm:px-6">
+        <div className="absolute inset-x-0 top-full z-20 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col rounded-2xl border border-float-edge bg-surface shadow-xl max-sm:mt-2 sm:-mx-px sm:rounded-t-none">
+          <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-4 py-2">
             <Hint className="min-w-0">{where}</Hint>
             {onClear && (
               <button
@@ -239,7 +240,7 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
               </button>
             )}
           </div>
-          <div ref={list} role="log" aria-live="polite" aria-label="Rolls and casts" className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 pt-1 sm:px-6">
+          <div ref={list} role="log" aria-live="polite" aria-label="Rolls and casts" className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-3 pt-1">
             {items.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (

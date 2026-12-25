@@ -10,7 +10,7 @@ import { ArmorNoCasting, castBlockOf, castingTimeOf, spellCost } from '@/compone
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import type { TabProps } from '@/components/sheet/types';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
-import { BlockHeader, Button, DieIcon, Select } from '@/components/ui';
+import { BlockHeader, Button, DieIcon, Hint, Select } from '@/components/ui';
 import Tooltip from '@/components/ui/Tooltip';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { SEGMENT_BUTTON, SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -25,8 +25,10 @@ import { cn } from '@/utils/cn';
 import {
   fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellSaveDCBreakdown, hasSpellcasting, spellcastingAbilityKey,
 } from '@/utils/rules/fifthEdition';
+import { rageCastingHint } from '@/utils/rules/effects/turn';
 import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
 import { classSymbol } from '@/utils/libraryRowContent';
+import { useTabFoot } from '../SheetFrame';
 import { AddSpellRow, AddSpellWindow } from './AddSpell';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
@@ -108,12 +110,13 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const attackBonus = fifthEditionSpellAttackBonus(data);
   const ability = spellcastingAbilityKey(data.spellcasting?.ability) as Ability | null | undefined;
   const recovery = arcaneRecovery(data);
+  const rage = rageCastingHint(data);
   const held = data.concentration ?? null;
   const heldElsewhere = held && !rows.some((row) => row.spell.name === held.spell) ? held : null;
   const over = prepares && limit.max !== undefined && state.count > limit.max;
 
-  // The closing buttons stand under the scrolling list, not in it (and not under its fade).
-  const foot = root?.closest('[role=tabpanel]')?.parentElement;
+  // The closing buttons stand under the scrolling list, not in it.
+  const foot = useTabFoot(root);
   // Outside the tab they must leave with it: the tab stays mounted, hidden, while another is shown.
   const hidden = useSyncExternalStore(
     useCallback((changed: () => void) => {
@@ -154,6 +157,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     <div ref={setRoot} data-spells-tab="">
       {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
+      {rage && rows.length > 0 && <Hint role="status" className="mt-4">{rage}.</Hint>}
 
       {/* 26 px: the figures' own line box then puts 28 px of ink under the tabs, as drawn. */}
       {casts && !preparing && (

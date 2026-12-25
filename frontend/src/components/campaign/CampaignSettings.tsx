@@ -31,7 +31,6 @@ import {
   Music,
   NotebookPen,
   Radio,
-  ScrollText,
   User,
   Users,
   Info,
@@ -64,8 +63,9 @@ import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, is
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
 import { Avatar, RowPill, StaticLibraryRow } from './LibraryRow';
-import { Change, ListGroup, PictureGroup, type ListRow } from '@/components/common/ChangeList';
+import { ListGroup, type ListRow } from '@/components/common/ChangeList';
 import ScenesMenu from './ScenesMenu';
+import HandOverDialog from './HandOverDialog';
 import RulesSettings from './RulesSettings';
 import { useCampaignSave } from './useCampaignSave';
 import { useServerConfigQuery } from '@/hooks/queries';
@@ -821,36 +821,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
         onCancel={() => setMemberToRemove(null)}
       />
 
-      {/* Hand over the Dungeon Master role: confirm dialog */}
-      <ConfirmDialog
-        isOpen={!!memberToPromote}
-        title={`Hand over the ${ROLE_FULL[CampaignRole.GM]} role`}
-        icon={Crown}
-        message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the ${ROLE_FULL[CampaignRole.GM]} of "${campaign.name}"? They get the ${ROLE_FULL[CampaignRole.GM]}'s controls.`}
-        confirmLabel="Make them DM"
-        cancelLabel="Cancel"
-        onConfirm={handleConfirmMakeGm}
-        onCancel={() => setMemberToPromote(null)}
-        list
-      >
-        {memberToPromote && (
-          <>
-          <PictureGroup
-            name="Roles"
-            note={`You stay in the campaign and can be made ${ROLE_FULL[CampaignRole.GM]} again later.`}
-            rows={[memberToPromote, ...memberships.filter((m) => m.role === CampaignRole.GM)].map((m) => ({
-              id: m.userId,
-              lead: <span className="size-10"><Avatar name={m.user?.displayName ?? '?'} /></span>,
-              title: m.userId === user?.id ? 'You' : m.user?.displayName ?? 'Unknown',
-              trailing: <Change words from={ROLE_SHORT[m.role]} to={ROLE_SHORT[m.userId === memberToPromote.userId ? CampaignRole.GM : CampaignRole.PLAYER]} />,
-            }))}
-          />
-          {/* The server moves them with the seat (PUT members, role transfer). */}
-          <ListGroup name="Goes with the role" rows={[{ id: 'npcs', symbol: <ScrollText aria-hidden="true" />, title: 'NPC sheets', parts: ['Move to the new DM'] }]} />
-          <ListGroup name="Stays" rows={[{ id: 'owner', symbol: <Crown aria-hidden="true" />, title: 'Campaign ownership', parts: ['Does not change'] }]} />
-          </>
-        )}
-      </ConfirmDialog>
+      <HandOverDialog campaign={campaign} member={memberToPromote} viewerId={user?.id} onConfirm={handleConfirmMakeGm} onCancel={() => setMemberToPromote(null)} />
 
       {/* Practice campaign reset confirm dialog */}
       <ConfirmDialog

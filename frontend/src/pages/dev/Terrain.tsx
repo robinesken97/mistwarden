@@ -12,6 +12,7 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
+import MapScreens from './MapScreens';
 import { useQueryClient } from '@tanstack/react-query';
 import { Zap, Layers } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
@@ -178,7 +179,7 @@ function AreaCard({ aoe, line = false, follow = null, strip = false }: { aoe?: t
   );
 }
 
-export default function Terrain() {
+function Terrain() {
   const queryClient = useQueryClient();
   useState(() => {
     queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), SPELLS);
@@ -264,4 +265,10 @@ export default function Terrain() {
       </SpellAreaCampaign.Provider>
     </CampaignContext.Provider>
   );
+}
+
+/** ?map=doors|notice|scene|object|fog|drag: doors, scenes and objects on the map (MapScreens.tsx). */
+export default function TerrainPage() {
+  const state = new URLSearchParams(window.location.search).get('map');
+  return state !== null ? <MapScreens state={state} /> : <Terrain />;
 }

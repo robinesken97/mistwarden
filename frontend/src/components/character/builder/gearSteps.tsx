@@ -12,7 +12,7 @@ import { lessonSpells, spellsByLevel, type BuilderState, type Lesson } from '@/u
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import type { BackgroundRow } from '@/types/characterOptions';
-import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { ItemPicker, pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import ListChoice from '@/components/character-sheets/fifth-edition/components/ListChoice';
 import { RowGroup } from '@/components/ui/Row';
@@ -104,7 +104,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
         </label>
       </Aside>
       {before && (
-        <ItemPicker campaignId={campaignId} onClose={() => { set({ items: before }); setBefore(null); }} onDone={() => setBefore(null)} onPick={(row) => {
+        <ItemPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} onClose={() => { set({ items: before }); setBefore(null); }} onDone={() => setBefore(null)} onPick={(row) => {
           const armor = armorOf(row);
           set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row), ...(armor && { armor }) }] });
           return `Added ${row.name}.`;
@@ -136,7 +136,7 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
       )}
       <Button type="button" variant="secondary" icon={Library} onClick={() => setDraft({ out: new Set(), in: new Map() })} className="h-11 justify-center rounded-[10px]">{done ? 'Change' : 'Choose'} {pick.level === 0 ? (pick.count === 1 ? (done ? 'cantrip' : 'a cantrip') : 'cantrips') : 'spells'}</Button>
       {draft && (
-        <SpellStep choice={{ feature: lesson.feature, className: pick.list }} option={lesson.feature} name={lesson.feature} learn={pick} saved={spells.map((s) => s.name)} draft={draft} onDraft={setDraft} campaignId={campaignId}
+        <SpellStep subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} choice={{ feature: lesson.feature, className: pick.list }} option={lesson.feature} name={lesson.feature} learn={pick} saved={spells.map((s) => s.name)} draft={draft} onDraft={setDraft} campaignId={campaignId}
           onSpell={(s) => found.set(s.name.trim().toLowerCase(), { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })}
           onClose={() => setDraft(null)}
           onDone={() => {
@@ -203,7 +203,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
           </>)} />
       </Aside>
       {before && (
-        <SpellPicker campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
+        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
           onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
       )}
     </div>

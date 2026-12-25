@@ -11,7 +11,7 @@
 import type { Character, NpcStatBlock } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Ability, FormView } from '@/utils/rules/transform';
-import { FIFTH_EDITION_SKILLS, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
+import { FIFTH_EDITION_SKILLS, formAbility, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
 import { formInitiativeSheet } from '@/utils/rules/initiative';
 
 export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'speeds' | 'saves' | 'skills'>, Partial<Pick<FormView, 'acTerms'>> {
@@ -59,7 +59,7 @@ export function formStatBlock({ printed, abilities, ac, saves, skills }: SheetFo
 /** The sheet's data as the form reads it: its scores, attacks, saves, skills and initiative. Everything else is the character's own. */
 export function withForm(data: FifthEditionCharacterData, { abilities, saves, skills, attacks, keepsProficiencies }: SheetForm): FifthEditionCharacterData {
   const stats = { ...data.stats };
-  for (const a of ABILITIES) stats[SHEET_ABILITY[a]] = { score: abilities[a].score, modifier: abilities[a].modifier };
+  for (const a of ABILITIES) stats[SHEET_ABILITY[a]] = formAbility(abilities[a].score);
   // The proficiency is the character's where it gives the total; what the creature's printed bonus has over that is the "Other" of the breakdown.
   const proficiency = sheetProficiencyBonus(data);
   const entry = (own: { proficient?: boolean; expertise?: boolean } | undefined, modifier: number, total: number) => {

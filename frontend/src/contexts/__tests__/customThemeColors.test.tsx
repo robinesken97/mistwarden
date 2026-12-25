@@ -51,13 +51,14 @@ beforeEach(() => {
   getAppearance.mockReset();
 });
 
+// The page is the picked background, held to the lightness where every step still reads (utils/themeLadder.ts).
 describe('a Custom theme stored as hex colours', () => {
   it('paints the instance default as channel values, with no NaN', async () => {
     getAppearance.mockResolvedValue(appearance({ themeId: 'custom', customThemeColors: CUSTOM }));
 
     render(<ThemeProvider><Grab /></ThemeProvider>);
 
-    await waitFor(() => expect(painted('--rgb-bg-base')).toBe('250 246 236'));
+    await waitFor(() => expect(painted('--rgb-bg-base')).toBe('247 243 233'));
     expect(painted('--rgb-accent')).toBe('212 165 90');
     expect(allPainted().filter(([, value]) => value.includes('NaN') || value.includes('#'))).toEqual([]);
   });
@@ -69,7 +70,7 @@ describe('a Custom theme stored as hex colours', () => {
 
     act(() => applyUserPreferences({ themeId: 'custom', customThemeColors: CUSTOM }));
 
-    expect(painted('--rgb-bg-base')).toBe('250 246 236');
+    expect(painted('--rgb-bg-base')).toBe('247 243 233');
     expect(allPainted().filter(([, value]) => value.includes('NaN') || value.includes('#'))).toEqual([]);
   });
 

@@ -8,9 +8,9 @@
  */
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import { CREATURE_DISC, HP_HUES, TOKEN_RING_HUES, hpTier, hueColour } from '@/utils/tokenColours';
+import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
-import { useState, useEffect, useEffectEvent, useRef, type ReactNode, type SyntheticEvent } from 'react';
+import { useState, useEffect, useEffectEvent, useRef, type HTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameStore';
@@ -38,7 +38,9 @@ import { HpBar, HpFigure } from '@/components/ui/HpField';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import HitPointRow, { OPEN_ROW } from './HitPointRow';
 import { InvitePlayerButton } from './CampaignInfo';
+import HandOverDialog from './HandOverDialog';
 import LeaveCampaign from './LeaveCampaign';
+import { RowMore } from './panelList';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
 import TemporaryHpDialog from './TemporaryHpDialog';
@@ -48,18 +50,21 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AccessRevoked, Character, RosterMember, User, CampaignMembership } from '@/types';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { CampaignRole, TokenLayer } from '@/types';
-import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_LABEL, CAMPAIGN_ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
 import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import CombatantPicture from './CombatantPicture';
 import { SymbolDisc } from './TokenSymbol';
 import { cn } from '@/utils/cn';
 
+/** The menu of a member with no character, open at a point. */
+interface MemberMenu { x: number; y: number; userId: string; byKeyboard: boolean; opening: number }
+
 /** A character's menu, open at a point. */
 interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; opening: number }
 
 export default function CampaignRoster({ onLeft }: { /** Told when the member has left the campaign from here. */ onLeft?: (revoked: AccessRevoked) => void }) {
-  const { campaign, viewedMap, userRole } = useCampaign();
+  const { campaign, viewedMap, userRole, refreshCampaign } = useCampaign();
   const characterHpCache = useCharacterHp();
   const { socket } = useWebSocket();
   const tableRoll = useTableRoll(socket);
@@ -87,6 +92,9 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
   // The character Remove from Campaign asks about. Kept apart from the menu,
   // which closes as soon as the item is chosen.
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [memberMenu, setMemberMenu] = useState<MemberMenu | null>(null);
+  // The member the DM's seat would go to, while it is asked.
+  const [seatFor, setSeatFor] = useState<string | null>(null);
   // The characters whose hit point stepper is open: a row shows the figure, minus and plus stand in the opened row.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   // The tab closed: its rows close too, and a number typed but never applied goes with them.
@@ -266,6 +274,29 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
     return characterTemporaryHp(character, characterHpCache[character.id] ?? character.hp, { userId: viewer.id, role: membership.role });
   };
 
+  /** "Make DM", last in a member's menu, for the DM and the campaign's owner (the server's rule, canTransferGM): anyone but the DM, a spectator too. */
+  const seatItems = (userId: string): FlatMenuItem[] => {
+    const member = campaign?.memberships?.find((m) => m.userId === userId);
+    if (!member || member.role === CampaignRole.GM || !(userRole === 'GM' || isCampaignOwner(campaign, user?.id))) return [];
+    return [{ kind: 'command', id: 'make-dm', icon: Crown, label: `Make ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`, run: () => setSeatFor(userId) }];
+  };
+
+  const handleHandOver = async () => {
+    const userId = seatFor;
+    // Closed before the seat moves: the question lists who holds it now.
+    setSeatFor(null);
+    if (!userId || !campaign) return;
+    const name = campaign.memberships?.find((m) => m.userId === userId)?.user?.displayName ?? 'The member';
+    try {
+      await api.transferGM(campaign.id, userId);
+      await refreshCampaign();
+      showToast(`${name} is now the ${CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}.`, 'success');
+      await fetchRoster();
+    } catch (error) {
+      showToast(apiErrorMessage(error) || `The ${CAMPAIGN_ROLE_LABEL[CampaignRole.GM]} role could not be handed over.`, 'error');
+    }
+  };
+
   /** What a character's menu offers this viewer, in order. */
   const characterMenuItems = (menu: CharacterMenu, viewer: User, membership: CampaignMembership): FlatMenuItem[] => {
     const owner = { userId: menu.characterUserId };
@@ -305,6 +336,8 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
     if (canRemoveCharacterFromCampaign(viewer, owner, membership)) {
       items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove from campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
+    const seat = seatItems(menu.characterUserId);
+    if (seat.length > 0) items.push({ kind: 'separator', id: 'seat-sep' }, ...seat);
     return items;
   };
 
@@ -359,6 +392,12 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
     onToggleOpened: toggleOpened,
     onCharacterClick: handleCharacterClick,
     onCharacterMenu: handleCharacterMenu,
+    hasMemberMenu: (userId) => seatItems(userId).length > 0,
+    memberMenuOf: memberMenu?.userId ?? null,
+    onMemberMenu: (at, userId, byKeyboard) => {
+      menuOpenings.current += 1;
+      setMemberMenu({ x: at.clientX, y: at.clientY, userId, byKeyboard, opening: menuOpenings.current });
+    },
     onHpDelta: handleHpDelta,
     onHpSet: handleHpSet,
     mayTemporary: (characterId) => Boolean(user && userMembership && temporaryHpOf(characterId, user, userMembership)),
@@ -453,6 +492,19 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
         />
       )}
 
+      {/* The menu of a member with no character */}
+      {memberMenu && (
+        <CharacterContextMenu
+          key={memberMenu.opening}
+          x={memberMenu.x}
+          y={memberMenu.y}
+          autoFocus={memberMenu.byKeyboard}
+          items={seatItems(memberMenu.userId)}
+          onClose={() => setMemberMenu(null)}
+          title={roster.find((m) => m.userId === memberMenu.userId)?.userName}
+        />
+      )}
+
       {/* Roll Picker */}
       {rollPicker && (
         <CharacterRollPicker
@@ -506,6 +558,16 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
         onConfirm={handleConfirmRemove}
         onCancel={() => setConfirmRemove(null)}
       />
+
+      {campaign && (
+        <HandOverDialog
+          campaign={campaign}
+          member={campaign.memberships?.find((m) => m.userId === seatFor) ?? null}
+          viewerId={user?.id}
+          onConfirm={() => void handleHandOver()}
+          onCancel={() => setSeatFor(null)}
+        />
+      )}
     </>
   );
 }
@@ -527,6 +589,10 @@ interface RowsEnv {
   onCharacterClick: (characterId: string) => void;
   /** Open a character's menu at a point: a right-click, or a finger's long-press. */
   onCharacterMenu: (at: LongPressPoint, characterId: string, characterUserId: string) => void;
+  /** Whether a member with no character has a menu for this viewer, whose is open, and opening it at a point. */
+  hasMemberMenu: (userId: string) => boolean;
+  memberMenuOf: string | null;
+  onMemberMenu: (at: LongPressPoint, userId: string, byKeyboard: boolean) => void;
   /** `critical`: a critical hit, two death save failures at 0 hit points (5E). */
   onHpDelta: (characterId: string, delta: number, critical?: boolean) => void;
   onHpSet: (characterId: string, current: number) => void;
@@ -558,7 +624,7 @@ function PresenceLine({ userName, online, children }: { userName: string; online
 /** A member's ring when there is no character picture: the symbol of their seat, as a creature without a picture has its own. */
 const SEAT: Record<CampaignRole, { icon: LucideIcon; ring: string }> = {
   [CampaignRole.GM]: { icon: Crown, ring: 'var(--color-brand)' },
-  [CampaignRole.PLAYER]: { icon: Gamepad2, ring: hueColour(TOKEN_RING_HUES.player) },
+  [CampaignRole.PLAYER]: { icon: Gamepad2, ring: tokenRing('player') },
   [CampaignRole.SPECTATOR]: { icon: Eye, ring: 'rgb(var(--rgb-ink) / 0.4)' },
 };
 
@@ -585,11 +651,35 @@ function MemberRows({ member, env, isOnline }: { member: RosterMember; env: Rows
   const seat = SEAT[member.role];
   const inSession = isOnline ? 'In session' : 'Not in session';
   const own = member.role === 'GM' || member.characters.length === 0;
+  const hasMenu = own && env.hasMemberMenu(member.userId);
+  const longPress = useLongPress((at) => env.onMemberMenu(at, member.userId, false));
   return (
     <>
       {own && (
         <div data-row-item="" className={MEMBER_ROW}>
           <Row
+            {...(hasMenu && {
+              onPointerDown: longPress.onPointerDown,
+              onPointerMove: longPress.onPointerMove,
+              onPointerUp: longPress.onPointerUp,
+              onPointerCancel: longPress.onPointerCancel,
+              onContextMenu: (e) => {
+                if (longPress.takeContextMenu(e)) return;
+                e.preventDefault();
+                env.onMemberMenu({ clientX: e.clientX, clientY: e.clientY }, member.userId, false);
+              },
+            } satisfies HTMLAttributes<HTMLElement>)}
+            trailing={hasMenu && (
+              <RowMore
+                name={member.userName}
+                menuKey={member.userId}
+                open={env.memberMenuOf === member.userId}
+                onPress={(from) => {
+                  const rect = from.getBoundingClientRect();
+                  env.onMemberMenu({ clientX: rect.left, clientY: rect.bottom }, member.userId, true);
+                }}
+              />
+            )}
             lead={<SymbolDisc ring={seat.ring} {...CREATURE_DISC} icon={seat.icon} className="size-10" />}
             title={member.userName}
             // A player with no character says so, muted; the DM and a spectator say whether they are here.

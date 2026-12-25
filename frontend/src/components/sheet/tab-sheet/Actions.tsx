@@ -2,7 +2,8 @@
 /**
  * The sheet tab's Actions group (sketch bogen-final): Dash, Disengage, Dodge and More as buttons; More opens the other actions as rows.
  * What a press does is the old turn card's (StandardActions.tsx TurnCard); what is left of the turn stands in the sheet's turn line.
- * Out of a fight, or view only, the actions are read as the old sheet's one line.
+ * Out of a fight, or view only, the actions are read as the old sheet's one line; Hide alone can be used there too, for who
+ * waits in ambush.
  */
 
 import { useState, type FC, type ReactNode } from 'react';
@@ -17,16 +18,20 @@ import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
+import type { RollMode } from '@/utils/rollModes';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import type { CombatantEntry } from '@/types';
 import type { TurnEconomy } from '@/types/economy';
+import type { BonusAction } from '@/utils/bonusMoves';
 import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
+import { useHiding } from './hiding';
+import { useOwnToken } from './ownToken';
 
 /** The buttons of the sketch; every other action is behind More. */
 const FRONT = ['dash', 'disengage', 'dodge'] as const;
@@ -46,17 +51,39 @@ const Actions: FC<TabProps> = ({ props, core }) => {
   const characterId = props.character.id;
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === characterId) : undefined));
   const socket = useOptionalWebSocket()?.socket;
+  const own = useOwnToken(characterId);
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
-        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} />
-        : <StandardActionParts dim={!!core.down} />}
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} />
+        : (
+          <>
+            <StandardActionParts dim={!!core.down} />
+            {own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} />}
+          </>
+        )}
     </RowGroup>
   );
 };
 
+const HIDE = TURN_ROWS.find((row) => row.key === 'hide')!;
+const hideLine = (total: number | null) => (total === null ? HIDE.meta : <span className="text-brand-ink">Stealth {total}</span>);
+const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton className="w-auto! bg-fill-on! px-3! text-brand-ink!" onClick={onStop}>Stop hiding</SheetRowButton>;
+
+/** Hide out of a fight: the roll alone, no action is counted. */
+function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; mapId: string; socket: typeof socketClient; dim: boolean; rollMode?: RollMode }) {
+  const { showToast } = useToast();
+  const hiding = useHiding({ tokenId, mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
+  return (
+    <div data-turn-action="hide" className="mt-3 border-t border-hairline">
+      <SheetRow symbol={<ActionIcon name="hide" size={20} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total)]}
+        trailing={hiding.total === null ? <SheetRowButton aria-label="Use Hide" onClick={() => void hiding.roll()}>Use</SheetRowButton> : <StopHiding onStop={() => void hiding.stop()} />} />
+    </div>
+  );
+}
+
 /** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
-function Turn({ characterId, combatant, socket, dim = false }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean }) {
+function Turn({ characterId, combatant, socket, dim = false, rollMode }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -71,7 +98,15 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
   const tokenId = combatant.tokenId;
   const economy: TurnEconomy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const turn = useBonusMoves({ characterId, tokenId, economy, socket, say: (problem) => showToast(problem, 'error') });
+  const hiding = useHiding({ tokenId, mapId: combatant.mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
   const said = (answer: { ok: boolean; error?: string }) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); };
+  // The action first, then the roll: one the server refuses rolls nothing. A roll refused gives back the slot this press marked.
+  const take = async (action: BonusAction, bonus: boolean) => {
+    const slot = bonus ? 'bonus' : 'action';
+    const before = economy[slot];
+    const after = await turn.take(action, bonus);
+    if (after && action === 'hide' && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
+  };
   // In By hand the server never marks the slot, so a used action does not lock the buttons there.
   const actionGone = economy.action && mode !== 'manual';
 
@@ -85,8 +120,8 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
     }
     if (key === 'ready' && !extra.trigger) { setAsking(asking === 'ready' ? null : 'ready'); return; }
     setAsking(null);
-    // Dash and Disengage go through the one guard their Bonus button has.
-    if (key === 'dash' || key === 'disengage') { void turn.take(key, false); return; }
+    // Those that may be a bonus action too go through the one guard that way has.
+    if (key === 'dash' || key === 'disengage' || key === 'hide' || key === 'dodge' || key === 'useObject') { void take(key, false); return; }
     void socket.takeStandardAction({ tokenId, action: key, ...(extra.trigger && { trigger: extra.trigger }) }).then(said);
   };
   // Active taken back: the flag cleared, Dodging ended.
@@ -101,7 +136,8 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
   const button = (key: TurnRowKey, name: string, label?: ReactNode): ReactNode => {
     const until = activeUntil(key, economy, !!dodging);
     const gone = actionGone || (key === 'ready' && economy.reaction) || (key === 'disengage' && !!until);
-    const way = key === 'dash' || key === 'disengage' || key === 'hide' ? key : null;
+    if (key === 'hide' && hiding.total !== null) return <StopHiding onStop={() => void hiding.stop()} />;
+    const way = key === 'dash' || key === 'disengage' || key === 'hide' || key === 'dodge' || key === 'useObject' ? key : null;
     const move = way ? turn.moves[way] : undefined;
     const bonusOff = way && move ? turn.why(way) : undefined;
     const back = until && (key === 'dash' || key === 'disengage') ? () => undo(key) : undefined;
@@ -111,8 +147,8 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
     // The DM says the trigger happened: the player gets the reaction card (ready.fire).
     if (key === 'ready' && until && isGm) return <Button variant="soft-accent" aria-label={`Fire ${combatant.name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className={look}>Fire</Button>;
     // Two ways and one of them open: the menu. Else what is taken reads Active and a press takes it back.
-    if (way && move && (!until || !gone || !bonusOff)) {
-      return <MoveButton name={name} move={move} actionOff={gone} bonusOff={bonusOff} back={back && { word: 'Take back', run: back }} onTake={(bonus) => void turn.take(way, bonus)} className={until && label ? active : look} display={label} />;
+    if (way && move && (!until || (key !== 'dodge' && (!gone || !bonusOff)))) {
+      return <MoveButton name={name} move={move} actionOff={gone} bonusOff={bonusOff} back={back && { word: 'Take back', run: back }} onTake={(bonus) => void take(way, bonus)} className={until && label ? active : look} display={label} />;
     }
     if (until) {
       return (
@@ -128,7 +164,7 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
 
   const rest = TURN_ROWS.filter((row) => !isFront(row.key));
   // An action in force behind More is shown without a press.
-  const open = more ?? rest.some((row) => activeUntil(row.key, economy, false));
+  const open = more ?? (hiding.total !== null || rest.some((row) => activeUntil(row.key, economy, false)));
   return (
     <div data-turn-actions="">
       <div className="grid grid-cols-2 gap-2">
@@ -147,7 +183,7 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
           <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0! [div:not([data-turn-action])+&]:mt-3">
             <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
-              parts={[until ? <span className="text-brand-ink">{until}</span> : meta]} trailing={button(key, name)} />
+              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total) : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
               <form className="flex gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim() }); }}>
                 <Input aria-label="Trigger" placeholder="When the door opens" maxLength={200} value={trigger} onChange={(e) => setTrigger(e.target.value)} className="min-h-11 min-w-0 flex-1" autoFocus />

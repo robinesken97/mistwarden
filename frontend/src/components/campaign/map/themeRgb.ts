@@ -14,3 +14,10 @@ export function themeRgb(name: string, fallback: string, alpha?: number): string
   const [r, g, b] = channels.split(/\s+/);
   return alpha === undefined ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
+
+/** What a token and its furniture are drawn in: they stay dark on a light theme (the map does not follow it), so there the default theme's channels, `fallback`. */
+export function mapRgb(name: string, fallback: string, alpha?: number): string {
+  if (typeof document === 'undefined' || document.documentElement.dataset.scheme !== 'light') return themeRgb(name, fallback, alpha);
+  const [r, g, b] = fallback.split(' ');
+  return alpha === undefined ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}

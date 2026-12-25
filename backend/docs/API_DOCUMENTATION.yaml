@@ -6628,7 +6628,8 @@ paths:
         other campaigns and sheets that cannot take points are listed in
         `skipped`. All sheets are written in one transaction, then sent as
         `character.updated`. Nobody is levelled up. The same `requestId` sent
-        again within an hour answers as the first time (kept in memory).
+        again within an hour answers as the first time, with `repeated`, and
+        adds nothing (kept in memory).
       operationId: awardExperiencePoints
       security:
         - cookieAuth: []
@@ -6646,7 +6647,7 @@ paths:
                 total: { type: integer, minimum: 1, maximum: 10000000 }
       responses:
         '200':
-          description: "`each`, `rest`, `awarded` (`characterId`, `name`, `experiencePoints`, `reachesLevel`) and `skipped`"
+          description: "`each`, `rest`, `awarded` (`characterId`, `name`, `experiencePoints`, `reachesLevel`) and `skipped`, and `repeated: true` where this requestId was awarded before and nothing was added"
         '400':
           description: Invalid body, not a 5E experience campaign, or nobody would get a point
         '401':
@@ -17769,8 +17770,9 @@ paths:
 
         `themeId` and `fontId` must name one of the app's themes (or `custom`) and
         fonts, the same lists `PUT /api/users/{id}/preferences` accepts.
-        `customThemeColors` holds exactly `primary`, `accent`, `background` and
-        `text`, each `#RRGGBB`; `null` clears it. Anything else answers 400 and
+        `customThemeColors` holds `primary` and, where chosen, `accent`, `background`
+        and `text`, each `#RRGGBB`, and `scheme` (`light` or `dark`); the app derives
+        what is left out. `null` clears it. Anything else answers 400 and
         nothing is changed. The theme is painted for every visitor, the sign-in
         page included, which is why it is checked.
 
@@ -17816,12 +17818,13 @@ paths:
                   type: object
                   nullable: true
                   additionalProperties: false
-                  required: [primary, accent, background, text]
+                  required: [primary]
                   properties:
                     primary: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
                     accent: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
                     background: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
                     text: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+                    scheme: { type: string, enum: [light, dark], description: Light or dark while no background is chosen. }
                 fontId:
                   type: string
                   enum: [default, medieval, elegant, modern, handwritten, clean, scholarly, gothic]
@@ -18803,7 +18806,15 @@ paths:
         **Platform admins only** (Mistwarden). Upserts the mapping for
         `kind`, `owner` and `name`; `mapping: null` deletes it (404 when there
         is none). Keyed by name, not by a library row, so it outlasts a book's
-        delete and re-import and an SRD re-seed.
+        delete and re-import and an SRD re-seed. Modifiers of its effects may
+        say: `resist` with `fromSpells`; `spellMod` damage with `dice` and
+        `once`, heal with a formula `amount`, maximize with `atZeroHp`;
+        `damageType` on `critDice`, a damage reroll and a `damage.*` bonus; an
+        `aura` whose `grants` hold `attackedAdvantage`, `saveDisadvantage`
+        (`all` or abilities), `initiative`, `speed` (0 or `{ turnStart }`) and
+        `turns` (up to 2 of `{ at, tempHp }` or `{ at, damage, type }`). A
+        spell (kind `spell`, no owner) maps to 1 to 6 effects of distinct
+        names and nothing else.
       operationId: setFeatureMapping
       security:
         - cookieAuth: []
@@ -21189,7 +21200,10 @@ components:
             text:
               type: string
               pattern: '^#[0-9a-fA-F]{6}$'
-          required: [primary, accent, background, text]
+            scheme:
+              type: string
+              enum: [light, dark]
+          required: [primary]
         fontId:
           type: string
           enum:

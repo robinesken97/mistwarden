@@ -21,7 +21,7 @@ import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { fillSymbolDisc, SYMBOL_INK, tokenIcon, tokenLetter } from '../tokenSymbols';
-import { themeRgb } from '../themeRgb';
+import { mapRgb } from '../themeRgb';
 import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
@@ -201,11 +201,11 @@ const TURN_REACH = RING.turnGap + RING.turn + TURN_RING_EDGE;
 const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 
 /** The map's dark colour, behind every ring so it reads on a light map image. */
-const ringDark = (): string => themeRgb('bg-base', '9 9 8');
+const ringDark = (): string => mapRgb('bg-base', '9 9 8');
 /** Screen px between the outermost ring's dark edge and the name plate under it. */
 const PLATE_BELOW_RING = 2;
 /** The turn ring's gold: the acting token's name plate is filled with it too. */
-export const turnGold = (): string => themeRgb('warning-ink', '232 156 24');
+export const turnGold = (): string => mapRgb('warning-ink', '232 156 24');
 
 /**
  * A ring round a token's outline: a dark `band` and over it a `core` in `colour`, both given as screen px
@@ -309,11 +309,11 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
   const { selectGap: SELECT_RING_GAP_PX, select: SELECT_RING_WIDTH_PX } = RING;
   ctx.save();
   ctx.setLineDash([]);
-  ctx.strokeStyle = themeRgb('bg-base', '9 9 8');
+  ctx.strokeStyle = mapRgb('bg-base', '9 9 8');
   ctx.lineWidth = SELECT_RING_GAP_PX / zoom;
   traceTokenOutline(ctx, displayMode, outer + SELECT_RING_GAP_PX / 2 / zoom, zoom, geom);
   ctx.stroke();
-  ctx.strokeStyle = themeRgb('brand', '186 175 230');
+  ctx.strokeStyle = mapRgb('brand', '186 175 230');
   ctx.lineWidth = SELECT_RING_WIDTH_PX / zoom;
   traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX / 2) / zoom, zoom, geom);
   ctx.stroke();
@@ -322,7 +322,7 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
     ctx.stroke();
   }
   if (edge) {
-    ctx.strokeStyle = themeRgb('bg-base', '9 9 8');
+    ctx.strokeStyle = mapRgb('bg-base', '9 9 8');
     ctx.lineWidth = SELECTION_RING_EDGE / zoom;
     traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX + SELECTION_RING_EDGE / 2) / zoom, zoom, geom);
     ctx.stroke();

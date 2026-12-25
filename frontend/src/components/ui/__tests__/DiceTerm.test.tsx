@@ -88,7 +88,7 @@ describe('RolledDie', () => {
     render(<><RolledDie faces={20} value={20} state="critical" /><RolledDie faces={20} value={1} state="fumble" /><RolledDie faces={6} value={1} state="fumble" /><RolledDie faces={20} value={4} state="dropped" /></>);
     expect(screen.getByRole('img', { name: 'd20, rolled 20' })).toHaveClass('text-warning-ink');
     expect(screen.getByRole('img', { name: 'd20, rolled 1' })).toHaveClass('text-danger-ink');
-    expect(screen.getByRole('img', { name: 'd6, rolled 1' })).toHaveClass('text-ink');
+    expect(screen.getByRole('img', { name: 'd6, rolled 1' })).toHaveClass('text-die');
     expect(screen.getByRole('img', { name: 'd20, rolled 4, dropped' })).toHaveClass('opacity-45');
   });
 

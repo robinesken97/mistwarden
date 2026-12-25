@@ -5,20 +5,23 @@
  * `hold` keeps it open on every tab: what only the open head has (the form's switch, the hit point panel) must stay in sight.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
 import type { SheetTabId } from './types';
 
 const SHORT = 800;
+/** Under this the full head and the tab bar leave the body next to nothing, or are cut off: the sheet scrolls as a whole. */
+const LOW = 520;
 /** How far the body is scrolled before the head gives way. */
 const SCROLLED = 24;
 /** The collapsed head's height, what the body gains less is scrolled away. */
 const SHRUNK = 60;
 
-export function useCollapse(tab: SheetTabId, hold = false) {
+export function useCollapse(tab: SheetTabId, hold = false, wide = false) {
   const root = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const [short, setShort] = useState(false);
+  const [low, setLow] = useState(false);
   const [chosen, setChosen] = useState<Partial<Record<SheetTabId, boolean>>>({});
   const tops = useRef<Partial<Record<SheetTabId, number>>>({});
   const startsShut = short && tab !== 'sheet';
@@ -26,7 +29,10 @@ export function useCollapse(tab: SheetTabId, hold = false) {
 
   useLayoutEffect(() => {
     const el = root.current!;
-    const measure = () => setShort(el.clientHeight > 0 && el.clientHeight < SHORT);
+    const measure = () => {
+      setShort(el.clientHeight > 0 && el.clientHeight < SHORT);
+      setLow(el.clientHeight > 0 && el.clientHeight < LOW);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(measure);
@@ -34,10 +40,10 @@ export function useCollapse(tab: SheetTabId, hold = false) {
     return () => watch.disconnect();
   }, []);
 
-  // The tab's own place again, once it is shown.
-  useEffect(() => {
+  // The tab's own place again, once it is shown, and after a turn of the screen (before the frame brings the focus into sight).
+  useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = tops.current[tab] ?? 0;
-  }, [tab]);
+  }, [tab, wide]);
 
   const onScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
@@ -64,5 +70,5 @@ export function useCollapse(tab: SheetTabId, hold = false) {
     head.current?.focus({ preventScroll: true });
   }, [collapsed]);
 
-  return { root, head, body, collapsed, onScroll, open };
+  return { root, head, body, collapsed, low, onScroll, open };
 }

@@ -6,7 +6,7 @@ import { CopyPlus } from 'lucide-react';
 import { SymbolDisc, TokenSymbolAvatar } from '../TokenSymbol';
 import { optionSymbol } from '@/utils/optionIcons';
 import { KIND_RING } from '@/utils/spellKinds';
-import { hueColour, TOKEN_RING_HUES } from '@/utils/tokenColours';
+import { tokenRing } from '@/utils/tokenColours';
 import OptionIcon from '../OptionIcon';
 
 describe('SymbolDisc', () => {
@@ -83,7 +83,7 @@ describe('the sheet’s disc and a disc with a fill', () => {
 
   it('gives a creature the near black fill, the ring of its kind and an ink letter', () => {
     const el = render(<TokenSymbolAvatar name="Mira" type="npc" disposition="hostile" />).container.firstElementChild as HTMLElement;
-    expect(ring(el)).toBe(hueColour(TOKEN_RING_HUES.hostile));
+    expect(ring(el)).toBe(tokenRing('hostile'));
     expect(el.style.background).toContain('var(--rgb-bg-base)');
     expect(el.style.color).toBe('rgb(var(--rgb-ink))');
   });

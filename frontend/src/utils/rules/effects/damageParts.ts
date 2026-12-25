@@ -45,6 +45,10 @@ export function soundDamageParts(raw: unknown, expression: string): DamageRollPa
   return signedTerms(expression) && parts.every((p) => signedTerms(p.expression)) ? parts : null;
 }
 
+/** The damage type of each group of dice of an expression, in their order, by its sound parts; empty where they say none. */
+export const typesOfDice = (raw: unknown, expression: string): Array<DamageType | null> =>
+  (soundDamageParts(raw, expression) ?? []).flatMap((p) => (p.expression.match(/\d*d\d+/gi) ?? []).map(() => p.type));
+
 /** A roll's breakdown with its damage parts, where they are sound for what was rolled; as it is otherwise. */
 export function withDamageParts<B extends { expression: string }>(breakdown: B, raw: unknown): B & { parts?: DamageRollPart[] } {
   const parts = soundDamageParts(raw, breakdown.expression);

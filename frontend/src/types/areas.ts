@@ -10,6 +10,7 @@
 import type { AreaConditionLasts, AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, DamageOnSave, TrapAttackTargets, TriggerFiresOn, TriggerOn } from '@/constants/areaLimits';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
+import type { TrapLight } from '@/utils/rules/traps';
 
 /** A trap's attack rolls: d20 + `bonus` against Armor Class, `count` for each creature it deals to, or `random`, each at one picked within `rangeFt`. */
 export interface TrapAttack { bonus: number; count: number; targets: TrapAttackTargets; rangeFt?: number }
@@ -292,6 +293,39 @@ export interface TriggerFiredEvent {
   /** A creature crossed a zone with dice (a drag names no path, so only the straight line shows it): Resolve if its way led through. One card per zone, creature and turn; it drops with the turn. */
   crossingTurn?: string;
 }
+
+/** One character against one trap (backend services/trapDetection.ts), told to the DM alone. */
+export interface TrapCharacter {
+  tokenId: string;
+  name: string;
+  /** Its passive Perception, the light and the scene counted; null where nothing gives it. */
+  passive: number | null;
+  light: TrapLight;
+  /** The conditions of the scene counted in `passive`, by their labels. */
+  reasons?: string[];
+  /** Null where it cannot be told: no passive, no DC, or a square it does not see. */
+  notices: boolean | null;
+  distanceFt: number;
+  /** No wall between it and the trap. */
+  inSight: boolean;
+}
+
+/** `trap.noticed`: to the DM alone, unasked, as a creature ends a move near a trap it notices or may notice. */
+export interface TrapNoticedEvent { areaId: string; mapId: string; characters: TrapCharacter[] }
+
+/** `trap.notice`: who would notice this trap in passing. */
+export type TrapNoticeAck = { ok: true; areaId: string; mapId: string; detectDc: number | null; characters: TrapCharacter[]; checks: string[] } | { ok: false; error: string };
+
+/** `trap.state`: show or hide a trap, disable or arm it. */
+export interface TrapStateEvent { areaId: string; hidden?: boolean; disabled?: boolean }
+export type TrapStateAck = { ok: true; areaId: string; hidden: boolean; disabled: boolean } | { ok: false; error: string };
+
+/** `trap.disarm`: the total of a check against a trap; with `setsOff` a failure sets it off at the creature. */
+export interface TrapDisarmEvent { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff?: boolean }
+export type TrapDisarmAck = { ok: true; areaId: string; disabled: boolean; setOff: boolean; checks: string[] } | { ok: false; error: string };
+
+/** `trap.sense`: Find Traps cast by a creature; `line` is to read out, `traps` for the DM's own view. */
+export type TrapSenseAck = { ok: true; line: string; traps: Array<{ areaId: string; nature: string; distanceFt: number }> } | { ok: false; error: string };
 
 /** `trigger.fire`: the DM sets a trigger off by hand, at `tokenId` or at nobody. Answered like `trigger.resolve`; the card comes as `trigger.fired`. */
 export interface TriggerFireEvent { mapId: string; areaId: string; tokenId: string | null }

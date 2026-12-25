@@ -142,6 +142,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { gmCard, gmMode, openGmTab, radio } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
@@ -620,8 +621,9 @@ describe("the token menu's Rotate Left and Rotate Right", () => {
     render(<MapCanvas />);
     openMenuOn(wolf());
 
-    await act(async () => { fireEvent.click(screen.getByText('Rotate Right')); });
-    await act(async () => { fireEvent.click(screen.getByText('Rotate Right')); });
+    const row = menuRow('Rotate Right');
+    await act(async () => { fireEvent.click(row); });
+    await act(async () => { fireEvent.click(row); });
 
     expect(h.updateToken).toHaveBeenNthCalledWith(1, 'campaign-1', 'map-a', 'tok-w', { rotation: 45 });
     expect(h.updateToken).toHaveBeenNthCalledWith(2, 'campaign-1', 'map-a', 'tok-w', { rotation: 90 });
@@ -632,7 +634,8 @@ describe("the token menu's Rotate Left and Rotate Right", () => {
     render(<MapCanvas />);
     openMenuOn(wolf());
 
-    await act(async () => { fireEvent.click(screen.getByText('Rotate Left')); });
+    const row = menuRow('Rotate Left');
+    await act(async () => { fireEvent.click(row); });
 
     expect(h.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-w', { rotation: 315 });
   });
@@ -642,7 +645,8 @@ describe("the token menu's Rotate Left and Rotate Right", () => {
     render(<MapCanvas />);
     openMenuOn(wolf({ rotation: 90 }));
 
-    await act(async () => { fireEvent.click(screen.getByText('Rotate Right')); });
+    const row = menuRow('Rotate Right');
+    await act(async () => { fireEvent.click(row); });
 
     expect(useGameStore.getState().tokens['tok-w'].rotation).toBe(90);
     expect(await screen.findByText(/Network down|Could not turn the token/)).toBeInTheDocument();
@@ -653,9 +657,10 @@ describe("the token menu's Rotate Left and Rotate Right", () => {
     render(<MapCanvas />);
     openMenuOn(wolf({ controlledBy: 'dm-user' }));
 
-    expect(screen.getByText('Rotate Right')).toBeInTheDocument();
-    expect(screen.queryByText('Edit Token')).not.toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByText('Rotate Left')); });
+    expect(menuRow('Rotate Right')).toBeInTheDocument();
+    expect(screen.queryByText('Edit')).not.toBeInTheDocument();
+    const row = menuRow('Rotate Left');
+    await act(async () => { fireEvent.click(row); });
     expect(h.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-w', { rotation: 315 });
   });
 
@@ -664,6 +669,6 @@ describe("the token menu's Rotate Left and Rotate Right", () => {
     render(<MapCanvas />);
     openMenuOn(wolf({ controlledBy: 'someone-else' }));
 
-    expect(screen.queryByText('Rotate Right')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 });
