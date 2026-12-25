@@ -142,7 +142,7 @@ import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAll
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
 import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { areaLights, darknessOutlines, darknessTest } from '@/utils/areaGeometry';
-import { burningSideArea } from './map/spellWalls';
+import { burningSideArea, isBurningSide } from './map/spellWalls';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
@@ -211,6 +211,7 @@ import { SymbolGlyph } from './OptionIcon';
 import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 import { useAreaMove } from './map/useAreaMove';
 import { AreaCardFloat } from './map/AreaCard';
+import { TrapSenseNotice } from './map/TrapNotices';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
@@ -597,6 +598,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [temporaryHpTokenId, setTemporaryHpTokenId] = useState<string | null>(null);
   // Push or pull... (D2, map/PushDialog.tsx): the token it moves.
   const [pushTokenId, setPushTokenId] = useState<string | null>(null);
+  // Sense traps (map/TrapNotices.tsx): the creature that casts Find Traps; `asked` makes a second press ask again.
+  const [sensing, setSensing] = useState<{ token: Token; asked: number } | null>(null);
   /**
    * Where the token menu was last opened. A roll picker its Roll... opens
    * stands there; the items themselves carry no position.
@@ -765,6 +768,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Never on a map being prepared: a preview records the previewed player's
   // explored memory, of ground they have never been sent.
   const previewing = isGM && gmPreviewPlayerView && previewSelection !== null && !isPreparing;
+  // The cards told to the DM alone stand outside the map (TriggerPrompts).
+  useEffect(() => {
+    useTableChrome.setState({ playerPreview: previewing });
+    return () => useTableChrome.setState({ playerPreview: false });
+  }, [previewing]);
   const previewEffects = useMemo(() => tableEffects.filter((e) => !e.hidden), [tableEffects]);
   // Opening a map to prepare turns it off, so Back to the table comes back
   // to the GM's own view.
@@ -4759,6 +4767,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     ...creatureActions.actions,
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
     push: (token) => setPushTokenId(token.id),
+    ...(!previewing && { senseTraps: (token: Token) => setSensing((was) => ({ token, asked: (was?.asked ?? 0) + 1 })) }),
     // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
     viewSheet: (token) => {
       if (token.characterId) openSheet({ characterId: token.characterId, tokenId: token.id, mapId: currentMap?.id });
@@ -6326,6 +6335,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
 
 
+      {/* Find Traps from a token's menu: what the server says it senses, a table notice (map/TrapNotices.tsx). */}
+      {isGM && !previewing && sensing && <TrapSenseNotice key={sensing.asked} token={sensing.token} areas={mapAreas.areas} onClose={() => setSensing(null)} />}
+
       {/* The tapped area: what it covers, as this screen draws it, and Delete for who may (map/AreaCard.tsx). */}
       {selectedArea && areaFrame && (() => {
         const box = areaBounds(placedAreaPath(selectedArea, areaFrame).hit);
@@ -6345,6 +6357,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             cover={{ ...mapCover, bottom: Math.max(mapCover.bottom, notices) }}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
+            trap={selectedArea.kind === 'trigger' && isGM && !previewing && !isBurningSide(selectedArea) ? { area: selectedArea, tokens: tokens ?? [], who: setOffAt?.id } : undefined}
             setOff={selectedArea.kind === 'trigger' && isGM && !previewing ? { who: setOffAt?.name ?? null, run: () => void setOffTrigger(selectedArea.id) } : undefined}
           />
         );

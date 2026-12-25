@@ -331,6 +331,7 @@ const GM_ROTATE = [...ROTATE, TELEPORT, PUSH, 'Size [1 × 1]'];
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
 const GM_ITEMS = [
+  'Sense traps',
   'Edit Token (brand, bold)',
   'Add to Initiative (accent)',
   'Affliction',
@@ -424,7 +425,7 @@ describe("the DM's token menu", () => {
     rightClick(0, 19);
 
     // An object is never pushed (D2), and has no afflictions.
-    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => r !== 'Affliction' && !r.startsWith('Send to Spirit Realm'))]);
+    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => r !== 'Affliction' && r !== 'Sense traps' && !r.startsWith('Send to Spirit Realm'))]);
   });
 
   it('on a token with no type: a creature without a character, a player with one', () => {
@@ -447,6 +448,7 @@ describe("the DM's token menu", () => {
     expect(rows()).toEqual([
       ...GM_ROTATE,
       'Roll...',
+      'Sense traps',
       'Edit Token (brand, bold)',
       'Add to Initiative (accent)',
       'Affliction',
@@ -517,6 +519,9 @@ describe('the token menu in Player Preview', () => {
     slot.remove();
   });
 
+  // Sense traps steps aside with everything told to the DM alone.
+  const PREVIEW_ITEMS = GM_ITEMS.filter((r) => r !== 'Sense traps');
+
   it("is the DM's, on a token the preview draws and on a hidden one", () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'), goblin({ visible: false, position: { x: 3, y: 10 } }));
@@ -524,11 +529,11 @@ describe('the token menu in Player Preview', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
 
     rightClick(2, 19);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, MOUNT, ...GM_ITEMS]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, MOUNT, ...PREVIEW_ITEMS]);
     fireEvent.click(document.body);
 
     rightClick(3, 10);
-    expect(rows()).toEqual([...GM_ROTATE, MOUNT, 'Roll...', ...GM_ITEMS.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
+    expect(rows()).toEqual([...GM_ROTATE, MOUNT, 'Roll...', ...PREVIEW_ITEMS.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
   });
 });
 

@@ -61,6 +61,8 @@ export interface TokenMenuActions {
   afflict?: (token: Token) => void;
   /** A player sets how high their token is, in feet. */
   setHeight?: (token: Token, feet: number) => void;
+  /** The DM asks what Find Traps cast by this creature senses (map/TrapNotices.tsx). */
+  senseTraps?: (token: Token) => void;
 }
 
 /** The viewer, what they may do with this token, and the table around it. */
@@ -221,6 +223,12 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   // A creature's own hit points, which only the GM changes.
   if (!token.characterId && ctx.mayGrantTemporaryHp) {
     items.push(command('temporary-hp', 'Temporary HP...', () => act.grantTemporaryHp(token)));
+  }
+
+  // Find Traps cast by this creature: the DM's alone, for the answer names what the players are not sent.
+  if (type !== TokenType.OBJECT && act.senseTraps) {
+    const sense = act.senseTraps;
+    items.push(command('sense-traps', 'Sense traps', () => sense(token)));
   }
 
   // Every token type. The editor shows a player token its name, image,

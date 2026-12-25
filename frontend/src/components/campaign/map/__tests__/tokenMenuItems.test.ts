@@ -26,7 +26,7 @@ function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => 
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
     setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), push: spy(),
-    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(),
+    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), senseTraps: spy(),
   };
 }
 
@@ -54,10 +54,28 @@ function commandOf(items: MenuItem[], id: string): MenuCommand {
   return item;
 }
 
-const GM_ITEMS = [
+/** The DM's items on an object; a creature or a character has Sense traps before them. */
+const OBJECT_ITEMS = [
   'Edit Token', 'Add to Initiative', 'Duplicate Token', 'Save as Template', 'Hide from Players', 'Obscure Identity', 'Hide Name from Players',
   'Send to Spirit Realm', '---', 'Move to Map…', '---', 'Remove from Map',
 ];
+const GM_ITEMS = ['Sense traps', ...OBJECT_ITEMS];
+
+describe('Sense traps', () => {
+  it('asks for the creature the DM opened the menu on', () => {
+    const ctx = context();
+    const goblin = token();
+    commandOf(tokenMenuItems(goblin, ctx), 'sense-traps').run?.();
+    expect(ctx.actions.senseTraps).toHaveBeenCalledWith(goblin);
+  });
+
+  it('is offered to nobody but the DM, and on no object', () => {
+    for (const role of [CampaignRole.PLAYER, CampaignRole.SPECTATOR, null]) {
+      expect(ids(tokenMenuItems(token({ characterId: 'c', type: TokenType.PLAYER }), context({ role, mayViewSheet: true })))).not.toContain('sense-traps');
+    }
+    expect(ids(tokenMenuItems(token({ type: TokenType.OBJECT }), context()))).not.toContain('sense-traps');
+  });
+});
 
 describe('what a viewer who is not the DM is offered', () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: the sheet, its rolls and the turns, as allowed', (role) => {
@@ -100,7 +118,7 @@ describe("the DM's items", () => {
     const items = tokenMenuItems(token(), context());
     expect(labels(items)).toEqual(['Rotate Left', 'Rotate Right', 'Size', 'Roll...', ...GM_ITEMS]);
     expect(ids(items)).toEqual([
-      'rotate-left', 'rotate-right', 'size', 'roll-creature', 'edit', 'add-to-initiative', 'duplicate', 'save-as-template',
+      'rotate-left', 'rotate-right', 'size', 'roll-creature', 'sense-traps', 'edit', 'add-to-initiative', 'duplicate', 'save-as-template',
       'visibility', 'identity', 'name', 'plane', 'separator-moves', 'move-to-map', 'separator-remove', 'remove',
     ]);
   });
@@ -126,7 +144,7 @@ describe("the DM's items", () => {
 
   it('keeps an object on its plane', () => {
     expect(labels(tokenMenuItems(token({ type: TokenType.OBJECT }), context())))
-      .toEqual(['Rotate Left', 'Rotate Right', 'Size', ...GM_ITEMS.filter((l) => l !== 'Send to Spirit Realm')]);
+      .toEqual(['Rotate Left', 'Rotate Right', 'Size', ...OBJECT_ITEMS.filter((l) => l !== 'Send to Spirit Realm')]);
   });
 
   it('offers Add to Initiative only on a map', () => {
@@ -183,6 +201,7 @@ describe('how the items look', () => {
       ['Roll...', 'plain', false, null],
       ['Rotate Left', 'plain', false, 'Turn 45 degrees anticlockwise'],
       ['Rotate Right', 'plain', false, 'Turn 45 degrees clockwise'],
+      ['Sense traps', 'plain', false, null],
       ['Edit Token', 'brand', true, null],
       ['Add to Initiative', 'accent', false, null],
       ['Duplicate Token', 'plain', false, null],

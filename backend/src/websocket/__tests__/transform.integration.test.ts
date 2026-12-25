@@ -144,6 +144,17 @@ describe('Wild Shape', () => {
     expect(answer.view).toMatchObject({ abilities: { str: { score: 12, from: 'form' }, wis: { score: 16, from: 'own' } }, ac: 13 });
   });
 
+  it('meets the form\'s defenses with each type of one hit, and changes the form\'s hit points once', async () => {
+    const block = (await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })).statBlock as object;
+    await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson({ ...block, damageResistances: 'cold' }) } });
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const told = waitForEvent<{ defense?: { line: string } }>(gm, 'character.hp.updated');
+    expect(await call(gm, 'character.hp.update', { characterId: druid, parts: [{ amount: 6, type: 'cold' }, { amount: 5, type: 'piercing' }] })).toMatchObject({ ok: true });
+    expect((await told).defense?.line).toBe('Resisted: cold ×½ (6 → 3)');
+    expect((await sheetOf(druid)).hp).toMatchObject({ current: 20, form: { current: 3 } });
+    await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson(block) } });
+  });
+
   it('refuses a creature over the challenge rating, a speed not allowed yet, a use none is left of, and a second form', async () => {
     expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/above the 1\/2/) });
     expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: hawk, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/flying speed/) });
