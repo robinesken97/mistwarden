@@ -58,8 +58,8 @@ async function edit(creature: CreatureTemplate) {
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
 }
 
-/** The number box under one of the six column labels. */
-const box = (label: string) => screen.getByText(label, { selector: 'label' }).parentElement!.querySelector('input')!;
+/** One of the six number boxes under the column labels. */
+const box = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
 const saved = () => api.updateCreature.mock.calls[0][2].statBlock;
 
@@ -67,7 +67,7 @@ it('saves the Stealth a higher Dexterity gives', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   await edit(goblin);
   fireEvent.change(box('DEX'), { target: { value: '16' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().skills.stealth).toBe(7);
@@ -77,7 +77,7 @@ it('saves the Stealth a higher challenge rating gives', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   await edit(goblin);
   chooseOption(screen.getByLabelText('CR'), '5');
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().skills.stealth).toBe(8);
@@ -86,11 +86,11 @@ it('saves the Stealth a higher challenge rating gives', async () => {
 it('edits a Fantasy d20 creature\'s attribute modifiers', async () => {
   campaign.gameSystem = 'FANTASY_D20';
   await edit(ogre);
-  expect(screen.getByText('Attribute Modifiers')).toBeTruthy();
+  expect(screen.getByText('Attribute modifiers')).toBeTruthy();
   expect(box('Str').value).toBe('4');
 
   fireEvent.change(box('Str'), { target: { value: '5' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().attributeModifiers).toEqual({ str: 5, dex: -1, con: 3, int: -2, wis: 0, cha: -2 });

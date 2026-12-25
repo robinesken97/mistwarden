@@ -48,6 +48,8 @@ export interface SheetRowProps {
   /** The mark at the ring's lower right: a bonus action, a reaction or a longer casting time, never a plain action. */
   mark?: ActionMark;
   title: string;
+  /** The title button's name where the title alone does not tell two rows apart. */
+  titleLabel?: string;
   /** What is wrong with it (an item's): one badge on the ring, its tooltip lists them. It takes the mark's place. */
   warnings?: string[];
   /** The second line's parts, split by short hairlines. */
@@ -94,7 +96,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, bare, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -143,7 +145,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, warnings, pa
           // Its ::after covers the row, so a press anywhere but on the trailing control opens it. A button's lines are not trimmed
           // by the title round it: it trims its own, or a name over two lines grows up into the row above.
           // The finger's size is the row's, so the 44 px of `touch-fingers` and `finger-controls` stay off the words.
-          <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle}
+          <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle} aria-label={titleLabel}
             className={cn(TRIM, 'block min-h-0! min-w-0! text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand')}>
             {title}
           </button>
