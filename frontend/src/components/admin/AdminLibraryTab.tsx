@@ -108,8 +108,8 @@ function BookLoses({ counts }: { counts: LibrarySourceCounts }) {
           return { id: k, symbol: <Icon aria-hidden="true" />, title: KIND_LABELS[k], trailing: <Value>{counts[k]}</Value> };
         })}
       />
-      <ListGroup name="Changes" rows={[{ id: 'campaigns', symbol: <Castle aria-hidden="true" />, title: 'Campaigns', parts: ['No longer list the book'] }]} />
-      <ListGroup name="Stays" rows={[{ id: 'copies', symbol: <UserRound aria-hidden="true" />, title: 'Sheets and tokens', parts: ['Keep what they copied'] }]} />
+      <ListGroup name="Changes" rows={[{ id: 'campaigns', symbol: <Castle aria-hidden="true" />, title: 'Campaigns', parts: ['Book no longer listed'] }]} />
+      <ListGroup name="Stays" rows={[{ id: 'copies', symbol: <UserRound aria-hidden="true" />, title: 'Sheets and tokens', parts: ['Copied content kept'] }]} />
     </>
   );
 }
@@ -180,7 +180,7 @@ export default function AdminLibraryTab() {
           <h2 className={CARD_TITLE_CLASS}>Library</h2>
           <p className={SUB}>Books on this server. Every campaign and the builder without a campaign read from here.</p>
         </div>
-        <Button onClick={() => setImportOpen(true)} className="flex h-11 items-center justify-center px-4! py-0! font-bold whitespace-nowrap">Import book</Button>
+        <Button onClick={() => setImportOpen(true)} className="flex h-11 shrink-0 items-center justify-center px-4! py-0! font-bold whitespace-nowrap">Import book</Button>
       </div>
 
       {library.isError && <p role="alert" className="text-sm text-danger-ink">{apiErrorMessage(library.error) ?? 'The library could not be loaded.'}</p>}

@@ -33,7 +33,7 @@ describe('a character file naming the unreleased system', () => {
   it('says nothing of the kind for a file of a system this instance has', async () => {
     render(<ImportCharacterModal onClose={vi.fn()} onImport={vi.fn()} existingCharacterNames={[]} />);
     choose('FIFTH_EDITION');
-    expect(await screen.findByText('Character Loaded Successfully')).toBeInTheDocument();
+    expect(await screen.findByText('Loaded. Check the details, then import.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Character preview' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Character data' })).toBeInTheDocument();
     expect(screen.getByTitle(/SRD 5\.1/)).toHaveClass('text-base', 'text-ink');

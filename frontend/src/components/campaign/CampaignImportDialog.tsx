@@ -78,7 +78,7 @@ const SKIPPED_SYMBOL: Record<CampaignImportSkipped['kind'], ReactNode> = {
 function countRows(rows: readonly (readonly [string, ReactNode, number | string, string?])[]): ListRow[] {
   return rows.map(([title, symbol, value, part]) => ({
     id: title, symbol, title, parts: part ? [part] : undefined,
-    trailing: <Value words>{typeof value === 'number' ? groupThousands(value) : value}</Value>,
+    trailing: <Value>{typeof value === 'number' ? groupThousands(value) : value}</Value>,
   }));
 }
 

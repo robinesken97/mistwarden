@@ -93,6 +93,7 @@ export default function DeleteCharacterModal({
       onClose={handleClose}
       title="Delete Character"
       icon={Trash2}
+      iconInk="text-danger-ink"
       size="sm"
       closeDisabled={loading}
       fitContent
@@ -102,7 +103,7 @@ export default function DeleteCharacterModal({
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary">
             Cancel
           </Button>
-          <Button type="button" onClick={handleConfirm} loading={loading} icon={Trash2} variant="danger">
+          <Button type="button" onClick={handleConfirm} loading={loading} variant="danger">
             {loading ? 'Deleting...' : 'Delete Character'}
           </Button>
         </>

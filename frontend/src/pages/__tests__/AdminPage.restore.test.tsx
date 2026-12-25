@@ -50,7 +50,7 @@ it('points Go to Login at the sign-in page', async () => {
   await userEvent.click(await screen.findByRole('button', { name: /Restore Instance/ }));
   const confirm = await screen.findByRole('button', { name: 'Restore Backup' });
   // What the server does (routes/admin.ts restore), before it is asked to.
-  expect(screen.getByRole('list', { name: 'Replaced' })).toHaveTextContent('None is deleted');
+  expect(screen.getByRole('list', { name: 'Replaced' })).toHaveTextContent('None deleted');
   expect(screen.getByRole('list', { name: 'Ends' })).toHaveTextContent('You included');
   expect(screen.getByRole('list', { name: 'Saved first' })).toHaveTextContent('Without uploads');
   await userEvent.click(confirm);

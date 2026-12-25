@@ -174,7 +174,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
       <ListScroll>
         <ModalLead>Markdown files from the book. Creatures, spells, items and options are found in them.</ModalLead>
         {/* Fields 24 px apart, a field's last ink to the next label, labels 14/600 in full ink (rules §1, Robin 16.12.). */}
-        <BlockStack className="pb-2">
+        <BlockStack>
           <Block>
             <FieldLabel htmlFor="import-book-files">Files</FieldLabel>
             <span className="relative flex min-h-11 items-center justify-between gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3 text-sm text-ink focus-within:ring-2 focus-within:ring-brand">

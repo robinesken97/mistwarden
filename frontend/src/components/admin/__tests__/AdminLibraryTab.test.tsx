@@ -102,7 +102,7 @@ describe('Administration › Library', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     // Each kind the book brought is a row with its count; a kind it has none of is left out.
     expect(within(screen.getByRole('list', { name: 'Deleted' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Classes1', 'Feats2']);
-    expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Keep what they copied');
+    expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Copied content kept');
     expect(screen.getByText(/This cannot be undone\./)).toBeInTheDocument();
     expect(api.deleteAdminLibrarySource).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete The Amber Codex' })).getByRole('button', { name: 'Delete' }));

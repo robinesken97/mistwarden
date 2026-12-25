@@ -52,7 +52,7 @@ export function AssetDeleteDialog({ asset, onConfirm, onCancel }: { asset: Asset
 
 export function RoleChangeDialog({ user, onConfirm, onCancel }: { user: User | null; onConfirm: (user: User) => void; onCancel: () => void }) {
   const admin = user?.platformRole === PlatformRole.ADMIN;
-  const signOut = { id: 'sessions', symbol: symbol(LogOut), title: 'Signed out', parts: ['On every device, signs in again'] };
+  const signOut = { id: 'sessions', symbol: symbol(LogOut), title: 'Signed out', parts: ['On every device', 'New sign-in needed'] };
   return (
     <ConfirmDialog
       isOpen={user !== null}
@@ -79,7 +79,7 @@ export function RoleChangeDialog({ user, onConfirm, onCancel }: { user: User | n
             }]}
           />
           {admin ? (
-            <ListGroup name="Loses" rows={[{ id: 'panel', symbol: symbol(Shield), title: 'Admin Panel', parts: ['Can no longer open it'] }]} />
+            <ListGroup name="Loses" rows={[{ id: 'panel', symbol: symbol(Shield), title: 'Admin Panel', parts: ['No more access'] }]} />
           ) : (
             <ListGroup
               name="Can then"
@@ -109,7 +109,7 @@ export function SignInLockDialog({ user, until, isLoading, onConfirm, onCancel }
       isOpen={user !== null}
       title="Clear Sign-in Lock"
       icon={LockOpen}
-      message={user?.signInLockedUntil ? 'The next correct password then signs in at once.' : ''}
+      message={user?.signInLockedUntil ? 'Once cleared, the next correct password signs in at once.' : ''}
       confirmLabel="Clear lock"
       variant="warning"
       isLoading={isLoading}
@@ -120,7 +120,7 @@ export function SignInLockDialog({ user, until, isLoading, onConfirm, onCancel }
       {user?.signInLockedUntil && (
         <ListGroup
           name="Locked"
-          note="Too many wrong passwords or sign-in codes locked it. If they did not make those attempts, someone may be guessing the password: consider resetting it as well."
+          note={`Too many wrong passwords or sign-in codes locked it. If ${user.displayName} did not make those attempts, someone may be guessing the password: consider resetting it as well.`}
           rows={[{ id: user.id, symbol: symbol(KeyRound), title: user.displayName, parts: [user.email, `Until ${until}`] }]}
         />
       )}
@@ -146,8 +146,8 @@ export function RestoreDialog({ isOpen, isLoading, onConfirm, onCancel }: { isOp
         name="Replaced"
         rows={[
           { id: 'database', symbol: symbol(Database), title: 'Database', parts: ["With the backup's", 'Upgraded if older'] },
-          { id: 'fights', symbol: symbol(Swords), title: 'Running fights', parts: ["The backup's take their place"] },
-          { id: 'uploads', symbol: symbol(Images), title: 'Uploaded files', parts: ["The backup's are copied over yours", 'Later changes to those are lost', 'None is deleted'] },
+          { id: 'fights', symbol: symbol(Swords), title: 'Running fights', parts: ["With the backup's"] },
+          { id: 'uploads', symbol: symbol(Images), title: 'Uploaded files', parts: ['Backup files copied over yours', 'Later changes to them lost', 'None deleted'] },
         ]}
       />
       <ListGroup
