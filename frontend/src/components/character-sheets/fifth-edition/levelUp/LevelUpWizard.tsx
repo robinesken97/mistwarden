@@ -325,6 +325,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // A replacement chosen for another class, or of a level this class has no slot for, is not the new choice's.
   const replaceable = castCls ? replaceableSpells(sheet, castCls.name, needsSplit ? classes : undefined) : [];
   const swap = replaced && replaced.spell.level <= ownSpellLevel && replaceable.some((r) => r.index === replaced.index && r.spell.name === replaced.name) ? replaced : undefined;
+  // The sheet's spells for this class (one held through another class or a feat may be learned for it): not offered or written in again.
+  const held = (sheet.spellcasting?.spells ?? []).filter((x) => !castCls || isSpellOfClass(needsSplit ? { ...sheet, classes } : sheet, x, castCls.name));
+  const onSheet = (spell: string) => held.some((x) => sameName(x.name, spell));
   const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}), ...(swap && !skipped.has('spells') ? { replaceSpell: swap } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
@@ -483,7 +486,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             preview={preview}
             subclassOptions={subclassOptions}
             subclassName={subclassName}
-            onSubclass={setSubclassName}
+            onSubclass={(n) => { setSubclassName(n); setReplaced(undefined); }}
             onSelect={(id) => { setClassId(id); setSubclassName(''); setRoll(1); setRolled(false); }}
           />
         )}
@@ -521,6 +524,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             after={prepared?.after ?? null}
             className={prepared?.entry?.className}
             preview={preview}
+            onSheet={onSheet}
             known={known}
             spells={picked}
             onChange={setSpells}
@@ -548,13 +552,10 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           minLevel={1}
           maxLevel={ownSpellLevel}
           // The class's list by the sheet after the level, so what a subclass adds to it is offered; a spell on no list stays, as for the new spells.
-          only={new Set([...classListSpells(spellLibrary ?? [], castCls.name, prepared?.after ?? sheet, ownSpellLevel).map((x) => x.spell.id), ...(spellLibrary ?? []).filter((x) => !x.classes?.length).map((x) => x.id)])}
+          only={new Set([...classListSpells(spellLibrary ?? [], castCls.name, prepared?.after ?? sheet, ownSpellLevel).map((x) => x.spell), ...(spellLibrary ?? []).filter((x) => !x.classes?.length)].filter((x) => !onSheet(x.name)).map((x) => x.id))}
           onClose={() => setReplacing(null)}
           onPick={(s) => {
-            // A spell held through another class or a feat may be learned for this one.
-            const own = (sheet.spellcasting?.spells ?? []).filter((x) => isSpellOfClass(needsSplit ? { ...sheet, classes } : sheet, x, castCls.name));
-            const known = [...own, ...picked].some((x) => sameName(x.name, s.name));
-            if (known) return { refused: `${s.name} is known already.` };
+            if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
             setReplaced({ ...replacing, spell: { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id } });
             setReplacing(null);
             return `${s.name} replaces ${replacing.name}.`;
@@ -570,6 +571,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           maxLevel={pickerLevel}
           initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
           classLists={spellLists}
+          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name)).map((x) => x.id))}
           onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
           onDone={() => setSpellsBefore(null)}
           onPick={(s) => {
@@ -961,7 +963,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   );
 }
 
-function SpellsStep({ campaignId, before, after, className, preview, known, spells, onChange, onPick, maxLevel, offers, lists, onList, replaceable, swap, onReplace, onKeep }: {
+function SpellsStep({ campaignId, before, after, className, preview, known, onSheet, spells, onChange, onPick, maxLevel, offers, lists, onList, replaceable, swap, onReplace, onKeep }: {
   campaignId: string | null;
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
@@ -969,6 +971,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
   preview: ReturnType<typeof levelPreview> | null;
   /** The class table's counts one level before. */
   known: { cantrips: number; spells: number };
+  onSheet: (name: string) => boolean;
   spells: NonNullable<LevelUpChoices['spells']>;
   onChange: (s: NonNullable<LevelUpChoices['spells']>) => void;
   onPick: () => void;
@@ -987,8 +990,12 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
 }) {
   const [level, setLevel] = useState(0);
   const [giving, setGiving] = useState(false);
+  const [refused, setRefused] = useState('');
   const add = (name: string) => {
-    if (spells.some((s) => sameName(s.name, name)) || (swap && sameName(swap.spell.name, name))) return false;
+    const chosen = spells.some((s) => sameName(s.name, name)) || (swap && sameName(swap.spell.name, name));
+    const why = onSheet(name) ? 'Already on the sheet.' : chosen ? `${name} is chosen already.` : '';
+    setRefused(why);
+    if (why) return false;
     onChange([...spells, { name, level }]);
     return true;
   };
@@ -1028,6 +1035,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
             <Select aria-label="Level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
               {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
             </Select>
+            {refused && <p role="alert" className={cn(PROSE, 'text-danger')}>{refused}</p>}
           </OwnEntry>
         </Ruled>
         </BlockRows>

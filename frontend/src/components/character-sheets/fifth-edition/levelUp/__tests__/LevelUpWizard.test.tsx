@@ -678,6 +678,8 @@ describe('replacing a spell at the level', () => {
     await toSpells(warlock());
     expect(await screen.findByRole('button', { name: 'Add Fireball' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Grave Whisper' })).toBeInTheDocument();
+    // Held for this class already: not offered again.
+    expect(screen.queryByRole('button', { name: 'Add Hex' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Shield' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add Counterspell' }));
     expect(screen.getByText('Hex → Counterspell')).toBeInTheDocument();
@@ -690,6 +692,11 @@ describe('replacing a spell at the level', () => {
     fireEvent.click(screen.getByRole('button', { name: /Write one in/ }));
     fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'fly' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('fly is chosen already.');
+    fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'hex' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Already on the sheet.');
     expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
     await nextUntil('Summary');
     api.getCharacter.mockResolvedValue({ character: { ...c, data: { ...c.data, spellcasting: { ...(c.data as FifthEditionCharacterData).spellcasting!, spells: [] } } } });
