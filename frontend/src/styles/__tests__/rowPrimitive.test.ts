@@ -40,8 +40,7 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
-  '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
-  '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
+  '/src/components/character/StepFrame.tsx': [1, 'the builder footer (step buttons), not a row'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
 };
 
@@ -56,7 +55,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'level-up choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],
-  '/src/components/character/builder/ui.tsx': [1, 'builder Segmented: Wave 3 (onto ChoiceSegments)'],
 };
 
 /** A sub-header spaced by hand (tone="sub"): its own bottom margin in numbers, a margin on what follows it, or its group's line at another distance than 16. */

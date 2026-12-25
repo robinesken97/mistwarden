@@ -77,7 +77,8 @@ const click = (el: HTMLElement) => userEvent.click(el);
 const goTo = (dialog: HTMLElement, step: string) => click(within(dialog).getByRole('button', { name: new RegExp(`^${step}( \\(done\\)| \\(skipped\\))?$`) }));
 const draft = (dialog: HTMLElement) => click(within(dialog).getByRole('button', { name: /draft/i }));
 const levelUpOnce = (dialog: HTMLElement) => click(within(dialog).getByRole('button', { name: /^Raise starting level$/i }));
-const own = (dialog: HTMLElement, noun: 'species' | 'class' | 'background') => click(within(dialog).getByRole('button', { name: new RegExp(`custom ${noun.slice(0, 5)}`, 'i') }));
+const own = (dialog: HTMLElement, noun: 'species' | 'class' | 'background') => click(within(dialog).getByRole('button', { name: new RegExp(`Add your own ${noun}`, 'i') }));
+const addOwn = (dialog: HTMLElement, noun: string) => click(within(dialog).getByRole('button', { name: noun }));
 const create = (dialog: HTMLElement) => click(within(dialog).getByRole('button', { name: /Create( character)?$/ }));
 const type = (dialog: HTMLElement, label: string | RegExp, text: string) => userEvent.type(within(dialog).getByLabelText(label), text);
 const pick = (dialog: HTMLElement, label: string, value: string) => chooseOption(within(dialog).getByLabelText(label), value);
@@ -95,7 +96,7 @@ describe('what the builder saves', () => {
     await goTo(dialog, 'Class');
     await click(within(dialog).getByText('Wizard'));
     for (let i = 0; i < 3; i += 1) await levelUpOnce(dialog);
-    pick(dialog, 'Arcane Tradition', 'School of Evocation');
+    pick(dialog, 'Subclass', 'School of Evocation');
     await goTo(dialog, 'Background');
     await click(within(dialog).getByText('Acolyte'));
     await goTo(dialog, 'Abilities');
@@ -111,16 +112,18 @@ describe('what the builder saves', () => {
     await click(within(dialog).getByRole('button', { name: 'Skill, tool or language' }));
     await type(dialog, 'Name', 'Calligrapher’s supplies');
     await click(within(dialog).getByRole('button', { name: 'Add' }));
-    const languages = within(dialog).getAllByRole('combobox').filter((s) => within(s.closest('label') ?? document.body).queryByText(/free ·/));
-    chooseOption(languages[0], 'Draconic');
-    chooseOption(languages[1], 'Dwarvish');
-    chooseOption(languages[2], 'Infernal');
+    const [first, second] = within(dialog).getAllByRole('combobox', { name: 'Free choice from Acolyte' });
+    chooseOption(first, 'Draconic');
+    chooseOption(second, 'Dwarvish');
+    chooseOption(within(dialog).getByRole('combobox', { name: 'Free choice from High Elf' }), 'Infernal');
     await goTo(dialog, 'Equipment');
     await click(within(dialog).getByRole('radio', { name: 'Dagger' }));
+    await addOwn(dialog, 'Item of your own');
     await type(dialog, 'Item of your own', 'Brass lantern{Enter}');
-    await click(within(dialog).getByRole('button', { name: 'More Brass lantern' }));
+    pick(dialog, 'Quantity of Brass lantern', '2');
     fireEvent.change(within(dialog).getByLabelText(/Gold pieces/), { target: { value: '22' } });
     await goTo(dialog, 'Spells');
+    await addOwn(dialog, 'Spell of your own');
     await type(dialog, 'Spell of your own', 'Kettle');
     pick(dialog, 'Spell level', '1');
     await type(dialog, 'Description (optional)', 'Boils water.');
@@ -132,7 +135,7 @@ describe('what the builder saves', () => {
     await type(dialog, 'Age', '120');
     await create(dialog);
     expect(await saved()).toMatchSnapshot();
-  });
+  }, 30_000); // one whole build through all eight steps
 
   it('a draft without a campaign, from a species and a class of the player’s own, by point buy', async () => {
     const dialog = open({ campaign: null });

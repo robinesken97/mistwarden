@@ -19,14 +19,14 @@ afterEach(cleanup);
 describe('the builder\'s improvements and the Feats rule', () => {
   it('offers a feat and an extra feat with the rule on', () => {
     render(<ImprovementsCard state={state} set={() => {}} numbers={numbers} prog={prog} feats={[]} />);
-    expect(screen.getByRole('radio', { name: 'Feat' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'A feat instead' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Extra feat/ })).toBeInTheDocument();
   });
 
   it('offers neither with the rule off', () => {
     render(<ImprovementsCard state={state} set={() => {}} numbers={numbers} prog={prog} feats={[]} featsAllowed={false} />);
-    expect(screen.getByRole('radio', { name: '+2 to one' })).toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: 'Feat' })).toBeNull();
+    expect(screen.getByRole('radio', { name: '+2 to one score' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'A feat instead' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Extra feat/ })).toBeNull();
   });
 });
