@@ -240,6 +240,9 @@
     "conditions 3083"
   ],
   "exhaustionLevel": 4,
+  "daysWithoutFood": 2.5,
+  "needsExhaustion": 3,
+  "lastTravelDay": "fixture-travel-day",
   "hitDice": [
     {
       "class": "class 3085",

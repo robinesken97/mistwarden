@@ -40,6 +40,9 @@ export const TeleportSchema = z.object({
 }).strict().refine((d) => new Set(d.takeAlong ?? []).size === (d.takeAlong ?? []).length, { error: 'Name each creature to take along once' });
 export type TeleportRequest = z.infer<typeof TeleportSchema>;
 
+/** `token.move.end` `drag`: the grappled creatures the moved token takes along (services/drag.ts). */
+export const DragSchema = z.array(id).min(1).max(TAKE_ALONG_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Name each creature to drag once' });
+
 /** The most feet one push or pull moves a token. */
 export const FORCED_MOVE_MAX_FT = 1000;
 

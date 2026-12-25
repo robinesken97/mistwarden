@@ -167,6 +167,13 @@ describe('check.roll and the light', () => {
     expect((await look(gm)).reasons).toEqual([]);
   });
 
+  it('finds a target in fog, or past it, not to be seen in bright light', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { globalIllumination: true } });
+    expect(await look(gm)).toEqual(plain);
+    await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'sphere', effect: 'heavilyObscured', element: 'none', anchorX: 325, anchorY: 225, sizeFt: 10, exact: true, angle: 0 } });
+    expect((await look(gm)).reasons).toEqual(['Darkness']);
+  });
+
   it('gives a DM\'s creature the darkvision of its stat block, though its token carries none', async () => {
     await place(brann(), goblin(6, { statBlock: { senses: 'darkvision 60 ft., passive Perception 9', abilities: { wis: 8 } } }));
     expect(await look(gm, { tokenId: 'goblin', targetTokenId: 'brann' })).toMatchObject({ expression: '2d20kl1-1', reasons: ['Dim light'] });

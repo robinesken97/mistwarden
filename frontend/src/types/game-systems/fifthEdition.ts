@@ -489,6 +489,12 @@ export interface FifthEditionCharacterData extends SheetChrome {
   conditions?: string[];
   /** Exhaustion 0-6; six cumulative levels, not a yes/no condition. */
   exhaustionLevel?: number;
+  /** Days without food, in halves; absent is 0. */
+  daysWithoutFood?: number;
+  /** How many of the present exhaustion levels come from hunger or thirst: a long rest does not go below them. Where it is above `exhaustionLevel`, that counts. */
+  needsExhaustion?: number;
+  /** The id of the last day of travel applied to this sheet. */
+  lastTravelDay?: string;
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */

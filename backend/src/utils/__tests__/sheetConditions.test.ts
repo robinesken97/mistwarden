@@ -51,6 +51,8 @@ describe('a 5E sheet', () => {
   it('marks Exhausted as level 1, keeps a level it has, and clears it when taken off', () => {
     expect(sheetWithConditions('FIFTH_EDITION', { exhaustionLevel: 0 }, ['Exhausted']).exhaustionLevel).toBe(1);
     expect(sheetWithConditions('FIFTH_EDITION', { exhaustionLevel: 3 }, ['Exhausted']).exhaustionLevel).toBe(3);
+    // The levels hunger gave go with the level.
+    expect(sheetWithConditions('FIFTH_EDITION', { exhaustionLevel: 3, needsExhaustion: 2 }, [])).toMatchObject({ exhaustionLevel: 0, needsExhaustion: 0 });
     const cleared = sheetWithConditions('FIFTH_EDITION', { conditions: ['exhausted'], exhaustionLevel: 3 }, []);
     expect(cleared).toEqual({ conditions: [], exhaustionLevel: 0 });
   });

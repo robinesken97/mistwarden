@@ -54,10 +54,10 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
     }
   }
 
-  /** ECONOMY.USE — take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); Help may name the enemy and the ally who attacks it, or the ally it helps (`help`, `targetTokenId`, `allyTokenId`); answered with the new economy. */
+  /** ECONOMY.USE — take a standard action for a token in the fight, stand it up from prone, or free its action again (`actionSurge`) (validators/economy.ts EconomyUseSchema); Help may name the enemy and the ally who attacks it, or the ally it helps (`help`, `targetTokenId`, `allyTokenId`); answered with the new economy. */
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
-  /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), the kind of move (walk, climb, swim, fly, burrow), or (the GM) mark it surprised (EconomySetSchema); answered with the new economy, and after an `undo` of a move that cost ki with `ki: true`. */
+  /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), the kind of move (walk, climb, swim, fly, burrow), give back what an attack or cast took (`undo` with its event's id), or (the GM) mark it surprised (EconomySetSchema); answered with the new economy, and after an `undo` of a move that cost ki with `ki: true`. */
   socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, async (d) => {
     const done = await setEconomy(io, actor(), d);
     // A reaction marked used by hand leaves no card open for it: once the creature's turn begins a late card would be a second one in the same cycle (a late card has its own, earlier reaction).
