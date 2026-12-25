@@ -3180,7 +3180,7 @@ describe('the night picture', () => {
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('button', { name: 'Save' })); });
     const asked = screen.getByRole('dialog', { name: "Overwrite the map's picture?" });
-    expect(within(asked).getByText('Map B uses the same picture and will change too.')).toBeInTheDocument();
+    expect(asked).toHaveTextContent(/Also changes1.*Map B/);
     await act(async () => { fireEvent.click(within(asked).getByRole('button', { name: 'Save over it' })); });
     await waitFor(() => expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-b', { imageUrl: `/api/assets/maps/night-${mapCount}?v=1` }));
     expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` });
@@ -3329,7 +3329,7 @@ describe('the question before Save', () => {
     ];
     await paintedOn(map);
     await act(async () => { fireEvent.click(panelSave()); });
-    expect(within(asked()!).getByText('Crypt by night uses the same picture and will change too.')).toBeInTheDocument();
+    expect(asked()).toHaveTextContent(/Also changes1.*Crypt by night/);
     await act(async () => { fireEvent.click(within(asked()!).getByRole('button', { name: 'Save over it' })); });
     await waitFor(() => expect(usePaintStore.getState().unsaved).toBe(false));
     const address = `/api/assets/maps/drawn-${mapCount}?v=1`;
