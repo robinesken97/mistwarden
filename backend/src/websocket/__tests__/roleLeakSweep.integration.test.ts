@@ -1996,10 +1996,14 @@ describe('two characters with the same axe, one cursed', () => {
   const plain = (owner: Owner, value: unknown) => JSON.stringify(value)
     .replaceAll(OWNERS[owner](), 'CHARACTER').replaceAll(ids[owner], 'OWNER').replaceAll(`Sweep ${owner}`, 'NAME')
     .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'TIME');
-  /** What an owner was sent from `start` on, in order. The initiative order holds everybody's creature, so only that it came. */
-  const sentSince = (owner: Owner, start: number) => heard[owner].slice(start)
-    .filter(([event, payload]) => !event.startsWith('ack:') && !/barrier/.test(JSON.stringify(payload) ?? ''))
-    .map(([event, payload]) => (event === 'initiative.state' ? [event] : [event, payload]));
+  /**
+   * What an owner was sent from `start` on, in order. The initiative order holds everybody's creature, so only that it came:
+   * how often is a matter of time, as a send that a newer one overtakes is dropped (sendInitiativeState).
+   */
+  const sentSince = (owner: Owner, start: number) => {
+    const sent = heard[owner].slice(start).filter(([event, payload]) => !event.startsWith('ack:') && !/barrier/.test(JSON.stringify(payload) ?? ''));
+    return [...sent.filter(([event]) => event !== 'initiative.state'), ...(sent.some(([event]) => event === 'initiative.state') ? [['initiative.state']] : [])];
+  };
 
   beforeAll(async () => {
     for (const who of WHO) {
