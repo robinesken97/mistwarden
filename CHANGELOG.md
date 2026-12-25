@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (a creature's traits count on their own)
-- Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, Pack Tactics its advantage on an attack beside an able ally, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
+- Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
 
 ### Changed (Session, Notes and leaving a campaign)
 - **Notes** has two tabs, **My notes** and, for everyone, **Sessions** with the recaps of past sessions. The **Session** tab is the DM's: the session with Start, Pause, Resume and End, and the time of day, which everyone sees in the top bar. **Leave campaign** is in the **⋯** menu and in Campaign info.

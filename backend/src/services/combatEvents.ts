@@ -132,7 +132,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
 import { sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
-import { bestSaveAbility, rollRowSave, saveTags } from './effectClock';
+import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
@@ -1008,7 +1008,8 @@ async function resolveAttack(
  * An attack's d20 with the advantage of the actor's stat block traits (Pack Tactics; its form's in a form, as evadesSave
  * reads them), or null where they change nothing: with `conditionsOnRolls` not auto, a d20 the asker `settled` or that has
  * advantage already, a target attacks have no advantage on (Elusive). The allies are those the asker is sent, a player's
- * own answer telling them of no other; an ally's sheet says whether it is down or incapacitated where it has one.
+ * own answer telling them of no other, and for a GM's attack on a player's creature those that player is sent (seenBy: not
+ * one obscured or out of their sight), as a hidden one never counts by itself; an ally's sheet says whether it is down or incapacitated where it has one.
  */
 async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequest, actorSheet: { data: unknown } | null): Promise<{ expression: string; traits: string[] } | null> {
   const { actor, table, seen } = asked;
@@ -1018,7 +1019,9 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   const block = actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor.statBlock;
   if (!traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack')) return null;
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] };
-  const sent = table.tokens.filter((t) => !seen || seen.tokenIds.has(t.id));
+  const player = seen ? null : await playerController(campaignId, token.controlledBy ?? null);
+  const shownTo = seen ?? (player && (await seenBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId));
+  const sent = table.tokens.filter((t) => !shownTo || t.id === token.id || shownTo.tokenIds.has(t.id));
   const tokens = await Promise.all(sent.map(async (t) => {
     // The GM's own attack counts DM-only conditions too, as autoCritOf does.
     const told = seen ? t : { ...t, hiddenConditions: [] };
@@ -1151,6 +1154,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   });
   delete target.pending;
   if (saved?.traits?.length) target.byTraits = saved.traits;
+  if (saved?.traitsNotRolled?.length) target.traitsNotRolled = saved.traitsNotRolled;
   if (!saved) {
     target.outcome = null;
   } else {

@@ -212,6 +212,8 @@ export interface CombatTarget {
    * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude).
    */
   byTraits?: string[];
+  /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
+  traitsNotRolled?: string[];
 }
 
 /** The `reason` of a critical hit the request asked for and the server did not find. */

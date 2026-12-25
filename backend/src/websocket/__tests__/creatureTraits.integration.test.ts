@@ -125,6 +125,18 @@ describe('Magic Resistance', () => {
     expect(await d20Of(event.id, 'save')).toMatch(/^1d20/);
   });
 
+  it('is said not to have been rolled where the player enters a d20 from the table, to the GM alone', async () => {
+    await automation({ dice: 'table' });
+    await place({ mage: { controlledBy: aliceId } });
+    const { eventId } = await ask('combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['mage'], ability: 'dex', dc: 15, spell: { name: 'Fireball', slotLevel: 3 } });
+    expect(await ask('combat.save', { eventId, tokenId: 'mage', choice: 'face', face: 9 }, alice)).toMatchObject({ ok: true });
+    const [target] = (await eventAt(eventId!, 'applied')).targets;
+    expect(target).toMatchObject({ roll: { total: 9 }, traitsNotRolled: ['Magic Resistance'] });
+    expect(target.byTraits).toBeUndefined();
+    await until(() => heard.alice.some(([e, p]) => e === 'combat.event' && (p as CombatEvent).id === eventId && (p as CombatEvent).stage === 'applied'), 'the player\'s copy');
+    expect(JSON.stringify(heard.alice)).not.toMatch(/traitsNotRolled|Magic Resistance/);
+  });
+
   it('counts once beside an effect of its name, and weighs in the best ability', async () => {
     const row = { targetCharacterId: null, targetTokenId: 'mage' };
     await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'mage', appliedById: gmId, effect: toJson({ name: 'Magic Resistance', source: { kind: 'manual', name: 'Magic Resistance' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsMagic'] }] }) } });
@@ -163,6 +175,29 @@ describe('Pack Tactics', () => {
   ])('gives none with the ally %s', async (_name, packmate) => {
     await place({ packmate });
     expect((await bite()).d20).toBe('1d20');
+  });
+
+  describe('on a player\'s creature, by the DM', () => {
+    const lit = (globalIllumination: boolean) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination } });
+    afterEach(() => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, globalIllumination: false } }));
+
+    it('does not count an ally obscured to that player', async () => {
+      await place({ prey: { controlledBy: aliceId } });
+      expect((await bite()).d20).toBe('2d20kh1');
+      await place({ prey: { controlledBy: aliceId }, packmate: { obscured: true } });
+      expect((await bite()).d20).toBe('1d20');
+      // No player to tell: the DM's own creatures.
+      await place({ packmate: { obscured: true } });
+      expect((await bite()).d20).toBe('2d20kh1');
+    });
+
+    it('does not count an ally that player does not see in the dark', async () => {
+      await place({ prey: { controlledBy: aliceId } });
+      await lit(true);
+      expect((await bite()).d20).toBe('2d20kh1');
+      await lit(false);
+      expect((await bite()).d20).toBe('1d20');
+    });
   });
 
   it('cancels a disadvantage, and leaves an advantage and a settled roll as sent', async () => {
