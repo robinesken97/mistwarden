@@ -4,8 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (rolls typed by hand)
+- Where the campaign rolls its dice at the table, the server takes the total of a saving throw a spell or feature asks for, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice. The log says that it was typed. The fields show with the sheet's switch for real dice.
+
 ### Fixed (asked once, told only what changed)
-- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After ten minutes, when the server no longer knows the first use, it counts as a new one.
+- A use sent again after a lost answer says that the earlier one counted ("Your earlier use counted: 9 left."), and the next press is a new use.
+- With Action Surge's action still free, a net thrown after another weapon takes that action and is no longer refused.
+- When the turn passes from one hidden creature to another, players are no longer sent anything of it.
+- A healer's kit, an antitoxin, a poison or a book used again after no answer came gives the first answer and takes no second piece, also after the tab was changed. The same holds for features that heal. After nine minutes, a minute before the server forgets the first use, it counts as a new one.
 - A net thrown after another weapon in the same Attack action is no longer taken silently: a player is asked, the DM is told.
 - A healer's kit can be used on any creature the player is sent, also one shown as unknown.
 - The turn order is sent to a player only when their own view of it changed.

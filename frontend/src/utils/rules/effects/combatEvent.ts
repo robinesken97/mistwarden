@@ -665,13 +665,15 @@ export interface CombatArea {
 
 /**
  * A pending save answered (`combat.save`): by its creature's controller or the GM. `roll`: the server rolls it with the
- * creature's bonus; `face`: the d20 the player rolled at the table (1 to 20), the server adds the bonus; `fail`: the
- * creature lets it fail. `ability`: where the save offers a choice (`CombatSavePrompt.abilities`), the one picked,
+ * creature's bonus; `face`: the d20 the player rolled at the table (1 to 20), the server adds the bonus; `typed`:
+ * the whole total they rolled there (-20 to 99), and that the d20 showed a 1 or a 20 where they say so; `fail`: the creature
+ * lets it fail. `ability`: where the save offers a choice (`CombatSavePrompt.abilities`), the one picked,
  * refused unless offered; without one the server takes the best bonus.
  */
 export type CombatSaveAnswer =
   | { eventId: string; tokenId: string; choice: 'roll'; ability?: AbilityKey }
   | { eventId: string; tokenId: string; choice: 'face'; face: number; ability?: AbilityKey }
+  | { eventId: string; tokenId: string; choice: 'typed'; total: number; natural?: 1 | 20; ability?: AbilityKey }
   | { eventId: string; tokenId: string; choice: 'fail' };
 
 /** Extra dice added to a hit's damage: `expression` without a sign in front, `type` null for the weapon's own (the first part's). */

@@ -62,6 +62,12 @@ describe('the Attack action', () => {
     expect(run([attack(1), net()]).problems).toEqual([[], ['The attacks of this turn are used']]);
     const surged = surge(run([attack(2), attack(2)]).economy) as TurnEconomy;
     expect(run([net()], surged).problems).toEqual([[]]);
+    // One of two made, then Action Surge: the net takes the free action whole, and the other weapon's second attack is still there.
+    const half = surge(run([attack(2)]).economy) as TurnEconomy;
+    const thrown = takeTurn(half, 'net', net());
+    expect(thrown).toMatchObject({ problems: [], economy: { action: true, attacks: { left: 1, of: 2 } } });
+    expect(giveBack(thrown.economy, 'net')).toMatchObject({ action: false, attacks: { left: 1, of: 2 } });
+    expect(run([net(), attack(2), attack(2)], half).problems).toEqual([[], [], ['The attacks of this turn are used']]);
   });
 
   it('comes a second time with Action Surge, and what the first has left stays', () => {

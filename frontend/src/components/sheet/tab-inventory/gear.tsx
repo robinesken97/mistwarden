@@ -13,7 +13,7 @@ import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
-import { sending } from '@/components/sheet/target/keptIds';
+import { EARLIER_COUNTED, sending } from '@/components/sheet/target/keptIds';
 import { useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
@@ -70,7 +70,8 @@ export function useTableItems(socket: typeof socketClient | undefined, character
       kept.answered({ lost: !answer.ok && answer.local, taken: answer.ok });
       if (!answer.ok) { refused(sentence(answer.error)); return; }
       done = true;
-      if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
+      if (answer.repeated) showToast(`${EARLIER_COUNTED}: ${answer.left} left.`, 'success');
+      else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
       if (answer.warning) showToast(sentence(answer.warning), 'warning');
     });
     return done;

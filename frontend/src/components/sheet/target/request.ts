@@ -31,7 +31,7 @@ import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/ef
 import { noDamageOnCast } from '@/utils/spellDice';
 import { spellRangeKind } from '@/utils/spells';
 import { isDown } from '@/utils/rules/targetContext';
-import { sending } from './keptIds';
+import { EARLIER_COUNTED, sending } from './keptIds';
 import { actionArea } from './reach';
 
 /** The most targets a request names (backend validators/effects.ts EFFECT_TARGETS_MAX). */
@@ -376,7 +376,7 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     kept.answered({ taken: sent.ok });
     if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
     after?.(built, sent.eventIds);
-    const said = [sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
+    const said = [first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };
   };
 }

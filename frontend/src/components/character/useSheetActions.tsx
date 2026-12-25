@@ -635,7 +635,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
   };
 
-  const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload, sheet: sheetNow, onRoll, filed: rollName === undefined ? undefined : { characterName: rollName, ...rollContext } });
+  const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload, sheet: sheetNow, onRoll, atTable: campaign?.automation?.dice === 'table', filed: rollName === undefined ? undefined : { characterName: rollName, ...rollContext } });
 
   const live: SheetLive | undefined = canEdit ? {
     featurePools: { ...featurePools, shape: sheetForm.shape },
