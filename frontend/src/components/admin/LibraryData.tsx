@@ -26,7 +26,8 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { cn } from '@/utils/cn';
 import { downloadTextFile } from '@/utils/download';
 import { apiErrorMessage } from '@/utils/errors';
-import { MORE_SLOT, shortDay } from './adminShared';
+import { importedDay } from './adminLibrary';
+import { MORE_SLOT } from './adminShared';
 
 /** Both are read again with the tab's lists (AdminLibraryTab LIBRARY_QUERIES). */
 const ENCOUNTER = ['admin-encounter-table'] as const;
@@ -382,9 +383,9 @@ export default function LibraryData({ tables, onTables }: { tables?: number; onT
 
   return (
     <RowGroup title="Tables and rules" icon={Library} headAs="h2" note={`JSON files with what your own books bring beside their entries: the numbers a ${DM} rates encounters by, tables to roll on and what features do on a sheet.`} {...handlers}>
-      {row('encounter', 'Encounter budget', state(encounter, has ? `Stored ${shortDay(encounter.data!.updatedAt!)}.` : 'None stored.'), Swords, has)}
-      {row('tables', 'Roll tables', tables === undefined ? 'By book.' : `${tables} stored.`, Dices)}
-      {row('mappings', 'Feature rules', state(mappings, `${count} stored.`), FileJson, count > 0)}
+      {row('encounter', 'Encounter budget', state(encounter, has ? `Stored ${importedDay(encounter.data!.updatedAt!)}` : 'None stored'), Swords, has)}
+      {row('tables', 'Roll tables', tables === undefined ? 'By book' : `${tables} stored`, Dices)}
+      {row('mappings', 'Feature rules', state(mappings, `${count} stored`), FileJson, count > 0)}
 
       {menu && (
         <ScenesMenu

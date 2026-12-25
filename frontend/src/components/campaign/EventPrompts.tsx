@@ -31,6 +31,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import type { Ability } from '@/utils/levelUp';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { FIELD_BOX, SELECT_BOX } from './npcEditor/shared';
 
 const WHEN: Record<PromptWhen, { label: string; icon: LucideIcon }> = {
   half: { label: 'Half hit points', icon: HeartCrack },
@@ -231,18 +232,18 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
         <ListScroll>
           <BlockStack>
           <Field label="Name" required hint="Shown on the card.">
-            {(control) => <Input {...control} data-autofocus={rule ? undefined : ''} className="min-h-11 text-base" value={draft.label} maxLength={LIMITS.label} onChange={(e) => set({ label: e.target.value })} />}
+            {(control) => <Input {...control} data-autofocus={rule ? undefined : ''} className={FIELD_BOX} value={draft.label} maxLength={LIMITS.label} onChange={(e) => set({ label: e.target.value })} />}
           </Field>
           <Field label="When">
             {(control) => (
-              <Select {...control} value={draft.when} onChange={(e) => set({ when: e.target.value as PromptWhen })}>
+              <Select {...control} className={SELECT_BOX} value={draft.when} onChange={(e) => set({ when: e.target.value as PromptWhen })}>
                 {WHEN_ORDER.map((when) => <option key={when} value={when}>{WHEN[when].label}</option>)}
               </Select>
             )}
           </Field>
           {draft.when === 'bigHit' && (
             <Field label="Least damage" required hint="From one hit." error={draft.amount !== '' && badAmount ? `A whole number from 1 to ${LIMITS.amount}.` : null}>
-              {(control) => <Input {...control} inputMode="numeric" className="min-h-11 text-base" value={draft.amount} maxLength={4} onChange={(e) => set({ amount: e.target.value })} />}
+              {(control) => <Input {...control} inputMode="numeric" className={FIELD_BOX} value={draft.amount} maxLength={4} onChange={(e) => set({ amount: e.target.value })} />}
             </Field>
           )}
           <Block>
@@ -251,7 +252,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
           {(saves || draft.ability !== '') && (
             <Field label="Saving throw" hint="Named on the card for you to ask for.">
               {(control) => (
-                <Select {...control} value={draft.ability} onChange={(e) => set({ ability: e.target.value as AbilityKey | '' })}>
+                <Select {...control} className={SELECT_BOX} value={draft.ability} onChange={(e) => set({ ability: e.target.value as AbilityKey | '' })}>
                   <option value="">None</option>
                   {ABILITY_KEYS.map((a) => <option key={a} value={a}>{ABILITY_LABELS[a]}</option>)}
                 </Select>
@@ -260,13 +261,13 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
           )}
           {draft.ability !== '' && (
             <Field label="DC" hint="Left empty, you name it at the table." error={badDc ? `A whole number from 1 to ${LIMITS.dc}.` : null}>
-              {(control) => <Input {...control} inputMode="numeric" className="min-h-11 text-base" value={draft.dc} maxLength={2} onChange={(e) => set({ dc: e.target.value })} />}
+              {(control) => <Input {...control} inputMode="numeric" className={FIELD_BOX} value={draft.dc} maxLength={2} onChange={(e) => set({ dc: e.target.value })} />}
             </Field>
           )}
           {(choices.length > 0 || unlisted || tables.isError) && (
             <Field label="Random table" hint="Named on the card for you to roll." error={tables.isError ? 'The random tables could not be loaded.' : null}>
               {(control) => (
-                <Select {...control} value={draft.tableId} onChange={(e) => set({ tableId: e.target.value })}>
+                <Select {...control} className={SELECT_BOX} value={draft.tableId} onChange={(e) => set({ tableId: e.target.value })}>
                   <option value="">None</option>
                   {unlisted && <option value={draft.tableId}>The table chosen before</option>}
                   {choices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -275,7 +276,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
             </Field>
           )}
           <Field label="Note">
-            {(control) => <Textarea {...control} rows={3} className="text-base" value={draft.note} maxLength={LIMITS.note} onChange={(e) => set({ note: e.target.value })} />}
+            {(control) => <Textarea {...control} rows={3} className={cn(FIELD_BOX, 'h-auto! py-2.5')} value={draft.note} maxLength={LIMITS.note} onChange={(e) => set({ note: e.target.value })} />}
           </Field>
           {/* At the form's end: a third button in the foot stacks all three on a phone. */}
           {rule && <Button variant="soft" className="h-11 w-full text-danger-ink!" icon={Trash2} onClick={() => setAsking('remove')} disabled={busy}>Remove</Button>}
