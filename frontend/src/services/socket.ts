@@ -94,7 +94,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a

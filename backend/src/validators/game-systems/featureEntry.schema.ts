@@ -25,11 +25,12 @@ import {
   RIDER_BONUS_MIN_MAX,
   RIDER_DICE_MAX,
   RIDER_DIE_SIDES,
+  dieRollsNone,
   isStateWhen,
   type RerollRollKind,
 } from '../../utils/rules/fifthEdition';
 import { featureEffectFields } from '../effects';
-import { DAMAGE_TYPES, SHEET_TAGS, type StateTag } from '../../utils/rules/effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS, WEAPON_MARKS, type StateTag } from '../../utils/rules/effects/model';
 
 /**
  * Accepts either shape.
@@ -108,18 +109,23 @@ export const rerollRuleSchema = z
  * A feature's dice action (rules/fifthEdition.ts DieAction): a die added to or taken off a roll, or a d20 that counts as 20.
  * A die for add and reduce, an own check or save for set20, an own d20 test for reroll.
  */
-export const dieActionSchema = z
+const oneDieAction = z
   .object({
-    do: z.enum(['add', 'reduce', 'set20', 'reroll']),
+    do: z.enum(['add', 'reduce', 'set20', 'reroll', 'hit']),
     on: rollKinds,
     die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]).optional(),
     whose: z.enum(['own', 'other']),
     from: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX).optional(),
     amount: whole(1, FEATURE_POOL_MAX).optional(),
   })
-  .strict()
-  .refine((a) => (a.do === 'set20' || a.do === 'reroll' ? a.die === undefined && a.whose === 'own' && a.on.every((k) => (a.do === 'set20' ? k === 'check' || k === 'save' : k !== 'damage')) : a.die !== undefined), {
-    message: 'An add or reduce rolls a die; set20 is for your own checks and saves, reroll for your own d20 tests, and neither rolls a die',
+  .strict();
+const orDieAction = z.object({ do: z.enum(['set20', 'reroll', 'hit']), on: rollKinds, whose: z.literal('own') }).strict();
+const soundDieAction = (a: z.infer<typeof oneDieAction>): boolean => (dieRollsNone(a.do)
+  ? a.die === undefined && a.whose === 'own' && a.on.every((k) => (a.do === 'hit' ? k === 'attack' : a.do === 'set20' ? k === 'check' || k === 'save' : k !== 'damage'))
+  : a.die !== undefined);
+export const dieActionSchema = oneDieAction.extend({ or: orDieAction.optional() })
+  .refine((a) => soundDieAction(a) && (!a.or || soundDieAction(a.or)), {
+    message: 'An add or reduce rolls a die; set20 is for your own checks and saves, reroll for your own d20 tests, hit for your own attacks, and none of these rolls a die',
   });
 
 const riderSidesFormula = levelFormulaSchema.refine((f) => !!f.steps && f.steps.every((s) => RIDER_DIE_SIDES.includes(s.value)), {
@@ -150,6 +156,8 @@ export const damageRiderSchema = z
     oneHit: z.literal(true).optional(),
     // The sheet tags and states (`state:<key>`) it holds under (Rage: no heavy armor), and whether it is on from the start (Improved Divine Smite).
     when: z.array(z.union([z.enum(SHEET_TAGS), stateWhen])).min(1).max(SHEET_TAGS.length).optional(),
+    // Only on the weapon marked so (Lifedrinker).
+    onWeapon: z.enum(WEAPON_MARKS).optional(),
     always: z.literal(true).optional(),
   })
   .refine((r) => !r.always || (r.slot === undefined && r.oncePer === undefined), { message: 'A rider that is always on spends no slot and is not once a turn' })

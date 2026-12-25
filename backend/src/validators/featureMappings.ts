@@ -82,9 +82,14 @@ export const featureMappingSchema = z.object({
   alwaysSpells: z.array(z.object({
     level: z.number().int().min(1).max(20),
     spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
-  }).strict()).min(1).max(20).optional(),
+    // Only while the feature's own choice has this option picked, and the spells' level where the library does not say it.
+    option: choiceName.optional(),
+    spellLevel: z.number().int().min(0).max(9).optional(),
+  }).strict()).min(1).max(80).optional(),
   listSpells: listSpellsSchema.optional(),
   choice: featureChoiceSchema.optional(),
+  // A line for the sheet with its number worked out, `{n}` in its place (srdFeatures.ts).
+  note: z.object({ text: z.string().trim().min(1).max(300), amount: formulaSchema.optional() }).strict().optional(),
   // Mistwarden (2026-12-18): a transforming feature's limits by class level (srdFeatures.ts TransformLimits), so an instance's feature can widen them.
   transform: z.object({
     class: z.string().trim().min(1).max(60),

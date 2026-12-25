@@ -59,7 +59,16 @@ interface Props {
 }
 
 const ICON = 'size-3.5';
-const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
+export const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
+
+/** The head's first facts: AC and each speed. */
+export const acAndSpeedFacts = (statBlock: NpcStatBlock): HeadFact[] => [
+  { id: 'ac', figure: statBlock.ac, word: 'AC', icon: <Shield className={ICON} aria-hidden="true" /> },
+  ...speedFacts(statBlock.speed).map(({ kind, word, feet }) => ({
+    id: kind, figure: feet, word,
+    icon: kind === 'walk' || kind === 'burrow' ? <Footprints className={ICON} aria-hidden="true" /> : <ActionIcon name={kind} size={16} className="shrink-0" />,
+  })),
+];
 
 /** This creature's turn line while a fight runs, and what a press on a field offers. */
 function CreatureTurn({ token }: { token: Token }) {
@@ -113,13 +122,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const name = tokenDisplayName(token);
   const id = `creature-${token.id}`;
   const bonus = initiativeBonus(statBlock);
-  const facts: HeadFact[] = [
-    { id: 'ac', figure: statBlock.ac, word: 'AC', icon: <Shield className={ICON} aria-hidden="true" /> },
-    ...speedFacts(statBlock.speed).map(({ kind, word, feet }) => ({
-      id: kind, figure: feet, word,
-      icon: kind === 'walk' || kind === 'burrow' ? <Footprints className={ICON} aria-hidden="true" /> : <ActionIcon name={kind} size={16} className="shrink-0" />,
-    })),
-  ];
+  const facts = acAndSpeedFacts(statBlock);
   const rolled = combatant?.initiative;
   facts.push({
     id: 'init', figure: rolled ?? formatModifier(bonus), word: facts.length > 2 ? 'Init.' : 'Initiative', icon: <Zap className={ICON} aria-hidden="true" />,

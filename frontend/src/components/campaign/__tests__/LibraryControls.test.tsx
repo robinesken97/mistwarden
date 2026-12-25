@@ -55,18 +55,18 @@ describe('LibrarySearchRow', () => {
 });
 
 describe('LibraryFilterRow and FilterSelect', () => {
-  it('draws a hairline between two filters and a full one under the row, and none for a filter that is not there', () => {
-    const { container } = render(
-      <LibraryFilterRow>
-        {false}
-        <FilterSelect short="CR" widest={['CR 30']} aria-label="Challenge rating"><option>All CRs</option></FilterSelect>
-        <FilterSelect short="Type" widest={['Type']} aria-label="Type"><option>All types</option></FilterSelect>
-        <FilterSelect short="Source" widest={['Source 20']} aria-label="Source"><option>All sources</option></FilterSelect>
-      </LibraryFilterRow>,
-    );
-    expect(container.firstElementChild).toHaveClass('border-b', 'px-4', 'py-1');
-    const row = screen.getByRole('group', { name: 'Filters' });
-    expect(Array.from(row.children, (e) => e.className)).toEqual(['library-filter', 'library-filters-line', 'library-filter', 'library-filters-line', 'library-filter']);
+  it('draws the panel\'s filters as one track, and hairlines between them only inside a picker', () => {
+    const filters = () => [
+      <FilterSelect key="t" short="Type" widest={['Type']} aria-label="Type"><option>All types</option></FilterSelect>,
+      <FilterSelect key="s" short="Source" widest={['Source 20']} aria-label="Source"><option>All sources</option></FilterSelect>,
+    ];
+    const classes = () => Array.from(screen.getByRole('group', { name: 'Filters' }).children, (e) => e.className);
+    const { unmount } = render(<LibraryFilterRow>{false}{filters()}</LibraryFilterRow>);
+    expect(screen.getByRole('group', { name: 'Filters' })).toHaveClass('library-filter-track');
+    expect(classes()).toEqual(['library-filter', 'library-filter']);
+    unmount();
+    render(<LibraryFilterRow inline>{false}{filters()}</LibraryFilterRow>);
+    expect(classes()).toEqual(['library-filter', 'library-filters-line', 'library-filter']);
   });
 
   it('holds its slot open for every long word, chosen or not, without a second copy of it or a tooltip in the page', () => {

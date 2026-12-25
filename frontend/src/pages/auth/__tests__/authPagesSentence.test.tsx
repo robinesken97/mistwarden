@@ -114,8 +114,8 @@ describe('the two-factor code page', () => {
     mockUseAuth.mockReturnValue(authState({ mfaPending: true, verifyMFA }));
     render(<MemoryRouter><MFAVerifyPage /></MemoryRouter>);
 
-    fireEvent.change(screen.getByLabelText('Authentication Code'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify Code' }));
+    fireEvent.change(screen.getByLabelText('Authentication code'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
 
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(screen.queryByText(label)).not.toBeInTheDocument();
@@ -127,8 +127,8 @@ describe('the two-factor code page', () => {
     render(<MemoryRouter><MFAVerifyPage /></MemoryRouter>);
 
     fireEvent.click(screen.getByRole('button', { name: /use a backup code/i }));
-    fireEvent.change(screen.getByLabelText('Backup Code'), { target: { value: 'ABCD2345' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify Backup Code' }));
+    fireEvent.change(screen.getByLabelText('Backup code'), { target: { value: 'ABCD2345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify backup code' }));
 
     expect(await screen.findByText('Invalid backup code. Please try again.')).toBeInTheDocument();
     expect(screen.queryByText('Invalid Code')).not.toBeInTheDocument();

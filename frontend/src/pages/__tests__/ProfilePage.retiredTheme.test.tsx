@@ -51,7 +51,8 @@ describe('a retired theme on the Profile page', () => {
 
   it('sends that theme with a new font', async () => {
     render(<MemoryRouter><ProfilePage /></MemoryRouter>);
-    fireEvent.click((await screen.findByText('Medieval (MedievalSharp + Merriweather)')).closest('button')!);
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Font family' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Medieval (MedievalSharp + Merriweather)' }));
     await waitFor(() => expect(api.updateUserPreferences).toHaveBeenCalledTimes(1));
     expect(api.updateUserPreferences.mock.calls[0][1]).toMatchObject({ themeId: 'slate-modern', fontId: 'medieval' });
   });

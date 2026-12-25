@@ -93,7 +93,7 @@ describe('the Crop Avatar window', () => {
   it('is a dialog named Crop Avatar that takes the focus, and Escape closes it', async () => {
     await openCrop();
 
-    const dialog = screen.getByRole('dialog', { name: 'Crop Avatar' });
+    const dialog = screen.getByRole('dialog', { name: 'Crop avatar' });
     await waitForDialogFocus(dialog);
     // The keys reach the picture: a screen reader names it and passes them on.
     expect(screen.getByRole('application', { name: 'Picture to crop' })).toHaveFocus();
@@ -156,7 +156,7 @@ describe('the Crop Avatar window', () => {
     finger.move(canvas, { clientX: 60, clientY: 100 });
     finger.up(canvas, { clientX: 60, clientY: 100 });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Apply & Upload' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply and upload' }));
 
     const saved = [...drawing.recorded.entries()].find(([c]) => c !== canvas && c.width === 512);
     const draw = saved?.[1].find((call) => call.method === 'drawImage');
@@ -193,8 +193,8 @@ describe('the Crop Avatar window on a small screen', () => {
   /** The dialog, its header, the close button, the picture and the row of buttons. */
   async function parts() {
     await openCrop();
-    const dialog = screen.getByRole('dialog', { name: 'Crop Avatar' });
-    const heading = screen.getByRole('heading', { name: 'Crop Avatar' });
+    const dialog = screen.getByRole('dialog', { name: 'Crop avatar' });
+    const heading = screen.getByRole('heading', { name: 'Crop avatar' });
     return {
       dialog: dialog.className,
       header: heading.closest('div.flex')?.parentElement?.parentElement?.className ?? '',

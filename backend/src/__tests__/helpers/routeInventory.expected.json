@@ -1513,6 +1513,27 @@
     },
     {
       "method": "GET",
+      "path": "/api/campaigns/:campaignId/event-prompts",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/event-prompts",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/playlists",
       "handlers": [
         "requireAuth",
@@ -3210,6 +3231,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/travel",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns",
       "route": false
     },
     {

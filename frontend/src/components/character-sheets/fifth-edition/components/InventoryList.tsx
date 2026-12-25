@@ -21,6 +21,7 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { ArrowDownWideNarrow, Backpack, Check, Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
+import { carriedWeight } from '@/utils/rules/tableRules';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { inventoryParts, libraryChanged, noSemicolons } from '@/utils/libraryRows';
 import { carriedSymbol, itemDisplayName, itemKindWord, spellSymbol } from '@/utils/libraryRowContent';
@@ -47,6 +48,8 @@ import { SHEET_CHIP, SHEET_FIELD, CAP, OUT_OF_USE } from '../sheetStyle';
 import { SheetHead } from './SheetHead';
 import { wholeNumber } from './LivePanels';
 import type { SheetLive } from '../sheetLive';
+import type { WeaponMark } from '@/utils/rules/effects/model';
+import { libraryWeaponStats, rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 
 interface InventoryListProps {
   inventory?: InventoryItem[];
@@ -55,6 +58,8 @@ interface InventoryListProps {
   strengthScore?: number;
   /** The carried weight and what the character can carry; off (a campaign that does not track encumbrance), neither is shown. */
   showWeight?: boolean;
+  /** The coins count in the weight (the campaign's `coinWeight` rule). */
+  coinWeight?: boolean;
   /** The character's campaign, whose Item Library a linked row reads; null for none. */
   campaignId?: string | null;
   /** The sheet's attacks: an equipped item named as one gets an Attack button, which rolls its to-hit. */
@@ -68,6 +73,8 @@ interface InventoryListProps {
   live?: SheetLive;
   /** Sizes larger the features count the character as for carrying (Powerful Build: 1), each doubling the capacity. */
   carrySizesLarger?: number;
+  /** The weapons the sheet's features name (utils/sheetMechanics.ts weaponMarksOf): each a mark in a weapon's open row. */
+  weaponMarks?: readonly WeaponMark[];
   /** A form is on: the rows of what is worn, held or attuned rest in the muted ink, as under Equipment. Loose items stay bright. */
   restsWhileWorn?: boolean;
   /** No longer read here: the attunement count and its limit are the equipment block's. Kept so a caller that passes it still compiles. */
@@ -153,6 +160,13 @@ const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number
   </div>
 );
 
+export const MARK_NAMES: Record<WeaponMark, string> = { pactWeapon: 'Pact weapon', sacredWeapon: 'Sacred Weapon' };
+/** Whether a row can be the weapon a feature names: a weapon, and for the pact weapon a melee one (SRD 5.1, Pact of the Blade). */
+export function canCarryMark(item: InventoryItem, linked: ItemSummary | null, mark: WeaponMark): boolean {
+  const stats = (linked ? libraryWeaponStats(linked) : undefined) ?? rowWeaponStats(item) ?? srdWeaponByName(item.name);
+  return !!stats && (mark !== 'pactWeapon' || !stats.ranged);
+}
+
 /** What a row's one action says: a potion is drunk, anything else consumable is used. */
 const DRINKABLE = /\b(potion|elixir)\b/i;
 
@@ -169,9 +183,11 @@ const ItemRow: React.FC<{
   onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive; showWeight: boolean;
   /** The kind word of the group the row is under ("Potion"): its sub-header says it, so the grey line leaves it out. */
   dropKind?: string;
+  /** The marks this row's weapon may carry. */
+  marks?: readonly WeaponMark[];
   /** The row rests (what is worn or held while a form is on). */
   rests?: boolean;
-}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind, rests }) => {
+}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind, marks = [], rests }) => {
   const [open, setOpen] = useState(false);
   const areaCampaign = useContext(SpellAreaCampaign);
   const [editingCharges, setEditingCharges] = useState(false);
@@ -222,7 +238,8 @@ const ItemRow: React.FC<{
   // A roll that grows with each charge past the first (Wand of Magic Missiles): Spend charges and its die take the place of Use (p10).
   const scales = uses && !!item.useRoll && !!item.useRollPerCharge;
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
-  const actions = uses || consumable || attacks || ammo || (scroll && !!table);
+  const marking = !!live?.markWeapon && marks.length > 0;
+  const actions = uses || consumable || attacks || ammo || (scroll && !!table) || marking;
   // The spells a wand or staff casts, at a table. What grows with charges is cast by its own die (scales).
   const itemSpells = live ? itemSpellsOf(item) : undefined;
   const spells = table ? itemSpells?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
@@ -312,6 +329,10 @@ const ItemRow: React.FC<{
                 <Button variant="soft" className="px-0!" aria-label={`Attack with ${item.name}`}
                   onClick={() => onRollAttack!(`1d20${attack!.attackBonus >= 0 ? '+' : ''}${attack!.attackBonus}`, attackPurpose(attack!.name))}>Attack</Button>
               )}
+              {marking && marks.map((mark) => (
+                <Button key={mark} variant={item[mark] ? 'primary' : 'soft'} className="px-0!" aria-pressed={!!item[mark]} aria-label={`${MARK_NAMES[mark]}: ${item.name}`}
+                  onClick={() => live!.markWeapon!(index, item.name, mark, !item[mark])}>{MARK_NAMES[mark]}</Button>
+              ))}
             </div>
           )}
           {uses && !scales && <AutomationHint ruleKey="ammoCharges">{chargesHint(live!.ammoCharges ?? 'auto')}</AutomationHint>}
@@ -351,10 +372,8 @@ const ItemRow: React.FC<{
 
 const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, restsWhileWorn, carrySizesLarger = 0 }) => {
-  // The schema lets an item go without either: one with no weight weighs
-  // nothing, and one with no quantity is one item.
-  const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, restsWhileWorn, carrySizesLarger = 0, coinWeight, weaponMarks = [] }) => {
+  const totalWeight = carriedWeight(rows, { coinWeight }, currency);
   const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore, carrySizesLarger) : null;
   const [kept, setSort] = useInventorySort(characterId);
   const sort = effectiveSort(kept, showWeight);
@@ -394,7 +413,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
                   const kind = group.byKind ? entryKind(entry) : undefined;
                   return (
                     <ItemRow key={entry.index} item={entry.item} index={entry.index} linked={entry.linked} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight} rests={restsWhileWorn && (!!entry.item.equipped || !!entry.item.attuned)}
-                      dropKind={kind ? itemKindWord(kind) : undefined}
+                      dropKind={kind ? itemKindWord(kind) : undefined} marks={weaponMarks.filter((mark) => canCarryMark(entry.item, entry.linked, mark))}
                       attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === entry.item.name.trim().toLowerCase())} />
                   );
                 })}

@@ -75,8 +75,8 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, ...props }:
   const [seen, setSeen] = useState<ReadonlySet<SheetTabId>>(() => new Set([tab]));
   if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   const [hpOpen, setHpOpen] = useState(false);
-  // In a form and with the hit point panel open the head stays whole.
-  const pinned = !!core.held || hpOpen;
+  // In a form, with the hit point panel open and while a death save is due (its button is in the whole head) the head stays whole.
+  const pinned = !!core.held || hpOpen || !!props.live?.deathSave?.due;
   const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab, pinned);
   // In a form, with the hit point panel open and at 0 hit points the full head scrolls with the sheet where it is too tall.
   const whole = !collapsed && (pinned || !!core.down);

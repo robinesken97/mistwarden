@@ -38,7 +38,7 @@ vi.mock('@/contexts/ThemeContext', () => ({
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
 }));
-vi.mock('@/components/profile/MFASection', () => ({ default: () => null }));
+vi.mock('@/components/profile/MFASection', () => ({ default: ({ children }: { children?: React.ReactNode }) => children }));
 vi.mock('@/services/api', () => {
   const client = { getUserPreferences: vi.fn(async () => ({})), updateUserPreferences: vi.fn() };
   return { api: client, default: client };
@@ -105,17 +105,17 @@ describe('leaving the profile page signed out', () => {
 
   it('opens the sign-in page with no return address after Sign Out', async () => {
     renderProfile();
-    await userEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     expect(await settledAddress()).toBe('/auth/login');
   });
 
   it('opens the sign-in page with no return address after deleting the account', async () => {
     renderProfile();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     await userEvent.type(screen.getByPlaceholderText('DELETE'), 'DELETE');
     await userEvent.type(screen.getByPlaceholderText('Enter your password'), 'correct horse');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete My Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
 
     expect(await settledAddress()).toBe('/auth/login');
     expect(profileService.deleteAccount).toHaveBeenCalledWith('correct horse');

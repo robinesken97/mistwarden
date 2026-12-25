@@ -45,14 +45,14 @@ describe('the ZIP import dialog', () => {
   it('offers Campaign only for a campaign the user runs', async () => {
     campaigns = [campaign('played', 'PLAYER')];
     const { unmount } = render(<AssetZipImportModal isOpen onClose={() => undefined} onImported={() => undefined} />);
-    expect(await screen.findByRole('button', { name: 'Personal' })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: 'Personal' })).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.queryByRole('button', { name: 'Campaign' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Campaign' })).not.toBeInTheDocument();
     unmount();
 
     campaigns = [campaign('run', 'GM')];
     render(<AssetZipImportModal isOpen onClose={() => undefined} onImported={() => undefined} />);
-    expect(await screen.findByRole('button', { name: 'Campaign' })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: 'Campaign' })).toBeInTheDocument();
   });
 
   it('sends the choices before the file, follows the progress and shows the outcome', async () => {
@@ -71,10 +71,10 @@ describe('the ZIP import dialog', () => {
       }),
     });
     render(<AssetZipImportModal isOpen onClose={() => undefined} onImported={onImported} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Campaign' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Maps' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Import duplicates too' }));
-    fireEvent.change(screen.getByLabelText(/Extra tags/), { target: { value: 'Pack' } });
+    fireEvent.click(await screen.findByRole('radio', { name: 'Campaign' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Maps' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Import duplicates too' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Extra tags' }), { target: { value: 'Pack' } });
     chooseZip();
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 
@@ -85,7 +85,7 @@ describe('the ZIP import dialog', () => {
       type: 'MAP', scope: 'CAMPAIGN', campaignId: 'run', tags: 'Pack', dropTopFolder: 'true', allowDuplicates: 'true',
     });
 
-    expect(await screen.findByText('1 imported, 1 already in the library, 1 skipped', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText('1 imported, 1 already in the library, 1 skipped.', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(getAssetZipImport).toHaveBeenCalledWith('job-1');
     expect(onImported).toHaveBeenCalled();
     expect(screen.getByText('readme.txt')).toBeInTheDocument();
@@ -109,8 +109,8 @@ describe('the ZIP import dialog', () => {
 
     // One line under the list: the ring's column without its height (.row-more), so its own ink counts.
     expect((await screen.findByText('and 1,200 more', {}, { timeout: 3000 })).closest('.row')).toHaveClass('row-more');
-    expect(screen.getByText('They have the same name and tags.')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/^0 imported, 1,201 already in the library$/);
+    expect(screen.getByText('Same name and tags.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^0 imported, 1,201 already in the library\.$/);
     expect(screen.getByRole('status')).not.toContainElement(screen.getByText('wolf.png'));
   });
 });

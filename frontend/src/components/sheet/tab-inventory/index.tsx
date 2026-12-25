@@ -14,7 +14,7 @@ import { Coins, FlameKindling, Hand, Hash, Heart, Plus, ShieldHalf, Sparkles, Sw
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { WithLinkedItems } from '@/components/character-sheets/fifth-edition/components/InventoryList';
+import { canCarryMark, MARK_NAMES, WithLinkedItems } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import ChargeSpend, { SpendAsk } from '@/components/character-sheets/fifth-edition/components/ChargeSpend';
 import { PlaceItemArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
@@ -51,8 +51,9 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { statTerms } from '@/utils/rules/effects';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax } from '@/utils/rules/fifthEdition';
+import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice, seenRow, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import type { TabProps } from '../types';
@@ -244,7 +245,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const larger = statTerms(['carry'], core.mods.table, data).reduce((n, t) => n + Math.max(0, t.amount), 0);
   const strength = data.stats?.strength?.score;
   const capacity = showWeight && typeof strength === 'number' ? carryingCapacity(strength, larger) : null;
-  const total = Number(inventory.reduce((sum, row) => sum + rowWeight(row), 0).toFixed(2));
+  const total = Number(carriedWeight(inventory, tableRulesOf(props.rollRules?.rules), data.currency).toFixed(2));
   const groups = groupRows(inventory);
   const carried = groupInventory(groups.carried.map((index) => ({ item: inventory[index], index, linked: linked[index] ?? null })), sort, showWeight)
     .flatMap((group) => group.entries.map((entry) => entry.index));
@@ -386,6 +387,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     if (ammo) buttons.push(<Button key="spend" variant="soft" disabled={quantity < 1} aria-label={`Spend one of ${name}`} onClick={() => items!.fire(index, name)}>Spend</Button>);
     if (ammo && table) buttons.push(<Button key="recover" variant="soft" loading={items!.busy === 'recover' && !!spent} disabled={!spent || !!table.noSearch || !!items!.busy} aria-label={`Recover ${name}`} onClick={() => table.recover()}>Recover</Button>);
     if (onAttack && attack && row.equipped) buttons.push(<Button key="attack" variant="soft" aria-label={`Attack with ${name}`} onClick={() => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name))}>Attack</Button>);
+    if (live?.markWeapon) for (const mark of weaponMarksOf(data)) if (canCarryMark(row, link, mark)) buttons.push(
+      <Button key={mark} variant={row[mark] ? 'primary' : 'soft'} aria-pressed={!!row[mark]} aria-label={`${MARK_NAMES[mark]}: ${name}`} onClick={() => live.markWeapon!(index, name, mark, !row[mark])}>{MARK_NAMES[mark]}</Button>);
     if (live && row.attuned) buttons.push(<Button key="unattune" variant="soft" aria-label={`Unattune ${name}`} onClick={() => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); }}>Unattune</Button>);
     if (live && row.requiresAttunement && !row.attuned) buttons.push(<Button key="attune" variant="soft" aria-label={`Attune to ${name}`} onClick={() => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); }}>Attune</Button>);
 

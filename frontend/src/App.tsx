@@ -4,7 +4,8 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { Lantern, NightScene } from '@/components/common/MistwardenArt';
+import { NightScene } from '@/components/common/MistwardenArt';
+import AuthPage, { AUTH_BUTTON, AuthLead } from '@/components/common/AuthCard';
 import { api } from '@/services/api';
 import { queryClient } from '@/lib/queryClient';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -69,6 +70,7 @@ const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Li
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 const DashboardDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DashboardDev')) : null;
 const AdminDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AdminDev')) : null;
+const PeopleDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PeopleDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
@@ -81,6 +83,7 @@ const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/As
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
 const HandoutsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandoutsDev')) : null;
 const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/GmDialogs')) : null;
+const SignInPages      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SignInPages')) : null;
 const TableDialogs     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TableDialogs')) : null;
 const CharacterDialogs = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CharacterDialogs')) : null;
 const TransformDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Transform')) : null;
@@ -274,6 +277,8 @@ function App() {
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {DashboardDev && <Route path="/dev/dashboard" element={<DashboardDev />} />}
           {AdminDev && <Route path="/dev/admin" element={<AdminDev />} />}
+          {PeopleDev && <Route path="/dev/characters" element={<PeopleDev />} />}
+          {PeopleDev && <Route path="/dev/templates" element={<PeopleDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}
@@ -286,6 +291,7 @@ function App() {
           {NotesDev && <Route path="/dev/notes" element={<NotesDev />} />}
           {HandoutsDev && <Route path="/dev/handouts" element={<HandoutsDev />} />}
           {GmDialogs && <Route path="/dev/gm-dialogs" element={<GmDialogs />} />}
+          {SignInPages && <Route path="/dev/signin" element={<SignInPages />} />}
           {TableDialogs && <Route path="/dev/table-dialogs" element={<TableDialogs />} />}
           {CharacterDialogs && <Route path="/dev/character-dialogs" element={<CharacterDialogs />} />}
           {TransformDev && <Route path="/dev/transform" element={<TransformDev />} />}
@@ -354,29 +360,17 @@ function WelcomePage() {
   }
 
   return (
-    <div className="min-h-page flex items-center justify-center p-4">
-      <div className="glass-panel corner-marks max-w-sm w-full p-8 text-center space-y-6">
-        <div className="flex flex-col items-center gap-2">
-          <Lantern />
-          <h1 className="text-[34px] leading-tight font-semibold uppercase tracking-[0.14em] text-ink font-heading">
-            Mistwarden
-          </h1>
-          <p className="text-sm text-warm-gray">
-            The game table for your group
-          </p>
-        </div>
-        <div className="flex flex-col gap-3">
-          <Button className="w-full" onClick={() => navigate('/auth/login')}>
-            Sign In
-          </Button>
-          {registrationAllowed && (
-            <Button variant="secondary" className="w-full" onClick={() => navigate('/auth/register')}>
-              Create Account
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+    <AuthPage>
+      <AuthLead className="mt-0 text-center">The game table for your group.</AuthLead>
+      <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => navigate('/auth/login')}>
+        Sign in
+      </Button>
+      {registrationAllowed && (
+        <Button variant="soft" className="mt-2 w-full" onClick={() => navigate('/auth/register')}>
+          Create account
+        </Button>
+      )}
+    </AuthPage>
   );
 }
 

@@ -8,12 +8,49 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.
 - **Roll mode** stands in the sheet's "..." menu, and the head says while it is not Normal. A weapon spell is cast in its attack again, another player's sheet offers Print and Notes, and your own page says which numbers count while you are in a form.
 
+### Added (objects with a substance, on the server)
+- The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.
+
+### Added (three table rules, on the server)
+- A campaign can play **instant death** (damage with the hit point maximum left over kills), ask for **material components** at a cast (costly ones, or all; a consumed one leaves the inventory) and count the **weight of coins** (fifty to a pound). All three are off by default. No switch in the Rules tab yet.
+
+### Fixed (Lucky on the sheet's initiative)
+- A click on Initiative on the sheet rolls a 1 again with Lucky, as the server's own initiative roll does. What the app says of a cast (a second spell in a turn, a missing material) no longer disappears as the cast is saved.
+
+### Added (reminders of your own rules, server only)
+- The DM can list up to ten moments of the table's own rules, such as a creature falling to half its hit points, a critical hit or the end of a turn, each with a save, a random table or a note. As one happens the DMs get a card; players are told nothing, and nothing is rolled. No screen for it yet.
+
+### Added (flasks thrown and basic poison)
+- **Acid, alchemist's fire, holy water and oil** a character carries stand among its attacks: Dexterity without proficiency, up to 20 feet, the action and one flask on a hit or a miss. Holy water hurts only fiends and undead, alchemist's fire burns until a check puts it out, and the next fire that hits a creature covered in oil deals 5 more. A stored attack row of the same name stays as it is.
+- **Basic poison** coats a slashing or piercing weapon or three pieces of ammunition for a minute, on the server: a hit asks for a DC 10 Constitution save or deals 1d4 poison damage. No screen offers it yet.
+
+### Changed (the Library panel in the new look)
+
+- The Library has the sheet's tab bar, search and one "+" in a row and the filters as one track. All five tabs have the new search and filters; the Give dialog takes an unidentified name, which the SRD's cursed items need. Spells, Items, Creatures, Options and Tokens list with the sheet's rows: opened in place with their facts and source, one action on the row and the rest behind "...", which also opens by right click, a long press or the menu key; delete asks first. Creatures sorted by challenge rating are grouped by it, and open with their own stat block.
+
 ### Added (creatures' traits that act by themselves)
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 
 ### Added (the net and suffocating, server only)
 - A hit with a net restrains a creature of Large size or smaller, with the DC 10 Strength check to get free; the DM ends the effect when the net is cut (AC 10, 5 slashing damage). Huge and formless creatures are left alone.
 - The DM can mark a creature as out of breath. Its last rounds are counted and said at its turns, and then it drops to 0 hit points, by itself or by the DM's hand as the campaign's effects are set. No button for it yet.
+
+### Changed (campaign settings in the new look)
+- Campaign settings open as a wide board floating over the table, with a Campaign and a Rules tab, two columns from the tablet up and one on a phone. Every setting is still there, under a named group. The practice reset has a group of its own, and the note that changes apply at once stands at the foot of Rules.
+
+### Changed (Profile, My Characters and Character Templates in the new look)
+- The three pages stand on the shared page frame. Characters are grouped by campaign and templates by yours and others', each a row with its "..." menu. On the profile, editing the profile, the avatar actions and the two-factor actions stand behind "...", and the font is chosen in a menu.
+- Two-factor setup, a campaign's invitation, the notes from a left campaign, Create campaign, Import campaign and New character template use the dialogs' card, head and buttons.
+
+### Changed (sign-in, setup and error pages in the new look)
+- Sign-in, account, password, two-factor, setup wizard and error pages share one card with its symbol and title, the setup wizard shows its steps as a track that goes back to done steps, and toasts stand top centre on every page.
+- The DM's Invite player and Party overview windows follow the same look: figures in one line per card, a full-width hit point bar and a DM controls group.
+
+### Added (SRD class features that were missing)
+- **Pact weapon and Sacred Weapon:** a weapon's row in the inventory can be marked as one or the other. Thirsting Blade, Lifedrinker and the pact weapon's magic then count for that weapon alone, Sacred Weapon's bonus too, and it ends when the weapon is no longer carried or the paladin falls unconscious. Without a mark everything stays as it was.
+- **Circle Spells:** a druid of the Circle of the Land chooses the land, and its spells are always prepared, by druid level. One already on the druid's list becomes always prepared there and no longer counts against the limit, one only another class has is added for the druid; Domain Spells and Oath Spells work the same way. Undoing a level-up takes back that level's spells of the land.
+- **Countercharm**, **Hide in Plain Sight**, **Empty Body** (invisible, and resistant to all but force) and the resistance **Elemental Affinity** can buy are switched on as Rage is, by adding them to the active effects. Ki and sorcery points are spent on their counters.
+- **Stroke of Luck** also turns a missed attack into a hit, from the attack's roll menu; both halves share the one use. That holds after a Shield made it a miss too. **Stillness of Mind** ends one effect that charms or frightens the monk. No button asks for it yet.
 
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
@@ -46,6 +83,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the Asset Library in the new look)
 - The Asset Library stands on the shared page frame: search, view, Import ZIP and Upload asset in one row, the folders under it, then type, tags and sort. A press on a tile or row opens the asset; Download and Delete are behind "...", a right click or a long press.
+- The panel of an opened asset and the windows for upload, ZIP import, framing and deleting follow the same look. The scopes of "Move to" are one row of choices, with the button under them.
+- The theme and font settings of the Admin page stand in two columns and show how readable the chosen theme is, built-in themes included.
 
 ### Changed (the Documents page in the new look)
 - Documents stands on the shared page frame, grouped by who may read it. A press on a row opens the document; Open in a new tab and Delete are behind "...". The reader and the New document window follow the same look.

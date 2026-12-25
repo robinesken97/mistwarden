@@ -11,13 +11,13 @@ setup('a fresh instance makes its first administrator through the setup wizard',
   await page.getByRole('button', { name: 'Next' }).click();
 
   await page.getByLabel('Setup token').fill(SETUP_TOKEN);
-  await page.getByLabel('Display Name').fill(ADMIN.displayName);
-  await page.getByLabel('Email Address').fill(ADMIN.email);
+  await page.getByLabel('Display name').fill(ADMIN.displayName);
+  await page.getByLabel('Email').fill(ADMIN.email);
   await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
-  await page.getByLabel('Confirm Password').fill(ADMIN.password);
+  await page.getByLabel('Confirm password').fill(ADMIN.password);
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByRole('button', { name: 'Complete Setup' }).click();
+  await page.getByRole('button', { name: 'Complete setup' }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole('heading', { name: 'Your campaigns' })).toBeVisible();

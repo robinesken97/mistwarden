@@ -101,6 +101,16 @@ describe('Attacks', () => {
     expect(roll.damage.mock.lastCall![0]).toBe('2d6+3+10');
   });
 
+  it('rolls the attack of a carried flask that deals no damage at once, with no damage to roll', async () => {
+    draw({ start: sheetOf({ classes: [{ name: 'Fighter', level: 5 }], inventory: [{ name: "Alchemist's Fire (flask)", quantity: 1 }, { name: 'Acid (vial)' }, { name: 'Oil (flask)', quantity: 0 }] }) });
+    expect([...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'))).toEqual(["Alchemist's Fire (flask)", 'Acid (vial)', 'Unarmed Strike']);
+    const press = screen.getByRole('button', { name: /^Roll Alchemist's Fire \(flask\): to hit/ });
+    await userEvent.click(press);
+    expect(roll.attack).toHaveBeenLastCalledWith(expect.stringMatching(/^1d20[+-]\d$/), "Alchemist's Fire (flask) Attack");
+    expect(screen.queryByRole('button', { name: /Alchemist's Fire \(flask\): damage/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Roll Acid (vial): damage 2d6' })).toBeInTheDocument();
+  });
+
   it('doubles the dice after a critical hit', async () => {
     draw({ start: fighter, crit: 'Greatsword' });
     await userEvent.click(button(/^Roll Greatsword: Crit.* 4d6\+3$/));

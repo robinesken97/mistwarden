@@ -41,6 +41,7 @@ import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDef
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
+import { draconicAncestryType } from './spellMods';
 import { endsUnconscious, isRageName, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
 
 /** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
@@ -215,6 +216,16 @@ export function switchableStates(data: unknown): Array<{ key: string; name: stri
   return [...out.values()];
 }
 
+/** The notes of the SRD features a sheet's classes give (srdFeatures.ts `note`), with their numbers on this sheet: "Reaction when you fall: 35 less falling damage". */
+export function featureNotes(data: unknown): Array<{ name: string; text: string }> {
+  const replaced = replacedFeatures(data);
+  return Object.entries(SRD_FEATURES).flatMap(([key, { note, level }]) => {
+    const { owner, name } = mappingKeyParts(key);
+    if (!note || replaced.has(`${owner}:${name}`) || !sheetHasClass(data, owner) || sheetClassLevel(data, owner) < (level ?? 1)) return [];
+    return [{ name: name.replace(/\b[a-z]/g, (c) => c.toUpperCase()), text: note.text.replace('{n}', String(formulaValue(note.amount ?? 0, data))) }];
+  });
+}
+
 /** The states a creature with this sheet is in: what a feature's own block (a damage rider) that waits for one is asked against. */
 export const sheetStates = (data: unknown, applied?: readonly Effect[]): ReadonlySet<string> =>
   statesOn({ sheet: data, applied: counting(applied), defined: featureEffects(data, listedFeatures(data)) });
@@ -277,10 +288,11 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  return settledResists(whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features })), input.mind ? undefined : data);
+  const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
+  return settledHearing(settledAncestry(settledResists(settled, input.mind ? undefined : data), data), data);
 }
 
-/** A trigger with the effect and source it comes from. `weapon`: carried by a weapon in use, whose name this is. `applied`: from an effect of the table. */
+/** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
 export interface SourcedTrigger { source: EffectSource; effectName: string; trigger: Trigger; weapon?: string; applied?: true }
 
 /**
@@ -294,7 +306,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
   const applied = stillOn(sheet, counting(input.applied));
   const states = statesOn({ sheet, applied, defined: features });
   const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
-    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more }] : []));
+    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
     return of(SRD_FEATURES[itemMappingKey(name)]?.effects, (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
@@ -344,7 +356,34 @@ export function sheetTags(data: unknown): Record<SheetTag, boolean> {
     return stats ? [{ ranged: stats.ranged, twoHands: handsFilled(row) === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
   });
   const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].twoHands;
-  return { noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
+  const hears = !(Array.isArray(rec(data).conditions) && (rec(data).conditions as unknown[]).some(isDeafened));
+  return { hears, noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
+}
+
+const isDeafened = (c: unknown): boolean => typeof c === 'string' && c.trim().toLowerCase() === 'deafened';
+
+/** The modifiers without the rolls that wait for a creature that `hears`, where it is deafened by its sheet or an effect; without the tag otherwise. */
+function settledHearing(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
+  if (!mods.some(({ modifier: m }) => m.kind === 'roll' && m.when?.includes('hears'))) return [...mods];
+  const deaf = list(rec(data).conditions).some(isDeafened) || mods.some(({ modifier: m }) => m.kind === 'condition' && m.condition === 'deafened');
+  return mods.flatMap((sourced) => {
+    const m = sourced.modifier;
+    if (m.kind !== 'roll' || !m.when?.includes('hears')) return [sourced];
+    const { when, ...modifier } = m;
+    const left = when.filter((tag) => tag !== 'hears');
+    return deaf ? [] : [{ ...sourced, modifier: { ...modifier, ...(left.length > 0 && { when: left }) } }];
+  });
+}
+
+/** The modifiers with a resistance of the sheet's draconic ancestry (`ofAncestry`) as the type it names; one that names none and has no other type is left out. */
+function settledAncestry(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
+  return mods.flatMap((sourced) => {
+    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.ofAncestry) return [sourced];
+    const { ofAncestry: _settled, ...modifier } = sourced.modifier;
+    const type = draconicAncestryType(data);
+    const damage = [...new Set([...modifier.damage, ...(type ? [type] : [])])];
+    return damage.length > 0 ? [{ ...sourced, modifier: { ...modifier, damage } }] : [];
+  });
 }
 
 /** Whether a modifier's `when` holds on the sheet. A roll-context tag never holds for a stat: its bonus is not counted. */

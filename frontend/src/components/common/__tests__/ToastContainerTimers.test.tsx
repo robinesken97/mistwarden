@@ -69,7 +69,7 @@ it('keeps the stack 16 px from both edges of a narrow screen', () => {
   act(() => show('Saved the map', 'success', 5000));
 
   expect(screen.getByLabelText('Notifications').className.split(/\s+/))
-    .toEqual(expect.arrayContaining(['fixed', 'right-4', 'max-w-[calc(100vw-2rem)]']));
+    .toEqual(expect.arrayContaining(['fixed', 'left-1/2', 'max-w-[calc(100vw-2rem)]']));
 });
 
 it('draws a message on the solid colour of its kind, as the single toast does', () => {

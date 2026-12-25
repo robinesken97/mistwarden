@@ -26,6 +26,8 @@ import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCost
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { attunementFullReason, curseBroken, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+import { switchableStates } from '@/utils/rules/effects/evaluate';
+import type { WeaponMark } from '@/utils/rules/effects/model';
 import { isRaging } from '@/utils/rules/effects/turn';
 import { canEquip } from '@/utils/libraryRows';
 import type { CombatState } from '@/types';
@@ -681,6 +683,23 @@ export function consumeNamedItem(sheet: Sheet, index: number, name: string, opti
   return consumeItem(sheet, index, options);
 }
 
+/** The weapons this sheet's features name, which the inventory marks: the pact weapon (Pact of the Blade), the paladin's Sacred Weapon. */
+export function weaponMarksOf(sheet: Sheet): WeaponMark[] {
+  return [
+    ...(collectSheetFeatures(sheet).some((f) => baseFeatureName(f.name) === 'pact of the blade') ? ['pactWeapon' as const] : []),
+    ...(switchableStates(sheet).some((s) => s.key === 'sacred-weapon') ? ['sacredWeapon' as const] : []),
+  ];
+}
+
+/** The weapon in row `index` marked for a feature, or its mark taken off; a mark set is taken off every other row. */
+export function markWeapon(sheet: Sheet, index: number, name: string, mark: WeaponMark, on: boolean): Sheet {
+  itemNamed(sheet, index, name);
+  return { ...sheet, inventory: (sheet.inventory ?? []).map((row, i) => {
+    const { [mark]: _was, ...rest } = row;
+    return on && i === index ? { ...rest, [mark]: true as const } : rest;
+  }) };
+}
+
 /** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked by its name. */
 export function setItemQuantity(sheet: Sheet, index: number, name: string, quantity: number, seen?: RowSeen): Sheet {
   const row = itemNamed(sheet, index, name, seen);
@@ -872,7 +891,13 @@ export function addEffect(
   // The revival spells' penalty by name (Raise Dead, Resurrection): it fades with long rests, so it never ends by `until`.
   const penalty = revival(name)?.penalty;
   const revived = penalty && !effect.modifiers ? { until: 'manual' as const, note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true as const } : null;
-  const added: Sheet = { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
+  // A state's condition (Empty Body: invisible) is ticked with it, unless the sheet has it already.
+  const gives = !effect.modifiers ? switchableStates(sheet).find((s) => s.name.toLowerCase() === name.toLowerCase())?.effect.modifiers.find((m) => m.kind === 'condition') : undefined;
+  const ticked = gives?.kind === 'condition' && !(sheet.conditions ?? []).some((c) => c.toLowerCase() === gives.condition) ? gives.condition : undefined;
+  const added: Sheet = {
+    ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name, ...(ticked && { gaveCondition: ticked }) }],
+    ...(ticked && { conditions: [...(sheet.conditions ?? []), ticked] }),
+  };
   if (isRaging(sheet) || !isRaging(added)) return added;
   const raging = withFeatureTempHp(added, 'rageStart', rollDie, applied).sheet;
   return concentration === 'auto' ? endConcentration(raging).sheet : raging;
@@ -880,7 +905,15 @@ export function addEffect(
 
 /** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */
 export function endEffect(sheet: Sheet, id: string): Sheet {
-  return { ...sheet, activeEffects: (sheet.activeEffects ?? []).filter((e) => e.id !== id) };
+  return withoutEffects(sheet, (e) => e.id === id);
+}
+
+/** The sheet without the active effects `ends` names, and without the conditions they ticked that no effect left ticked too. */
+export function withoutEffects(sheet: Sheet, ends: (effect: FifthEditionActiveEffect) => boolean): Sheet {
+  const held = sheet.activeEffects ?? [];
+  const kept = held.filter((e) => !ends(e));
+  const over = new Set(held.filter((e) => ends(e) && e.gaveCondition && !kept.some((k) => k.gaveCondition === e.gaveCondition)).map((e) => e.gaveCondition as string));
+  return { ...sheet, activeEffects: kept, ...(over.size > 0 && { conditions: (sheet.conditions ?? []).filter((c) => !over.has(c.toLowerCase())) }) };
 }
 
 /**

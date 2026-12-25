@@ -18,6 +18,7 @@ import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { MAX_TEMPORARY_HIT_POINTS } from '../utils/rules/hitPoints';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
+import { OBJECT_ARMOR_CLASS, OBJECT_STURDINESS, type ObjectSubstance, type TokenObject } from '../utils/rules/worldRules';
 
 /**
  * The kinds, dispositions and display modes a token may have. The token
@@ -182,6 +183,19 @@ export interface TokenSummon {
   released?: true;
 }
 
+/** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts TokenObject). Only on a token of type `object`, which the routes check. */
+export const TokenObjectSchema: z.ZodType<TokenObject> = z.strictObject({
+  substance: z.enum(Object.keys(OBJECT_ARMOR_CLASS) as [ObjectSubstance, ...ObjectSubstance[]]),
+  sturdiness: z.enum(OBJECT_STURDINESS),
+  ac: z.number().int().min(1).max(50).optional(),
+  damageThreshold: z.number().int().min(0).max(100).optional(),
+  breakDc: z.number().int().min(1).max(30).optional(),
+  takesAreas: z.boolean().optional(),
+});
+
+/** What the token routes answer for `object` on a token of another type. */
+export const OBJECT_ON_A_CREATURE_MESSAGE = 'Only a token of type "object" can have a substance';
+
 // The same caps the token templates apply to the same fields.
 const TokenNameSchema = z.string().max(200);
 const TokenNotesSchema = z.string().max(5000);
@@ -194,7 +208,7 @@ const IdSchema = z.uuid();
  * Each field is optional, so a partial update is checked only on what it
  * actually carries. `null` is accepted where a token records having none:
  * `hp`, `statBlock`, `sightRadius`, `light`, `notes`, `imageUrl`, `initiative`,
- * `mountedOn`, `icon`, `summon`, and the three ids.
+ * `mountedOn`, `icon`, `summon`, `object`, and the three ids.
  *
  * Returns the parsed values rather than the raw ones, so callers store what the
  * schema produced — a trimmed condition list, a position that is only its
@@ -241,6 +255,7 @@ export type TokenShapes = {
   ignoresMagicalDarkness?: boolean;
   // Mistwarden, 2026-12-25: the spell that summoned it.
   summon?: SummonInput | null;
+  object?: TokenObject | null;
 };
 
 export function validateTokenShapes(
@@ -382,6 +397,10 @@ export function validateTokenShapes(
   const summon = check('summon', SummonSchema, true);
   if ('failed' in summon) return { ok: false, message: summon.failed };
   if (summon.parsed !== undefined) value.summon = summon.parsed;
+
+  const object = check('object', TokenObjectSchema, true);
+  if ('failed' in object) return { ok: false, message: object.failed };
+  if (object.parsed !== undefined) value.object = object.parsed;
 
   return { ok: true, value };
 }

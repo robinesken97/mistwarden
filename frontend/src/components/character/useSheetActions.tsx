@@ -40,7 +40,7 @@ import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   xpText,
-  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, setItemQuantity, addItems, changeItem, removeItem, seenRow, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
+  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, markWeapon, setItemQuantity, addItems, changeItem, removeItem, seenRow, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { SheetRollHandler } from '../character-sheets/useSheetRolls';
 import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -70,6 +70,7 @@ import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spe
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
 import { equipRulesOf } from '@/utils/rules/equipCosts';
+import { castMaterials, withoutMaterials } from '@/utils/rules/effects/castMaterials';
 import { restTakes, tableRulesOf, type TableRules } from '@/utils/rules/tableRules';
 import { useItemActions } from './useItemActions';
 
@@ -463,7 +464,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // The turn's spell rules (utils/spellTurn.ts): a warning, never a refusal.
     const turn = castTurnKey(useGameStore.getState().combat, character.id);
     const turnCast = { level: request.spellLevel, slot: request.slotLevel !== null && !request.ritual, cost: request.cost ?? null };
-    const warning = spellTurnWarning(castsThisTurn(character.id, turn), turnCast, (rules as { oneSlotPerTurn?: unknown } | undefined)?.oneSlotPerTurn === true);
+    // The material the campaign asks for: taken with the cast, by hand only said (the cast window refused or asked before).
+    const readMaterial = (sheet: FifthEditionCharacterData) => castMaterials(sheet, request.material!.spell, request.material!.row, table.materialComponents);
+    const material = request.material ? readMaterial(sheetNow) : null;
+    const usesUp = effectsRule !== 'manual' && !!material?.takes.length;
+    const materialSaid = material?.missing ? `${material.missing}.` : material?.takes.length && !usesUp ? `${request.name} uses up its material component: take it off the sheet.` : null;
+    const turnWarning = spellTurnWarning(castsThisTurn(character.id, turn), turnCast, (rules as { oneSlotPerTurn?: unknown } | undefined)?.oneSlotPerTurn === true);
+    const warning = [turnWarning, materialSaid].filter(Boolean).join(' ') || null;
     setSheetProblem(warning);
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
     const startedAt = new Date().toISOString();
@@ -485,7 +492,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
       const charged = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
       if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, charged.overchannelUsed ?? 0);
-      return concentrates ? startConcentration(charged, concentrates).sheet : charged;
+      // Read again on the sheet as stored: gone meanwhile (cast from a second page), it refuses the cast as a slot that is gone does.
+      const now = usesUp ? readMaterial(charged) : null;
+      if (now?.missing) throw new Error(`${now.missing}.`);
+      const used = now ? withoutMaterials(charged, now.takes) : charged;
+      return concentrates ? startConcentration(used, concentrates).sheet : used;
     };
     // Overchannel: the cast's own damage roll at its most.
     const damage = request.damage && request.overchannel ? {
@@ -494,7 +505,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     } : request.damage;
     // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not rolled or logged.
     // Returned, so the Cast button waits for it (a double click casts once).
-    return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) ? move(change, innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
+    return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) || usesUp ? move(change, usesUp ? 'The cast could not be saved.' : innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
         if (!done) return;
         // Counted on the turn once the sheet took the cast (a cast refused for too few points or no slot is no cast).
@@ -503,7 +514,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         if (spends && request.name === DISPEL_MAGIC) noteDispelCast(character.id, request.slotLevel!);
         // After the save, which ends the effects of the concentration held before (the same spell's too), and before any dice.
         const notInForce = await putInForce(request, hidden);
-        if (notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
+        // The save cleared what stood there: the cast's own words come back after it.
+        if (warning || notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
         const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
         const heal = request.heal?.onServer ? undefined : request.heal;
@@ -654,6 +666,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     changeSpells: (change) => void move(change, 'The spell list could not be saved.'),
     cast,
     slotsOnCast,
+    ...(table.materialComponents !== 'off' && { materials: { asked: table.materialComponents, rule: effectsRule, dm: isGm } }),
     recordRiders: (uses) => move((sheet) => recordRiderUses(sheet, uses), 'The spell slot could not be saved.'),
     resetRider: (name, turn) => void move((sheet) => resetRiderUse(sheet, name, turn), 'The sheet could not be saved.'),
     concentrationMode: concentrationRule,
@@ -719,6 +732,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     drinkItem: (index, name) => itemUsed(index, name, usedUp(index, name), 'drinks'),
     items: itemActions.items,
     useUpItem: (index, name) => itemUsed(index, name, usedUp(index, name), 'uses'),
+    markWeapon: (index, name, mark, on) => void move((sheet) => markWeapon(sheet, index, name, mark, on), 'The weapon could not be marked.'),
     setItemQuantity: (index, name, quantity, seen = rowSeen(index)) => void move((sheet) => setItemQuantity(sheet, index, name, quantity, seen), 'The quantity could not be saved.'),
     addItems: (add) => move((sheet) => addItems(sheet, add), 'The item could not be added.'),
     changeItem: (index, was, edited, seen) => move((sheet) => changeItem(sheet, index, was, edited, { overrule: isGm, applied: inForce, seen }), 'The item could not be saved.'),
@@ -814,6 +828,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       {undoOpen && (
         <UndoLevelUpDialog
           data={character.data as FifthEditionCharacterData}
+          mappings={mappings}
           problem={undoProblem}
           busy={undoing}
           onCancel={() => setUndoOpen(false)}
@@ -823,7 +838,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // Taken back from the character as stored now, saved with the version it was read at.
             void api.getCharacter(character.id)
               .then(async ({ character: fresh }) => {
-                const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData);
+                const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData, mappings);
                 if (!undone) throw new Error('This character has no level-up to undo.');
                 const { character: saved } = await api.updateCharacter(character.id, { data: settleDerivedStats(undone.sheet), updatedAt: fresh.updatedAt });
                 keepOwner(saved);

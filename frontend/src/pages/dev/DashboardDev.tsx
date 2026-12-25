@@ -63,7 +63,7 @@ const LONG = [
 const CAMPAIGNS = STATE === 'new' ? [] : STATE === 'one' ? SKETCH.slice(0, 1) : STATE === 'long' ? LONG
   : STATE === 'many' ? Array.from({ length: 14 }, (_, i) => ({ ...SKETCH[i % 4], id: `c${i}`, name: `${SKETCH[i % 4].name} ${i + 1}` })) : SKETCH;
 
-const character = (name: string, i: number) => ({ id: `ch${i}`, userId: 'dev', campaignId: null, gameSystem: i === 1 ? null : 'FIFTH_EDITION', name, data: {}, tokenImageUrl: null, createdAt: ago(9), updatedAt: ago(i) });
+const character = (name: string, i: number) => ({ id: `ch${i}`, userId: 'dev', campaignId: null, gameSystem: i === 1 ? null : 'FIFTH_EDITION', name, data: {}, tokenImageUrl: null, createdAt: ago(9), updatedAt: ago(i), ...(i === 0 ? { classes: [{ name: 'Paladin', level: 5 }], level: 5 } : {}) });
 const CHARACTERS = STATE === 'new' || STATE === 'one' ? []
   : ['Aldric Vane', 'Odalys Thornbury of the Lower Glassworks', 'Brannoc', 'Sister Ysolde', 'Pim Halloran', 'Quill'].map(character);
 
@@ -88,6 +88,20 @@ Object.assign(api as unknown as Record<string, unknown>, {
   getPendingInvitations: answer(INVITATIONS, STATE === 'error-invitations'),
   listOwnPlaylists: answer({ playlists: PLAYLISTS }),
   listLeftCampaigns: answer({ campaigns: LEFT }),
+  importCampaign: answer({
+    campaignId: 'c1', campaignName: 'Harbour of Glass', mapCount: 12, tokenCount: 214, creatureCount: 38, tokenTemplateCount: 6,
+    skipped: [{ kind: 'map', name: 'Old ferry map', reason: 'Its picture is missing from the archive.' }, { kind: 'tokenTemplate', name: 'Gulls at dawn', reason: 'Its picture is missing from the archive.' }],
+    warnings: ['The name of one scene was shortened.'],
+  }),
+  getLeftCampaign: answer({
+    campaign: LEFT[0],
+    notes: ['The toll at the old bridge', 'What the ferryman said', 'Names we owe', 'Loot not yet split'].map((title, i) => ({ id: `n${i}`, title, updatedAt: ago(40 + i * 9) })),
+    macros: [
+      { id: 'm0', name: 'Longsword attack', expression: '1d20+5', characterName: 'Aldric Vane', purpose: 'the gate' },
+      { id: 'm1', name: 'Healing word', expression: '1d4+3', characterName: null, purpose: null },
+    ],
+  }),
+  getLeftCampaignNote: answer({ note: { id: 'n0', title: 'The toll at the old bridge', content: 'Pay with copper, never silver. The keeper counts twice.' } }),
   getUserPreferences: async () => ({}),
   deleteCampaign: async () => ({ message: 'ok' }),
   openPracticeCampaign: never,
