@@ -22,7 +22,8 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
-import type { DamageType } from '@/utils/rules/effects/model';
+import type { DamageType, Effect } from '@/utils/rules/effects/model';
+import { withItemName } from '@/utils/itemEffects';
 import {
   DAMAGE_DICE, EMPTY_STRUCTURE, MATERIALS_BY_KIND, WEAPON_PILLS, filledStructure, propertyName,
   type ArmorCategory, type ItemMaterial, type ItemStructure, type WeaponCategory, type WeaponHands, type WeaponPill, type WeaponRange,
@@ -84,6 +85,9 @@ interface Draft {
   weight: string;
   description: string;
   hidden: boolean;
+  effects: readonly Effect[];
+  /** The name the item opened with: effects that go by it follow a new one. */
+  opened: string;
 }
 
 const text = (n: number | null) => (n === null ? '' : String(n));
@@ -118,6 +122,8 @@ export function draftOf(item: ItemSummary | null, description: string): Draft {
     weight: item?.weightLb === null || item?.weightLb === undefined ? '' : String(item.weightLb),
     description,
     hidden: item?.hidden ?? false,
+    effects: item?.effects ?? [],
+    opened: item?.name ?? '',
   };
 }
 
@@ -170,6 +176,7 @@ export function draftInput(d: Draft): ItemInput | string {
     weightLb,
     description: d.description,
     hidden: d.hidden,
+    effects: withItemName(d.effects, d.opened, d.name.trim()),
   };
 }
 
@@ -209,8 +216,8 @@ export interface ItemFormProps {
   showWeight: boolean;
   /** The second line of a new item's window: where it goes. */
   campaignName?: string;
-  /** A group of its own at the end of the form (an item's effects). */
-  extra?: ReactNode;
+  /** A group of its own at the end of the form (an item's effects), over the form's own draft. */
+  extra?: (form: { name: string; effects: readonly Effect[]; setEffects: (effects: Effect[]) => void }) => ReactNode;
   onSave: (input: ItemInput) => Promise<void>;
   onClose: () => void;
 }
@@ -389,7 +396,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       <EditorSwitch label="Hidden from players" hint="Players see it once a character of theirs holds it." checked={draft.hidden} onChange={(v) => set('hidden', v)} />
 
       {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
-      {extra}
+      {extra?.({ name: draft.name, effects: draft.effects, setEffects: (effects) => set('effects', effects) })}
     </EditorWindow>
   );
 }

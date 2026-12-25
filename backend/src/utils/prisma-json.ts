@@ -114,3 +114,9 @@ export function sheetPortrait(sheet: unknown): string | null {
   const portrait = readJsonObject(sheet as Prisma.JsonValue)?.portraitUrl;
   return typeof portrait === 'string' ? portrait : null;
 }
+
+/** A library item's fields to write, with its `effects` as the column takes them: none, or an empty list, is no value; left out stays left out. */
+export const withEffectsColumn = <T extends { effects?: unknown }>({ effects, ...fields }: T) => ({
+  ...fields,
+  ...(effects !== undefined && { effects: Array.isArray(effects) && effects.length > 0 ? toJson(effects) : Prisma.DbNull }),
+});

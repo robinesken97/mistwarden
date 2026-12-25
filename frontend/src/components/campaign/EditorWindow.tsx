@@ -2,7 +2,8 @@
 // ============================================
 // EditorWindow: the one frame of the Library's editors (sketch bibliothek 9-editors): a 384 px window,
 // groups under lined heads, label 14/600, 12 to the box, 24 to the next label, Cancel beside the verb.
-// A form that was typed in asks before it is thrown away.
+// A form that was typed in asks before it is thrown away. One opened from another's form (an item's effect) is inside it for
+// React, so a submit stays with its own form.
 // ============================================
 
 import { useId, useState, type ReactNode } from 'react';
@@ -54,7 +55,7 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
           <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={busy} disabled={!canSubmit}>{verb}</Button>
         </>}
       >
-        <form id={formId} noValidate onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className={
+        <form id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
           // The 4 px at the foot keep a last note's descenders in sight: its box ends at the baseline.
           cn('-mb-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', SCROLL_TO_EDGE,
           // A first group head brings the whole 28 px under the window's line.

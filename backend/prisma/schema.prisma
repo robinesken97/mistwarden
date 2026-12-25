@@ -1548,6 +1548,8 @@ model ItemTemplate {
   /// What a shield adds to AC: 2
   shieldAc            Int?
   description         String         @default("")
+  /// What the item does while in use, as a sheet's inventory row holds it (validators/effects.ts); null for nothing of its own
+  effects             Json?
   /// A campaign item players are not shown until a character of theirs holds it
   hidden              Boolean        @default(false)
   /// The instance item this campaign item stands in for in its campaign; null once that one is deleted

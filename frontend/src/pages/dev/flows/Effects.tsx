@@ -1,51 +1,67 @@
-// Flow 6: an item's effects in the item editor, and the one effect window (what, how much, when).
-// Server shapes: modifierSchema (validators/effects.ts) for items; LastingGiveSchema (branch lasting-changes) for the DM's own feature.
-import { useState, type ReactNode } from 'react';
-import { ChevronRight, Plus, Shield, ShieldCheck, Sparkles } from 'lucide-react';
+// Flow 6: an item's effects in the item editor, and the window that writes one: the real ItemForm, ItemEffects and EffectWindow, saving
+// nowhere. /dev/flows?f=effects&s=
+//   item       three effects            empty      none                  builtin   an SRD item, its rules built in
+//   replaced   the same with one of its own           full      as many as an item holds
+//   window     New effect, a bonus      dice       a bonus to every save with a die
+//   set        set a value              advantage  advantage or disadvantage
+//   resist     damage resistance        immunity   condition immunity    sense     a sense
+//   edit       Edit effect, with Remove
+// `lasting` is still the drawing: the DM's lasting change has its server on the branch lasting-changes (LastingGiveSchema).
+import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { Select } from '@/components/ui/Input';
-import { Block, BlockRows, Hint } from '@/components/ui/Block';
 import { EditorField, EditorHead, EditorWindow } from '@/components/campaign/EditorWindow';
+import { EffectWindow, ItemEffects } from '@/components/campaign/ItemEffects';
+import { ItemForm } from '@/components/campaign/ItemEditor';
 import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import NumberField from '@/components/ui/NumberField';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
-import { Row } from '@/components/ui/Row';
-import { RingSymbol } from '@/components/common/ChangeList';
-import { ItemForm } from '@/components/campaign/ItemEditor';
-import type { DamageType } from '@/utils/rules/effects/model';
+import type { ItemSummary } from '@/types/items';
+import { ROLL_TARGETS, type EffectDraft } from '@/utils/itemEffects';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
+import type { DamageType, Effect, Modifier } from '@/utils/rules/effects/model';
 import { nothing } from './kit';
 
-const ITEM = { id: 'i1', name: 'Ring of Warding', kind: 'wondrous', magical: true, rarity: 'rare', requiresAttunement: true, costCp: 500000, hidden: false, properties: [] } as never;
+const NAME = 'Ring of Warding';
+const effect = (modifier: Modifier, name = NAME): Effect => ({ name, source: { kind: 'item', name }, modifiers: [modifier] });
+const THREE = [
+  effect({ kind: 'bonus', target: 'ac', amount: 1 }), effect({ kind: 'bonus', target: 'save.all', amount: 1 }),
+  effect({ kind: 'resist', damage: ['fire'], level: 'resistance', nonmagical: true }),
+];
+const item = (name: string, effects: Effect[]): ItemSummary => ({
+  ...EMPTY_STRUCTURE, id: 'i1', name, source: 'custom', gameSystem: null, campaignId: 'dev', kind: 'wondrous', subtype: null, rarity: 'rare', requiresAttunement: true, attunementNote: null, costCp: 500_000,
+  weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-25T00:00:00.000Z', effects,
+});
+const ITEMS: Record<string, ItemSummary> = {
+  item: item(NAME, THREE),
+  builtin: item('Cloak of Protection', []),
+  replaced: item('Cloak of Protection', [effect({ kind: 'sense', sense: 'darkvision', feet: 60 }, 'Cloak of Protection')]),
+  full: item(NAME, Array.from({ length: 10 }, (_, i) => THREE[i % 3])),
+};
+/** What each window state opens with. */
+const WINDOWS: Record<string, Partial<EffectDraft>> = {
+  window: {}, dice: { stat: 'save.all', dice: '1', die: 'd4' }, set: { what: 'set' }, advantage: { what: 'roll', roll: ROLL_TARGETS.find(([, label]) => label === 'Stealth checks')![0], when: '["inDimLight"]' },
+  resist: { what: 'resist' }, immunity: { what: 'conditionImmunity', conditions: ['charmed', 'frightened'] }, sense: { what: 'sense' }, edit: {},
+};
 
-function EffectRow({ symbol, title, line, onOpen }: { symbol: ReactNode; title: string; line: string; onOpen: () => void }) {
-  return <Row as="button" className="w-full text-left" onClick={onOpen} lead={<RingSymbol grey>{symbol}</RingSymbol>} title={title} line={line} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />;
-}
-
-function EffectsGroup({ empty, onOpen }: { empty: boolean; onOpen: () => void }) {
+export default function Effects({ state }: { state: string }) {
+  const [win, setWin] = useState(state in WINDOWS);
+  if (state === 'lasting') return <LastingWindow onClose={nothing} />;
   return (
-    <div ref={(el) => { setTimeout(() => el?.scrollIntoView({ block: 'end' }), 300); }}>
-      <Block>
-      <EditorHead>Effects</EditorHead>
-      <BlockRows>
-        {!empty && (
-          <>
-            <EffectRow onOpen={onOpen} symbol={<Shield aria-hidden="true" />} title="+1 to Armor Class" line="While in use" />
-            <EffectRow onOpen={onOpen} symbol={<ShieldCheck aria-hidden="true" />} title="+1 to every save" line="While in use" />
-            <EffectRow onOpen={onOpen} symbol={<DamageTypeIcon type="fire" size={20} />} title="Resistance to fire" line="While in use, nonmagical fire only" />
-          </>
-        )}
-        <Row as="button" className="w-full text-left" onClick={onOpen} lead={<RingSymbol grey><Plus aria-hidden="true" /></RingSymbol>} title="Add effect" line={empty ? 'What the item does while equipped or attuned.' : undefined} />
-      </BlockRows>
-      </Block>
-    </div>
+    <>
+      <ItemForm item={ITEMS[state] ?? item(NAME, [])} description="" origin="campaign" showWeight={false} onSave={async () => {}} onClose={nothing}
+        extra={({ name, effects, setEffects }) => (
+          <div ref={(el) => { setTimeout(() => el?.scrollIntoView({ block: 'end' }), 300); }}><ItemEffects name={name} effects={effects} onChange={setEffects} /></div>
+        )} />
+      {win && <EffectWindow itemName={NAME} start={WINDOWS[state]} was={state === 'edit' ? THREE[0].modifiers[0] : undefined} onRemove={state === 'edit' ? () => setWin(false) : undefined} onSave={() => setWin(false)} onClose={() => setWin(false)} />}
+    </>
   );
 }
 
-const WHEN = ['While in use', 'Without armor', 'Without a shield', 'Against spells', 'Against poison', 'Against being frightened', 'Against being charmed', 'In dim light', 'In sunlight'];
-const STATS = ['Armor Class', 'Initiative', 'Every save', 'STR save', 'DEX save', 'CON save', 'INT save', 'WIS save', 'CHA save', 'Every check', 'Attack rolls', 'Damage rolls', 'Spell save DC', 'Spell attack', 'Walking speed', 'Hit point maximum'];
+// ── The drawing of the lasting change ──
 
 const opts = (list: string[]) => list.map((o) => <option key={o} value={o}>{o}</option>);
 function Pick({ label, hint, list, value, onChange }: { label: string; hint?: string; list: string[]; value: string; onChange: (v: string) => void }) {
@@ -56,73 +72,33 @@ function Pick({ label, hint, list, value, onChange }: { label: string; hint?: st
   );
 }
 
-// What the item editor offers, and what the DM's own lasting change takes.
-const ITEM_KINDS = ['Bonus', 'Set a value', 'Advantage or disadvantage', 'Damage resistance', 'Condition immunity', 'Sense'];
 const LASTING_KINDS = ['Lower hit point maximum', 'Lower an ability score', 'Set an ability score', 'Damage resistance', 'Condition immunity'];
 const ENDS = ['A long rest', 'Greater Restoration', 'Remove Curse', 'Only by hand'];
 
-function EffectWindow({ state, onClose }: { state: string; onClose: () => void }) {
-  const lasting = state === 'lasting';
-  const [what, setWhat] = useState(lasting ? 'Lower hit point maximum' : state === 'resist' ? 'Damage resistance' : 'Bonus');
-  const [stat, setStat] = useState('Armor Class');
-  const [amount, setAmount] = useState(lasting ? 7 : 1);
-  const [dice, setDice] = useState('');
-  const [die, setDie] = useState('None');
-  const [when, setWhen] = useState('While in use');
-  const [level, setLevel] = useState<'resistance' | 'immunity' | 'vulnerability'>('resistance');
+function LastingWindow({ onClose }: { onClose: () => void }) {
+  const [what, setWhat] = useState('Lower hit point maximum');
+  const [amount, setAmount] = useState(7);
+  const [level, setLevel] = useState<'resistance' | 'immunity'>('resistance');
   const [type, setType] = useState<DamageType>('fire');
   const [ends, setEnds] = useState('A long rest');
   const [from, setFrom] = useState('Vampire bite');
-  const number = (label: string, min: number) => (
-    <EditorField label={label} htmlFor="amount"><NumberField id="amount" value={amount} onChange={setAmount} min={min} className={cn(NUMBER_BOX, 'w-full!')} /></EditorField>
-  );
   return (
-    <EditorWindow icon={Sparkles} title={lasting ? 'Lasting change' : 'New effect'} subtitle={lasting ? 'Aldric' : 'Ring of Warding'} verb={lasting ? 'Give' : 'Add'}
-      values={null} canSubmit busy={false} onSubmit={onClose} onClose={onClose}>
+    <EditorWindow icon={Sparkles} title="Lasting change" subtitle="Aldric" verb="Give" values={null} canSubmit busy={false} onSubmit={onClose} onClose={onClose}>
       <EditorHead>Effect</EditorHead>
-      <Pick label="What" list={lasting ? LASTING_KINDS : ITEM_KINDS} value={what} onChange={setWhat} />
-      {what === 'Bonus' && <Pick label="To" list={STATS} value={stat} onChange={setStat} />}
-      {what === 'Bonus' && (
-        <Block>
-          <div className="grid grid-cols-[4.5rem_4.5rem_1fr] items-start gap-x-2">
-            {number('Amount', -10)}
-            <EditorField label="Dice" htmlFor="dice"><input id="dice" inputMode="numeric" maxLength={2} placeholder="0" value={dice} onChange={(e) => setDice(e.target.value)} className={cn(NUMBER_BOX, 'w-full!')} /></EditorField>
-            <EditorField label="Die"><Select aria-label="Die" value={die} onChange={(e) => setDie(e.target.value)} className={SELECT_BOX}>{opts(['None', 'd4', 'd6', 'd8', 'd10', 'd12'])}</Select></EditorField>
-          </div>
-          <Hint>The dice come on top. Below zero for a penalty.</Hint>
-        </Block>
-      )}
-      {what === 'Damage resistance' && (
-        <ChoiceSegments label="Level" value={level} onChange={setLevel} className={SCENE_SEG}
-          options={lasting ? [['resistance', 'Resistance'], ['immunity', 'Immunity']] : [['resistance', 'Resistance'], ['immunity', 'Immunity'], ['vulnerability', 'Vulnerability']]} />
-      )}
-      {what === 'Damage resistance' && (
+      <Pick label="What" list={LASTING_KINDS} value={what} onChange={setWhat} />
+      {what === 'Damage resistance' && (<>
+        <ChoiceSegments label="Level" value={level} onChange={setLevel} className={SCENE_SEG} options={[['resistance', 'Resistance'], ['immunity', 'Immunity']]} />
         <EditorField label="Damage type"><DamageTypeSelect aria-label="Damage type" value={type} onChange={(t) => t && setType(t)} className={SELECT_BOX} /></EditorField>
-      )}
-      {lasting ? (
-        <div className="grid grid-cols-[4.5rem_1fr] items-start gap-x-2 has-[>:only-child]:grid-cols-1">
-          {what === 'Lower hit point maximum' && number('Amount', 1)}
-          <Pick label="Ends" hint="What takes it away." list={ENDS} value={ends} onChange={setEnds} />
-        </div>
-      ) : <Pick label="When" hint="It counts only then." list={WHEN} value={when} onChange={setWhen} />}
-      {lasting && (
-        <EditorField label="From" htmlFor="from" hint="Shown to the player as the source.">
-          <input id="from" value={from} onChange={(e) => setFrom(e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
-        </EditorField>
-      )}
+      </>)}
+      <div className="grid grid-cols-[4.5rem_1fr] items-start gap-x-2 has-[>:only-child]:grid-cols-1">
+        {what === 'Lower hit point maximum' && (
+          <EditorField label="Amount" htmlFor="amount"><NumberField id="amount" value={amount} onChange={setAmount} min={1} className={cn(NUMBER_BOX, 'w-full!')} /></EditorField>
+        )}
+        <Pick label="Ends" hint="What takes it away." list={ENDS} value={ends} onChange={setEnds} />
+      </div>
+      <EditorField label="From" htmlFor="from" hint="Shown to the player as the source.">
+        <input id="from" value={from} onChange={(e) => setFrom(e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
+      </EditorField>
     </EditorWindow>
-  );
-}
-
-export default function Effects({ state }: { state: string }) {
-  const [win, setWin] = useState(['window', 'resist', 'lasting'].includes(state));
-  return (
-    <>
-      {state !== 'lasting' && (
-        <ItemForm item={ITEM} description="" origin="campaign" showWeight={false} onSave={async () => {}} onClose={nothing}
-          extra={<EffectsGroup empty={state === 'empty'} onOpen={() => setWin(true)} />} />
-      )}
-      {win && <EffectWindow state={state} onClose={() => setWin(false)} />}
-    </>
   );
 }
