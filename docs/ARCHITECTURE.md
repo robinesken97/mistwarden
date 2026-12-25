@@ -687,6 +687,16 @@ erDiagram
         float durationSeconds
     }
 
+    CampaignTable {
+        string id PK
+        string campaignId FK
+        string name
+        string die
+        json rows
+        datetime createdAt
+        datetime updatedAt
+    }
+
     AtmosphereMood {
         string id PK
         string campaignId FK
@@ -1027,6 +1037,7 @@ erDiagram
     AtmospherePlaylist ||--o{ AtmospherePlaylistTrack : "lists"
     Asset ||--o{ AtmospherePlaylistTrack : "played as"
     Campaign ||--o{ AtmosphereMood : "sets"
+    Campaign ||--o{ CampaignTable : "keeps"
     User ||--o{ AtmosphereMood : "keeps"
     AtmospherePlaylist ||--o{ AtmosphereMood : "plays in"
 ```

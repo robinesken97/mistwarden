@@ -10,6 +10,14 @@ import type { FeatureMapping } from './srdFeatures';
 /** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
 
+/**
+ * Subclass features the library lists under another name (Sacred Weapon stands in the text of "Channel Divinity"): the class
+ * whose level, with the subclass the key names, gives each without being listed.
+ */
+export const SRD_UNLISTED_FEATURES: Readonly<Record<string, { class: string; level: number }>> = {
+  'subclass:oath of devotion:channel divinity: sacred weapon': { class: 'Paladin', level: 3 },
+};
+
 export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Domain Spells (Life Domain, 1st level): always prepared, not counted against the spells prepared each day, by cleric level.
   'subclass:life domain:domain spells': {
@@ -30,6 +38,17 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       { level: 13, spells: ['Freedom of Movement', 'Guardian of Faith'] },
       { level: 17, spells: ['Commune', 'Flame Strike'] },
     ],
+  },
+  // Channel Divinity: Sacred Weapon (Oath of Devotion, 3rd level): for 1 minute the Charisma modifier (at least +1) on attack rolls with
+  // one weapon, not on its damage. Over early where the paladin falls unconscious; the use of Channel Divinity is that feature's.
+  // The library lists it only as "Channel Divinity", so the oath at 3rd level gives it too.
+  // shortcut: every weapon attack gets it, not only the imbued weapon's, and the player ends it when the weapon is let go; name the weapon once an effect can.
+  'subclass:oath of devotion:channel divinity: sacred weapon': {
+    effects: [{
+      name: 'Sacred Weapon', source: { kind: 'feature', name: 'Sacred Weapon' }, tone: 'beneficial',
+      state: { key: 'sacred-weapon', duration: { rounds: 10 }, ends: ['unconscious'] },
+      modifiers: (['attack.melee', 'attack.ranged'] as const).map((target) => ({ kind: 'bonus' as const, target, amount: { ability: 'cha' as const, min: 1 }, when: ['state:sacred-weapon' as const] })),
+    }],
   },
   // Aura of Devotion (Oath of Devotion, 7th level): the paladin and friendly creatures within 10 feet (30 from 18th) can't be charmed,
   // while the paladin is conscious. A generic aura (effects/aura.ts): the map's zones work it out (services/areaZones.ts).
@@ -78,6 +97,14 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Superior Critical (Champion, 15th level): weapon attacks score a critical hit on a roll of 18-20.
   'subclass:champion:superior critical': {
     effects: [{ name: 'Superior Critical', source: { kind: 'feature', name: 'Superior Critical' }, modifiers: [{ kind: 'critRange', min: 18 }] }],
+  },
+  // Mindless Rage (Path of the Berserker, 6th level): can't be charmed or frightened while raging.
+  // shortcut: the condition is not set while raging; one held as the rage starts is the table's to suspend until it ends.
+  'subclass:path of the berserker:mindless rage': {
+    effects: [{
+      name: 'Mindless Rage', source: { kind: 'feature', name: 'Mindless Rage' },
+      modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], when: ['state:rage'] }],
+    }],
   },
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {

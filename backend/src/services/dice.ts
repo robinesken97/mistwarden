@@ -178,6 +178,32 @@ async function critMinOf(characterId: string, purpose: string | null | undefined
   return bySpell ? 20 : critRangeOf(collectModifiers({ sheet: found.data }))?.min ?? 20;
 }
 
+/** The least a check's d20 counts as, and the feature that says so (Reliable Talent: 10). Worked out by the server, never from a client. */
+export interface D20Floor { value: number; reason: string }
+
+/**
+ * A d20 test's result with its kept d20 counted as at least `floor`: after any reroll and after the higher or lower is kept,
+ * and listed among the die's `rerolls`, so the log shows what the die was. The d20 comes first in the expression.
+ */
+export function withD20Floor(result: RollResult, floor: D20Floor): RollResult {
+  const [first, ...rest] = result.rolls;
+  const from = first?.sides === 20 ? first.kept?.[0] : undefined;
+  if (from === undefined || !first.results || first.kept?.length !== 1 || from >= floor.value) return result;
+  const index = first.results.indexOf(from);
+  return {
+    ...result,
+    rolls: [{
+      ...first,
+      results: first.results.map((r, i) => (i === index ? floor.value : r)),
+      kept: [floor.value],
+      total: floor.value,
+      rerolls: [...(first.rerolls ?? []), { index, from, to: floor.value, reason: floor.reason }],
+    }, ...rest],
+    total: result.total + floor.value - from,
+    formula: result.formula.replace(/^\d+/, String(floor.value)),
+  };
+}
+
 /** A spend refused inside the roll's transaction, thrown so that the spends before it roll back too. */
 class Refused extends Error {
   constructor(readonly outcome: { ok: false; status: 400 | 404; error: string }) {
@@ -289,6 +315,8 @@ export async function rollForMember(
   combat?: CombatRoll,
   /** A secret roll that also goes to these members, by sight (utils/logVisibility.ts RollAudience): a zone's dice on a creature only some players are sent. */
   audience?: RollAudience,
+  /** The least the d20 counts as (services/effectClock.ts skillCheck). */
+  floor?: D20Floor,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -431,15 +459,16 @@ export async function rollForMember(
   let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
   // where the roll names no character), keeps it.
-  const plainReason = (rerolls.length > 0 || !!combat?.reroll) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
+  const plainReason = (rerolls.length > 0 || !!combat?.reroll || !!floor) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
   if (plainReason) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
   const castReroll: CombatRoll['reroll'] = plainReason ? (sides, value, at) => combat?.reroll?.(sides, value, at) && 'Reroll' || null : combat?.reroll;
   // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.
   const parts = parsed.data.weapon ? soundDamageParts(parsed.data.damageParts, parsed.data.expression) : null;
   const ownDice = parts ? (parts[0].expression.match(/\d*d\d+/gi) ?? []).length : Infinity;
-  const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
+  const diceRolled = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value, at) ?? null
     : undefined);
+  const rollResult = floor ? withD20Floor(diceRolled, plainReason ? { ...floor, reason: 'Minimum' } : floor) : diceRolled;
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   const purposeFor = (whole: boolean) => {
     const spent = spentText(whole);

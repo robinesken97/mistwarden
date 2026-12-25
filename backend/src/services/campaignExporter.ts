@@ -30,6 +30,7 @@ import { IMPORT_LIMITS } from '../validators/campaignImport';
 import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from '../validators/assets';
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
+import { MAX_TABLES } from '../validators/randomTables';
 
 // ── Exported types ──────────────────────────────────────────────────────────
 
@@ -174,6 +175,7 @@ export async function prepareCampaignExport(
         include: { tracks: { orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { asset: { select: { name: true } } } } },
       },
       moods: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] },
+      tables: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
     },
   });
 
@@ -371,6 +373,10 @@ export async function prepareCampaignExport(
     ['character-options/feats.json', optionRows(campaign.featTemplates), 'feats'],
   ] as const;
 
+  // The DM's random tables (Mistwarden, 2026-12-25). The id is only for rows
+  // to name each other by; an import makes new ones.
+  const tablesData = campaign.tables.map((t) => ({ id: t.id, name: t.name, die: t.die, rows: t.rows }));
+
   // 5c. The campaign's own items, as the Item Library takes them. An override
   // names its instance item by source and name, which an import on another
   // server looks for; ids would mean nothing there.
@@ -510,6 +516,10 @@ export async function prepareCampaignExport(
   if (spellsData.length > 0) {
     dataFiles.push({ name: 'spells/spells.json', content: JSON.stringify(spellsData, null, 2) });
   }
+  // Without indentation, as the maps: the most tables a campaign holds fit the data file limit.
+  if (tablesData.length > 0) {
+    dataFiles.push({ name: 'tables/tables.json', content: JSON.stringify(tablesData) });
+  }
   if (classesData.length > 0) {
     dataFiles.push({ name: 'classes/classes.json', content: JSON.stringify(classesData, null, 2) });
   }
@@ -532,6 +542,7 @@ export async function prepareCampaignExport(
     [creaturesData.length, IMPORT_LIMITS.MAX_CREATURES, 'custom creatures'],
     [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'token templates'],
     [spellsData.length, IMPORT_LIMITS.MAX_SPELLS, 'spells'],
+    [tablesData.length, MAX_TABLES, 'random tables'],
     [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],
     [classesData.length, IMPORT_LIMITS.MAX_CLASSES, 'classes'],
     [subclassesData.length, IMPORT_LIMITS.MAX_CLASSES, 'subclasses'],

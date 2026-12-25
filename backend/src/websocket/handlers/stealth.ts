@@ -1,0 +1,61 @@
+// Added for Mistwarden on 2026-12-25.
+// ============================================
+// Hiding and surprise (services/stealth.ts): stealth.roll, stealth.clear,
+// stealth.compare, surprise.suggest.
+//
+// Each answers through its acknowledgement alone: `{ ok: true, ... }` or
+// `{ ok: false, error }`. The one event that follows is the roll's own,
+// secret to its roller and the GMs.
+// ============================================
+
+import { Server } from 'socket.io';
+import type { ZodType } from 'zod';
+import { AuthenticatedSocket } from '../auth';
+import logger from '../../utils/logger';
+import { canRollDice } from '../../services/permissions';
+import { clearStealthOf, compareStealth, rollStealth, suggestSurprise } from '../../services/stealth';
+import type { EconomyActor, Outcome } from '../../services/turnEconomy';
+import { PerceptionSchema, StealthClearSchema, StealthRollSchema } from '../../validators/stealth';
+import { ackFrom, refuseRequest } from '../ack';
+import { withinCeiling, type CeilingEvent } from '../shared';
+
+export function registerStealthHandlers(io: Server, socket: AuthenticatedSocket): void {
+  const actor = (): EconomyActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
+
+  /** One acknowledged request: checked, parsed, run, answered. */
+  async function handle<T>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T) => Promise<Outcome<object>>): Promise<void> {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, event, ack)) return;
+      if (!canRollDice(socket.role)) return refuse('Spectators cannot act in a fight');
+      const parsed = schema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
+      const outcome = await run(parsed.data);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.(outcome);
+    } catch (error) {
+      logger.error(`${event} failed`, { err: error });
+      refuse('That did not work. Try again.');
+    }
+  }
+
+  /** STEALTH.ROLL — a token's Dexterity (Stealth) check, rolled on the server for its player or the DM, always secret, and its total kept for the comparison (StealthRollSchema); answered with `total` and `rollId`. */
+  socket.on('stealth.roll', (data: unknown, ack?: unknown) => handle('stealth.roll', StealthRollSchema, data, ack, (d) => rollStealth(io, actor(), d)));
+
+  /** STEALTH.CLEAR — a token hides no longer: its total is forgotten, by its player or the DM; the DM without `tokenId` clears every one (StealthClearSchema). */
+  socket.on('stealth.clear', (data: unknown, ack?: unknown) => handle('stealth.clear', StealthClearSchema, data, ack, (d) => clearStealthOf(actor(), d)));
+
+  /** STEALTH.COMPARE — each hidden token's total against the passive Perception of every opponent on the map shown (PerceptionSchema); only answers. */
+  socket.on('stealth.compare', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can compare Stealth and Perception'); return; }
+    void handle('stealth.compare', PerceptionSchema, data ?? {}, ack, (d) => compareStealth(actor(), d));
+  });
+
+  /** SURPRISE.SUGGEST — the combatants that notice no opponent, as `initiative.start` takes them in `surprised`, and those whose passive Perception is unknown (PerceptionSchema); only answers. */
+  socket.on('surprise.suggest', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can ask who is surprised'); return; }
+    void handle('surprise.suggest', PerceptionSchema, data ?? {}, ack, (d) => suggestSurprise(actor(), d));
+  });
+}

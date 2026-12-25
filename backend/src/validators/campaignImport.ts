@@ -23,6 +23,7 @@ import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { MAX_MOODS, MoodSchema } from './moods';
+import { TableSchema } from './randomTables';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { GalleryFolderOrderSchema } from './gallery';
@@ -203,6 +204,9 @@ export const CampaignSettingsSchema = z.object({
 
 /** One mood of an archive; playlistId names a playlist of the same archive. */
 export const ImportMoodSchema = MoodSchema.extend({ playlistId: z.string().max(100).nullable().optional().catch(undefined) });
+
+/** One random table of tables/tables.json; its id is what other tables' rows name it by. */
+export const ImportTableSchema = TableSchema.extend({ id: z.string().max(100).optional().catch(undefined) });
 
 // ── Token (within a map) ────────────────────────────────────────────────────
 

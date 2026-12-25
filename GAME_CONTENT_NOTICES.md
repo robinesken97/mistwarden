@@ -6,7 +6,7 @@ The game rules Mistwarden uses, the licences they are under, and the credits tho
 
 - **Sheet layouts and arithmetic for three game systems:** 5E (SRD 5.1), Fantasy d20 (ORC) and Horror d100. What each one takes from its open rules is set out under its name below.
 - **Example characters** for each system: the ready-made characters the app offers and the files in `Examples/`. Their rules names come from the open rules, and their descriptions are CozyVTT's and Mistwarden's own words.
-- **Creatures, spells, classes and character options an administrator imports** into the Creature Library, the Spell Library and the class library (classes, species, backgrounds, feats). The server fetches them from the [Open5e API](https://open5e.com), asking for the SRD 5.1 only, and stores them in that instance's own database. Mistwarden's code holds none of them, apart from short passages of SRD 5.1 text that its tests read: spell text (`backend/src/services/__tests__/fixtures/open5eSrdSpells.json`, and the sentences about saving throws in `srdSpellSaves.json` beside it) two class tables with the first sentence of each feature (`backend/src/services/__tests__/fixtures/open5eSrdClasses.json`), and three species, a background and a feat, some texts cut short (`backend/src/services/__tests__/fixtures/open5eSrdCharacterOptions.json`), each file crediting them.
+- **Creatures, spells, classes, character options and items an administrator imports** into the Creature Library, the Spell Library, the class library (classes, species, backgrounds, feats) and the Item Library (weapons, armor, magic items). The server fetches them from the [Open5e API](https://open5e.com), asking for the SRD 5.1 only, and stores them in that instance's own database. Mistwarden's code holds none of them, apart from short passages of SRD 5.1 text that its tests read: spell text (`backend/src/services/__tests__/fixtures/open5eSrdSpells.json`, and the sentences about saving throws in `srdSpellSaves.json` beside it) two class tables with the first sentence of each feature (`backend/src/services/__tests__/fixtures/open5eSrdClasses.json`), and three species, a background and a feat, some texts cut short (`backend/src/services/__tests__/fixtures/open5eSrdCharacterOptions.json`), and a few weapons, armor entries and magic items (`backend/src/services/__tests__/fixtures/open5eSrdItems.json`), each file crediting them.
 - **Creatures and spells an administrator imports from Markdown** under a source tag of their own. They come from the administrator's own files, are stored only in that instance's database, and are not part of Mistwarden; these notices do not cover them.
 
 Everything else in Mistwarden is CozyVTT's and Mistwarden's own work. Third-party software and fonts are credited in [THIRD_PARTY_CREDITS.md](THIRD_PARTY_CREDITS.md) and [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
@@ -20,6 +20,8 @@ CozyVTT and Mistwarden have reformatted this material and, in places, reworded i
 Mistwarden's 5E sheet is compatible with fifth edition.
 
 The SRD 5.1 creatures and spells an administrator imports reach Mistwarden through Open5e (https://open5e.com), a community project that serves the SRD 5.1 in a structured form. Our thanks to the people who maintain it.
+
+The SRD 5.1 weapons, armor and magic items an administrator imports reach Mistwarden the same way.
 
 ## Fantasy d20 (ORC)
 
