@@ -28,8 +28,8 @@ export default function DcPart({ dc, ability, className, save }: { dc: number; a
   return (
     <span data-dc="" className={cn('whitespace-nowrap', className)}>
       {save
-        ? <ShieldCheck aria-label="Save" className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />
-        : <ElementIcon name="dc" size={16} className={cn('mr-1 inline-block', ICON_ON_CAPS_16)} />}
+        ? <ShieldCheck aria-label="Save" className={cn('mr-1.5 inline-block size-4', ICON_ON_CAPS_16)} />
+        : <ElementIcon name="dc" size={16} className={cn('mr-1.5 inline-block', ICON_ON_CAPS_16)} />}
       DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the margin. */}<span className="sr-only">{' '}</span>
       {ability && <AbilityWord ability={ability} className={DC_ABILITY_GAP} />}
     </span>

@@ -18,6 +18,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The roll menus show each element's own symbol, and the head of a sheet or creature shows the symbols of species, classes, creature type and challenge rating. From four classes on the head shows symbol and level only, the names on a press.
 - In the DM's windows the choices of a skill, ability, condition, spell or disease show its symbol.
 - The sheet editor shows the symbols of class, species, background, XP, ability scores, skills, spells, features and weapon properties. Opened items and options list their properties as parts with symbols, and Multiattack shows each attack's symbol. Symbols in choice menus are a step larger than in the closed box. Loading lines end with a period.
+- The "Roll for ..." windows have the same head as the other dialogs, with the symbol of what is rolled. The read distance and Advantage carry their symbols.
+- Apply effect: the control switches stand in rows with a symbol, and the notes end with a period. A token menu separates owner and hit points with a short line, no dot.
 
 ### Added (rolls typed by hand)
 - Where the campaign rolls its dice at the table, the server takes the total of a saving throw a spell or feature asks for, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice. The log says that it was typed. The fields show with the sheet's switch for real dice.

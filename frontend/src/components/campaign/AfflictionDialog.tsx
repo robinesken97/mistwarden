@@ -142,7 +142,7 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
           </Select>
           <Hint id={ids.note}>
             {entry.dc !== undefined
-              ? <>For a creature that failed the <ShieldCheck size={16} className={`mr-[0.1875rem] inline-block ${ICON_ON_CAPS_16}`} aria-hidden="true" />{`DC ${entry.dc} CON save.`}</>
+              ? <>For a creature that failed the <ShieldCheck size={16} className={`mr-1.5 inline-block ${ICON_ON_CAPS_16}`} aria-hidden="true" />{`DC ${entry.dc} CON save.`}</>
               : 'The server rolls on the table for each creature.'}
           </Hint>
         </Block>
