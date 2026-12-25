@@ -25,7 +25,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
-import { coinsInWords, priceForRow, priceInBrief } from '@/utils/itemCost';
+import { coinsInWords, priceForRow } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
 import { Input, Select } from '@/components/ui/Input';
@@ -235,7 +235,7 @@ function ItemLibraryContent() {
             <option value="">All rarities</option>
             {[MUNDANE, ...rarities].map((r) => <option key={r} value={r} data-color={itemType(r === MUNDANE ? null : r).color}>{capital(r)}</option>)}
           </FilterSelect>
-          <SourceFilter sources={items.map((i) => i.source)} states={STATES} picks={sources} onPicks={setSources} />
+          <SourceFilter campaignId={campaignId} sources={items.map((i) => i.source)} states={STATES} picks={sources} onPicks={setSources} />
           </LibraryFilterRow>
         }
       />
@@ -280,8 +280,7 @@ function ItemLibraryContent() {
                           <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
                         </BlockStack>
                       ) : undefined,
-                      // The SRD by its short name, as the sheet and the Spells tab write it.
-                      source: i.source === 'srd' && (i.campaignId === null || i.baseItemId) ? 'SRD 5.1' : itemSourceTitle(i, titles),
+                      source: itemSourceLine(i, titles),
                     }}
                   />
                 );
@@ -357,8 +356,12 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
 const useFullItem = (campaignId: string | null, item: ItemSummary) =>
   useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
 
+/** An opened row's "Source:" line: the SRD by its short name, as the sheet and the Spells tab write it. */
+export const itemSourceLine = (i: ItemSummary, titles: Parameters<typeof itemSourceTitle>[1]) =>
+  (i.source === 'srd' && (i.campaignId === null || i.baseItemId) ? 'SRD 5.1' : itemSourceTitle(i, titles));
+
 /** An opened row's description. */
-function ItemText({ campaignId, item }: { campaignId: string; item: ItemSummary }) {
+export function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
   const full = useFullItem(campaignId, item);
   if (full.isLoading) return <p className="text-ink-muted">Loading description.</p>;
   return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown>{full.data.description}</Markdown></div> : null;
@@ -377,7 +380,7 @@ const marked = (Icon: LucideIcon, word: ReactNode, size = 'size-4.5') => (
  * A row's second line: its kind's facts (itemMeta), the price with its coin, and "Hidden". Opened, the line drops what the
  * facts under it repeat (damage, AC, attunement, weight, price) and keeps at least the kind's word.
  */
-function itemLine(i: ItemSummary, showWeight: boolean, open: boolean): ReactNode[] {
+export function itemLine(i: ItemSummary, showWeight: boolean, open: boolean, /** Off in the picker: no room for it beside Add. */ price = true): ReactNode[] {
   const facts = libraryItemFacts(i);
   if (open) {
     const kept = itemMeta(facts).filter((p) => !(i.kind === 'weapon' && p.damageType) && !/^AC /.test(p.text) && p.text !== 'Attunement');
@@ -389,7 +392,7 @@ function itemLine(i: ItemSummary, showWeight: boolean, open: boolean): ReactNode
   if (showWeight && facts.weightLb) meta.push({ text: pounds(facts.weightLb) });
   return [
     ...metaNodes(meta).map((node, n) => (/^AC \d/.test(meta[n].text) && i.kind === 'armor' ? marked(Shield, node) : healing(i, meta[n].text, node))),
-    ...(priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
+    ...(price && priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
     ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5')] : []),
   ];
 }
@@ -401,7 +404,7 @@ function healing(i: ItemSummary, text: string | null, node: ReactNode): ReactNod
 }
 
 /** An opened row's facts, the calm list: only what this item has. */
-function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] {
+export function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] {
   const armor = (i.kind === 'armor' || i.kind === 'shield') && i.armorClass;
   const dice = damageParts(i.damage);
   const icon = (Icon: LucideIcon) => <Icon aria-hidden="true" />;
@@ -522,6 +525,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
 }) {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState('');
+  const { trackEncumbrance } = useCampaign();
   const groupOf = (i: ItemSummary) => (i.subtype ? capital(i.subtype) : capital(i.kind));
   const fitting = useMemo(() => items.filter((i) => baseFits(entry, i)).sort((a, b) => groupOf(a).localeCompare(groupOf(b)) || itemDisplayName(a.name).localeCompare(itemDisplayName(b.name))), [items, entry]);
   const groups = [...new Set(fitting.map(groupOf))];
@@ -531,6 +535,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
     <PickerDialog
       campaignId={campaignId}
       title={`Choose a base ${noun}`}
+      subtitle={itemDisplayName(entry.name)}
       icon={LIBRARY_ICONS.items}
       what="items"
       search={search}
@@ -543,7 +548,8 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
       )}
       query={{ isLoading: false, isError: false, error: null }}
       total={fitting.length}
-      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), priceInBrief(i.costCp)].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i) }))}
+      // The dice or AC, and the weight where the campaign counts it; the kind is the group's head.
+      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), trackEncumbrance && i.weightLb ? pounds(i.weightLb) : null].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i) }))}
       action="Use"
       chosenId={chosenId}
       onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}

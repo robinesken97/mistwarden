@@ -174,7 +174,7 @@ describe('the playlists', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: /Name/ }), { target: { value: '  Crypt ' } });
     fireEvent.click(await within(dialog).findByText('Rain'));
     fireEvent.click(within(dialog).getByText('Wind'));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Move Wind up' }));
+    fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Move Wind' }), { key: 'ArrowUp' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(createPlaylist).toHaveBeenCalledWith('c1', {
@@ -194,8 +194,7 @@ describe('the DM\'s own playlists', () => {
     (api.listOwnPlaylists as ReturnType<typeof vi.fn>).mockResolvedValue({ playlists: [list('own-pl', 'Night road')] });
     render(<AtmospherePanel isOpen onClose={vi.fn()} />);
 
-    const yours = await screen.findByRole('region', { name: 'Your own playlists' });
-    expect(yours).toHaveTextContent('Yours, in every campaign');
+    const yours = await screen.findByRole('region', { name: 'Yours, in every campaign' });
     expect(yours).toHaveTextContent('Night road');
     expect(yours).not.toHaveTextContent('Crypt');
     expect(screen.getByRole('button', { name: 'Play Crypt' })).toBeInTheDocument();
@@ -207,6 +206,6 @@ describe('the DM\'s own playlists', () => {
   it('leave no group behind when the DM has none', async () => {
     render(<AtmospherePanel isOpen onClose={vi.fn()} />);
     await waitFor(() => expect(api.listOwnPlaylists).toHaveBeenCalled());
-    expect(screen.queryByRole('region', { name: 'Your own playlists' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Yours, in every campaign' })).toBeNull();
   });
 });

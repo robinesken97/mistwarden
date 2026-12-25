@@ -52,14 +52,12 @@ export default function MapGridPreview({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Clear with parchment background
+    // Unfilled: the canvas's own well shows round the picture.
     ctx.clearRect(0, 0, PREVIEW_PX, PREVIEW_PX);
-    ctx.fillStyle = '#E8E0D0';
-    ctx.fillRect(0, 0, PREVIEW_PX, PREVIEW_PX);
 
     if (!imageUrl) {
-      ctx.fillStyle = '#9C8E7A';
-      ctx.font = '13px Georgia, serif';
+      ctx.fillStyle = getComputedStyle(canvas).color;
+      ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('Select a map image', PREVIEW_PX / 2, PREVIEW_PX / 2 - 10);
@@ -91,8 +89,6 @@ export default function MapGridPreview({
 
       // Redraw background (image load is async; state may have changed by now)
       cx.clearRect(0, 0, PREVIEW_PX, PREVIEW_PX);
-      cx.fillStyle = '#E8E0D0';
-      cx.fillRect(0, 0, PREVIEW_PX, PREVIEW_PX);
 
       // Map image
       cx.drawImage(img, offsetX, offsetY, (pictureWidth ?? mapPixelW) * scale, (pictureHeight ?? mapPixelH) * scale);
@@ -119,7 +115,7 @@ export default function MapGridPreview({
       ref={canvasRef}
       width={Math.floor(PREVIEW_PX * dpr)}
       height={Math.floor(PREVIEW_PX * dpr)}
-      className="w-full rounded-sm border border-hairline bg-parchment/50"
+      className="w-full rounded-[10px] border border-ink/18 bg-surface-dark text-ink-muted"
       style={{ aspectRatio: '1 / 1' }}
       aria-label="Grid alignment preview"
     />

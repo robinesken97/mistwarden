@@ -27,21 +27,13 @@ import { PickerDialog } from '@/components/character-sheets/fifth-edition/compon
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { spellSymbol } from '@/utils/libraryRowContent';
-import { levelInWords } from '@/utils/spells';
+import { levelInWords, rangeInFeet } from '@/utils/spells';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { Teleport, TeleportSpell } from './useTeleport';
 
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 /** The spells the picker offers first: the SRD's teleports. Any spell can still be picked ("Any spell"). */
 const TELEPORTS = /^(misty step|dimension door)$|teleport/i;
-
-/** A spell's range in feet from the library's words ("500 feet", "1 mile"); undefined for "Self" and the like, which the server knows for its own spells. */
-export function rangeInFeet(range: string | null | undefined): number | undefined {
-  const feet = /(\d[\d,]*)\s*(?:feet|foot|ft)/i.exec(range ?? '');
-  if (feet) return Number(feet[1].replace(/,/g, ''));
-  const miles = /(\d+)\s*miles?/i.exec(range ?? '');
-  return miles ? Number(miles[1]) * 5280 : undefined;
-}
 
 /** "1 bonus action" as "Bonus action". */
 const castingInBrief = (casting: string | null | undefined): string | null => {

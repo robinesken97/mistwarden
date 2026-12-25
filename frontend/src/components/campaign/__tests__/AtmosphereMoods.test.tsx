@@ -79,18 +79,18 @@ describe('the moods', () => {
   it('name the mood in force on the Now playing card', async () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
     await screen.findByRole('button', { name: 'Crypt', pressed: true });
-    expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent('Mood: Crypt · Crypt · track 1 of 2');
+    expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent('Mood: CryptCrypt, 1 of 2');
   });
 
-  it('open a mood to change after Edit, and save what was changed', async () => {
+  it('open a mood to change from its right click menu, and save what was changed', async () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Tavern' }));
+    fireEvent.contextMenu(await screen.findByRole('button', { name: 'Tavern' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit mood' }));
     expect(emitAtmosphereControl).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog', { name: 'Edit mood' });
     await waitFor(() => expect(optionLabels(within(dialog).getByLabelText('Playlist'))).toContain('Crypt'));
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Inn' } });
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Snow' }));
+    chooseOption(within(dialog).getByLabelText('Weather'), 'snow');
     chooseOption(within(dialog).getByLabelText('Playlist'), 'p1');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.updateMood).toHaveBeenCalledWith('c1', 'm2', { name: 'Inn', hue: '#7a4a1e', effect: 'snow', playlistId: 'p1' }));
@@ -108,21 +108,17 @@ describe('the moods', () => {
 });
 
 describe('the weather', () => {
-  it('is a row of radio pills, each with an icon and its name', () => {
+  it('is one row with a choice of each weather and none', () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    const group = screen.getByRole('radiogroup', { name: 'Weather' });
-    const pills = within(group).getAllByRole('radio');
-    expect(pills.map((p) => p.textContent)).toEqual(['Rain', 'Mist', 'Leaves', 'Sparkles', 'Snow', 'Wind', 'None']);
-    for (const pill of pills) expect(pill.querySelector('svg')).not.toBeNull();
-    expect(within(group).getByRole('radio', { name: 'Leaves' })).toHaveAttribute('aria-checked', 'true');
+    const select = screen.getByRole('combobox', { name: 'Weather' });
+    expect(optionLabels(select)).toEqual(['None', 'Rain', 'Mist', 'Leaves', 'Sparkles', 'Snow', 'Wind']);
+    expect(select).toHaveTextContent('Leaves');
   });
 
-  it('sets the weather, and the chosen one again clears it', () => {
+  it('sets the weather, and None clears it', () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    const group = screen.getByRole('radiogroup', { name: 'Weather' });
-    fireEvent.click(within(group).getByRole('radio', { name: 'Rain' }));
-    fireEvent.click(within(group).getByRole('radio', { name: 'Leaves' }));
-    fireEvent.click(within(group).getByRole('radio', { name: 'None' }));
-    expect(emitAtmosphereEffectSet.mock.calls.map(([e]) => e)).toEqual([{ effect: 'rain' }, { effect: null }, { effect: null }]);
+    chooseOption(screen.getByRole('combobox', { name: 'Weather' }), 'rain');
+    chooseOption(screen.getByRole('combobox', { name: 'Weather' }), '');
+    expect(emitAtmosphereEffectSet.mock.calls.map(([e]) => e)).toEqual([{ effect: 'rain' }, { effect: null }]);
   });
 });

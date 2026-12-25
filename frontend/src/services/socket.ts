@@ -88,6 +88,10 @@ import type {
   TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
 import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
+import type {
+  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
+  IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
+} from '@/types/tableCards';
 
 export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
@@ -95,7 +99,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -697,11 +701,11 @@ class SocketClient {
   /**
    * askFor, for a request that was fire-and-forget: a refusal still reaches the
    * `error` listeners (TableRefusals' message), as the server's `error` event did
-   * before the request waited for its answer.
+   * before the request waited for its answer. `quiet`: the caller says it where it was asked.
    */
-  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown): Promise<T | { ok: false; error: string }> {
+  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown, quiet = false): Promise<T | { ok: false; error: string }> {
     return this.askFor<T>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.').then((answer) => {
-      if (!answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
+      if (!quiet && !answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
       return answer;
     });
   }
@@ -1215,13 +1219,113 @@ class SocketClient {
   }
 
   // ============================================
-  // Combat events (utils/rules/effects/combatEvent.ts; the server's services/combatEvents.ts)
-  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again.
+  // The table's other cards (types/tableCards.ts), kept in stores/tableCardsStore.ts. A refusal is the caller's to say.
   // ============================================
 
-  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. */
-  requestCombat(request: CombatRequest & CombatTurnFields): Promise<CombatRequestAck> {
-    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request);
+  /** GM: ask creatures for an ability check, a skill check or a saving throw; it comes back as `check.state`, to their players as `check.prompt`. */
+  requestCheck(request: CheckRequest): Promise<CheckRequestAck> {
+    return this.askFor<Extract<CheckRequestAck, { ok: true }>>('check.request', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Roll one creature's check on the server, or with `face`, the d20 rolled at the table. */
+  answerCheck(answer: CheckAnswer): Promise<CheckAnswerAck> {
+    return this.askFor<Extract<CheckAnswerAck, { ok: true }>>('check.answer', answer, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
+  }
+
+  /** GM: end a request with what was rolled, or withdraw it. */
+  closeCheck(requestId: string, withdraw = false): Promise<DoneAck> {
+    return this.askFor<DoneAck>('check.close', { requestId, ...(withdraw && { withdraw }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onCheckPrompt(callback: EventCallback<CheckPrompt>) {
+    this.addListener('check.prompt', callback);
+  }
+
+  /** One of this player's creatures is answered for (by them or the DM). */
+  onCheckAnswered(callback: EventCallback<{ requestId: string; creatureId: string }>) {
+    this.addListener('check.answered', callback);
+  }
+
+  /** The request is over for this player. */
+  onCheckOver(callback: EventCallback<{ requestId: string; withdrawn?: true }>) {
+    this.addListener('check.over', callback);
+  }
+
+  onCheckState(callback: EventCallback<CheckState>) {
+    this.addListener('check.state', callback);
+  }
+
+  /** GM: done with a card of the table's own rules; it goes from every GM's page. */
+  closeEventPrompt(id: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('event.prompt.close', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onEventPrompt(callback: EventCallback<EventPromptCard>) {
+    this.addListener('event.prompt', callback);
+  }
+
+  onEventPromptClosed(callback: EventCallback<{ id: string }>) {
+    this.addListener('event.prompt.close', callback);
+  }
+
+  /** GM: mark the lair action used on initiative count 20; the mark comes in `initiative.state`. */
+  markLairAction(tokenId: string, action: string): Promise<LairUseAck> {
+    return this.askFor<Extract<LairUseAck, { ok: true }>>('initiative.lair.use', { tokenId, action }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onLairTurn(callback: EventCallback<LairNotice>) {
+    this.addListener('initiative.lair', callback);
+  }
+
+  onLegendaryActions(callback: EventCallback<LegendaryNotice>) {
+    this.addListener('initiative.legendary', callback);
+  }
+
+  /** GM: roll the saves of a Turn Undead card, but for the creatures in `leaveOut`, or let it pass. */
+  resolveTurning(id: string, choice: 'resolve' | 'skip', leaveOut: string[] = []): Promise<DoneAck> {
+    return this.askFor<DoneAck>('undead.turn.resolve', { id, choice, ...(leaveOut.length > 0 && { leaveOut }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onTurnUndeadCard(callback: EventCallback<UndeadTurnCard>) {
+    this.addListener('undead.turn.card', callback);
+  }
+
+  onTurnUndeadClosed(callback: EventCallback<{ id: string }>) {
+    this.addListener('undead.turn.closed', callback);
+  }
+
+  onUndeadTurned(callback: EventCallback<UndeadTurned>) {
+    this.addListener('undead.turned', callback);
+  }
+
+  onCharacterDied(callback: EventCallback<CharacterDiedEvent>) {
+    this.addListener('character.died', callback);
+  }
+
+  onCurseNotice(callback: EventCallback<CurseNoticeEvent>) {
+    this.addListener('item.curse.notice', callback);
+  }
+
+  onCurseRevealed(callback: EventCallback<CurseRevealedEvent>) {
+    this.addListener('item.curse.revealed', callback);
+  }
+
+  onIdentifyAsked(callback: EventCallback<IdentifyAskedEvent>) {
+    this.addListener('item.identify.asked', callback);
+  }
+
+  onItemSecretsChanged(callback: EventCallback<{ characterId: string }>) {
+    this.addListener('item.secrets.changed', callback);
+  }
+
+  // ============================================
+  // Combat events (utils/rules/effects/combatEvent.ts; the server's services/combatEvents.ts)
+  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again, unless it asked for quiet.
+  // ============================================
+
+  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. `quiet`: a refusal is only answered, for a caller that says it itself. */
+  requestCombat(request: CombatRequest & CombatTurnFields, quiet = false): Promise<CombatRequestAck> {
+    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet);
   }
 
   /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 rolled at the table, or let it fail. */

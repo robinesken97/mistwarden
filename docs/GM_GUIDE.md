@@ -54,6 +54,14 @@ Once inside the campaign, choose **Settings** in the top bar (an icon on a table
 - **Members** — everyone in the campaign, the players you have invited who have not answered yet (under **Invited**, each with the date it runs out and an **×** to withdraw it), with **Invite Player**, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), the crown that hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)) and the remove button (see [Removing a Player](#removing-a-player))
 - **Danger Zone** — **Delete Campaign**, shown only to the campaign's owner (whether or not they are still its DM) and to administrators, once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records; characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
 
+The **Rules** tab holds the rules of the table, each saved as soon as you change it. Among them:
+
+- **Instant death**: damage that takes a character to 0 hit points with their hit point maximum or more left over kills them. Off at first, and you decide.
+- **Material components**: whether a spell needs its materials from the inventory. **Off** asks for none, **Costly** for those with a price or that are used up, **All** for every material, with a component pouch or focus for those without a price.
+- **Coins have weight**, under **Encumbrance**: fifty coins weigh a pound. It needs Encumbrance on.
+- **Optional class features**, among the optional rules: features a book offers a class beside its own or in their place, taken at level-up.
+- **House rules**: up to ten moments of your own rules, such as a creature falling to half its hit points, a critical hit, a large hit or the end of a turn. **Add house rule** asks for a name, when it fires, for whom, and if you like a saving throw, a random table and a note. The switch beside a rule turns it off without losing it. Players see none of them.
+
 *Screenshot pending — Campaign settings panel.*
 
 Campaign Settings and the other side panels, Spirit Layer, Atmosphere and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
@@ -699,6 +707,16 @@ A description holds the words on the group first, then the kind, the creature it
 - Importing a file again keeps the creatures the tag already holds as they are, and only gives one with no description, lair actions or regional effects the file's; with **Replace entries this tag already holds** on, it updates them in place, keeping their pictures, favourites and, where the file has none, their descriptions. A creature of the same name as an SRD one is kept beside it, and listed first
 - **Delete** beside the book in **Administration › Library** removes every row it brought, creatures included. Tokens already placed keep their stat blocks, without the description read from the library
 - **Match token pictures**, in the Creature Library's import menu, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
+
+### Tables and rules of your own books
+
+**Administration › Library › Tables and rules** takes what your own books bring beside their entries. Each is a JSON file:
+
+- **Encounter budget**: the XP thresholds by level and the factors by number of creatures that encounters are rated by. Mistwarden brings none. **Import** stores the file in place of the one there, **Remove** in its **...** menu deletes it after a question.
+- **Roll tables**: every roll table of one book. **Check import** says first what is new, changed or deleted: a table of that book that is not in the file is deleted. **Import** then stores them. For a file without any table it asks once more, as that deletes all tables of the book.
+- **Feature rules**: what features of your own books do on a sheet. **Download** in its **...** menu saves those stored as a file that can be imported again. An import replaces the rules it names, removes those whose `mapping` is `null` in the file, and leaves the rest. The window says how many will be removed before you press **Import**. It lists every rule the server refused, and every warning. A long file takes a few minutes, as the server takes a limited number of requests a minute.
+
+The shapes of the files stand in the [API catalogue](../backend/docs/API_DOCUMENTATION.yaml), under the `PUT` of `/api/admin/encounter-table`, `/api/admin/library-tables` and `/api/admin/feature-mappings`.
 
 ### Browsing and Searching
 
@@ -1398,6 +1416,18 @@ The ring uses a gold band edged in black so it stays visible over any map image,
 
 Players who have the operating system's *reduce motion* setting turned on get the same ring without the pulse.
 
+### Cards the Table Asks You
+
+What waits for you comes up as a card over the map. The newest stands open, the older ones are one line each; press one to open it.
+
+- **A check you asked for**: who has rolled and who has not. The die beside a creature rolls for it. **End** closes the request with what was rolled, **Withdraw** takes it back.
+- **A reminder** of one of your own rules: **Ask for the save** sends the save to the creature's player, **Roll on table** rolls on the table you chose and shows the result to you alone.
+- **A lair action** on initiative count 20, for a creature in its lair: pick what the lair does and press **Use**. The action of the round before is marked. Mistwarden only notes it; play what it does yourself.
+- **Legendary actions left**: one line after each turn, for the creatures that still have some.
+- **Turn Undead** and **Turn the Unholy**: every creature near enough is checked. Take the check off one that neither sees nor hears it, then press **Roll saves**. The result says who was turned or destroyed; players are told of the creatures they see.
+
+Some notices at the top of the screen carry a button: **Apply fall damage** when a flying creature falls, and **End concentration** when a creature can no longer concentrate.
+
 ### Finding a Combatant on the Map
 
 Turn order and map don't always line up in your head — especially with a row of identical monsters. Hover to connect the two:
@@ -1947,7 +1977,7 @@ A mood sets the map's tint, the weather and the music in one tap. Every campaign
 - **Tap the active mood again** to end its tint. The weather and the music stay until you change them.
 - **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music** (the campaign's, and **Yours, in every campaign**), or none.
 - A mood naming another DM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
-- **Edit** turns the tiles into doors: tap one to change it or delete it, then **Done**. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
+- **Right-click a tile, or press and hold it**, to edit or delete the mood. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
 
 The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.
 
@@ -1957,7 +1987,7 @@ Moods go into a campaign archive with the campaign. An imported campaign's moods
 
 ### Weather
 
-Visual particle overlays render on top of the map to complement your audio. Choose one of the pills under **Weather** in the panel, each with its icon; click the active one again, or **None**, to clear it. A mood sets the weather too. Six effects are available:
+Visual particle overlays render on top of the map to complement your audio. Choose one under **Weather**, **Over the map**, in the panel, or **None** to clear it. A mood sets the weather too. Six effects are available:
 
 | Effect | Description |
 |--------|-------------|

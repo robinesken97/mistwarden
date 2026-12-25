@@ -55,7 +55,7 @@ it('asks the server for what is typed in the search box', async () => {
   }));
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
-  await waitForDialogFocus();
+  await waitForDialogFocus(screen.getByRole('dialog', { name: 'Add token' }));
   expect(await screen.findByAltText('Goblin')).toBeInTheDocument();
 
   await userEvent.type(screen.getByRole('searchbox', { name: 'Search token pictures' }), 'ogre');
