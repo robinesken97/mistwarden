@@ -242,11 +242,6 @@ export const modifierSchema = z.preprocess((raw, ctx) => {
     ctx.addIssue({ code: 'custom', path: ['when'], message: 'This kind of modifier cannot wait for a state' });
     return z.NEVER;
   }
-  // Read off the table's effects without their state (rules/targetContext.ts effectsAgainst): it would always hold.
-  if (kind === 'roll' && waitsForState && (raw as { on?: { kind?: unknown } }).on?.kind === 'attackAgainst') {
-    ctx.addIssue({ code: 'custom', path: ['when'], message: 'A modifier of attack rolls against its holder cannot wait for a state yet' });
-    return z.NEVER;
-  }
   return raw;
 }, modifierUnion) as unknown as z.ZodType<Modifier>;
 

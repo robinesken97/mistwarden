@@ -8,8 +8,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
 - A level-up and the library's picker write a spell's class on its row, and the editor has a choice for it once two classes cast. The printed sheet has a line for each casting class, the filled PDF form names the second one on the added page.
 
+### Added (water and unseen creatures in an attack)
+- The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
+- A shot from within 5 feet at a paralyzed or unconscious creature is an automatic critical hit too, and a hostile creature beside a ranged attacker counts only if it can act and see them.
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
+### Added (Turn Undead)
+- The server can resolve a cleric's **Turn Undead**: one Wisdom save for each undead within 30 feet, weak ones destroyed by cleric level, the rest turned until they take damage. The DM can also set off sunlight, running water and the stake on SRD undead. No button for either on the table yet.
 
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.

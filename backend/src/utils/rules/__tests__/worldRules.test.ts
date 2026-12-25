@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import {
-  chokingRounds, chokingState, forcedMarchSaves, highJump, holdBreathSeconds, immersionResistances, longJump, objectArmorClass,
+  baseWeaponName, chokingRounds, chokingState, forcedMarchSaves, highJump, holdBreathSeconds, immersionResistances, longJump, objectArmorClass,
   objectDamage, objectHitPoints, OBJECT_ARMOR_CLASS, travelDistance, travelPace, underwaterAttack, type ObjectSubstance,
 } from '../worldRules';
 
@@ -41,6 +41,15 @@ describe('underwater melee attacks', () => {
     expect(melee(weapon, 0)).toBe(true);
     expect(melee(weapon, 30)).toBe(false);
   });
+});
+
+describe('the weapon a name holds', () => {
+  it.each([
+    ['Trident of Fish Command', 'Trident'], ['Dagger of Venom', 'Dagger'], ['Javelin of Lightning', 'Javelin'], ['Shortsword (Off-hand)', 'Shortsword'],
+    ['Flame Tongue (greatsword)', 'greatsword'], ['Light Crossbow of Warning', 'Light Crossbow'], ['+1 Net', '+1 Net'],
+  ])('%s is a %s', (name, base) => expect(baseWeaponName(name)).toBe(base));
+
+  it.each(['Moon Blade', 'Unarmed Strike', 'Oathbow', 'Bite', ''])('%s holds none and stays as it is', (name) => expect(baseWeaponName(name)).toBe(name));
 });
 
 describe('underwater ranged attacks', () => {
@@ -89,7 +98,7 @@ describe('long jump', () => {
     expect(longJump({ ...jump, obstacleHeightFt: 4, landsInDifficultTerrain: true })).toMatchObject({
       maxLowObstacleFt: 4,
       checks: [
-        { ability: 'str', skill: 'athletics', dc: 10, reason: 'Low obstacle' },
+        { ability: 'str', skill: 'athletics', dc: 10, reason: 'Low obstacle', optional: true },
         { ability: 'dex', skill: 'acrobatics', dc: 10, reason: 'Landing in difficult terrain' },
       ],
     });
