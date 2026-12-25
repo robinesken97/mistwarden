@@ -1658,6 +1658,45 @@ describe('a spellcasting creature a player controls', () => {
   });
 });
 
+/** The lair an import gives a creature (services/statblockMarkdown.ts): the GM's alone, also for one a player controls. */
+describe('a creature with a lair a player controls', () => {
+  const LAIR = `Soot falls ${runId}`;
+  const REGION = `Lamps burn low ${runId}`;
+  const told = {} as Record<Who, string>;
+  let before: unknown;
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    const housed = { ...block, lairActions: [{ name: 'Lair Actions', description: LAIR }], regionalEffects: [{ name: 'Regional Effects', description: REGION }] };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.carl, statBlock: housed } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(JSON.stringify(await ask('gm', 'token.creature.get', { mapId, tokenId: 'orc' }))).toContain(LAIR);
+    for (const who of MEMBERS) expect(await ask(who, 'token.creature.get', { mapId, tokenId: 'orc' })).toMatchObject({ ok: false });
+    sockets.gm.emit('map.change', { mapId });
+    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('the GM is sent it, so its absence is meaningful', () => {
+    for (const text of [LAIR, REGION]) expect(told.gm).toContain(text);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of it, live or with the map', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const map = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200)).body);
+    for (const text of [told[who], map]) {
+      for (const sentinel of [LAIR, REGION, 'lairActions', 'regionalEffects']) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
+    }
+  });
+});
+
 /**
  * A spell cast by a raging creature (services/combatEvents.ts `warning`, 2026-12-25): the answer says so to the DM and to who owns
  * the sheet. Carl, who only controls the DM's creature, is answered as for any other cast, and nobody is sent a word of it.
