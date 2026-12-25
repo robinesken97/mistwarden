@@ -14,6 +14,7 @@ import { PanelHeader } from '@/components/ui/PanelHeader';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { TABLE_CARD } from '@/constants/layout';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 import type { SheetTabId } from './types';
 
@@ -83,7 +84,12 @@ export default function SheetFrame({ wide, column, tail, head, foot, headTabs, t
       <div {...(!wide && scroller)} className={wide ? 'contents' : scroller.className}>
         {column ? (
           <>
-            {COLUMN.flatMap((id) => tabs.filter((t) => t.id === id)).map(({ id, label }) => <section key={id} data-sheet-block={id} aria-label={label}>{body(id)}</section>)}
+            {COLUMN.flatMap((id) => tabs.filter((t) => t.id === id)).map(({ id, label, icon }) => (
+              <section key={id} data-sheet-block={id} aria-label={label}>
+                {/* The spells begin with their numbers, under no head of their own: it would read on from the block above. */}
+                {id === 'spells' ? <RowGroup as="div" title={label} icon={icon}>{body(id)}</RowGroup> : body(id)}
+              </section>
+            ))}
             {tail}
           </>
         ) : (<>
