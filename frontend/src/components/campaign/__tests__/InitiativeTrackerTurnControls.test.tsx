@@ -214,7 +214,7 @@ describe('starting combat', () => {
     expect(dialog.querySelector('.modal-lead')).toHaveTextContent('A surprised creature cannot move');
   });
 
-  it("says why a picture is dimmed: a downed creature has the combat list's Down line, the others none", () => {
+  it("says why a picture is dimmed: a downed creature says Down behind its name, as in the combat list, the others not", () => {
     seat.role = 'GM';
     useGameStore.getState().setCombatState({
       active: false, round: 0, currentTokenId: null,
@@ -224,8 +224,8 @@ describe('starting combat', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     // Sorted by name inside the one group: Goblin, then Hero.
     const [goblin, hero] = Array.from(screen.getByRole('dialog').querySelectorAll('.row.row-lead'));
-    expect(hero.querySelector('.row-line')).toBeNull();
-    expect(goblin.querySelector('.row-line')).toHaveTextContent('Down');
+    expect(hero).not.toHaveTextContent('Down');
+    expect(goblin.querySelector('.row-title')).toHaveTextContent('Down');
   });
 
   it('lists the creatures under Party, Friendly, Indifferent and Hostile with their counts, names sorted, and no head for one group alone', () => {

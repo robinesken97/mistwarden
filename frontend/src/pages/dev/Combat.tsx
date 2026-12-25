@@ -78,7 +78,7 @@ if (SKETCH) {
 const combat = (): CombatState => {
   const entries = COUNT ? TOKENS.filter((t) => t.type !== 'object').slice(0, COUNT) : TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
   if (SKETCH) return {
-    active: OPEN !== 'prepared', round: 2, currentTokenId: 'ilse', deathSaveRolled: false,
+    active: OPEN !== 'prepared' && OPEN !== 'start', round: 2, currentTokenId: 'ilse', deathSaveRolled: false,
     combatants: TOKENS.map((t, i) => ({
       tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: SKETCH_VALUES[i], hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
       type: t.type === 'player' ? 'player' as const : 'npc' as const, disposition: t.disposition as 'friendly' | 'hostile', characterId: null, ...(t.id === 'maren' ? { down: true } : {}),

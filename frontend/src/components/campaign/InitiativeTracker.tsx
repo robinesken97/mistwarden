@@ -102,13 +102,11 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
   const available = tokens.filter((t) => !combatantIds.has(t.id) && t.visible);
 
   return (
-    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add combatant" size="sm">
+    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add combatant" size="sm" footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
       {/* No scroll area of its own: the dialog scrolls, as Start Combat's does. */}
       <div>
         {available.length === 0 ? (
-          <p className="text-sm text-stone-gray text-center py-4">
-            All visible tokens are already in initiative.
-          </p>
+          <ModalLead>All visible tokens are already in initiative.</ModalLead>
         ) : (
           // Party first, then Friendly, Indifferent, Hostile and Objects with their counts, as Start Combat lists them (one group alone has no head).
           groupCreatures(available, (t) => ({ type: t.type, disposition: t.disposition, name: t.name })).map((group, _i, groups) => (
@@ -124,7 +122,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
                       <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative />
                     </span>
                     <RowText
-                      title={<span className="text-brand-ink">{token.name}</span>}
+                      title={token.name}
                       // The group head says what it is; the kind word stays only where one group alone has no head.
                       tag={groups.length > 1 ? undefined : TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
                     />
@@ -1159,10 +1157,9 @@ export default function InitiativeTracker() {
                   key={c.tokenId}
                   // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
                   lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
-                  title={tokenDisplayName(c)}
+                  // "Down" behind the name, as in the list: the dimmed picture says why.
+                  title={combatantDown(c) ? <span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<span className="text-sm font-semibold text-danger-ink">Down</span></span> : tokenDisplayName(c)}
                   pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
-                  // The dimmed picture says why, as the list's second line does.
-                  line={combatantDown(c) ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
                   trailing={(
                     <OnOff
                       label={`${tokenDisplayName(c)} surprised`}
