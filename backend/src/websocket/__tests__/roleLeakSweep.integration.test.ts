@@ -2006,6 +2006,14 @@ describe('a secret door beside a plain wall', () => {
       return [who, heard[who].filter(([e]) => !e.includes('dice'))];
     })) as Record<Who, Array<[string, unknown]>>;
   };
+  /**
+   * One edit of a wall, and everyone it is sent to waited for: the barrier's roll is the GM's own socket, so it can
+   * overtake an edit the server is still working on.
+   */
+  const edit = (from: 'alice' | 'gm', to: readonly Who[], data: Record<string, unknown>) => during(async () => {
+    sockets[from].emit('wall:update', { mapId, ...data });
+    await until(() => to.every((who) => of(who, 'wall:updated').length > 0), 'the wall after its edit');
+  });
   /** With both ids, the places and the rows taken out. */
   const alike = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(WALL, 'ID').replaceAll(DOOR, 'ID'), (key, v: unknown) => (['x1', 'y1', 'x2', 'y2', 'y', 'updatedAt', 'timestamp', 'opId'].includes(key) ? 0 : v)) as unknown;
   const put = (id: string) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, position: { x: 5, y: ROW[id] } } : t))) } });
@@ -2028,7 +2036,7 @@ describe('a secret door beside a plain wall', () => {
     for (const id of [WALL, DOOR]) {
       const answers: Record<string, unknown> = {};
       const segment = { ...(id === WALL ? wall : place), type: 'door-open' };
-      answers.open = (await during(() => { sockets.alice.emit('wall:update', { mapId, segment, opId: 'try' }); })).alice;
+      answers.open = (await edit('alice', ['alice'], { segment, opId: 'try' })).alice;
       await put(id);
       answers.drag = (await during(async () => {
         sockets.alice.emit('token.move.start', { tokenId: 'pc', mapId });
@@ -2048,12 +2056,12 @@ describe('a secret door beside a plain wall', () => {
       got[id] = alike(answers);
     }
     await until(() => all.gm.some(([e]) => e === 'door.noticed'), 'the GM\'s report');
-    const write = (over: Record<string, unknown>) => () => { sockets.gm.emit('wall:update', { mapId, segment: door(over) }); };
-    changed = await during(write({ findDc: 18, lockDc: 12, type: 'door-closed' }));
-    shown = await during(write({ secret: undefined }));
-    hiddenAgain = await during(write({}));
-    opened = await during(write({ type: 'door-open' }));
-    shut = await during(() => { sockets.alice.emit('wall:update', { mapId, segment: { ...place, type: 'door-closed' }, opId: 'alice-shuts' }); });
+    const write = (over: Record<string, unknown>, to: readonly Who[] = WHO) => edit('gm', to, { segment: door(over) });
+    changed = await write({ findDc: 18, lockDc: 12, type: 'door-closed' }, ['gm']);
+    shown = await write({ secret: undefined });
+    hiddenAgain = await write({});
+    opened = await write({ type: 'door-open' });
+    shut = await edit('alice', WHO, { segment: { ...place, type: 'door-closed' }, opId: 'alice-shuts' });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw, status } });
   });
   afterAll(async () => {
