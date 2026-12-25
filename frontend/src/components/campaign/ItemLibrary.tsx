@@ -309,6 +309,7 @@ function ItemLibraryContent() {
       <ConfirmDialog
         isOpen={confirming !== null}
         title={confirming?.reset ? 'Reset item' : 'Delete item'}
+        icon={confirming?.reset ? RotateCcw : Trash2}
         message={confirming?.reset
           ? `Drop this campaign’s changes to ${confirming.item.name}? The campaign gets the server’s version again. Sheets holding it offer to apply that.`
           : `Delete ${confirming?.item.name ?? ''} from this campaign? Sheets holding it keep their copy. This cannot be undone.`}

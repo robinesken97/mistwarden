@@ -64,10 +64,10 @@ describe('OrphanedFilesPanel', () => {
     expect(await screen.findByRole('button', { name: 'Check again' })).toBeEnabled();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 files' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Delete Leftover Files' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete leftover files' });
     expect(within(dialog).getByText(/cannot be brought back/)).toBeInTheDocument();
     expect(deleteOrphanedFiles).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Files' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete files' }));
 
     await waitFor(() => expect(deleteOrphanedFiles).toHaveBeenCalledWith(['documents/global/a.md', 'maps/global/thumb_b.png']));
     expect(await screen.findByText(/Deleted 1 file\. 1 was kept because it is no longer a leftover file\./)).toBeInTheDocument();

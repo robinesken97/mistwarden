@@ -9,7 +9,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText, AlertTriangle } from 'lucide-react';
 import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { apiErrorMessage, apiValidationIssues } from '@/utils/errors';
@@ -249,7 +249,8 @@ export default function CharacterTemplateEditorModal({
     </Modal>
     <ConfirmDialog
       isOpen={confirmClose}
-      title="Discard Changes?"
+      title="Discard changes?"
+      icon={AlertTriangle}
       message="The sheet has changes you haven't saved. Close it and lose them?"
       confirmLabel="Discard"
       cancelLabel="Keep Editing"

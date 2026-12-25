@@ -8,7 +8,7 @@
  * none and Back left the campaign page, losing whatever was typed in it. A
  * window on the compact layout now holds the entry as a sheet does: Back
  * closes it through its own close, the one Escape calls, so the editor asks
- * Discard Changes? first, and the page stays. The desktop's history is as
+ * Discard changes? first, and the page stays. The desktop's history is as
  * it was.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -194,7 +194,7 @@ const sheetCharacter = { ...fantasyD20Character(), userId: 'owner' } as Characte
 const membership = { userId: 'owner', campaignId: sheetCharacter.campaignId, role: 'PLAYER', characterIds: [] } as unknown as CampaignMembership;
 const editor = () => screen.queryByRole('dialog', { name: `Edit Character Sheet: ${sheetCharacter.name}` });
 const viewer = () => screen.queryByRole('dialog', { name: sheetCharacter.name });
-const discardQuestion = () => screen.queryByRole('dialog', { name: 'Discard Changes?' });
+const discardQuestion = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
 
 describe("Back with a window a token's action sheet opened", () => {
   /**
@@ -224,7 +224,7 @@ describe("Back with a window a token's action sheet opened", () => {
     );
   }
 
-  it('asks Discard Changes? before closing the editor opened from the sheet, and the page stays', async () => {
+  it('asks Discard changes? before closing the editor opened from the sheet, and the page stays', async () => {
     arriveAt('/campaigns/c4');
     render(<TokenMenuPage />);
     fireEvent.click(screen.getByRole('button', { name: 'View Character Sheet' }));
@@ -290,7 +290,7 @@ describe("Back with a window a token's action sheet opened", () => {
  * editor open over the sheet it then did nothing at all.
  */
 describe('Back after the layout turns compact with a window open over a window', () => {
-  it("asks Discard Changes? for the editor opened over the character's sheet", async () => {
+  it("asks Discard changes? for the editor opened over the character's sheet", async () => {
     arriveAt('/campaigns/c7');
     function Viewer({ compact }: { compact: boolean }) {
       const [open, setOpen] = useState(true);

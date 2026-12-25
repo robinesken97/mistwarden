@@ -88,7 +88,7 @@ it('shows one selected door\'s lock: its DC, and Arcane Lock with the DC it make
     wallMode: 'wall-select', selectedCount: 1, selectedSegmentType: 'door-locked',
     selectedDoorLock: { lockDc: 15, arcaneLock: true, suppressedRounds: 0 }, onSelectedDoorLockChange: vi.fn(),
   });
-  expect(screen.getByText('DC 25 with the spell')).toBeTruthy();
+  expect(screen.getByText('DC 25 with the spell.')).toBeTruthy();
   chooseOption(screen.getByRole('combobox', { name: 'Lock DC' }), '20');
   expect(props.onSelectedDoorLockChange).toHaveBeenLastCalledWith({ lockDc: 20 });
   chooseOption(screen.getByRole('combobox', { name: 'Lock DC' }), '');

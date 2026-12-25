@@ -13,7 +13,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Zap } from 'lucide-react';
+import { Zap, Layers } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import type { MapArea } from '@/types/areas';
@@ -206,7 +206,7 @@ export default function Terrain() {
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">DM tools, Terrain</h2>
-                <RailCard title="DM tools" onClose={noop} tabs={tabs}>
+                <RailCard title="DM tools" icon={Layers} onClose={noop} tabs={tabs}>
                   {tab === 'fog'
                     ? <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled={fogOn} onFogEnabledChange={setFogOn} />
                     : <GmTerrainControls painting={painting} onPaintingChange={setPainting} count={9} onClearAll={noop} />}
@@ -214,7 +214,7 @@ export default function Terrain() {
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">DM tools, Fog off</h2>
-                <RailCard title="DM tools" onClose={noop} tabs={<CardTabs label="DM tools, Fog" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
+                <RailCard title="DM tools" icon={Layers} onClose={noop} tabs={<CardTabs label="DM tools, Fog" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
                   <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled={false} onFogEnabledChange={noop} />
                 </RailCard>
               </section>
@@ -222,7 +222,7 @@ export default function Terrain() {
                 <h2 className="text-sm text-ink-muted">DM tools, Terrain, as a phone strip</h2>
                 <div className="relative overflow-hidden rounded-xl [container-type:size] h-[40rem]">
                   <div className="absolute inset-x-0 bottom-0">
-                    <RailCard title="DM tools" onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
+                    <RailCard title="DM tools" icon={Layers} onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
                       <GmTerrainControls painting={false} onPaintingChange={noop} count={9} onClearAll={noop} />
                     </RailCard>
                   </div>
