@@ -21,6 +21,7 @@ src/utils/__tests__/gameSystemCompatibility.test.ts
 src/utils/__tests__/sheetConditions.test.ts
 src/utils/__tests__/styleAllowlists.test.ts
 src/utils/__tests__/visionParity.test.ts
+src/utils/__tests__/xpAward.test.ts
 src/utils/rules/__tests__/conditionSources.test.ts
 src/utils/rules/__tests__/effectsParity.test.ts
 src/utils/rules/__tests__/equipCosts.test.ts

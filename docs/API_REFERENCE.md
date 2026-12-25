@@ -466,6 +466,29 @@ expression is checked exactly as it was on creation, so an edit cannot leave a
 macro unrollable. `characterName` or `purpose` sent empty or `null` clears it.
 
 
+### `POST /api/campaigns/:campaignId/xp/preview` and `POST /api/campaigns/:campaignId/xp/award`
+
+Experience points for several characters at once. **DM only**, in a 5E campaign
+whose `advancement` is `xp`; otherwise `400` with the reason.
+
+`preview` takes `{ tokenIds, characterIds? }`, the tokens from any of the
+campaign's maps. It answers `creatures` (`tokenId`, `name`, `points`), `sum`,
+`unknown` (how many creatures have no points and are left out of the sum),
+`unknownTokenIds`, `share` (`each`, `rest`, `characterIds`; `null` without
+characters) and `skipped`. A creature is worth its stat block's `xp`, else what
+its challenge rating is worth. Nothing is written.
+
+`award` takes `{ requestId, characterIds }` and either `pointsEach` or `total`.
+A `total` is split equally, rounded down, among the characters that take points,
+and `rest` says what is left over. It answers `each`, `rest`, `awarded`
+(`characterId`, `name`, `experiencePoints`, and `reachesLevel`: the next level
+where the points are there, else `null`) and `skipped` (`characterId`, `name`,
+`reason`): NPC sheets, characters of other campaigns (by id alone) and sheets
+that cannot take points. All sheets are written in one transaction. Nobody is
+levelled up. The same `requestId` sent again within an hour answers as the first
+time and awards nothing more; with other contents it is `409`. The server keeps
+this in memory, so a restart forgets it.
+
 ### `GET /api/campaigns/left`, `GET /api/campaigns/left/:campaignId`, `GET /api/campaigns/left/:campaignId/notes` and `GET /api/campaigns/left/:campaignId/notes/:noteId`
 
 Removing a member, or their leaving, keeps their personal notes and dice
