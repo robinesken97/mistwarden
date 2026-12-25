@@ -411,7 +411,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     }
   }
   const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }> = found.map((e) => ({ h: e.h, stop: e.stop, row: speciesRow(e.parts, e.h.at, e.h.at > rule, doc) }));
-  // A heading with two species ("Variant Half-Orc Or Human") has one row each; one that joined another has none.
+  // A heading that names two species ("… Or …") has one row each; one that joined another has none.
   for (const h of lone.keys()) if (!entries.some((e) => e.h === h)) entries.push({ h, stop: ownEnd(h), row: null });
   return withSkipped(headings, entries, SKIPPED_NOT_SPECIES);
 };
@@ -448,7 +448,7 @@ function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, hea
   }
   let name = /\sTraits$/i.test(h.text) ? bare(h.text) : h.text;
   if (subspecies.length) name = name.replace(/\s+Subraces$/i, '');
-  // "Gith Characters" above "Gith Traits" is "Gith", where it is a species with its own numbers or subraces.
+  // "Testfolk Characters" above "Testfolk Traits" is "Testfolk", where it has its own numbers or subraces.
   const plain = name.replace(/\s+Characters$/i, '');
   if (plain.toLowerCase() === bare(t.text).toLowerCase() && (subspecies.length || get(traits, 'size') || get(traits, 'speed'))) name = plain;
   return {

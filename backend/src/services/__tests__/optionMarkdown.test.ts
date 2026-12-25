@@ -424,7 +424,7 @@ describe('choices, penalties and variants, as printed', () => {
   it('names a species by the heading that says it best', () => {
     const names = (...above: string[]) => species(`${above.join('\n\nLore.\n\n')}\n\n${block('### Testkin Traits', ...MEDIUM)}`).map((s) => s.name);
     expect(names('## Deep Testkin', '## Testkin')).toEqual(['Testkin']);
-    expect(names('## Testkinyanki', '## Testkin Characters')).toEqual(['Testkin']);
+    expect(names('## Testkinfolk', '## Testkin Characters')).toEqual(['Testkin']);
     expect(names('## Testkins', '### Testkin Names')).toEqual(['Testkins']);
     expect(species(`# The Test Package: Testfolk Traits\n\n${block('## Testfolk Traits', ...MEDIUM)}`).map((s) => s.name)).toEqual(['Testfolk']);
   });
