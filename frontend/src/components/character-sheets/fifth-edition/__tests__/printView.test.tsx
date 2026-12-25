@@ -13,7 +13,7 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { PrintSheet } from '../print/PrintSheet';
-import { cardText, collectPrintSpells, defaultPaper, inPages, packPages, CARD_TEXT_MAX } from '@/utils/printSpells';
+import { cardRows, cardSize, collectPrintSpells, defaultPaper, packPages } from '@/utils/printSpells';
 import { flowRows } from '@/utils/printFeatures';
 import { section } from '../print/PrintPages';
 import { contrastRatio } from '@/utils/color';
@@ -99,15 +99,14 @@ describe('the spells a spellbook prints', () => {
     expect(rows.map((r) => r.name)).toEqual(['Light', 'Fire Bolt', 'Magic Missile', 'Shield', 'Homebrew Ward', 'Glimmerweave']);
   });
 
-  it('puts nine to a card page and cuts a long text at a word', () => {
-    expect(inPages(Array.from({ length: 19 }, (_, i) => i), 9).map((p) => p.length)).toEqual([9, 9, 1]);
-    const long = 'word '.repeat(400);
-    const cut = cardText(long);
-    expect(cut.cut).toBe(true);
-    expect(cut.text.length).toBeLessThanOrEqual(CARD_TEXT_MAX + 1);
-    expect(cut.text.endsWith('word…')).toBe(true);
-    expect(cardText('Short.')).toEqual({ text: 'Short.', cut: false });
-    expect(cardText('One.\n\nTwo.')).toEqual({ text: 'One.\nTwo.', cut: false });
+  it('gives a long text a wider card, never a cut one, and fills each row of three', () => {
+    const text = (chars: number) => 'word '.repeat(chars / 5);
+    expect([200, 700, 1000, 1400, 2500].map((n) => cardSize(text(n)).span)).toEqual([1, 1, 2, 2, 3]);
+    expect([3000, 8000].map((n) => cardSize(text(n)).tall)).toEqual([false, true]);
+    // Long components take lines from the text.
+    expect(cardSize(text(700), 'V, S, M (a gem worth at least 1,000 gp and a silver spoon)').span).toBe(2);
+    // The second wide card waits; the narrow one behind it takes the place.
+    expect(cardRows([1, 2, 1, 3, 1])).toEqual([[0, 1], [2, 4], [3]]);
   });
 });
 
@@ -121,6 +120,9 @@ describe('the artwork of the printed sheet', () => {
     expect(packPages([60, 50, 45], [true, false, false], 100, [0, 10, 10])).toHaveLength(3);
     // Not measured (no layout): one page to a group.
     expect(packPages([0, 0], [true, false], 0)).toEqual([{ blocks: [0, 1], framed: true }]);
+    // The spells' part never stands on the first page, though it would fit; unmeasured there is one page.
+    expect(packPages([10, 10, 10], [true, false, false], 100, [], [false, true, false])).toEqual([{ blocks: [0], framed: true }, { blocks: [1, 2], framed: true }]);
+    expect(packPages([0, 0], [true, false], 0, [], [false, true])).toHaveLength(1);
   });
 
   it('stands behind every sheet page, hidden from readers, the night scene only on the first', async () => {
@@ -205,36 +207,76 @@ describe('the print view', () => {
     expect(container.querySelector('[data-print-hide]')).not.toBeNull();
   });
 
-  it('prints the spells as cards under a head a level, in the sheet’s own pages when both are chosen', async () => {
-    const { container } = renderPage('?show=both&layout=cards');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
+  const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
+  const card = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-spell-card]')].find((c) => c.querySelector('.pp-card-name')!.textContent === name)!;
+
+  it('prints Spellcasting directly over the spells, a head a level and their cards, in the sheet’s own pages', async () => {
+    const { container } = renderPage('?show=both');
+    await ready();
     expect(container.querySelector('section[data-print-part="spells"]')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Cantrips' }).closest('section')).toHaveAttribute('data-print-part', 'sheet');
-    const cards = container.querySelectorAll('section.print-page [data-spell-card]');
-    expect(cards.length).toBe(6);
-    const missile = within(cards[2] as HTMLElement);
-    expect(missile.getByText('Magic Missile')).toBeInTheDocument();
-    expect(missile.getByText('120 feet')).toBeInTheDocument();
-    expect(missile.getByText(TEXT.mm!)).toBeInTheDocument();
-    // Typed by hand: name and flags, no text and no hint.
-    const ward = within(cards[4] as HTMLElement);
-    expect(ward.getByText('Homebrew Ward')).toBeInTheDocument();
-    expect(ward.getByText('ritual')).toBeInTheDocument();
-    expect(ward.queryByText('Text available to the DM')).toBeNull();
+    const heads = [...container.querySelectorAll('h2.pp-h')].map((h) => h.textContent!.trim());
+    expect(heads.slice(heads.indexOf('Spellcasting'))).toEqual(['Spellcasting', 'Cantrips', '1st level', '2nd level']);
+    expect(heads.filter((h) => h === 'Spellcasting')).toHaveLength(1);
+    expect(container.querySelectorAll('section.print-page [data-spell-card]')).toHaveLength(6);
+    const missile = card('Magic Missile');
+    expect(within(missile).getByText('120 feet')).toBeInTheDocument();
+    expect(within(missile).getByText(TEXT.mm!)).toBeInTheDocument();
+    // The school alone under the level's head.
+    expect(missile.querySelector('.pp-card-line')!.textContent).toBe('evocation');
+    // Typed by hand: name and marks, no text and no hint.
+    expect(within(card('Homebrew Ward')).getByRole('img', { name: 'Ritual' })).toBeInTheDocument();
+    expect(card('Homebrew Ward').querySelector('.pp-card-text')!.textContent).toBe('');
+    // Slots stand in the level heads, never in the Spellcasting block.
+    expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('[aria-label="2 1st level slots"]')).not.toBeNull();
+    expect(container.querySelector('.pp-slots')).toBeNull();
+    expect(document.body.textContent).toMatch(/Prepare \d/);
   });
 
-  it('prints a text the server keeps from this reader as a hint, with name and stats', async () => {
-    renderPage('?show=spells&layout=list');
-    const entry = (await screen.findByText('Glimmerweave')).closest('[data-spell-entry]') as HTMLElement;
-    await waitFor(() => expect(within(entry).getByText('Text available to the DM')).toBeInTheDocument());
-    expect(within(entry).getByText(/2nd-level illusion/)).toBeInTheDocument();
-    expect(within(entry).getByText('concentration')).toBeInTheDocument();
-    expect(screen.getByText(TEXT.mm!)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Cantrips' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^2nd level/ })).toBeInTheDocument();
+  it('prints nothing as prepared: a circle to tick where the class prepares, "Always" for a spell always prepared', async () => {
+    const c = wizard();
+    const data = c.data as unknown as FifthEditionCharacterData;
+    data.spellcasting!.spells!.push({ name: 'Detect Magic', level: 1, prepared: false, alwaysPrepared: true, ritual: true, concentration: true });
+    renderPage('?show=spells', { ...c, campaignId: 'c1' });
+    await ready();
+    const tick = (name: string) => card(name).querySelector('.pp-tick')?.querySelector('i') ? 'circle' : card(name).querySelector('.pp-tick')?.textContent ?? null;
+    // Magic Missile is prepared in the app, Shield is not: the same empty circle. Cantrips have none.
+    expect(['Magic Missile', 'Shield', 'Detect Magic', 'Fire Bolt', 'Light'].map(tick)).toEqual(['circle', 'circle', 'Always', null, null]);
+    expect(document.querySelector('.pp-circles i[data-on]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Prepared \d|\d \/ \d/);
+    expect(screen.getByText('Prepared', { exact: false, selector: '.pp-marks span' })).toBeInTheDocument();
+  });
+
+  it('gives a class that knows its spells no circle, and a level with slots but no spell its head, pact slots apart', async () => {
+    const warlock = fifthEditionCharacter({
+      characterName: 'Vex', class: 'Warlock', level: 5, classes: [{ name: 'Warlock', level: 5 }],
+      spellcasting: {
+        class: 'Warlock', ability: 'Charisma', slots: { 1: { total: 2, expended: 2 } }, pactSlots: { level: 3, total: 2, expended: 0 },
+        spells: [{ name: 'Hex Ward', level: 1, prepared: true, ritual: false, concentration: false }],
+      },
+    });
+    const { container } = renderPage('?show=spells', { ...warlock, campaignId: null });
+    await ready();
+    expect(container.querySelector('.pp-tick')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Prepare/);
+    const third = screen.getByRole('heading', { name: /3rd level/ });
+    expect(third.querySelector('.pp-pact [aria-label="2 pact slots"]')).not.toBeNull();
+    expect(third.nextElementSibling).toHaveTextContent('Slots for spells cast at a higher level.');
+    expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('.pp-pact')).toBeNull();
+  });
+
+  it('prints a text the server keeps from this reader as a hint, with name and stats, and marks in bold', async () => {
+    TEXT.shield = 'A barrier. **At Higher Levels.** It holds longer.';
+    renderPage('?show=spells');
+    await ready();
+    expect(within(card('Glimmerweave')).getByText('Text available to the DM')).toBeInTheDocument();
+    expect(card('Glimmerweave').querySelector('.pp-card-line')!.textContent).toBe('illusion');
+    expect(within(card('Glimmerweave')).getByRole('img', { name: 'Concentration' })).toBeInTheDocument();
+    expect(within(card('Shield')).getByText('At Higher Levels.').tagName).toBe('STRONG');
+    expect(document.body.textContent).not.toContain('**');
     // Read through the campaign's spell endpoints, once per linked spell.
     expect(api.getCampaignSpell.mock.calls.map((c) => c[1]).sort()).toEqual(['glimmer', 'mm', 'shield']);
     expect(api.getCampaignSpell.mock.calls.every((c) => c[0] === 'c1')).toBe(true);
+    expect(document.querySelector('section[data-print-part="spells"] .pp-title')).toHaveTextContent('Spellbook of Ilsa');
   });
 
   it('prints the worked-out attacks after the stored ones, with the numbers the sheet shows', async () => {
@@ -268,7 +310,7 @@ describe('the print view', () => {
   });
 
   it('prints a character outside any campaign from the sheet alone', async () => {
-    renderPage('?show=spells&layout=list', { ...wizard(), campaignId: null });
+    renderPage('?show=spells', { ...wizard(), campaignId: null });
     expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
     expect(api.listCampaignSpells).not.toHaveBeenCalled();
     expect(api.getCampaignSpell).not.toHaveBeenCalled();
@@ -329,8 +371,9 @@ describe('the print view’s Form PDF', () => {
     const data = c.data as Record<string, unknown>;
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
-    expect(container).toHaveTextContent(/WizardSlots 1st Ability INT Save DC 15 Attack \+7/);
-    expect(container).toHaveTextContent('Cleric Ability WIS Save DC 14 Attack +6');
+    // With no spells printed the slots stand here, once over both classes.
+    expect(container).toHaveTextContent(/Slots 1st Wizard Ability INT Save DC 15 Attack \+7 Prepare 7/);
+    expect(container).toHaveTextContent('Cleric Ability WIS Save DC 14 Attack +6 Prepare 6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });

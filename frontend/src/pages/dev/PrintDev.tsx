@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25.
-/** /dev/print/:id (small | large | caster | veteran | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
+/** /dev/print/:id (small | large | caster | veteran | hoard (40 items, 30 spells) | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
 
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import CharacterPrintPage from '@/pages/CharacterPrintPage';
@@ -11,6 +11,7 @@ import { mappedEntry } from '@/utils/rules/effects/resync';
 import type { FeatureOrigin } from '@/utils/rules/effects/srdFeatures';
 import { sheet } from './sheet/aldric';
 import spells from './sheet/spells';
+import { SRD_LIST, SRD_SPELLS, srdRow } from './printSpellTexts';
 
 const WIZARD = spells.cases!.find((c) => c.id === 'sp-wizard')!.character;
 
@@ -155,8 +156,8 @@ const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['P
   classes: [{ name: 'Paladin', level: 7, subclass: 'Oath of Devotion' }, { name: 'Sorcerer', level: 5, subclass: 'Draconic Bloodline' }],
   spellcasting: {
     class: 'Paladin', ability: 'charisma', slots: slots([4, 3, 3, 2]),
-    spells: ([[0, 'Fire Bolt', 'Light', 'Mage Hand', 'Prestidigitation'], [1, 'Bless', 'Cure Wounds', 'Divine Favor', 'Magic Missile', 'Shield'], [2, 'Aid', 'Lesser Restoration', 'Misty Step', 'Scorching Ray'], [3, 'Fireball', 'Revivify']] as const)
-      .flatMap(([level, ...names]) => names.map((name, i) => ({ name, level, prepared: level > 0 && i < 2, description: `${name}: a sample line about what it does, its target and how long it lasts, long enough to take a second line on the paper.` }))),
+    spells: ['Fire Bolt', 'Light', 'Mage Hand', 'Prestidigitation', 'Bless', 'Cure Wounds', 'Divine Favor', 'Magic Missile', 'Shield', 'Aid', 'Lesser Restoration', 'Misty Step', 'Scorching Ray', 'Fireball', 'Revivify']
+      .map((name) => srdRow(name, { prepared: ['Bless', 'Cure Wounds', 'Aid', 'Lesser Restoration'].includes(name) })),
   },
   inventory: ['Longsword', 'Javelin', 'Chain Mail', 'Shield', 'Holy Symbol', 'Backpack', 'Bedroll', 'Mess Kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Potion of Healing']
     .map((name, i) => item(name, { quantity: i > 8 ? i - 7 : 1, ...(i < 4 && { equippable: true, equipped: true }) })),
@@ -170,11 +171,39 @@ const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['P
   { name: 'Lantern Vigil', source: 'Feat', level: 4, description: 'You have advantage on saving throws against being frightened while you carry a lit lantern.', origin: { kind: 'feat', owner: 'Lantern Vigil' } },
   { name: 'River Stride', source: 'Feat', level: 8, description: 'As a bonus action, you can cross up to 15 feet of water as if it were solid ground.', uses: { max: 3, used: 0, recharge: 'long' }, origin: { kind: 'feat', owner: 'River Stride' } },
 );
-CHARACTERS.veteran = veteran;
+CHARACTERS.veteran = { ...veteran, campaignId: 'dev-print' };
+
+// The stress sample: a cleric with 30 spells and 40 things carried.
+const CLERIC = [
+  'Guidance', 'Light', 'Sacred Flame', 'Spare the Dying', 'Thaumaturgy',
+  'Bless', 'Cure Wounds', 'Detect Magic', 'Guiding Bolt', 'Healing Word', 'Sanctuary', 'Shield of Faith',
+  'Aid', 'Hold Person', 'Lesser Restoration', 'Prayer of Healing', 'Silence', 'Spiritual Weapon',
+  'Daylight', 'Dispel Magic', 'Mass Healing Word', 'Protection from Energy', 'Revivify', 'Spirit Guardians',
+  'Banishment', 'Death Ward', 'Freedom of Movement', 'Guardian of Faith', 'Flame Strike', 'Raise Dead',
+];
+const hoard = classSample('hoard', 'Mother Ansa', 'Hill Dwarf', [['Cleric', 9]], [
+  ['Spellcasting', 'class', 'Cleric'], ['Channel Divinity', 'class', 'Cleric'], ['Destroy Undead', 'class', 'Cleric'], ['Disciple of Life', 'subclass', 'Life Domain'],
+  ['Dwarven Resilience', 'species', 'Dwarf'], ['Stonecunning', 'species', 'Dwarf'], ['Shelter of the Faithful', 'background', 'Acolyte'],
+], [14, 10, 14, 10, 18, 12], [4, 5], 8, {
+  spellcasting: { class: 'Cleric', ability: 'wisdom', slots: slots([4, 3, 3, 3, 1]), spells: CLERIC.map((name) => srdRow(name, ['Bless', 'Cure Wounds'].includes(name) ? { alwaysPrepared: true } : {})) },
+  inventory: [...PACK, ...PACK.slice(5, 23), 'Amulet of Health'].map((name, i) => item(name, {
+    kind: name === 'Amulet of Health' ? 'wondrous' : KINDS[name] ?? 'gear', quantity: i > 20 ? (i % 4) + 1 : 1,
+    ...(i < 3 && { equippable: true, equipped: true }), ...(name === 'Ring of Jumping' && { requiresAttunement: true, attuned: true }),
+    notes: i % 9 === 0 ? 'Marked with the sign of the lantern.' : '',
+  })),
+  currency: { pp: 2, gp: 1450, ep: 0, sp: 86, cp: 14 }, backstory: LONG.repeat(5),
+  appearance: { age: 140, height: '4 ft 4', weight: '150 lb', eyes: 'grey' },
+  personality: { traits: 'I hum while I work.', ideals: 'Mercy first.', bonds: 'My temple at the ford.', flaws: 'I never admit I am tired.' },
+});
+CHARACTERS.hoard = { ...hoard, campaignId: 'dev-print' };
+
 
 const answers = api as unknown as Record<string, unknown>;
 answers.getCharacter = async (id: string) => ({ character: CHARACTERS[id] ?? CHARACTERS.small });
 answers.getServerConfig = async () => ({ sheetForm: { available: true } });
+answers.listCampaignSpells = async () => SRD_LIST;
+answers.getCampaignSpell = async (_campaign: string, id: string) => SRD_SPELLS.find((spell) => spell.id === id);
+queryClient.setQueryData(queryKeys.campaignSpells('dev-print'), SRD_LIST);
 // The app may have asked (and failed, with no server here) before this page loaded.
 queryClient.setQueryData(queryKeys.serverConfig, { sheetForm: { available: true } });
 

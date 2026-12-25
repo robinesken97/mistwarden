@@ -22,7 +22,7 @@ import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
-import { PrintSpellbook, spellSections, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
+import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -40,7 +40,6 @@ const Sep = () => (<><span className="sr-only">, </span><span aria-hidden="true"
 
 type Part = 'sheet' | 'spells' | 'both';
 const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both']] as const;
-const LAYOUTS = [['cards', 'Cards'], ['list', 'List']] as const;
 const SIZES = [['a4', 'A4'], ['letter', 'Letter']] as const;
 
 const pick = <T extends string>(value: string | null, options: readonly (readonly [T, string])[], fallback: T): T =>
@@ -82,7 +81,6 @@ function Notice({ children }: { children: React.ReactNode }) {
 function PrintView({ character }: { character: Character }) {
   const [params, setParams] = useSearchParams();
   const part = pick<Part>(params.get('show'), PARTS, 'sheet');
-  const layout = pick<SpellbookLayout>(params.get('layout'), LAYOUTS, 'cards');
   const art = params.get('art') !== 'off';
   const size = pick<PaperSize>(params.get('paper'), SIZES, defaultPaper());
   const measures = PAPERS[size];
@@ -134,15 +132,6 @@ function PrintView({ character }: { character: Character }) {
             <div className="md:w-80">
               <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
             </div>
-            <div className="md:w-50">
-              <ChoiceSegments
-                label="Spellbook layout"
-                value={layout}
-                options={LAYOUTS}
-                onChange={(v) => set('layout', v)}
-                disabled={part === 'sheet'}
-              />
-            </div>
             <div className="md:w-40">
               <ChoiceSegments label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} />
             </div>
@@ -176,8 +165,8 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} after={part === 'both' && spells.length > 0 ? spellSections(data, spells, layout) : undefined} />}
-            {part === 'spells' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
+            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
+            {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>
       </div>

@@ -8,14 +8,14 @@
  */
 
 import { Fragment, createElement, type CSSProperties, type ReactNode } from 'react';
-import { Check, Circle, CircleCheckBig, Coins, Crosshair, Eye, Footprints, Heart, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
+import { Check, Circle, CircleCheckBig, Coins, Eye, Footprints, Heart, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
 import { FeatureSymbol, usePageOne } from './PrintFeatures';
 import Markdown from '@/components/common/Markdown';
 import { paperText, type Found } from '../components/FeaturePointer';
-import { joinSections, PrintPages, section, type Section } from './PrintPages';
+import { joinSections, PrintPages, section } from './PrintPages';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
@@ -40,16 +40,10 @@ import {
   fifthEditionCustomSkillBonus,
   fifthEditionSaveBonus,
   fifthEditionSkillBonus,
-  fifthEditionSpellAttackBonus,
-  fifthEditionSpellSaveDC,
   formatModifier,
-  hasSpellcasting,
   passiveScore,
   readCustomSkills,
-  countsAsPrepared,
   fifthEditionArmorClass,
-  fifthEditionPreparedMax,
-  slotChips,
   sheetClassLevels,
   fifthEditionSpeed,
   fifthEditionOtherSpeeds,
@@ -63,10 +57,10 @@ import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { ORDINAL } from '@/utils/featureUses';
 import { attackFacts, listedAttacks, sheetDerivedAttacks, type AttackRow } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
-import { otherCastingSheets, type PaperSize } from '@/utils/printSpells';
+import type { PaperSize } from '@/utils/printSpells';
+import { spellPart, type PrintSpell } from './PrintSpellbook';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { xpText } from '@/utils/sheetMechanics';
 
@@ -119,7 +113,7 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
 const SHORT_LABELS: Record<string, string> = { 'Armor Class': 'AC', Proficiency: 'Prof.' };
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4', after }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize; after?: Section }) {
+export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4', spells }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
   const data = character.data as FifthEditionCharacterData;
   // Weight only where the character's campaign tracks encumbrance (p12).
   const weighs = showsItemWeight(character.campaign);
@@ -142,11 +136,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const named = [...new Set(printed.flatMap((row) => row.symbols))];
   const inventory = (data.inventory ?? []).flatMap((item, at) => (item && item.name ? [{ item, linked: linked?.[at] }] : []));
   const currency = data.currency;
-  const caster = hasSpellcasting(data);
-  const preparedLimit = fifthEditionPreparedMax(data);
-  const prepared = preparedLimit.prepares && `Prepared ${(data.spellcasting?.spells ?? []).filter(countsAsPrepared).length}${preparedLimit.max !== undefined ? ` / ${preparedLimit.max}` : ''}`;
-  const others = otherCastingSheets(data);
-  const slots = slotChips(data).map((chip) => [chip.label === 'Pact' ? `Pact (${chip.level})` : ORDINAL[Number(chip.label) - 1] ?? chip.label, chip.total] as const);
+  const casting = spellPart(data, spells ?? []);
   const looks = (['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const)
     .filter((key) => data.appearance?.[key] != null && String(data.appearance[key]).trim() !== '')
     .map((key) => `${key.charAt(0).toUpperCase()}${key.slice(1)}: ${data.appearance![key]}`);
@@ -385,37 +375,6 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const paragraphs = (text: string) => text.split(/\n{2,}/).map((part, i) => <p key={i} className="pp-text">{part}</p>);
   const later = joinSections([
     pageOne,
-    { blocks: caster ? [
-        <div key="casting" className="print-keep pp-flowroot">
-          <h2 className="pp-h print-heading">Spellcasting</h2>
-          <div className="print-keep pp-mid">
-            {[
-              { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data, extra: others.length === 0 && prepared },
-              ...others.map((other) => ({ ...other, extra: false as const })),
-            ].map(({ name, ability, sheet, extra }, at) => (
-              <p key={name ?? ''}>
-                {(name || (at === 0 && slots.length > 0)) && (
-                  <span className="pp-castline">
-                    {name && <strong><PrintPicture src={classPicture({ name })} />{name}</strong>}
-                    {/* The slots are of all classes together: beside the first class. */}
-                    {at === 0 && slots.length > 0 && (
-                      <span className="pp-slots"><strong>Slots </strong><Parts parts={slots.map(([level, total]) => <>{level} <Circles count={Math.min(total, 9)} label={`${level} level slots`} /></>)} /></span>
-                    )}
-                  </span>
-                )}{' '}
-                <Parts parts={[
-                  <>Ability <Ability name={ability} /></>,
-                  <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
-                  <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
-                  extra,
-                ]} />
-              </p>
-            ))}
-            {/* The count is of all classes together. */}
-            {others.length > 0 && prepared && <p>{prepared}</p>}
-          </div>
-        </div>,
-    ] : [], heads: new Map() },
     section('proficiencies', 'Proficiencies & Languages', [
       <dl key="list" className="pp-dl print-keep">
         {([['Armor', proficiencies.armor], ['Weapons', proficiencies.weapons], ['Tools', proficiencies.tools], ['Languages', proficiencies.languages]] as const).map(([label, value]) => (
@@ -440,9 +399,10 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     section('backstory', 'Backstory', data.backstory?.trim() ? paragraphs(data.backstory) : []),
     section('allies', 'Allies & Organizations', allies ? [<p key="allies" className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p>] : []),
     section('treasure', 'Treasure', data.treasure?.trim() ? paragraphs(data.treasure) : []),
-    ...(after ? [after] : []),
+    // Spellcasting stands directly over the spells, never on page one.
+    casting,
   ]);
 
   // One flow: every block right under the one before, a new page only where the old one is full.
-  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={pageOne.probe} />;
+  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={pageOne.probe} offFirst={casting.blocks[0]} />;
 }

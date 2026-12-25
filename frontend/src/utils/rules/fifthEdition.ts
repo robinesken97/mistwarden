@@ -2118,6 +2118,13 @@ function preparedByClass(data: unknown, rule: PreparedRule & { name: string }, l
   return total < 1 ? [...terms, { label: `Minimum of one (${rule.name})`, amount: 1 - total }] : terms;
 }
 
+/** One class's own maximum of prepared spells, as if single-classed; undefined for a class that prepares none. */
+export function classPreparedMax(data: unknown, name: string): number | undefined {
+  const own = sheetClassLevels(data).find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+  const rule = own && preparedRule(own);
+  return own && rule ? sum(preparedByClass(data, rule, own.level)) : undefined;
+}
+
 /**
  * How many spells the sheet may prepare. A sheet that never said (no
  * `preparedMaxMode`) follows its classes; `manual` uses the typed

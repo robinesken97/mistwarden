@@ -19,8 +19,17 @@ export interface PrintSpellRow {
   prepared: boolean;
   ritual: boolean;
   concentration: boolean;
+  alwaysPrepared: boolean;
+  /** The class the row is prepared or known for, where the sheet names one. */
+  class?: string;
   librarySpellId?: string;
   description?: string;
+  /** What the player typed of a spell of their own. */
+  school?: string;
+  castingTime?: string;
+  range?: string;
+  duration?: string;
+  components?: string;
 }
 
 const levelOf = (value: unknown) =>
@@ -33,14 +42,15 @@ export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellR
   const rows: PrintSpellRow[] = stored
     .filter((spell) => spell && typeof spell.name === 'string' && spell.name.trim() !== '')
     .map((spell) => ({
+      ...Object.fromEntries((['class', 'librarySpellId', 'description', 'school', 'castingTime', 'range', 'duration', 'components'] as const)
+        .flatMap((key) => (spell[key] ? [[key, spell[key]]] : []))),
       name: spell.name.trim(),
       level: levelOf(spell.level),
-      // A spell that is always prepared prints as prepared.
+      // A spell that is always prepared counts as prepared.
       prepared: isPrepared(spell),
+      alwaysPrepared: spell.alwaysPrepared === true,
       ritual: spell.ritual === true,
       concentration: spell.concentration === true,
-      ...(spell.description ? { description: spell.description } : {}),
-      ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}),
     }));
   // A cantrip typed into the cantrip list and also added as a level-0 spell prints once.
   const known = new Set(rows.filter((r) => r.level === 0).map((r) => r.name.toLowerCase()));
@@ -48,7 +58,7 @@ export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellR
   for (const name of cantrips) {
     if (typeof name !== 'string' || name.trim() === '' || known.has(name.trim().toLowerCase())) continue;
     known.add(name.trim().toLowerCase());
-    rows.push({ name: name.trim(), level: 0, prepared: false, ritual: false, concentration: false });
+    rows.push({ name: name.trim(), level: 0, prepared: false, alwaysPrepared: false, ritual: false, concentration: false });
   }
   // Array.prototype.sort is stable, so the sheet's own order holds within a level.
   return rows.sort((a, b) => a.level - b.level);
@@ -60,13 +70,6 @@ export function otherCastingSheets(data: FifthEditionCharacterData): Array<{ nam
   const casting = castingClasses(data);
   return casting.length < 2 ? [] : casting.filter((c) => c.name.trim().toLowerCase() !== named)
     .map(({ name, ability }) => ({ name, ability: ABILITY_LABELS[ability], sheet: withSpellAbility(data, { class: name }) }));
-}
-
-/** Groups of `size` (a printed page of cards). */
-export function inPages<T>(items: readonly T[], size: number): T[][] {
-  const pages: T[][] = [];
-  for (let i = 0; i < items.length; i += size) pages.push(items.slice(i, i + size));
-  return pages;
 }
 
 /**
@@ -90,14 +93,15 @@ export function defaultPaper(locale: string = navigator.language): PaperSize {
  * fit): a block with `starts` opens a new page, a block never splits, and one
  * taller than a page stands alone on a page that is not `framed`. `lead`: what
  * a block takes besides when a full page pushes it to the next (a head there).
+ * `offFirst`: a block that never stands on the first page (the spells' head).
  */
-export function packPages(heights: readonly number[], starts: readonly boolean[], room: number, lead: readonly number[] = []): Array<{ blocks: number[]; framed: boolean }> {
+export function packPages(heights: readonly number[], starts: readonly boolean[], room: number, lead: readonly number[] = [], offFirst: readonly boolean[] = []): Array<{ blocks: number[]; framed: boolean }> {
   const pages: Array<{ blocks: number[]; framed: boolean }> = [];
   let used = 0;
   heights.forEach((height, i) => {
     const framed = !room || height <= room;
     const page = pages[pages.length - 1];
-    if (!page || starts[i] || !framed || !page.framed || (room && used + height > room)) {
+    if (!page || starts[i] || !framed || !page.framed || (room && (used + height > room || (offFirst[i] && pages.length === 1)))) {
       pages.push({ blocks: [i], framed });
       used = height + (starts[i] ? 0 : lead[i] ?? 0);
     } else {
@@ -109,18 +113,36 @@ export function packPages(heights: readonly number[], starts: readonly boolean[]
 }
 
 /**
- * A spell text cut to what fits on a card, at a word; `cut` says whether
- * anything was left out.
- *
- * About this many characters fill a card's text box; the card measures the
- * box and asks for fewer where its facts take more lines (PrintSpellbook).
+ * A spell card is one, two or three columns wide by the length of its text, so
+ * that none grows higher than about 90 mm and no text is ever cut: estimated
+ * from the characters, never measured, so a card's size does not depend on
+ * where it lands. At 7.5 pt a column takes about 40 characters a line and 19
+ * lines under the card's head and facts. `tall`: longer than a page even at
+ * full width, so it must run on a next page and takes no columns.
  */
-export const CARD_TEXT_MAX = 340;
-export function cardText(full: string, max = CARD_TEXT_MAX): { text: string; cut: boolean } {
-  // An empty line between paragraphs takes a line the card does not have.
-  const text = full.replace(/\n{2,}/g, '\n');
-  if (text.length <= max) return { text, cut: false };
-  const head = text.slice(0, max);
-  const lastSpace = head.lastIndexOf(' ');
-  return { text: `${head.slice(0, lastSpace > max / 2 ? lastSpace : max).trimEnd()}…`, cut: true };
+export const CARD_LINE = 40;
+export const CARD_LINES = 19;
+export function cardSize(text: string, components = ''): { span: 1 | 2 | 3; tall: boolean } {
+  // An empty line between paragraphs stands as space, about half a line.
+  const lines = text.split('\n').reduce((sum, line) => sum + (line.trim() ? Math.ceil(line.trim().length / CARD_LINE) : 0.5), 0)
+    + Math.max(0, Math.ceil(components.length / 18) - 1);
+  return { span: lines <= CARD_LINES ? 1 : lines <= 2 * CARD_LINES ? 2 : 3, tall: lines > 9 * CARD_LINES };
+}
+
+/** Cards into rows of three columns, in the sheet's order; a card too wide for what a row has left waits, and a later one that fits takes the place. */
+export function cardRows(spans: readonly number[]): number[][] {
+  const left = spans.map((_, i) => i);
+  const rows: number[][] = [];
+  while (left.length > 0) {
+    const row: number[] = [];
+    let free = 3;
+    for (let k = 0; k < left.length && free > 0;) {
+      const span = Math.min(3, spans[left[k]!]!);
+      if (span > free) { k++; continue; }
+      row.push(...left.splice(k, 1));
+      free -= span;
+    }
+    rows.push(row);
+  }
+  return rows;
 }

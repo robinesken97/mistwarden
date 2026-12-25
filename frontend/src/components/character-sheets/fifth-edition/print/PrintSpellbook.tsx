@@ -1,31 +1,34 @@
 /**
- * A 5E character's spellbook as paper: cards, three to a row, or a list with
- * the full text, under a head a level.
+ * A 5E character's spells as paper: "Spellcasting" directly over them, then a
+ * head a level with its slots to tick, and the spells as cards, three to a
+ * row. A card holds its whole text: a long one is two or three columns wide.
  *
  * A spell added from the library prints the library's stats and text, read
  * through the campaign's spell endpoints as this reader: an imported text the
  * server keeps from them prints as a hint instead, never the text. A spell
  * typed by hand, or one whose library row is gone, prints what the sheet
- * holds. Styles: styles/print.css.
+ * holds. Nothing is printed as prepared: paper is ticked by hand.
+ * Styles: styles/print.css.
  */
 
-import { useLayoutEffect, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { ArrowRightFromLine, CircleStar, Clock, Hand, Hourglass, Ruler } from 'lucide-react';
+import { ArrowRightFromLine, CircleStar, Clock, Crosshair, Hand, Hourglass, Ruler, ShieldCheck } from 'lucide-react';
 import { api } from '@/services/api';
 import { useLinkedSpells } from '../components/LibraryLink';
-import { joinSections, section, type Section } from './PrintPages';
-import { Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
-import { ORDINAL } from '@/utils/featureUses';
-import { slotChips } from '@/utils/rules/fifthEdition';
+import { joinSections, PrintPages, section, type Section } from './PrintPages';
+import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import Markdown from '@/components/common/Markdown';
 import StateIcon from '@/components/ui/StateIcon';
-import { spellSymbol } from '@/utils/libraryRowContent';
-import { CARD_TEXT_MAX, cardText, collectPrintSpells, inPages, type PrintSpellRow } from '@/utils/printSpells';
+import { ORDINAL } from '@/utils/featureUses';
+import {
+  classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier,
+  hasSpellcasting, slotChips, spellIsToPrepare,
+} from '@/utils/rules/fifthEdition';
+import { classPicture, spellSymbol } from '@/utils/libraryRowContent';
+import { cardRows, cardSize, collectPrintSpells, otherCastingSheets, type PaperSize, type PrintSpellRow } from '@/utils/printSpells';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
-
-export type SpellbookLayout = 'cards' | 'list';
 
 export interface PrintSpell {
   row: PrintSpellRow;
@@ -35,6 +38,8 @@ export interface PrintSpell {
   text: string | null;
   /** The server keeps this spell's text from this reader. */
   withheld: boolean;
+  /** What stands at the card's corner: a circle to tick where the class prepares its spells, "Always" for one always prepared. */
+  tick?: 'circle' | 'always';
 }
 
 export const TEXT_WITHHELD = 'Text available to the DM';
@@ -42,7 +47,8 @@ export const TEXT_WITHHELD = 'Text available to the DM';
 /** The spells and their texts as this reader may read them; `ready` once every read settled. */
 export function usePrintSpells(character: Character): { spells: PrintSpell[]; ready: boolean } {
   const campaignId = character.campaignId ?? null;
-  const rows = collectPrintSpells(character.data as FifthEditionCharacterData);
+  const data = character.data as FifthEditionCharacterData;
+  const rows = collectPrintSpells(data);
   const { linked: resolved, loading } = useLinkedSpells(campaignId, rows);
   const ids = [...new Set(resolved.flatMap((s) => (s ? [s.id] : [])))];
   // Same key as the library's own detail view, so a text read there is reused.
@@ -54,7 +60,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
     })),
   });
   const byId = new Map(ids.map((id, i) => [id, texts[i]]));
-  const spells = rows.map((row, i) => {
+  const spells = rows.map((row, i): PrintSpell => {
     const library = resolved[i];
     const full = library ? byId.get(library.id)?.data : undefined;
     return {
@@ -62,27 +68,20 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
       library: library ?? null,
       text: full?.description ?? row.description ?? null,
       withheld: !!full && full.description === null,
+      tick: row.level === 0 ? undefined : row.alwaysPrepared ? 'always' : spellIsToPrepare(data, row.class, library?.classes) ? 'circle' : undefined,
     };
   });
   const ready = !loading && texts.every((t) => !t.isLoading);
   return { spells, ready };
 }
 
-const ordinal = (level: number) => (level === 0 ? 'Cantrip' : `${level}${['th', 'st', 'nd', 'rd'][level] ?? 'th'}-level`);
-
-function heading(spell: PrintSpell): string {
-  const school = spell.library?.school;
-  return spell.row.level === 0 ? [school, 'cantrip'].filter(Boolean).join(' ') : [ordinal(spell.row.level), school?.toLowerCase()].filter(Boolean).join(' ');
-}
-
 function stats(spell: PrintSpell): Array<[string, string]> {
-  const lib = spell.library;
-  if (!lib) return [];
-  const all: Array<[string, string | null]> = [
-    ['Casting time', lib.castingTime],
-    ['Range', lib.range],
-    ['Components', lib.components],
-    ['Duration', lib.duration],
+  const { library: lib, row } = spell;
+  const all: Array<[string, string | null | undefined]> = [
+    ['Casting time', lib?.castingTime ?? row.castingTime],
+    ['Range', lib?.range ?? row.range],
+    ['Components', lib?.components ?? row.components],
+    ['Duration', lib?.duration ?? row.duration],
   ];
   return all.filter((entry): entry is [string, string] => !!entry[1]);
 }
@@ -101,81 +100,152 @@ function SpellMark({ spell }: { spell: PrintSpell }) {
   return Icon ? <Ico><Icon /></Ico> : <PrintPicture src={src} />;
 }
 
-function Tags({ spell }: { spell: PrintSpell }) {
-  const ritual = spell.library?.ritual ?? spell.row.ritual;
-  const concentration = spell.library?.concentration ?? spell.row.concentration;
+const concentrates = (spell: PrintSpell) => spell.library?.concentration ?? spell.row.concentration;
+const isRitual = (spell: PrintSpell) => spell.library?.ritual ?? spell.row.ritual;
+
+const CONCENTRATION = <Ico><StateIcon name="concentrating" /></Ico>;
+const RITUAL = <Ico><CircleStar /></Ico>;
+
+/** The school under the name, with concentration and ritual as their marks. */
+function CardLine({ spell }: { spell: PrintSpell }) {
+  const school = spell.library?.school ?? spell.row.school;
   return (
-    <>
-      {spell.row.prepared && <span className="pp-tag">prepared</span>}
-      {concentration && <span className="pp-tag"><Ico><StateIcon name="concentrating" /></Ico>concentration</span>}
-      {ritual && <span className="pp-tag"><Ico><CircleStar /></Ico>ritual</span>}
-    </>
+    <div className="pp-muted pp-card-line">
+      {school?.toLowerCase()}
+      {concentrates(spell) && <span role="img" aria-label="Concentration">{CONCENTRATION}</span>}
+      {isRitual(spell) && <span role="img" aria-label="Ritual">{RITUAL}</span>}
+    </div>
   );
 }
 
-function SpellCard({ spell }: { spell: PrintSpell }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [max, setMax] = useState(CARD_TEXT_MAX);
-  const shown = spell.text ? cardText(spell.text, max) : null;
-  // Long components take lines from the text: it gives way until its last line and the foot are whole.
-  useLayoutEffect(() => {
-    if (box.current && box.current.scrollHeight > box.current.clientHeight + 1 && max > 40) setMax(max - 20);
-  }, [max]);
+function SpellCard({ spell, span, tall }: { spell: PrintSpell; span: number; tall: boolean }) {
+  const facts = stats(spell);
   return (
-    <article className="pp-card" data-spell-card>
+    <article className="pp-card" data-spell-card data-span={span} data-tick={spell.tick}>
+      {spell.tick === 'circle' && <span className="pp-tick"><Circles count={1} label="prepared, to tick" /></span>}
+      {spell.tick === 'always' && <span className="pp-tick pp-muted">Always</span>}
       <div className="pp-card-head">
         <div className="pp-card-name"><SpellMark spell={spell} />{spell.row.name}</div>
-        <div className="pp-muted">{heading(spell)}<Tags spell={spell} /></div>
+        <CardLine spell={spell} />
       </div>
-      {stats(spell).length > 0 && (
+      {facts.length > 0 && (
         <dl className="pp-card-stats">
-          {stats(spell).map(([label, value]) => (
+          {facts.map(([label, value]) => (
             <div key={label}><dt className="pp-label"><Stat label={label} value={value} /></dt><dd style={{ margin: 0 }}>{value}</dd></div>
           ))}
         </dl>
       )}
-      <div className="pp-card-text" ref={box}>
-        {shown?.text}
+      <div className="pp-card-text" style={span > 1 && !tall ? { columnCount: span } : undefined}>
+        {spell.text && <Markdown>{spell.text}</Markdown>}
         {spell.withheld && <em className="pp-muted">{TEXT_WITHHELD}</em>}
       </div>
-      {shown?.cut && <div className="pp-card-foot">Full text in the list layout</div>}
     </article>
   );
 }
 
-function SpellEntry({ spell }: { spell: PrintSpell }) {
+/** One level's cards in rows of three columns; a card longer than a page stands loose, so that it can run on. */
+function cardBlocks(spells: PrintSpell[]) {
+  const sizes = spells.map((s) => cardSize(s.text ?? '', stats(s).find(([label]) => label === 'Components')?.[1]));
+  return cardRows(sizes.map((s) => s.span)).map((row, i) => (
+    <div key={i} className={row.some((at) => sizes[at]!.tall) ? 'pp-card-loose' : 'pp-card-row print-keep'}>
+      {row.map((at) => <SpellCard key={at} spell={spells[at]!} {...sizes[at]!} />)}
+    </div>
+  ));
+}
+
+/**
+ * Per casting class its ability, save DC, attack and how many spells it may
+ * prepare, two classes beside each other. The slots stand in the level heads;
+ * only where no spells are printed do they stand here (`slots`).
+ */
+function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: PrintSpell[] }) {
+  const classes = [
+    { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data },
+    ...otherCastingSheets(data),
+  ];
+  const limit = fifthEditionPreparedMax(data);
+  // A typed maximum is of all classes together: it stands with the first that prepares.
+  const typedAt = Math.max(0, classes.findIndex((c) => c.name && classPreparedMax(data, c.name) !== undefined));
+  const prepare = (name: string | undefined, at: number) => {
+    if (!limit.prepares) return undefined;
+    if (limit.mode === 'manual') return at === typedAt ? limit.max : undefined;
+    return name ? classPreparedMax(data, name) : undefined;
+  };
+  const slots = spells.length > 0 ? [] : slotChips(data);
+  const marks = [
+    spells.some((s) => s.tick === 'circle') && <><Circles count={1} label="prepared" /> Prepared</>,
+    spells.some(concentrates) && <>{CONCENTRATION} Concentration</>,
+    spells.some(isRitual) && <>{RITUAL} Ritual</>,
+  ].filter(Boolean);
   return (
-    <article className="pp-spell" data-spell-entry>
-      <div className="print-keep">
-        <span className="pp-spell-name"><SpellMark spell={spell} />{spell.row.name}</span>
-        <Tags spell={spell} />
-        <div className="pp-spell-meta"><Parts parts={[heading(spell), ...stats(spell).map(([label, value]) => <><Stat label={label} value={value} />: {value}</>)]} /></div>
+    <div className="print-keep pp-flowroot">
+      <h2 className="pp-h print-heading">Spellcasting</h2>
+      <div className="pp-mid">
+        {slots.length > 0 && (
+          <p className="pp-slots"><strong>Slots </strong><Parts parts={slots.map((chip) => {
+            const level = chip.label === 'Pact' ? `Pact (${chip.level})` : ORDINAL[chip.level - 1];
+            return <>{level} <Circles count={Math.min(chip.total, 9)} label={`${level} level slots`} /></>;
+          })} /></p>
+        )}
+        <div className={classes.length > 1 ? 'pp-casters' : undefined}>
+          {classes.map(({ name, ability, sheet }, at) => (
+            <p key={name ?? ''}>
+              {name && <span className="pp-castline"><strong><PrintPicture src={classPicture({ name })} />{name}</strong></span>}{' '}
+              <Parts parts={[
+                <>Ability <Ability name={ability} /></>,
+                <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
+                <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
+                prepare(name, at) !== undefined && `Prepare ${prepare(name, at)}`,
+              ]} />
+            </p>
+          ))}
+        </div>
       </div>
-      {spell.text && <p className="pp-text" style={{ margin: '1mm 0 0' }}>{spell.text}</p>}
-      {spell.withheld && <p className="pp-muted" style={{ margin: '1mm 0 0' }}><em>{TEXT_WITHHELD}</em></p>}
-    </article>
+      {marks.length > 0 && <p className="pp-marks">{marks.map((mark, i) => <span key={i}>{mark}</span>)}</p>}
+    </div>
   );
 }
 
-/** The spells under a head a level, its slots beside it: a list's entries or rows of three cards. */
-export function spellSections(data: FifthEditionCharacterData, spells: PrintSpell[], layout: SpellbookLayout): Section {
-  const chips = slotChips(data);
-  return joinSections([...new Set(spells.map((s) => s.row.level))].map((level) => {
-    const at = spells.filter((s) => s.row.level === level);
-    const slots = chips.filter((chip) => chip.level === level).reduce((sum, chip) => sum + chip.total, 0);
-    const title = level === 0 ? 'Cantrips' : <span>{ORDINAL[level - 1]} level{slots > 0 && <> <Circles count={Math.min(slots, 9)} label={`${ORDINAL[level - 1]} level slots`} /></>}</span>;
-    return section(`spells-${level}`, title, layout === 'cards'
-      ? inPages(at, 3).map((row, i) => <div key={i} className="pp-card-row print-keep">{row.map((spell, j) => <SpellCard key={j} spell={spell} />)}</div>)
-      : at.map((spell, i) => <SpellEntry key={i} spell={spell} />));
-  }));
-}
-
-export function PrintSpellbook({ character, spells, layout }: { character: Character; spells: PrintSpell[]; layout: SpellbookLayout }) {
-  const data = character.data as FifthEditionCharacterData;
+/** A level's head: its name, the slots to tick beside it, a warlock's pact slots apart. */
+function levelTitle(level: number, chips: ReturnType<typeof slotChips>) {
+  if (level === 0) return 'Cantrips';
+  const name = `${ORDINAL[level - 1]} level`;
+  const count = (pact: boolean) => Math.min(9, chips.filter((c) => c.level === level && (c.label === 'Pact') === pact).reduce((sum, c) => sum + c.total, 0));
   return (
-    <section className="print-page print-paper" data-print-part="spells" data-layout={layout}>
-      <div className="pp-title">Spellbook of {data.characterName || character.name}</div>
-      {spells.length === 0 ? <p className="pp-muted">No spells recorded.</p> : spellSections(data, spells, layout).blocks}
-    </section>
+    <span>
+      {name}
+      {count(false) > 0 && <> <Circles count={count(false)} label={`${name} slots`} /></>}
+      {count(true) > 0 && <span className="pp-pact">Pact <Circles count={count(true)} label="pact slots" /></span>}
+    </span>
   );
+}
+
+/**
+ * The spells' part of the paper: "Spellcasting" directly over a head a level
+ * and its cards, as one first block so that the two never part. A level with
+ * slots but no spell has its head too. With no spells to print, Spellcasting
+ * alone, the slots in it.
+ */
+export function spellPart(data: FifthEditionCharacterData, spells: PrintSpell[]): Section {
+  const casting = hasSpellcasting(data) ? <Casting key="casting" data={data} spells={spells} /> : null;
+  if (spells.length === 0) return { blocks: casting ? [casting] : [], heads: new Map() };
+  const chips = slotChips(data);
+  const levels = [...new Set([...spells.map((s) => s.row.level), ...chips.map((c) => c.level)])].sort((a, b) => a - b);
+  const part = joinSections(levels.map((level) => {
+    const at = spells.filter((s) => s.row.level === level);
+    return section(`spells-${level}`, levelTitle(level, chips), at.length > 0
+      ? cardBlocks(at)
+      : [<p key="none" className="pp-muted pp-mid">Slots for spells cast at a higher level.</p>], undefined, 1);
+  }));
+  if (casting) part.blocks[0] = <div key="casting" className="print-keep pp-flowroot">{casting}{part.blocks[0]}</div>;
+  return part;
+}
+
+/** The spells alone, on the same pages as the sheet's. */
+export function PrintSpellbook({ character, spells, art, paper }: { character: Character; spells: PrintSpell[]; art: boolean; paper: PaperSize }) {
+  const data = character.data as FifthEditionCharacterData;
+  const { blocks, heads } = spellPart(data, spells);
+  const title = <div key="title" className="pp-title">Spellbook of {data.characterName || character.name}</div>;
+  const none = spells.length === 0 && <p key="none" className="pp-muted">No spells recorded.</p>;
+  return <PrintPages art={art} paper={paper} part="spells" heads={heads} groups={[[title, ...blocks, none]]} />;
 }

@@ -14,10 +14,10 @@ import { PrintArt } from './PrintArt';
 export type Section = { blocks: ReactNode[]; heads: Map<ReactNode, ReactNode> };
 
 /**
- * A group as blocks of one row each, so that it runs on a next page between two rows: its head stays with two rows,
+ * A group as blocks of one row each, so that it runs on a next page between two rows: its head stays with `keep` rows (two; one of tall ones),
  * and stands again, "continued", over the rows a next page takes. `columns`: a table's column heads, under both.
  */
-export function section(key: string, title: ReactNode, rows: readonly ReactNode[], columns?: ReactNode): Section {
+export function section(key: string, title: ReactNode, rows: readonly ReactNode[], columns?: ReactNode, keep = 2): Section {
   const kept = rows.filter(Boolean);
   if (kept.length === 0) return { blocks: [], heads: new Map() };
   const head = (continued: boolean) => (
@@ -27,8 +27,8 @@ export function section(key: string, title: ReactNode, rows: readonly ReactNode[
     </>
   );
   const blocks: ReactNode[] = [
-    <div key={key} className="print-keep pp-flowroot">{head(false)}{kept[0]}{kept[1]}</div>,
-    ...kept.slice(2).map((row, i) => <Fragment key={`${key}-${i}`}>{row}</Fragment>),
+    <div key={key} className="print-keep pp-flowroot">{head(false)}{kept.slice(0, keep)}</div>,
+    ...kept.slice(keep).map((row, i) => <Fragment key={`${key}-${i}`}>{row}</Fragment>),
   ];
   const again = head(true);
   return { blocks, heads: new Map(blocks.slice(1).map((block) => [block, again])) };
@@ -40,17 +40,18 @@ export const joinSections = (sections: readonly Section[]): Section => ({
 });
 
 /**
+ * `offFirst`: a block that never stands on the first page (the spells' part); `part` names the pages.
  * `groups`: each starts a new page; its blocks are never split. False and empty blocks are left out.
  * `heads`: what stands over a block when the page before is full and it opens the next (`section` makes them).
  * `probe`: laid out unseen at a page's width, for a caller that measures (PrintFeatures usePageOne).
  */
-export function PrintPages({ groups, art, paper, heads, probe }: { groups: ReactNode[][]; art: boolean; paper: PaperSize; heads?: ReadonlyMap<ReactNode, ReactNode>; probe?: ReactNode }) {
+export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 'sheet' }: { groups: ReactNode[][]; art: boolean; paper: PaperSize; heads?: ReadonlyMap<ReactNode, ReactNode>; probe?: ReactNode; offFirst?: ReactNode; part?: 'sheet' | 'spells' }) {
   const kept = groups.map((blocks) => blocks.filter(Boolean)).filter((blocks) => blocks.length > 0);
-  if (!art) return kept.map((blocks, i) => <section key={i} className="print-page print-paper" data-print-part="sheet">{blocks}</section>);
-  return <FramedPages groups={kept} paper={paper} heads={heads} probe={probe} />;
+  if (!art) return kept.map((blocks, i) => <section key={i} className="print-page print-paper" data-print-part={part}>{blocks}</section>);
+  return <FramedPages groups={kept} paper={paper} heads={heads} probe={probe} offFirst={offFirst} part={part} />;
 }
 
-function FramedPages({ groups, paper, heads, probe }: { groups: ReactNode[][]; paper: PaperSize; heads?: ReadonlyMap<ReactNode, ReactNode>; probe?: ReactNode }) {
+function FramedPages({ groups, paper, heads, probe, offFirst, part }: { groups: ReactNode[][]; paper: PaperSize; heads?: ReadonlyMap<ReactNode, ReactNode>; probe?: ReactNode; offFirst?: ReactNode; part: 'sheet' | 'spells' }) {
   const root = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<{ room: number; leads: number[]; heights: number[] }>({ room: 0, leads: [], heights: [] });
   const blocks = groups.flatMap((group) => group.map((node, i) => ({ node, starts: i === 0, head: heads?.get(node) })));
@@ -68,7 +69,7 @@ function FramedPages({ groups, paper, heads, probe }: { groups: ReactNode[][]; p
   useLayoutEffect(measure);
   useEffect(() => { void document.fonts?.ready.then(measure); }, [measure]);
 
-  const pages = packPages(blocks.map((_, i) => sizes.heights[i] ?? 0), blocks.map((b) => b.starts), sizes.room, blocks.map((_, i) => sizes.leads[i] ?? 0));
+  const pages = packPages(blocks.map((_, i) => sizes.heights[i] ?? 0), blocks.map((b) => b.starts), sizes.room, blocks.map((_, i) => sizes.leads[i] ?? 0), blocks.map((b) => !!offFirst && b.node === offFirst));
   // What the blocks of a page leave free at its foot, for the art to stand in; unmeasured, the whole tower.
   const free = (at: number[]) => (sizes.room ? sizes.room - at.reduce((sum, i) => sum + (sizes.heights[i] ?? 0), 0) : undefined);
   return (
@@ -79,7 +80,7 @@ function FramedPages({ groups, paper, heads, probe }: { groups: ReactNode[][]; p
         {probe}
       </div>
       {pages.map((page, i) => (
-        <section key={i} className="print-page print-paper" data-print-part="sheet">
+        <section key={i} className="print-page print-paper" data-print-part={part}>
           <div className={page.framed ? 'pp-framed' : 'pp-unframed'}>
             {page.framed && <PrintArt first={i === 0} paper={paper} free={free(page.blocks)} />}
             {!blocks[page.blocks[0]!]!.starts && blocks[page.blocks[0]!]!.head}
