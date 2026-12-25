@@ -41,7 +41,7 @@ const summary = (over: Partial<SpellSummary>): SpellSummary => ({
 });
 const LIBRARY = [
   summary({}),
-  summary({ id: 'shield', name: 'Shield', castingTime: '1 reaction', range: 'Self', components: 'V, S', duration: '1 round', school: 'Abjuration' }),
+  summary({ id: 'shield', name: 'Shield', castingTime: '1 reaction', range: 'Self', components: 'V, S', duration: '1 round', school: 'Abjuration', classes: ['Sorcerer', 'Wizard'] }),
   summary({ id: 'glimmer', name: 'Glimmerweave', source: 'custom:test', level: 2, school: 'Illusion', concentration: true }),
 ];
 const TEXT: Record<string, string | null> = {
@@ -264,6 +264,74 @@ describe('the print view', () => {
     expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('.pp-pact')).toBeNull();
   });
 
+  it('says on every card what it is cast with, once the spells have more than one source', async () => {
+    const two = fifthEditionCharacter({
+      characterName: 'Teck', class: 'Cleric', level: 8, classes: [{ name: 'Cleric', level: 5 }, { name: 'Wizard', level: 3 }],
+      spellcasting: {
+        class: 'Cleric', ability: 'Wisdom', slots: { 1: { total: 4, expended: 0 } },
+        spells: [
+          { name: 'Zeal', level: 1, class: 'Cleric', prepared: false, ritual: false, concentration: false },
+          { name: 'Aura Sight', level: 1, class: 'Wizard', prepared: false, ritual: false, concentration: false },
+        ],
+      },
+    });
+    const data = two.data as unknown as FifthEditionCharacterData;
+    data.stats = { ...data.stats, wisdom: { score: 16, modifier: 3 }, intelligence: { score: 14, modifier: 2 } };
+    renderPage('?show=spells', { ...two, campaignId: null });
+    await ready();
+    const line = (name: string) => card(name).querySelector('.pp-card-cast')!.textContent;
+    expect(line('Zeal')).toContain('Cleric');
+    expect(line('Zeal')).toContain('WIS');
+    expect(line('Aura Sight')).toContain('INT');
+    // One list a level, by name.
+    expect([...document.querySelectorAll('.pp-card-name')].map((n) => n.textContent)).toEqual(['Aura Sight', 'Zeal']);
+  });
+
+  it('gives a feat’s spell its own ability, DC and source, and leaves the line off a single source', async () => {
+    const c = wizard();
+    const data = c.data as unknown as FifthEditionCharacterData;
+    data.stats = { ...data.stats, charisma: { score: 18, modifier: 4 } };
+    data.spellcasting!.spells!.push({ name: 'Feather Fall', level: 1, prepared: true, ritual: false, concentration: false, ability: 'cha', fromChoice: { feature: 'feat:magic initiate:magic initiate', option: '' } });
+    renderPage('?show=spells', { ...c, campaignId: 'c1' });
+    await ready();
+    const feat = card('Feather Fall');
+    expect(feat.querySelector('.pp-card-cast')!.textContent).toContain('Magic Initiate');
+    expect(feat.querySelector('.pp-card-cast')!.textContent).toContain('CHA');
+    expect(feat.querySelector('.pp-tick')).toBeNull();
+    expect(card('Shield').querySelector('.pp-card-cast')!.textContent).toContain('INT');
+  });
+
+  it('names the feat of a feat’s spell, though one of two classes has it on its list', async () => {
+    const c = wizard();
+    const data = c.data as unknown as FifthEditionCharacterData;
+    data.classes = [{ name: 'Cleric', level: 3 }, { name: 'Wizard', level: 3 }];
+    data.spellcasting!.spells = [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false, librarySpellId: 'shield', ability: 'cha', fromChoice: { feature: 'feat:magic initiate:magic initiate', option: '' } }];
+    renderPage('?show=spells', { ...c, campaignId: 'c1' });
+    await ready();
+    expect(card('Shield').querySelector('.pp-card-cast')!.textContent).toContain('Magic Initiate');
+    expect(card('Shield').querySelector('.pp-card-cast')!.textContent).not.toContain('Wizard');
+    expect(card('Shield').querySelector('.pp-tick')).toBeNull();
+  });
+
+  it('leaves the casting line off where one class casts everything', async () => {
+    renderPage('?show=spells', { ...wizard(), campaignId: null });
+    await ready();
+    expect(document.querySelector('.pp-card-cast')).toBeNull();
+  });
+
+  it('prints a spell a feature gives without a slot, with its source and uses', async () => {
+    const c = fifthEditionCharacter({
+      characterName: 'Mira', class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], race: 'Tiefling',
+      featuresAndTraits: [{ name: 'Infernal Legacy', source: 'Tiefling', level: 1, description: '', origin: { kind: 'species', owner: 'Tiefling' } }],
+      spellcasting: { class: 'Wizard', ability: 'Intelligence', slots: {}, spells: [] },
+    });
+    renderPage('?show=spells', { ...c, campaignId: null });
+    await ready();
+    expect(card('Hellish Rebuke').querySelector('.pp-card-cast')!.textContent).toContain('Infernal Legacy');
+    expect(card('Hellish Rebuke').querySelector('[aria-label="1 uses"]')).not.toBeNull();
+    expect(card('Hellish Rebuke').querySelector('.pp-tick')).toBeNull();
+  });
+
   it('prints a text the server keeps from this reader as a hint, with name and stats, and marks in bold', async () => {
     TEXT.shield = 'A barrier. **At Higher Levels.** It holds longer.';
     renderPage('?show=spells');
@@ -372,8 +440,8 @@ describe('the print view’s Form PDF', () => {
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
     // With no spells printed the slots stand here, once over both classes.
-    expect(container).toHaveTextContent(/Slots 1st Wizard Ability INT Save DC 15 Attack \+7 Prepare 7/);
-    expect(container).toHaveTextContent('Cleric Ability WIS Save DC 14 Attack +6 Prepare 6');
+    expect(container).toHaveTextContent(/Slots 1st Wizard INT Save DC 15 Attack \+7 Prepare 7/);
+    expect(container).toHaveTextContent('Cleric WIS Save DC 14 Attack +6 Prepare 6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });

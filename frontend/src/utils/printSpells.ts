@@ -22,6 +22,9 @@ export interface PrintSpellRow {
   alwaysPrepared: boolean;
   /** The class the row is prepared or known for, where the sheet names one. */
   class?: string;
+  /** Its own casting ability (a feat's, a feature's), and the choice that wrote the row. */
+  ability?: FifthEditionSpell['ability'];
+  fromChoice?: FifthEditionSpell['fromChoice'];
   librarySpellId?: string;
   description?: string;
   /** What the player typed of a spell of their own. */
@@ -42,7 +45,7 @@ export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellR
   const rows: PrintSpellRow[] = stored
     .filter((spell) => spell && typeof spell.name === 'string' && spell.name.trim() !== '')
     .map((spell) => ({
-      ...Object.fromEntries((['class', 'librarySpellId', 'description', 'school', 'castingTime', 'range', 'duration', 'components'] as const)
+      ...Object.fromEntries((['class', 'ability', 'fromChoice', 'librarySpellId', 'description', 'school', 'castingTime', 'range', 'duration', 'components'] as const)
         .flatMap((key) => (spell[key] ? [[key, spell[key]]] : []))),
       name: spell.name.trim(),
       level: levelOf(spell.level),
@@ -122,10 +125,10 @@ export function packPages(heights: readonly number[], starts: readonly boolean[]
  */
 export const CARD_LINE = 40;
 export const CARD_LINES = 19;
-export function cardSize(text: string, components = ''): { span: 1 | 2 | 3; tall: boolean } {
+export function cardSize(text: string, components = '', extra = 0): { span: 1 | 2 | 3; tall: boolean } {
   // An empty line between paragraphs stands as space, about half a line.
   const lines = text.split('\n').reduce((sum, line) => sum + (line.trim() ? Math.ceil(line.trim().length / CARD_LINE) : 0.5), 0)
-    + Math.max(0, Math.ceil(components.length / 18) - 1);
+    + Math.max(0, Math.ceil(components.length / 18) - 1) + extra;
   return { span: lines <= CARD_LINES ? 1 : lines <= 2 * CARD_LINES ? 2 : 3, tall: lines > 9 * CARD_LINES };
 }
 

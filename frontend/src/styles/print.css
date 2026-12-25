@@ -346,6 +346,14 @@
 }
 
 /* What is ticked or written in by hand: circles, boxes, the two fields of the hit points. */
+.pp-tag {
+  display: inline-block;
+  border: 0.75pt solid var(--pp-rule);
+  border-radius: 1mm;
+  padding: 0 1mm;
+  font-size: 7pt;
+  margin-left: 1mm;
+}
 .pp-circles {
   display: inline-flex;
   gap: 0.7mm;
@@ -761,6 +769,7 @@ p.pp-marks-grid {
 .pp-card[data-span='3'] .pp-card-stats {
   grid-template-columns: repeat(4, 1fr);
 }
+.pp-card-cast { margin-bottom: 1.5mm; text-align: center; }
 .pp-card-text {
   column-gap: 4mm;
 }
@@ -788,4 +797,12 @@ p.pp-marks-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 4mm;
+}
+/* A half holds its line: centred, a wrapped line would start with a hairline. */
+.pp-casters .pp-parts {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.pp-casters .pp-parts > span {
+  padding-inline: 4px;
 }

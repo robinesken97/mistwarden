@@ -78,7 +78,7 @@ const CHARACTERS: Record<string, Character> = {
   } as Character,
 };
 
-const SECOND_DIE: Record<string, number> = { Fighter: 10, Sorcerer: 6 };
+const SECOND_DIE: Record<string, number> = { Fighter: 10, Sorcerer: 6, Wizard: 6 };
 
 /** A feature as the builder stores it: the SRD mapping's uses and dice on the entry. */
 function classSample(id: string, name: string, race: string, classes: Array<[string, number]>, features: Array<[string, FeatureOrigin['kind'], string, number?]>, scores: number[], saves: number[], die: number, more: object = {}): Character {
@@ -196,6 +196,21 @@ const hoard = classSample('hoard', 'Mother Ansa', 'Hill Dwarf', [['Cleric', 9]],
   personality: { traits: 'I hum while I work.', ideals: 'Mercy first.', bonds: 'My temple at the ford.', flaws: 'I never admit I am tired.' },
 });
 CHARACTERS.hoard = { ...hoard, campaignId: 'dev-print' };
+
+// Two casting classes with their own abilities, and a feat's spell with a third.
+const twin = classSample('twin', 'Brother Teck', 'Human', [['Cleric', 5], ['Wizard', 3]], [
+  ['Spellcasting', 'class', 'Cleric'], ['Channel Divinity', 'class', 'Cleric'], ['Arcane Recovery', 'class', 'Wizard'], ['Shelter of the Faithful', 'background', 'Acolyte'],
+], [10, 12, 14, 16, 17, 14], [4, 5], 8, {
+  spellcasting: {
+    class: 'Cleric', ability: 'wisdom', slots: slots([4, 3, 3, 2]),
+    spells: [
+      ...['Guidance', 'Sacred Flame', 'Bless', 'Guiding Bolt', 'Hold Person', 'Spirit Guardians'].map((name) => srdRow(name, { class: 'Cleric' })),
+      ...['Fire Bolt', 'Ray of Frost', 'Magic Missile', 'Shield', 'Misty Step', 'Scorching Ray'].map((name) => srdRow(name, { class: 'Wizard' })),
+      srdRow('Feather Fall', { ability: 'cha', fromChoice: { feature: 'feat:magic initiate:magic initiate', option: '' } }),
+    ],
+  },
+});
+CHARACTERS.twin = { ...twin, campaignId: 'dev-print' };
 
 
 const answers = api as unknown as Record<string, unknown>;

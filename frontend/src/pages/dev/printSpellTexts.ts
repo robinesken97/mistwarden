@@ -70,6 +70,8 @@ const idOf = (name: string) => name.toLowerCase().replace(/\W+/g, '-');
 
 export const SRD_SPELLS: SpellTemplate[] = ROWS.map(([level, name, school, castingTime, range, components, duration, classes, description]) => ({
   id: idOf(name), name, level, school, castingTime, range, components, duration, description, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null,
+  saveAbility: description.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/)?.[1]!.toLowerCase() ?? null,
+  attackType: /spell attack/.test(description) ? 'ranged' : null,
   concentration: duration.startsWith('Concentration'), ritual: RITUALS.has(name), classes: [...classes].map((c) => CL[c as keyof typeof CL]),
   area: null, createdById: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
 }) as unknown as SpellTemplate);
