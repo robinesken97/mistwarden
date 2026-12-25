@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (days and downtime)
+- The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
 ### Added (a creature's traits count on their own)
 - Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
 
