@@ -84,6 +84,8 @@ export default function AssetLibraryPage() {
 
   const assets = assetsQuery.data?.assets ?? NO_ASSETS;
   const totalPages = assetsQuery.data?.pagination.totalPages ?? 1;
+  // The last asset of the last page is gone: back to the last page there is.
+  if (assetsQuery.data && currentPage > Math.max(1, totalPages)) setCurrentPage(Math.max(1, totalPages));
   const totalCount = assetsQuery.data?.pagination.total ?? 0;
   const loading = assetsQuery.isPending;
 

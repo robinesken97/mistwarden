@@ -50,6 +50,9 @@ const PER_PAGE = 24;
 function useScope(scope: AssetScope) {
   const [page, setPage] = useState(1);
   const query = useAssetsQuery({ page, limit: PER_PAGE, type: AssetType.DOCUMENT, scope });
+  // The last document of the last page is gone: back to the last page there is.
+  const last = Math.max(1, Math.ceil((query.data?.pagination.total ?? 0) / PER_PAGE));
+  if (query.data && page > last) setPage(last);
   return { query, page, setPage, documents: query.data?.assets ?? [], total: query.data?.pagination.total ?? 0 };
 }
 
