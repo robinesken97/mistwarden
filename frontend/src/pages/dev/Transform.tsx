@@ -38,7 +38,7 @@ import { SKILL_NAMES } from '@/components/character-sheets/fifth-edition/compone
 import InitiativeTracker from '@/components/campaign/InitiativeTracker';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import type { RollMode } from '@/utils/rollModes';
-import { Table, Rail, PanelBody, noop } from './panelHarness';
+import { Table, Rail, noop } from './panelHarness';
 
 type Fixture = 'wild' | 'poly' | 'low' | 'reverted';
 const params = new URLSearchParams(window.location.search);
@@ -259,7 +259,7 @@ export default function Transform() {
           <section aria-label="Character sheet" className="min-w-0"><Sheet /></section>
           {SIDE && <div data-side className="flex min-w-0 flex-col gap-6">
             <Rail label="Combat tab" height="h-[44rem]">
-              <PanelBody scrolls><InitiativeTracker phoneActions="menu" /></PanelBody>
+              <div className="absolute inset-0"><InitiativeTracker /></div>
             </Rail>
             <section className="flex flex-col gap-2">
               <p className="text-sm text-ink-muted">Token card</p>
