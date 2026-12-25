@@ -139,6 +139,12 @@ const everyClass = {
 };
 const moonlit = { name: 'Moonlit Pact', effects: [{ name: 'Moonlit Pact', source: { kind: 'feature', name: 'Moonlit Pact' }, modifiers: [{ kind: 'spell', spell: 'Faerie Fire', level: 1, ability: 'cha', uses: { max: 1, recharge: 'long' } }] }] };
 
+// Class lists for the picker of a character with two casting classes.
+const LISTS: Record<string, string[]> = {
+  Bless: ['Cleric', 'Paladin'], 'Cure Wounds': ['Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger'], 'Guiding Bolt': ['Cleric'], 'Sacred Flame': ['Cleric'],
+  'Fire Bolt': ['Sorcerer', 'Wizard'], 'Magic Missile': ['Sorcerer', 'Wizard'], Shield: ['Sorcerer', 'Wizard'], 'Misty Step': ['Sorcerer', 'Warlock', 'Wizard'],
+};
+for (const lib of library) lib.classes = LISTS[lib.name] ?? lib.classes;
 queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), library);
 for (const lib of library) {
   queryClient.setQueryData(['campaign-spell', CAMPAIGN, lib.id], {

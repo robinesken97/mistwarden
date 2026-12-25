@@ -3,6 +3,8 @@
  * "Add spell" at the end of the Spells tab's list, and its window: the app's spell picker, or name and level by hand for
  * a character without a campaign. Picks are saved at Done, in one save; Cancel saves nothing. Row and window are apart,
  * so that a list changed elsewhere (which moves the row) does not close the window.
+ * With two or more casting classes the picker lists by class (the group a spell is added from is its class), and by
+ * hand the class is asked for.
  */
 
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -18,6 +20,7 @@ import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
+import { castingClasses, spellLists } from '@/utils/rules/spellAbility';
 import { levelName } from '@/utils/sheetMechanics';
 import { addLibrarySpells, addTypedSpell } from '@/utils/sheetSpells';
 
@@ -48,25 +51,33 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
   changeSpells: NonNullable<SheetLive['changeSpells']>;
   onClose: () => void;
 }) {
-  const [picks, setPicks] = useState<SpellSummary[]>([]);
+  const [picks, setPicks] = useState<(SpellSummary & { forClass?: string })[]>([]);
   const [name, setName] = useState('');
   const [level, setLevel] = useState('1');
   const spells = sheet.spellcasting?.spells ?? [];
+  const casting = castingClasses(sheet).map((c) => c.name);
+  const several = casting.length > 1;
+  const [cls, setCls] = useState(casting.find((c) => c.toLowerCase() === sheet.spellcasting?.class?.trim().toLowerCase()) ?? casting[0]);
 
   if (campaignId) {
     return (
       <SpellPicker
         campaignId={campaignId}
+        groupBy={several ? (spell) => {
+          const on = spellLists(sheet, spell).map((l) => l.toLowerCase());
+          return casting.filter((c) => on.includes(c.toLowerCase()));
+        } : undefined}
         onClose={onClose}
         onDone={() => {
           if (picks.length) changeSpells((stored) => addLibrarySpells(stored, picks));
           onClose();
         }}
-        onPick={(spell) => {
+        onPick={(spell, group) => {
           if ([...spells.map((s) => s.librarySpellId), ...picks.map((p) => p.id)].includes(spell.id)) return { refused: `${spell.name} is on the sheet already.` };
           if (spells.length + picks.length >= SHEET_LIST_MAX) return { refused: listFullMessage(SHEET_LIST_MAX) };
-          setPicks([...picks, spell]);
-          return `Added ${spell.name}.`;
+          const forClass = casting.find((c) => c === group);
+          setPicks([...picks, { ...spell, forClass }]);
+          return `Added ${spell.name}${several && forClass ? ` for ${forClass}` : ''}.`;
         }}
       />
     );
@@ -75,7 +86,7 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
   const addByHand = () => {
     const typed = name.trim();
     if (!typed) return;
-    changeSpells((stored) => addTypedSpell(stored, typed, Number(level)));
+    changeSpells((stored) => addTypedSpell(stored, typed, Number(level), several ? cls : undefined));
     onClose();
   };
   return (
@@ -97,6 +108,15 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
             </Select>
           )}
         </Field>
+        {several && (
+          <Field label="Class">
+            {(props) => (
+              <Select {...props} className={SELECT_BOX} value={cls} onChange={(e) => setCls(e.target.value)}>
+                {casting.map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+            )}
+          </Field>
+        )}
       </form>
     </Modal>
   );

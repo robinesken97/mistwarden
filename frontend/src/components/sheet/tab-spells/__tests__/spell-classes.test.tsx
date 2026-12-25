@@ -6,8 +6,13 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import part from '@/pages/dev/sheet/spells';
+import api from '@/services/api';
+import type { Character } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+import type { SpellSummary } from '@/types/spells';
 import Sheet from '../../Sheet';
 
 const live = () => ({
@@ -24,6 +29,10 @@ async function open(id: string, l: SheetLive | undefined = live()) {
 const head = (cls: string) => within(document.querySelector<HTMLElement>(`[data-class-row="${cls}"]`)!);
 const row = (name: string) => within(screen.getByRole('button', { name }).closest<HTMLElement>('[data-row-item]')!);
 const hint = () => document.querySelector('[data-class-room]')?.textContent;
+const added = (l: SheetLive, character: Character) => {
+  const change = vi.mocked(l.changeSpells!).mock.calls[0][0];
+  return change(character.data as FifthEditionCharacterData).spellcasting!.spells!.slice(-1)[0];
+};
 
 beforeEach(() => localStorage.clear());
 
@@ -67,6 +76,39 @@ describe('every class at once', () => {
     await userEvent.click(fold);
     expect(document.querySelectorAll('[data-class-row]')).toHaveLength(11);
     expect(localStorage.getItem('mistwarden.sheet.spellClassesOpen')).toBe('1');
+  });
+});
+
+describe('adding a spell', () => {
+  it('lists the library by casting class, and stores the class it was added under', async () => {
+    const { character } = part.cases!.find((c) => c.id === 'sp-two')!;
+    const key = queryKeys.campaignSpells(character!.campaignId!);
+    const stored = queryClient.getQueryData<SpellSummary[]>(key)!;
+    const both = { id: 'lib-guidance', name: 'Guidance', level: 0, school: 'Divination', castingTime: '1 action', range: 'Touch', classes: ['Cleric', 'Wizard'] } as SpellSummary;
+    const list = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([...stored, both]);
+    queryClient.setQueryData(key, [...stored, both]);
+    const l = await open('sp-two', { ...live(), changeSpells: vi.fn() });
+    await userEvent.click(screen.getByRole('button', { name: 'Add spell' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Guidance (Wizard)' }));
+    expect(screen.getByText('Added Guidance for Wizard.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(added(l, character!)).toMatchObject({ name: 'Guidance', class: 'Wizard' });
+    list.mockRestore();
+    queryClient.setQueryData(key, stored);
+  });
+
+  it('asks for the class of a spell typed by hand', async () => {
+    const { character } = part.cases!.find((c) => c.id === 'sp-two')!;
+    const own = { ...character!, campaignId: null } as Character;
+    const l = { ...live(), changeSpells: vi.fn() };
+    render(<QueryClientProvider client={queryClient}><Sheet character={own} live={l} /></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add spell' }));
+    await userEvent.type(screen.getByLabelText('Name'), 'Mage Armor');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Class' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Wizard' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(added(l, own)).toMatchObject({ name: 'Mage Armor', class: 'Wizard' });
   });
 });
 

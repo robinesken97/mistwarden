@@ -131,7 +131,7 @@ interface PickerProps<T> {
   /** Done: what was added stays. Left out by a picker that closes on its first press. */
   onDone?: () => void;
   /** Adds the row to the form; says what it did ("Added Rope.") or why it did not ({ refused }). */
-  onPick: (row: T) => PickReply;
+  onPick: (row: T, group?: string) => PickReply;
 }
 
 /**
@@ -226,10 +226,11 @@ function listsOf(spell: SpellSummary, classLists?: readonly string[]): string[] 
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
 /** `classLists`: only the spells on one of these classes' lists (spellOnClassList), as a feature's pick from a list (Bonus Cantrip) asks. */
 /** `byClass`: the spells stand under the class lists they are on, each head with the class's symbol (a spell on several lists under each; chosen in one is chosen in all); true where the pick draws on several lists (Pact of the Tome: any class's), by default where `classLists` names more than one. One list, or none asked: by level. */
+/** `groupBy`: as `byClass`, but offering every spell, under each of the names it gives a spell (a character's casting classes), else "Other spells"; `onPick` hears the group. */
 /** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). `icon`: the title tile's. */
 /** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
-export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', subtitle, action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
-  subtitle?: string | readonly string[]; maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; byClass?: boolean; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
+export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, initialLevel, classLists, byClass, groupBy, icon = Sparkles, title = 'Add spell from library', subtitle, action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
+  subtitle?: string | readonly string[]; maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; byClass?: boolean; groupBy?: (spell: SpellSummary) => readonly string[]; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
   /** Off over a phone sheet (the level-up), as Modal's: that one already shows its grab handle. */
   phoneSheetHandle?: boolean;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
@@ -240,16 +241,21 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
   const [list, setList] = useState('');
-  const classed = byClass ?? (classLists?.length ?? 0) > 1;
+  const classed = !!groupBy || (byClass ?? (classLists?.length ?? 0) > 1);
+  const under = (s: SpellSummary) => {
+    if (!groupBy) return listsOf(s, classLists);
+    const on = groupBy(s);
+    return on.length ? on : [NO_LIST];
+  };
   const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, classLists]);
-  const lists = useMemo(() => [...new Set(spells.flatMap((s) => listsOf(s, classLists)))].sort((a, b) => Number(a === NO_LIST) - Number(b === NO_LIST) || a.localeCompare(b)), [spells, classLists]);
+  const lists = [...new Set(spells.flatMap(under))].sort((a, b) => Number(a === NO_LIST) - Number(b === NO_LIST) || a.localeCompare(b));
   // Rows: by level, then name, under their level; or under each class list they are on, each list's by level then name.
   const found = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)))
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
-  const placed = classed ? lists.flatMap((l) => (list === '' || list === l ? found.filter((s) => listsOf(s, classLists).includes(l)).map((s) => [l, s] as const) : [])) : found.map((s) => [levelInWords(s.level), s] as const);
+  const placed = classed ? lists.flatMap((l) => (list === '' || list === l ? found.filter((s) => under(s).includes(l)).map((s) => [l, s] as const) : [])) : found.map((s) => [levelInWords(s.level), s] as const);
   // A filter with nothing to choose is not drawn: one level (cantrips only) leaves the level filter out, and a classed list with one level offers the class instead.
   const levelFilter = maxLevel > 0;
-  const classFilter = classed && !levelFilter && lists.length > 1;
+  const classFilter = classed && (!levelFilter || !!groupBy) && lists.length > 1;
   // A level beside the facts only where the rows differ in it: not under a level filter, and not where the list offers one level.
   const levelPart = classed && levelFilter && level === '' && new Set(spells.map((s) => s.level)).size > 1;
   return (
@@ -293,7 +299,7 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
         details: { facts: spellFacts(s), actions: <SpellText campaignId={campaignId} spell={s} />, source: spellSourceLine(s, titles) },
         ...rowState?.(s),
       }))}
-      onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
+      onPick={(id, group) => onPick(spells.find((s) => s.id === id)!, group)}
       onClose={onClose}
       onDone={onDone}
       // Complete also where picks are open but every spell the list offers is chosen (or it has none): judged on the whole list, never on the rows a search leaves.
@@ -330,7 +336,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
   rows: Row[];
   /** A group's symbol picture before its head (a class's), where it has one. */
   groupPicture?: (group: string) => string | undefined;
-  onPick: (id: string) => PickReply;
+  onPick: (id: string, group?: string) => PickReply;
   /** Cancel, the X and Escape. */
   onClose: () => void;
   /** Done; left out: the picker closes on its first press and has only Cancel. */
@@ -495,7 +501,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
                         <Tooltip content={chosen ? 'Remove' : ''}>
                           <Button type="button" variant={chosen ? 'ghost' : 'soft'} className="h-10! min-h-0! w-20 px-0! text-sm" aria-pressed={chosen || undefined} disabled={r.disabled}
                             aria-describedby={!chosen && r.disabled ? r.describedBy : undefined}
-                            onClick={() => (chosen ? toggles!.onUnpick(r.id) : setSaid(onPick(r.id)))}
+                            onClick={() => (chosen ? toggles!.onUnpick(r.id) : setSaid(onPick(r.id, r.group)))}
                             aria-label={chosen ? `Take back ${r.name}${where}` : `${r.action ?? action} ${r.name}${where}`}>
                             {chosen ? <Check className="mx-auto size-5 text-brand-ink" strokeWidth={2} aria-hidden="true" /> : r.action ?? action}
                           </Button>
