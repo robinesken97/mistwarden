@@ -9,7 +9,7 @@
 // strip across the map's foot (RailCard with `strip`).
 // ============================================
 
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Ellipsis, X, type LucideIcon } from 'lucide-react';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
@@ -314,7 +314,7 @@ const SWATCH_ON = 'outline-2 outline-offset-2 outline-brand';
  * field comes once the wheel was pressed, or while the colour is no swatch.
  */
 export function ColourGrid({ label, swatches, value, onChange, valueName, hex = true, custom = true, columns }: {
-  label: string; swatches: Swatch[]; value: string; onChange: (colour: string) => void;
+  label: string; swatches: readonly Swatch[]; value: string; onChange: (colour: string) => void;
   /** The chosen colour's name at the caption's right. */
   valueName?: string;
   hex?: boolean;
@@ -466,6 +466,11 @@ export interface RailCardProps {
   children: ReactNode;
   /** A phone's strip across the map's foot, rather than a card beside the rail. */
   strip?: boolean;
+  /** Under the body, kept in view while it scrolls (Mapmaker's Done and Save). */
+  foot?: ReactNode;
+  /** The head's own events and classes, for a card dragged by it. */
+  headProps?: HTMLAttributes<HTMLDivElement>;
+  className?: string;
 }
 
 /**
@@ -473,7 +478,7 @@ export interface RailCardProps {
  * with a fade where there is more. As a strip on a phone it is at most half
  * the map's height (the dock is its size container).
  */
-export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel = 'Close', tabs, children, strip = false }: RailCardProps) {
+export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel = 'Close', tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
   const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>();
   return (
     <section
@@ -483,11 +488,12 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         strip
           ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-float-edge bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
           : cn(TABLE_CARD, 'max-h-full w-[21rem] max-w-[min(100%,calc(100vw-2rem))] border-0 px-4 ring-1 ring-float-edge'),
+        className,
       )}
     >
       <div className="flex shrink-0 flex-col pt-u16">
         {/* The head as the spell area card's: the title's tile, then the X, whose box ends on the card's edge (CLOSE_BUTTON) and whose fill keeps 9 px from it. */}
-        <div className="-mx-u16 flex items-center gap-u12 border-b border-hairline px-u16 pb-u16">
+        <div {...headProps} className={cn('-mx-u16 flex items-center gap-u12 border-b border-hairline px-u16 pb-u16', headProps?.className)}>
           {Icon && <TitleTile icon={Icon} className="bg-fill-on [&>svg]:size-5.5" />}
           <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>
           <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5')}>
@@ -497,9 +503,10 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         {tabs}
       </div>
       {/* Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
-      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pb-u16', tabs ? 'pt-u8' : 'pt-u24', scrollFade(more))}>
+      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16', foot ? 'pb-u12' : 'pb-u16', tabs ? 'pt-u8' : 'pt-u24', scrollFade(more))}>
         {children}
       </div>
+      {foot && <div className="flex shrink-0 flex-col pb-u16">{foot}</div>}
     </section>
   );
 }

@@ -181,9 +181,9 @@ function Tools() {
   const [settings, setSettings] = useState<PaintSettings>(DEFAULT_PAINT_SETTINGS);
   return (
     <section className="flex flex-col gap-2">
-      <p className="text-sm text-ink-muted">DM tools stack over the map, with Mapmaker in it{OPEN === 'hidden' ? ', hidden' : ''}</p>
+      <p className="text-sm text-ink-muted">Mapmaker's card over the map{OPEN === 'hidden' ? ', hidden' : ''}</p>
       <div ref={box} className="relative h-[40rem] overflow-hidden rounded-xl bg-[#14161b]">
-        <GmToolPanelContainer containerRef={box} hidden={OPEN === 'hidden'} label={OPEN === 'labelled' ? 'DM tools' : null} onHide={noop}>
+        <GmToolPanelContainer containerRef={box} hidden={OPEN === 'hidden'}>
           <PaintControls settings={settings} onSettingsChange={(patch) => setSettings((s) => ({ ...s, ...patch }))} canUndo canRedo={false} onUndo={noop} onRedo={noop}
             unsaved onSave={noop} onDownload={noop} saving={false} onClose={noop} />
         </GmToolPanelContainer>

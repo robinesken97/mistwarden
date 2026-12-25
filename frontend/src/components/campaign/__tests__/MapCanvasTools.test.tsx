@@ -357,7 +357,7 @@ describe('the wall draw tool', () => {
     render(<MapCanvas />);
     wallTool('Draw');
     click(px(100, 300));
-    fireEvent.click(radio('Mode', 'Select', gmCard()));
+    fireEvent.click(radio('Tool', 'Select', gmCard()));
 
     click(px(150, 100));
     press('Escape');
@@ -370,8 +370,8 @@ describe('the wall draw tool', () => {
     render(<MapCanvas />);
     wallTool('Draw');
     click(px(100, 300));
-    fireEvent.click(radio('Mode', 'Select', gmCard()));
-    fireEvent.click(radio('Mode', 'Draw', gmCard()));
+    fireEvent.click(radio('Tool', 'Select', gmCard()));
+    fireEvent.click(radio('Tool', 'Draw', gmCard()));
     click(px(200, 300));
     expect(sentOf('wall:add')).toEqual([]);
 
@@ -385,7 +385,7 @@ describe('the wall draw tool', () => {
     render(<MapCanvas />);
     wallTool('Draw');
     click(px(100, 300));
-    fireEvent.click(radio('Mode', 'Select', gmCard()));
+    fireEvent.click(radio('Tool', 'Select', gmCard()));
 
     expect(within(gmCard()).getByRole('button', { name: 'Undo' })).toBeDisabled();
   });
@@ -393,7 +393,7 @@ describe('the wall draw tool', () => {
   it('turns a door drawn along a wall into a section of that wall', () => {
     render(<MapCanvas />);
     gmMode('Walls', 'Draw');
-    chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
+    chooseOption(screen.getByRole('combobox', { name: 'New walls' }), 'door-closed');
 
     click(px(100, 100));
     click(px(150, 100));
@@ -656,15 +656,15 @@ describe("the Walls panel's buttons, which do what a key or a double-click does"
       render(<MapCanvas />);
       wallTool('Draw');
       click(px(100, 300));
-      expect(intoView.mock.contexts).toEqual([button('Done')!.parentElement]);
+      expect(intoView.mock.contexts).toEqual([button('Done')!.closest('[data-buttons]')!.parentElement]);
       expect(intoView).toHaveBeenLastCalledWith({ block: 'nearest' });
       click(px(200, 300));
       expect(intoView).toHaveBeenCalledTimes(1);
 
-      fireEvent.click(radio('Mode', 'Polygon', gmCard()));
+      fireEvent.click(radio('Tool', 'Polygon', gmCard()));
       click(px(500, 500));
       expect(intoView).toHaveBeenCalledTimes(2);
-      expect(intoView.mock.contexts[1]).toBe(button('Cancel')!.parentElement);
+      expect(intoView.mock.contexts[1]).toBe(button('Cancel')!.closest('[data-buttons]')!.parentElement);
       click(px(700, 500));
       expect(intoView).toHaveBeenCalledTimes(2);
     } finally {

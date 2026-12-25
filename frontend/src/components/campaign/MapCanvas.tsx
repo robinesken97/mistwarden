@@ -195,7 +195,6 @@ import DrawControls, { type DrawControlsProps, type MemberDrawings } from '@/com
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
 import EditMapModal from '@/components/campaign/EditMapModal';
 import PaintControls from '@/components/campaign/PaintControls';
-import PaintStrip from '@/components/campaign/PaintStrip';
 import { PaintLeaveQuestion, PaintLeftoverQuestion, PaintSaveQuestion } from '@/components/campaign/PaintQuestions';
 import { extractAssetId } from '@/utils/assetUrl';
 import { pictureOnScreen } from '@/utils/periodPicture';
@@ -6269,8 +6268,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <GmToolPanelContainer
           containerRef={containerRef}
           band={topBand}
-          // Mapmaker's own header heads the stack and is its handle (StackHandle).
-          label={null}
           corner={{ top: BAND_GAP + mapCover.top, right: BAND_GAP + railPx + BAND_GAP + mapCover.right }}
           cover={mapCover}
           // Above an open dock, and on a phone the strip and notes at the map's foot, however tall.
@@ -6501,7 +6498,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             {railCard && railCardOf(railCard, true)}
             {!railCard && !paint.on && summonBar('border-t border-hairline')}
             {paint.on && currentMap && (
-              <PaintStrip
+              <PaintControls
+                strip
                 settings={paint.settings}
                 onSettingsChange={(patch) => paint.setSettings((prev) => ({ ...prev, ...patch }))}
                 canUndo={paint.canUndo}

@@ -1,18 +1,14 @@
 /**
  * GmToolPanelContainer
- * Draggable container that stacks GM tool panels (Fog, Walls, Lights)
- * vertically with no overlap. GM can drag the container header to
- * reposition it anywhere on the map canvas.
+ * The place of Mapmaker's card on the map: left of the rail until the GM
+ * drags it elsewhere by its head (useCardDrag). The card is as wide as a
+ * rail card and scrolls inside the room the map leaves it.
  *
- * On the compact layout the stack is shown and hidden behind Tools: it stays
- * mounted while hidden, so the panels keep what is folded and where the
- * stack was dropped; its handle offers Hide tools, and a drag keeps it under
- * the map's band.
+ * It stays mounted while hidden, so it keeps where it was dropped, and a drag
+ * keeps it under the map's band (topLimit).
  */
 
 import { createContext, useContext, useState, useRef, useCallback, useLayoutEffect, type ReactNode, type RefObject } from 'react';
-import { GripHorizontal, X } from 'lucide-react';
-import { PanelHeader } from '@/components/ui/PanelHeader';
 import { stackCornerTop, type TopBand } from './map/toolbarLayout';
 import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
 
@@ -25,10 +21,8 @@ interface GmToolPanelContainerProps {
    * under it when the toolbar wraps or its buttons reach the corner.
    */
   band?: TopBand | null;
-  /** Hidden, still mounted: the compact layout's Tools is off. */
+  /** Hidden, still mounted. */
   hidden?: boolean;
-  /** Given, the handle offers Hide tools, which calls it. */
-  onHide?: () => void;
   /** The least top a drag leaves the stack at, in pixels from the map's: under the compact layout's band. */
   topLimit?: number;
   /**
@@ -36,12 +30,6 @@ interface GmToolPanelContainerProps {
    * the compact layout's dock at the map's foot, as tall as it is.
    */
   roomBelow?: number;
-  /**
-   * The card's heading: "GM tools", or what a player's Draw panel is under.
-   * null for none: the first panel heads the card, its header inside a
-   * StackHandle (Mapmaker), so the card has one header.
-   */
-  label?: string | null;
   /** Its place before it is dragged, in px from the map's top and right edges: on the wide layout, left of the rail. */
   corner?: { top: number; right: number };
   /** What lies over the map's sides: a drag leaves the stack in the rest. */
@@ -52,18 +40,17 @@ interface GmToolPanelContainerProps {
  * Where the stack starts: the map's top right corner, beside its toolbar,
  * or under it where the toolbar reaches the corner.
  */
-// Mistwarden, 2026-11-27: one card in the toolbar's style, its top level with
-// the toolbar's (top-4) and as far in from the right edge as the toolbar is
-// from the left (left-4); 200 pixels of panels inside its padding.
+// The card's top level with the toolbar's (top-4), as far in from the right
+// edge as the toolbar is from the left (left-4).
 const CORNER_TOP = '1rem';
 /**
  * The stack's gap from the map's right edge, and its one width, in rem (16
- * and 216 px at the usual text size): set here and read for the toolbar's
+ * and 336 px at the usual text size): set here and read for the toolbar's
  * reach. In rem so the stack grows with the page on a very wide screen
  * (index.css scales the root font from 2200 px).
  */
 const CORNER_RIGHT_REM = 1;
-const STACK_WIDTH_REM = 13.5;
+const STACK_WIDTH_REM = 21;
 /**
  * Room kept below the stack for the Preview Player View button, which sits
  * 5rem above the map's bottom edge: that, its height and a gap. A taller
@@ -77,33 +64,18 @@ const ROOM_BELOW = '8rem';
 const SHORTEST = '6rem';
 
 const HANDLE_TITLE = 'Drag to move the panels; double-click to put them back in the corner.';
-const HANDLE_CLASSES = 'touch-none cursor-grab active:cursor-grabbing select-none';
 
-/** The drag handle's events, and Reset position once the stack is moved. */
-interface StackHandleValue {
-  events: Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onDoubleClick'>;
-  reset: ReactNode;
+/** What the card in the stack is dragged by: the events for its head, and the way back to the corner once moved. */
+interface CardDrag {
+  head: React.HTMLAttributes<HTMLDivElement>;
+  reset: (() => void) | null;
 }
-const StackHandleContext = createContext<StackHandleValue | null>(null);
+const CardDragContext = createContext<CardDrag | null>(null);
 
-/**
- * A panel's own header as the stack's drag handle, kept in view while the
- * stack scrolls (the stack's label is null). A button in it stops its
- * pointerdown, or the press starts a move. Outside a stack it is the header
- * alone.
- */
-export function StackHandle({ children }: { children: ReactNode }) {
-  const stack = useContext(StackHandleContext);
-  if (!stack) return <>{children}</>;
-  return (
-    <div {...stack.events} title={HANDLE_TITLE} className={`sticky top-0 z-10 bg-parchment/95 ${HANDLE_CLASSES}`}>
-      {children}
-      {stack.reset && <div className="flex justify-end pt-u4">{stack.reset}</div>}
-    </div>
-  );
-}
+/** The stack's drag for the card in it (Mapmaker's head and "..."); null outside a stack. */
+export const useCardDrag = () => useContext(CardDragContext);
 
-export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, onHide, topLimit = 0, roomBelow, label = 'DM tools', corner: cornerAt, cover = NO_COVER }: GmToolPanelContainerProps) {
+export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, topLimit = 0, roomBelow, corner: cornerAt, cover = NO_COVER }: GmToolPanelContainerProps) {
   // Where the stack was dropped, in pixels from the map container's top left
   // corner, and how tall it was there; null for its place in the top right
   // corner. It was fixed to the window, so it stayed put when the map moved or
@@ -130,8 +102,9 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     // for the map's next size.
     if (map.width === 0 || map.height === 0) return { x, y };
     const stack = panel.getBoundingClientRect();
-    // scrollHeight leaves out the panel's borders.
-    const full = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+    // scrollHeight leaves out the panel's borders, and what the card's body scrolls.
+    const body = panel.querySelector('[data-card-body]');
+    const full = panel.scrollHeight + panel.offsetHeight - panel.clientHeight + (body ? body.scrollHeight - body.clientHeight : 0);
     return {
       x: Math.max(cover.left, Math.min(x, map.width - cover.right - stack.width)),
       // The room kept below is the one maxHeight keeps, so a stack pushed up stays whole.
@@ -140,6 +113,8 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
   }, [containerRef, topLimit, cover, roomBelow]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    // A press on a button in the head is the button's, not the start of a move.
+    if ((e.target as Element).closest('button')) return;
     e.preventDefault();
     e.stopPropagation();
     const container = containerRef.current;
@@ -196,69 +171,23 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     maxHeight: `max(${SHORTEST}, calc(100% - ${top} - ${roomBelow !== undefined ? `${roomBelow}px` : ROOM_BELOW}))`,
   };
 
-  const reset = position && (
-    <button
-      type="button"
-      // A press here is the button's, not the start of a move.
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={() => setPosition(null)}
-      title="Put the panels back in the corner"
-      className="touch-target shrink-0 px-1.5 py-0.5 rounded-sm text-xs leading-none text-ink-muted hover:text-ink hover:bg-ink/10 transition-colors"
-    >
-      Reset position
-    </button>
-  );
-  const events: StackHandleValue['events'] = {
-    onPointerDown: handlePointerDown,
-    onPointerMove: handlePointerMove,
-    onPointerUp: handlePointerUp,
-    onPointerCancel: handlePointerUp,
-    onDoubleClick: () => setPosition(null),
+  const drag: CardDrag = {
+    head: {
+      title: HANDLE_TITLE,
+      // It takes the touch itself: left to the browser, a finger's drag scrolls and cancels the move.
+      className: 'touch-none cursor-grab select-none active:cursor-grabbing',
+      onPointerDown: handlePointerDown,
+      onPointerMove: handlePointerMove,
+      onPointerUp: handlePointerUp,
+      onPointerCancel: handlePointerUp,
+      onDoubleClick: (e) => { if (!(e.target as Element).closest('button')) setPosition(null); },
+    },
+    reset: position ? () => setPosition(null) : null,
   };
 
-  // One width for the stack, the one Walls and Lights take, so a section's
-  // notes wrap instead of widening every panel when it is opened. The card is
-  // the toolbar's (glass-panel p-2).
   return (
-    <div ref={panelRef} style={style} hidden={hidden || undefined} className="gm-panels glass-panel p-2 flex flex-col gap-1.5 overflow-y-auto *:shrink-0">
-      {/* The card's heading, which is its drag handle, kept in view while the
-          panels below it scroll. Taller for a finger on a touch screen, and
-          it takes the touch itself: left to the browser, a finger's drag
-          scrolled the stack and cancelled the move. Once moved, it offers
-          Reset position, the double-click's way back, which a finger rarely
-          lands; on a touch screen the row then grows to hold the button's
-          44 pixels. */}
-      {label !== null && <div
-        className={`sticky top-0 z-10 bg-parchment/95 ${HANDLE_CLASSES}`}
-        {...events}
-        title={HANDLE_TITLE}
-      >
-        <PanelHeader
-          size="card"
-          title={label}
-          actions={(
-            <>
-              <GripHorizontal className="ml-auto w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
-              {reset}
-              {/* The compact layout's way to put the stack away, beside Map
-                  controls' Hide tools: the row is 44 pixels tall to hold it. */}
-              {onHide && (
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={onHide}
-                  aria-label="Hide tools"
-                  title="Hide tools"
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:text-ink hover:bg-ink/10 transition-colors"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
-            </>
-          )}
-        />
-      </div>}
-      <StackHandleContext.Provider value={label === null ? { events, reset } : null}>{children}</StackHandleContext.Provider>
+    <div ref={panelRef} style={style} hidden={hidden || undefined} className="flex flex-col">
+      <CardDragContext.Provider value={drag}>{children}</CardDragContext.Provider>
     </div>
   );
 }

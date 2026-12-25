@@ -79,8 +79,8 @@ const selection = { has: true, canPaste: false, copy: noop, cut: noop, paste: no
 function Paint({ settings }: { settings: Partial<PaintSettings> }) {
   const [box] = useState(() => ({ current: null as HTMLDivElement | null }));
   return (
-    <div ref={(el) => { box.current = el; }} className="relative h-[60rem] w-[36rem]">
-      <GmToolPanelContainer containerRef={box} label={null}>
+    <div ref={(el) => { box.current = el; }} className="relative h-[90rem] w-[36rem]">
+      <GmToolPanelContainer containerRef={box}>
         <PaintControls settings={{ ...DEFAULT_PAINT_SETTINGS, ...settings }} onSettingsChange={noop} canUndo canRedo={false} onUndo={noop} onRedo={noop}
           unsaved onSave={noop} onDownload={noop} saving={false} onClose={noop} selection={selection} />
       </GmToolPanelContainer>
@@ -115,7 +115,7 @@ const CARDS: Record<string, () => ReactNode> = {
   draw: () => <Draw />,
   'draw-off': () => <Draw isGM={false} onlyErase kind="eraser" members={[]} clearable={3} />,
   paint: () => <Paint settings={{ tool: 'brush', width: 24 }} />,
-  rect: () => <Paint settings={{ tool: 'rect', width: 8 }} />,
+  rect: () => <Paint settings={{ tool: 'rect', width: 8, style: 'both', snap: true }} />,
   select: () => <Paint settings={{ tool: 'select' }} />,
   stamp: () => <Paint settings={{ tool: 'stamp', turn: 1 }} />,
   fit: () => <div className="flex h-[56rem] w-[21rem] flex-col rounded-2xl border border-float-edge bg-surface p-4"><GridAlign imageUrl={PICTURE} gridType="square" cellsAcross={8} onApply={noop} onCancel={noop} /></div>,
