@@ -30,7 +30,7 @@ import { offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
-import { AddRow, ChoiceList, ChoiceRow, grantIcon, Marks, PROSE, BUTTON_ROW } from './lists';
+import { AddRow, BARE_ROW, bareSymbol, ChoiceList, ChoiceRow, grantIcon, Marks, PROSE, BUTTON_ROW } from './lists';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -255,8 +255,7 @@ function GrantOfferRows({ offer, onPick }: { offer: GrantOffer; onPick: (names: 
       <div role="group" aria-label={label}>
         <ChoiceList>
           {offer.from.map((name) => {
-            const Icon = grantIcon(offer.what, name);
-            return <ChoiceRow key={name} lead={<SymbolDisc icon={Icon} ring={CHOICE_RING} className="size-10" />} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />;
+            return <ChoiceRow key={name} bare={grantIcon(offer.what, name)} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />;
           })}
         </ChoiceList>
       </div>
@@ -313,8 +312,8 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
     return (
       <div key={def.key} data-row-item="">
         <Row {...BUTTON_ROW} aria-pressed={!!origin} onClick={() => toggle(def.label)}
-          lead={Icon ? <Icon className="size-5 text-ink-secondary" aria-hidden="true" /> : null} title={def.label}
-          className="w-full text-left [--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand [&_.row-title]:font-normal!"
+          lead={Icon ? bareSymbol(Icon) : null} title={def.label}
+          className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', BARE_ROW)}
           trailing={(
             <>
               <span className={cn(CAP, 'w-23 text-center text-base', offeredBy ? 'text-ink-secondary' : 'text-ink-muted')}>{origin ? ORIGIN_WORD[origin] : offeredBy}</span>

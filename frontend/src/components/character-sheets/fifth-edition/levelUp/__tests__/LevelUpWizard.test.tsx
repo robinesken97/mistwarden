@@ -145,7 +145,7 @@ describe('the level-up wizard', () => {
     fireEvent.click(within(group).getByRole('button', { name: 'History' }));
     expect(within(group).getByRole('button', { name: 'Arcana' })).toHaveAttribute('aria-pressed', 'true');
     await nextUntil('Summary');
-    expect(screen.getByText('Proficiency: Arcana, History. Heavy armor.')).toBeInTheDocument();
+    for (const text of ['Proficiency:', 'Arcana', 'History', 'Heavy armor']) expect(screen.getByText(text)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
 
     await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
@@ -481,6 +481,8 @@ describe('a feat of the library at level-up', () => {
   it('gives its uses and its ability point', async () => {
     await toFeats();
     await pick('Test Drill');
+    await nextUntil('Summary');
+    expect(screen.getByText('STR')).toBeInTheDocument();
     const saved = await save();
     expect(saved.stats.strength).toEqual({ score: 13, modifier: 1 });
     expect(featureNamed(saved, 'Test Drill')).toMatchObject({ uses: { max: 3, used: 0, recharge: 'long' }, description: 'See Test Drill in the character options.' });

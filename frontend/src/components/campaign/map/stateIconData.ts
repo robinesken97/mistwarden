@@ -8,7 +8,7 @@
 /** `solid`: a filled shape without a stroke, its holes cut out (even-odd); `edge`: a stroke of that many px added round a solid shape (it keeps its width at any size), to thicken a thin outline; `w`: a stroke in the glyph's own units, so it thins with the size. Both only where ui/GlyphIcon draws it, not on the map. */
 export interface StateIconPart { d: string; fill?: true; dash?: number[]; solid?: true; edge?: number; w?: number }
 /** `ink`: the drawing's left and right edge in the path's own coordinates (stroke included), for a caller that sets the symbol beside a word and wants the box as wide as the ink (GlyphIcon `trim`). */
-export interface StateIconGlyph { x: number; y: number; parts: StateIconPart[]; ink?: readonly [number, number] }
+export interface StateIconGlyph { x: number; y: number; parts: StateIconPart[]; ink?: readonly [number, number]; /** The view box's side, 24 without it: smaller draws the glyph larger, so its ink matches the symbols beside it. */ box?: number }
 
 export const STATE_ICON_GLYPHS = {
   poisoned: { x: 0, y: -0.5, parts: [{ d: 'M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z' }, { d: 'M9 14A1.2 1.2 0 1 0 11.4 14A1.2 1.2 0 1 0 9 14Z' }, { d: 'M13.2 16.5A0.8 0.8 0 1 0 14.8 16.5A0.8 0.8 0 1 0 13.2 16.5Z' }] },

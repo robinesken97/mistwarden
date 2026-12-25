@@ -49,28 +49,32 @@ export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => R
 }
 
 /** One choice. `open`: what stands under the chosen row on a phone, on the lighter surface with the lilac edge. */
-export function ChoiceRow({ lead, title, line, selected, onClick, onDoubleClick, open, radio }: {
-  lead?: ReactNode; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** One of a group that holds exactly one. */ radio?: boolean;
+/** A row of the skill list: the bare 20 px symbol, a 44 px row, its name in normal weight. Skills, tools, weapons, armor and languages offered look like this; spells, features and feats keep a ring. */
+export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&_.row-title]:font-normal!';
+export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
+
+export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, radio }: {
+  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** One of a group that holds exactly one. */ radio?: boolean;
 }) {
   return (
     <div data-row-item data-open={open ? '' : undefined}
       className={open ? OPENED : undefined}>
-      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={lead} title={title} line={line}
-        className="w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line}
+        className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', bare && BARE_ROW)}
         trailing={<span className="grid w-5 place-items-center text-brand-ink">{selected && <Check className="size-5" aria-hidden="true" />}</span>} />
       {open && <div className="ml-13 flex flex-col gap-4">{open}</div>}
     </div>
   );
 }
 
-/** The symbol of one thing a grant offers: a skill its own, the others their kind's. */
+/** The symbol of one thing a grant offers: a skill its own, the others their kind's. An item kind's picture takes its size as `size` (20 by default), not from a class. */
 export function grantIcon(what: GrantWhat, name: string): LucideIcon {
   if (what === 'skill') return SKILL_ICONS[FIFTH_EDITION_SKILLS.find((d) => d.label === name)?.key ?? ''] ?? PROFICIENCY_ICON;
   if (what === 'language') return Languages;
   if (what === 'save') return SAVE_ICON;
   const kind: ItemKindSymbol = what === 'weapon' ? (/bow/i.test(name) ? 'bow' : 'weapon') : what === 'armor' ? (/shield/i.test(name) ? 'shield' : 'armor') : 'tool';
   // An item kind is a shipped picture, drawn where a line icon goes.
-  const KindIcon = ({ className }: { className?: string }) => <ItemKindIcon kind={kind} size={18} className={className} />;
+  const KindIcon = ({ className, size = 20 }: { className?: string; size?: number }) => <ItemKindIcon kind={kind} size={size} className={className} />;
   return KindIcon as unknown as LucideIcon;
 }
 

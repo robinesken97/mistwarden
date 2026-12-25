@@ -13,7 +13,8 @@
  * builder's step frame.
  */
 
-import { useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { forwardRef, Fragment, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRight, Award, BookOpen, ChartColumn, Check, ChevronsUp, CircleCheckBig, ClipboardList, Dices, Gem, Heart,
@@ -31,7 +32,7 @@ import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { BlockRows } from '@/components/ui/Block';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { DieIcon } from '@/components/ui/DieButton';
 import type { DieFace } from '@/utils/rollFormula';
 import RolledDie from '@/components/ui/RolledDie';
@@ -55,6 +56,7 @@ import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf
 import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
+import type { GrantWhat } from '@/utils/rules/effects';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import {
@@ -93,12 +95,12 @@ import '@/styles/note-markdown.css';
 
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Text boxed on its capitals, so it centres on them. */
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 /** A label's symbol: a line icon, or an ability's own. */
-type LabelIcon = ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>;
-const abilityIcon = (ability: Ability): LabelIcon => function Icon({ className }) { return <AbilityIcon ability={ability} className={className} />; };
+/** `size`: for a glyph whose own size beats a size class. */
+type LabelIcon = ComponentType<{ className?: string; size?: number; 'aria-hidden'?: 'true' }>;
+const abilityIcon = (ability: Ability): LabelIcon => function Icon({ className, size }) { return <AbilityIcon ability={ability} size={size} className={className} />; };
 /** One symbol per ability, shared with the character builder. */
 export const ABILITY_ICONS: Record<Ability, LabelIcon> = {
   strength: abilityIcon('strength'), dexterity: abilityIcon('dexterity'), constitution: abilityIcon('constitution'),
@@ -169,7 +171,7 @@ function Gains({ rows }: { rows: Gain[] }) {
     <div className="flex flex-col divide-y divide-hairline [.group-head+&]:-mt-[0.9375rem]">
       {rows.map(({ key, icon: Icon, label, was, now, lilac }) => (
         <div key={key} className="flex min-h-11 items-center gap-3">
-          <Icon className="size-[1.125rem] shrink-0 text-ink-secondary" aria-hidden="true" />
+          <Icon size={20} className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
           <div className={cn(TRIM, 'min-w-0 flex-1 text-base leading-6 text-ink')}>{label}</div>
           <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-base lining-nums">
             {was !== undefined && was !== now && <span className={cn(TRIM, 'text-ink-muted')}>{was} →</span>}
@@ -182,9 +184,13 @@ function Gains({ rows }: { rows: Gain[] }) {
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const dieIcon = (faces: number): LabelIcon => function Icon({ className }) { return <DieIcon face={faces as DieFace} size={18} className={className} />; };
+const dieIcon = (faces: number): LabelIcon => function Icon({ className, size = 20 }) { return <DieIcon face={faces as DieFace} size={size} className={className} />; };
 const ring = (icon: typeof Star) => <SymbolDisc icon={icon} ring={CHOICE_RING} className="size-10" />;
 /** "1st level slots", the ordinals in one slot so the words stand under each other. */
+/** The level's two chevrons with their view box cut to the ink, so they stand as large as the symbols beside them. */
+const LevelIcon = forwardRef<SVGSVGElement, { className?: string }>(function LevelIcon({ className }, ref) {
+  return <ChevronsUp ref={ref} viewBox="4.9 4.9 14.2 14.2" strokeWidth={1.2} className={className} aria-hidden="true" />;
+});
 const slotsLabel = (level: number) => <><span className="inline-block w-[1.8125rem]">{ORDINAL[level - 1]}</span> level slots</>;
 
 export interface LevelUpWizardProps {
@@ -400,7 +406,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   if (blocked || listQuery.isLoading) {
     return (
       <Modal
-        icon={ChevronsUp}
+        icon={LevelIcon as LucideIcon}
         open
         onClose={onClose}
         title="Level up"
@@ -418,7 +424,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     <>
       <StepFrame
         title="Level up"
-        icon={ChevronsUp}
+        icon={LevelIcon as LucideIcon}
         steps={steps.map((id) => ({ id, label: STEP_LABELS[id], title: STEP_TITLES[id], icon: <StepIcon of={id} /> }))}
         index={current1}
         marks={steps.map((id, i) => (i >= current1 ? undefined : skipped.has(id) ? 'skipped' as const : 'done' as const))}
@@ -856,7 +862,7 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2 text-sm">
-        <Mark className="size-[1.125rem] shrink-0 text-ink-secondary" aria-hidden="true" />
+        <Mark className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
         <span className={cn(CAP, 'font-semibold text-ink')}>Choose {offerLabel(offer)}</span>
         <span className={cn(CAP, 'text-ink-muted')}>{offer.chosen.length} of {offer.count}</span>
       </div>
@@ -865,7 +871,7 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
       ) : offer.from.length > 5 ? (
         <div role="group" aria-label={label}>
-          <TwoUp items={offer.from} render={(name) => <ChoiceRow key={name} lead={ring(grantIcon(offer.what, name))} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />} />
+          <TwoUp items={offer.from} render={(name) => <ChoiceRow key={name} bare={grantIcon(offer.what, name)} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />} />
         </div>
       ) : (
         <div role="group" aria-label={label} className="flex flex-wrap gap-2">
@@ -875,7 +881,7 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
             return (
               <button key={name} type="button" aria-pressed={on} onClick={() => toggle(name)}
                 className={cn('inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-brand-ink' : 'border-hairline text-ink-muted hover:text-ink')}>
-                <Icon className="size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{name}</span>
+                <Icon size={14} className="size-3.5 shrink-0" aria-hidden="true" /><span className={CAP}>{name}</span>
               </button>
             );
           })}
@@ -913,7 +919,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   });
   return (
     <StepColumns halves aside={mode === 'feat' ? undefined : (
-      <RowGroup title="What changes" icon={ChevronsUp}>
+      <RowGroup title="What changes" icon={LevelIcon as LucideIcon}>
         {changes.length ? <Gains rows={changes} /> : <p className={PROSE}>Pick a score to see what it changes.</p>}
       </RowGroup>
     )}>
@@ -994,7 +1000,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
   const expected = offers.length ? 0 : Math.max(0, (preview?.spellsKnown ?? 0) - known.spells) + Math.max(0, (preview?.cantripsKnown ?? 0) - known.cantrips);
   return (
     <StepColumns halves aside={(
-      <RowGroup title={preview ? `At level ${preview.level}` : 'At this level'} icon={ChevronsUp}>
+      <RowGroup title={preview ? `At level ${preview.level}` : 'At this level'} icon={LevelIcon as LucideIcon}>
         <Gains rows={rows} />
       </RowGroup>
     )}>
@@ -1043,15 +1049,27 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
   );
 }
 
+/** A name with its 18 px symbol, as one part of a row's 14 px second line. */
+const named = (symbol: ReactNode, name: string) => <span key={name} className="inline-flex items-center gap-1.5">{symbol}<span className={CAP}>{name}</span></span>;
+const lineSymbol = (Icon: LabelIcon) => <Icon size={18} className="size-[1.125rem] shrink-0" aria-hidden="true" />;
+/** A spell's own symbol, bare. */
+const spellName = (name: string) => {
+  const { src, icon: Icon } = spellSymbol({ name });
+  return named(Icon ? <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" /> : src ? <SymbolGlyph src={src} className="size-[1.125rem]" /> : null, name);
+};
+const parts = (items: ReactNode[], lead?: string) => <span className="flex flex-wrap items-center gap-x-3 gap-y-2">{lead && <span className={CAP}>{lead}</span>}{items}</span>;
+const BOX_KIND: Record<'armor' | 'weapons' | 'tools' | 'languages', GrantWhat> = { armor: 'armor', weapons: 'weapon', tools: 'tool', languages: 'language' };
+
 /** What the level adds to the proficiencies: the skills and expertise picked, and the entries new in the four boxes. */
 function proficiencyLines(before: FifthEditionCharacterData, after: FifthEditionCharacterData, offers: GrantOffer[]) {
   const was = readProficiencyGroups(before);
   const now = readProficiencyGroups(after);
   const skills = offers.filter((o) => o.what === 'skill' && o.chosen.length).sort((a, b) => Number(b.expertise) - Number(a.expertise));
-  const boxes = (Object.keys(now) as Array<keyof typeof now>).filter((k) => now[k] !== was[k]).map((k) => now[k].slice(was[k].length).replace(/^,\s*/, ''));
+  const boxes = (Object.keys(BOX_KIND) as Array<keyof typeof BOX_KIND>).filter((k) => now[k] !== was[k])
+    .flatMap((k) => now[k].slice(was[k].length).replace(/^,\s*/, '').split(/,\s*/).map((name) => named(lineSymbol(grantIcon(BOX_KIND[k], name)), name)));
   return [
-    ...skills.map((o) => `${o.expertise ? 'Expertise' : 'Proficiency'}: ${o.chosen.join(', ')}.`),
-    ...(boxes.length ? [`${boxes.join(', ')}.`] : []),
+    ...skills.map((o) => parts(o.chosen.map((name) => named(lineSymbol(grantIcon('skill', name)), name)), o.expertise ? 'Expertise:' : 'Proficiency:')),
+    ...(boxes.length ? [parts(boxes)] : []),
   ];
 }
 
@@ -1075,10 +1093,12 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
     return { key: `hd-${i}`, label: hitDicePoolName(pools, i), icon: dieIcon(hitDieSize(pool.die ?? pool.total ?? '') ?? die), was: (was && hitDiceMaximum(was)) ?? 0, now: hitDiceMaximum(pool) ?? 0 };
   });
   const rows: Gain[] = [
-    { key: 'level', label: 'Level', icon: ChevronsUp, was: sheet.level, now: after.level },
+    { key: 'level', label: 'Level', icon: LevelIcon, was: sheet.level, now: after.level },
     ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', icon: Heart, was: sheet.hp.maximum, now: after.hp.maximum }] : []),
     ...hitDice,
-    ...Object.keys(chosen.asi ?? {}).map((a) => ({ key: a, label: capital(a), icon: ABILITY_ICONS[a as Ability], was: sheet.stats[a as Ability].score, now: after.stats[a as Ability].score })),
+    // Every raised score, a half feat's included (entry.choices.asi holds only the improvement's).
+    ...(Object.keys(SHORT) as Ability[]).filter((a) => sheet.stats?.[a]?.score !== after.stats?.[a]?.score)
+      .map((a) => ({ key: a, label: SHORT[a], icon: ABILITY_ICONS[a], was: sheet.stats[a].score, now: after.stats[a].score })),
     ...Array.from({ length: 9 }, (_, i) => i + 1)
       .filter((l) => slotTotal(sheet, l) !== slotTotal(after, l))
       .map((l) => ({ key: `slot-${l}`, label: slotsLabel(l), icon: Gem, was: slotTotal(sheet, l), now: slotTotal(after, l) })),
@@ -1089,25 +1109,25 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   ];
   const proficiencies = proficiencyLines(sheet, after, prepared.offers);
   /** No symbol: the class's mark. */
-  const lines: Array<{ title: string; line: string; icon?: typeof Star }> = [
+  const lines: Array<{ title: string; line: ReactNode; icon?: typeof Star }> = [
     ...(chosen.subclass ? [{ title: 'Subclass', line: chosen.subclass }] : []),
     ...(added.length ? [{ title: 'Features', line: `${added.join(', ')}.` }] : []),
-    ...(chosen.asi ? [{ title: ASI_FEATURE, line: `${Object.entries(chosen.asi).map(([a, n]) => `${capital(a)} +${n}`).join(', ')}.`, icon: ChartColumn }] : []),
+    ...(chosen.asi ? [{ title: ASI_FEATURE, line: parts(Object.entries(chosen.asi).map(([a, n]) => named(lineSymbol(ABILITY_ICONS[a as Ability]), `${SHORT[a as Ability]} +${n}`))), icon: ChartColumn }] : []),
     ...(chosen.feat ? [{ title: 'Feat', line: chosen.feat, icon: Award }] : []),
-    ...(proficiencies.length ? [{ title: 'Proficiencies', line: proficiencies.join(' '), icon: CircleCheckBig }] : []),
-    ...(chosen.spells?.length ? [{ title: 'Spells', line: chosen.spells.join(', '), icon: Sparkles }] : []),
-    ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: `${chosen.replacedSpell.from} → ${chosen.replacedSpell.to}`, icon: ArrowLeftRight }] : []),
+    ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-2">{proficiencies.map((p, i) => <Fragment key={i}>{p}</Fragment>)}</span>, icon: CircleCheckBig }] : []),
+    ...(chosen.spells?.length ? [{ title: 'Spells', line: parts(chosen.spells.map(spellName)), icon: Sparkles }] : []),
+    ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: parts([spellName(chosen.replacedSpell.from), <span key="to" aria-label="becomes">→</span>, spellName(chosen.replacedSpell.to)]), icon: ArrowLeftRight }] : []),
     { title: 'Hit points', line: `${chosen.hp === 'average' ? 'Average' : `Rolled ${entry.hpRoll}`}, ${signed(entry.hpGain)}.`, icon: Heart },
     ...(skipped.size ? [{ title: 'Skipped', line: `${[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}.`, icon: ClipboardList }] : []),
   ];
   return (
     <StepColumns halves aside={(
       <RowGroup title="New on the sheet" icon={ClipboardList}>
-        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? ring(l.icon) : <ClassRing name={className} plain />} title={l.title} line={l.line} />)}</BlockRows>
+        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10 [&_svg]:size-4!" /> : <ClassRing name={className} plain />} title={l.title} line={l.line} />)}</BlockRows>
         <p className={cn(PROSE, 'mt-4')}>Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.</p>
       </RowGroup>
     )}>
-      <RowGroup title="What changes" icon={ChevronsUp}><Gains rows={rows} /></RowGroup>
+      <RowGroup title="What changes" icon={LevelIcon as LucideIcon}><Gains rows={rows} /></RowGroup>
     </StepColumns>
   );
 }
