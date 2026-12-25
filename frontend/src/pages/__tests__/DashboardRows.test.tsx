@@ -1,0 +1,140 @@
+/**
+ * The dashboard's rows: what each "..." holds and who sees it, what a new
+ * account is offered, and what a failed list looks like.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
+
+const api = vi.hoisted(() => ({ openPracticeCampaign: vi.fn(), listOwnPlaylists: vi.fn(async () => ({ playlists: [] })), deleteCampaign: vi.fn(async () => undefined) }));
+const state = vi.hoisted(() => ({
+  platformRole: 'USER',
+  campaigns: [] as unknown[],
+  failing: null as null | 'campaigns' | 'characters' | 'invitations',
+  refetch: vi.fn(),
+  setQueryData: vi.fn(),
+  navigate: vi.fn(),
+  logout: vi.fn(),
+}));
+
+const query = (name: 'campaigns' | 'characters' | 'invitations', data: unknown[]) => ({
+  data: state.failing === name ? undefined : data,
+  isPending: false,
+  error: state.failing === name ? new Error('boom') : null,
+  refetch: state.refetch,
+});
+vi.mock('@/hooks/queries', () => ({
+  useCampaignsQuery: () => query('campaigns', state.campaigns),
+  useCharactersQuery: () => query('characters', []),
+  usePendingInvitationsQuery: () => query('invitations', []),
+  queryKeys: { campaigns: ['campaigns'], characters: ['characters'], pendingInvitations: ['invitations'] },
+}));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: state.setQueryData }) }));
+vi.mock('react-router', () => ({ useNavigate: () => state.navigate }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me', platformRole: state.platformRole }, logout: state.logout }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '' }) }));
+vi.mock('@/services/api', () => ({ default: api, api }));
+vi.mock('@/services/campaign.service', () => ({ default: { deleteCampaign: api.deleteCampaign } }));
+vi.mock('@/components/LeftCampaignNotes', () => ({ default: () => null }));
+vi.mock('@/components/campaign/CampaignImportDialog', () => ({ default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <p>Import window</p> : null) }));
+vi.mock('@/components/CreateCampaignModal', () => ({ default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <p>Create window</p> : null) }));
+
+import DashboardPage from '../DashboardPage';
+
+const campaign = (id: string, name: string, ownerId: string, role: CampaignRole): Campaign => ({
+  id, name, description: null, ownerId, gameSystem: null, status: CampaignStatus.ACTIVE, lastPlayedAt: null,
+  memberships: [{ userId: 'me', role, user: { displayName: 'Me' } }],
+} as unknown as Campaign);
+
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.platformRole = 'USER';
+  state.failing = null;
+  state.campaigns = [campaign('mine', 'My Harbour', 'me', CampaignRole.GM), campaign('theirs', 'Their Winter', 'them', CampaignRole.PLAYER)];
+});
+
+describe('a campaign row', () => {
+  it('opens its campaign', () => {
+    render(<DashboardPage />);
+    press('Open Their Winter');
+    expect(state.navigate).toHaveBeenCalledWith('/campaigns/theirs');
+  });
+
+  it('offers deleting to the owner only, and to an admin on every row', () => {
+    const { unmount } = render(<DashboardPage />);
+    expect(screen.queryByRole('button', { name: 'More for My Harbour' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'More for Their Winter' })).toBeNull();
+    unmount();
+
+    state.platformRole = 'ADMIN';
+    render(<DashboardPage />);
+    expect(screen.queryByRole('button', { name: 'More for Their Winter' })).toBeTruthy();
+  });
+
+  it('deletes only after the question, and takes the row out of the list', async () => {
+    render(<DashboardPage />);
+    press('More for My Harbour');
+    choose('Delete campaign');
+    expect(api.deleteCampaign).not.toHaveBeenCalled();
+    press('Delete forever');
+    await waitFor(() => expect(state.setQueryData).toHaveBeenCalled());
+    expect(api.deleteCampaign).toHaveBeenCalledWith('mine');
+    const keep = state.setQueryData.mock.calls[0]![1] as (prev: Campaign[]) => Campaign[];
+    expect(keep(state.campaigns as Campaign[]).map((c) => c.id)).toEqual(['theirs']);
+  });
+});
+
+describe('the other menus', () => {
+  it('holds import and practice beside "Create campaign"', () => {
+    api.openPracticeCampaign.mockReturnValue(new Promise(() => {}));
+    render(<DashboardPage />);
+    press('More for Create campaign');
+    choose('Import campaign');
+    expect(screen.getByText('Import window')).toBeTruthy();
+    press('More for Create campaign');
+    choose('Practice campaign');
+    expect(api.openPracticeCampaign).toHaveBeenCalled();
+  });
+
+  it('holds refresh and log out at the top', () => {
+    render(<DashboardPage />);
+    press('More');
+    choose('Refresh');
+    expect(state.refetch).toHaveBeenCalledTimes(3);
+    press('More');
+    choose('Log out');
+    expect(state.logout).toHaveBeenCalled();
+  });
+});
+
+describe('a new account', () => {
+  it('sees all three ways to a campaign as rows', () => {
+    state.campaigns = [];
+    render(<DashboardPage />);
+    expect(screen.getByText('No campaigns yet')).toBeTruthy();
+    for (const name of ['Create campaign', 'Import campaign', 'Practice campaign']) expect(screen.getByRole('button', { name })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'More for Create campaign' })).toBeNull();
+    press('Create campaign');
+    expect(screen.getByText('Create window')).toBeTruthy();
+    expect(screen.getByText('No characters yet.')).toBeTruthy();
+  });
+});
+
+describe('a list that could not be loaded', () => {
+  it.each(['campaigns', 'characters', 'invitations'] as const)('says so and asks again (%s)', (name) => {
+    state.failing = name;
+    render(<DashboardPage />);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBeTruthy();
+    press('Try again');
+    expect(state.refetch).toHaveBeenCalledTimes(3);
+    // No list is called empty for lack of an answer.
+    expect(screen.queryByText('No campaigns yet')).toBeNull();
+    if (name === 'characters') expect(screen.queryByText('No characters yet.')).toBeNull();
+  });
+});

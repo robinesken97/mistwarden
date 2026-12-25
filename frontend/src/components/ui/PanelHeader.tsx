@@ -54,18 +54,20 @@ export interface PanelHeaderProps {
   subtitle?: ReactNode;
   /** The tall header's line under it; false where a tab strip under it carries the line. */
   rule?: boolean;
+  /** The head of a page's board (ui/PageFrame): a 40 px tile and the body's font smoothing, as the page sketches. */
+  page?: boolean;
 }
 
-export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle, rule = true }: PanelHeaderProps) {
+export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle, rule = true, page = false }: PanelHeaderProps) {
   if (Icon) {
     return (
       // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
       <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4 max-[350px]:has-[[data-head-actions]>:nth-child(3)]:gap-2 max-[374px]:has-[[data-head-actions]>:nth-child(2):last-child]:gap-2', rule && 'border-b border-hairline', className)}>
         {/* 44 px, as the approved frame sketch draws a panel's head (app-rahmen, 22.12.); a dialog's and a prompt's tile is 40. */}
-        <TitleTile icon={Icon} className="size-11!" />
+        <TitleTile icon={Icon} className={page ? undefined : 'size-11!'} />
         {/* The approved frame sketches draw this head with the platform's own font smoothing, which is heavier than the body's on a Mac. */}
         {/* 2 px into the gap before the buttons, whose glyphs stand 12 px inside their boxes: as the phone sketch, the DM's line under "Handouts" (181 px) stays one line at 390. */}
-        <div className="-mr-0.5 flex min-h-10 max-[374px]:-mr-1 min-w-0 flex-1 flex-col justify-center gap-3 [-webkit-font-smoothing:auto] [-moz-osx-font-smoothing:auto]">
+        <div className={cn('-mr-0.5 flex min-h-10 max-[374px]:-mr-1 min-w-0 flex-1 flex-col justify-center gap-3', !page && '[-webkit-font-smoothing:auto] [-moz-osx-font-smoothing:auto]')}>
           <div className="flex items-center gap-2.5">
             <h2 id={titleId} className={cn(CARD_TITLE_CLASS, 'min-w-0 break-words leading-6', CAP)}>{title}</h2>
             {/* A fixed 20 px pill, centred on the title's capitals; it overhangs them, so it adds no height. */}
