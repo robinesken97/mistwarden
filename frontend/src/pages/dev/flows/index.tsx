@@ -5,6 +5,7 @@ import Trap from './Trap';
 import Tables from './Tables';
 import Effects from './Effects';
 import Summon from './Summon';
+import BreakFree from './BreakFree';
 
 export default function Flows() {
   const params = new URLSearchParams(window.location.search);
@@ -17,6 +18,7 @@ export default function Flows() {
         {params.get('f') === 'tables' && <Tables state={state} />}
         {params.get('f') === 'effects' && <Effects state={state} />}
         {params.get('f') === 'summon' && <Summon state={state} />}
+        {params.get('f') === 'escape' && <BreakFree state={state} />}
       </div>
     </WebSocketContext.Provider>
   );
