@@ -4395,6 +4395,22 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     await prisma.mapArea.delete({ where: { id: area.id } });
     await barrier();
 
+    // A spell that holds her asks its save as her turn ends, and a disease its own after a long rest.
+    const hold = { name: 'Holding Spell', source: { kind: 'spell', name: 'Holding Spell' }, modifiers: [], hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 30 }, onSuccess: 'end' } }] };
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'pc' }], effect: hold })).toMatchObject({ ok: true });
+    const fight = structuredClone(getState(campaignId));
+    for (const next of ['pc', 'warden']) {
+      expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
+      expect(getState(campaignId).currentTokenId).toBe(next);
+    }
+    await until(() => WHO.every((who) => of(who, 'dice.rolled').some((p) => JSON.stringify(p).includes('Holding Spell'))), 'the save at the end of her turn');
+    setState(campaignId, fight);
+    const ill = (await ask('gm', 'affliction.apply', { affliction: 'cackle-fever', targets: [{ tokenId: 'pc' }], hidden: false })) as Reply & { targets: Array<{ id: string }> };
+    expect(ill).toMatchObject({ ok: true });
+    expect(await ask('gm', 'affliction.advance', { id: ill.targets[0].id })).toMatchObject({ ok: true, save: expect.anything() });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, NOT: ['Bless', 'Own'].map((name) => ({ effect: { path: ['name'], equals: name } })) } });
+    await barrier();
+
     // The hit points of both, shown: hers as every member's, the Warden's by its bar.
     const now = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number } }).hp.current;
     await hurt(wizardId, 211 - (await now(wizardId)));
@@ -4510,6 +4526,15 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     // The barrier's own public roll, and the order, which goes out again after any change to a sheet in it.
     expect(quietHit[who].filter((e) => e !== 'initiative.state')).toEqual(['dice.rolled']);
     expect(quietHit.gm).toContain('character.hp.updated');
+  });
+
+  it.each([['at the end of her turn', 'Holding Spell'], ['against a disease', 'Cackle Fever']])('names her on a save %s to her player and the GM alone', (_when, what) => {
+    const save = (who: Who) => all[who].filter(([e, p]) => e === 'dice.rolled' && JSON.stringify(p).includes(what)).map(([, p]) => p as { kind: string; characterName: string });
+    for (const who of OTHERS) {
+      expect(save(who)).toMatchObject([{ kind: 'save', characterName: 'Unknown creature' }]);
+      expect(JSON.stringify(save(who))).not.toMatch(/Aldra/);
+    }
+    for (const who of ['alice', 'gm'] as const) expect(save(who)).toMatchObject([{ kind: 'save', characterName: 'Aldra' }]);
   });
 
   it('tells Bob the drop of the creature as he knows it, and the GM whose it is', () => {

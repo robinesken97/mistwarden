@@ -91,7 +91,7 @@ import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { onTraitTurn } from './monsterTraits';
 // A cycle (suffocating.ts says its rounds through tell), used at call time only.
 import { suffocated, suffocatingTurns } from './suffocating';
-import { sheetReadByAll } from './sheetHp';
+import { sheetNamedTo, sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -517,6 +517,8 @@ export async function rollRowSave(
   const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
   // Its reroll rules, where `by` may use them: a roll for another player's character is made plainly, never refused. A d20 rolled at the table stands.
   const ownRules = roller.characterId !== undefined && asked?.face === undefined && !(await spendRefusal(by, roller.characterId, 'reroll rules'));
+  // A character's public save (a running effect's, an affliction's) names it to nobody its token keeps its name from; a combat event says so itself.
+  const namedTo = asked?.namedTo ?? (row.targetCharacterId && !secret && !asked?.combat ? await sheetNamedTo(campaignId, row.targetCharacterId) : undefined);
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
@@ -528,7 +530,7 @@ export async function rollRowSave(
     ...(ownRules && { characterId: roller.characterId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...(secret && { secret: true }),
-  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience, undefined, asked?.namedTo);
+  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience, undefined, namedTo);
   if (!rolled.ok) return null;
   return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret, ...(asked?.face === undefined ? { traits: roller.traits } : { traitsNotRolled: roller.traits }) };
 }

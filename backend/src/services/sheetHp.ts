@@ -50,6 +50,7 @@ import { effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { SheetIdSent } from '../utils/spirit-layer';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import type { NamedTo } from './dice';
 
 /** Who reads: a socket's or a request's user and campaign role. */
 export interface HpReader { userId?: string; role?: string }
@@ -444,6 +445,21 @@ async function sheetNameKeptFrom(campaignId: string, sheet: HpSheet, readers: re
     const judged = sent.length > 0 ? sent : [...bound, ...gone.filter((t) => t.characterId === sheet.id)];
     return judged.length > 0 && judged.every((t) => t.nameHidden === true && !(role === 'PLAYER' && t.controlledBy === userId));
   };
+}
+
+/**
+ * Who may read the character's name on a public roll made from its sheet that names no token, such as a running effect's save
+ * (services/effectClock.ts rollRowSave): not who every token bound to it keeps its name from. Undefined where that is nobody.
+ */
+export async function sheetNamedTo(campaignId: string, characterId: string): Promise<NamedTo | undefined> {
+  // Most sheets stand behind no hidden name: one count, and no sight is worked out.
+  if ((await prisma.map.count({ where: { campaignId, tokens: { array_contains: [{ characterId, nameHidden: true }] } } })) === 0) return undefined;
+  const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true } });
+  if (!sheet) return undefined;
+  const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
+  const kept = await sheetNameKeptFrom(campaignId, sheet, members);
+  const list = members.filter((m) => !kept(m)).map((m) => m.userId);
+  return list.length === members.length ? undefined : { list, all: false };
 }
 
 /**
