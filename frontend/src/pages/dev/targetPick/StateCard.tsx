@@ -3,12 +3,13 @@
 // Steps 3 to 5 of /dev/target-pick: the table's own cards (components/campaign/combat/CombatCards.tsx) fed with the fixture's event, in the
 // states the pictures and the checker need (?card=):
 //   step 3  table (dice at the table), choice (a save with a choice of ability), heightened, trap (nobody casts), nodc (a DC that is not sent)
-//   step 5  player (Effects on auto: a player's event still waits), notset, attack, miss, effect (no condition: Levitate), open (the DM's call), crowd (12 targets)
+//   step 5  player (Effects on auto: a player's event still waits), notset, attack, miss, effect (no condition: Levitate), open (the DM's call), crowd (12 targets),
+//           waiting (a hit whose damage nobody has rolled), followups (what a hit brings besides)
 // ============================================
 
-import { ResultCard, SavePromptCard, SavesCard } from '@/components/campaign/combat/CombatCards';
+import { ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
 import type { CombatEvent, CombatEventSent, CombatSavePrompt, CombatTarget } from '@/utils/rules/effects/combatEvent';
-import { FACTS, sentTo, SPELLS, tokenById, type SpellKey } from './data';
+import { creature, FACTS, sentTo, SPELLS, tokenById, type SpellKey } from './data';
 
 const none = () => undefined;
 const asSent = (event: CombatEvent) => event as unknown as CombatEventSent;
@@ -25,6 +26,15 @@ function stateOf(event: CombatEvent, card: string | null): CombatEvent {
     case 'effect': return { ...event, spell: { id: null, name: 'Levitate', slotLevel: 2 }, against: { kind: 'dc', dc: 15, ability: 'con' }, onSuccess: undefined, damage: undefined, targets: [only('fanatic', { roll: { rollId: null, total: 9, face: 7 }, outcome: 'fail', consequences: [{ kind: 'effect', name: 'Levitate', status: 'proposed' }] })] };
     case 'open': return { ...event, targets: event.targets.map((t, i) => (i === 1 ? { creature: t.creature, outcome: null } : t)) };
     case 'crowd': return { ...event, targets: Array.from({ length: 12 }, (_, i) => { const t = event.targets[i % event.targets.length]; return { ...t, creature: { ...t.creature, tokenId: `${t.creature.tokenId}-${i}` } }; }) };
+    case 'waiting': return { ...attack, actor: creature('bandit'), awaitsDamage: true, weapon: { name: 'Bite' }, targets: [only('goblin', { ac: 15, outcome: 'hit' })] };
+    case 'followups': return { ...attack, actor: creature('bandit'), weapon: { name: 'Bite' }, damage: { rollId: null, total: 9, parts: [{ amount: 9, type: 'piercing' }] }, targets: [only('goblin', {
+      ac: 15, outcome: 'hit', damage: { amount: 9, applied: false, defenses: [] }, consequences: [{ kind: 'condition', condition: 'poisoned', status: 'proposed', followUp: 0 }],
+      followUps: [
+        // The words the server sends (backend utils/hitFollowUps.ts).
+        { name: 'Venom', from: 'action', result: 'takes', does: 'Constitution saving throw, DC 11: Poisoned', save: { ability: 'con', dc: 11, roll: { rollId: null, total: 7, face: 5 } } },
+        { name: 'Swallow', from: 'action', result: 'byHand', does: 'Dexterity saving throw', notes: ['Its DC is not known: roll it by hand'] },
+      ],
+    })] };
     default: return event;
   }
 }
@@ -47,5 +57,6 @@ export default function StateCard({ step, spell, event, card, folded = false }: 
   }
   const shown = asSent(stateOf(event, card));
   if (step === 4) return <SavesCard event={shown} folded={folded} onRoll={none} onResolve={none} onLater={none} />;
+  if (card === 'waiting') return <WaitingHitCard event={shown} onResolve={none} onLater={none} />;
   return <ResultCard event={shown} effectsMode={card === 'player' ? 'auto' : 'suggest'} onApply={none} onDone={none} onLater={none} />;
 }
