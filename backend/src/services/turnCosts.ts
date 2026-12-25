@@ -42,7 +42,7 @@ export type TurnCost =
   | { kind: 'cast'; slot: 'action' | 'bonus' | 'reaction' | null; cantrip: boolean; group?: string; rays?: number; /** A reaction on another creature's turn: the rule of the bonus action spell is for the caster's own. */ offTurn?: boolean }
   /** A later attack of a cast counted this turn. */
   | { kind: 'ray'; group: string }
-  /** A stat block's action or bonus action that is no attack, or a running spell gone on with (`group`: that request's attacks). */
+  /** A stat block's action or bonus action that is no attack, or a running spell gone on with: one attack, `group` its group. */
   | { kind: 'slot'; slot: 'action' | 'bonus'; group?: string };
 
 export interface Taking { economy: TurnEconomy; problems: string[] }
@@ -137,7 +137,7 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
       if (cast.rays <= 0) return { economy: e, problems: ['Every ray of this cast is made'] };
       return { economy: { ...e, counted: counted.map((p) => (p === cast ? { ...p, rays: cast.rays! - 1 } : p)) }, problems: [] };
     }
-    case 'slot': return slotOf(cost.slot, cost.group ? { group: cost.group } : {});
+    case 'slot': return slotOf(cost.slot, cost.group ? { group: cost.group, rays: 0 } : {});
   }
 }
 

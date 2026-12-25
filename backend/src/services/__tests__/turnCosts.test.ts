@@ -118,6 +118,11 @@ describe('a cast', () => {
     expect(takeTurn(own, 'z', cast('reaction')).problems).toHaveLength(1);
   });
 
+  it('gone on with is one attack: more of its group are none of it', () => {
+    const { problems } = run([{ kind: 'slot', slot: 'bonus', group: 'g' }, { kind: 'ray', group: 'g' }]);
+    expect(problems.map((p) => p.length)).toEqual([0, 1]);
+  });
+
   it('counts its rays, and gives one back that was not rolled', () => {
     const ray: TurnCost = { kind: 'ray', group: 'g' };
     const { economy, problems } = run([cast('action', false, { group: 'g', rays: 3 }), ray, ray, ray]);
