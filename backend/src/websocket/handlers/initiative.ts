@@ -4,8 +4,8 @@
 // ============================================
 // Initiative tracker handlers (GM-only controls; the order is sent to every
 // member as they may see it, see sendInitiativeState).
-// initiative.add / remove / set / roll / reorder / start / next / nextRound /
-// end / request_state, and initiative.endTurn, a combatant's own End turn
+// initiative.add / remove / set / roll / reorder / start / next / previous /
+// nextRound / end / request_state, and initiative.endTurn, a combatant's own End turn
 // (the GM's, or the player's who controls the acting token).
 // initiative.lair.set / lair.use, the GM's alone (services/lairTurn.ts).
 //
@@ -28,6 +28,7 @@ import {
   reorderCombatants,
   startCombat,
   nextTurn,
+  previousTurn,
   nextRound,
   endTurn,
   endCombat,
@@ -246,6 +247,26 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     } catch (error) {
       logger.error('initiative.next failed', { err: error });
       refuseRequest(socket, ack, 'Failed to advance initiative.');
+    }
+  });
+
+  /**
+   * INITIATIVE.PREVIOUS — GM moves the marker one combatant back; nothing is undone. With `turnId`, only while that turn is the one now.
+   */
+  socket.on('initiative.previous', async (raw?: unknown, ackArg?: unknown) => {
+    const { data, ack } = payload(raw, ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.previous', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can go back a turn'); return; }
+      const parsed = InitiativePassSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await previousTurn(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.previous failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to go back a turn.');
     }
   });
 

@@ -7,6 +7,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
 
+### Added (small things at the table)
+- **Previous turn** in the initiative panel's "..." menu moves the marker one combatant back. It undoes nothing, and Next turn then starts and ends no turn a second time.
+- A note, and a Markdown document, has a formatting bar under its text field: heading, bold, italic, list, quote and link.
+- A character with ordinary and pact slots sees the pact slots as a row of their own where a spell or Divine Smite asks for the slot, and the kind chosen is the one spent.
+
+### Changed (small things at the table)
+- Damage of three or more types shows its sum with "total" under it, in the log and in the DM's result card. The types stand in the opened row and in the card's second line.
+- The menu of saved rolls shows each roll's symbol and its dice, and the window that assigns a character to a campaign looks like the import window.
+
 ### Added (a day of travel, roll tables and treasure)
 - **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
 - **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.

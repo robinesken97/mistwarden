@@ -4,9 +4,11 @@
 // (/dev/spells, App.tsx, never in a production build). The real sheet over the real useSheetActions, the API answered
 // here from memory, so every cast and pick runs the sheet's own save.
 //   ?who=cleric (default, level 9, 25 spells), paladin (two spells), wizard (level 20), warlock (pact slots, innate spells),
-//   states (unprepared, always prepared, typed spells without data, a very long name), none (no spell at all)
+//   multi (Paladin and Warlock: ordinary and pact slots, two of them at the 2nd level; Divine Smite asks for the same slots on the Sheet tab), states (unprepared, always prepared, typed spells without data, a very long name), none (no spell at all)
 //   &reader     the read-only sheet
 //   &spent=1,2  those slot levels used up, for the Cast menu without them
+//   &cast=Aid   that spell's Cast menu open
+//   &pact=0 | &ordinary=0  (multi) one kind of the 2nd level's slots used up
 //   &slots=suggest|manual  the campaign's Spell slots on cast, for the window's questions
 // Spell names are SRD 5.1 (the typed ones invented), the texts short and in own words.
 // ============================================
@@ -16,6 +18,7 @@ import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { SpellSummary, SpellTemplate } from '@/types/spells';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
 
@@ -120,6 +123,14 @@ const SHEETS: Record<string, Record<string, unknown>> = {
     class: 'Warlock', level: 9, race: 'Tiefling', classes: [{ name: 'Warlock', level: 9 }], proficiencyBonus: 4, stats: stats({ charisma: 18 }), featuresAndTraits: [{ name: 'Infernal Legacy' }],
     spellcasting: { ability: 'Charisma', pactSlots: { level: 5, total: 2, expended: 1 }, spells: linked(['Eldritch Blast', 'Mage Hand', 'Hellish Rebuke', 'Misty Step', 'Hold Person', 'Counterspell', 'Fireball', 'Banishment', 'Cone of Cold']) },
   },
+  multi: {
+    class: 'Paladin', level: 8, classes: [{ name: 'Paladin', level: 5 }, { name: 'Warlock', level: 3 }], proficiencyBonus: 3, stats: stats({ strength: 16, charisma: 16 }),
+    inventory: [{ name: 'Longsword', equipped: true }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
+    spellcasting: {
+      ability: 'Charisma', slots: slots([4, 2], [1, QUERY.get('ordinary') === '0' ? 2 : 1]), pactSlots: { level: 2, total: 2, expended: QUERY.get('pact') === '0' ? 2 : 0 },
+      spells: linked(['Eldritch Blast', 'Bless', 'Cure Wounds', 'Hellish Rebuke', 'Aid', 'Hold Person', 'Lesser Restoration']),
+    },
+  },
   states: {
     class: 'Cleric', level: 5, race: 'Tiefling', classes: [{ name: 'Cleric', level: 5 }], proficiencyBonus: 3, stats: stats({ wisdom: 16 }), featuresAndTraits: [{ name: 'Infernal Legacy' }],
     spellcasting: {
@@ -171,6 +182,10 @@ export default function SpellsTab() {
   // The sheet opens on its Overview; this page is about the Spells tab.
   useEffect(() => {
     [...document.querySelectorAll<HTMLElement>('[role=tab]')].find((tab) => tab.textContent?.startsWith('Spells'))?.click();
+    const spellToCast = QUERY.get('cast');
+    if (!spellToCast) return undefined;
+    const timer = window.setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="Cast ${CSS.escape(spellToCast)}"]`)?.click(), 400);
+    return () => window.clearTimeout(timer);
   }, []);
   return (
     <main className="min-h-page bg-canvas pb-4 text-ink sm:px-4">

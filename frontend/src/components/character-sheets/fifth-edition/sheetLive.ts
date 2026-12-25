@@ -21,6 +21,8 @@ export interface CastRequest {
   spellLevel: number;
   /** The slot level it is cast at; null for a cantrip or a ritual cast as one. */
   slotLevel: number | null;
+  /** Which kind of slot of that level the player chose, where the sheet has pact slots beside ordinary ones; else a pact slot goes first. */
+  slotPool?: SlotPool;
   ritual: boolean;
   /** Whether the slot is spent: auto always, suggest when the player said yes, manual never. */
   spend: boolean;

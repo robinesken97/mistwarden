@@ -57,7 +57,7 @@ import { carriedSymbol, classPicture, itemSymbol, smiteIcon, spellSymbol, type S
 import type { ItemSummary } from '@/types/items';
 import { featureSourceOf } from '@/utils/termElement';
 import { alwaysPicks, type RiderOption } from '@/utils/featureBlocks';
-import { castLevels, riderTurn, riderUsed, ownTurnRider, spendsOnCast } from '@/utils/sheetMechanics';
+import { castSlots, riderTurn, riderUsed, ownTurnRider, spendsOnCast, type SlotPool } from '@/utils/sheetMechanics';
 import { creatureTypeWord, riderDamage } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { KIND_RING } from '@/utils/spellKinds';
@@ -237,7 +237,7 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; held: boolean; attac
 const slotNote = (damage: RiderOption['damage']) => ('label' in damage ? /\(([^)]*slot)\b/.exec(damage.label)?.[1] : undefined);
 
 /** A rider Add put on the next roll: `id` names the use, so that a save tried again spends nothing twice; `level` and `spend` the slot a smite takes. */
-interface RiderPick { name: string; id: string; level?: number; spend?: boolean; /** The smite's switch, set by hand (rider.versus). */ versus?: boolean; /** Taken back with Undo; kept for its id (the slot may be spent already). */ undone?: boolean }
+interface RiderPick { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; /** The smite's switch, set by hand (rider.versus). */ versus?: boolean; /** Taken back with Undo; kept for its id (the slot may be spent already). */ undone?: boolean }
 /** The picks of each attack's next damage roll, as useState holds them: the sheet keeps it across a tab or a form page. */
 export type RiderPicks = [Record<string, RiderPick[]>, React.Dispatch<React.SetStateAction<Record<string, RiderPick[]>>>];
 /** Where a damage roll's uses are saved. */
@@ -257,12 +257,12 @@ const AddRow: React.FC<{
   option: RiderOption; pick?: RiderPick; /** Taken back, its slot already spent (its roll or the save's answer got lost): Add is that pick again. */ spentPick?: RiderPick; onRestore: () => void; attackName: string; sheet?: FifthEditionCharacterData; live?: RiderLive; targetType?: string;
   /** Once a turn and taken: what the row says, with Reset. */
   used: string | null; onReset: () => void;
-  onAdd: (slot?: { level?: number; spend?: boolean; versus?: boolean }) => void; onUndo: () => void;
+  onAdd: (slot?: Pick<RiderPick, 'level' | 'spend' | 'pool' | 'versus'>) => void; onUndo: () => void;
 }> = ({ option, pick, spentPick, attackName, sheet, live, targetType, used, onReset, onAdd, onUndo, onRestore }) => {
   const { slot } = option.rider;
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
   // Where the roll spends, the levels with a slot left; by hand every level the sheet has.
-  const levels = slot && sheet && live?.recordRiders ? castLevels(sheet, slot.fromLevel).filter((l) => mode === 'leave' || l.left > 0) : null;
+  const levels = slot && sheet && live?.recordRiders ? castSlots(sheet, slot.fromLevel, mode === 'leave') : null;
   const noSlot = !!slot && !spentPick && (levels ? levels.length === 0 : option.slotLevel === undefined);
   const shown = riderAdds(option, sheet, (pick ?? spentPick)?.level ?? levels?.[0]?.level, targetType, (pick ?? spentPick)?.versus);
   // Its slot is saved already: the roll was refused, or its answer got lost.
@@ -291,8 +291,10 @@ const AddRow: React.FC<{
     if (pick) return onUndo();
     if (spentPick) return onRestore();
     if (!slot) return onAdd();
-    if (levels && (levels.length > 1 || mode === 'ask' || unsure)) { setByHand(undefined); return setAsking(true); }
-    onAdd({ level: levels?.[0]?.level ?? option.slotLevel, spend: !!levels && mode === 'spend' });
+    // An empty kind of slot is a row of the menu, but no choice.
+    const open = levels?.filter((l) => mode === 'leave' || l.left > 0);
+    if (open && (open.length > 1 || mode === 'ask' || unsure)) { setByHand(undefined); return setAsking(true); }
+    onAdd({ level: open?.[0]?.level ?? option.slotLevel, spend: !!levels && mode === 'spend', ...(open?.[0]?.pool !== undefined && { pool: open[0].pool }) });
   };
   const symbolAt = (type: string | undefined) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={20} named />; };
   return (
@@ -495,7 +497,7 @@ const AttackEntry: React.FC<{
     const uses = addedDamage.flatMap(({ name, option, pick }) => {
       const spend = pick.spend ? pick.level : undefined;
       const once = option.rider.oncePer === 'turn';
-      return once || spend !== undefined ? [{ id: pick.id, name, ...(once && turnKey !== null && { turn: turnKey }), ...(spend !== undefined && { spend }) }] : [];
+      return once || spend !== undefined ? [{ id: pick.id, name, ...(once && turnKey !== null && { turn: turnKey }), ...(spend !== undefined && { spend, ...(pick.pool !== undefined && { pool: pick.pool }) }) }] : [];
     });
     if (!uses.length || !riderLive?.recordRiders) return void sendDamage(rolled, label);
     if (saving.current) return;

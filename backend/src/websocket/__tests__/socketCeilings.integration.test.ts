@@ -482,6 +482,7 @@ describe("the DM's events", () => {
     ['initiative.reorder', {}],
     ['initiative.start', undefined],
     ['initiative.next', undefined],
+    ['initiative.previous', undefined],
     ['initiative.roll', {}],
     ['exploration:reset', {}],
   ])('%s takes 50 a second', async (event, payload) => {

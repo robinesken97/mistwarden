@@ -590,7 +590,7 @@ export default function InitiativeTracker() {
   const [showNextRoundConfirm, setShowNextRoundConfirm] = useState(false);
   // A pass the server refused while a reaction card of the turn is open (TURN_CARDS_OPEN): which one, and the turn it named, to
   // send again with skipCards once the GM confirms. The refused turn, so a turn that passed meanwhile is not the one ended.
-  const [skipCardsFor, setSkipCardsFor] = useState<{ pass: 'next' | 'nextRound'; turnId?: string } | null>(null);
+  const [skipCardsFor, setSkipCardsFor] = useState<{ pass: 'next' | 'previous' | 'nextRound'; turnId?: string } | null>(null);
 
   // Drag-to-reorder state (GM only)
   const dragTokenId = useRef<string | null>(null);
@@ -856,13 +856,19 @@ export default function InitiativeTracker() {
   }
 
   /** Ask the GM to skip the turn's open reaction cards where the server refused the pass for them. */
-  const askToSkipCards = useCallback((pass: 'next' | 'nextRound', turnId: string | undefined) => (answer: TurnPassAnswer | undefined) => {
+  const askToSkipCards = useCallback((pass: 'next' | 'previous' | 'nextRound', turnId: string | undefined) => (answer: TurnPassAnswer | undefined) => {
     if (answer && !answer.ok && answer.error === TURN_CARDS_OPEN) setSkipCardsFor({ pass, turnId });
   }, []);
 
   const handleNext = useCallback(() => {
     if (!socket) return;
     void socket.emitInitiativeNext(combatState.turnId)?.then(askToSkipCards('next', combatState.turnId));
+  }, [socket, combatState.turnId, askToSkipCards]);
+
+  // One combatant back, nothing undone (the server refuses the fight's first turn).
+  const handlePrevious = useCallback(() => {
+    if (!socket) return;
+    void socket.emitInitiativePrevious(combatState.turnId)?.then(askToSkipCards('previous', combatState.turnId));
   }, [socket, combatState.turnId, askToSkipCards]);
 
   // Next round passes the turns left in this round (their hooks and clocks run): how many, for the confirmation.
@@ -886,6 +892,7 @@ export default function InitiativeTracker() {
     setSkipCardsFor(null);
     if (!socket || !refused) return;
     if (refused.pass === 'next') void socket.emitInitiativeNext(refused.turnId, true);
+    else if (refused.pass === 'previous') void socket.emitInitiativePrevious(refused.turnId, true);
     else void socket.emitInitiativeNextRound(refused.turnId, true);
   }, [socket, skipCardsFor]);
 
@@ -974,6 +981,8 @@ export default function InitiativeTracker() {
   // A player's own turn: the token whose turn it is is theirs (the server checks the same, canControlToken).
   const currentToken = currentCombatant ? tokenOf(currentCombatant.tokenId) : undefined;
   const ownTurn = !isGM && combatState.active && !!combatState.turnId && !!currentToken && controlsToken(currentToken, user?.id, userRole);
+  // The DM's Previous turn brings a turn back under its own id: it can be ended again.
+  useEffect(() => { setEndingTurnId((ending) => (ending === combatState.turnId ? ending : null)); }, [combatState.turnId]);
   const handleEndTurn = () => {
     if (!socket || !currentCombatant || !combatState.turnId) return;
     const turnId = combatState.turnId;
@@ -1049,6 +1058,7 @@ export default function InitiativeTracker() {
   if (lairRow) rows.splice(lairAt, 0, lairRow);
 
   const fightItems: MenuItem[] = [
+    ...(combatState.active ? [{ kind: 'command', id: 'previous-turn', label: 'Previous turn', disabled: !lairStop && combatState.round <= 1 && currentIndex <= 0, run: handlePrevious } as const] : []),
     ...(combatState.active ? [{ kind: 'command', id: 'next-round', label: 'Next round', run: handleNextRound } as const] : []),
     ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', label: 'Roll for all as groups', note: 'Players’ characters are left out.', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
     ...(is5e ? [

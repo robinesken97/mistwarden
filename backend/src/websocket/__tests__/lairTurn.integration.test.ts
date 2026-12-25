@@ -325,6 +325,17 @@ describe('while the turn is held', () => {
     expect(await call(gm, 'initiative.next', { turnId: stop })).toEqual({ ok: true, advanced: false });
   });
 
+  it('is lifted by Previous turn: the turn goes on, and the round\'s count 20 does not hold again', async () => {
+    await fight([['brann', 25], ['wyrm', 15], ['ogre', 10]]);
+    const old = now().turnId!;
+    await next();
+    expect(at()).toBe('1 brann +20');
+    expect(await call(gm, 'initiative.previous', { turnId: old })).toEqual({ ok: true, advanced: false });
+    expect(await call(gm, 'initiative.previous', { turnId: await gmTurn() })).toEqual({ ok: true, advanced: true });
+    expect([at(), now().turnId]).toEqual(['1 brann', old]);
+    expect(await walk(4)).toEqual(['1 wyrm', '1 ogre', '2 brann', '2 brann +20']);
+  });
+
   it('answers a player whose End turn is held as always, and leaves their copy as it was', async () => {
     await fight([['brann', 25], ['wyrm', 15]]);
     const old = now().turnId!;
