@@ -31,7 +31,9 @@ import { registerPingHandlers } from './handlers/pings';
 import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
+import { registerAfflictionHandlers } from './handlers/afflictions';
 import { registerEconomyHandlers } from './handlers/economy';
+import { registerStealthHandlers } from './handlers/stealth';
 import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
@@ -40,6 +42,7 @@ import { registerCombatHandlers } from './handlers/combat';
 import { registerTurnUndeadHandlers } from './handlers/turnUndead';
 import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
+import { registerSummonHooks } from '../services/summons';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
@@ -64,6 +67,8 @@ export function registerEventHandlers(io: Server): void {
   registerReactionHooks();
   // Zones and auras follow token moves (services/areaZones.ts).
   registerAreaZoneHooks();
+  // A summoned creature goes with the concentration that holds it (services/summons.ts).
+  registerSummonHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
@@ -369,7 +374,9 @@ export function registerEventHandlers(io: Server): void {
     registerDrawingHandlers(io, socket);
     registerAreaHandlers(io, socket);
     registerEffectHandlers(io, socket);
+    registerAfflictionHandlers(io, socket);
     registerEconomyHandlers(io, socket);
+    registerStealthHandlers(io, socket);
     registerItemUseHandlers(io, socket);
     registerDamageHandlers(io, socket);
     // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
