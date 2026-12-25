@@ -19,12 +19,13 @@ const REASON: Record<FeatureSync['unmapped'][number]['reason'], string> = {
   none: 'Not in the library', ambiguous: 'Several in the library', repeated: 'Twice on the sheet',
 };
 
-/** "Uses 1 to 2" where both are counts, else what is new or changed. */
+/** "Uses 1 to 2" where both are counts, else what is new, removed or changed. */
 function changeWords({ key, before, after }: Change): string {
   const max = (value: unknown) => (value as { max?: unknown } | null | undefined)?.max;
   const [from, to] = [max(before), max(after)];
   if (typeof from === 'number' && typeof to === 'number' && from !== to) return `${PART[key]} ${from} to ${to}`;
-  return `${PART[key]} ${before === undefined || before === null ? 'added' : 'changed'}`;
+  const none = (value: unknown) => value === undefined || value === null;
+  return `${PART[key]} ${none(before) ? 'added' : none(after) ? 'removed' : 'changed'}`;
 }
 
 const conflictName = ({ kind, key }: FeatureSync['otherConflicts'][number]) => (kind === 'initiative' ? 'Initiative'

@@ -105,7 +105,7 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     const { heal } = use;
     const left = heal.cost ? namedLeft(collectSheetFeatures(sheet), costPayerNames(heal.cost), sheet) : heal.points === 'pool' ? healPointsLeft(heal, feature, sheet) : undefined;
     const off = left === 0 || (left === undefined && !healsNothing(heal) && spent);
-    return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : undefined };
+    return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
   }
   if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
   return { node: <TurnUse {...props} name={use.name} short /> };

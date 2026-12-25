@@ -84,13 +84,13 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   /** 1 ki back; false where the sheet could not be saved. */
   const refunded = () => shiftKi(1).then(() => true, () => false);
 
-  /** True once the server took it. */
-  const take = async (action: BonusAction, bonus: boolean): Promise<boolean> => {
-    let done = false;
+  /** The turn as the server left it once it took the move, else null. */
+  const take = async (action: BonusAction, bonus: boolean): Promise<TurnEconomy | null> => {
+    let done: TurnEconomy | null = null;
     await once(action, async () => { done = await send(action, bonus); });
     return done;
   };
-  const send = async (action: BonusAction, bonus: boolean): Promise<boolean> => {
+  const send = async (action: BonusAction, bonus: boolean): Promise<TurnEconomy | null> => {
     const ki = bonus && !!moves[action]?.ki;
     if (ki) {
       // Without the table's socket the turn cannot be marked: nothing is spent, or it goes back at once.
@@ -99,11 +99,11 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
       if (!socket.isConnected()) throw new Error(await refunded() ? offline : `${offline} ${CHECK}`);
     }
     const answer: EconomyAck & { local?: boolean } = await socket.takeStandardAction({ tokenId, action, ...(bonus && { slot: 'bonus' as const }), ...(ki && { ki: true as const }) });
-    if (answer.ok) return true;
+    if (answer.ok) return answer.economy;
     // No answer: the turn may be marked, so the ki stays spent and the player looks.
     const unsure = ki && (answer.local || !await refunded());
     say(unsure ? `${answer.error} ${CHECK}` : answer.error);
-    return false;
+    return null;
   };
 
   /** The last one taken back, with `slot` the one that marked the bonus action; `without` where nothing is on record (set by hand, or a fight from before the record). */

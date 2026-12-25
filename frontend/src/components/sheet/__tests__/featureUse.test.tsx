@@ -59,7 +59,7 @@ beforeEach(() => {
   for (const f of [setUses, changed, showToast, ...Object.values(api)]) f.mockReset();
   socket.healByFeature.mockReset().mockResolvedValue({ ok: true, total: 5, healed: [] });
   socket.turnUndead.mockReset().mockResolvedValue({ ok: true });
-  socket.takeStandardAction.mockReset().mockResolvedValue({ ok: true, spent: true });
+  socket.takeStandardAction.mockReset().mockResolvedValue({ ok: true, spent: true, economy: { action: true, bonus: false, reaction: false, movementFt: 0 } });
   socket.rollStealth.mockReset().mockResolvedValue({ ok: true, tokenId: 't', total: 17, rollId: 'r' });
   socket.clearStealth.mockReset().mockResolvedValue({ ok: true });
   api.getCampaignCharacters.mockResolvedValue({ roster: [{ role: 'PLAYER', characters: [{ id: 'maren', name: 'Maren', gameSystem: 'FIFTH_EDITION' }] }] });
@@ -85,6 +85,15 @@ describe('healing by a feature', () => {
     expect(socket.healByFeature).toHaveBeenCalledWith({ requestId: expect.any(String), characterId: 'c1', featureIndex: 0, featureName: 'Lay on Hands', targets: [{ characterId: 'maren', points: 7, cures: 1 }] });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('Lay on Hands without a pool says why Use is off', () => {
+    show(of('Paladin', 5, [{ name: 'Lay on Hands' }]));
+    expect(button('Use Lay on Hands')).toBeDisabled();
+    expect(screen.getByText('No points on the sheet')).toBeTruthy();
+    cleanup();
+    show(paladin);
+    expect(screen.queryByText('No points on the sheet')).toBeNull();
   });
 
   it('offers the creature selected on the map, under the name this viewer may read', async () => {
@@ -273,6 +282,44 @@ describe('actions', () => {
     expect(useHidden.getState()).toEqual({});
   });
 
+  it('forgets the total as the fight ends with the sheet closed, so the next fight offers Hide', async () => {
+    fight();
+    show(fighter);
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Hide'));
+    expect(await screen.findByText('Stealth 17')).toBeTruthy();
+    cleanup();
+    useGameStore.setState((s) => ({ combat: { ...s.combat, active: false } }));
+    fight();
+    show(fighter);
+    await userEvent.click(button('More'));
+    expect(button('Use Hide')).toBeTruthy();
+    expect(screen.queryByText('Stealth 17')).toBeNull();
+  });
+
+  it('gives the action back where the roll is refused, only one this press marked, and not where no answer came', async () => {
+    const marked = (action: boolean) => ({ ok: true, economy: { action, bonus: false, reaction: false, movementFt: 0 } });
+    socket.setEconomy.mockReset().mockResolvedValue(marked(false));
+    const hide = async (economy: Partial<TurnEconomy>, refusal: object) => {
+      cleanup();
+      fight(economy);
+      socket.takeStandardAction.mockResolvedValueOnce(marked(true));
+      socket.rollStealth.mockResolvedValueOnce({ ok: false, error: 'It cannot hide.', ...refusal });
+      show(fighter);
+      await userEvent.click(button('More'));
+      await userEvent.click(button('Use Hide'));
+      await waitFor(() => expect(showToast).toHaveBeenCalledWith('It cannot hide.', 'error'));
+      showToast.mockReset();
+    };
+    await hide({}, {});
+    await waitFor(() => expect(socket.setEconomy.mock.calls).toEqual([[{ tokenId: 't', patch: { action: false } }]]));
+    await hide({}, { local: true });
+    // By hand, a slot ticked before stays ticked.
+    table.automation = { standardActions: 'manual' };
+    await hide({ action: true }, {});
+    expect(socket.setEconomy).toHaveBeenCalledTimes(1);
+  });
+
   it('out of a fight Hide rolls alone, and is absent without a token or for a reader', async () => {
     show(fighter);
     await userEvent.click(button('Use Hide'));
@@ -326,6 +373,13 @@ describe('Update features', () => {
     expect(api.syncFeatures).toHaveBeenLastCalledWith('c1', false);
     expect(changed).toHaveBeenCalledWith({ id: 'c1' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says what is removed', async () => {
+    api.syncFeatures.mockResolvedValueOnce({ ...found, changes: [{ index: 0, feature: 'Rage', key: 'uses', before: { max: 6 } }] });
+    show(fighter);
+    openIt();
+    expect(await screen.findByText('Uses removed')).toBeTruthy();
   });
 
   it('writes nothing where all is up to date, and says a refusal', async () => {

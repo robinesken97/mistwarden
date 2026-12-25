@@ -99,9 +99,14 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode }: { chara
   const economy: TurnEconomy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const turn = useBonusMoves({ characterId, tokenId, economy, socket, say: (problem) => showToast(problem, 'error') });
   const hiding = useHiding({ tokenId, mapId: combatant.mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
-  // The action first, then the roll: one the server refuses rolls nothing.
-  const take = async (action: BonusAction, bonus: boolean) => { if (await turn.take(action, bonus) && action === 'hide') await hiding.roll(); };
   const said = (answer: { ok: boolean; error?: string }) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); };
+  // The action first, then the roll: one the server refuses rolls nothing. A roll refused gives back the slot this press marked.
+  const take = async (action: BonusAction, bonus: boolean) => {
+    const slot = bonus ? 'bonus' : 'action';
+    const before = economy[slot];
+    const after = await turn.take(action, bonus);
+    if (after && action === 'hide' && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
+  };
   // In By hand the server never marks the slot, so a used action does not lock the buttons there.
   const actionGone = economy.action && mode !== 'manual';
 

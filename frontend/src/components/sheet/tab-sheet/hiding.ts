@@ -4,7 +4,7 @@
  * shortcut: the server tells nobody that a total is gone or still kept, so a reload or a second device shows Hide again
  * while it stands, and one the DM cleared reads on here until Stop hiding. Read it from an event once there is one.
  */
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { create } from 'zustand';
 import type { socketClient } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
@@ -12,6 +12,9 @@ import type { RollMode } from '@/utils/rollModes';
 
 /** By token: the total as the server answered it, on the map it was rolled on. */
 export const useHidden = create<Record<string, { mapId: string; total: number }>>(() => ({}));
+
+// The server forgets every total as a fight ends, whether or not a sheet is open here.
+useGameStore.subscribe((now, before) => { if (before.combat.active && !now.combat.active) useHidden.setState({}, true); });
 
 const forget = (tokenId: string) => {
   const { [tokenId]: _gone, ...rest } = useHidden.getState();
@@ -22,15 +25,14 @@ export function useHiding({ tokenId, mapId, socket, rollMode = 'normal', say }: 
   tokenId: string; mapId: string; socket: Pick<typeof socketClient, 'rollStealth' | 'clearStealth'>; rollMode?: RollMode; say: (problem: string) => void;
 }) {
   const kept = useHidden((s) => s[tokenId]);
-  const fighting = useGameStore((s) => s.combat.active);
   const busy = useRef(false);
-  // The server forgets every total as a fight ends.
-  useEffect(() => (fighting ? () => { if (!useGameStore.getState().combat.active) useHidden.setState({}, true); } : undefined), [fighting]);
-  const once = async (job: () => Promise<{ ok: boolean; error?: string }>) => {
-    if (busy.current) return;
+  /** False where the server refused; one that did not answer may have done it. */
+  const once = async (job: () => Promise<{ ok: boolean; error?: string; local?: boolean }>): Promise<boolean> => {
+    if (busy.current) return true;
     busy.current = true;
     const answer = await job().finally(() => { busy.current = false; });
     if (!answer.ok) say(answer.error ?? 'The server refused it.');
+    return answer.ok || !!answer.local;
   };
   return {
     /** The Stealth total while it hides, else null. */
