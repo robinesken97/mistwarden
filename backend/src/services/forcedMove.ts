@@ -237,8 +237,8 @@ export function pushSent(walked: PushWalked, seesBlocker: boolean): PushResult {
   return blocker && !seesBlocker ? { ...result, stoppedBy: 'early' } : result;
 }
 
-/** Push or pull a token (the head of this file says the rules). */
-export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMoveRequest): Promise<ForcedMoveOutcome> {
+/** Push or pull a token (the head of this file says the rules). `kept`: a combat event's own push, whose `source` the players' line leaves out, and with `from` who pushed too. */
+export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMoveRequest, kept?: { from: boolean }): Promise<ForcedMoveOutcome> {
   const gm = actor.role === 'GM';
   const map = await prisma.map.findUnique({
     where: { id: data.mapId },
@@ -327,8 +327,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     await sendSystemMessage(actor.campaignId, null, { action: 'token.push', tokenId: token.id }, full);
   } else {
     const seesBlocker = !walked.blocker || await everyPlayerSees(actor.campaignId, walked.blocker);
-    const from = source && !grant?.secret && await everyPlayerSees(actor.campaignId, source.id) ? source : undefined;
-    const plain = pushMessage(token, from, grant?.secret ? { ...named, source: undefined } : named, pushSent(walked, seesBlocker));
+    const from = source && !grant?.secret && !kept?.from && await everyPlayerSees(actor.campaignId, source.id) ? source : undefined;
+    const plain = pushMessage(token, from, grant?.secret || kept ? { ...named, source: undefined } : named, pushSent(walked, seesBlocker));
     await sendSystemMessage(actor.campaignId, plain, { action: 'token.push', tokenId: token.id }, plain === full ? undefined : full);
   }
   const sees = !walked.blocker || await memberSees(actor.campaignId, actor, walked.blocker);

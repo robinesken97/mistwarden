@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (class features up to 10th level)
+- **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
+- **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
+- **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
+
 ### Fixed (small server points)
 - A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples, shoves and pushes. A Perception check at it says nothing of the light there, and the chat names a pushed creature only where every player is shown it. Their own characters stay free to choose, and so does everything for the DM.
 - The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.

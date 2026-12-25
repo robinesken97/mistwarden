@@ -28,6 +28,7 @@ import type { Token } from '../websocket/shared';
 import { moveIsSlowed, standUpSpeedFt, type MoveMode } from '../utils/movementCost';
 import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, loadedSpeed, sheetAbilityScore, sheetSpeedLoad } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
+import { formOf } from './transform';
 import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
 
 export type SpeedKind = MoveMode;
@@ -104,8 +105,8 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
   return new Map([...await readMovers(db, campaignId, tokens, rules)].map(([id, m]) => [id, m.speeds]));
 }
 
-/** The speeds of these tokens and what keeps them in the air, by token id. */
-export async function readMovers(db: Db, campaignId: string, tokens: readonly SpeedToken[], rules: unknown): Promise<Map<string, { speeds: CreatureSpeeds; flight: Flight }>> {
+/** The speeds of these tokens, what keeps them in the air, and whether nonmagical difficult terrain costs them nothing more (`strides`: Land's Stride, in a Wild Shape too), by token id. */
+export async function readMovers(db: Db, campaignId: string, tokens: readonly SpeedToken[], rules: unknown): Promise<Map<string, { speeds: CreatureSpeeds; flight: Flight; strides: boolean }>> {
   const characterIds = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
   const characters = characterIds.length
     ? await db.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, gameSystem: true, data: true } })
@@ -139,6 +140,7 @@ export async function readMovers(db: Db, campaignId: string, tokens: readonly Sp
     const sheet = own?.gameSystem === 'FIFTH_EDITION' ? sheetAsRead(own.gameSystem, own.data) : undefined;
     return [token.id, {
       speeds: speedsWith(token.conditions ?? []),
+      strides: collectModifiers({ ...(character?.gameSystem === 'FIFTH_EDITION' && { sheet: sheetAsRead(character.gameSystem, character.data) }), applied: effects, mind: formOf(character?.data)?.mind }).some(({ modifier }) => modifier.kind === 'terrain'),
       flight: {
         flyFt: speedsWith([]).fly,
         hovers: typeof line === 'string' && /\bhover/i.test(line),

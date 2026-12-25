@@ -12,7 +12,8 @@
  * - `straight`, after `dash` only: what at least STRAIGHT_FT walked in one straight line just before it adds: a number to
  *   the attack's damage, or a shove that pushes 10 feet instead of 5.
  *
- * `bonusAction` names the standard actions its holder may take as a bonus action, at no other cost.
+ * `bonusAction` names what its holder may do as a bonus action, at no other cost: standard actions, and a Sleight of Hand check
+ * or thieves' tools on a lock or a trap (Fast Hands).
  */
 
 import { sameWeaponKind } from './attacks';
@@ -20,7 +21,10 @@ import type { SourcedModifier } from './evaluate';
 
 export const BONUS_EVENTS = ['meleeCritOrZero', 'attackAction', 'hit', 'dash'] as const;
 export type BonusEvent = (typeof BONUS_EVENTS)[number];
-export const BONUS_ACTION_MOVES = ['dash', 'disengage', 'hide'] as const;
+/** What gives a bonus attack: two-weapon fighting, or a feature; `unlocked`: one that something done this turn opened. */
+export const BONUS_ATTACKS = ['offHand', 'martialArts', 'flurry', 'frenzy', 'feature', 'unlocked'] as const;
+export type BonusAttackBy = (typeof BONUS_ATTACKS)[number];
+export const BONUS_ACTION_MOVES = ['dash', 'disengage', 'hide', 'useObject', 'sleightOfHand', 'thievesTools'] as const;
 export type BonusActionMove = (typeof BONUS_ACTION_MOVES)[number];
 /** SRD 5.1's weapon properties a match can ask for. */
 export const WEAPON_PROPERTIES = ['ammunition', 'finesse', 'heavy', 'light', 'loading', 'reach', 'special', 'thrown', 'two-handed', 'versatile'] as const;
@@ -62,7 +66,7 @@ export const isUnlockedAttack = (unlock: BonusUnlock, attack: AttackFacts): bool
 export const bonusHooks = (mods: readonly SourcedModifier[]): Array<{ feature: string; hook: BonusAttackHook }> =>
   mods.flatMap(({ source, modifier }) => (modifier.kind === 'bonusAttack' ? [{ feature: source.name, hook: modifier.hook }] : []));
 
-/** The standard actions a creature may take as a bonus action, each with the feature it comes from. */
+/** What a creature may do as a bonus action, each with the feature it comes from. */
 export const bonusActionMoves = (mods: readonly SourcedModifier[]): Array<{ feature: string; does: BonusActionMove[] }> =>
   mods.flatMap(({ source, modifier }) => (modifier.kind === 'bonusAction' ? [{ feature: source.name, does: modifier.does }] : []));
 

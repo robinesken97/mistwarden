@@ -30,6 +30,7 @@
  * damage is rolled, until the actor's controller or a GM answers with what is added to it (`CombatDamageAnswer`).
  */
 
+import type { BonusAttackBy } from './bonusAttacks';
 import type { ThrownFlask } from '../gearRules';
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
@@ -221,6 +222,8 @@ export interface CombatFollowUp {
   damage?: { rollId: string | null; parts: HitPart[] };
   effect?: unknown;
   clock?: 'source' | 'target';
+  /** Feet it is pushed straight away from the attacker as the event is applied. */
+  push?: number;
 }
 
 /** One target of the event and what happened to it. */
@@ -429,12 +432,14 @@ export interface CombatEvent {
   attackKind?: 'melee' | 'ranged';
   /** Server only: the attack is an opportunity attack, for what follows the hit of one. */
   opportunity?: true;
+  /** Server only: the bonus attack it was asked for as, for what follows a hit of that one (Flurry of Blows). */
+  bonusAttack?: BonusAttackBy;
   /** Server only: it waits before its roll. */
   announced?: CombatAnnounced;
   /** Server only: its open reaction card is the GMs' alone (a stat block's), so no player is told that one is open. */
   dmWindow?: true;
-  /** GMs only: the follow-ups offered to the attacker for a cost (rules/effects/model.ts Trigger `cost`), by name, and whether they were taken and their cost spent. */
-  offered?: Array<{ name: string; spent: boolean }>;
+  /** GMs only: the follow-ups offered to the attacker, for a cost or as one of several (rules/effects/model.ts Trigger `cost`, `option`), by name, whether they were taken and their cost spent, and the `option` picked. */
+  offered?: Array<{ name: string; spent: boolean; option?: string }>;
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
   options?: string[];
   onSuccess?: CombatOnSuccess;
@@ -484,7 +489,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'announced' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** GMs only. */
