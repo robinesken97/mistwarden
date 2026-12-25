@@ -138,7 +138,7 @@ describe('Library › Options', () => {
     expect(api.getCampaignClass).not.toHaveBeenCalled();
     await userEvent.click(fighter);
     expect(await screen.findByText('A master of arms.')).toBeInTheDocument();
-    expect(screen.getByText(/You regain hit points/)).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /You regain hit points/.test(el.textContent ?? ''))).toBeInTheDocument();
     expect(screen.getByText('Subclasses: Champion')).toBeInTheDocument();
   });
 
