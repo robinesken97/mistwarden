@@ -50,17 +50,18 @@ const fake = (over: Partial<SheetLive> = {}) => ({
 
 const list = vi.spyOn(api, 'listItemSecrets');
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
-interface At { role?: 'GM' | 'PLAYER' | 'SPECTATOR'; live?: SheetLive | undefined; table?: boolean; queries?: QueryClient; rows?: object[] }
-const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory }: At = {}) => (
+interface At { role?: 'GM' | 'PLAYER' | 'SPECTATOR'; live?: SheetLive | undefined; table?: boolean; queries?: QueryClient; rows?: object[]; realDice?: boolean }
+const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory, realDice }: At = {}) => (
   <QueryClientProvider client={queries}><ToastProvider><ToastContainer />
     <WebSocketContext.Provider value={{ socket } as unknown as React.ContextType<typeof WebSocketContext>}>
       <CampaignContext.Provider value={(table ? { campaign: { id: 'k1', automation: {}, characters: [{ id: 'c1', userId: 'u1' }, { id: 'c2', userId: 'u1' }, { id: 'c3', userId: 'u2' }] }, userRole: role } : undefined) as unknown as React.ContextType<typeof CampaignContext>}>
-        <Sheet character={character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' })} live={live} />
+        <Sheet character={character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' })} live={live} onRoll={realDice === undefined ? undefined : vi.fn()} />
       </CampaignContext.Provider>
     </WebSocketContext.Provider>
   </ToastProvider></QueryClientProvider>
 );
-const show = (at: At = {}) => { const made = render(page(at)); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); return made; };
+/** Real dice are the sheet's own switch, kept in the browser (useSheetView). */
+const show = (at: At = {}) => { if (at.realDice !== undefined) localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: at.realDice })); const made = render(page(at)); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); return made; };
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const open = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
 const menu = (name: string) => { press(`More for ${name}`); return screen.getAllByRole('menuitem').map((i) => i.textContent); };
@@ -164,7 +165,7 @@ describe('gear used on somebody', () => {
 
   it('sends a use that got no answer again with its id, after the row was closed too, and another use with a new one', async () => {
     const id = (n: number) => (socket.applyItem.mock.calls[n][0] as { requestId: string }).requestId;
-    socket.applyItem.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    socket.applyItem.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true }).mockResolvedValueOnce({ ok: true, done: true, spent: true, left: 9, repeated: true });
     const first = show();
     open("Healer's Kit");
     press("Use Healer's Kit on someone");
@@ -177,7 +178,7 @@ describe('gear used on somebody', () => {
     press('Use');
     await waitFor(() => expect(socket.applyItem).toHaveBeenCalledTimes(2));
     expect(id(1)).toBe(id(0));
-    await said("Healer's Kit used on Aldric. 8 left.");
+    await said('Your earlier use counted: 9 left.');
     press("Use Healer's Kit on someone");
     press('Use');
     await waitFor(() => expect(socket.applyItem).toHaveBeenCalledTimes(3));
@@ -193,6 +194,32 @@ describe('gear used on somebody', () => {
     expect(live.useItem).toHaveBeenCalled();
     expect(menu("Healer's Kit")).toEqual(['Edit', 'Remove']);
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe('a scroll\'s check rolled with real dice', () => {
+  const SCROLL = 'Spell Scroll (Fireball)';
+  const rows = [{ name: SCROLL, quantity: 1 }];
+  const reader = (atTable: boolean) => { const read = vi.fn(); return { read, live: fake({ items: { busy: null, fire: vi.fn(), table: { read, cast: vi.fn(), recover: vi.fn(), noSearch: null, atTable } } }) }; };
+  const field = () => screen.queryByRole('textbox', { name: `Check to read ${SCROLL}, rolled by hand` });
+
+  it('is typed beside Read where the sheet\'s switch is on and the campaign rolls at the table, and nowhere else', () => {
+    for (const [atTable, realDice] of [[true, false], [false, true]] as const) {
+      const { unmount } = show({ rows, live: reader(atTable).live, realDice });
+      open(SCROLL);
+      expect(field()).toBeNull();
+      unmount();
+    }
+    const { read, live } = reader(true);
+    show({ rows, live, realDice: true });
+    open(SCROLL);
+    fireEvent.change(field()!, { target: { value: '-' } });
+    expect(screen.getByRole('button', { name: `Read ${SCROLL}` })).toBeDisabled();
+    fireEvent.change(field()!, { target: { value: '17' } });
+    press(`Read ${SCROLL}`);
+    expect(read).toHaveBeenLastCalledWith(0, SCROLL, { total: 17 });
+    press(`Read ${SCROLL}`);
+    expect(read).toHaveBeenLastCalledWith(0, SCROLL);
   });
 });
 

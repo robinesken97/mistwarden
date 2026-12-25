@@ -147,6 +147,13 @@ describe('healing by a feature', () => {
     await userEvent.click(button('Use Second Wind'));
     const [[a], [b]] = socket.healByFeature.mock.calls;
     expect(b.requestId).toBe(a.requestId);
+    socket.healByFeature.mockResolvedValue({ ok: true, total: 7, points: { spent: 1, left: 9 }, healed: [], repeated: true });
+    await userEvent.click(button('Use Second Wind'));
+    expect(showToast).toHaveBeenLastCalledWith('Your earlier use counted: 9 left.', 'info');
+    await userEvent.click(button('Use Second Wind'));
+    const ids = socket.healByFeature.mock.calls.map(([r]) => r.requestId);
+    expect(ids[2]).toBe(a.requestId);
+    expect(ids[3]).not.toBe(a.requestId);
   });
 
   it('away from a table the use is spent by hand as before; at one it still can be, in the opened row', async () => {
@@ -252,6 +259,9 @@ describe('Divine Intervention', () => {
     expect(showToast).toHaveBeenLastCalledWith('Divine Intervention: no success, 63 on 10 or lower.', 'info');
     await userEvent.click(button('Use Divine Intervention'));
     expect(showToast).toHaveBeenLastCalledWith('Divine Intervention: success, 4 on 10 or lower.', 'info');
+    socket.chanceByFeature.mockResolvedValueOnce({ ok: true, success: true, rolled: 4, atMost: 10, repeated: true });
+    await userEvent.click(button('Use Divine Intervention'));
+    expect(showToast).toHaveBeenLastCalledWith('Your earlier use counted. Divine Intervention: success, 4 on 10 or lower.', 'info');
     expect(setUses).not.toHaveBeenCalled();
   });
 

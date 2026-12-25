@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Character, CampaignMembership } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
+import { inQueryClient } from './queryClient';
 import { fifthEditionCharacter } from '../../character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 
 type Handler = (payload: unknown) => void;
@@ -30,9 +31,6 @@ vi.mock('@/contexts/WebSocketContext', () => ({
       off: (event: string) => handlers.delete(event),
     },
   }),
-}));
-vi.mock('@/hooks/queries', () => ({
-  useServerConfigQuery: () => ({ data: undefined }),
 }));
 vi.mock('@/services/api', () => ({
   api: {
@@ -59,14 +57,17 @@ function openOnSpells() {
       campaignId="camp-1"
       membership={membership}
       onClose={() => {}}
-    />
+    />,
+    inQueryClient
   );
   fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-  expect(screen.getByRole('heading', { name: /^Spells/ })).toBeInTheDocument();
+  expect(spellsOpen()).toBe(true);
 }
 
-/** The hit points the sheet's tile shows, as "current / maximum". */
-const hitPoints = () => document.querySelector('[data-hit-points]')?.textContent;
+const spellsOpen = () => screen.getByRole('tab', { name: /^Spells/ }).getAttribute('aria-selected') === 'true';
+
+/** The hit points the sheet's head says. */
+const hitPoints = () => screen.getByRole('button', { name: /^Hit points/ }).getAttribute('aria-label');
 
 describe('the open sheet tab', () => {
   beforeEach(() => {
@@ -83,8 +84,8 @@ describe('the open sheet tab', () => {
     });
 
     expect(getCharacter).toHaveBeenCalledWith('char-1');
-    expect(screen.getByRole('heading', { name: /^Spells/ })).toBeInTheDocument();
-    expect(hitPoints()).toBe('4 / 12');
+    expect(spellsOpen()).toBe(true);
+    expect(hitPoints()).toMatch(/^Hit points 4, of 12/);
   });
 
   it('stays open when the character is saved', () => {
@@ -94,7 +95,7 @@ describe('the open sheet tab', () => {
       handlers.get('character.updated')?.({ characterId: 'char-1', character: aldra(7, '2026-01-01T00:00:09.000Z') });
     });
 
-    expect(screen.getByRole('heading', { name: /^Spells/ })).toBeInTheDocument();
-    expect(hitPoints()).toBe('7 / 12');
+    expect(spellsOpen()).toBe(true);
+    expect(hitPoints()).toMatch(/^Hit points 7, of 12/);
   });
 });

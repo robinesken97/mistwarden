@@ -102,6 +102,8 @@ export interface CombatViewer {
   namesSheet: (characterId: string) => boolean;
   /** This target's creature type where they may know it: a GM the server's, a player only a character's whose sheet they read whole and its token names to them; null otherwise. */
   knowsType: (tokenId: string) => string | null;
+  /** A turn's id as their copy of the order names it (websocket/initiativeState.ts toldTurnId); absent for a GM. */
+  turnTold?: (turnId: string) => string;
 }
 
 /** Every sheet the event's creatures are bound to: what viewersFor asks namesSheet about. */
@@ -224,7 +226,7 @@ const KIND_OF_ROLL = { ac: 'attack', dc: 'save', none: 'effect' } as const;
 /** What a waiting hit still asks, for who may answer it. */
 function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<CombatEventSent['damageQuestion']> {
   const targetType = viewer.knowsType(event.targets[0].creature.tokenId);
-  return { ...(event.hit?.turnId && { turnId: event.hit.turnId }), ...(targetType && { targetType }) };
+  return { ...(event.hit?.turnId && { turnId: viewer.turnTold?.(event.hit.turnId) ?? event.hit.turnId }), ...(targetType && { targetType }) };
 }
 
 /** The traits as they always went out: that a spell deals the damage only the server reads (rules/effects/res.ts `fromSpells`). */

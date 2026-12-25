@@ -60,6 +60,7 @@ describe('a sheet at 0 hit points', () => {
     fireEvent.click(button('Revive'));
     const spells = screen.getByRole('group', { name: 'Revival spells' });
     expect(spells.textContent).toContain('\u22124 penalty');
+    expect(document.body.textContent).toContain('The penalty counts for attacks, saves and checks.');
     fireEvent.click(within(spells).getByRole('button', { name: 'Revive with Raise Dead' }));
     expect(revive).toHaveBeenCalledWith('Raise Dead');
   });
@@ -339,6 +340,19 @@ describe('a character in a form', () => {
     expect(onRevert).toHaveBeenCalled();
   });
 
+  it('says on the form\'s page whose the six abilities are', () => {
+    const view = render(<Sheet character={inForm()} form={bear} />);
+    const said = () => view.container.querySelector('[data-form-switch]')!.textContent;
+    expect(said()).toContain('STR, DEX and CON are the Brown Bear\'s, INT, WIS and CHA are Aldric\'s own.');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Which sheet' })).getByRole('button', { name: /^Aldric, 38 / }));
+    expect(said()).not.toContain('are Aldric\'s own');
+    view.unmount();
+    const polymorphed = inForm();
+    const data = polymorphed.data as { hp: { form: { mind: string } } };
+    const changed = render(<Sheet character={{ ...polymorphed, data: { ...data, hp: { ...data.hp, form: { ...data.hp.form, mind: 'form' } } } as never }} form={bear} />);
+    expect(changed.container.textContent).toContain('none are Aldric\'s own.');
+  });
+
   it('lists the form\'s own senses and traits, on its page only', () => {
     const printed = { senses: 'darkvision 60 ft., passive Perception 13', traits: [{ name: 'Keen Smell', description: 'Advantage on smell.' }] };
     render(<Sheet character={inForm()} form={{ ...bear, printed: printed as typeof bear.printed }} />);
@@ -355,17 +369,17 @@ describe('the questions at the foot', () => {
     const ask = (concentrationMode: 'suggest' | 'manual') => <Sheet character={character()} live={live({ concentrationMode, concentrationCheck: { dc: 10, damage: 9, spell: 'Bless' }, rollConSave, endConcentration, dismissConcentrationCheck })} />;
     const view = render(ask('suggest'));
     expect(screen.getByText(/DC 10 to keep Bless/)).toBeTruthy();
-    // The app's save is rolled by the button: no X beside it.
-    none('Dismiss');
+    // A save rolled with real dice is closed by the X, in every mode.
+    fireEvent.click(button('Dismiss'));
+    expect(dismissConcentrationCheck).toHaveBeenCalledTimes(1);
     // The dice an effect adds are on the button too.
     act(() => useGameStore.setState({ effects: [effect('Bless', { effect: srdSpellEffect('Bless')! })] }));
     fireEvent.click(button('Roll +2 + 1d4'));
     expect(rollConSave).toHaveBeenCalled();
     act(() => useGameStore.setState({ effects: [] }));
-    // A save rolled at the table has nothing to press: the X closes the question.
     view.rerender(ask('manual'));
     fireEvent.click(button('Dismiss'));
-    expect(dismissConcentrationCheck).toHaveBeenCalledTimes(1);
+    expect(dismissConcentrationCheck).toHaveBeenCalledTimes(2);
     expect(endConcentration).not.toHaveBeenCalled();
     fireEvent.click(button('Let it end'));
     expect(endConcentration).toHaveBeenCalled();

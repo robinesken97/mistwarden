@@ -8,6 +8,7 @@
  */
 
 import { z } from 'zod';
+import { TypedRollSchema } from './typedRoll';
 
 const id = z.string().min(1).max(100);
 const place = z.number().int().min(0).max(10000);
@@ -42,6 +43,7 @@ export type ChargesCast = z.infer<typeof ChargesCastSchema>;
  * `item.scroll.read`: read the Spell Scroll at `itemIndex`. Where the spell is above what the reader can cast, the server
  * rolls the ability check (d20 + the spellcasting ability modifier) in `mode`; `onClassList` is the GM's word where the
  * library does not say which lists hold the spell. `roll` files the check's roll; without it the server's own rule decides.
+ * `typed`: the check as the reader rolled it with real dice, in place of the server's d20; left unused where no check is needed.
  */
 export const ScrollReadSchema = z.object({
   characterId: id,
@@ -49,6 +51,7 @@ export const ScrollReadSchema = z.object({
   itemName: name.optional(),
   mode: z.enum(['normal', 'advantage', 'disadvantage']).optional(),
   onClassList: z.boolean().optional(),
+  typed: TypedRollSchema.optional(),
   // How the page files its rolls (name shown, token, secret), as `character.hitdice.spend` carries it: the check is logged so.
   roll: z.object({ characterName: name.optional(), tokenId: id.optional(), mapId: id.optional(), secret: z.boolean().optional() }).strict().optional(),
 }).strict();

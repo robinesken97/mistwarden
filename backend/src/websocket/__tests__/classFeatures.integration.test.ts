@@ -279,7 +279,7 @@ describe('Divine Intervention', () => {
     jest.restoreAllMocks();
     expect(answer).toEqual({ ok: true, success: true, rolled: 10, atMost: 10 });
     // The same request again: its first answer, no second roll.
-    expect(await pray(player, { requestId: id })).toEqual(answer);
+    expect(await pray(player, { requestId: id })).toEqual({ ...answer, repeated: true });
     expect([await used(), (await rolls()).map((r) => r.purpose)]).toEqual([1, [`${NAME}, 10 or lower: success`]]);
     expect(await rowsOn(heroId)).toMatchObject([{ remainingRounds: 7 * 14400, effect: { name: `${NAME}: used` } }]);
     // A long rest gives the use back, the days go on.

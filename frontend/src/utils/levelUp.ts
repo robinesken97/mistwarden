@@ -34,7 +34,7 @@ import {
   type CasterKind,
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
-import { classSpellAbility, sheetSpellAbility } from '@/utils/rules/spellAbility';
+import { classSpellAbility, isSpellOfClass, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
@@ -130,6 +130,8 @@ export interface LevelUpChoices {
   optionalFeatures?: string[];
   /** Spells learned or added, the levelled class's; `ability` for one a feat gives, which is no class's (pickedLesson). */
   spells?: Array<{ name: string; level: number; ability?: AbilityKey; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
+  /** One known spell given up for another (replaceableSpells); `index` and `name` say which row. */
+  replaceSpell?: { index: number; name: string; spell: NonNullable<LevelUpChoices['spells']>[number] };
   /** The class list chosen for a lesson that offers several, by the feature's name. */
   lists?: Record<string, string>;
   /**
@@ -361,6 +363,25 @@ function withoutReplaced(sheet: FifthEditionCharacterData, className: string, ta
   // An entry without an origin may be another class's of the same name: it goes only where none says it is this class's.
   const removed = found.filter((r) => r.ours || !found.some((o) => o.ours && o.name === r.name)).map(({ index, item }) => ({ index, item }));
   return removed.length ? { sheet: { ...sheet, featuresAndTraits: list.filter((_, i) => !removed.some((r) => r.index === i)) }, removed } : { sheet, removed };
+}
+
+/** The classes that may change one spell they know at each level they gain (SRD 5.1). */
+const REPLACERS: ReadonlySet<string> = new Set(['bard', 'ranger', 'sorcerer', 'warlock']);
+
+/**
+ * The spells a level of the class may give up, each with its place in the list: the known ones, never a cantrip,
+ * an always prepared one, a feature's or a warlock's Mystic Arcanum (above 5th level). A row without a class is the
+ * class's where the rest of the app says so (rules/spellAbility.ts isSpellOfClass).
+ */
+export function replaceableSpells(sheet: FifthEditionCharacterData, className: string, classes?: FifthEditionClassLevel[]): Array<{ index: number; spell: FifthEditionSpell }> {
+  if (!REPLACERS.has(className.trim().toLowerCase())) return [];
+  const held = classes ?? sheet.classes ?? [];
+  // A class taken now knows nothing yet: a row without a class is another's.
+  if (held.length && !held.some((c) => sameName(c.name, className))) return [];
+  const data = classes ? { ...sheet, classes } : sheet;
+  const top = sameName(className, 'warlock') ? 5 : 9;
+  return (sheet.spellcasting?.spells ?? []).flatMap((spell, index) => (
+    spell.level > 0 && spell.level <= top && !spell.alwaysPrepared && isSpellOfClass(data, spell, className) ? [{ index, spell }] : []));
 }
 
 /** What the level about to be gained brings, for the assistant's steps; `classes` as LevelUpChoices.classes. */
@@ -747,8 +768,16 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   // The ability its spells are cast with, for a class the SRD table lacks: the library's word, kept on each row.
   const ability = classSpellAbility(levelled.name) ? undefined : sheetSpellAbility({ spellcasting: { ability: prog.spellcastingAbility } });
   const always = alwaysPreparedSpells(features, { name: levelled.name, subclass: subclassName, level: preview.classLevel, casterKind: prog.casterKind, ability }, choices.mappings ?? [], choices.spellLibrary, choices.edition);
-  if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0 || always.length > 0) {
+  const swap = choices.replaceSpell;
+  const givenUp = swap && replaceableSpells(sheet, levelled.name, choices.classes).find((r) => r.index === swap.index && sameName(r.spell.name, swap.name))?.spell;
+  if (swap && !givenUp) throw new Error(`${swap.name} cannot be replaced at this level.`);
+  if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0 || always.length > 0 || swap) {
     const spellcasting = addSpells(sheet.spellcasting, spells, levelled.name, ability);
+    // The new spell takes the old one's row: its class, and the ability it was cast with.
+    if (swap && givenUp) {
+      const row = addSpells(undefined, [swap.spell], givenUp.class ?? levelled.name, givenUp.ability ?? ability).spells![0];
+      spellcasting.spells = spellcasting.spells!.map((s, i) => (i === swap.index ? row : s));
+    }
     if (always.length > 0) {
       const lists = (name: string) => choices.spellLibrary?.find((s) => sameName(s.name, name))?.classes ?? undefined;
       spellcasting.spells = withAlwaysPrepared({ ...out, spellcasting }, always, lists) as FifthEditionSpell[];
@@ -799,6 +828,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
       ...(asi.length > 0 ? { asi: Object.fromEntries(asi) } : {}),
       ...(choices.feat ? { feat: choices.feat.name } : {}),
       ...(spells.length > 0 ? { spells: spells.map((s) => s.name) } : {}),
+      ...(swap ? { replacedSpell: { from: swap.name, to: swap.spell.name.trim() } } : {}),
       ...(optional.length > 0 ? { optionalFeatures: optional.map((f) => f.name) } : {}),
     },
     changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...sheetChanges(sheet, result)],

@@ -37,8 +37,8 @@ vi.mock('@/hooks/queries', () => ({
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }), updateCharacter: vi.fn() },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ character }: { character: Character }) => {
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ character }: { character: Character }) => {
     if ((character.data as { broken?: boolean }).broken) throw new Error('This sheet cannot be drawn');
     return <p>The whole sheet</p>;
   },

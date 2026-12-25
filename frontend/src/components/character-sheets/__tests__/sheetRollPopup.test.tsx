@@ -12,18 +12,24 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { Character, CampaignMembership } from '@/types';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
 import { fifthEditionCharacter } from '../fifth-edition/__tests__/fifthEditionFixture';
 import { fantasyD20Character } from '../fantasy-d20/__tests__/fantasyD20Fixture';
 import { placeRollPopup, SheetRollPopup } from '../SheetRollPopup';
 import CharacterSheetViewerModal from '../../character/CharacterSheetViewerModal';
+import { inQueryClient } from '../../character/__tests__/queryClient';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (actual) => ({
+  ...(await actual<object>()),
+  useServerConfigQuery: () => ({ data: undefined }),
+  useCampaignItemsQuery: () => ({ data: undefined }),
+  useCampaignSpellsQuery: () => ({ data: undefined }),
+}));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
@@ -41,9 +47,9 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('on a 5E sheet', () => {
   it('offers Disadvantage, Normal and Advantage for a save, named after it, and the die rolls the one selected', () => {
     const onRoll = vi.fn();
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={onRoll} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={onRoll} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
 
     expect(popup('Dexterity Save')).toBeInTheDocument();
     expect(segments()).toEqual(['Disadvantage', 'Normal', 'Advantage']);
@@ -59,7 +65,7 @@ describe('on a 5E sheet', () => {
   });
 
   it('shows how the bonus is made up under the formula, as the popup\'s description', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={vi.fn()} />);
     fireEvent.contextMenu(screen.getByText('Stealth'), at(40, 40));
 
     expect(popup('Stealth Check')).toHaveAccessibleDescription(/^Dexterity [+-]\d+.* = [+-]\d+$/);
@@ -67,7 +73,7 @@ describe('on a 5E sheet', () => {
 
   it('heads the popup with the die of the roll left of its formula, and the die rolls Normal as the stat is and closes', () => {
     const onRoll = vi.fn();
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={onRoll} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={onRoll} />);
 
     fireEvent.contextMenu(screen.getByText('Stealth'), at(40, 40));
     const button = screen.getByRole('button', { name: /^Roll 1d20 [+-] \d+$/ });
@@ -81,12 +87,12 @@ describe('on a 5E sheet', () => {
   it('opens over an ability and an attack too', () => {
     const attack = { name: 'Spear', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 20, properties: [], notes: '' };
     const onRoll = vi.fn();
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ attacks: [attack] })} onRoll={onRoll} />);
+    render(<WideSheet character={fifthEditionCharacter({ attacks: [attack] })} onRoll={onRoll} />);
 
-    fireEvent.contextMenu(screen.getByText('STR'), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Strength (check )?[+-]/ }), at(40, 40));
     expect(popup('Strength Check')).toBeInTheDocument();
     fireEvent.pointerDown(document.body);
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'To hit +4' }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Roll Spear: to hit +4' }), at(40, 40));
     fireEvent.click(screen.getByRole('radio', { name: 'Disadvantage' }));
     fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20 \+ 4/ }));
 
@@ -96,9 +102,9 @@ describe('on a 5E sheet', () => {
   it('selects the mode the character\'s conditions give an attack, says why, and a tap on another overrules it', () => {
     const attack = { name: 'Spear', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 20, properties: [], notes: '' };
     const onRoll = vi.fn();
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ attacks: [attack], conditions: ['poisoned'] })} onRoll={onRoll} />);
+    render(<WideSheet character={fifthEditionCharacter({ attacks: [attack], conditions: ['poisoned'] })} onRoll={onRoll} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'To hit +4' }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Roll Spear: to hit +4' }), at(40, 40));
     expect(screen.getByRole('radio', { name: 'Disadvantage' })).toBeChecked();
     expect(screen.getByText(/^Disadvantage: Poisoned\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Normal' }));
@@ -120,7 +126,7 @@ describe('the menu\'s die rolls what a click rolls (Auto)', () => {
     } as unknown as EffectView;
     useGameStore.setState({ effects: [effect] });
     const onRoll = vi.fn();
-    render(<FifthEditionCharacterView character={character} onRoll={onRoll} />);
+    render(<WideSheet character={character} onRoll={onRoll} />);
 
     fireEvent.click(screen.getByText('Stealth'));
     const clicked = onRoll.mock.calls[0];
@@ -151,28 +157,28 @@ describe('on a Fantasy d20 sheet', () => {
 
 describe('closing it', () => {
   it('closes on a press anywhere else, by finger, pen or mouse', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
     expect(popup()).toBeInTheDocument();
-    fireEvent.pointerDown(screen.getByText('All skills'), { pointerType: 'touch' });
+    fireEvent.pointerDown(screen.getByText('Saves'), { pointerType: 'touch' });
 
     expect(popup()).toBeNull();
   });
 
   it('stays open on a mousedown with no press, as iOS sends when a long-press lifts', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
-    fireEvent.mouseDown(screen.getByText('All skills'));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
+    fireEvent.mouseDown(screen.getByText('Saves'));
 
     expect(popup()).toBeInTheDocument();
   });
 
   it('stays open on a press inside it, and in an open menu of its own drawn on the body', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
     fireEvent.pointerDown(screen.getByRole('radio', { name: 'Normal' }));
     expect(popup()).toBeInTheDocument();
 
@@ -188,10 +194,11 @@ describe('closing it', () => {
     const character = { ...fifthEditionCharacter(), userId: 'owner' } as Character;
     const membership = { userId: 'owner', campaignId: 'camp-1', role: 'PLAYER', characterIds: [] } as unknown as CampaignMembership;
     const onClose = vi.fn();
-    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={onClose} />);
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={onClose} />, inQueryClient);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
     await waitFor(() => expect(die()).toHaveFocus());
+    expect(popup('Dexterity Save')).not.toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 
     expect(popup('Dexterity Save')).toBeNull();
@@ -202,9 +209,9 @@ describe('closing it', () => {
 
 describe('from the keyboard', () => {
   it('takes the focus on the die, and the arrows move the selected mode', async () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
     await waitFor(() => expect(die()).toHaveFocus());
     const normal = screen.getByRole('radio', { name: 'Normal' });
     fireEvent.keyDown(normal, { key: 'ArrowRight' });
@@ -235,17 +242,17 @@ describe('where it opens', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       { x: 0, y: 0, left: 0, top: 0, right: 180, bottom: 150, width: 180, height: 150, toJSON: () => ({}) } as DOMRect
     );
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(300, 600));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(300, 600));
 
     expect(popup()).toHaveStyle({ left: '120px', top: '450px' });
   });
 
   it('has controls a finger can hit on a touch screen', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    render(<WideSheet character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 40));
 
     // The die button is 44 px square at every size, the segments 44 px high on a touch screen.
     expect(die().className.split(/\s+/)).toContain('size-11');
@@ -277,7 +284,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
   const withFeatures = (rules: Record<string, unknown> = {}) => fifthEditionCharacter({ featuresAndTraits: [luck, stroke], grantedDice: [{ die: 4, from: 'Cleo', featureName: 'Guidance', on: ['check'] }], ...rules });
   const open = (character: Character, name: RegExp | string, rollRules?: Record<string, unknown>, onDropDie?: () => void) => {
     const rollWithDie = vi.fn();
-    render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} rollWithDie={rollWithDie} rollRules={rollRules} onDropDie={onDropDie} />);
+    render(<WideSheet character={character} onRoll={vi.fn()} rollWithDie={rollWithDie} rollRules={rollRules} onDropDie={onDropDie} />);
     fireEvent.contextMenu(typeof name === 'string' ? screen.getByText(name) : screen.getByRole('button', { name }), at(40, 40));
     return rollWithDie;
   };
@@ -298,7 +305,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
   });
 
   it('offers a save only what fits a save: the d10, not the d20 that counts as 20 or the check\'s granted die', () => {
-    open(withFeatures(), /^Dexterity Save/);
+    open(withFeatures(), /^Dexterity saving throw/);
     expect(rows()).toEqual(["Add d10 (Dark One's Own Luck, 1 left)"]);
   });
 
@@ -306,7 +313,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     open(withFeatures({ featuresAndTraits: [{ ...luck, uses: { max: 1, used: 1, recharge: 'short' } }], grantedDice: undefined }), 'Athletics');
     expect(rows()).toEqual([]);
     cleanup();
-    render(<FifthEditionCharacterView character={withFeatures()} onRoll={vi.fn()} />);
+    render(<WideSheet character={withFeatures()} onRoll={vi.fn()} />);
     fireEvent.contextMenu(screen.getByText('Athletics'), at(40, 40));
     expect(rows()).toEqual([]);
   });

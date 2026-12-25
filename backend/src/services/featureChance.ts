@@ -26,7 +26,7 @@ import { chanceAtMost, chanceRest, featureChanceOf, ROUNDS_PER_DAY } from '../ut
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { FeatureChanceRequest } from '../validators/featureHeal';
 import { emitCharacterUpdated } from '../websocket/utils';
-import { answeredOnce } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
 import { rollForMember } from './dice';
 import { applyEffect, campaignEffectsMode, inForce } from './effects';
@@ -43,7 +43,7 @@ const refuse = (error: string) => ({ ok: false as const, error });
 const daysText = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
 
 const once = answeredOnce<ChanceAnswer>();
-export const chanceByFeature = (io: Server, member: HealMember, character: Character, data: FeatureChanceRequest): Promise<ChanceAnswer> =>
+export const chanceByFeature = (io: Server, member: HealMember, character: Character, data: FeatureChanceRequest): Promise<ChanceAnswer & Repeated> =>
   once(member, data.requestId, () => roll(io, member, character, data));
 
 /** The days a feature still rests after a success, rounded up; 0 where it does not. */
