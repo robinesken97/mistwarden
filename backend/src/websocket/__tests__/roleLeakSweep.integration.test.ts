@@ -41,6 +41,7 @@ import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE } from '../../__tests__/helpers/srdCreatures';
@@ -2107,6 +2108,8 @@ describe('two characters with the same axe, one cursed', () => {
       const put = async (row: object, more: object = {}) => {
         const res = await agents[owner].put(`/api/characters/${OWNERS[owner]()}`).send({ data: { ...twin(), inventory: [row] }, ...more });
         answers[owner].push(res.status, res.body);
+        // The order goes out again in the background after a sheet change (services/movement.ts): each before the next save, for both.
+        await backgroundWork.finished();
         return res.status;
       };
       await barrier();
