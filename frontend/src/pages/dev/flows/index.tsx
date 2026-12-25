@@ -12,7 +12,7 @@ export default function Flows() {
   const state = params.get('s') ?? 'usual';
   return (
     <WebSocketContext.Provider value={{ socket: null, connected: true, joinedEpoch: 1 } as never}>
-      <div className="min-h-dvh bg-surface-dark">
+      <div className="min-h-page bg-surface-dark">
         {(params.get('f') ?? 'travel') === 'travel' && <Travel state={state} />}
         {params.get('f') === 'trap' && <Trap state={state} />}
         {params.get('f') === 'tables' && <Tables state={state} />}
